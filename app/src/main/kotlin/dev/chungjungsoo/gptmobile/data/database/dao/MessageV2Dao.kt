@@ -22,6 +22,9 @@ interface MessageV2Dao : CombinedDocumentDao {
     @Query("SELECT * FROM messages_v2 WHERE attachments != '[]' ORDER BY created_at DESC, message_id DESC")
     fun rawObserveAttachments(): Flow<List<MessageV2>>
 
+    @Query("SELECT m.message_id,m.chat_id,m.created_at,m.attachments FROM messages_v2 m JOIN chats_v2 c ON c.chat_id=m.chat_id WHERE m.attachments!='[]' AND c.is_temporary=0 AND (m.created_at<:beforeTime OR (m.created_at=:beforeTime AND m.message_id<:beforeId)) AND m.attachments LIKE :pattern ESCAPE '\\' ORDER BY m.created_at DESC,m.message_id DESC LIMIT :limit")
+    fun observeAttachmentPage(beforeTime: Long, beforeId: Int, pattern: String, limit: Int): Flow<List<dev.chungjungsoo.gptmobile.data.knowledge.AttachmentMessageRow>>
+
     @Query("SELECT * FROM messages_v2 WHERE message_id = :id")
     suspend fun rawMessage(id: Int): MessageV2?
 
@@ -48,7 +51,20 @@ interface MessageV2Dao : CombinedDocumentDao {
         return (searchMessagesFts(escaped) + archived).distinct()
     }
 
-    @Query("SELECT * FROM messages_v2 WHERE chat_id = :chatId AND message_id >= COALESCE((SELECT message_id FROM messages_v2 WHERE chat_id = :chatId AND platform_type IS NULL ORDER BY message_id DESC LIMIT 1 OFFSET :offset), 0) ORDER BY created_at, message_id")
+    @Query(
+        """WITH page AS (
+               SELECT message_id FROM messages_v2 WHERE chat_id=:chatId AND platform_type IS NULL
+               ORDER BY message_id DESC LIMIT (:offset + 1)
+           )
+           SELECT m.* FROM messages_v2 m WHERE m.chat_id=:chatId AND (
+               m.message_id IN (SELECT message_id FROM page)
+               OR (m.platform_type IS NOT NULL AND m.linked_message_id IN (SELECT message_id FROM page))
+               OR (m.platform_type IS NOT NULL AND m.linked_message_id<=0 AND (
+                   SELECT p.message_id FROM messages_v2 p WHERE p.chat_id=m.chat_id AND p.platform_type IS NULL
+                   AND (p.created_at,p.message_id)<=(m.created_at,m.message_id) ORDER BY p.created_at DESC,p.message_id DESC LIMIT 1
+               ) IN (SELECT message_id FROM page))
+           ) ORDER BY m.created_at,m.message_id"""
+    )
     fun rawObserveWindow(chatId: Int, offset: Int): Flow<List<MessageV2>>
 
     @Query(
@@ -77,6 +93,9 @@ interface MessageV2Dao : CombinedDocumentDao {
         val next = userAfter(chatId, end, turns - 1) ?: return null
         return next.takeIf { userAfter(chatId, it, 0) != null }
     }
+
+    @Query("SELECT message_id FROM messages_v2 WHERE chat_id=:chatId AND platform_type IS NULL AND message_id>=:first ORDER BY message_id LIMIT 1 OFFSET :overlap")
+    suspend fun olderWindowEnd(chatId: Int, first: Int, overlap: Int): Int?
 
     @Query(
         """WITH page AS (

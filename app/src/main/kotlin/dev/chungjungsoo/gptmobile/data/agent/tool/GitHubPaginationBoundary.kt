@@ -6,32 +6,47 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Remote traversal identity and coverage are separate from retained local fragment cursors. */
-internal class GitHubPaginationBoundary(private val now: () -> Long = System::nanoTime) {
+internal class GitHubPaginationBoundary(
+    private val epochMillis: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = System::nanoTime
+) {
     private data class End(val page: Int, val at: Long, val errorCode: String? = null)
-    private data class Page(val identities: Set<String>, val at: Long, val terminal: Boolean)
+    private data class Page(val identities: Set<String>, val at: Long, val observedAtMillis: Long, val terminal: Boolean)
     private data class Pending(val page: Int, val at: Long)
     private data class Traversal(
         val generation: Long,
         val receiptGeneration: GitHubComparisonPage.Generation,
+        val startedAtMillis: Long,
         val pages: MutableMap<Int, Page> = linkedMapOf(),
         val pending: MutableMap<Long, Pending> = linkedMapOf(),
+        val cursors: MutableMap<String, Int> = linkedMapOf(),
+        val issuedIssueCursors: MutableMap<String, Int> = linkedMapOf(),
         var total: Int? = null,
         var changed: Boolean = false,
         var inconsistent: Boolean = false
     )
     internal data class Observation(val query: String, val generation: Long, val id: Long, val receiptGeneration: GitHubComparisonPage.Generation)
     internal data class Assessment(val data: JsonObject, val errorCode: String? = null, val generation: GitHubComparisonPage.Generation? = null)
-    internal data class Dispatch(val observation: Observation? = null, val completedPage: Int? = null, val errorCode: String? = null)
+    internal data class Dispatch(
+        val observation: Observation? = null,
+        val completedPage: Int? = null,
+        val errorCode: String? = null,
+        val checkpointExpired: Boolean = false,
+        val issuedExpiredIssueCursor: Boolean = false
+    )
     private val ends = linkedMapOf<String, End>()
     private val traversals = linkedMapOf<String, Traversal>()
     private var sequence = 0L
 
     private fun traversal(key: String, startsLiveRefresh: Boolean = false): Traversal = traversals.getOrPut(key) {
-        Traversal(++sequence, GitHubComparisonPage.newGeneration(startsLiveRefresh))
+        Traversal(++sequence, GitHubComparisonPage.newGeneration(startsLiveRefresh), epochMillis())
     }
 
     private fun reset(key: String) {
@@ -44,6 +59,15 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
     }
 
     private fun key(operation: String, args: JsonObject, result: JsonObject? = null): String {
+        if (operation == "github_issue" && args["action"] == JsonPrimitive("list_milestones")) {
+            val identity = (result?.get("repository_id") ?: args["expected_repository_id"])?.let {
+                mapOf("expected_repository_id" to it)
+            }.orEmpty()
+            return operation + JsonObject((dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.arguments(operation, args) + identity).toSortedMap())
+        }
+        if (operation == "github_context" && args["action"] == JsonPrimitive("list_organization_repositories")) {
+            return operation + dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscovery.queryIdentity(args, result)
+        }
         if (operation == "github_context" && args["action"] == JsonPrimitive("changed_since")) {
             // The first page can use a mutable base ref, while the exact
             // continuation uses its resolved immutable SHA. Both are one
@@ -78,6 +102,18 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         listOf(args["base"] ?: args["base_sha"], args["commit_sha"]).all {
             (it as? JsonPrimitive)?.content?.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")) == true
         }
+
+    /** Immutable commit ancestry/diffs can outlive mutable list observations, never an in-flight request. */
+    private fun coverageAgeMillis(operation: String, args: JsonObject): Long {
+        fun immutableSelectors(vararg fields: String): Boolean {
+            val selectors = fields.mapNotNull(args::get)
+            val revision = selectors.firstNotNullOfOrNull(dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery::commitSha) ?: return false
+            return selectors.all { dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(it) == revision }
+        }
+        if (pinnedComparison(operation, args) && immutableSelectors("base", "base_sha") && immutableSelectors("commit_sha", "ref", "branch")) return IMMUTABLE_MAX_AGE_MILLIS
+        if (operation != "github_context" || args["action"] != JsonPrimitive("list_commits")) return MAX_AGE_MILLIS
+        return if (immutableSelectors("commit_sha", "ref", "branch")) IMMUTABLE_MAX_AGE_MILLIS else MAX_AGE_MILLIS
+    }
 
     private fun liveFirstPage(args: JsonObject) = page(args) == 1 &&
         (args["verify_live"] == JsonPrimitive(true) || args["refresh"] == JsonPrimitive(true))
@@ -133,9 +169,185 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         return end.page.takeIf { page(args) > it }
     }
 
+    private fun cursor(operation: String, args: JsonObject): String? {
+        val token = (args["after"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+        val raw = if (operation == "github_issue" && args["action"] == JsonPrimitive("list_issues")) token.split(':', limit = 3).getOrNull(2) ?: token else token
+        return dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(raw)
+    }
+
+    private fun continuesObservedIssueInventory(operation: String, args: JsonObject, state: Traversal): Boolean =
+        operation == "github_issue" &&
+            args["action"] == JsonPrimitive("list_issues") &&
+            page(args) > 1 &&
+            cursor(operation, args) != null &&
+            1 in state.pages
+
+    // The full issued token, not the provider's unwrapped cursor or a guessed
+    // page number, identifies the exact continuation within this traversal.
+    private fun issueCursorDigest(args: JsonObject): String? =
+        (args["after"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 4096 }
+            ?.content?.let(dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore::digest)
+
+    private fun issuedIssueContinuation(operation: String, args: JsonObject, state: Traversal): Boolean {
+        if (!continuesObservedIssueInventory(operation, args, state) || state.changed || state.inconsistent) return false
+        val number = page(args)
+        val hash = issueCursorDigest(args) ?: return false
+        return number in 2..1000 && state.pages[number - 1]?.terminal == false && state.issuedIssueCursors[hash] == number
+    }
+
+    fun checkpointKey(operation: String, args: JsonObject, result: JsonObject? = null): String =
+        dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest(key(operation, args, result))
+
+    @Synchronized fun needsRestore(operation: String, args: JsonObject): Boolean =
+        numberedRemotePage(operation, args) && page(args) > 1 && key(operation, args) !in traversals
+
+    /** Only hashes and the exact scoped query identity are retained, never remote issue/source bodies. */
+    @Synchronized fun checkpoint(operation: String, args: JsonObject, result: JsonObject): Pair<String, JsonObject>? {
+        if (!numberedRemotePage(operation, args) ||
+            "pagination_progress" !in result ||
+            result["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED")
+        ) {
+            return null
+        }
+        val query = key(operation, args, result)
+        val state = traversals[query] ?: return null
+        if (state.pages.isEmpty()) return null
+        val instant = epochMillis()
+        val snapshot = buildJsonObject {
+            put("schema", "github.pagination-checkpoint.v1")
+            put("query_id", checkpointKey(operation, args, result))
+            put("operation", operation)
+            put("pagination_generation", state.receiptGeneration.evidence())
+            put("started_at_ms", state.startedAtMillis)
+            put("saved_at_ms", instant)
+            put("changed", state.changed)
+            put("inconsistent", state.inconsistent)
+            state.total?.let { put("total", it) }
+            put(
+                "pages",
+                JsonArray(
+                    state.pages.entries.sortedBy { it.key }.map { (page, value) ->
+                        buildJsonObject {
+                            put("page", page)
+                            put("observed_at_ms", value.observedAtMillis)
+                            put("terminal", value.terminal)
+                            put("identities", JsonArray(value.identities.sorted().map(::JsonPrimitive)))
+                        }
+                    }
+                )
+            )
+            put("cursors", JsonObject(state.cursors.mapValues { JsonPrimitive(it.value) }))
+            if (state.issuedIssueCursors.isNotEmpty()) {
+                put("issued_issue_cursors", JsonObject(state.issuedIssueCursors.mapValues { JsonPrimitive(it.value) }))
+            }
+        }
+        return checkpointKey(operation, args, result) to snapshot
+    }
+
+    /** A checkpoint is observation data, never permission; the caller revalidates authority before loading it. */
+    @Synchronized fun restore(operation: String, args: JsonObject, snapshot: JsonObject): String {
+        if (!needsRestore(operation, args)) return "NOT_NEEDED"
+        if (snapshot["schema"] != JsonPrimitive("github.pagination-checkpoint.v1")) return "MALFORMED"
+        if (snapshot["query_id"] != JsonPrimitive(checkpointKey(operation, args)) || snapshot["operation"] != JsonPrimitive(operation)) return "CONTEXT_MISMATCH"
+        if (snapshot["generation_ambiguous"] == JsonPrimitive(true)) return "GENERATION_AMBIGUOUS"
+        val generation = GitHubComparisonPage.generation(snapshot) ?: return "MALFORMED"
+        fun JsonObject.long(field: String): Long? = (get(field) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        fun JsonObject.flag(field: String): Boolean? = (get(field) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+        val instant = epochMillis()
+        val saved = snapshot.long("saved_at_ms") ?: return "MALFORMED"
+        val started = snapshot.long("started_at_ms") ?: return "MALFORMED"
+        if (started > saved || started < 0 || saved < 0) return "MALFORMED"
+        val maximumAge = coverageAgeMillis(operation, args)
+        // Clock rollback cannot establish that a previously issued cursor expired.
+        if (instant < saved) return "EXPIRED"
+        var expired = instant - saved > maximumAge
+        val changed = snapshot.flag("changed") ?: return "MALFORMED"
+        val inconsistent = snapshot.flag("inconsistent") ?: return "MALFORMED"
+        val total = if ("total" in snapshot) snapshot.long("total")?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt() ?: return "MALFORMED" else null
+        val pages = snapshot["pages"] as? JsonArray ?: return "MALFORMED"
+        if (pages.size !in 1..GitHubComparisonPage.MAX_COVERAGE_PAGES) return "MALFORMED"
+        val restored = Traversal(++sequence, generation, started, total = total, changed = changed, inconsistent = inconsistent)
+        val monotonic = now()
+        for (raw in pages) {
+            val item = raw as? JsonObject ?: return "MALFORMED"
+            val number = item.long("page")?.takeIf { it in 1..1000 }?.toInt() ?: return "MALFORMED"
+            val at = item.long("observed_at_ms") ?: return "MALFORMED"
+            val terminal = item.flag("terminal") ?: return "MALFORMED"
+            val ids = item["identities"] as? JsonArray ?: return "MALFORMED"
+            if (number in restored.pages || at > saved || at < started || ids.size > 2048) return "MALFORMED"
+            if (instant - at > maximumAge) expired = true
+            val identities = ids.map { value ->
+                (value as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-z_]+:[a-f0-9]{64}")) }?.content ?: return "MALFORMED"
+            }.toSet()
+            if (identities.size != ids.size) return "MALFORMED"
+            restored.pages[number] = Page(identities, monotonic - (instant - at).coerceAtMost(maximumAge) * 1_000_000L, at, terminal)
+        }
+        val cursors = snapshot["cursors"] as? JsonObject ?: return "MALFORMED"
+        if (cursors.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) return "MALFORMED"
+        for ((cursor, raw) in cursors) {
+            val number = (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return "MALFORMED"
+            if (!cursor.matches(Regex("[a-f0-9]{64}")) || number !in restored.pages) return "MALFORMED"
+            restored.cursors[cursor] = number
+        }
+        val issued = if ("issued_issue_cursors" in snapshot) {
+            snapshot["issued_issue_cursors"] as? JsonObject ?: return "MALFORMED"
+        } else {
+            JsonObject(emptyMap())
+        }
+        if (issued.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) return "MALFORMED"
+        for ((hash, raw) in issued) {
+            val number = (raw as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return "MALFORMED"
+            if (!hash.matches(Regex("[a-f0-9]{64}")) ||
+                number !in 2..1000 ||
+                restored.pages[number - 1]?.terminal != false ||
+                number in restored.issuedIssueCursors.values
+            ) {
+                return "MALFORMED"
+            }
+            restored.issuedIssueCursors[hash] = number
+        }
+        // An expired snapshot is never installed as current coverage. Only a
+        // fully validated issued cursor can authorize proposing a fresh read.
+        if (expired) {
+            return if (issuedIssueContinuation(operation, args, restored)) "EXPIRED_ISSUED_ISSUE_CURSOR" else "EXPIRED"
+        }
+        // An older partial snapshot cannot erase newer local pages that arrived while storage was loading.
+        val query = key(operation, args)
+        if (query in traversals) return "NOT_NEEDED"
+        traversals[query] = restored
+        while (traversals.size > 128) reset(traversals.keys.first())
+        return "RESTORED"
+    }
+
     /** The completion guard and generation ownership must be one atomic dispatch decision. */
     @Synchronized fun preparePage(operation: String, args: JsonObject): Dispatch {
         val completed = completedPage(operation, args)
+        if (completed == null && numberedRemotePage(operation, args)) {
+            val identity = key(operation, args)
+            var state = traversals[identity]
+            if (state?.pages?.values?.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L } == true) {
+                // A continuation of an observed issue inventory cannot keep
+                // accumulating full coverage after its first page expires.
+                // Preserve the old generation for explicit restart and reporting.
+                if (continuesObservedIssueInventory(operation, args, state)) {
+                    return Dispatch(
+                        completedPage = state.pages.keys.maxOrNull(),
+                        errorCode = "GITHUB_PAGINATION_INCOMPLETE",
+                        checkpointExpired = true,
+                        issuedExpiredIssueCursor = issuedIssueContinuation(operation, args, state)
+                    )
+                }
+                reset(identity)
+                state = null
+            }
+            state?.pending?.entries?.removeAll { now() - it.value.at !in 0..300_000_000_000L }
+            val number = page(args)
+            val repeatedCursor = cursor(operation, args)?.let { state?.cursors?.get(it) }?.let { it != number } == true
+            val observed = state?.pages?.keys.orEmpty() + state?.pending?.values.orEmpty().map { it.page }
+            if (repeatedCursor || number !in observed && observed.size >= GitHubComparisonPage.MAX_COVERAGE_PAGES) {
+                return Dispatch(completedPage = state?.pages?.keys?.maxOrNull() ?: number, errorCode = if (repeatedCursor) "GITHUB_PAGINATION_STALLED" else "GITHUB_PAGINATION_LIMIT")
+            }
+        }
         return if (completed != null) Dispatch(completedPage = completed, errorCode = completionError(operation, args)) else Dispatch(observation = beginPage(operation, args))
     }
 
@@ -177,7 +389,23 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         observation.receiptGeneration
     )
 
+    private fun isCommitStatus(operation: String, args: JsonObject): Boolean =
+        operation == "github_context" && args["action"] in setOf(JsonPrimitive("checks"), JsonPrimitive("get_commit_status_summary"))
+
+    private fun commitStatusCollections(result: JsonObject): Map<String, JsonObject> =
+        listOf("check_runs" to "check_details", "statuses" to "status_details").mapNotNull { (name, field) ->
+            (result[field] as? JsonObject)?.let { name to it }
+        }.toMap()
+
     private fun rows(operation: String, args: JsonObject, result: JsonObject): Map<String, JsonArray> {
+        if (isCommitStatus(operation, args)) {
+            val statusCollections = commitStatusCollections(result)
+            if (statusCollections.isNotEmpty()) {
+                return statusCollections.mapNotNull { (name, detail) ->
+                    (detail[name] as? JsonArray)?.let { name to it }
+                }.toMap()
+            }
+        }
         if (operation == "github_pr" && args["action"] == JsonPrimitive("copilot_tasks")) {
             // An empty task list is a valid discovery result. Missing or malformed
             // task data must not borrow coverage from an unrelated collection.
@@ -213,6 +441,13 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
     }
 
     private fun reportedTotal(operation: String, args: JsonObject, result: JsonObject): Int? {
+        if (isCommitStatus(operation, args)) {
+            val details = commitStatusCollections(result)
+            if (details.isNotEmpty()) {
+                val totals = details.values.map { (it["total_count"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { total -> total >= 0 } ?: return null }
+                return totals.sumOf { it.toLong() }.takeIf { it <= Int.MAX_VALUE }?.toInt()
+            }
+        }
         val comparisonFiles = if (
             operation == "github_context" &&
             args["action"] == JsonPrimitive("changed_since")
@@ -233,11 +468,15 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         val files = result["files"] as? JsonArray
         val coverage = result["changed_file_coverage"] as? JsonObject
         val size = (result["effective_per_page"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..100 } ?: 30
-        val expectedRows = total?.let { (it.toLong() - (pageNumber.toLong() - 1L) * size).coerceIn(0L, size.toLong()).toInt() }
+        val reachableTotal = total?.coerceAtMost(GitHubPullFileInventory.REST_LIMIT)
+        val expectedRows = reachableTotal?.let { (it.toLong() - (pageNumber.toLong() - 1L) * size).coerceIn(0L, size.toLong()).toInt() }
         val claimedRows = (result["files_returned"] as? JsonPrimitive)?.content?.toIntOrNull()
         val allFilesObserved = GitHubPullFileInventory.provesComplete(result, total)
-        val expectedMore = total?.let { !allFilesObserved && pageNumber.toLong() * size < it }
-        if (pageNumber > 0 &&
+        val expectedMore = reachableTotal?.let { !allFilesObserved && pageNumber.toLong() * size < it }
+        if (
+            pageNumber > 0 &&
+            reachableTotal != null &&
+            (pageNumber - 1L) * size < maxOf(1, reachableTotal) &&
             expectedRows != null &&
             coverage?.get("reason") == null &&
             files?.size == expectedRows &&
@@ -256,7 +495,7 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
             total?.let { put("reported_total", it) }
             put("contiguous_from_first_page", pageNumber == 1 && coverage?.containsKey("first_unobserved_page") != true)
             if (coverage?.get("reason") == JsonPrimitive("MISSING_PR_FILE_PAGES") && total != null && expectedRows != null && expectedRows == files?.size && claimedRows == expectedRows) {
-                (coverage["first_unobserved_page"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..1000 && it != pageNumber && (it - 1L) * size < total }?.let { put("first_unobserved_page", it) }
+                (coverage["first_unobserved_page"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..1000 && it != pageNumber && (it - 1L) * size < total.coerceAtMost(GitHubPullFileInventory.REST_LIMIT) }?.let { put("first_unobserved_page", it) }
             }
             put("complete", false)
             put("acceptance_status", "NOT_MEASURED")
@@ -361,6 +600,30 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
             // its observed immutable key, which was unavailable before dispatch.
             reset(key)
         }
+        if (isCommitStatus(operation, args) &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.arguments(operation, args, result["commit_sha"]).containsKey("observed_commit_sha")
+        ) {
+            val rejected = buildJsonObject {
+                put("reason", "CHECK_TARGET_MISMATCH")
+                put("complete", false)
+                put("has_more", false)
+                put("traversal_state", "INCOMPLETE")
+                put("message", "The returned check inventory belongs to a different commit. Refresh the requested commit before accepting coverage.")
+                put(
+                    "pagination_progress",
+                    buildJsonObject {
+                        put("schema", "github.pagination-progress.v1")
+                        put("remote_page", page(args))
+                        put("complete", false)
+                        put("acceptance_status", "NOT_MEASURED")
+                    }
+                )
+            }
+            return Assessment(
+                rejected,
+                "GITHUB_PAGINATION_INCOMPLETE"
+            )
+        }
         if (observation != null && observation.query != key) {
             // A symbolic first page resolves its immutable key only in the response.
             // An explicit refresh replaces that key; ordinary reads may reuse its coverage.
@@ -373,16 +636,44 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         }
         val state = traversal(key, liveFirstPage(args))
         val comparisonLimited = operation == "github_context" && args["action"] == JsonPrimitive("changed_since") && GitHubComparisonPage.exceedsCoverageLimit(result)
-        if (state.pages.values.any { now() - it.at !in 0..300_000_000_000L }) {
+        if (state.pages.values.any { now() - it.at !in 0..coverageAgeMillis(operation, args) * 1_000_000L }) {
+            if (continuesObservedIssueInventory(operation, args, state)) {
+                return Assessment(
+                    buildJsonObject {
+                        put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+                        put("complete", false)
+                        put("has_more", false)
+                        put("traversal_state", "INCOMPLETE")
+                        put("message", "Earlier issue pages expired while the read was in flight. Its records cannot complete the expired inventory.")
+                        put(
+                            "pagination_progress",
+                            buildJsonObject {
+                                put("schema", "github.pagination-progress.v1")
+                                put("remote_page", page(args))
+                                put("complete", false)
+                                put("acceptance_status", "NOT_MEASURED")
+                            }
+                        )
+                    },
+                    "GITHUB_PAGINATION_INCOMPLETE",
+                    state.receiptGeneration
+                )
+            }
             state.pages.clear()
+            state.cursors.clear()
+            state.issuedIssueCursors.clear()
             state.total = null
             state.changed = false
             state.inconsistent = false
         }
         state.pending.entries.removeAll { now() - it.value.at !in 0..300_000_000_000L }
         val number = page(args)
+        val cursor = cursor(operation, args)
+        val repeatedCursor = cursor?.let { state.cursors[it] }?.let { it != number } == true
+        if (cursor != null && !repeatedCursor) state.cursors[cursor] = number
         val branchList = operation == "github_context" && args["action"] == JsonPrimitive("list_branches")
-        val rowIds = collections.mapValues { (collection, values) -> values.map { identity(collection, it, branchList) } }
+        val tagList = operation == "github_release" && args["action"] == JsonPrimitive("list_tags")
+        val rowIds = collections.mapValues { (collection, values) -> values.map { identity(collection, it, branchList || tagList) } }
         val identities = rowIds.values.flatMapTo(mutableSetOf()) { it }
         val earlier = state.pages.filterKeys { it < number }.values.flatMapTo(mutableSetOf()) { it.identities }
         val previous = state.pages[number]
@@ -393,7 +684,7 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         if (state.total == null) state.total = total
         state.inconsistent = state.inconsistent || searchIncomplete || result["pagination_inconsistent"] == JsonPrimitive(true) || result["tree_complete"] == JsonPrimitive(false)
         val upstreamMore = if (comparisonLimited) result["upstream_has_more"] ?: result["has_more"] else result["has_more"]
-        state.pages[number] = Page(identities, now(), upstreamMore == JsonPrimitive(false))
+        state.pages[number] = Page(identities, now(), epochMillis(), upstreamMore == JsonPrimitive(false))
         while (traversals.size > 128) reset(traversals.keys.first())
         // Keep memory bounded without silently claiming complete coverage of a truncated traversal.
         if (state.pages.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) {
@@ -404,23 +695,67 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         }
         val all = state.pages.values.flatMapTo(mutableSetOf()) { it.identities }
         val overlap = identities.count { it in earlier }
-        // Offset pages can overlap when branches, pull requests, or check runs move between reads.
+        // Offset pages can overlap when repository inventories or their mutable records move between reads.
         // Even a matching check total cannot establish which rows shared the same observation.
-        val commitChecks = operation == "github_context" &&
-            args["action"] in setOf(JsonPrimitive("get_commit_status_summary"), JsonPrimitive("checks")) &&
-            "check_runs" in collections
-        if (branchList || commitChecks || operation == "github_pr" && args["action"] == JsonPrimitive("list_pull_requests")) {
+        val commitChecks = isCommitStatus(operation, args) && "check_runs" in collections
+        val releaseList = operation == "github_release" && args["action"] == JsonPrimitive("list_releases")
+        val commitList = operation == "github_context" && args["action"] == JsonPrimitive("list_commits")
+        val organizationRepositories = operation == "github_context" && args["action"] == JsonPrimitive("list_organization_repositories")
+        val milestoneList = operation == "github_issue" && args["action"] == JsonPrimitive("list_milestones")
+        if (branchList || tagList || releaseList || commitList || organizationRepositories || commitChecks || milestoneList || operation == "github_pr" && args["action"] == JsonPrimitive("list_pull_requests")) {
             if (all.size < state.pages.values.sumOf { it.identities.size }) state.changed = true
         }
         val repeated = identities.isNotEmpty() && overlap == identities.size
         val emptyRemotePage = identities.isEmpty() && result["has_more"] == JsonPrimitive(true) && ((result["upstream_returned"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0) == 0
-        val stalled = repeated || emptyRemotePage
+        // A terminal check page can overlap after the upstream check inventory
+        // shifts. Keep it incomplete and let check recovery restart at the same SHA.
+        val terminalCheckOverlap = commitChecks && repeated && upstreamMore == JsonPrimitive(false)
+        val stalled = repeated && !terminalCheckOverlap || emptyRemotePage || repeatedCursor
         val terminal = state.pages.filterValues { it.terminal }.keys.minOrNull()
         val boundary = terminal ?: state.pages.keys.maxOrNull() ?: number
         val missing = if (boundary in 1..1000) (1..boundary).filter { it !in state.pages } else emptyList()
         val contiguous = boundary in 1..1000 && missing.isEmpty()
         if (terminal != null && state.pages.any { (page, value) -> page > terminal && value.identities.isNotEmpty() }) state.changed = true
-        val consistent = !state.changed && !state.inconsistent && (state.total == null || all.size == state.total)
+        val statusCoverage = terminal == null ||
+            !isCommitStatus(operation, args) ||
+            commitStatusCollections(result).all { (collection, detail) ->
+                val expected = (detail["total_count"] as? JsonPrimitive)?.content?.toIntOrNull()
+                expected != null && collection in collections && all.count { it.startsWith("$collection:") } == expected
+            }
+        // Retain only native-issued root continuations of the same query.
+        // A cursor read from arbitrary result prose or an unrelated nested
+        // operation is not restart authority.
+        if (operation == "github_issue" &&
+            args["action"] == JsonPrimitive("list_issues") &&
+            !stalled &&
+            terminal == null &&
+            !state.changed &&
+            !state.inconsistent &&
+            upstreamMore == JsonPrimitive(true)
+        ) {
+            val continuation = result["continuation"] as? JsonObject
+            if (continuation != null && continuation["action"] == JsonPrimitive("list_issues")) {
+                val next = JsonObject(args + continuation)
+                val issuedHash = issueCursorDigest(next)
+                val nextPage = page(next)
+                if (issuedHash != null &&
+                    "after" in continuation &&
+                    nextPage == number + 1 &&
+                    nextPage in 2..1000 &&
+                    key(operation, next) == key
+                ) {
+                    if (state.issuedIssueCursors.any { (hash, issuedPage) -> issuedPage == nextPage && hash != issuedHash } ||
+                        state.issuedIssueCursors[issuedHash]?.let { it != nextPage } == true
+                    ) {
+                        state.inconsistent = true
+                        state.issuedIssueCursors.clear()
+                    } else if (state.issuedIssueCursors.size < GitHubComparisonPage.MAX_COVERAGE_PAGES) {
+                        state.issuedIssueCursors[issuedHash] = nextPage
+                    }
+                }
+            }
+        }
+        val consistent = !state.changed && !state.inconsistent && statusCoverage && (state.total == null || all.size == state.total)
         val collecting = !comparisonLimited &&
             terminal != null &&
             missing.isNotEmpty() &&
@@ -445,6 +780,19 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
         val progress = buildJsonObject {
             put("schema", "github.pagination-progress.v1")
             put("remote_page", number)
+            put("maximum_pages", GitHubComparisonPage.MAX_COVERAGE_PAGES)
+            put("operation_id", state.receiptGeneration.identity)
+            put("query_id", checkpointKey(operation, args, result))
+            put("completed_pages", state.pages.size)
+            put("last_successful_page", number)
+            val oldest = state.pages.values.minOf { it.at }
+            val maximumAge = coverageAgeMillis(operation, args)
+            put("continuation_expiry", epochMillis() + (maximumAge - (now() - oldest) / 1_000_000L).coerceAtLeast(0))
+            put("continuation_expiry_scope", "LOCAL_COVERAGE_OBSERVATION")
+            put("coverage_source_policy", if (maximumAge == IMMUTABLE_MAX_AGE_MILLIS) "IMMUTABLE_REVISION" else "MUTABLE_OBSERVATION")
+            put("coverage_max_age_ms", maximumAge)
+            dev.chungjungsoo.gptmobile.data.github.GitHubInventoryQuery.commitSha(result["commit_sha"] ?: args["commit_sha"])?.let { put("source_revision", it) }
+            put("cursor_repeated", repeatedCursor)
             terminal?.let { put("terminal_page", it) }
             put("remote_pages_observed", JsonArray(state.pages.keys.sorted().map(::JsonPrimitive)))
             put("upstream_rows_returned", collections.values.sumOf { it.size })
@@ -486,7 +834,7 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
                 put("traversal_state", "COLLECTING")
             }
         } else {
-            deduplicated
+            deduplicated + ("complete" to JsonPrimitive(false))
         }
         val output = JsonObject(settled + ("pagination_progress" to progress) + if (visibleCount != null && "returned" in result) mapOf("returned" to JsonPrimitive(visibleCount)) else emptyMap()).let {
             if (comparisonLimited) requireNotNull(GitHubComparisonPage.limitResult(args, it)) else it
@@ -499,17 +847,34 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
                     output.filterKeys { it !in setOf("continuation", "continuation_call", "remote_continuations", "next_page") } + buildJsonObject {
                         put(
                             "reason",
-                            if (repeated) {
+                            if (repeatedCursor) {
+                                "REPEATED_REMOTE_CURSOR"
+                            } else if (repeated && !terminalCheckOverlap) {
                                 "REPEATED_REMOTE_PAGE"
                             } else if (emptyRemotePage) {
                                 "EMPTY_REMOTE_PAGE_WITH_CONTINUATION"
+                            } else if (state.changed) {
+                                "REMOTE_SOURCE_CHANGED"
+                            } else if (state.inconsistent) {
+                                "INCONSISTENT_REMOTE_PAGINATION"
+                            } else if (!contiguous) {
+                                "PAGINATION_CONTINUATION_OMITTED"
                             } else {
                                 "INCOMPLETE_REMOTE_COVERAGE"
                             }
                         )
                         put("complete", false)
                         put("has_more", false)
-                        put("traversal_state", if (stalled) "STALLED" else "INCOMPLETE")
+                        put(
+                            "traversal_state",
+                            if (stalled) {
+                                "STALLED"
+                            } else if (state.changed) {
+                                "SOURCE_CHANGED"
+                            } else {
+                                "INCOMPLETE"
+                            }
+                        )
                         put("upstream_has_more", if (comparisonLimited) output.getValue("upstream_has_more") else result["has_more"] ?: JsonPrimitive(false))
                         put("message", if (comparisonLimited) output.getValue("message") else JsonPrimitive("Remote pagination did not establish complete coverage. Retain these observations and deliberately refresh page 1 with verify_live=true; do not count repeated rows as new records or accepted tests."))
                     }
@@ -535,6 +900,8 @@ internal class GitHubPaginationBoundary(private val now: () -> Long = System::na
     }
 
     companion object {
+        private const val MAX_AGE_MILLIS = 300_000L
+        private const val IMMUTABLE_MAX_AGE_MILLIS = 86_400_000L
         private val SEARCH_ACTIONS = setOf("search_issues", "search_commits", "search_repositories").map(::JsonPrimitive).toSet()
         private val COLLECTIONS = setOf("items", "workflow_runs", "workflows", "jobs", "artifacts", "check_runs", "pull_requests", "commits", "comments", "reviews", "threads", "files", "releases", "tags")
     }

@@ -4,15 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspace
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringActivityPage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringBinding
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringCheckpoints
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSettings
-import dev.chungjungsoo.gptmobile.data.github.GatewayObserverPolling
+import dev.chungjungsoo.gptmobile.data.github.GatewayObservationPolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceCommandReceipt
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceSource
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceSourcePath
+import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceTransportFallback
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceTree
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.di.IoDispatcher
@@ -40,6 +42,8 @@ data class GatewayEngineeringUiState(
     val candidateCursor: CandidatePageCursor? = null,
     val checkpoints: Pair<GatewayEngineeringBinding, dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringCheckpoints>? = null,
     val workspaceRequestId: String? = null,
+    val activityPage: GatewayEngineeringActivityPage? = null,
+    val activityCursors: List<Int?> = listOf(null),
     val workspace: GatewayAgentWorkspace? = null,
     val workspaceCandidates: GatewayEngineeringCheckpoints? = null,
     val workspaceCandidate: CandidatePageCursor? = null,
@@ -48,7 +52,10 @@ data class GatewayEngineeringUiState(
     val workspaceTreeQuery: String = "",
     val workspaceSource: GatewayWorkspaceSource? = null,
     val workspaceReceipt: GatewayWorkspaceCommandReceipt? = null,
-    val workspaceNotice: String? = null
+    val workspaceNotice: String? = null,
+    val outputDownloads: Map<String, dev.chungjungsoo.gptmobile.data.github.GatewayOutputDownloadStatus> = emptyMap(),
+    val readRouteRequestId: String? = null,
+    val readRouteChoices: List<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayQualifiedReadRoute> = emptyList()
 )
 
 @HiltViewModel
@@ -71,16 +78,19 @@ class GatewayEngineeringViewModel @Inject constructor(
             if (chat == chatId) return
             chat = chatId
             epoch.incrementAndGet().also {
-                mutable.update { it.copy(bindings = emptyList(), evidencePreview = null, candidateCursor = null, checkpoints = null, error = null, workspaceRequestId = null, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null) }
+                mutable.update { it.copy(bindings = emptyList(), evidencePreview = null, candidateCursor = null, checkpoints = null, error = null, workspaceRequestId = null, activityPage = null, activityCursors = listOf(null), workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null, outputDownloads = emptyMap()) }
             }
         }
         polling?.cancel()
         localRead?.cancel()
+        mutable.update { it.copy(readRouteRequestId = null, readRouteChoices = emptyList()) }
         localRead = viewModelScope.launch(ioDispatcher) {
             try {
                 val saved = repository.bindings(chatId)
                 val options = repository.options()
                 updateForEpoch(selectedEpoch) { it.copy(bindings = saved, options = options) }
+                val downloads = repository.retainedOutputDownloads(chatId)
+                updateForEpoch(selectedEpoch) { it.copy(outputDownloads = downloads) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -109,20 +119,19 @@ class GatewayEngineeringViewModel @Inject constructor(
             while (isActive && epoch.get() == selectedEpoch) {
                 var nextDelayMillis = 30_000L
                 try {
-                    val bindings = repository.bindings(chatId)
-                    // An unavailable older job must not starve later jobs in this chat.
-                    val failure = GatewayObserverPolling.observeAll(bindings.map { it.request.requestId }) {
-                        repository.observe(it)
+                    val observation = repository.observeVisible(chatId) {
+                        refreshVisibleWorkspace(selectedEpoch, repository.bindingHeaders(chatId))
                     }
                     val saved = repository.bindings(chatId)
-                    updateForEpoch(selectedEpoch) { it.copy(bindings = saved, error = failure?.message) }
-                    refreshVisibleWorkspace(selectedEpoch, saved)
-                    val activeStates = setOf("QUEUED", "ACCEPTED", "STARTING", "RUNNING", "PLAN", "READ", "IMPLEMENT", "REVIEW", "TEST", "COMMIT", "OPEN_PR", "CI", "WAIT_CI", "PROMOTE", "MERGE", "VERIFY", "CANCELLING")
-                    val active = saved.any { binding -> binding.job == null || binding.job.state.uppercase() in activeStates }
-                    nextDelayMillis = if (active) 5_000 else 30_000
+                    updateForEpoch(selectedEpoch) { it.copy(bindings = saved, error = observation.failure?.message) }
+                    val unavailable = observation.reason in setOf(GatewayObservationPolicy.Reason.NETWORK_UNAVAILABLE, GatewayObservationPolicy.Reason.NETWORK_UNKNOWN)
+                    if (observation.failure != null || unavailable) clearWorkspaceAuthority(selectedEpoch, observation.failure, unavailable)
+                    val active = saved.any { GatewayObservationPolicy.isActiveState(it.job?.state, it.job?.controlSnapshot()?.acceptedOwner == true, it.job?.controls?.status) }
+                    nextDelayMillis = GatewayObservationPolicy.visibleInterval(observation, active)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
+                    clearWorkspaceAuthority(selectedEpoch, failure)
                     updateForEpoch(selectedEpoch) { it.copy(error = failure.message) }
                 }
                 delay(nextDelayMillis)
@@ -133,13 +142,24 @@ class GatewayEngineeringViewModel @Inject constructor(
     private suspend fun refreshVisibleWorkspace(selectedEpoch: Long, bindings: List<GatewayEngineeringBinding>) {
         val requestId = mutable.value.workspaceRequestId ?: return
         if (mutable.value.busy || bindings.none { it.request.requestId == requestId }) return
-        val board = repository.workspace(requestId)
+        val board = repository.observeWorkspace(requestId) ?: return
         updateForEpoch(selectedEpoch) { if (it.workspaceRequestId == requestId) it.copy(workspace = board) else it }
         if (bindings.single { it.request.requestId == requestId }.workspaceCommand?.settled == false) {
-            val receipt = repository.reconcileWorkspaceCommand(requestId)
+            val receipt = repository.observeWorkspaceCommand(requestId) ?: return
             updateForEpoch(selectedEpoch) { if (it.workspaceRequestId == requestId) it.copy(workspaceReceipt = receipt) else it }
             val refreshed = repository.bindings(chat)
             updateForEpoch(selectedEpoch) { it.copy(bindings = refreshed) }
+        }
+    }
+
+    /** A failed live read cannot leave yesterday's action/check view looking current. */
+    private suspend fun clearWorkspaceAuthority(selectedEpoch: Long, failure: Exception?, transportUnavailable: Boolean = false) {
+        val requestId = mutable.value.workspaceRequestId ?: return
+        val saved = GatewayWorkspaceTransportFallback.afterObservation(failure, mutable.value.workspace, transportUnavailable) {
+            repository.savedWorkspace(requestId)
+        }
+        updateForEpoch(selectedEpoch) {
+            if (it.workspaceRequestId == requestId) it.copy(workspace = saved, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceSource = null, workspaceReceipt = null) else it
         }
     }
 
@@ -152,10 +172,25 @@ class GatewayEngineeringViewModel @Inject constructor(
         repository.control(binding.request.requestId, expected, action)
     }
 
+    /** Explicit user controls; automatic observation never calls these methods. */
+    fun pause(binding: GatewayEngineeringBinding, expected: GatewayEngineeringJob) = control(binding, expected, "pause")
+
+    fun resumeOrKeepRunning(binding: GatewayEngineeringBinding, expected: GatewayEngineeringJob) = control(binding, expected, "resume")
+
     /** Explicit recovery retains the saved idempotency key and selected execution binding. */
     fun reconnect(binding: GatewayEngineeringBinding) = action { repository.reconnect(binding.request.requestId) }
 
     fun check(binding: GatewayEngineeringBinding) = action { repository.observe(binding.request.requestId) }
+
+    fun readRoutes(binding: GatewayEngineeringBinding) = action { selectedEpoch ->
+        val choices = repository.qualifiedReadRoutes(binding.request.requestId)
+        updateForEpoch(selectedEpoch) { it.copy(readRouteRequestId = binding.request.requestId, readRouteChoices = choices) }
+    }
+
+    fun handoffReads(binding: GatewayEngineeringBinding, routeId: String) = action { selectedEpoch ->
+        repository.handoffReadOnly(binding.request.requestId, requireNotNull(binding.job), routeId)
+        updateForEpoch(selectedEpoch) { it.copy(readRouteRequestId = null, readRouteChoices = emptyList()) }
+    }
 
     fun markSeen(binding: GatewayEngineeringBinding) = action { repository.markSeen(binding.request.requestId) }
 
@@ -164,16 +199,35 @@ class GatewayEngineeringViewModel @Inject constructor(
         updateForEpoch(selectedEpoch) { it.copy(evidencePreview = text, candidateCursor = null) }
     }
 
-    fun exportOutput(binding: GatewayEngineeringBinding, output: kotlinx.serialization.json.JsonObject, context: android.content.Context, uri: android.net.Uri) = action {
-        val temporary = java.io.File.createTempFile("gateway-output-", null, context.cacheDir)
+    fun outputDownloadKey(binding: GatewayEngineeringBinding, output: JsonObject): String? = runCatching { repository.outputDownload(binding, output).key }.getOrNull()
+
+    fun exportOutput(binding: GatewayEngineeringBinding, output: JsonObject, context: android.content.Context, uri: android.net.Uri) = action { selectedEpoch ->
+        val key = requireNotNull(outputDownloadKey(binding, output))
         try {
-            temporary.outputStream().use { repository.exportOutput(binding.request.requestId, output, it) }
-            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "The selected document could not be opened for writing." }.use { destination ->
-                temporary.inputStream().use { it.copyTo(destination) }
-            }
+            repository.exportOutput(
+                binding.request.requestId,
+                output,
+                openDestination = {
+                    check(epoch.get() == selectedEpoch && chat == binding.chatId) { "The conversation changed. Return to the original output to finish saving it." }
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "The selected document could not be opened for writing. The verified download is retained for retry." }
+                },
+                progress = { status -> updateForEpoch(selectedEpoch) { it.copy(outputDownloads = if (status == null) it.outputDownloads - key else it.outputDownloads + (key to status)) } }
+            )
         } finally {
-            temporary.delete()
+            val retained = repository.retainedOutputDownloads(binding.chatId)
+            updateForEpoch(selectedEpoch) { it.copy(outputDownloads = retained) }
         }
+    }
+
+    fun discardOutputDownload(binding: GatewayEngineeringBinding, output: JsonObject) = action { selectedEpoch ->
+        repository.discardOutputDownload(binding.request.requestId, output)
+        val retained = repository.retainedOutputDownloads(binding.chatId)
+        updateForEpoch(selectedEpoch) { it.copy(outputDownloads = retained) }
+    }
+
+    fun discardOutputDownloads(binding: GatewayEngineeringBinding) = action { selectedEpoch ->
+        repository.discardOutputDownloadsForChat(binding.chatId)
+        updateForEpoch(selectedEpoch) { it.copy(outputDownloads = emptyMap()) }
     }
 
     fun queuePlanEdit(binding: GatewayEngineeringBinding, text: String, commandId: String) = action {
@@ -197,24 +251,47 @@ class GatewayEngineeringViewModel @Inject constructor(
 
     fun openWorkspace(binding: GatewayEngineeringBinding) = action { selectedEpoch ->
         updateForEpoch(selectedEpoch) {
-            if (it.workspaceRequestId == binding.request.requestId) it else it.copy(workspaceRequestId = binding.request.requestId, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null)
+            it.copy(workspaceRequestId = binding.request.requestId, activityPage = null, activityCursors = listOf(null), workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null)
         }
-        repository.observe(binding.request.requestId)
-        val board = repository.workspace(binding.request.requestId)
+        val board = repository.openWorkspace(binding.request.requestId)
         updateForEpoch(selectedEpoch) { if (it.workspaceRequestId == binding.request.requestId) it.copy(workspace = board) else it }
-        if (repository.bindings().single { it.request.requestId == binding.request.requestId }.workspaceCommand != null) {
+        if (board.historicalObservation == null && repository.bindingHeaders(binding.chatId).single { it.request.requestId == binding.request.requestId }.workspaceCommand != null) {
             val receipt = repository.reconcileWorkspaceCommand(binding.request.requestId)
             updateForEpoch(selectedEpoch) { if (it.workspaceRequestId == binding.request.requestId) it.copy(workspaceReceipt = receipt) else it }
         }
     }
 
+    fun activityPage(binding: GatewayEngineeringBinding, beforeRevision: Int?, newer: Boolean = false) = action { selectedEpoch ->
+        val original = mutable.value
+        check(original.workspaceRequestId == binding.request.requestId)
+        val previous = original.activityCursors
+        if (newer) {
+            check(previous.size > 1 && previous[previous.lastIndex - 1] == beforeRevision)
+        } else {
+            check(beforeRevision != null && (previous.last() == null || beforeRevision < requireNotNull(previous.last())))
+        }
+        val page = repository.activityPage(binding.request.requestId, beforeRevision)
+        check(page.requestId == binding.request.requestId && page.beforeRevision == beforeRevision)
+        updateForEpoch(selectedEpoch) {
+            if (it.workspaceRequestId == binding.request.requestId && it.activityCursors == previous) {
+                it.copy(
+                    activityPage = page.takeIf { beforeRevision != null },
+                    activityCursors = if (newer) previous.dropLast(1) else previous + beforeRevision
+                )
+            } else {
+                it
+            }
+        }
+    }
+
     fun closeWorkspace() {
-        mutable.update { it.copy(workspaceRequestId = null, workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null) }
+        mutable.update { it.copy(workspaceRequestId = null, activityPage = null, activityCursors = listOf(null), workspace = null, workspaceCandidates = null, workspaceCandidate = null, workspaceDiff = null, workspaceTree = null, workspaceTreeQuery = "", workspaceSource = null, workspaceReceipt = null, workspaceNotice = null) }
     }
 
     fun workspaceCommand(binding: GatewayEngineeringBinding, action: String, arguments: JsonObject = JsonObject(emptyMap())) = action { selectedEpoch ->
         val board = requireNotNull(mutable.value.workspace).also {
             check(mutable.value.workspaceRequestId == binding.request.requestId && it.jobId == binding.job?.id)
+            it.requireBinding(binding)
         }
         try {
             val receipt = repository.workspaceCommand(binding.request.requestId, board, action, arguments)
@@ -321,6 +398,7 @@ class GatewayEngineeringViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                clearWorkspaceAuthority(selectedEpoch, failure)
                 updateForEpoch(selectedEpoch) { it.copy(error = failure.message) }
             } finally {
                 mutable.update { it.copy(busy = false) }

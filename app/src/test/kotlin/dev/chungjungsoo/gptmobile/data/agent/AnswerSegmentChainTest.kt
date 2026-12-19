@@ -48,6 +48,20 @@ class AnswerSegmentChainTest {
     }
 
     @Test
+    fun documentCheckpointsCommitCompleteBlocksAndFlushTheTail() {
+        val first = "A finding.\n\n"
+        val partial = first + "```gptmobile-visual\n{"
+        val committed = AnswerSegmentChain.append(emptyList(), "run", 4, partial, documentAware = true, final = false)
+        assertEquals(first, AnswerSegmentChain.text(committed, "run", 4))
+        val complete = partial + "}" + "\n```\nTrailing text"
+        val extended = committed + AnswerSegmentChain.append(committed, "run", 4, complete, documentAware = true, final = false)
+        assertEquals(complete.substringBefore("Trailing text"), AnswerSegmentChain.text(extended, "run", 4))
+        val finished = extended + AnswerSegmentChain.append(extended, "run", 4, complete, documentAware = true, final = true)
+        assertEquals(complete, AnswerSegmentChain.text(finished, "run", 4))
+        assertEquals(committed, finished.take(committed.size))
+    }
+
+    @Test
     fun ix08StaleFenceAndChangedPrefixAreRejected() {
         val first = AnswerSegmentChain.append(emptyList(), "run", 2, "first chapter")
         assertThrows(IllegalArgumentException::class.java) { AnswerSegmentChain.append(first, "run", 3, "first chapter and more") }

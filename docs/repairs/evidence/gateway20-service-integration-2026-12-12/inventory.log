@@ -1,0 +1,6 @@
+test_committed_inventory_matches_current_source (test_app_audit_inventory.AppAuditInventoryTest.test_committed_inventory_matches_current_source) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.302s
+
+OK

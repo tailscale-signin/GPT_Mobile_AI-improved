@@ -1,0 +1,19 @@
+JUnit version 4.13.2
+.GitHub ordinary schema: 5093 UTF-8 bytes, 1698 estimated tokens, 3 facade definitions
+E.Compact GitHub schema costs: [(github_context_inspect, 364), (github_read, 545), (github_search, 802), (discover_available_tools, 363)]; total=2074
+E
+Time: 0.097
+There were 2 failures:
+1) ordinaryRepositorySchemaExactBudgetAssertion(dev.chungjungsoo.gptmobile.data.agent.HostNativeSchemaBudgetAssertions)
+java.lang.AssertionError: Ordinary schema estimate was 1698; expanded admission contracts must remain under 1600 tokens
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.agent.HostNativeSchemaBudgetAssertions.ordinaryRepositorySchemaExactBudgetAssertion(HostNativeSchemaBudgetAssertions.kt:22)
+2) selectedGitHubHintsExactBudgetAssertion(dev.chungjungsoo.gptmobile.data.agent.HostNativeSchemaBudgetAssertions)
+java.lang.AssertionError: Compact GitHub schema costs: [(github_context_inspect, 364), (github_read, 545), (github_search, 802), (discover_available_tools, 363)]
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.agent.HostNativeSchemaBudgetAssertions.selectedGitHubHintsExactBudgetAssertion(HostNativeSchemaBudgetAssertions.kt:33)
+
+FAILURES!!!
+Tests run: 2,  Failures: 2

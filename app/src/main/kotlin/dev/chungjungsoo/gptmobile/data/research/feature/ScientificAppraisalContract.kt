@@ -44,7 +44,7 @@ data class ValidatedScientificAppraisal(val passages: List<EvidencePassage>, val
 /** Original rubric: concern explanations, never a numerical probability of scientific truth. */
 internal object ScientificAppraisalContract {
     val domains = listOf("Design and allocation", "Measurement", "Missing data", "Analysis and reporting", "Applicability", "Transparency")
-    val fieldNames = setOf("randomized_n", "analyzed_n", "arm_n", "follow_up", "design", "population", "intervention", "comparator", "outcome", "effect", "uncertainty", "funding", "registration", "data_availability", "conflicts", "limitations")
+    val fieldNames = setOf("randomized_n", "analyzed_n", "arm_n", "follow_up", "design", "population", "intervention", "comparator", "outcome", "effect", "uncertainty", "funding", "registration", "cohort_id", "data_availability", "conflicts", "limitations")
     fun rubric(design: StudyDesign): Map<String, String> {
         val specific = when (design) {
             StudyDesign.RANDOMIZED_TRIAL -> "Random sequence, allocation concealment, attrition by arm and intention-to-treat analysis"
@@ -173,7 +173,9 @@ internal object ScientificAppraisalContract {
             fields
         }
         val rawJudgments = examinationField("judgments") { root["judgments"] as? JsonArray ?: error("judgments must be an array") }
-        examinationField("judgments") { require(rawJudgments.size <= domains.size) { "judgments must contain at most ${domains.size} rows" } }
+        // One bounded duplicate per domain can be normalized or repaired. It cannot
+        // create additional rubric domains or an unbounded repair request.
+        examinationField("judgments") { require(rawJudgments.size <= domains.size * 2) { "judgments must contain at most ${domains.size * 2} rows before duplicate normalization" } }
         val judgments = examinationRows("judgments", rawJudgments, fieldIssues) { value ->
             val row = value as? JsonObject ?: error("Malformed judgment")
             require(row.keys.all { it in setOf("domain", "concern", "rationale", "passageIds", "applicability") })
@@ -191,11 +193,18 @@ internal object ScientificAppraisalContract {
             require(concern in setOf(ScientificConcern.UNKNOWN, ScientificConcern.NOT_APPLICABLE) || cited.isNotEmpty())
             AppraisalJudgment(domain, concern, rationale, cited.map { it.passageId }, string(row, "applicability")?.take(600).orEmpty())
         }
-        val seenDomains = mutableSetOf<String>()
-        rawJudgments.forEachIndexed { index, value ->
-            val domain = (value as? JsonObject)?.let { string(it, "domain") }
-            if (domain != null && !seenDomains.add(domain)) fieldIssues += ExaminationFieldIssue("judgments[$index]", "Each domain must occur once")
+        val conflictingDomains = judgments.groupBy { it.domain }.filterValues { it.distinct().size > 1 }.keys
+        if (conflictingDomains.isNotEmpty()) {
+            val additionalIssues = fieldIssues.filter { it.path.startsWith("judgments[") }.joinToString { it.detail }
+            fieldIssues.removeAll { it.path.startsWith("judgments[") }
+            fieldIssues += ExaminationFieldIssue(
+                "judgments",
+                "Conflicting duplicate domains: ${conflictingDomains.joinToString()}. Return at most ${domains.size} rows with one judgment per domain; preserve contrary evidence and UNKNOWN for unresolved disagreement. $additionalIssues".trim(),
+                ExaminationFieldIssueCode.DUPLICATE_DOMAIN_CONFLICT
+            )
         }
+        val identicalDuplicates = judgments.groupBy { it.domain }.filterValues { it.size > 1 && it.distinct().size == 1 }.keys
+        identicalDuplicates.forEach { fieldGaps += "$it: repeated identical judgment normalized to one domain" }
         val completeJudgments = domains.map { domain -> judgments.firstOrNull { it.domain == domain } ?: AppraisalJudgment(domain, ScientificConcern.UNKNOWN, "Not assessed from available source passages", emptyList(), "Coverage incomplete") }
         val limitations = examinationField("limitations") { requireNotNull(strings(root, "limitations")) { "limitations must be a string array" } }
         examinationField("limitations") { require(limitations.size <= 12 && limitations.all { it.length in 1..1000 }) { "limitations must contain at most 12 nonempty strings of at most 1000 characters" } }

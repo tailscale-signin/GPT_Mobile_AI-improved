@@ -1,0 +1,43 @@
+{
+  "schema": "gateway.engineering-regression.v1",
+  "host": "Linux",
+  "python": "3.12.16",
+  "investigation": {
+    "files": 2400,
+    "relationships_checked": 1200,
+    "fixture_sha256": "ae1efd8e583a01445f89b1bf8113b149c6c932e46d0cd6f358c354baabf643d4",
+    "extraction_us": 211200,
+    "build_us": 115372,
+    "investigation_us": 6183,
+    "paired_lookups": 123,
+    "trials_us": {
+      "scan": [
+        98643,
+        91331,
+        48081
+      ],
+      "index": [
+        217,
+        54,
+        125
+      ]
+    },
+    "speed_regression": false
+  },
+  "patches": {
+    "trials": 64,
+    "exact_repairs": 64,
+    "stale_rejected": 64,
+    "duration_us": 2796
+  },
+  "recovery_and_workers": {
+    "recovery_us": 2736,
+    "stale_commits": 0,
+    "waves": 2,
+    "concurrent_workers": 2,
+    "workers_completed": 3,
+    "coordination_us": 41598
+  },
+  "scope": "Generated source, real local SQLite, controlled worker replies. No live model, provider or remote writes.",
+  "release_authority": false
+}

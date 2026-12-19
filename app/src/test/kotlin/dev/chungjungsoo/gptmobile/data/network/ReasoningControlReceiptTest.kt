@@ -44,6 +44,25 @@ class ReasoningControlReceiptTest {
         assertNull(ReasoningControlReceipt.fromPayload("""{"generationConfig":{"thinkingConfig":{"thinkingBudget":999999999999999999999}}}""", config).transmittedControl)
     }
 
+    @Test fun acceptedSliderAndNativeAnthropicWireEffortAreSeparateFromObservedBehavior() {
+        val config = ProviderRequestConfig(
+            "https://api.anthropic.com/v1",
+            null,
+            requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        )
+        val receipt = ReasoningControlReceipt.fromPayload("""{"thinking":{"type":"adaptive"},"output_config":{"effort":"high","format":{"schema":{"secret":"private"}}}}""", config)
+        val evidence = receipt.evidence()
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("PRO"), evidence["requested_intelligence_effort"])
+        assertEquals("thinking.type=adaptive;output_config.effort=high", receipt.transmittedControl)
+        assertFalse(receipt.transmitsDisable)
+        assertEquals(kotlinx.serialization.json.JsonNull, evidence["effective_reasoning"])
+        assertFalse(evidence.toString().contains("private"))
+        val unsupported = ReasoningControlReceipt.fromPayload("""{"output_config":{"effort":"unrecognized"}}""", config)
+        assertNull(unsupported.transmittedControl)
+        assertEquals("NOT_TRANSMITTED", unsupported.providerSupport)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("PRO"), unsupported.evidence()["requested_intelligence_effort"])
+    }
+
     @Test fun explicitOffAndEitherSupportedTemplateParameterRemainObservableWithoutClaimingServerSupport() {
         for (parameter in listOf("enable_thinking", "thinking")) {
             val receipt = ReasoningControlReceipt.fromPayload("""{"chat_template_kwargs":{"$parameter":false}}""", allowReasoning = true, requestedMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
@@ -56,6 +75,23 @@ class ReasoningControlReceiptTest {
         assertTrue(absent.disableRequested)
         assertFalse(absent.transmitsDisable)
         assertEquals("NOT_TRANSMITTED", absent.providerSupport)
+    }
+
+    @Test fun nativeGoogleLevelReceiptNeverClaimsDisableOrObservedComputation() {
+        val config = ProviderRequestConfig(
+            "https://generativelanguage.googleapis.com/",
+            null,
+            allowReasoning = false,
+            requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+        )
+        val receipt = ReasoningControlReceipt.fromPayload("""{"generationConfig":{"thinkingConfig":{"thinkingLevel":"MINIMAL","private":"hidden"}}}""", config)
+        assertTrue(receipt.disableRequested)
+        assertFalse(receipt.transmitsDisable)
+        assertEquals("generationConfig.thinkingConfig.thinkingLevel=MINIMAL", receipt.transmittedControl)
+        assertEquals("EFFORT_ONLY", receipt.providerSupport)
+        assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        assertFalse(receipt.evidence().toString().contains("hidden"))
+        assertNull(ReasoningControlReceipt.fromPayload("""{"generationConfig":{"thinkingConfig":{"thinkingLevel":"arbitrary"}}}""", config).transmittedControl)
     }
 
     @Test fun requestedDisableDoesNotInventATransmittedControl() {
@@ -93,5 +129,61 @@ class ReasoningControlReceiptTest {
         assertEquals(kotlinx.serialization.json.JsonNull, evidence["effective_reasoning"])
         assertEquals(kotlinx.serialization.json.JsonPrimitive("NOT_MEASURED"), evidence["effective_settings_source"])
         assertEquals(kotlinx.serialization.json.JsonNull, receipt.copy(profileRevision = "invalid-revision").evidence()["profile_revision"])
+    }
+
+    @Test fun contradictoryNativeControlsCannotQualifyAnUnambiguousDisableReceipt() {
+        val cases = listOf(
+            """{"reasoning":{"enabled":false,"effort":"high"}}""",
+            """{"reasoning":{"enabled":true},"reasoning_effort":"none"}""",
+            """{"chat_template_kwargs":{"enable_thinking":false,"thinking":true}}""",
+            """{"thinking":{"type":"disabled","budget_tokens":1024}}""",
+            """{"generationConfig":{"thinkingConfig":{"thinkingBudget":0,"thinkingLevel":"LOW"}}}""",
+            """{"reasoning_effort":"none","generationConfig":{"thinkingConfig":{"thinkingBudget":-1}}}"""
+        )
+        for (payload in cases) {
+            val receipt = ReasoningControlReceipt.fromPayload(payload, allowReasoning = false)
+            assertTrue(receipt.disableRequested)
+            assertFalse(receipt.transmitsDisable)
+            assertEquals("CONFLICTING", receipt.providerSupport)
+            assertTrue(receipt.serializedControls.orEmpty().size >= 2)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(false), receipt.evidence()["serialized_disable"])
+            assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        }
+    }
+
+    @Test fun documentedMaximumEffortsRemainObservableAndCannotHideConflicts() {
+        for (effort in listOf("max", "ultra")) {
+            for ((payload, control) in listOf(
+                """{"reasoning_effort":"$effort"}""" to "reasoning_effort=$effort",
+                """{"reasoning":{"effort":"$effort"}}""" to "reasoning.effort=$effort"
+            )) {
+                val receipt = ReasoningControlReceipt.fromPayload(payload, allowReasoning = false)
+                assertEquals(control, receipt.transmittedControl)
+                assertEquals("EFFORT_ONLY", receipt.providerSupport)
+                assertFalse(receipt.transmitsDisable)
+                assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+            }
+            val conflict = ReasoningControlReceipt.fromPayload(
+                """{"thinking":{"type":"disabled"},"reasoning_effort":"$effort"}""",
+                allowReasoning = false
+            )
+            assertEquals("CONFLICTING", conflict.providerSupport)
+            assertFalse(conflict.transmitsDisable)
+            assertEquals(2, conflict.serializedControls.orEmpty().size)
+        }
+    }
+
+    @Test fun visibilityAndOutputStyleDoNotTurnARealDisableIntoAConflict() {
+        val cases = listOf(
+            """{"generationConfig":{"thinkingConfig":{"thinkingBudget":0,"includeThoughts":true}}}""",
+            """{"thinking":{"type":"disabled"},"output_config":{"effort":"high"}}""",
+            """{"reasoning":{"enabled":false,"effort":"none"}}"""
+        )
+        for (payload in cases) {
+            val receipt = ReasoningControlReceipt.fromPayload(payload, allowReasoning = false)
+            assertTrue(receipt.transmitsDisable)
+            assertEquals("UNVERIFIED", receipt.providerSupport)
+            assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        }
     }
 }

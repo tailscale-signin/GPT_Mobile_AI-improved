@@ -1,0 +1,9 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "source_head": "2ea5869e93bef085a0e321c9971ed03ab6f1f36d",
+  "working_branch": "repair/adaptive-active-controls-20261212",
+  "intent": "Implement active-run Finish now and explicit accepted-task Think deeper effort revisions through actual execution/UI boundaries while preserving task identity, accepted hard limits, authorization, privacy, unknown-write reconciliation and cancellation. Do not certify acceptance or edit shared release holds/generated inventories."
+}

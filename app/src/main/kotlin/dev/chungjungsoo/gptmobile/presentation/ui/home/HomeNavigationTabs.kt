@@ -22,22 +22,25 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
 internal enum class HomeDestination { CHATS, GATEWAY, FAVORITES }
 
-/** Navigation exists independently of connection discovery; asynchronous status cannot move a tab. */
+/** Gateway navigation exists only while a connection is available. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeNavigationTabs(
     selected: HomeDestination,
+    gatewayOnline: Boolean,
     onChats: () -> Unit,
     onGateway: () -> Unit,
     onFavorites: () -> Unit
 ) {
+    val destinations = HomeDestination.entries.filter { it != HomeDestination.GATEWAY || gatewayOnline }
+    val selectedIndex = destinations.indexOf(selected).coerceAtLeast(0)
     PrimaryTabRow(
-        selectedTabIndex = selected.ordinal,
+        selectedTabIndex = selectedIndex,
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.primary,
         indicator = {
             TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorOffset(selected.ordinal, matchContentSize = true),
+                modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = true),
                 width = Dp.Unspecified,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -52,15 +55,17 @@ internal fun HomeNavigationTabs(
             text = { Text(stringResource(R.string.chats)) },
             icon = { Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null) }
         )
-        Tab(
-            modifier = Modifier.testTag("home_gateway"),
-            selected = selected == HomeDestination.GATEWAY,
-            onClick = onGateway,
-            selectedContentColor = MaterialTheme.colorScheme.primary,
-            unselectedContentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-            text = { Text(stringResource(R.string.gateway_menu_title)) },
-            icon = { Icon(Icons.Rounded.CloudQueue, contentDescription = null) }
-        )
+        if (gatewayOnline) {
+            Tab(
+                modifier = Modifier.testTag("home_gateway"),
+                selected = selected == HomeDestination.GATEWAY,
+                onClick = onGateway,
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                text = { Text(stringResource(R.string.gateway_menu_title)) },
+                icon = { Icon(Icons.Rounded.CloudQueue, contentDescription = null) }
+            )
+        }
         Tab(
             selected = selected == HomeDestination.FAVORITES,
             onClick = onFavorites,

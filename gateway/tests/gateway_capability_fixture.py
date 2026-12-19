@@ -47,14 +47,14 @@ def normalized_capabilities(payload):
 
 
 @contextmanager
-def running_capability_gateway():
+def running_capability_gateway(*, backend_type=Backend, mcp_servers=None, exclusive_tools=None):
     """Use isolated local state and an empty MCP inventory; never live user config."""
-    Backend.model_requests = 0
+    backend_type.model_requests = 0
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         mcp_config = temp / 'mcp.json'
-        mcp_config.write_text('{"mcpServers":{}}', encoding='utf-8')
-        backend = ThreadingHTTPServer(('127.0.0.1', 0), Backend)
+        mcp_config.write_text(json.dumps({'mcpServers': mcp_servers or {}}), encoding='utf-8')
+        backend = ThreadingHTTPServer(('127.0.0.1', 0), backend_type)
         backend_thread = threading.Thread(target=backend.serve_forever, daemon=True)
         backend_thread.start()
         with socket.socket() as reservation:
@@ -76,6 +76,7 @@ def running_capability_gateway():
                    GATEWAY_JOB_DB=str(temp / 'jobs.sqlite3'), GATEWAY_AUTH_DB=str(temp / 'auth.sqlite3'),
                    GATEWAY_DEBUG_LOG=str(temp / 'debug.jsonl'), GATEWAY_DEBUG_MODE='false',
                    GATEWAY_ACTIVITY_STATE=str(temp / 'activity.json'), MCP_CONFIG_PATH=str(mcp_config))
+        env['GATEWAY_EXCLUSIVE_READ_TOOLS'] = json.dumps(exclusive_tools or [])
         for key in ('GATEWAY_ALLOWED_HOSTS', 'GATEWAY_ALLOWED_ORIGINS'):
             env.pop(key, None)
         process = None
@@ -96,7 +97,7 @@ def running_capability_gateway():
                     if time.monotonic() > deadline:
                         raise AssertionError('Capability fixture gateway startup deadline exceeded')
                     time.sleep(0.05)
-                yield base, Backend
+                yield base, backend_type
         finally:
             if process is not None:
                 process.terminate()

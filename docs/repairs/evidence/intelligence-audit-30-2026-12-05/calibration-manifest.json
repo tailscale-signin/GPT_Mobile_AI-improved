@@ -1,0 +1,19 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration.kt": "50f8bbf5fe23530072517a950e316a64b4c230034bdcebca148a2cefd3e571dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "4d8a2e75e11d44521fcab3e70f5fc61491e8c12dee748b8d03190b09eae1a7f4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt": "4eb3bb33816ba8611c3a641d11d41cd23feae4bbed28f453655df386b7423ec0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedTurnScope.kt": "63e27b1debfbe73ac4a9fb4f13518922fb6138ed36d3b7df326a175a34edba8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapacityAdmissionObservation.kt": "51eea57a0eab17ad16dc7f718e0268d7fcff4a02e0dcc140ca868a128343d160",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt": "fcd2ff596c27ae09909013fd3e88c7a199d9bfaa2d6fae15f1ff73efd7a85859",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt": "507298a1f9239bf1d9a1a066d998b65d6c188cd8f3d77e9d43d5ac671829e198",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ToolSchemaDocumentation.kt": "7162f92424af4d39969f6b42c899cbea2f25b825f925c4e7f6b272a2938f6d85",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt": "7deebeb41377af471c3b73b30a6aadc55dce04b13e9685e60756640947e4fbe7",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibrationTest.kt": "554be751d810cb5472768e1b48c28c66ca30e47590c9e7900074e183395d704c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt": "3cfd638aaab3ea0a54496fa19007da0efae5006bffb51eca6faef2d55c473c73"
+  },
+  "exit": 0,
+  "scope": "Exact production estimator, request admission, budgets, final output preparation, prepared-wire binding and tests. SHA256 implementation and unrelated route owner adapted. Not a full Android compile or live provider validation."
+}

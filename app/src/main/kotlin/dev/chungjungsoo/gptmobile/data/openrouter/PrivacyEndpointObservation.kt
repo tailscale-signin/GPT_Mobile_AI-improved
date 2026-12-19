@@ -40,6 +40,9 @@ internal data class PrivacyEndpointObservation(
 
     companion object {
         fun evaluate(rows: JsonArray, model: String, policy: OpenRouterProviderRouting): PrivacyEndpointObservation? {
+            // An empty inventory cannot distinguish an outage from a genuine policy block.
+            // The request still carries the selected ZDR policy to the provider.
+            if (rows.isEmpty()) return null
             if (model.startsWith("~") || model in setOf("openrouter/auto", "openrouter/free")) return null
             if (rows.any { row ->
                     row !is JsonObject ||

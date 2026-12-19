@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.data.research.SourceIdentity
+import dev.chungjungsoo.gptmobile.data.research.applicablePublicationObservations
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import java.net.URI
 import javax.inject.Inject
@@ -113,7 +114,8 @@ class ResearchArchiveRepository @Inject constructor(val database: ResearchDataba
             doi = paper.doi, pmid = paper.identifiers["pmid"].orEmpty(), pmcid = paper.identifiers["pmcid"].orEmpty(),
             publicationYear = paper.year, publicationType = paper.publicationType, reviewStatus = paper.reviewStatus,
             isRetracted = paper.isRetracted, isPreprint = paper.isPreprint, engines = paper.sourceProviders,
-            versionId = paper.versionId, retrievedAt = System.currentTimeMillis(),
+            versionId = paper.versionId, retrievedAt = paper.observedAtMillis ?: 0L,
+            publicationStatusObservations = paper.publicationStatusObservations,
             bibliographyJson = Json.encodeToString(paper.copy(abstract = "")),
             status = if (paper.abstract.isBlank()) "Metadata only" else "Abstract",
             retrievalQuality = if (paper.abstract.isBlank()) "METADATA" else "ABSTRACT"
@@ -229,11 +231,11 @@ internal object ResearchArchiveIngestor {
             if (ownerKind == "import") check(dao.deleted("archive:$workId") == null) { "This work was removed from the archive" }
             val previous = dao.work(workId)
             val review = when (source.reviewStatus.lowercase()) {
-                "peer_reviewed", "confirmed_peer_reviewed" -> PublicationReview.CONFIRMED
+                "peer_reviewed", "confirmed_peer_reviewed" -> if (source.applicablePublicationObservations().any { it.status == dev.chungjungsoo.gptmobile.data.research.ResearchPublicationStatus.PEER_REVIEWED }) PublicationReview.CONFIRMED else previous?.peerReview ?: PublicationReview.UNKNOWN
                 "not_peer_reviewed", "preprint" -> PublicationReview.NOT_PEER_REVIEWED
                 else -> previous?.peerReview ?: PublicationReview.UNKNOWN
             }
-            dao.work(ResearchWork(workId, source.title.take(2000), source.canonicalUrl, source.publicationYear ?: previous?.publicationYear, source.publicationType.takeUnless { it == "unknown" } ?: previous?.publicationType ?: "unknown", review, if (source.isRetracted == true || previous?.retracted == true) true else source.isRetracted ?: previous?.retracted, source.isPreprint ?: previous?.preprint, previous?.studyFamilyId, source.retrievedAt.takeIf { it > 0 }))
+            dao.work(ResearchWork(workId, source.title.take(2000), source.canonicalUrl, source.publicationYear ?: previous?.publicationYear, source.publicationType.takeUnless { it == "unknown" } ?: previous?.publicationType ?: "unknown", review, if (source.isRetracted == true || previous?.retracted == true) true else source.isRetracted ?: previous?.retracted, source.isPreprint ?: previous?.preprint, previous?.studyFamilyId, source.applicablePublicationObservations().maxOfOrNull { it.observedAtMillis } ?: previous?.metadataCheckedAt))
             if (conflict) {
                 resolved.forEach { related ->
                     val id = researchHash("identity-review:$workId:$related")

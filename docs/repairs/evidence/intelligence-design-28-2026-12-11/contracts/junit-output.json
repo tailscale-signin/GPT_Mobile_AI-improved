@@ -1,0 +1,11 @@
+{
+  "schema": "scoped-junit-output.v1",
+  "scope": "Original captured UTF-8 output and byte digest. Readable .log copies remove trailing empty lines for repository formatting; no execution receipt or Gateway log was changed.",
+  "outputs": [
+    {
+      "file": "junit.log",
+      "sha256": "44064a83915890c31cdca6f8ed28f4e3a0b1eb3d8ad9750f2d9d58f71c0dbada",
+      "utf8": "JUnit version 4.13.2\n..............................\nTime: 0.469\n\nOK (30 tests)\n\n"
+    }
+  ]
+}

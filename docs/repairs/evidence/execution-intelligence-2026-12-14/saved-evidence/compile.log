@@ -1,0 +1,9 @@
+/workspace/scratch/332f52a7820b/analysis/saved-evidence-host-6/source/GitHubReplayRecovery.kt:398:35: warning: unnecessary safe call on a non-null receiver of type 'GitHubSavedPageRecoveryMemory'.
+                    recoveryMemory?.attempt(memoryKey, call, identity[2], identity[3], read.deliveryDigest, cursor.value, cursor.bytes)?.let { plan ->
+                                  ^^
+/workspace/scratch/332f52a7820b/analysis/saved-evidence-host-6/source/GitHubReplayRecovery.kt:1202:21: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            original?.get("source_projection_delivered") == JsonPrimitive(true)
+                    ^^
+/workspace/scratch/332f52a7820b/analysis/saved-evidence-host-6/source/GitHubReplayRecovery.kt:1242:37: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                            original?.get("retained_result_preview")?.let { put("retained_result_preview", it) }
+                                    ^^

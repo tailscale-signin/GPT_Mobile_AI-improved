@@ -1,0 +1,51 @@
+test_explicit_failed_source_retry_is_not_replaced_by_older_healthy_cache (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_explicit_failed_source_retry_is_not_replaced_by_older_healthy_cache) ... ok
+test_rate_parked_original_job_reopens_and_completes_from_matching_blobs (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_rate_parked_original_job_reopens_and_completes_from_matching_blobs) ... ERROR
+test_same_revision_progress_still_rejects_a_stale_cursor_before_source_reads (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_same_revision_progress_still_rejects_a_stale_cursor_before_source_reads) ... ok
+test_saved_cursor_survives_cross_revision_reuse_and_store_reopen (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_saved_cursor_survives_cross_revision_reuse_and_store_reopen) ... ERROR
+
+======================================================================
+ERROR: test_rate_parked_original_job_reopens_and_completes_from_matching_blobs (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_rate_parked_original_job_reopens_and_completes_from_matching_blobs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/tests/test_gateway_graph_cursor_continuation.py", line 105, in test_rate_parked_original_job_reopens_and_completes_from_matching_blobs
+    restored._step(resumed)
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/index_jobs.py", line 464, in _step
+    return self._step_owned(job)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/index_jobs.py", line 509, in _step_owned
+    result = self.service.execute(principal, arguments, expected_scope=job['namespace'])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/service.py", line 572, in execute
+    result = self._execute(principal, request, expected_scope=expected_scope)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/service.py", line 674, in _execute
+    snapshot, result = self.index(namespace, request, root,
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/service.py", line 376, in index
+    raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
+v14.code_graph.index_errors.IndexFailure: INDEX_CURSOR_CHANGED
+
+======================================================================
+ERROR: test_saved_cursor_survives_cross_revision_reuse_and_store_reopen (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_saved_cursor_survives_cross_revision_reuse_and_store_reopen)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/tests/test_gateway_graph_cursor_continuation.py", line 61, in test_saved_cursor_survives_cross_revision_reuse_and_store_reopen
+    resumed = self.call('index', index_cursor=checkpoint['index_cursor'], auto_refresh=False)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/tests/test_gateway_v14_code_graph.py", line 517, in call
+    return self.service.execute('principal', dict(self.request, action=action, **extra))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/service.py", line 572, in execute
+    result = self._execute(principal, request, expected_scope=expected_scope)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/service.py", line 674, in _execute
+    snapshot, result = self.index(namespace, request, root,
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/332f52a7820b/impl-gateway-index/gateway/v14/code_graph/service.py", line 376, in index
+    raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
+v14.code_graph.index_errors.IndexFailure: INDEX_CURSOR_CHANGED
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.216s
+
+FAILED (errors=2)

@@ -1,0 +1,21 @@
+{
+  "command": [
+    "java",
+    "-jar",
+    "/workspace/scratch/dc25cfb2dca6/tools/ktlint.jar",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionCaptionValidationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSourceFallbackTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackStartTest.kt"
+  ],
+  "exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt": "50247adbd350495a1a0e95a7facc6dfbea4a65d665fb8cb5a9990c48e96a86a6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt": "c33b3741e9a98acc12d20c82540faea2b7e4aaad2e0971c0d7bf127968b5e810",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionCaptionValidationTest.kt": "1b8665fd2dfe956960bf40ff6cb5ae0404e0f843777d1be5466af357c912eee1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionSourceFallbackTest.kt": "be7c02d1bf41549e9131eec57e8b489c3f4d3b017262bb1b2fbbfa5a0fbc9dc9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackStartTest.kt": "0f056dcd9162b8ca3b29b7bb6e2119f6ae520188d6d35568dfb7bc1961ee46c4"
+  },
+  "stored_log_sha256": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
+}

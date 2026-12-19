@@ -1,0 +1,19 @@
+{
+  "checked_at_utc": "2026-11-28T21:16:35.323620+00:00",
+  "original_source_receipt_sha256": "090637e9e295abcfc99fa319b97448ede2856b96d10508b0518e4c6d5cf46684",
+  "original_test_receipt_sha256": "5dad4d6ee41d6c23b876527cf47f87259599f2980a06cdff3a7bfa34290363b5",
+  "compiled_tests_sha256": "96091daef639718df451a8fe70cec288271f63882849d80580523ee04aea3172",
+  "whole_source_hashes_unchanged": 56,
+  "java_hashes_unchanged": 3,
+  "other_extracted_parent_hashes_unchanged": 6,
+  "reconciled_parent": {
+    "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
+    "original_sha256": "24bc062f07bb2086bf738e5d2d780f498802827073fb29aec7f579b429735059",
+    "current_sha256": "0a96a025f1aec1f9be19f1cf6ec3eae58fc8d7813b3badc223f68d32172d77f5",
+    "compiled_declaration": "internal interface KokoroOutput",
+    "declaration_sha256": "c42c263eda1bd9fbf8121b8d27d6548ff541cc6c81283c11ac41a28b7f61b626",
+    "byte_identical_to_compiled_contract": true,
+    "excluded_changes": "Only the VoicePluginAudio implementation outside the extracted KokoroOutput interface changed; the full plugin is covered by voice-meter and the refreshed preference/platform suite."
+  },
+  "qualification": "The existing passing output-worker11 remains applicable to these unchanged compiled sources. This does not claim whole current VoicePluginAudio implementation execution in that worker fixture."
+}

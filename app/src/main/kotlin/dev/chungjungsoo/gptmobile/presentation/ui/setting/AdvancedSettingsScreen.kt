@@ -53,7 +53,7 @@ fun AdvancedSettingsScreen(
     val settings by viewModel.featureSettings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val groups = remember { AppFeature.entries.filterNot { it in setOf(AppFeature.OPENROUTER_BATCH, AppFeature.LOCAL_ASSIST) }.groupBy(SettingsSearchRegistry::group) }
-    val categories = remember { listOf("Privacy & Storage", "Performance", "New Chat") + groups.keys }
+    val categories = remember { listOf("Privacy & Storage", "Performance", "New Chat", "Visual Intelligence") + groups.keys }
     var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Performance") }
     LaunchedEffect(initialFocus) {
         category = when {
@@ -87,6 +87,7 @@ fun AdvancedSettingsScreen(
                     when (category) {
                         "Privacy & Storage" -> item(key = "privacy") { SettingsPanel("Privacy & Storage") { PrivacyStoragePanel(embedded = true) } }
                         "Performance" -> item(key = "smart-readiness") { SmartReadinessPanel(settings.readiness, viewModel) }
+                        "Visual Intelligence" -> item(key = "visual-intelligence") { VisualIntelligenceSettingsPanel() }
                         "New Chat" -> item(key = "price-actions") { SettingsPanel("Pricing & Discovery") { NewChatInsightsSettingsPanel() } }
                         else -> groups[category].orEmpty().forEach { feature ->
                             item(key = feature.name) {

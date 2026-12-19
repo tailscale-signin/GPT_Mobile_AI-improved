@@ -1,0 +1,42 @@
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/DiscoveryArgumentProgress.kt:9:36: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            result.executionReceipt?.get("argument_repair_pending") == JsonPrimitive(false) &&
+                                   ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/DiscoveryArgumentProgress.kt:10:36: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            result.executionReceipt?.get("argument_repair_independent_handoff") == JsonPrimitive(true)
+                                   ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubDispatchAccounting.kt:339:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            agentMerge && body?.get("state") == JsonPrimitive("NOT_ENROLLED_OR_INACCESSIBLE") -> "ABSENT_OR_INACCESSIBLE"
+                              ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubDispatchAccounting.kt:340:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            agentMerge && body?.get("state") == JsonPrimitive("ENROLLED") && liveObserved && readHttpFailures == 0 -> "ENROLLED"
+                              ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubDispatchAccountingTest.kt:66:63: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("omitted_api_observations"))
+                                                              ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubGraphReadProgressTest.kt:57:36: warning: cast is redundant.
+        val body = (result.content as ToolResultContent.Json).value.jsonObject
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubRetryIntegrationTest.kt:48:83: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val allowance = GitHubRetryAllowance(null, "task") { 1000 + testScheduler.currentTime }.operation("read", 20_000)
+                                                                                  ^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubRetryIntegrationTest.kt:61:40: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        assertEquals(0L, testScheduler.currentTime)
+                                       ^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubRetryIntegrationTest.kt:77:40: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        assertEquals(0L, testScheduler.currentTime)
+                                       ^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubRetryIntegrationTest.kt:101:83: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val allowance = GitHubRetryAllowance(null, "task") { 1000 + testScheduler.currentTime }.operation("read", 60_000)
+                                                                                  ^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/GitHubRetryIntegrationTest.kt:117:83: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val allowance = GitHubRetryAllowance(null, "task") { 1000 + testScheduler.currentTime }.operation("read", 60_000)
+                                                                                  ^^^^^^^^^^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/ToolReplayPreparation.kt:42:36: warning: unnecessary safe call on a non-null receiver of type 'ToolReplayIndex'.
+        request?.let { key -> index?.projection(key)?.let { return it.copy(compactionMicros = ((System.nanoTime() - preparationStarted) / 1000).coerceAtLeast(0)) } }
+                                   ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/ToolReplayPreparation.kt:49:62: warning: unnecessary safe call on a non-null receiver of type 'ToolReplayIndex'.
+        val control = retainedControl ?: indexed?.let { index?.control(it.version, githubTask, taskRequest, ::control) } ?: control()
+                                                             ^^
+/workspace/scratch/7038a6dc71e5/orchestration-integration-validation/final/sources/ToolReplayPreparation.kt:107:58: warning: unnecessary safe call on a non-null receiver of type 'ToolReplayIndex'.
+        ).also { projection -> if (request != null) index?.retain(request, projection) }
+                                                         ^^

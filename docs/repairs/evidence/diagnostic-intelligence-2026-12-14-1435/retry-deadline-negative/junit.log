@@ -1,0 +1,22 @@
+JUnit version 4.13.2
+......................E...E.
+Time: 0.462
+There were 2 failures:
+1) journalResumeNarrowsTheSameRootAllowanceWithoutRenewingDebtOrDeadline(dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceTest)
+java.lang.AssertionError: expected:<2750> but was:<21000>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceTest.journalResumeNarrowsTheSameRootAllowanceWithoutRenewingDebtOrDeadline(GitHubRetryAllowanceTest.kt:81)
+2) aNarrowerParentDeadlineImmediatelyFencesPreviouslyOpenedScopes(dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceTest)
+java.lang.AssertionError: expected:<2500> but was:<11000>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowanceTest.aNarrowerParentDeadlineImmediatelyFencesPreviouslyOpenedScopes(GitHubRetryAllowanceTest.kt:60)
+
+FAILURES!!!
+Tests run: 26,  Failures: 2
+

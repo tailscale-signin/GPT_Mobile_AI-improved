@@ -1,0 +1,13 @@
+JUnit version 4.13.2
+..E.........
+Time: 0.194
+There was 1 failure:
+1) savedOrganizationBindingRejectsChangedOrMissingAuthorityWithoutAdoptingIt(dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscoveryTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubOrganizationDiscoveryTest.savedOrganizationBindingRejectsChangedOrMissingAuthorityWithoutAdoptingIt(GitHubOrganizationDiscoveryTest.kt:122)
+
+FAILURES!!!
+Tests run: 11,  Failures: 1

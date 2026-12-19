@@ -1,0 +1,9 @@
+/workspace/scratch/2afac79dda80/source-dispatch-tests/sources/AppAssistedSearchBudgetTest.kt:181:48: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val contract = (result.executionReceipt?.get("tool_contract_chain") as kotlinx.serialization.json.JsonArray).single() as JsonObject
+                                               ^^
+/workspace/scratch/2afac79dda80/source-dispatch-tests/sources/AppAssistedSearchBudgetTest.kt:189:45: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        assertEquals(result.executionReceipt?.get("causal_id"), repeated.executionReceipt?.get("causal_id"))
+                                            ^^
+/workspace/scratch/2afac79dda80/source-dispatch-tests/sources/AppAssistedSearchBudgetTest.kt:199:45: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        assertEquals(result.executionReceipt?.get("causal_id"), changedQuery.executionReceipt?.get("causal_id"))
+                                            ^^

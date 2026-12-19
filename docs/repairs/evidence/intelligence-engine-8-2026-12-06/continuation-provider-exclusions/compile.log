@@ -1,0 +1,3 @@
+/workspace/scratch/a9904276a0fc/rebase-continuation-provider-exclusions/sources/ProviderSessionDispatcherTest.kt:52:61: warning: unnecessary safe call on a non-null receiver of type 'LocalProviderSessionOptions'.
+                assertTrue(requireNotNull(invocation.options?.advertisedTools).isEmpty())
+                                                            ^^

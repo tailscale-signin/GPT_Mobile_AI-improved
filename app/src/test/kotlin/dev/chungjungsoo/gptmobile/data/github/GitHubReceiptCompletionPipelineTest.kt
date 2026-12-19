@@ -8,9 +8,12 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubReplayRecovery
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
 import java.io.File
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -20,7 +23,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +42,72 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [34])
 class GitHubReceiptCompletionPipelineTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
+
+    @Test fun completeStatusFinishesBeforeAnUndeliveredSavedCursorCanReopenIt() = runTest {
+        val head = "a".repeat(40)
+        val task = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
+        val tools = listOf("github_context", "github_pr", "github_ci").map { name ->
+            object : AgentTool {
+                override val definition = GitHubOperationTool.definition(name)
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Verified status must not reopen a saved page")
+            }
+        }
+        val definitions = tools.map { it.definition }
+        val book = GitHubEvidenceBook("complete-status", "owner/repo", "main", definitions.mapTo(mutableSetOf()) { it.name }, now = { 1000L }, runtimeIdentity = { buildJsonObject {} })
+        book.retainTaskContract(task, 1, definitions, 32, acceptedHeadSha = head)
+        for ((name, action, body) in listOf(
+            Triple("github_context", "status", """{"repository":{"full_name":"owner/repo"},"branch":"main","commit_sha":"$head","latest_workflow":{"head_sha":"$head","head_branch":"main","status":"completed","conclusion":"success"}}"""),
+            Triple("github_context", "checks", """{"commit_sha":"$head","checks":0,"statuses":0,"check_details":{"total_count":0,"check_runs":[]},"status_details":{"total_count":0,"statuses":[]}}"""),
+            Triple("github_pr", "list", """{"pull_requests":[],"has_more":false}"""),
+            Triple("github_context", "commits", """{"commit_sha":"$head","items":[{"sha":"$head"}]}"""),
+            Triple("github_context", "branch", """{"branch":{"name":"main","commit":{"sha":"$head"}},"policy":{"required_checks_state":"VERIFIED_NONE","required_checks_complete":true}}"""),
+            Triple("github_ci", "runs", """{"workflow_runs":[],"returned":0,"has_more":false}""")
+        )) {
+            val arguments = buildJsonObject {
+                put("action", action)
+                if (action == "list") put("state", "open")
+                if (action in setOf("checks", "commits")) put("commit_sha", head)
+                if (action in setOf("branch", "runs")) put("branch", "main")
+                if (action == "runs") put("status", "failure")
+            }
+            book.observe(ProviderEvent.ToolCall(action, name, arguments), AgentToolResult(action, ToolResultContent.Json(JsonObject(mapOf("data" to Json.parseToJsonElement(body)))), false))
+        }
+        val views = GitHubResultViews()
+        val largeSource = buildJsonObject {
+            put("commit_sha", head)
+            put("details", "Already verified status metadata. ".repeat(1000))
+        }
+        val retained = views.present("complete-status", "github_context", "github_context", AgentToolResult("large-source", ToolResultContent.Json(largeSource), false))
+        val arguments = requireNotNull(GitHubReplayRecovery.envelope(retained.content)).getValue("recovery_options").jsonArray.last().jsonObject.getValue("arguments").jsonObject
+        val call = ProviderEvent.ToolCall("saved-page", "github_context", arguments)
+        val page = views.read("complete-status", "github_context", "github_context", arguments.getValue("view_cursor").jsonPrimitive.content, call.callId)
+        assertFalse(page.isError)
+        val exchange = AgentToolExchange(listOf(call), listOf(page))
+        assertTrue(GitHubReplayRecovery.State().pendingSavedPageDeliveries(listOf(exchange), emptyMap()).containsKey(call.callId))
+        val journal = ToolBatchCheckpoint(File(temporaryFolder.root, "status-saved-page.json"), "status-grant")
+        journal.enqueue(listOf(call))
+        journal.complete(call, page)
+        journal.finish()
+        var report: JsonObject? = null
+        val session = GitHubVerifiedSession(
+            object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("Verified status must not reopen a provider round")
+            },
+            book, task, { 53 }, { error("Native status does not need a claim extractor") }, {}, {},
+            now = { 1000L }, computationDispatcher = StandardTestDispatcher(testScheduler), authorizedTools = definitions,
+            remainingToolCalls = { 24 }, executionCallLimit = 32, onPublication = { report = it }
+        )
+        val runEvents = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = task, maxReplayTokens = 53, maxReplayResultTokens = 53), checkpoint = journal)
+            .run(session, tools).toList()
+        val events = runEvents.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertEquals(ProviderEvent.Completed, events.last())
+        assertEquals(JsonPrimitive(true), report?.get("completion_verified"))
+        assertEquals(JsonPrimitive("COMPLETED"), report?.get("task_outcome"))
+        assertEquals(7, report?.get("requirements")?.jsonArray?.size)
+        assertFalse(runEvents.any { it is AgentRunEvent.ToolStarted || it is AgentRunEvent.ToolFinished })
+        assertFalse(events.any { it is ProviderEvent.Failed })
+        assertTrue(journal.recoverySnapshot().consumedCallIds.isEmpty())
+    }
 
     @Test fun completeEmptyPullQueryFinishesBeforeThe53TokenReplayAllowanceWithoutAnyModel() = runTest {
         val task = "List open PRs"
@@ -97,7 +168,12 @@ class GitHubReceiptCompletionPipelineTest {
         val requested = mutableListOf<ProviderEvent.ToolCall>()
         val tools = listOf("github_context_inspect__fixture", "github_ci__fixture").map { name ->
             object : AgentTool {
-                override val definition = AgentToolDefinition(name, "Read captured CI observations", JsonObject(emptyMap()))
+                private val action = if (name == "github_context_inspect__fixture") "resolve" else "runs"
+                override val definition = AgentToolDefinition(
+                    name,
+                    "Read captured CI observations",
+                    Json.parseToJsonElement("""{"type":"object","properties":{"action":{"enum":["$action"]}},"required":["action"]}""").jsonObject
+                )
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     requested += ProviderEvent.ToolCall(callId, name, arguments)
                     val value = when (arguments["action"]) {
@@ -150,7 +226,9 @@ class GitHubReceiptCompletionPipelineTest {
         val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = task, maxConcurrentTools = 1))
             .run(session, tools).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
         assertEquals(1, rounds)
-        assertEquals(2, requested.size)
+        assertEquals(listOf(JsonPrimitive("resolve"), JsonPrimitive("runs")), requested.map { it.arguments["action"] })
+        assertEquals(JsonPrimitive(head), requested.last().arguments["head_sha"])
+        assertEquals(JsonPrimitive("failure"), requested.last().arguments["status"])
         assertEquals(ProviderEvent.Completed, events.last())
         assertEquals(JsonPrimitive(head), report?.get("head_sha"))
         assertEquals(JsonPrimitive(true), report?.get("failure_query_complete"))
@@ -205,6 +283,24 @@ class GitHubReceiptCompletionPipelineTest {
             assertTrue(book.retainAnswerIfCurrent("## Retained findings\n\n$original\n\n## Current checkpoint\n\nInterruption $attempt", checkpoint, 0, emptySet()))
             assertEquals(original, book.retainedFindings())
         }
+    }
+
+    @Test fun receiptFallbacksCannotBecomeEarlierFindingsAndFullReportShowsOriginalOnlyOnce() = runTest {
+        val rows = mutableMapOf<String, JsonObject>()
+        val book = GitHubEvidenceBook("review", "o/r", "main", emptySet(), load = { rows[it] }, save = { id, row -> rows[id] = row })
+        val original = "A verified finding on line 12"
+        val verified = Json.parseToJsonElement("""{"answer_verified":true,"evidence_receipt_ids":["r"]}""").jsonObject
+        val fallback = JsonObject(verified + ("fallback" to JsonPrimitive("receipt_only")))
+        repeat(2) {
+            book.retainAnswerIfCurrent("Receipt-only checkpoint $it", fallback, 0, emptySet())
+            assertEquals(null, book.retainedFindings())
+        }
+        book.retainAnswerIfCurrent(original, verified, 0, emptySet())
+        val delivered = JsonObject(fallback + mapOf("retained_findings_delivered" to JsonPrimitive(true), "retained_findings_sha256" to JsonPrimitive(GitHubEvidenceBook.digest(original))))
+        val combined = "$original\n\nCurrent checkpoint"
+        book.retainAnswerIfCurrent(combined, delivered, 0, emptySet())
+        assertEquals(original, book.retainedFindings())
+        assertEquals(combined, book.retainedAnswer(includeEarlierFindings = true)?.first)
     }
 
     @Test fun aRepeatedCallCannotReplaceNativeProofOrRefreshItsCaptureTime() = runTest {

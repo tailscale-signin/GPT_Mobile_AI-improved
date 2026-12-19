@@ -7,6 +7,103 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkEngineeringComparisonTest {
+    @Test fun duplicateOrUnfinishedExperimentRunsCannotQualifyAllInEffort() {
+        val fixture = BenchmarkEngineeringTestFixtures(families = 1, repeats = 1)
+        val runs = fixture.runs().map { run ->
+            run.copy(
+                samples = run.samples.map {
+                    it.copy(
+                        inputTokens = 10,
+                        outputTokens = 20,
+                        inputTokenConfidence = "final_reported",
+                        outputTokenConfidence = "final_reported"
+                    )
+                }
+            )
+        }
+        val items = runs.mapIndexed { index, run ->
+            BenchmarkQueueItem(
+                index,
+                fixture.profiles[index],
+                run.id,
+                run.configKey,
+                state = BenchmarkQueueState.COMPLETED
+            )
+        }
+        val batch = BenchmarkBatch(
+            fixture.plan.id,
+            BenchmarkMode.GITHUB_INTEGRATION,
+            1_000L,
+            items,
+            state = BenchmarkBatchState.COMPLETED,
+            endedAt = 3_000L,
+            engineeringPlan = fixture.plan
+        )
+        val valid = requireNotNull(benchmarkEngineeringExperimentEffort(batch, runs))
+        assertTrue(valid.complete)
+        assertEquals(2_000L, valid.wallElapsedMs)
+        assertEquals(20L, valid.inputTokens)
+        assertEquals(40L, valid.outputTokens)
+
+        val duplicates = listOf(
+            benchmarkEngineeringExperimentEffort(batch, runs + runs.first()),
+            benchmarkEngineeringExperimentEffort(batch.copy(items = items + items.first()), runs)
+        )
+        duplicates.forEach { result ->
+            val effort = requireNotNull(result)
+            assertFalse(effort.complete)
+            assertNull(effort.wallElapsedMs)
+            assertNull(effort.inputTokens)
+            assertNull(effort.outputTokens)
+        }
+        val unfinished = runs.map { it.copy(finished = false) }
+        assertFalse(requireNotNull(benchmarkEngineeringExperimentEffort(batch, unfinished)).complete)
+        assertFalse(requireNotNull(benchmarkEngineeringExperimentEffort(batch, runs.dropLast(1))).complete)
+        assertFalse(requireNotNull(benchmarkEngineeringExperimentEffort(batch.copy(items = emptyList()), emptyList())).complete)
+    }
+
+    @Test fun engineeringMetricsRejectAmbiguousOrUnboundTrialReceipts() {
+        val fixture = BenchmarkEngineeringTestFixtures(families = 1, repeats = 2)
+        val runs = fixture.runs()
+        val valid = benchmarkEngineeringMetricResults(runs)
+        assertEquals(4, valid.first().denominator)
+        assertEquals(2, valid.first().numerator)
+        val original = runs.first()
+        val invalid = listOf(
+            runs + original,
+            runs + original.copy(id = "different-run"),
+            listOf(original.copy(samples = original.samples + original.samples.first())) + runs.drop(1),
+            listOf(original.copy(appCommit = "c".repeat(40))) + runs.drop(1),
+            listOf(original.copy(configKey = benchmarkHash("other settings"))) + runs.drop(1),
+            listOf(original.copy(caseManifest = emptyList())) + runs.drop(1)
+        )
+        invalid.forEach { assertTrue(benchmarkEngineeringMetricResults(it).isEmpty()) }
+        val repeatedRunIdentity = listOf(original.copy(id = runs.last().id)) + runs.drop(1)
+        assertTrue(benchmarkEngineeringMetricResults(repeatedRunIdentity).isEmpty())
+        assertEquals(BenchmarkEngineeringComparisonState.INCOMPARABLE, benchmarkEngineeringComparison(repeatedRunIdentity).state)
+    }
+
+    @Test fun engineeringMetricsSeparateInvalidTimingAndNonExecutionFromObservedTaskEffort() {
+        val fixture = BenchmarkEngineeringTestFixtures(families = 2, repeats = 1)
+        val runs = fixture.runs()
+        val observations = listOf(
+            runs[0].samples[0].copy(endToEndDurationMs = -1),
+            runs[0].samples[1].copy(endToEndDurationMs = 0),
+            runs[1].samples[0].copy(warmup = true),
+            runs[1].samples[1].copy(dispositionOnly = true)
+        )
+        val metrics = benchmarkEngineeringMetricResults(
+            listOf(runs[0].copy(samples = observations.take(2)), runs[1].copy(samples = observations.drop(2)))
+        )
+        assertEquals(2, metrics.first().denominator)
+        assertEquals(2, metrics.first().numerator)
+        val duration = metrics.last()
+        assertEquals(1, duration.denominator)
+        assertEquals(0.0, duration.value!!, 0.0)
+        assertEquals(1, duration.exclusions["TASK_DURATION_INVALID"])
+        assertEquals(2, duration.exclusions["NOT_SCORED_EXECUTION"])
+    }
+
     @Test fun verifiedPairedTasksCanEstablishASuiteScopedWinner() {
         val fixture = BenchmarkEngineeringTestFixtures()
         val comparison = benchmarkEngineeringComparison(fixture.runs())
@@ -93,6 +190,37 @@ class BenchmarkEngineeringComparisonTest {
         }
     }
 
+    @Test fun foreignRunOrFixtureOwnershipCannotQualifyPairedOrAggregateResults() {
+        val fixture = BenchmarkEngineeringTestFixtures()
+        val original = fixture.runs()
+        val first = original.first()
+        val malformed = listOf(
+            first.copy(id = ""),
+            first.copy(batchId = "foreign-experiment"),
+            first.copy(mode = BenchmarkMode.FULL),
+            first.copy(fixtureManifestHash = null),
+            first.copy(fixtureManifestHash = benchmarkHash("different manifest")),
+            first.copy(samples = first.samples + first.samples.first()),
+            first.copy(samples = first.samples + first.samples.first().copy(testId = "foreign-case"))
+        )
+        for (run in malformed) {
+            val runs = listOf(run) + original.drop(1)
+            assertTrue(benchmarkEngineeringMetricResults(runs).isEmpty())
+            val result = benchmarkEngineeringComparison(runs)
+            assertEquals(BenchmarkEngineeringComparisonState.INCOMPARABLE, result.state)
+            assertEquals(0, result.matchedTasks)
+            assertEquals(listOf(0, 0), result.eligibleCounts)
+            assertNull(result.deltaPercentagePoints)
+            assertNull(result.winnerUid)
+            assertFalse(result.settingsVerified)
+        }
+        assertEquals(BenchmarkEngineeringComparisonState.SUPERIOR_ON_SUITE, benchmarkEngineeringComparison(original).state)
+        assertTrue(benchmarkEngineeringMetricResults(original).isNotEmpty())
+        val incomplete = listOf(first.copy(samples = first.samples.dropLast(1))) + original.drop(1)
+        assertEquals(BenchmarkEngineeringComparisonState.INCOMPLETE, benchmarkEngineeringComparison(incomplete).state)
+        assertTrue(benchmarkEngineeringMetricResults(incomplete).isNotEmpty())
+    }
+
     @Test fun bestAttemptNeverReplacesTheFinalDeliveredArtifact() {
         val fixture = BenchmarkEngineeringTestFixtures()
         val runs = fixture.runs { _, _, _ -> false }.map { run ->
@@ -150,6 +278,18 @@ class BenchmarkEngineeringComparisonTest {
         assertEquals(BenchmarkEngineeringComparisonState.INSUFFICIENT_EVIDENCE, result.state)
         assertFalse(result.settingsVerified)
         assertNull(result.winnerUid)
+    }
+
+    @Test fun largeSignTestsDoNotUnderflowToFalseSignificance() {
+        assertEquals(1.0, exactPairedSignProbability(1_000, 1_000), 0.0)
+        val nearTie = exactPairedSignProbability(1_001, 999)
+        assertTrue(nearTie in 0.97..0.99)
+        assertEquals(nearTie, exactPairedSignProbability(999, 1_001), 0.0)
+        val clearDifference = exactPairedSignProbability(1_100, 900)
+        assertTrue(clearDifference in 0.000001..0.0001)
+        assertEquals(0.5, exactPairedSignProbability(2, 0), 1e-12)
+        assertEquals(1.0, exactPairedSignProbability(0, 0), 0.0)
+        assertEquals("benchmark-engineering-comparison-v4", benchmarkEngineeringComparison(BenchmarkEngineeringTestFixtures().runs()).comparisonPolicy)
     }
 
     @Test fun unanimousWinsRetainFiniteSampleUncertainty() {

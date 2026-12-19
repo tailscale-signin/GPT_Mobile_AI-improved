@@ -56,7 +56,7 @@ def main():
         from v14.agent_http_worker import main as agent_http_worker
         return agent_http_worker()
     parser = argparse.ArgumentParser(description='GPT Mobile Gateway desktop manager')
-    parser.add_argument('command', choices=['supervise', 'settings', 'github-settings', 'engineering-setup', 'validate-ui', 'configure', 'validate-settings', 'serve-engine', 'validate-engine', 'stop', 'restart', 'check', 'install', 'firewall', 'remove-firewall', 'dashboard', 'benchmark-settings', 'native-bridge', 'schedules', 'workspace', 'phone-settings'])
+    parser.add_argument('command', choices=['service', 'supervise', 'settings', 'github-settings', 'engineering-setup', 'validate-ui', 'configure', 'validate-settings', 'serve-engine', 'validate-engine', 'stop', 'restart', 'check', 'install', 'firewall', 'remove-firewall', 'dashboard', 'benchmark-settings', 'native-bridge', 'schedules', 'workspace', 'phone-settings'])
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--version')
     parser.add_argument('--headless', action='store_true', help='Run the supervisor without desktop UI')
@@ -82,6 +82,9 @@ def main():
     if args.headless and args.command != 'supervise':
         parser.error('--headless requires the supervise command')
     root = args.root.resolve()
+    if args.command == 'service':
+        from desktop.windows_service import dispatch
+        return dispatch(root)
     # Retain earlier launcher commands without a second workspace or owner UI.
     phone_settings = args.command == 'phone-settings'
     if args.command == 'workspace':

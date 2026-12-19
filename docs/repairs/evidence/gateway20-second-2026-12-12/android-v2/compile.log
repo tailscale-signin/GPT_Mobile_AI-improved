@@ -1,0 +1,6 @@
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileAppTest.kt:25:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileAppTest.kt:77:9: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        runCurrent()
+        ^^^^^^^^^^

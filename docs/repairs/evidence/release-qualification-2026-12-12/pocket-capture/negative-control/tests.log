@@ -1,0 +1,23 @@
+JUnit version 4.13.2
+..E...E......E....
+Time: 6.601
+There were 3 failures:
+1) closedOrCancelledWorkerRetiresTheDelayedRetryWithoutNativeReplay(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionPrefixTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionPrefixTest.closedOrCancelledWorkerRetiresTheDelayedRetryWithoutNativeReplay(PocketCaptionPrefixTest.kt:239)
+2) retryWaitsForBusyRetirementSkipsStaleAndLateWindowsAndNeverReplaysAnIntermediateCrop(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionPrefixTest)
+java.lang.AssertionError: expected:<6480> but was:<6000>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:647)
+	at org.junit.Assert.assertEquals(Assert.java:633)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionPrefixTest.retryWaitsForBusyRetirementSkipsStaleAndLateWindowsAndNeverReplaysAnIntermediateCrop(PocketCaptionPrefixTest.kt:79)
+3) busyWorkerRetirementRetriesOneEncoderFrameWithoutAnotherPcmCallback(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionPrefixTest)
+java.lang.NullPointerException: poll(...) must not be null
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionPrefixTest.busyWorkerRetirementRetriesOneEncoderFrameWithoutAnotherPcmCallback(PocketCaptionPrefixTest.kt:157)
+
+FAILURES!!!
+Tests run: 15,  Failures: 3

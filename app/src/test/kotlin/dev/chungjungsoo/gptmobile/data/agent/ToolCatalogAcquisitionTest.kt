@@ -15,6 +15,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolCatalogAcquisitionTest {
+    @Test fun passiveDeferredDirectoryReportsPendingAndOffersOneExplicitAcquisition() = runTest {
+        var calls = 0
+        val catalog = ProgressiveToolCatalog(emptyList(), "Test websearch and crawler", acquireCold = { _, _ ->
+            calls++
+            listOf(AgentToolDefinition("web_search", "Search the web", JsonObject(emptyMap())))
+        })
+        val passive = payload(
+            catalog.execute(
+                "passive",
+                buildJsonObject {
+                    put("query", "websearch crawler")
+                    put("catalog_only", true)
+                }
+            )
+        )
+        assertEquals(0, calls)
+        assertEquals(JsonPrimitive("ACQUISITION_PENDING"), passive["acquisition_readiness"])
+        assertFalse(passive.getValue("availability_note").toString().contains("Enable/configure"))
+        val acquisition = passive.getValue("acquisition_call").jsonObject.getValue("arguments").jsonObject
+        assertEquals(JsonPrimitive(false), acquisition["catalog_only"])
+        val ready = payload(catalog.execute("acquire", acquisition))
+        assertEquals(1, calls)
+        assertNull(catalog.acquisitionReadinessCode())
+        assertEquals(JsonPrimitive(1), ready["authorized_tool_count"])
+        catalog.execute("unchanged", acquisition)
+        assertEquals(1, calls)
+    }
+
+    @Test fun completedEmptyDeferredDirectoryIsNotReportedAsPending() = runTest {
+        val catalog = ProgressiveToolCatalog(emptyList(), "Test websearch", acquireCold = { _, _ -> emptyList() })
+        catalog.execute(
+            "acquire",
+            buildJsonObject {
+                put("query", "websearch")
+                put("catalog_only", false)
+            }
+        )
+        val completed = payload(
+            catalog.execute(
+                "inspect",
+                buildJsonObject {
+                    put("query", "websearch")
+                    put("catalog_only", true)
+                }
+            )
+        )
+        assertNull(completed["acquisition_readiness"])
+        assertNull(completed["acquisition_call"])
+        assertTrue(completed.getValue("availability_note").toString().contains("authorized catalog"))
+    }
+
     @Test fun configurationReceiptRetainsTypedCauseAndStateChangeRecovery() {
         val state = ToolCatalogAcquisition(listOf(ToolCatalogConnectionDiscovery("selected", ToolCatalogDiscoveryState.CONFIGURATION_REQUIRED, "revision", errorCode = "MCP_DISCOVERY_CONFIGURATION", phase = "protocol_negotiation", validationRule = "SUPPORTED_VERSIONS_REQUIRED", validationField = "supportedVersions", upstreamStatus = 400))).receipt()
         val connection = state.getValue("connections").jsonArray.single().jsonObject

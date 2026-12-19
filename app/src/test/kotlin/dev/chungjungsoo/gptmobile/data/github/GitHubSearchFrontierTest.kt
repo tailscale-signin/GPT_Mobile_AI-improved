@@ -85,6 +85,16 @@ class GitHubSearchFrontierTest {
         assertNotEquals(frontier["query_identity_sha256"], changed["query_identity_sha256"])
     }
 
+    @Test fun budgetChangesKeepSemanticFrontiersAndLegacyDigestsStillRequireIntegrity() {
+        val frontier = requireNotNull(GitHubSearchFrontier.capture(name, arguments, data, listOf(recipe)))
+        val changed = JsonObject(arguments + mapOf("batch_size" to JsonPrimitive(200), "max_new_blobs" to JsonPrimitive(20)))
+        assertEquals(recipe, GitHubSearchFrontier.continuation(name, changed, receipt(frontier)))
+        val oldIdentity = JsonObject((frontier.getValue("query_identity") as JsonObject) + mapOf("batch_size" to JsonPrimitive(1000), "max_new_blobs" to JsonPrimitive(4)))
+        val legacy = JsonObject(frontier - "query_identity_version" + mapOf("query_identity" to oldIdentity, "query_identity_sha256" to JsonPrimitive(GitHubRepositoryStateStore.digest(oldIdentity.toString()))))
+        assertEquals(recipe, GitHubSearchFrontier.continuation(name, changed, receipt(legacy)))
+        assertNull(GitHubSearchFrontier.continuation(name, changed, receipt(JsonObject(legacy + ("query_identity_sha256" to JsonPrimitive("invalid"))))))
+    }
+
     @Test fun terminalIncompleteCoverageAndStalledPagesDoNotInventAnAutomaticRead() {
         val stalled = JsonObject(data + ("interval_end" to JsonPrimitive(0)))
         assertNull(GitHubSearchFrontier.capture(name, arguments, stalled, listOf(recipe))?.get("continuation_call"))

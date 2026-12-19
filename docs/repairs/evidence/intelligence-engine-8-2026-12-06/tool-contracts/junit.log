@@ -1,0 +1,21 @@
+JUnit version 4.13.2
+........................github_context_inspect full=482 compact=505 initial=311 selected=314
+github_pr_inspect full=794 compact=777 initial=623 selected=586
+github_context full=734 compact=614 initial=483 selected=424
+github_search full=834 compact=834 initial=583 selected=583
+github_read full=753 compact=753 initial=502 selected=502
+github_pr full=3491 compact=2131 initial=3240 selected=1941
+github_ci full=1581 compact=930 initial=1330 selected=739
+github_watch_checks full=533 compact=533 initial=533 selected=533
+github_stage_patch full=615 compact=615 initial=615 selected=615
+github_commit full=1179 compact=1179 initial=1179 selected=1179
+github_write full=622 compact=622 initial=622 selected=622
+github_release full=606 compact=606 initial=606 selected=606
+github_issue full=1410 compact=1410 initial=1159 selected=1159
+github_repository full=967 compact=967 initial=967 selected=967
+...ordinary_read_wire_tokens=1396 limit_exclusive=1600
+.compact_read_admission_tokens=2024 limit=2766
+.........
+Time: 0.651
+
+OK (37 tests)

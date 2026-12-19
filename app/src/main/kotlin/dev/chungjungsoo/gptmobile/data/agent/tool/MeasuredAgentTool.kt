@@ -4,11 +4,16 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.ObservedExecutionOutcome
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence
 import dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata
+import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
+import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects
 import dev.chungjungsoo.gptmobile.data.agent.ToolPayloadMetrics
 import dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
@@ -17,17 +22,29 @@ class MeasuredAgentTool(
     private val delegate: AgentTool,
     private val nanoTime: () -> Long = System::nanoTime,
     private val onMeasured: (AgentToolResult) -> Unit = {},
-    override val approvedReadOnly: Boolean = false
+    override val approvedReadOnly: Boolean = ToolOperationEffects.of(delegate) == ToolOperationEffect.READ_ONLY,
+    // Legacy approval cannot promote an explicit modern unknown/write effect.
+    // Revocation blocks inherited read permission; resolvers may still supply
+    // a separate effect when sharing/legacy approval is disabled.
+    override val operationEffect: ToolOperationEffect = if (delegate is TrustedToolOperation && delegate.operationEffect != ToolOperationEffect.READ_ONLY) {
+        delegate.operationEffect
+    } else if (approvedReadOnly) {
+        ToolOperationEffect.READ_ONLY
+    } else {
+        ToolOperationEffect.UNKNOWN
+    }
 ) : AgentTool,
     OwnedAgentTool,
-    ApprovedReadOnlyAgentTool {
+    ApprovedReadOnlyAgentTool,
+    TrustedToolOperation {
     init {
         dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, delegate)
     }
 
-    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MeasuredAgentTool(delegate.withChildBudget(bind), nanoTime, onMeasured, approvedReadOnly)
+    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MeasuredAgentTool(delegate.withChildBudget(bind), nanoTime, onMeasured, approvedReadOnly, operationEffect)
     override val definition = delegate.definition
     override val searchValidationOwner get() = delegate.searchValidationOwner
+    override val hasIndependentSourceAllowance get() = delegate.hasIndependentSourceAllowance
     override val managesExecutionBudget = delegate.managesExecutionBudget
     override val coordinatesChildWork = delegate.coordinatesChildWork
     override val executionOwner: AgentToolExecutionOwner =
@@ -50,14 +67,22 @@ class MeasuredAgentTool(
                 val cause = ToolFailureMetadata.authorityCode(error) ?: ToolFailureMetadata.classify(error)
                 val failure = AgentToolResult(callId, ToolResultContent.Text(error.message ?: "Tool execution failed."), isError = true, errorCode = if (replaySafe) cause else "DISPATCH_OUTCOME_UNKNOWN")
                 ToolFailureMetadata.receipt(
-                    ToolFailureMetadata.withAuthorityFailure(failure, error, "tool_execution") ?: failure,
+                    ToolExceptionEvidence.attach(ToolFailureMetadata.withAuthorityFailure(failure, error, "tool_execution") ?: failure, error, "tool_execution"),
                     definition.name,
                     diagnosticCode = cause,
                     replaySafe = replaySafe
                 )
             }
         }
-        val normalized = ToolFailureMetadata.receipt(result, definition.name, replaySafe = replaySafe)
+        val observed = ObservedExecutionOutcome.attach(ToolFailureMetadata.receipt(result, definition.name, replaySafe = replaySafe), operationEffect, executionOwner.name)
+        val normalized = if (observed.isError) {
+            val selected = ObservedExecutionOutcome.tool(observed, operationEffect, executionOwner.name).recovery
+            val legacy = if (!approvedReadOnly && operationEffect == ToolOperationEffect.READ_ONLY && selected == ObservedExecutionOutcome.Recovery.RETRY_READ_ELIGIBLE) ObservedExecutionOutcome.Recovery.BLOCKED else selected
+            val digest = dev.chungjungsoo.gptmobile.data.diagnostics.captureIssueReport { dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("call", callId) }
+            if (digest == null) observed else observed.copy(executionReceipt = JsonObject(observed.executionReceipt.orEmpty() + ("recovery_policy_shadow" to dev.chungjungsoo.gptmobile.data.agent.PolicyShadowObservation.recovery(digest, selected, legacy))))
+        } else {
+            observed
+        }
         val measured = normalized.copy(
             measurement = ToolPayloadMetrics.measure(
                 arguments = arguments.toString(),

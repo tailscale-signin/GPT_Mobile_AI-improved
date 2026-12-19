@@ -68,13 +68,17 @@ internal fun mergeResearchSnapshots(previous: List<ResearchSnapshot>, incoming: 
     val identitiesPerId = allSources.groupBy { it.id }.mapValues { (_, values) -> values.map(::identity).distinct().size }
     val sourcesByIdentity = groups.mapValues { (key, versions) ->
         val best = versions.maxWith(compareBy<ResearchSource> { it.readable }.thenBy { it.retrievalQuality == "FULL_TEXT" }.thenBy { it.status == "Read" }.thenBy { it.bodyChunks.size }.thenBy { it.passage.length }.thenBy { it.retrievedAt })
-        best.copy(
-            id = if (identitiesPerId.getValue(best.id) > 1) "S" + researchHash(key).take(16) else best.id,
-            engines = versions.flatMap { it.engines }.distinct().take(20),
-            discoveredByProfiles = versions.flatMap { it.discoveredByProfiles }.toSet(),
-            readByProfiles = versions.flatMap { it.readByProfiles }.toSet(),
-            providerReceipts = versions.flatMap { it.providerReceipts }.distinct(),
-            failureReason = versions.lastOrNull { !it.readable && it.failureReason.isNotBlank() }?.failureReason ?: best.failureReason
+        withResearchPublicationStatus(
+            best.copy(
+                id = if (identitiesPerId.getValue(best.id) > 1) "S" + researchHash(key).take(16) else best.id,
+                engines = versions.flatMap { it.engines }.distinct().take(20),
+                discoveredByProfiles = versions.flatMap { it.discoveredByProfiles }.toSet(),
+                readByProfiles = versions.flatMap { it.readByProfiles }.toSet(),
+                providerReceipts = versions.flatMap { it.providerReceipts }.distinct(),
+                failureReason = versions.lastOrNull { !it.readable && it.failureReason.isNotBlank() }?.failureReason ?: best.failureReason,
+                isRetracted = if (versions.any { it.isRetracted == true }) true else best.isRetracted
+            ),
+            versions.flatMap { it.publicationStatusObservations }
         )
     }
     fun questionIdentity(question: ResearchQuestion) = "Q" + researchHash(question.copy(id = "", text = question.text.trim(), evidenceNeeded = question.evidenceNeeded.trim()).json().toString()).take(16)

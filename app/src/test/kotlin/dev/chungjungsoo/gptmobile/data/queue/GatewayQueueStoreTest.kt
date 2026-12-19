@@ -90,9 +90,26 @@ class GatewayQueueStoreTest {
 
     private fun newStore() = GatewayQueueStore(database, settings, conversations, jobs, client, gateway, engineering)
 
+    @Test fun pinnedDestinationRejectsOtherAccountsAndInstallationsAfterRestart() = runBlocking {
+        val pinned = GatewayQueuedSelection.capture(profile, profile.model, "installation", "account", "old-process")
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "account", "new-process")
+        store.verifyDestination(pinned)
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("other-installation", "account", "new-process")
+        assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "other-account", "new-process")
+        assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
+    }
+
+    @Test fun legacyInstanceBindingRejectsAnUnverifiedReplacement() = runBlocking {
+        val pinned = GatewayQueuedSelection.capture(profile, profile.model, instanceId = "original")
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "account", "replacement")
+        assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
+    }
+
     private data class Prepared(val prompt: PendingPrompt, val request: PersistAgentTurnRequest)
 
-    private suspend fun prepare(text: String = "Saved Gateway prompt"): Prepared {
+    private suspend fun prepare(text: String = "Saved Gateway prompt", profile: PlatformV2 = this.profile): Prepared {
+        val selection = GatewayQueuedSelection.capture(profile, profile.model)
         val initial = ChatRoomV2(title = text, enabledPlatform = listOf(profile.uid), conversationMode = ConversationMode.GATEWAY)
         val room = initial.copy(id = database.chatRoomDao().addChatRoom(initial).toInt())
         features = features.copy(conversationGateway = features.conversationGateway + (room.id to selection))
@@ -151,6 +168,18 @@ class GatewayQueueStoreTest {
         assertEquals(1, database.pendingPromptDao().observePending().first().size)
         assertEquals(accepted.userMessage.id, database.pendingPromptDao().get(if (results.first() != null) first.prompt.id else second.prompt.id)?.userMessageId)
         assertNotNull(database.gatewayJobDao().localMessage(accepted.assistantMessages.single().id))
+    }
+
+    @Test fun profileAliasesAndUnqualifiedIndependentEndpointsCannotBypassTheSharedLease() = runBlocking {
+        val (_, lease) = claim()
+        val alias = profile.copy(uid = "same-backend-alias", name = "Another name")
+        val unqualified = profile.copy(uid = "unqualified-server", apiUrl = "https://other-gateway.example/v1")
+        for (candidate in listOf(alias, unqualified)) {
+            val waiting = prepare("Retain ${candidate.uid}", candidate)
+            assertNull(store.persist(waiting.prompt, emptyList(), waiting.request))
+            assertNull(database.pendingPromptDao().get(waiting.prompt.id)?.userMessageId)
+            assertEquals(listOf(lease), database.gatewayJobDao().queuedDispatches())
+        }
     }
 
     @Test fun restartBeforeAnyRemoteCommandResumesTheSameRunAndAcceptedHistory() = runBlocking {

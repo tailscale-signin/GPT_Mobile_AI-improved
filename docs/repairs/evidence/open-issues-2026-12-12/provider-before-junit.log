@@ -1,0 +1,13 @@
+JUnit version 4.13.2
+........E......
+Time: 0.16
+There was 1 failure:
+1) explicitUnavailableModelRequiresConfigurationRepairForEitherTypedField(dev.chungjungsoo.gptmobile.data.network.ProviderRejectionDiagnosticsTest)
+java.lang.AssertionError: code=model_unavailable expected:<false> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.network.ProviderRejectionDiagnosticsTest.explicitUnavailableModelRequiresConfigurationRepairForEitherTypedField(ProviderRejectionDiagnosticsTest.kt:16)
+
+FAILURES!!!
+Tests run: 14,  Failures: 1

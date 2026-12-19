@@ -1,0 +1,25 @@
+2026-12-13T04:27:09.1585181Z ERROR: test_gateway_publication_review (unittest.loader._FailedTest.test_gateway_publication_review)
+2026-12-13T04:27:09.1585613Z ----------------------------------------------------------------------
+2026-12-13T04:27:09.1586054Z ImportError: Failed to import test module: test_gateway_publication_review
+2026-12-13T04:27:09.1586373Z Traceback (most recent call last):
+2026-12-13T04:27:09.1586799Z   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/unittest/loader.py", line 396, in _find_test_path
+2026-12-13T04:27:09.1587210Z     module = self._get_module_from_name(name)
+2026-12-13T04:27:09.1587463Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-13T04:27:09.1587892Z   File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/unittest/loader.py", line 339, in _get_module_from_name
+2026-12-13T04:27:09.1588262Z     __import__(name)
+2026-12-13T04:27:09.1588923Z   File "/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/scripts/tests/test_gateway_publication_review.py", line 7, in <module>
+2026-12-13T04:27:09.1589395Z     import reconcile_gateway_publication as review
+2026-12-13T04:27:09.1589883Z   File "/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/scripts/reconcile_gateway_publication.py", line 17, in <module>
+2026-12-13T04:27:09.1590362Z     from v14.engineering_operations import publication_scope
+2026-12-13T04:27:09.1590851Z   File "/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/gateway/v14/engineering_operations.py", line 9, in <module>
+2026-12-13T04:27:09.1591298Z     from v14.debug import diagnostic_execution_event
+2026-12-13T04:27:09.1591730Z   File "/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/gateway/v14/debug.py", line 20, in <module>
+2026-12-13T04:27:09.1592109Z     from fastapi import Request
+2026-12-13T04:27:09.1592358Z ModuleNotFoundError: No module named 'fastapi'
+2026-12-13T04:27:09.1592518Z
+2026-12-13T04:27:09.1592522Z
+2026-12-13T04:27:09.1592681Z ----------------------------------------------------------------------
+2026-12-13T04:27:09.1593142Z Prepared pinned Kokoro and streaming ASR JNI inputs; the required model execution gates have not run.
+2026-12-13T04:27:09.1593627Z Ran 1535 tests in 74.706s
+2026-12-13T04:27:09.1593755Z
+2026-12-13T04:27:09.1593853Z FAILED (errors=1, skipped=27)

@@ -1,0 +1,13 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "result": "PASSED",
+  "exit_code": 0,
+  "tests_run": 1512,
+  "tests_passed": 1504,
+  "tests_skipped": 8,
+  "log_sha256": "60f09f3f3efa45c18be99cedad5dba573b43314518247280e965fda428df83cc",
+  "execution_source_revision": "917e7a4719227ddca93b246a250b83f974ff2822",
+  "execution_source_tree": "285bb49866705f0a91c410b615bd840c01de96cf",
+  "scope": "Integrated canonical host gate. Only task checkpoint and copied evidence metadata were added during execution; production and test sources remained fixed. Fixture messages do not establish Android/device execution.",
+  "incoming_base": "4de0dd0a09d537b2f50a9f353d5f51af5861cd4c"
+}

@@ -30,6 +30,26 @@ class GatewayConversationRequestTest {
         profileUid = "selected"
     )
 
+    @Test fun storageFailuresRetainOperationWithoutPublishingPrivateMessages() = runTest {
+        val cause = IOException("private database path")
+        val failure = runCatching {
+            gatewayStorageOperation("read_recovery_run") { throw cause }
+        }.exceptionOrNull() as GatewayReservationFailure
+        assertSame(cause, failure.cause)
+        assertEquals("read_recovery_run", failure.operation)
+        val selected = config.copy(onGatewayCommandPrepared = { throw failure })
+        val wrapped = runCatching { gatewayConversationRequest(payload, selected).beforeDispatch(selected) }.exceptionOrNull()
+        assertSame(failure, wrapped)
+        assertFalse(failure.message.orEmpty().contains("private database path"))
+    }
+
+    @Test fun storageBoundaryPreservesCancellationAndPolicyFailures() = runTest {
+        val cancelled = kotlinx.coroutines.CancellationException("stopped")
+        val rejected = IllegalStateException("policy changed")
+        assertSame(cancelled, runCatching { gatewayStorageOperation("reserve_command") { throw cancelled } }.exceptionOrNull())
+        assertSame(rejected, runCatching { gatewayStorageOperation("reserve_command") { throw rejected } }.exceptionOrNull())
+    }
+
     @Test
     fun reservationReceivesTheFrozenWireIdentityAndOnlyForRetainedVisibleTurns() = runTest {
         val reserved = mutableListOf<String>()

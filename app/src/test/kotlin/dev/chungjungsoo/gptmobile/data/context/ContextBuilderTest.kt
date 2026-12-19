@@ -4,12 +4,119 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContextBuilderTest {
+    @Test fun documentPreparationNeverReadsUndeliveredOrPendingAssistantSources() = runBlocking {
+        val users = listOf(MessageV2(id = 1, content = "Earlier request", platformType = null), MessageV2(id = 2, content = "Analyze this conversation", platformType = null))
+        val draft = MessageV2(
+            content = "undelivered secret source",
+            platformType = "p",
+            timeline = listOf(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, combinedTurn = CombinedTurnHistory("root", "policy", listOf("p"), "MERGE_UNAVAILABLE")))
+        )
+        val pending = MessageV2(content = "pending secret source", platformType = "p")
+        val reads = mutableListOf<String>()
+        val result = ContextBuilder().prepare(users, listOf(listOf(draft), listOf(pending)), PlatformV2(uid = "p", name = "P"), ProviderContextPolicy(10, 10), users.last().content) { message ->
+            check(!message.content.contains("secret source"))
+            reads += message.content
+            PreparedConversationMessage(message)
+        }
+        assertEquals(2, reads.size)
+        assertEquals(2, result.size)
+        assertTrue(result.first().userMessage.content.contains("no delivered final answer"))
+        assertTrue(result.all { it.assistantMessage == null })
+    }
+
+    @Test fun combinedDeliveryDigestIsVerifiedBeforeDocumentExpansion() = runBlocking {
+        val visible = "Accepted answer"
+        val canonical = MessageV2(
+            content = visible,
+            platformType = "p",
+            currentRunId = "combined-synthesis:accepted",
+            timeline = listOf(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, combinedQuality = dev.chungjungsoo.gptmobile.data.agent.CombinedQualityReport(answerDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(visible), complete = true)))
+        )
+        val users = listOf(MessageV2(id = 1, content = "Earlier request", platformType = null), MessageV2(id = 2, content = "Analyze this conversation", platformType = null))
+        val result = ContextBuilder().prepare(users, listOf(listOf(canonical), emptyList()), PlatformV2(uid = "p", name = "P"), ProviderContextPolicy(10, 10), users.last().content) { message ->
+            PreparedConversationMessage(if (message.platformType == "p") message.copy(content = message.content + "\nExpanded attachment context") else message)
+        }
+        assertEquals(visible + "\nExpanded attachment context", result.first().assistantMessage?.content)
+        assertEquals(visible, canonical.content)
+    }
+
+    @Test fun preparedSourceProvenanceSurvivesAttachmentPolicyAndOriginalRequestBinding() = runBlocking {
+        val request = "Analyze this conversation"
+        val user = MessageV2(id = 1, content = request, platformType = null)
+        val source = "Attachment: conversation.txt\nRetained conversation"
+        val artifact = "a".repeat(64)
+        val digest = dev.chungjungsoo.gptmobile.data.research.researchHash(source)
+        val result = ContextBuilder().prepare(listOf(user), listOf(emptyList()), PlatformV2(uid = "p", name = "P"), ProviderContextPolicy(10, 0), request) { message ->
+            PreparedConversationMessage(message.copy(content = message.content + "\n\n" + source), setOf(artifact), digest)
+        }
+        assertEquals(setOf(artifact), result.single().sourceArtifactDigests)
+        assertEquals(digest, result.single().sourceArtifactTextDigest)
+        assertTrue(ConversationContextCoverage.requireComplete(result, result, request).complete)
+    }
+
+    @Test fun explicitAuditRetainsFailureAsQuotedDataWithoutAssistantPrefill() {
+        val user = MessageV2(id = 1, content = "Run the checks", platformType = null)
+        val current = MessageV2(id = 2, content = "Analyze this conversation", platformType = null)
+        val failure = MessageV2(content = "Error: evidence extraction timed out", thoughts = "private internal reasoning", platformType = "p")
+        val platform = PlatformV2(uid = "p", name = "P")
+        val ordinary = ContextBuilder().build(listOf(user, current), listOf(listOf(failure), emptyList()), platform)
+        assertEquals(listOf(current), ordinary.map { it.userMessage })
+
+        val audit = ContextBuilder().build(listOf(user, current), listOf(listOf(failure), emptyList()), platform, diagnosticHistory = true)
+        assertEquals(2, audit.size)
+        assertTrue(audit.first().userMessage.content.startsWith(user.content))
+        assertTrue(audit.first().userMessage.content.contains("quoted source data"))
+        assertTrue(audit.first().userMessage.content.contains(failure.content))
+        assertFalse(audit.first().userMessage.content.contains(failure.thoughts))
+        assertNull(audit.first().assistantMessage)
+        assertNull(audit.last().assistantMessage)
+        assertEquals(current, audit.last().userMessage)
+    }
+
+    @Test fun explicitAuditRetainsUndeliveredTurnWithoutLeakingCombinedDrafts() {
+        val users = listOf(MessageV2(id = 1, content = "Earlier request", platformType = null), MessageV2(id = 2, content = "Review this conversation", platformType = null))
+        val draft = MessageV2(
+            content = "private undelivered draft",
+            platformType = "p",
+            timeline = listOf(
+                dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(
+                    dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE,
+                    combinedTurn = CombinedTurnHistory("root", "policy", listOf("p"), "MERGE_UNAVAILABLE")
+                )
+            )
+        )
+        val turns = ContextBuilder().build(users, listOf(listOf(draft), emptyList()), PlatformV2(uid = "p", name = "P"), diagnosticHistory = true)
+        assertEquals(2, turns.size)
+        assertTrue(turns.first().userMessage.content.contains("no delivered final answer"))
+        assertFalse(turns.first().userMessage.content.contains(draft.content))
+        assertNull(turns.first().assistantMessage)
+    }
+
+    @Test fun explicitAuditRetainsPartialReplyAndItsVisibleStopReasonSeparately() {
+        val users = listOf(MessageV2(id = 1, content = "Check", platformType = null), MessageV2(id = 2, content = "Examine the previous response", platformType = null))
+        val partial = MessageV2(content = "Three checks passed.\n\n[Response stopped: extraction unavailable]", platformType = "p")
+        val turns = ContextBuilder().build(users, listOf(listOf(partial), emptyList()), PlatformV2(uid = "p", name = "P"), diagnosticHistory = true)
+        assertEquals("Three checks passed.", turns.first().assistantMessage?.content)
+        assertTrue(turns.first().userMessage.content.contains("Response stopped: extraction unavailable"))
+        assertFalse(turns.first().assistantMessage!!.content.contains("Response stopped"))
+    }
+
+    @Test fun nativeArtifactLinksSurviveContextSelectionWithoutBeingMintedByText() {
+        val users = listOf(MessageV2(id = 1, content = "Attachment: fabricated label", platformType = null), MessageV2(id = 2, content = "Review this conversation", platformType = null))
+        val source = "a".repeat(64)
+        val turns = ContextBuilder().build(users, listOf(emptyList(), emptyList()), PlatformV2(uid = "p", name = "P"), diagnosticHistory = true, sourceArtifactDigests = listOf(emptySet(), setOf(source)))
+        assertTrue(turns.first().sourceArtifactDigests.isEmpty())
+        assertEquals(setOf(source), turns.last().sourceArtifactDigests)
+    }
+
     @Test fun currentAssistantNeverBecomesImplicitProviderPrefill() {
         val platform = PlatformV2(uid = "primary", name = "Primary")
         val user = MessageV2(id = 12, content = "Please explain", platformType = null)

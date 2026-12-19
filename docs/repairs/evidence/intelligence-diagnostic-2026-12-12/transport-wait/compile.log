@@ -1,0 +1,6 @@
+analysis/transport-wait/src/InventoryData.kt:14:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+analysis/transport-wait/src/ReceiptState.kt:24:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^

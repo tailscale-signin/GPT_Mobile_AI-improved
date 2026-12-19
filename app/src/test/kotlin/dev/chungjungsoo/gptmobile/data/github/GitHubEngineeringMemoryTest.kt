@@ -20,11 +20,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -44,6 +46,51 @@ class GitHubEngineeringMemoryTest {
     private val source = ResolvedAgentTool(mockk(), "selected", "GitHub", "github_context", "github_context", nativeGitHub = true)
     private lateinit var memory: GitHubEngineeringMemory
     private val notices = mutableListOf<GitHubEngineeringMemoryAccessRejected>()
+
+    @Test fun savedPagePlaybooksUseApprovedProtectedStorageAndSurviveServiceRecreation() = runTest {
+        val id = "engineering:$scope:recovery-playbooks:7"
+        var stored: JsonObject? = null
+        var authorized = true
+        val environment = dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRecoveryMemory.Environment("1".repeat(64), "2".repeat(64), "3".repeat(40), "2026-03-10")
+        coEvery { workspace.protectedSynthesisCheckpoint(id) } answers { stored }
+        coEvery { dao.get(id) } answers { stored?.let { WorkspaceRecord(id, "github_engineering_memory", "", "", chatId = 7, runId = scope) } }
+        coEvery { workspace.saveProtectedSynthesisCheckpoint(id, 7, scope, any(), false, true, any(), null) } coAnswers {
+            assertEquals(stored?.let { GitHubEvidenceBook.digest(it.toString()) }, arg<String?>(6))
+            stored = arg(3)
+            true
+        }
+        val preferences = settings.copy(engineeringMemory = GitHubEngineeringMemoryMode.HYBRID)
+        val first = requireNotNull(memory.savedPageRecovery(context, 7, preferences, true, environment) { check(authorized) })
+        val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_context", "github_context")
+        val cursor = "636ed468-0b4b-4d13-890f-6f9ae885fbd1:0:1536"
+        val call = dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall("selected-local-read", tool.name, buildJsonObject { put("view_cursor", cursor) })
+        val key = requireNotNull(first.key(tool, "JSON_FRAGMENTS", 8192, 8181, 1303))
+        val attempt = requireNotNull(first.attempt(key, call, "a".repeat(64), "b".repeat(64), "c".repeat(64), cursor, 1536))
+        first.captured(attempt, "d".repeat(64), null)
+        first.flush()
+        assertEquals(JsonPrimitive(scope), requireNotNull(stored)["scope"])
+        assertEquals(JsonPrimitive(7), requireNotNull(stored)["chat_id"])
+        val recreatedService = GitHubEngineeringMemory(workspace, connections, semantic, decisions, authentication)
+        val restored = requireNotNull(recreatedService.savedPageRecovery(context, 7, preferences, true, environment) { check(authorized) })
+        assertEquals(listOf(4096, 1536), restored.preferred(key, listOf(4096, 1536)))
+        restored.delivered(call, "a".repeat(64), "b".repeat(64), cursor, "d".repeat(64))
+        restored.flush()
+        assertEquals(JsonPrimitive(1), requireNotNull(stored)["delivered_count"])
+        assertEquals(listOf(1536, 4096), restored.preferred(key, listOf(4096, 1536)))
+        assertNull(recreatedService.savedPageRecovery(context, 7, preferences.copy(engineeringMemory = GitHubEngineeringMemoryMode.SESSION_ONLY), true, environment) { error("Disabled memory must not be loaded") })
+        assertNull(recreatedService.savedPageRecovery(context, 7, preferences.copy(allowCloudEngineeringMemory = false), false, environment) { error("Private history must not be used for an unapproved cloud route") })
+        val next = requireNotNull(restored.attempt(key, call.copy(callId = "later-local-read"), "a".repeat(64), "b".repeat(64), "c".repeat(64), cursor, 1536))
+        restored.captured(next, "d".repeat(64), null)
+        val before = stored
+        authorized = false
+        try {
+            restored.flush()
+            error("Revoked memory permission was accepted")
+        } catch (_: IllegalStateException) {
+            assertEquals(before, stored)
+        }
+        coVerify(exactly = 2) { workspace.saveProtectedSynthesisCheckpoint(id, 7, scope, any(), false, true, any(), null) }
+    }
 
     @Before fun setup() {
         mockkConstructor(GitHubWorkspaceClient::class)

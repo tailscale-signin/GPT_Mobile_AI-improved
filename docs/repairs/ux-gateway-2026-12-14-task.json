@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "task": "Implement Gateway chat admission, queue visibility and standard conversation icons",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "working_branch": "work/ux-gateway-20261214",
+  "requirements": [
+    "UX07.01",
+    "UX07.02",
+    "UX07.03",
+    "UX07.04",
+    "UX07.05",
+    "UX07.06",
+    "UX07.07",
+    "UX07.08",
+    "UX07.09",
+    "UX07.10",
+    "UX07.11",
+    "UX09.01",
+    "UX09.02",
+    "UX09.03",
+    "UX09.04"
+  ],
+  "status": "implemented_host_validated_android_qualification_pending",
+  "intent": "Share startup selection with Gateway preselected, retain durable once-only acceptance and uncertain-outcome reconciliation, dispatch eligible work promptly, project real scoped queue observations, and use standard mode icons with a bottom-right cloud.",
+  "boundaries": [
+    "No remote push by this worker",
+    "No generated reference or packaging edits; integration owner regenerates them",
+    "Physical handset and live server behavior require separate qualification",
+    "Do not infer queue rank from per-chat counts or remove unknown-write fences"
+  ],
+  "validation": [
+    {
+      "scope": "Gateway Python regression suites",
+      "result": "PASS",
+      "tests": 137,
+      "receipt": "docs/repairs/evidence/ux-gateway-2026-12-14/python-receipt.json"
+    },
+    {
+      "scope": "Complete Kotlin queue-order/presentation/readiness source owners with declared boundary ports",
+      "result": "PASS",
+      "tests": 6,
+      "receipt": "docs/repairs/evidence/ux-gateway-2026-12-14/jvm-receipt.json"
+    },
+    {
+      "scope": "Changed Kotlin style",
+      "result": "PASS",
+      "version": "1.3.1",
+      "receipt": "docs/repairs/evidence/ux-gateway-2026-12-14/ktlint-receipt.json"
+    },
+    {
+      "scope": "Android compile and Room/ViewModel/Compose/device tests",
+      "result": "NOT_RUN",
+      "reason": "Mandatory 8960 MiB memory admission returned UNKNOWN",
+      "receipt": "docs/repairs/evidence/ux-gateway-2026-12-14/android-unit-memory-gate.json"
+    },
+    {
+      "scope": "Canonical fast validation, generated maps and production Gateway package manifest",
+      "result": "DEFERRED_TO_INTEGRATION",
+      "reason": "Parent owns shared generated artifacts after all worker commits are integrated"
+    }
+  ],
+  "integration_dependencies": [
+    "Composer worker ChatScreen changes: shared labels, scoped position expiry and blocker actions",
+    "Regenerate production Gateway manifest for v14/queue_observation.py and updated owners",
+    "Regenerate repository maps/build inventory and run canonical fast validation after integration"
+  ],
+  "qualification": {
+    "independent_android_gateway_dispatch": "UNQUALIFIED; conservative global lease retained across aliases and alternative endpoints",
+    "handset_and_live_gateway": "NOT_RUN",
+    "full_android_compile": "NOT_RUN",
+    "requirement_coverage": "docs/repairs/ux-gateway-2026-12-14.md"
+  }
+}

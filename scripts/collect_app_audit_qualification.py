@@ -194,6 +194,21 @@ def premium_journeys(classes, receipt):
     return results
 
 
+def engine_jvm_report(classes, errors, checkout, scenarios, package, engine=6):
+    rows = {}
+    for name, path in scenarios.items():
+        owner, method = (package + path).rsplit('.', 1)
+        matches = [row for row in classes.get(owner, ()) if row['name'] == method]
+        record = {'case': owner + '.' + method, 'outcome': 'UNVERIFIED' if matches else 'NOT_RUN'}
+        if not errors and checkout['tracked_files_clean'] and len(matches) == 1 and matches[0]['current_run_timestamp']:
+            record.update(outcome=matches[0]['outcome'], report_sha256=matches[0]['report_sha256'])
+        rows[name] = record
+    return {'suite': f'github.engine{engine}.regression.v1', 'scenarios': rows,
+            'tested_sha': checkout['commit'] if any(row['outcome'] in ('PASS', 'FAILURE', 'ERROR') for row in rows.values()) else None,
+            'pull_request_event_parents': checkout['pull_request_event_parents'],
+            'complete_pass': bool(rows) and all(row['outcome'] == 'PASS' for row in rows.values())}
+
+
 def checkout_identity(root, environment):
     def git(*args):
         return subprocess.check_output(['git', *args], cwd=root, text=True)
@@ -380,7 +395,14 @@ def main():
     parser.add_argument('--coverage', type=Path)
     parser.add_argument('--output', type=Path, default=Path('app-audit-source-qualification.json'))
     parser.add_argument('--ci-failure-output', type=Path, help='Compact current JUnit failures for the GitHub CI diagnosis tool.')
+    parser.add_argument('--ci-failure-subset', action='store_true', help='Publish only partial failure evidence for an explicitly selected early suite, never qualification.')
+    parser.add_argument('--require-engine6', action='store_true', help='Require a current, checkout-bound result for every 6.0 JVM regression.')
+    parser.add_argument('--require-engine7', action='store_true', help='Include the 7.0 settings, recovery and evidence gates.')
     args = parser.parse_args()
+    if (args.require_engine6 or args.require_engine7) and (args.ci_failure_subset or not args.junit_dir or not args.started_at_file):
+        parser.error('Engine qualification requires a full JUnit directory and its start time')
+    if args.ci_failure_subset and not (args.ci_failure_output and args.junit_dir and args.started_at_file):
+        parser.error('--ci-failure-subset requires explicit JUnit directories, start time and CI failure output')
     try:
         since = timestamp(args.started_at_file.read_text().strip()) if args.started_at_file and args.started_at_file.is_file() else None
         directories = args.junit_dir or [ROOT / 'app/build/test-results/testDebugUnitTest']
@@ -389,6 +411,14 @@ def main():
             raise ValueError('JUnit report count exceeds the collection bound')
         now = datetime.now(timezone.utc)
         junit = junit_observations(reports, since, now)
+        if args.ci_failure_subset:
+            # The early gate is not the full suite. Preserve exact observed failures
+            # without emitting an application qualification or measured coverage.
+            report = ci_junit_report(*junit, checkout_identity(ROOT, os.environ), os.environ, ROOT)
+            report['partial'] = True
+            args.ci_failure_output.parent.mkdir(parents=True, exist_ok=True)
+            args.ci_failure_output.write_text(json.dumps(report) + '\n')
+            return bool(junit[1])
         result = collect(ROOT, reports, since, now, args.coverage, junit=junit)
         try:
             runtime = subprocess.run(['java', '-version'], capture_output=True, text=True, timeout=10, check=True)
@@ -405,6 +435,15 @@ def main():
             'scope': 'Collector and CI job environment; not Android device or remote-service identity.',
         }
         result['checkout'] = checkout_identity(ROOT, os.environ)
+        engine_failed = False
+        if args.require_engine6 or args.require_engine7:
+            from benchmark_github_engine5 import ENGINE6_SCENARIOS, ENGINE7_SCENARIOS, PACKAGE
+            for engine, scenarios in ((6, ENGINE6_SCENARIOS), (7, ENGINE7_SCENARIOS)):
+                if engine == 7 and not args.require_engine7:
+                    continue
+                report = engine_jvm_report(*junit, result['checkout'], scenarios, PACKAGE, engine)
+                result[f'github_engine{engine}_jvm'] = report
+                engine_failed |= not report['complete_pass']
         if args.ci_failure_output:
             report = ci_junit_report(*junit, result['checkout'], os.environ, ROOT)
             args.ci_failure_output.parent.mkdir(parents=True, exist_ok=True)
@@ -412,7 +451,7 @@ def main():
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + '\n')
         print(json.dumps({'output': str(args.output), 'source_areas': len(result['areas']), 'reports': len(reports), 'report_errors': len(result['report_errors'])}))
-        return bool(result['report_errors'])
+        return engine_failed or bool(result['report_errors'])
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Qualification collection failed: {error}\n')
 

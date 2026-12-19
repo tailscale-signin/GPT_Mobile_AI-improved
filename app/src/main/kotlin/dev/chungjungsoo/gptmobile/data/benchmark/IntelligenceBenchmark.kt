@@ -142,7 +142,11 @@ internal object IntelligenceBenchmark {
         }
         return BatchGrade(
             answers,
-            raw != null && raw.keys == expected.keys && raw.values.all { it is JsonPrimitive && it.isString },
+            if (fixtureVersion in BenchmarkAnswerContract.LEGACY_VERSION..BenchmarkAnswerContract.VERSION) {
+                raw != null && test.responseSchemaJson != null && benchmarkJsonMatchesSchema(trimmed, test.responseSchemaJson)
+            } else {
+                raw != null && raw.keys == expected.keys && raw.values.all { it is JsonPrimitive && it.isString }
+            },
             actual != null,
             fixtureVersion,
             if (historicalAmbiguity) "Historical ambiguous logic item: accept B or C; denominator retained." else null
@@ -181,6 +185,15 @@ internal object IntelligenceBenchmark {
     fun matches(answer: String, expected: String): Boolean {
         val normalized = answer.trim().replace(Regex("^answer\\s*:\\s*", RegexOption.IGNORE_CASE), "").trim()
         return normalized.equals(expected, ignoreCase = true) || normalized.equals("$expected.", ignoreCase = true)
+    }
+
+    /** Version six explicitly requests a single label; historical text matching stays frozen. */
+    fun matches(test: BenchmarkCase, answer: String): Boolean {
+        val expected = test.expected ?: return false
+        if (test.fixtureSetVersion == BenchmarkAnswerContract.VERSION && test.intelligenceQuestions.singleOrNull()?.familyId == "logic-6") {
+            return answer.trim() == expected
+        }
+        return matches(answer, expected)
     }
 
     fun score(samples: List<BenchmarkSample>): IntelligenceScore {

@@ -27,6 +27,36 @@ class ProviderResponseTimingTest {
         assertEquals(ProviderResponseTiming(null, 0L, 0L), ProviderResponseObserver { now }.parsed(true))
     }
 
+    @Test fun responsesTimingExcludesEmptyScaffoldingAndTerminalMetadata() {
+        var now = 100L
+        val observer = ProviderResponseObserver { now }
+        now = 110L
+        observer.headersReceived(200)
+        now = 120L
+        val created = NetworkClient.openAIJson.decodeFromString<dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponsesStreamEvent>(
+            """{"type":"response.created","response":{"id":"response"}}"""
+        )
+        val first = requireNotNull(observer.observeResponsesEvent(created))
+        assertEquals(20L, first.firstParsedEventMs)
+        assertNull(first.firstParsedPayloadMs)
+        now = 140L
+        val empty = dev.chungjungsoo.gptmobile.data.dto.openai.response.OutputTextDeltaEvent("item", 0, 0, "")
+        assertNull(observer.observeResponsesEvent(empty))
+        assertNull(observer.observeResponsesEvent(dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseGatewayMetadataEvent()))
+        now = 175L
+        val payload = requireNotNull(observer.observeResponsesEvent(empty.copy(delta = "actual")))
+        assertEquals(20L, payload.firstParsedEventMs)
+        assertEquals(75L, payload.firstParsedPayloadMs)
+        assertEquals(200, payload.httpStatus)
+        now = 200L
+        assertNull(observer.observeResponsesEvent(empty.copy(delta = "later")))
+        val completedOnly = ProviderResponseObserver { now }
+        val completed = dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseCompletedEvent(
+            dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseObject("response")
+        )
+        assertNull(requireNotNull(completedOnly.observeResponsesEvent(completed)).firstParsedPayloadMs)
+    }
+
     @Test fun asgiAcknowledgmentCannotBecomeSocketFlushOrUiPaintEvidence() {
         val timing = GatewayDeliveryTiming("gateway_asgi_stream", "completion_buffered", 10.0, 15.0, 100.0, 110.0, 120.0, 3)
         for (mode in listOf("completion_buffered", "incremental_final_answer")) {

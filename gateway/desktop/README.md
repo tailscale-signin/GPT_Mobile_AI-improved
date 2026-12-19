@@ -24,6 +24,24 @@ In **Settings → Gateway updates**, check the installed version, check for stab
 
 If startup fails, inspect `logs/gateway.log` and `status.json`. Logs rotate at 5 MiB with four backups. Do not publish raw logs without reviewing them for model/tool content. The startup shortcut is idempotent, uses a state-directory lock and binds the engine process tree to the supervisor lifetime on Windows. Repeated unexpected exits use a restart backoff of up to five minutes while the per-user supervisor is running. The latest recovery attempt and retry time are recorded in `status.json`. If a job is waiting for input/merge approval, finish or cancel it before updating or uninstalling.
 
+## Compare native products
+
+Open **Settings → Advanced → Diagnostics → Benchmarks → Native products** to
+compare GPT Mobile AI, ChatGPT, Codex and Claude Code using the existing
+independent grader. The installed app exports configuration templates, freezes
+Quick or Comprehensive matched campaigns, imports original native captures,
+grades supplied answers and recovers original request receipts after interruption.
+It does not generate product answers. Its scoreboard keeps missing results and
+costs unknown; synthetic demos remain separate from measured campaigns.
+
+The native UI includes configuration and measurement editors, separate signing
+key controls, next-task packets, schedule export and HTML/JSON/CSV/Markdown
+scoreboards. Campaigns survive app restarts under `data/native-product-campaigns`.
+The setup export also includes an optional PowerShell interface to the same
+installed controller. See [the full workflow](../benchmarks/NATIVE_CAMPAIGNS.md).
+The existing Gateway model **Compare** tab and compatibility dashboard remain
+available.
+
 ## Build and release
 
 On Windows x64 with Python 3.12, the .NET 10 SDK and Inno Setup 6.6 or later:
@@ -255,3 +273,17 @@ keys and paired devices.
 
 See [Owner controls](../OWNER_CONTROLS.md)
 for authority, pairing and recovery details.
+
+### Optional Windows service
+
+Use a dedicated standard user with the Log on as a service right. Keep the installation and data writable only by that user and trusted administrators. Configure credentials as that user, disable login startup and stop the desktop supervisor first. In an elevated PowerShell session, run `./Register-GatewayService.ps1 -Credential (Get-Credential)` from the reviewed installation, then `Start-Service GPTMobileGateway`. Registration does not copy credentials from another profile.
+
+The SCM reports the supervisor state. Check `status.json` for runtime health. The first healthy startup establishes a baseline in `service-startup.json`. A later OS boot and a different healthy engine must both be observed for `rebootVerified`. A normal service restart does not qualify. Stop with `Stop-Service GPTMobileGateway` after active work drains. The service executable is versioned. Before removing its version or uninstalling, stop the service and remove its registration with `sc.exe delete GPTMobileGateway`. Register the reviewed replacement after upgrading.
+
+When Gateway opens its managed Windows MCP configuration, it migrates the file to encrypted storage bound to the current account and file location. Keep an operator-controlled copy of the original configuration for account or installation changes. External MCP configurations are managed by their owners. Use **Suspend and remove token** to stop local GitHub credential use before clearing the saved token. Revoke the token at the provider separately if needed.
+
+For Gateway 20 releases, configure the SHA-256 certificate fingerprint in the repository variable `GATEWAY_WINDOWS_SIGNER_SHA256` and the approved Windows signing inputs in `GATEWAY_WINDOWS_SIGNING_PFX_BASE64` and `GATEWAY_WINDOWS_SIGNING_PASSWORD`. Pull requests build unsigned candidates. Only the main signing job receives signing inputs, after the installer smoke tests. Both publishers check the resulting signature receipt against the final file, revision and configured identity.
+
+### Engineering data protection
+
+Managed Windows installations protect new engineering database keys with the Windows account. The first write that needs an existing raw engineering key upgrades its storage only after verifying the protected copy. Read-only access to a legacy key leaves it unchanged. Keep a verified password-encrypted Gateway backup before upgrading. An older build may be unable to read account-protected keys. Restore a verified encrypted archive under the intended Windows account to move data between accounts. A copy of the database alone is insufficient, and the original protected key cannot be used under another account.

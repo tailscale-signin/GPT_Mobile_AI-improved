@@ -123,10 +123,11 @@ class IssueReportRoutingTest {
         coEvery { auth.connectedAccount(connection.connectionUid) } returns account
         mockkConstructor(IssueReportGitHubSubmission::class)
         try {
-            every { anyConstructed<IssueReportGitHubSubmission>().send(any(), any(), any()) } answers {
+            every { anyConstructed<IssueReportGitHubSubmission>().discoverGroup(any(), any(), any()) } returns null
+            every { anyConstructed<IssueReportGitHubSubmission>().sendGrouped(any(), any(), any(), any()) } answers {
                 assertEquals(route, firstArg<IssueReportOutbox.Entry>().route)
                 assertEquals("fixture-credential", secondArg<String>())
-                thirdArg<() -> Unit>().invoke()
+                arg<(IssueReportOutbox.GroupTarget?) -> Unit>(3).invoke(null)
                 assertTrue(requireNotNull(outbox.load(report.reportId)).mayHaveBeenSubmitted)
                 IssueReportSubmission.Confirmed(742)
             }

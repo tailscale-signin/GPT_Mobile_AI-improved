@@ -8,6 +8,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolEvidenceContextBudgetExceptionTest {
+    @Test fun captured5632ContextCanReserveAPageAndFinalReplyBeforeTheFirstToolCycle() {
+        val allocation = ReplayAllowance.forToolTurn(
+            5632,
+            3493,
+            1266,
+            4096,
+            minimumReplayTokens = ReplayAllowance.MINIMUM_GITHUB_CYCLE_REPLAY,
+            minimumOutputTokens = ReplayAllowance.MINIMUM_GITHUB_FINAL_REPLY
+        )
+        assertTrue(allocation.replay >= 640)
+        assertTrue(allocation.output >= 256)
+        assertTrue(allocation.output < 1266)
+        assertTrue(allocation.input.toLong() + allocation.replay + allocation.output + allocation.safety <= 5632)
+        assertSame(allocation, ToolEvidenceContextBudgetException.requireAllocation(allocation, 5632, 1266, minimumReplayTokens = 640, minimumOutputTokens = 256))
+    }
+
+    @Test fun insufficientWholeCycleCapacityRemainsAPredispatchRefusal() {
+        val allocation = ReplayAllowance.forToolTurn(4096, 3013, 2048, 4096, minimumReplayTokens = 640, minimumOutputTokens = 256)
+        assertThrows(ToolEvidenceContextBudgetException::class.java) {
+            ToolEvidenceContextBudgetException.requireAllocation(allocation, 4096, 2048, minimumReplayTokens = 640, minimumOutputTokens = 256)
+        }
+    }
+
     @Test fun textOnlyConversationsWithSavedToolSettingsRetainTheirNormalOutputBudget() {
         val configured = TokenBudgetSettings(contextTokens = Int.MAX_VALUE, outputTokens = 4096)
         assertFalse(ReplayAllowance.needsConservativeToolReserve(false, true, 0))
@@ -162,6 +185,18 @@ class ToolEvidenceContextBudgetExceptionTest {
         assertTrue(admitted.output < old.output)
         assertTrue(admitted.input.toLong() + admitted.safety + admitted.output + admitted.replay <= admitted.ceiling)
         assertSame(admitted, ToolEvidenceContextBudgetException.requireAllocation(admitted, Int.MAX_VALUE, 2048, minimumReplayTokens = 128, minimumOutputTokens = 128))
+    }
+
+    @Test fun recorded533TokenEnvelopeCanUseAvailableHeadroomWithoutWideningTheContext() {
+        val allocation = ReplayAllowance.forToolTurn(4096, 2500, 2048, 4096)
+        assertEquals(4096, allocation.ceiling)
+        assertTrue(allocation.replay >= 533)
+        assertTrue(allocation.output >= ReplayAllowance.MINIMUM_TOOL_REPLY)
+        assertTrue(allocation.input.toLong() + allocation.replay + allocation.safety + allocation.output <= allocation.ceiling)
+
+        val constrained = ReplayAllowance.forToolTurn(4096, 3013, 2048, 4096)
+        assertTrue(constrained.replay < 533)
+        assertTrue(constrained.input.toLong() + constrained.replay + constrained.safety + constrained.output <= constrained.ceiling)
     }
 
     @Test fun recordedThirtyEightTokenReplayCannotDispatchAnEightySixTokenIdentity() {

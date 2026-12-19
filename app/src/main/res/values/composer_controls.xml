@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_profile_default">Profile default</string>
+    <string name="composer_effort_description">Intelligence effort: %1$s</string>
+    <string name="composer_expanded">Expanded</string>
+    <string name="composer_collapsed">Collapsed</string>
+    <string name="composer_effort_range">Instant to Pro intelligence range</string>
+    <string name="composer_effort_time">Illustrative time target: %1$s</string>
+    <string name="composer_effort_default_note">Your profile settings stay in use until you apply a level.</string>
+    <string name="composer_effort_next_messages">Applies to your next messages. Time varies with the model and task.</string>
+    <string name="composer_effort_deeper_follow_up">Draft deeper follow-up (Deep)</string>
+    <string name="composer_effort_apply">Apply</string>
+    <string name="composer_answer_length">Answer length</string>
+    <string name="composer_profile_preview">Preview profile settings</string>
+    <string name="composer_profiles_unavailable">No profiles available for this message. Check the selected profiles and Combined settings.</string>
+    <string name="composer_edit_profile">Edit %1$s</string>
+</resources>

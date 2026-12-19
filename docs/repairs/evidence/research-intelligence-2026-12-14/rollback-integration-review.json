@@ -1,0 +1,30 @@
+{
+  "review_date": "2026-12-14",
+  "requirements": [
+    "RI-124",
+    "RI-132"
+  ],
+  "host_results": {
+    "evidence": {
+      "test_count": 155,
+      "source_files_verified": 92,
+      "source_drift": [],
+      "receipt_sha256": "30143b80dd44dad940aa793908271af364d05afb7da8fcb9ae95d6b10a00fbde"
+    },
+    "backup": {
+      "test_count": 17,
+      "source_files_verified": 18,
+      "source_drift": [],
+      "receipt_sha256": "70ca55ef8dc4c6cea549de5a00ddec5fc1b8fd5c757ef7a59b3d4d601d4919a8"
+    }
+  },
+  "android_integration_scope": "Static ownership, API and GC review only. No Android build, Room transaction, UI frame or full downgrade execution is claimed. Seven Combined Robolectric cases are authored and unexecuted.",
+  "android_review_files_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt": "6b2d61194c9e1255a8182db087a6a58b1234497a2ee9749ab4e8491a34bc83b0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt": "41f3801a12f9a747a659cac8ba7b4dbc045ec6244f09c45d898ae1fc58449c30",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt": "4de16cf0760690b1d2018372a24de197cf04607a9279328022e315fa599e868a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "8a29df6cd55d65bf02e10718c89da7c88c01899a7479b01fdb59f5b741b784c6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/CombinedEmptyResearchDeliveryTest.kt": "a06be8badcd7bf42d969a5bd372973cd107bd2c07b564a0122b130082cf28212"
+  },
+  "rollback_scope": "Protected retained-page and raw-body survival under the prior unreferenced-page collector, current-reader reopen and current raw-backup round trip, and fail-closed newer manifest/partial/resume/plan restoration. Older-binary task resume is not authorized or qualified."
+}

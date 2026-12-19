@@ -55,6 +55,10 @@ class BenchmarkExecutionCoordinator @Inject constructor(
     @Volatile
     private var active: Job? = null
 
+    // Control writes remain independent of worker cancellation, but their original
+    // execution retains ownership until every admitted receipt has settled.
+    private val pendingControls = mutableMapOf<Job, MutableList<Job>>()
+
     @Volatile
     var stopReason: String? = null
         private set
@@ -63,6 +67,8 @@ class BenchmarkExecutionCoordinator @Inject constructor(
 
     @Volatile private var recoveryFailure: Throwable? = null
     private var foregroundReady: CompletableDeferred<Unit>? = null
+
+    @Volatile private var foregroundExecutionId: String? = null
 
     init {
         recovery = scope.launch(Dispatchers.IO) {
@@ -95,14 +101,17 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         stopReason = null
         val id = session
         sessionMutable.value = id
+        // A resumed batch keeps its durable id, but Android deliveries must belong
+        // to this execution rather than an earlier run of that same batch.
+        val executionId = java.util.UUID.randomUUID().toString()
+        foregroundExecutionId = executionId
         val ready = CompletableDeferred<Unit>()
         foregroundReady = ready
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 // Starting the service is asynchronous. Fast failures/cancellation must
                 // not stop it before Android receives the foreground notification.
-                recovery?.join()
-                recoveryFailure?.let { throw it }
+                awaitRecovery()
                 prepareAndAwaitForeground(id, ready, prepare)
                 withContext(Dispatchers.IO) {
                     check(preferences.edit().putBoolean(KEY_RUNNING, true).putString("session_id", id).putString("status", "RUNNING").commit()) {
@@ -120,6 +129,10 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         active = job
         job.invokeOnCompletion { failure ->
             scope.launch(Dispatchers.IO) {
+                val controls = synchronized(this@BenchmarkExecutionCoordinator) {
+                    pendingControls.remove(job)?.toList().orEmpty()
+                }
+                controls.forEach { it.join() }
                 synchronized(this@BenchmarkExecutionCoordinator) {
                     if (active === job) {
                         val durable = benchmarkStore.batches.value.firstOrNull { it.id == id }?.state
@@ -136,6 +149,7 @@ class BenchmarkExecutionCoordinator @Inject constructor(
                         if (failure != null && failure !is kotlinx.coroutines.CancellationException) publishFailure(failure)
                         if (ready.isCompleted) appContext.stopService(Intent(appContext, BenchmarkForegroundService::class.java))
                         foregroundReady = null
+                        foregroundExecutionId = null
                         active = null
                         progressMutable.value = null
                         // Publish idle last so observers can read the final outcome.
@@ -145,13 +159,19 @@ class BenchmarkExecutionCoordinator @Inject constructor(
             }
         }
         try {
-            ContextCompat.startForegroundService(appContext, Intent(appContext, BenchmarkForegroundService::class.java).putExtra(BenchmarkForegroundService.EXTRA_SESSION_ID, id))
+            ContextCompat.startForegroundService(
+                appContext,
+                Intent(appContext, BenchmarkForegroundService::class.java)
+                    .putExtra(BenchmarkForegroundService.EXTRA_SESSION_ID, id)
+                    .putExtra(BenchmarkForegroundService.EXTRA_EXECUTION_ID, executionId)
+            )
         } catch (error: Exception) {
             // No service accepted this reservation and the lazy body has not run.
             // Clear the owned reservation synchronously; its later completion cannot clear a successor.
             if (active === job) {
                 active = null
                 foregroundReady = null
+                foregroundExecutionId = null
                 progressMutable.value = null
             }
             job.cancel()
@@ -162,6 +182,17 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         errorMutable.value = null
         job.start()
         return job
+    }
+
+    private suspend fun awaitRecovery() {
+        // Recovery owns saved-state reconciliation independently of this launch.
+        // Bound the wait without cancelling it or starting a competing writer.
+        val recovered = withTimeoutOrNull(10_000) {
+            recovery?.join()
+            true
+        } == true
+        check(recovered) { "Benchmark startup could not recover saved results within 10 seconds. Wait for recovery to finish, then retry." }
+        recoveryFailure?.let { throw it }
     }
 
     private suspend fun prepareAndAwaitForeground(id: String, ready: CompletableDeferred<Unit>, prepare: suspend () -> Unit) {
@@ -205,10 +236,15 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         }
     }
 
-    /** Called only after ServiceCompat.startForeground succeeds for this session. */
+    /** Includes a retiring owner so its final service delivery can stop itself. */
     @Synchronized
-    fun serviceReady(id: String?): Boolean {
-        if (id == null || id != sessionMutable.value || active?.isCancelled != false) return false
+    internal fun ownsServiceExecution(id: String?, executionId: String?): Boolean =
+        id != null && executionId != null && id == sessionMutable.value && executionId == foregroundExecutionId && active != null
+
+    /** Service callbacks always pass the captured execution id, including null. */
+    @Synchronized
+    fun serviceReady(id: String?, executionId: String? = foregroundExecutionId): Boolean {
+        if (!ownsServiceExecution(id, executionId) || active?.isCancelled != false) return false
         return foregroundReady?.let {
             it.complete(Unit)
             true
@@ -242,29 +278,53 @@ class BenchmarkExecutionCoordinator @Inject constructor(
         }
     }
 
+    @Synchronized
     fun skipProfile(id: String? = sessionMutable.value) {
         if (id == null || id != sessionMutable.value) return
-        scope.launch {
+        val owner = active?.takeUnless { it.isCompleted } ?: return
+        launchControl(owner) {
             try {
-                batchRunner?.requestStop(id, BenchmarkStopOrigin.USER_SKIP)
+                check(
+                    withTimeoutOrNull(5_000) {
+                        batchRunner?.requestStop(id, BenchmarkStopOrigin.USER_SKIP)
+                        true
+                    } == true
+                ) { "Skip persistence exceeded its time limit." }
             } catch (failure: Exception) {
-                errorMutable.value = "Could not save Skip. The queue has been paused."
-                active?.cancel()
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                synchronized(this@BenchmarkExecutionCoordinator) {
+                    if (sessionMutable.value == id && active === owner) {
+                        errorMutable.value = "Could not save Skip. The queue has been paused."
+                        owner.cancel()
+                    }
+                }
             }
         }
     }
 
-    fun serviceUnavailable(reason: String, id: String? = sessionMutable.value) {
-        if (id != sessionMutable.value) return
+    @Synchronized
+    fun serviceUnavailable(reason: String, id: String? = sessionMutable.value, executionId: String? = foregroundExecutionId) {
+        if (!ownsServiceExecution(id, executionId) || active?.isCompleted != false) return
         errorMutable.value = reason
         cancel(reason, id, BenchmarkStopOrigin.SERVICE_INTERRUPTION)
     }
 
+    @Synchronized
+    internal fun skipFromService(id: String?, executionId: String?) {
+        if (ownsServiceExecution(id, executionId)) skipProfile(id)
+    }
+
+    @Synchronized
+    internal fun cancelFromService(id: String?, executionId: String?, reason: String = "Stopped by user.", origin: BenchmarkStopOrigin = BenchmarkStopOrigin.USER_STOP) {
+        if (ownsServiceExecution(id, executionId)) cancel(reason, id, origin)
+    }
+
+    @Synchronized
     fun cancel(reason: String = "Stopped by user.", id: String? = sessionMutable.value, origin: BenchmarkStopOrigin = BenchmarkStopOrigin.USER_STOP) {
         if (id == null || id != sessionMutable.value) return
+        val owner = active?.takeUnless { it.isCompleted } ?: return
         stopReason = reason
-        val owner = active
-        scope.launch {
+        launchControl(owner) {
             try {
                 kotlinx.coroutines.withTimeoutOrNull(5_000) {
                     if (batchRunner?.requestStop(id, origin) != true) {
@@ -274,9 +334,26 @@ class BenchmarkExecutionCoordinator @Inject constructor(
                     }
                 }
             } finally {
-                if (sessionMutable.value == id && active === owner) owner?.cancel()
+                synchronized(this@BenchmarkExecutionCoordinator) {
+                    if (sessionMutable.value == id && active === owner) owner.cancel()
+                }
             }
         }
+    }
+
+    /** Called only while the coordinator monitor still owns control admission. */
+    private fun launchControl(owner: Job, block: suspend () -> Unit) {
+        val control = scope.launch(start = CoroutineStart.LAZY) { block() }
+        pendingControls.getOrPut(owner) { mutableListOf() }.add(control)
+        control.invokeOnCompletion {
+            synchronized(this@BenchmarkExecutionCoordinator) {
+                pendingControls[owner]?.let { pending ->
+                    pending.remove(control)
+                    if (pending.isEmpty()) pendingControls.remove(owner)
+                }
+            }
+        }
+        control.start()
     }
 
     companion object {

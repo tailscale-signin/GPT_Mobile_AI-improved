@@ -1,0 +1,72 @@
+{
+  "source_parent": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",
+  "sources_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuite.kt": "a6819a42ed302c5841f0b7fc44a6fe141f293ae46580e0c4ae9f06222ca5fac5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionBenchmarkCase.kt": "b12b77b2cc9fb3a3a250e12e3c82f12dd40264a002bbe99caa74a19ab3035645",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionBenchmarkProtocol.kt": "7a5842cbc8be530c82df9aa342f365109afa7d150f2f0ce908bbe8b9ac09b934",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionCpuCalibration.kt": "f1d1fba4be0d9f6c3dfac2ac2fee48947df12f936dd531a0f3281f0267164153",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchProbes.kt": "8d3b63511a86611f811f29e6ba5a048ec0a2e8fc15ddeb28eedad81f2950333b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchRecognition.kt": "17ad523bc89d30f065ec972420602b55eca2ee9da07c3e53fdb1c2639dd1249d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteTest.kt": "e144c733fe0977dc8585fa55a35b2164c75e7ca7485684e5ccc149d445172540"
+  },
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchProbes.kt",
+      "file": "Observation.kt",
+      "sha256": "0bfed0f428a49cde4c0cb7e9656e4bcfc778a396949892c63df3675d7b8e4ca2"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchRecognition.kt",
+      "file": "RecognitionFixtureIdentity.kt",
+      "sha256": "666be934dec7ab8fa4e32c950eab2c4dfbb08822a669ccd7278980484f35253e"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceBenchmarkSuiteTest.kt",
+      "file": "VoiceBenchmarkSuiteCaptionProfileRegressionTest.kt",
+      "sha256": "2fc9bf9052fcda56446604a9ae611cee1ea8bec22f4d82f42ea925b4c688225a"
+    }
+  ],
+  "scope": "Whole current VoiceBenchmarkSuite, VoiceRecognitionBenchmarkCase, VoiceRecognitionBenchmarkProtocol and VoiceRecognitionCpuCalibration compile against actual final model stores and metrics. Seven exact repository continuation-profile tests are executed: three English legacy-pack checks, two multilingual shared-pack checks and one English shared-pack install/remove continuation regression, plus a real blocked-download case for each optional caption store. Whole observation DTO and portable recognition fixture/hash/error helpers are exact current extractions. Native probes, remaining suite tests, benchmark ViewModel orchestration, downloads of production model weights, full Android and physical acoustic execution are not qualified.",
+  "selected_methods": [
+    "continuationReusesStagesOnlyWhileTheVerifiedCaptionProfileIsUnchanged",
+    "continuationReverifiesCaptionBytesInsteadOfTrustingCachedReadyState",
+    "captionProfileIdentityPreservesSettingsPlanAndApplicationResumeFences",
+    "multilingualContinuationRejectsInstalledOrRemovedForcedAlignmentPacks",
+    "multilingualContinuationReverifiesBothForcedWeightsAndVocabulary",
+    "englishContinuationTracksSharedAlignmentInstallationAndRemoval",
+    "continuationDoesNotWaitForEitherOptionalCaptionDownload"
+  ],
+  "streaming_asr_java_source_sha256": "3675ffeab3392109fd08f97f7ee496343a6a8c4d318f50efd0b9d92b0407d016",
+  "streaming_asr_java_classes_sha256": {
+    "dev/melo/kokoro/StreamingAsr$Result.class": "3a94670084bc87eae43d031a0134a546022535ea84924304d1188ebe6cebfa6d",
+    "dev/melo/kokoro/StreamingAsr$Evidence.class": "307e7fae046f489ced8da32845f329556ad9c5970076cabb4d495819c98e181e",
+    "dev/melo/kokoro/StreamingAsr$Failure.class": "f6bbaba3461d0f65b77c35725cde9c67f26a6fa16b48d4a5429fc781116515af",
+    "dev/melo/kokoro/StreamingAsr.class": "aa2cbd5a4653bb851862c3b0779c8d2799adcc2116586d35793dd5fd6f16a9eb"
+  },
+  "dependencies": {
+    "/workspace/scratch/a7a9251bcc10/validation/english-caption-model-store/current/production.jar": {
+      "sha256": "3f43f2283b9c6264b707c98b6f1580eb561dd0e91479c25f922b5f7ce44dfff5",
+      "manifest_sha256": "d28aaa4b4c0d3e80f28fbf4781bd04fd38fb97b4910ebb1f99cc873dc0f6e151"
+    },
+    "/workspace/scratch/69634ea7e93f/validation/pocket-forced-caption-factory/reconciled-080/production.jar": {
+      "sha256": "1cfbc38776e25ebfa276f2f1786371377d2054fc5d7c4709df1da2402d6918ad",
+      "manifest_sha256": "09b03e6c2b5c6da381c75b6e589aaac20cc081e75220745597805044ccc38109"
+    },
+    "/workspace/scratch/a7a9251bcc10/validation/pauses/caption-contention-core/current/tests.jar": {
+      "sha256": "888e10f030aee0eb674d29210ce9cbd4a31e2b93ed2e1d91ce81978cb852dc61",
+      "manifest_sha256": "383b825e1bebce3513c7bdaf157458632f0cea0fd7c07df765b5c1e91571d2b9"
+    },
+    "/workspace/scratch/a7a9251bcc10/validation/benchmark-protocol/current/production.jar": {
+      "sha256": "19ab0034cb62b6fc4613a0893c718e8a608c1321bb0a9db5deda1c13b5790b21",
+      "manifest_sha256": "6fe5ec07cbf62f49bd398e2054398da2fd8bd5311b3066788440c08e2515209e"
+    },
+    "/workspace/scratch/69634ea7e93f/validation/local-translation-asr/reconciled-08a/production.jar": {
+      "sha256": "3bbaf4754360b1bb334931156bf87a9673c9824ec036a1b31321b5c76f1a0266",
+      "manifest_sha256": "580e0f1390c94400fa7cd74b55f1179717c90e7cb2bcf2d9eea42e6e4bec54b8"
+    }
+  },
+  "production_compile_exit": 0,
+  "tests_compile_exit": 0,
+  "junit_exit": 0,
+  "passed_tests": 7
+}

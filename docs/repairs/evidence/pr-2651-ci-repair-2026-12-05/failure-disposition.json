@@ -1,0 +1,684 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved",
+  "pr": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "baselineHead": "64d2c93adf805163430f498b21958f99720ed82f",
+  "baseBranch": "main",
+  "baseBranchSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationHead": "ee8029712deeba762a10d78f43067b8692ef29f3",
+  "issueAudit": {
+    "date": "2026-12-05",
+    "openNonPullRequestIssues": 0,
+    "openListingPages": [
+      {
+        "page": 1,
+        "entries": [
+          {
+            "number": 2651,
+            "pullRequest": true
+          }
+        ]
+      },
+      {
+        "page": 2,
+        "entries": []
+      }
+    ],
+    "reviewThreads": 0,
+    "recentClosedIssuesExamined": 30,
+    "newClosures": 0,
+    "alreadyFixed": [
+      {
+        "issue": 3290,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3290",
+        "installedSource": "e4eceb0e1c57dd45cdb07f9c3fef3a4c5ea70baf",
+        "cause": "Zero retained evidence caused GitHubVerifiedSession.publish to throw.",
+        "fixCommit": "f654afc1b6445da6eac602bfad9017685c082e8c",
+        "regression": "GitHubNoEvidenceFinalizationTest.rejectedZeroReceiptPlanPublishesTypedCapacityAndAllSevenAcceptedRequirements"
+      },
+      {
+        "issue": 3291,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3291",
+        "installedSource": "e4eceb0e1c57dd45cdb07f9c3fef3a4c5ea70baf",
+        "cause": "Zero retained evidence caused GitHubVerifiedSession.publish to throw.",
+        "fixCommit": "f654afc1b6445da6eac602bfad9017685c082e8c",
+        "regression": "GitHubNoEvidenceFinalizationTest.rejectedZeroReceiptPlanPublishesTypedCapacityAndAllSevenAcceptedRequirements"
+      },
+      {
+        "issue": 3292,
+        "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3292",
+        "installedSource": "e4eceb0e1c57dd45cdb07f9c3fef3a4c5ea70baf",
+        "cause": "Zero retained evidence caused GitHubVerifiedSession.publish to throw.",
+        "fixCommit": "f654afc1b6445da6eac602bfad9017685c082e8c",
+        "regression": "GitHubNoEvidenceFinalizationTest.rejectedZeroReceiptPlanPublishesTypedCapacityAndAllSevenAcceptedRequirements"
+      }
+    ]
+  },
+  "baselineJobs": [
+    {
+      "label": "Publish Signed Release: full unit suite",
+      "run": 47573743721,
+      "job": 145843753176,
+      "tests": 18765,
+      "failed": 46,
+      "skipped": 7,
+      "artifact": 15957067172,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47573743721/job/145843753176"
+    },
+    {
+      "label": "UI Review APK: packaged DEX",
+      "run": 47573743625,
+      "job": 145848175978,
+      "codeUnits": {
+        "AgentToolResolver.resolve": 16564
+      },
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47573743625/job/145848175978"
+    },
+    {
+      "label": "Minified native memory smoke: packaged DEX",
+      "run": 47573743581,
+      "job": 145858545638,
+      "codeUnits": {
+        "GitHubVerifiedSession.runEvidenceRound": 17746,
+        "GitHubVerifiedSession.deliverPublication": 17356,
+        "GitHubOutputContinuationSession.streamRound": 17510
+      },
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47573743581/job/145858545638"
+    },
+    {
+      "label": "Development environments: Offline development profile (android)",
+      "run": 47573743608,
+      "job": 145842406939,
+      "failure": "Java heap space compiling disposable broken-candidate tests; no targeted assertion result.",
+      "outside46": true,
+      "fix": "ee8029712deeba762a10d78f43067b8692ef29f3",
+      "qualification": "15 profile tests pass; actual Docker smoke pending",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/47573743608/job/145842406939"
+    }
+  ],
+  "inventory": {
+    "failures": 46,
+    "classes": 24,
+    "byActionKind": {
+      "contract_fixture": 33,
+      "source_repair": 9,
+      "source_and_contract_fixture": 4
+    },
+    "baselineArtifactExtractionSha256": "5a2e63fe4ec829f71f6ac5c82cd9deaea1ce076e017af923225aac7326d27d6d"
+  },
+  "commits": {
+    "dex": "d7efdb1fa8b9954019c5a6cad193aae8f23957b4",
+    "caption": "39a2a95eb83353d2beca31b791319659c3a37eaa",
+    "observations": "b6856581a5b57f17b8a23335ad571ac4c69dc2bc",
+    "early_ci": "e52472620491f32589ec648b4e3be809a5b5a488",
+    "catalog": "0ce3a95dd93e1d8e70ba38137a7130a9da1d3e9a",
+    "benchmark": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+    "acceptance": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+    "deadline": "a5bea8186e82f3e368373b1ef9568c781f3e12bc",
+    "offline_compiler": "ee8029712deeba762a10d78f43067b8692ef29f3"
+  },
+  "actions": {
+    "authority": {
+      "kind": "contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Permit verification and failure-checkpoint authority checks while requiring every recorded operation to be AUTHORITY_GUARD and preserving the journal."
+    },
+    "catalog_ownership": {
+      "kind": "contract_fixture",
+      "commit": "0ce3a95dd93e1d8e70ba38137a7130a9da1d3e9a",
+      "action": "Separate two rejected model proposals from the host-issued local lookup; retain exhausted/restored correction budget and no cold connection or forbidden dispatch."
+    },
+    "catalog_reserve": {
+      "kind": "contract_fixture",
+      "commit": "b6856581a5b57f17b8a23335ad571ac4c69dc2bc",
+      "action": "Exhaust the window with an explicit reply allowance; verify rejection, bounded default reduction, concise initial status tools and the complete authorized catalog."
+    },
+    "litert_tool_mode": {
+      "kind": "contract_fixture",
+      "commit": "b6856581a5b57f17b8a23335ad571ac4c69dc2bc",
+      "action": "Include observed toolExecutionMode=NONE in the expected configuration receipt; preserve exact phases, attachment notices and text ordering."
+    },
+    "pagination": {
+      "kind": "source_repair",
+      "commit": "b6856581a5b57f17b8a23335ad571ac4c69dc2bc",
+      "action": "Emit complete=false during collection while preserving the issued continuation and original coverage identity."
+    },
+    "memory_cause": {
+      "kind": "source_repair",
+      "commit": "b6856581a5b57f17b8a23335ad571ac4c69dc2bc",
+      "action": "Prefer the blocked memory-resume cause to older VERIFIED evidence without turning it into an active wait."
+    },
+    "acceptance_failure": {
+      "kind": "source_and_contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Propagate failed subordinate proof as FAIL ahead of unfinished siblings; use a trusted github_write commit receipt with SHA and committed=true."
+    },
+    "implemented_head": {
+      "kind": "contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Use current immutable-head commit receipts; preserve complete pages, failed sibling, latest-attempt, untrusted-observation and unmapped-handset checks."
+    },
+    "claim_requirements": {
+      "kind": "contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Associate saved claim batches with actual accepted requirement IDs; retain disabled-tools and unknown-write safeguards."
+    },
+    "initial_read": {
+      "kind": "contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Assert deterministic initial context reads need no model correction; seed their completed receipt before testing later recovery guards."
+    },
+    "subordinate_evaluator": {
+      "kind": "contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Assert the current subordinate-proof evaluator while leaving unmet requirements unverified."
+    },
+    "incident_scope": {
+      "kind": "source_repair",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Keep incident review scoped to the installed-build delta rather than broadening it to a whole-PR inventory."
+    },
+    "expired_window": {
+      "kind": "contract_fixture",
+      "commit": "a5bea8186e82f3e368373b1ef9568c781f3e12bc",
+      "action": "Preserve deadline expiry and INSPECT_FAILURE/AUTHORIZE_NEW_TIME_WINDOW; logical/replay execution stays false while saved-checkpoint continuity stays true."
+    },
+    "extraction_checkpoint": {
+      "kind": "source_repair",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Preserve the extraction-specific resume action only for an owned unscheduled checkpoint, retaining authority/reconciliation precedence and replay prohibition."
+    },
+    "preparation_failure": {
+      "kind": "contract_fixture",
+      "commit": "1dd02b78fe633b3990f41b2ace63505aa2a95072",
+      "action": "Retain authority checks and the original provider failure with zero tool dispatch, result, text, receipts or completion."
+    },
+    "timing_once": {
+      "kind": "source_and_contract_fixture",
+      "commit": "b6856581a5b57f17b8a23335ad571ac4c69dc2bc",
+      "action": "Emit one initial timing observation when reasoning controls and transport share it; retain backend work and prohibit replay after HTTP/tool/sampling rejection."
+    },
+    "benchmark_14": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Suite16 now requires an independent visible-answer readiness canary. Give the canary a valid190word answer, retain all strict schema-probe assertions, verify its own passed terminal receipt, and restore v3 sample references before deadline/attempt assertions."
+    },
+    "benchmark_15": {
+      "kind": "source_repair",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Current-round positive native output_limit evidence now classifies older uncoded adapter failures as truncated partial output. Existing cleanup/successor/memory assertions are unchanged."
+    },
+    "benchmark_16": {
+      "kind": "source_repair",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Current-round positive native output_limit evidence now classifies older uncoded adapter failures as truncated partial output. Existing cleanup/successor/memory assertions are unchanged."
+    },
+    "benchmark_17": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Assert the versioned OUTPUT_BUDGET_EXHAUSTED cause for empty length termination while preserving zero invented visible tokens and512reasoning tokens."
+    },
+    "benchmark_18": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Compare import against post-checkpoint canonical run and exact persisted owner payloads; retain the newly persisted bookkeeping summary instead of comparing against pre-save input."
+    },
+    "benchmark_19": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Build the fixture using the run explicit suite14; current suite16 fixtures must not qualify as historical suite14 validator evidence."
+    },
+    "benchmark_20": {
+      "kind": "source_repair",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Current-round positive native output_limit evidence supplies output-budget classification; expected category now uses OUTPUT_BUDGET_EXHAUSTED and native/cleanup/dependency assertions stay intact."
+    },
+    "benchmark_21": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Assert current v3 export envelope and storage schema3, restore canonical references, preserve exact historical fixture and public submission schema2."
+    },
+    "benchmark_22": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Compare exact post-checkpoint canonical runs including bookkeeping; retain before/after raw snapshot of all owner tables and unreadable optional-display recovery."
+    },
+    "benchmark_23": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Compare exact canonical pending run including bookkeeping and raw ownership journal before/after each rejected preflight/direct import and reopening."
+    },
+    "benchmark_24": {
+      "kind": "source_repair",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "Convert structural normalized-reference/identity IllegalArgumentException to sanitized decode failure before mutation; extend malformed payload coverage to dangling sample refs and conflicting duplicate identities."
+    },
+    "benchmark_25": {
+      "kind": "contract_fixture",
+      "commit": "0cd95b5f8e5b7bff238ef6ee7fbd9991ed82be83",
+      "action": "v3 owns each sample body once and uses attempt references. Count and hash every canonical body, count every reference, add exact small-document roundtrip, and retain bounded-heap48MiB canonical-history coverage."
+    }
+  },
+  "failures": [
+    {
+      "id": "F01",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerVerificationOnlyTest",
+      "baselineTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+      "currentTest": "queuedReadAndMutationCannotRunBeforeTheActualVerificationAuthorityGuard",
+      "actionId": "authority",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "dba8702bc8dadea586be18effb761290d21d01e7e519df096ad412a72ca623b6"
+    },
+    {
+      "id": "F02",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.LocalToolRecoveryPipelineTest",
+      "baselineTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+      "currentTest": "wrongSelectorShapesExhaustOnceAndContinueRestoresTheSameBudgetWithoutDispatch",
+      "actionId": "catalog_ownership",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "87a5ab5a8e5ce3c54c81f7ab0a121f73c5392b02cb89c4effd02ed064d4c1f80"
+    },
+    {
+      "id": "F03",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.ToolCatalogAdmissionTest",
+      "baselineTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+      "currentTest": "defaultReplyReserveYieldsToRequiredSchemasWhileExplicitReserveStaysPinned",
+      "actionId": "catalog_reserve",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "0caaa9a1498c8b5a2a9836eecabcc9ff71582007016da17a8fca266b5fb4efa1"
+    },
+    {
+      "id": "F04",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "vision model forwards ten images and notices the rest",
+      "currentTest": "vision model forwards ten images and notices the rest",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "818b5eddf4f94560b1031f978b6c22297d4eb91a35b947c4ab660f2b0ebcb9e1"
+    },
+    {
+      "id": "F05",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "streams text deltas in order and maps thinking channel",
+      "currentTest": "streams text deltas in order and maps thinking channel",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4ca0d6b3857c20aa408fcf60f01697239f45b67c5097e779b5a24a10a7472235"
+    },
+    {
+      "id": "F06",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "vision model declines a pdf with the notice and still sends text",
+      "currentTest": "vision model declines a pdf with the notice and still sends text",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "7f5e3d4502ef386409b5ff4a619c641463d258b38a7705003b7c6fe6b014bc93"
+    },
+    {
+      "id": "F07",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "vision model forwards an image and declines a pdf in the same turn",
+      "currentTest": "vision model forwards an image and declines a pdf in the same turn",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "aa2d0fb44727476630ad8e2e286ea8eb2557f3d0c92d185ffbe14a07dfa6da4b"
+    },
+    {
+      "id": "F08",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "vision model forwards image bytes without a notice",
+      "currentTest": "vision model forwards image bytes without a notice",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "7d36bc2d6e2c7018ba577d9efc470b1b6f32444a291f1dcccd25c0e653152c29"
+    },
+    {
+      "id": "F09",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "contended mutex emits waiting notice and runs complete in order",
+      "currentTest": "contended mutex emits waiting notice and runs complete in order",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "a3411d97184d5e3fcf9b9b4e31312204a31fddd49116794efb7ef1bf70445b70"
+    },
+    {
+      "id": "F10",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "runtime phase events are forwarded before generated text",
+      "currentTest": "runtime phase events are forwarded before generated text",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "68b8d151b126a9813a3a4eb15c7153fab8103e8c3014151cc2c5865743ef22ce"
+    },
+    {
+      "id": "F11",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "holding the fake mutex emits waiting notice before the run",
+      "currentTest": "holding the fake mutex emits waiting notice before the run",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "8eaedeec58d01ce8d91eaed1bfb19d30d49760d4a9bc0e0866eea6237a7bf345"
+    },
+    {
+      "id": "F12",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapterTest",
+      "baselineTest": "cold engine emits a loading notice and a warm engine does not",
+      "currentTest": "cold engine emits a loading notice and a warm engine does not",
+      "actionId": "litert_tool_mode",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "3d2d2ad382a979a0ec837173b530d3f88c44ea95a7b11e3e7dde8744ce0e4dd3"
+    },
+    {
+      "id": "F13",
+      "class": "dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationRuntimeResumeTest",
+      "baselineTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+      "currentTest": "reopenedStoreResumesIssuedContinuationWithOriginalCoverageIdentity",
+      "actionId": "pagination",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "9df278d7a6ce0d240e32539a84d5b9d868962a947aaf8ed90b221a07ae74df40"
+    },
+    {
+      "id": "F14",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAuditBatchIntegrationTest",
+      "baselineTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+      "currentTest": "failedReadinessKeepsItsOwnEvidenceAndTheNextProfileRunsItsEntireFrozenManifest",
+      "actionId": "benchmark_14",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F15",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+      "baselineTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+      "currentTest": "acceptedNewPolicyContinuesAfterConfirmedNativeOutputLimitAndSavesPreCleanupPeak",
+      "actionId": "benchmark_15",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "0277ae15ef4a3f0ae3594b91408eb744ff59870a5580248f7270874be06120d8"
+    },
+    {
+      "id": "F16",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatchReceiptIntegrationTest",
+      "baselineTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+      "currentTest": "unconfirmedCleanupStopsLaterLocalCasesBeforeAnotherSessionCanOpen",
+      "actionId": "benchmark_16",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "0277ae15ef4a3f0ae3594b91408eb744ff59870a5580248f7270874be06120d8"
+    },
+    {
+      "id": "F17",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMeasurementTest",
+      "baselineTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+      "currentTest": "reasoningOnlyExhaustionRetainsUsageWithoutInventingAnAnswer",
+      "actionId": "benchmark_17",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "9d72c92d7f4131374384cf74c8a278b33a1ccaf4cd6fe4ab31ce1fc98c735f63"
+    },
+    {
+      "id": "F18",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPendingBackupOwnershipRegressionTest",
+      "baselineTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+      "currentTest": "backupReplacementCannotEraseAnUnresolvedLocalRequestOwner",
+      "actionId": "benchmark_18",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "c91eaa72895e617e83b8cb51c75e48f48151aff61b42aba8a62d1a0fb19fc4a1"
+    },
+    {
+      "id": "F19",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkPreparationReportingTest",
+      "baselineTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+      "currentTest": "measuredStandardCapabilityRequiresRetainedValidatorEvidence",
+      "actionId": "benchmark_19",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F20",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRuntimeReceiptTest",
+      "baselineTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+      "currentTest": "outputLimitIsANativeTerminalAndHealthyCleanupAllowsOnlyIndependentSuccessors",
+      "actionId": "benchmark_20",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "0277ae15ef4a3f0ae3594b91408eb744ff59870a5580248f7270874be06120d8"
+    },
+    {
+      "id": "F21",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkScoreboardTest",
+      "baselineTest": "exportedV2RunsRetainTheirExactFixtureAndPublicSubmissionSchema",
+      "currentTest": "exportedV3RunsRetainTheirExactFixtureAndPublicV2SubmissionSchema",
+      "actionId": "benchmark_21",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "8e014a66167b502ccf9b18583069cce7a245950490efcefb3b92aa08e52aa0aa"
+    },
+    {
+      "id": "F22",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+      "baselineTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+      "currentTest": "coldCommittedRestoreRetainsEveryCanonicalTableAndRefreshesPendingHistory",
+      "actionId": "benchmark_22",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "beed0be51ecc0b9046880ed9fd5acae0e79bcceab560ce20f15193f99e3d2e4b"
+    },
+    {
+      "id": "F23",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+      "baselineTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+      "currentTest": "bulkBackupPreflightRefusesWhileDirectImportPreservesPendingJournal",
+      "actionId": "benchmark_23",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "17b63afaa3f4e0008abbf17d555f77806172ac3f73cfba011cdeca5940f3de51"
+    },
+    {
+      "id": "F24",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStoreTest",
+      "baselineTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+      "currentTest": "malformedBackupsCannotMutateHistoryOrExposeTheirPayloadInErrors",
+      "actionId": "benchmark_24",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "6930fc54d39e5cca6da723fa3caa5ee972a91b574fa73ab01393c3529d847a50"
+    },
+    {
+      "id": "F25",
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkStreamingExportHeapTest",
+      "baselineTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+      "currentTest": "streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen",
+      "actionId": "benchmark_25",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "db0ce528980a713090e4989a9bcfaa25c1ecc709909dc328a6b7324ccd2dc9b4"
+    },
+    {
+      "id": "F26",
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticFailureSummaryTest",
+      "baselineTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+      "currentTest": "blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait",
+      "actionId": "memory_cause",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "b1b0283720a77dfab577dafc9723bb848630892c17061c8982848d5753abf266"
+    },
+    {
+      "id": "F27",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+      "baselineTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+      "currentTest": "pendingApiSuccessDoesNotCompleteRequirementsAndFailedTestsAreExplicit",
+      "actionId": "acceptance_failure",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "cf050fc58a3c53095131febc873b95b4a9ef2c32f4222c2e5384033062c3ff49"
+    },
+    {
+      "id": "F28",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceLedgerTest",
+      "baselineTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+      "currentTest": "passingTestSubsetCannotHideAnotherFailedJobOrLaterObservation",
+      "actionId": "implemented_head",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "a3e651e7120efe0507849c1873f4261fbc353f874a5f5e34949af87bcb77c355"
+    },
+    {
+      "id": "F29",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubContinuityUpgradeTest",
+      "baselineTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+      "currentTest": "testAcceptanceRequiresAllJobPagesAtTheImplementedHead",
+      "actionId": "implemented_head",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "a3e651e7120efe0507849c1873f4261fbc353f874a5f5e34949af87bcb77c355"
+    },
+    {
+      "id": "F30",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+      "baselineTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+      "currentTest": "aSavedClaimDraftWithoutUsefulNativeInputCannotBypassDisabledTools",
+      "actionId": "claim_requirements",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4b1833d9ee8c16ada566c08082ed7ff938bca6542334d22ff5043469f3333846"
+    },
+    {
+      "id": "F31",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubNoEvidenceFinalizationTest",
+      "baselineTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+      "currentTest": "disabledToolsBlockNewPrimaryWorkWithPartialSavedReceiptsAndKeepUnknownWriteRecovery",
+      "actionId": "claim_requirements",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4b1833d9ee8c16ada566c08082ed7ff938bca6542334d22ff5043469f3333846"
+    },
+    {
+      "id": "F32",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+      "baselineTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+      "currentTest": "reviewedInspectionRecoveryAdmitsReadsAndRejectsMutationsAndBackendExecution",
+      "actionId": "initial_read",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "d2ceb3c50f4d6e03ab38d5ba29fbda3f53c4a8fa100985d22065f615a03e887e"
+    },
+    {
+      "id": "F33",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubProgressContinuationTest",
+      "baselineTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+      "currentTest": "reviewedInspectionStartsOneReadWithoutPublishingItsPrivateDraft",
+      "actionId": "initial_read",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4fc7a3da75cbf62d4eaa7998a6e94c31f70ea9c362702e1a7e6bea5b130852a1"
+    },
+    {
+      "id": "F34",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+      "baselineTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+      "currentTest": "unrelatedAndUntrustedAttemptsDoNotInvalidateCurrentSuccess",
+      "actionId": "implemented_head",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F35",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+      "baselineTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+      "currentTest": "passingCodeAndTestReceiptsDoNotProveAnUnmappedHandsetCondition",
+      "actionId": "implemented_head",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F36",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+      "baselineTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+      "currentTest": "unmappedAcceptanceRecordsItsActualEvaluatorWithoutInventingExecutionEvidence",
+      "actionId": "subordinate_evaluator",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "72a4c1963976fd7d33d0837868e27bac81f8f849b04bb7b6dafe28b9aeae3ca6"
+    },
+    {
+      "id": "F37",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletionTest",
+      "baselineTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+      "currentTest": "latestAttemptSuccessfulJobsCanEstablishAcceptance",
+      "actionId": "implemented_head",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F38",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubReviewContinuationTest",
+      "baselineTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+      "currentTest": "incidentDeltaReachesAnalysisWithoutClaimingAnExhaustivePrReview",
+      "actionId": "incident_scope",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "be2210f784aba3ee00cc42454c78cdc0dffb66552bb7427d2be08f91deca5d61"
+    },
+    {
+      "id": "F39",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubTaskTrustTest",
+      "baselineTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+      "currentTest": "expiredTaskKeepsItsDeadlineCauseWhenAnOlderApprovalIsStillUnresolved",
+      "actionId": "expired_window",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "a3e651e7120efe0507849c1873f4261fbc353f874a5f5e34949af87bcb77c355"
+    },
+    {
+      "id": "F40",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "baselineTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+      "currentTest": "secondShortExtractionRejectionRetainsAnExplicitCheckpointWithoutAnotherRetry",
+      "actionId": "extraction_checkpoint",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F41",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "baselineTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+      "currentTest": "extractionProviderFailureKeepsItsOwnedAttemptWithoutAuthorizingPrimaryReplay",
+      "actionId": "extraction_checkpoint",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "236d51b61b189ceec0ac4f169fec07728086016022478eae12685425934eafbd"
+    },
+    {
+      "id": "F42",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "baselineTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+      "currentTest": "explicitContinueCanCollectMissingImplementationEvidenceAfterCompletedExtraction",
+      "actionId": "subordinate_evaluator",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "72a4c1963976fd7d33d0837868e27bac81f8f849b04bb7b6dafe28b9aeae3ca6"
+    },
+    {
+      "id": "F43",
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "baselineTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+      "currentTest": "unfinishedToolCallCannotBecomePartialCompletionOrDispatch",
+      "actionId": "preparation_failure",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "42e0fc7022caed7de7f1e3a1c0cab5cc7b8be6a8cb8af4e94526de889d1863e1"
+    },
+    {
+      "id": "F44",
+      "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+      "baselineTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+      "currentTest": "retainedTransientHttpRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+      "actionId": "timing_once",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4253ce16a6a94d85a2ec7183664f7a6cea4bd4f1f997aa3ef241f71216e5fee0"
+    },
+    {
+      "id": "F45",
+      "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+      "baselineTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+      "currentTest": "retainedToolRejectionCannotEscapeAsAReplayableCapabilityFailureThroughEitherAdapter",
+      "actionId": "timing_once",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4253ce16a6a94d85a2ec7183664f7a6cea4bd4f1f997aa3ef241f71216e5fee0"
+    },
+    {
+      "id": "F46",
+      "class": "dev.chungjungsoo.gptmobile.data.network.OpenAIRecoveryTransportTest",
+      "baselineTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+      "currentTest": "retainedSamplingRejectionCannotReplayOrDropBackendWorkThroughEitherAdapter",
+      "actionId": "timing_once",
+      "status": "action_committed_hosted_qualification_pending",
+      "baselineFailureSha256": "4253ce16a6a94d85a2ec7183664f7a6cea4bd4f1f997aa3ef241f71216e5fee0"
+    }
+  ],
+  "fullHostedQualification": "pending",
+  "postRepairPackagedDex": "pending",
+  "mergeApproval": false,
+  "publishedSourceCommit": "e2be08aff36b6c9b2f14c32471bd931c086f3985",
+  "implementationShasIdentifyLocalCheckpoints": true
+}

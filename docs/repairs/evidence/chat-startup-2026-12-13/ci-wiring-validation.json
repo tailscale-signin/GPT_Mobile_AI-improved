@@ -1,0 +1,31 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "integration_parent": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+  "script_tests": {
+    "ran": 1578,
+    "passed": 1568,
+    "skipped": 10,
+    "failed": 0,
+    "duration_seconds": 117.575
+  },
+  "source_sha256": {
+    ".github/workflows/device-validation.yml": "faffc8867b58ef9ef9433d2424ba53925dd17fd1488a1122fc3f655d00bea8ee",
+    "scripts/run_release0950_acceptance.sh": "1cc750867182c96938cd3afa63500ef461ecf136eb777ed27956ee314d018352",
+    "scripts/tests/test_prepare_emulator_ui.py": "19194c2db1fceed964b581ce7afc9ca120509b90a950a6823705ea104408b011",
+    "scripts/tests/test_chat_startup_ci.py": "443362ca41b7b4943d69e43fefc8a5483c4b8e60cf46819265436811ed5ce7ba",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt": "7e838ccd01300a8676972c7ac1b301d562b9abb9db1375588194bfc31e14b2cc"
+  },
+  "stdout_sha256": "89701d2a0a8d4cfda515c8146e9c45c6e6dc727c0fabbf244f6723a3a14460cf",
+  "kotlin_format": {
+    "tool": "ktlint 1.3.1",
+    "file": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt",
+    "status": "passed"
+  },
+  "scope": "Host validation of CI selection, result-packet enforcement, failure propagation and repository policies; no Android runtime, Robolectric, emulator or physical-device benchmark execution is claimed.",
+  "required_android_cases": {
+    "ChatStartupContentInstrumentedTest": 5,
+    "ChatStartupTransitionInstrumentedTest": 1
+  },
+  "physical_device_benchmark": "Selected and result required by the existing manual device-validation workflow. A matching reviewed baseline is still required."
+}

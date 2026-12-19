@@ -46,7 +46,9 @@ internal class FreePromptToolSession(
         when (val parsed = LocalPromptToolBridge.parseResult(output.buffered(), names, allowBareCalls = true)) {
             is PromptToolParseResult.Call -> {
                 val arguments = Json.parseToJsonElement(parsed.value.argumentsJson) as JsonObject
-                emit(ProviderEvent.ToolCall(UUID.randomUUID().toString(), parsed.value.name, arguments))
+                val call = ProviderEvent.ToolCall(UUID.randomUUID().toString(), parsed.value.name, arguments)
+                val schema = tools.singleOrNull { it.name == call.name }?.inputSchema
+                emit(dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence.capture(call, schema, if (parsed.value.observedJson) "PROMPT_JSON" else "TAGGED_TEXT"))
                 emit(ProviderEvent.Completed)
             }
             PromptToolParseResult.NoCall -> {

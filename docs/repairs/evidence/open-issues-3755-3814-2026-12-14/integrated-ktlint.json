@@ -1,0 +1,28 @@
+{
+  "version": "1.3.1",
+  "base": "ac8ffc0cecca912f351baf69662eb24fad61a204",
+  "files_checked": 20,
+  "exit_code": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "e885e3d40f6c9a619c8a95849925f9cdda0ce82996f32a4ee4c524c2eda8391f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt": "6368582b0bc859f31c1387d9e352b7055533f032780435848d6ea89da33fbdf9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt": "9000e60187704eea9a9c076b46cf8fcbb09d23cea75d08c401002c78aae6d2b8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt": "93e3666adacc1134a3cf13351be82642a3928fbee3291562cad553c3f75acc86",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt": "4244c3f5d1dcfc3c881d9f520ff85cf9568838c334315649d65fcd3a59c439ed",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt": "9cf69858d128e09ab0246c607117e70336af39ac51bfebfbdcc74edf7d85b5f6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "449e21cc51a4c3367560e7198f00dbe4a409ac55cc700a5bb5a66dcb7c169804",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt": "fe938243e66fc0eba725de6c2375e022f8edc2ea487927d28ae5b2fc52da2536",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt": "26e882493ad0141144ccdc038ce162a25b7f8408814e398f83504a9cbff3a1a2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "307b486e288231c8d77e50c29ea6a4721e451cc8324d5f8ba12eac04b5e76ebb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerFailureBoundaryTest.kt": "4a7841517ef9b67fac68fdf41a2ba2a7c6edeaf7bfd2df3fcab4f9d5706b543f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt": "2a880907d728c0264fde0e7d7b4e8729fdd0262b0f5d5f425574f774e4dac4a9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSessionTest.kt": "07a84153876765ef195d3263995906487f47906e10c7f0dcf8af24cd66da3e7b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallbackTest.kt": "ea6f0d5c35ad3a1c03dd54ad375ba7f58ab48cd033c400fd06c37590d4acfa98",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRecoveryOwnershipTest.kt": "5fff80af07562ffc356ff1c6a7f93163edc64218214e9bf83660f3e111efb9fa",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultPreflightTest.kt": "ba5155d0dc371d990002d9237f211f19037af815d454d061fcf0f883d7f7ddc5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/DiagnosticContextBudgetTest.kt": "1bd9a704d3b6d64dc8b402c58eeeb2d1545e1da87a0629c579cdaa05fda718e1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt": "70d4884ca27953ef3648924198e9e8831cc3cf06f82011e6c5dde992ddd0d922",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt": "335a6ba1ad675cd105bd0e12ee0325b2788482b8a68a25628289a14fd0f1606e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt": "598e09b9802a7966d715fb78d1a4e0f7b2c2a315452dc52ddd7f66894a4293fa"
+  }
+}

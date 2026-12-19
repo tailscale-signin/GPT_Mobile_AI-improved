@@ -1,0 +1,57 @@
+{
+  "parent_head": "33f9267f60f67571aabf2954efc99cc4317378a5",
+  "scope": "Final source-hash correspondence after integrating 33f9267f for refreshed 88 transport tests and two exact schema-budget assertions. Schema tests compile actual native/discovery schema builders and estimator but do not execute full ProgressiveToolCatalog selection or the original full GitHubOperationToolTest/ProgressiveToolCatalogTest classes. Android/device/live transport remain unqualified.",
+  "suites": [
+    {
+      "suite": "transport",
+      "expected_tests": 88,
+      "manifest": "/workspace/scratch/878f16d8b62d/transport-validation/integrated-final/manifest.json",
+      "manifest_sha256": "659b2d7ea393059ec4c5f26d147fcf9debd62e6507f2b773b5f377815dffae1c",
+      "compile_log": "/workspace/scratch/878f16d8b62d/transport-validation/integrated-final/compile.log",
+      "compile_log_sha256": "9505c591df5649c51a73779566826b006d8a011bd3117c82bbfaaf3efebf377c",
+      "compile_exit": 0,
+      "junit_log": "/workspace/scratch/878f16d8b62d/transport-validation/integrated-final/junit.log",
+      "junit_log_sha256": "e565d8ee45ab87c35449fb138d70dd5d7abc84959c4189c48de943d8d797108b",
+      "junit_exit": 0,
+      "recorded_source_count": 61,
+      "current_source_mismatches": []
+    },
+    {
+      "suite": "schema-budget",
+      "expected_tests": 2,
+      "manifest": "/workspace/scratch/878f16d8b62d/validation/schema-budget/integrated-final/manifest.json",
+      "manifest_sha256": "4ab7eebc09a60360a383041081ae8f4d8053a5913345458a3e5309f3d1c83ffb",
+      "compile_log": "/workspace/scratch/878f16d8b62d/validation/schema-budget/integrated-final/compile.log",
+      "compile_log_sha256": "3871c2f5ade1fb0f8fa92c64f3c733156e43230cd356dde08bb1401e997f57bc",
+      "compile_exit": 0,
+      "junit_log": "/workspace/scratch/878f16d8b62d/validation/schema-budget/integrated-final/junit.log",
+      "junit_log_sha256": "c1d636409be0ee384879b72e66d9bc49cbc05943bdad3023d7713d20d1cf2eb8",
+      "junit_exit": 0,
+      "recorded_source_count": 69,
+      "current_source_mismatches": []
+    }
+  ],
+  "schema_control": {
+    "replaced_source": "GitHubOperationTool.kt only",
+    "revision": "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+    "compile_exit": 0,
+    "junit_exit": 1,
+    "tests": 2,
+    "failures": 2,
+    "manifest": "/workspace/scratch/878f16d8b62d/validation/schema-budget/schema-negative-control/manifest.json",
+    "junit_log": "/workspace/scratch/878f16d8b62d/validation/schema-budget/schema-negative-control/junit.log",
+    "historical_control_not_rerun": true
+  },
+  "recipe_sha256": {
+    "/workspace/scratch/878f16d8b62d/transport-validation/build.py": "28a47e55afe656a44c70689e695967aa403d3e847809c80c62cc0e9fd4a55928",
+    "/workspace/scratch/878f16d8b62d/validation/schema-budget/build.py": "4b0120fdd7e79906a35959e7972703d88b0b564071956fc39e574de187c746a6",
+    "/workspace/scratch/878f16d8b62d/validation/schema-budget/extension.py": "d77159128a93d2dc47bbc1f3fa4a64787ffa0b01dae56061c963db2d923fe3ea"
+  },
+  "shape_verification": "/workspace/scratch/878f16d8b62d/validation/schema-budget/shape-verification.json",
+  "shape_verification_sha256": "f7ac9aa9aefb85a8327bc0ffdbd50ec0d0e3621ec77a1dca0e03d33fec8a14b6",
+  "shape_rechecked_current_against_control": true,
+  "ordinary_schema_bytes": 4776,
+  "ordinary_estimated_tokens": 1592,
+  "with_discovery_estimated_tokens": 1968,
+  "validation_constraints_unchanged": true
+}

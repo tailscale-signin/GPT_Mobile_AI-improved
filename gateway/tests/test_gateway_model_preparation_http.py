@@ -726,7 +726,10 @@ class ModelPreparationHttpTests(unittest.TestCase):
                             task.exception()
                     finally:
                         release.set()
-                        for _ in range(200):
+                        # Cancellation is still required to finish within two seconds
+                        # above. Allow a bounded worker-thread scheduling window after
+                        # releasing its blocking fixture, especially on Windows CI.
+                        for _ in range(1_000):
                             with self.service.lock:
                                 running = bool(self.service.running)
                             if not running:

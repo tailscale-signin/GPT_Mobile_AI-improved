@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/workspace/scratch/332f52a7820b/impl-github/scripts/check_gateway_generation.py", line 309, in <module>
+    require_release_qualification(document, ROOT)
+  File "/workspace/scratch/332f52a7820b/impl-github/scripts/check_gateway_generation.py", line 278, in require_release_qualification
+    raise ValueError(' / '.join(blockers))
+ValueError: Gateway generation qualification outstanding: Terminate Android during work, Inspect thousands of check contexts, Receive concurrent branch update, Lose GitHub mutation response, Exhaust GitHub rate quota, Continue original task, Ignore instructions embedded in repository data

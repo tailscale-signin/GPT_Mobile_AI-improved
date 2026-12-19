@@ -1,0 +1,7 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/4247bb0f2d63/ux-onboarding-host/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> payload
+            ^^^^
+/workspace/scratch/4247bb0f2d63/ux-onboarding-host/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> emptyList()
+            ^^^^

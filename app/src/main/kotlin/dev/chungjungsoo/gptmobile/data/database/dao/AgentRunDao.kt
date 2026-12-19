@@ -33,7 +33,7 @@ interface AgentRunDao : RunPolicySnapshotAccess {
     )
     suspend fun chatsWithRecordedOutcome(status: String): List<RecordedChatOutcome>
 
-    @Query("SELECT r.run_id AS runId, r.status, r.gateway_job_id AS jobId, r.gateway_last_sequence AS checkpointSequence, r.ownership_fence AS ownershipFence, substr(r.terminal_error,1,4096) AS terminalError FROM agent_runs r JOIN chats_v2 c ON c.chat_id = r.chat_id WHERE c.is_temporary = 0 AND (r.gateway_base_url = :baseUrl OR r.profile_uid = :profileUid) ORDER BY CASE WHEN r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB') THEN 0 ELSE 1 END, r.created_at DESC LIMIT 129")
+    @Query("SELECT r.run_id AS runId, r.status, r.gateway_job_id AS jobId, r.gateway_last_sequence AS checkpointSequence, r.ownership_fence AS ownershipFence, substr(r.terminal_error,1,4096) AS terminalError FROM agent_runs r JOIN chats_v2 c ON c.chat_id = r.chat_id WHERE c.is_temporary = 0 AND (r.gateway_base_url = :baseUrl OR r.profile_uid = :profileUid) ORDER BY CASE WHEN r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY','WAITING_REMOTE_JOB') THEN 0 ELSE 1 END, r.created_at DESC LIMIT 129")
     suspend fun gatewayDiagnosticStates(baseUrl: String, profileUid: String): List<GatewayRunDiagnosticState>
 
     @Query("SELECT run_id AS runId, profile_uid AS profileUid, provider_snapshot AS provider, model_snapshot AS model, status, created_at AS createdAt, started_at AS startedAt, completed_at AS completedAt, input_tokens AS inputTokens, output_tokens AS outputTokens, total_tokens AS totalTokens FROM agent_runs WHERE display_role != 'INTERNAL' ORDER BY created_at DESC, run_id DESC LIMIT :limit")
@@ -51,8 +51,8 @@ interface AgentRunDao : RunPolicySnapshotAccess {
     @Query("SELECT * FROM agent_runs WHERE chat_id = :chatId ORDER BY created_at, run_id")
     suspend fun rawGetByChatId(chatId: Int): List<AgentRun>
 
-    @Query("SELECT * FROM agent_runs WHERE chat_id = :chatId AND run_id != :currentRunId ORDER BY created_at DESC, run_id DESC LIMIT 32")
-    suspend fun sessionAuditRuns(chatId: Int, currentRunId: String): List<AgentRun>
+    @Query("SELECT * FROM agent_runs WHERE chat_id = :chatId AND run_id != :currentRunId AND (:beforeUserMessageId <= 0 OR user_message_id < :beforeUserMessageId) ORDER BY created_at DESC, run_id DESC LIMIT 32")
+    suspend fun sessionAuditRuns(chatId: Int, currentRunId: String, beforeUserMessageId: Int): List<AgentRun>
 
     @Query("SELECT r.* FROM agent_runs r JOIN messages_v2 m ON m.message_id = r.assistant_message_id AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence WHERE r.synthesis_snapshot IS NOT NULL AND r.status IN ('COMPLETED','FAILED','CANCELED','INTERRUPTED','PARTIAL','EVIDENCE_MISSING','BLOCKED')")
     suspend fun rawCombinedTerminalOwners(): List<AgentRun>
@@ -60,7 +60,7 @@ interface AgentRunDao : RunPolicySnapshotAccess {
     @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest WHERE r.chat_id = :chatId ORDER BY r.created_at, r.run_id")
     fun rawObserveByChatId(chatId: Int): Flow<List<AgentRun>>
 
-    @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest WHERE r.status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB')")
+    @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest WHERE r.status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'WAITING_REMOTE_JOB')")
     fun rawObserveActive(): Flow<List<AgentRun>>
 
     @Query("SELECT DISTINCT r.* FROM agent_runs r LEFT JOIN agent_run_policy_refs policy_ref ON policy_ref.runId = r.run_id LEFT JOIN run_policy_snapshots policy ON policy.chatId = policy_ref.chatId AND policy.digest = policy_ref.digest ORDER BY r.created_at DESC, r.run_id DESC LIMIT :limit")
@@ -118,7 +118,7 @@ interface AgentRunDao : RunPolicySnapshotAccess {
 
     @Query(
         "UPDATE agent_runs SET status = :status, completed_at = :completedAt, terminal_error = :terminalError " +
-            "WHERE run_id = :runId AND status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_REMOTE_JOB') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)"
+            "WHERE run_id = :runId AND status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT', 'WAITING_MEMORY', 'WAITING_REMOTE_JOB') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)"
     )
     suspend fun finishActive(
         runId: String,
@@ -133,11 +133,14 @@ interface AgentRunDao : RunPolicySnapshotAccess {
     )
     suspend fun interruptActiveRuns(completedAt: Long): Int
 
-    @Query("UPDATE agent_runs SET gateway_job_id = :jobId, gateway_base_url = :baseUrl WHERE run_id = :runId")
+    @Query("UPDATE agent_runs SET gateway_last_sequence = CASE WHEN gateway_job_id = :jobId THEN gateway_last_sequence ELSE 0 END, gateway_job_id = :jobId, gateway_base_url = :baseUrl WHERE run_id = :runId AND status != 'CANCELED' AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)")
     suspend fun bindGatewayJob(runId: String, jobId: String, baseUrl: String): Int
 
     @Query("UPDATE agent_runs SET gateway_last_sequence = :sequence WHERE run_id = :runId AND gateway_last_sequence < :sequence")
     suspend fun advanceGatewaySequence(runId: String, sequence: Int): Int
+
+    @Query("UPDATE agent_runs SET gateway_last_sequence = :sequence WHERE run_id = :runId AND gateway_job_id = :jobId AND gateway_last_sequence < :sequence AND status != 'CANCELED' AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)")
+    suspend fun advanceGatewayJobSequence(runId: String, jobId: String, sequence: Int): Int
 
     @Query(
         "UPDATE agent_runs SET input_tokens = COALESCE(:inputTokens, input_tokens), " +
@@ -159,6 +162,10 @@ interface AgentRunDao : RunPolicySnapshotAccess {
 
     @Query("UPDATE agent_runs SET status = :status, completed_at = :completedAt, terminal_error = :terminalError WHERE run_id = :runId AND (status = 'INTERRUPTED' OR (status = 'BLOCKED' AND terminal_error GLOB 'GATEWAY_OUTCOME_UNKNOWN: GATEWAY_RECOVERY_EXPIRED*') OR (status IN ('FAILED', 'PARTIAL', 'EVIDENCE_MISSING') AND (instr(upper(terminal_error), 'GATEWAY_OUTCOME_UNKNOWN') > 0 OR instr(upper(terminal_error), 'REMOTE_OUTCOME_UNKNOWN') > 0) AND instr(terminal_error, 'GATEWAY_SAVED_RESULT_') = 0 AND instr(terminal_error, 'GATEWAY_RECOVERED_RESULT_UNVERIFIED') = 0)) AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)")
     suspend fun finishGatewayRecovery(runId: String, status: String, completedAt: Long, terminalError: String?): Int
+
+    /** Dismiss only the current stopped local attempt. Keep message and tool receipts intact. */
+    @Query("UPDATE agent_runs SET status = 'CANCELED', completed_at = :completedAt, terminal_error = NULL WHERE run_id = :runId AND ownership_fence = :expectedFence AND gateway_job_id IS NULL AND status IN ('INTERRUPTED', 'FAILED', 'PARTIAL', 'EVIDENCE_MISSING', 'BLOCKED') AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id = agent_runs.assistant_message_id AND m.current_run_id = agent_runs.run_id AND m.ownership_fence = agent_runs.ownership_fence)")
+    suspend fun discardInterrupted(runId: String, expectedFence: Long, completedAt: Long): Int
 
     suspend fun getById(runId: String): AgentRun? = hydratePolicyRun(rawGetById(runId))
     suspend fun getByChatId(chatId: Int): List<AgentRun> = hydratePolicyRuns(rawGetByChatId(chatId))

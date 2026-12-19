@@ -11,6 +11,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestWorkflowJobsTest {
+    @Test fun twoSkippedHistoryPagesRetainTheNextPageInsteadOfConsumingEightMoreReads() {
+        val tool = AgentToolDefinition("github_ci", "CI", json("""{"properties":{"action":{"enum":["runs","jobs","job","logs"]}}}"""))
+        fun skippedPage(page: Int) = receipt("runs", """{"workflow_runs":[${run(page).replace("success", "skipped")}]}""", """, "commit_sha":"$sha", "page":$page""")
+        fun continuation(page: Int) = json("""{"tool":"github_ci","arguments":{"action":"runs","commit_sha":"$sha","page":$page,"per_page":10}}""")
+        val first = skippedPage(1)
+        val observed = listOf(status(), first, jobs(1, job(1, 1, "skipped")))
+        assertTrue(GitHubSelfTestWorkflowJobs.dependencyPage(continuation(2), listOf(tool), observed, first))
+        val second = skippedPage(2)
+        val bounded = observed + second
+        assertFalse(GitHubSelfTestWorkflowJobs.dependencyPage(continuation(3), listOf(tool), bounded, second))
+        assertNull(GitHubSelfTestWorkflowJobs.select(bounded, JsonPrimitive(sha)).job)
+        assertEquals("MISSING_EXECUTED_JOB", GitHubSelfTestWorkflowJobs.dependencyObservation(listOf(tool), bounded))
+    }
+
     private val sha = "a".repeat(40)
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject
     private fun receipt(action: String, result: String, args: String = "", scope: String = "owner/repo") = json(
@@ -51,11 +65,64 @@ class GitHubSelfTestWorkflowJobsTest {
         assertNull(select(runs(10, 20), failed).nextRun)
     }
 
+    @Test fun retryableReadFailureLeavesAnIndependentlyObservedExactHeadRunAvailable() {
+        val failed = transient(jobs(10))
+        val selection = select(runs(10, 20), failed)
+        assertEquals(JsonPrimitive(20), selection.nextRun?.get("id"))
+        assertNull(selection.job)
+        assertNull(select(runs(10), failed).nextRun)
+        assertNull(select(runs(10, 20), JsonObject(failed + ("trusted" to JsonPrimitive(false)))).job)
+    }
+
+    @Test fun laterExactSuccessfulObservationRetiresReadFailureForDependencyStatusAndPaging() {
+        val tool = AgentToolDefinition("github_ci", "CI", json("""{"properties":{"action":{"enum":["runs","jobs","job","logs"]}}}"""))
+        val scopedRuns = JsonObject(runs(10) + ("arguments" to json("""{"action":"runs","commit_sha":"$sha"}""")))
+        val failed = JsonObject(jobs(10) + ("success" to JsonPrimitive(false)))
+        val recovered = listOf(status(), scopedRuns, failed, jobs(10, job(1, 10)))
+        assertEquals("OBSERVED_EXECUTED_JOB", GitHubSelfTestWorkflowJobs.dependencyObservation(listOf(tool), recovered))
+        val exhausted = listOf(status(), scopedRuns, failed, jobs(10))
+        assertEquals("MISSING_EXECUTED_JOB", GitHubSelfTestWorkflowJobs.dependencyObservation(listOf(tool), exhausted))
+        val page = json("""{"tool":"github_ci","arguments":{"action":"runs","commit_sha":"$sha","page":2}}""")
+        assertTrue(GitHubSelfTestWorkflowJobs.dependencyPage(page, listOf(tool), exhausted, scopedRuns))
+        assertFalse(GitHubSelfTestWorkflowJobs.dependencyPage(page, listOf(tool), exhausted.dropLast(1), scopedRuns))
+        val independent = listOf(status(), scopedRuns, transient(jobs(10)))
+        assertTrue(GitHubSelfTestWorkflowJobs.dependencyPage(page, listOf(tool), independent, scopedRuns))
+        assertEquals("READ_FAILED", GitHubSelfTestWorkflowJobs.dependencyObservation(listOf(tool), independent))
+    }
+
+    private fun transient(receipt: JsonObject): JsonObject = JsonObject(
+        receipt + mapOf(
+            "success" to JsonPrimitive(false),
+            "error_code" to JsonPrimitive("DNS_RESOLUTION_FAILED"),
+            "execution" to json("""{"schema":"github.dispatch.v1","phase":"READ_FAILED","requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,"rejected_mutations":0,"unknown_mutations":0}""")
+        )
+    )
+
     @Test fun oldAttemptsCannotSupplyCurrentJobOrBlockANewAttemptRead() {
         val current = receipt("runs", """{"workflow_runs":[${run(10, attempt = 2)}]}""")
         val selection = select(current, jobs(10, job(1, 10)))
         assertNull(selection.job)
         assertEquals(JsonPrimitive(2), selection.nextRun?.get("run_attempt"))
+    }
+
+    @Test fun failedReadsOfEarlierAttemptsAndHeadsCannotBlockTheCurrentJobsQuery() {
+        val current = receipt("runs", """{"workflow_runs":[${run(10, attempt = 2)}]}""")
+        val oldAttempt = jobs(10)
+        val oldHead = receipt("jobs", """{"jobs":[]}""", """, "run_id":10, "run_attempt":2, "expected_head_sha":"${"b".repeat(40)}" """)
+        for (prior in listOf(oldAttempt, oldHead)) {
+            val failed = JsonObject(prior + ("success" to JsonPrimitive(false)))
+            val selection = select(current, failed)
+            assertNull(selection.job)
+            assertEquals(JsonPrimitive(2), selection.nextRun?.get("run_attempt"))
+        }
+        val currentFailure = JsonObject(jobs(10, attempt = 2) + ("success" to JsonPrimitive(false)))
+        assertNull(select(current, currentFailure).nextRun)
+    }
+
+    @Test fun contradictoryParentAndRowAttemptsCannotAuthorizeLogRetrieval() {
+        val current = receipt("runs", """{"workflow_runs":[${run(10, attempt = 2)}]}""")
+        val differentParent = receipt("jobs", """{"run_attempt":1,"jobs":[${job(1, 10, attempt = 2)}]}""", """, "run_id":10, "run_attempt":2""")
+        assertNull(select(current, differentParent).job)
     }
 
     @Test fun matchingShaFromAnotherRepositoryOrBindingCannotSupplyAJob() {

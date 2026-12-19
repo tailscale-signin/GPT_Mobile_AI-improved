@@ -1,0 +1,106 @@
+{
+  "purpose": "Recommendations 1\u20136 and 23: capability-bound visible answer budgets, independent retired failures, request settings receipts, and workload readiness",
+  "compiler": "Kotlin2.4.20/JVM17",
+  "result": 0,
+  "classes": [
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutputBudgetTest",
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReasoningEvidenceTest",
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessRunnerTest",
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFailurePolicyTest",
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkAdapterSettingsTest",
+    "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQuickRetestTest",
+    "dev.chungjungsoo.gptmobile.data.accounting.SerializedReasoningObservationsTest",
+    "dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimitsTest"
+  ],
+  "source_files": [
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+      "sha256": "88f42b554d315f230e07cf3ae027c0a682b4ab799debcceadba9d948c5ccf46c",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+      "sha256": "9e3f4229cd90f6147109c065ffa971ee1319f78bff4dc40789845654e9767d6b",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
+      "sha256": "5ec805130c775dad733cc557775998c8577089f65c7a8a46525bde4d8c655eb8",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
+      "sha256": "8dda6a2054bab61017f09eff1158a73246dc9cc5d26924808c2e2e64af96c610",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/SerializedReasoningObservations.kt",
+      "sha256": "ed0f1ef33d8e47c2b8c53c8dcdae193774fa0aa897f1b1d956df3abc69356da8",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "sha256": "3420cdecfb2b011d42196dfd37511081b7fc4535e77697b2f924d8915c35a89e",
+      "scope": "exact declaration slice",
+      "from": null,
+      "until": "sealed interface AgentRunEvent"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+      "sha256": "7727af1289212783501f39953b15f1fe5b2a915197a26220eb072d35cd5467c7",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkExecutionPolicy.kt",
+      "sha256": "556bd779b6ed7394f9a92fb724989053eb5da5484c69db5fe766bcb951db93e4",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt",
+      "sha256": "08fd7ebcfdb211f0c5a3a01ce9a9284027510231bd271eee67f53ed2bd375395",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
+      "sha256": "c5f9d11eb998c6734d2de2d888192ca9ba8c3d823dea13ee174472c86da0ee75",
+      "scope": "whole production file"
+    },
+    {
+      "path": "/tmp/benchmark35-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProfile.kt",
+      "sha256": "b7ad354c7731918003e538bc8f661dfda622c69d05fddcf330ba4f24ee4063c8",
+      "scope": "whole production file"
+    }
+  ],
+  "suite_overlay_commit": "80c3c7fd962",
+  "integrated_fixture_commit": "16ddfd7fa78",
+  "full_source_compile": {
+    "actual_whole_files": [
+      "BenchmarkRunner",
+      "BenchmarkCaseExecution",
+      "BenchmarkReadinessRunner",
+      "BenchmarkProfile",
+      "BenchmarkFailurePolicy",
+      "BenchmarkOutputBudget",
+      "BenchmarkReasoningControlEvidence",
+      "SerializedReasoningObservations",
+      "OpenRouterCatalogLimits"
+    ],
+    "exact_declaration_slices": [
+      "BenchmarkModels",
+      "AgentContracts",
+      "runtime receipts",
+      "ProviderResponseTiming"
+    ],
+    "boundaries": "Android, Room, live providers, physical networking and action facade adapters are host ports. No paid requests, Android build, device inference or production network receipt is claimed."
+  },
+  "integrated_broad_check": {
+    "tests": 135,
+    "failures": 17,
+    "note": "All budget, workload readiness, fixture and receipt tests passed.17 existing score/retry/overview tests need concurrent suite16 scorer/test migration owned by integration; not excluded or weakened in that check.",
+    "resolved_by": "budget-integrated-host-receipt.json: 135 tests, 0 failures after concurrent suite 16 scorer and current version integration"
+  },
+  "limits": [
+    "InvocationLedger and RequestDispatchContext integration wiring requires full application compile; actual settings stream helper behavior is tested here.",
+    "The raw budget failure remains part of readiness evidence; budget calibration is one distinct unscored attempt within unchanged original ceiling."
+  ]
+}

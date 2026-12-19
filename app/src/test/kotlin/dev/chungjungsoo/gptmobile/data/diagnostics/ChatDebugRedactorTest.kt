@@ -14,6 +14,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatDebugRedactorTest {
+    @Test fun installationTokensAreFullyRedactedInExportsAndStoredLogsWithoutASecretField() {
+        val stateless = "ghs_" + "12345_" + "header_a-".repeat(16) + "." + "payload_b-".repeat(20) + "." + "signature_c-".repeat(16)
+        val legacy = "ghs_" + "A".repeat(36)
+        val opaque = "ghs_" + "opaque_-..".repeat(12) + "suffix"
+        val oversized = "ghs_" + "a_B-".repeat(2500)
+        assertTrue(stateless.length > 512)
+        for (token in listOf(stateless, legacy, opaque, oversized)) {
+            val embedded = buildJsonObject {
+                put("echo", "prefix $token suffix")
+                put("count", 7)
+            }
+            val source = buildJsonObject {
+                put("raw", "handle=$token; status=ready")
+                put("embedded", embedded.toString())
+            }
+            val clean = redactChatDebugData(source).jsonObject
+            assertEquals("handle=[redacted]; status=ready", clean.getValue("raw").jsonPrimitive.content)
+            val nested = Json.parseToJsonElement(clean.getValue("embedded").jsonPrimitive.content).jsonObject
+            assertEquals("prefix [redacted] suffix", nested.getValue("echo").jsonPrimitive.content)
+            assertEquals("7", nested.getValue("count").jsonPrimitive.content)
+            assertEquals("handle=[redacted]; status=ready", diagnosticMessageForStorage("handle=$token; status=ready"))
+            val stored = Json.parseToJsonElement(diagnosticMessageForStorage(embedded.toString())).jsonObject
+            assertEquals("prefix [redacted] suffix", stored.getValue("echo").jsonPrimitive.content)
+            assertEquals("7", stored.getValue("count").jsonPrimitive.content)
+        }
+        assertEquals("ghs_reference", redactChatDebugData(JsonPrimitive("ghs_reference")).jsonPrimitive.content)
+        assertEquals("ghs_reference", diagnosticMessageForStorage("ghs_reference"))
+    }
+
     @Test fun captureScopedRedactorAppliesTheSameCredentialPolicyToEveryRecordWithoutRetainingRecords() {
         val credentials = mutableListOf("configured-secret-value", "configured-secret-value")
         val redactor = ChatDebugRedactor(credentials)

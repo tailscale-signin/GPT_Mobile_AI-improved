@@ -31,7 +31,7 @@ enum class ConnectionHealth {
 
 /** DNS is host scoped; TCP/protocol failures are endpoint scoped. TCP alone is never MCP health. */
 internal object LocalServiceHealth {
-    private data class State(val health: ConnectionHealth, val failures: Int, val until: Long)
+    private data class State(val health: ConnectionHealth, val failures: Int, val until: Long, val observedAt: Long, val networkEpoch: Long, val source: LocalServiceProbeIdentity, val scope: String)
     private val states = ConcurrentHashMap<String, State>()
     private val epoch = AtomicLong()
     private val reachability = LocalReachabilityProbes()
@@ -57,26 +57,31 @@ internal object LocalServiceHealth {
         dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.reset()
     }
 
-    fun requireLocalAvailable(url: String) {
-        if (endpointLocality(url) != EndpointLocality.EXTERNAL) requireAvailable(url)
+    fun requireLocalAvailable(url: String, requested: LocalServiceProbeIdentity? = null) {
+        if (endpointLocality(url) != EndpointLocality.EXTERNAL) requireAvailable(url, requested)
     }
 
-    fun recordLocalFailure(url: String, failure: Throwable) {
+    fun recordLocalFailure(url: String, failure: Throwable, source: LocalServiceProbeIdentity? = null) {
         if (endpointLocality(url) == EndpointLocality.EXTERNAL || failure is kotlinx.coroutines.CancellationException) return
-        if (classify(failure) in setOf(ConnectionHealth.DNS_FAILED, ConnectionHealth.ROUTE_UNAVAILABLE, ConnectionHealth.CONNECTION_REFUSED, ConnectionHealth.CONNECT_TIMEOUT, ConnectionHealth.STREAM_INTERRUPTED, ConnectionHealth.STREAM_IDLE_TIMEOUT)) recordFailure(url, failure)
+        if (classify(failure) in setOf(ConnectionHealth.DNS_FAILED, ConnectionHealth.ROUTE_UNAVAILABLE, ConnectionHealth.CONNECTION_REFUSED, ConnectionHealth.CONNECT_TIMEOUT, ConnectionHealth.STREAM_INTERRUPTED, ConnectionHealth.STREAM_IDLE_TIMEOUT)) recordFailure(url, failure, source)
     }
 
     fun recordLocalHandshakeSuccess(url: String) {
         if (endpointLocality(url) != EndpointLocality.EXTERNAL) recordHandshakeSuccess(url)
     }
 
-    fun requireAvailable(url: String) {
+    fun requireAvailable(url: String, requested: LocalServiceProbeIdentity? = null) {
         if (endpointLocality(url) == EndpointLocality.EXTERNAL && !dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(endpoint(url)?.host)) throw IOException("DNS_RECOVERY: correlated public DNS failures; retry after network recovery")
         val uri = endpoint(url) ?: return
         val time = now()
-        val cooling = keys(uri).mapNotNull(states::get).filter { it.until > time }.maxByOrNull { it.until }
+        val cooling = keys(uri).mapNotNull(states::get).filter { it.networkEpoch == networkEpoch && it.until > time }.maxByOrNull { it.until }
         if (cooling != null) {
-            throw LocalServiceUnavailableException(cooling.health, "${uri.host}:${port(uri)}", cooling.until - time)
+            throw LocalServiceUnavailableException(
+                cooling.health,
+                "${uri.host}:${port(uri)}",
+                cooling.until - time,
+                cooldown = LocalServiceCooldownObservation(cooling.source, cooling.scope, cooling.networkEpoch, time - cooling.observedAt, cooling.until - time, requested)
+            )
         }
     }
 
@@ -105,7 +110,7 @@ internal object LocalServiceHealth {
         trim()
         states.remove(dnsKey(uri))
         states.remove(transportKey(uri))
-        states[key(uri)] = State(ConnectionHealth.HEALTHY, 0, 0)
+        states[key(uri)] = State(ConnectionHealth.HEALTHY, 0, 0, now(), networkEpoch, LocalServiceProbeIdentity.unknown(url), "ENDPOINT")
         dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.success(uri.host)
     }
 
@@ -136,7 +141,8 @@ internal object LocalServiceHealth {
         }
     }
 
-    fun recordFailure(url: String, failure: Throwable) {
+    fun recordFailure(url: String, failure: Throwable, source: LocalServiceProbeIdentity? = null) {
+        if (source != null && source.networkEpoch != networkEpoch) return
         val causes = generateSequence(failure) { it.cause?.takeUnless { cause -> cause === it } }.take(8)
         // A denied preflight/cooldown is not another physical connection attempt,
         // including when an SDK or gateway layer wraps the original exception.
@@ -155,7 +161,13 @@ internal object LocalServiceHealth {
         trim()
         val count = ((states[scope]?.failures ?: 0) + 1).coerceAtMost(8)
         val delay = (1_000L shl count.coerceAtMost(5)) + kotlin.random.Random.nextLong(0, 1000)
-        states[scope] = State(health, count, now() + delay)
+        val observedAt = now()
+        val scopeKind = when (scope) {
+            dnsKey(uri) -> "DNS_HOST"
+            transportKey(uri) -> "TCP_ORIGIN"
+            else -> "ENDPOINT"
+        }
+        states[scope] = State(health, count, observedAt + delay, observedAt, networkEpoch, source ?: LocalServiceProbeIdentity.unknown(url), scopeKind)
     }
 
     private fun trim() {

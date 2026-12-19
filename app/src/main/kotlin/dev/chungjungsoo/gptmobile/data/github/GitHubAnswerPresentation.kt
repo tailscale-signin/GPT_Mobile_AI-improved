@@ -36,6 +36,9 @@ internal object GitHubAnswerPresentation {
         for (field in listOf("remaining_calls", "effective_call_limit", "used_calls", "remaining_source", "verification_reserve")) {
             budget[field]?.let { put(field, it) }
         }
+        // A directory or decision card alone does not make the configured allowance usable.
+        GitHubCapabilityReadiness.observe(advertised, authorized, null).filterKeys { it in GitHubCapabilityReadiness.countFields }
+            .forEach { (key, value) -> put(key, value) }
         fun families(definitions: List<AgentToolDefinition>) = definitions.asSequence().filter { it.modelVisible }
             .map { it.name.substringBefore("__") }.filter { it.startsWith("github_") || it in setOf("github", "repository_workspace", "repository_graph", GitHubAuthorizedCatalog.TOOL) }
             .distinct().sorted().take(64).map(::JsonPrimitive).toList()
@@ -48,10 +51,18 @@ internal object GitHubAnswerPresentation {
     fun resourceNotice(task: String, resources: JsonObject): String = buildString {
         val remaining = (resources["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val limit = (resources["effective_call_limit"] as? JsonPrimitive)?.intOrNull
-        val request = GitHubTaskContinuity.request(task)
-        val showCatalog = runtimeClaim(request) || capabilityRequest.containsMatchIn(request)
+        val request = GitHubRequestCompletion.intentText(task)
+        val showCatalog = capabilityRequest.containsMatchIn(request)
+        val noExecutableOperations = resources["github_authorized_tool_count"] == JsonPrimitive(0) &&
+            resources["github_advertised_tool_count"] == JsonPrimitive(0)
+        if (noExecutableOperations) {
+            if (showCatalog || runtimeClaim(request)) {
+                append("\n\nNo executable GitHub operations are available. The configured tool allowance is not usable until access is restored.")
+            }
+            return@buildString
+        }
         // The full catalog stays in the execution ledger for the details view.
-        if (!showCatalog && remaining != 0) return@buildString
+        if (!showCatalog && !runtimeClaim(request) && remaining != 0) return@buildString
         if (remaining != null) {
             append("\n\nTool calls remaining: ").append(remaining)
             if (limit != null) append(" of ").append(limit)
@@ -67,10 +78,14 @@ internal object GitHubAnswerPresentation {
     }
 
     private val reviewRequest = Regex("""(?i)\b(?:review|audit|compare)\b""")
+    private val implementationReviewRequest = Regex("""(?i)\b(?:implemented|implementation|changes|completion|recommend(?:ed|ations?)?)\b""")
     private val investigationRequest = Regex("""(?i)\b(?:how|why|explain|investigate|diagnose|analy[sz]e|error|issue)\b""")
 
+    /** A pasted report's workflow inventory is context, not a request to list every definition state. */
+    fun workflowDefinitionDetailsRequested(task: String): Boolean = Regex("""(?i)\bworkflows?\b""").containsMatchIn(GitHubRequestCompletion.intentText(task))
+
     fun title(task: String): String {
-        val request = GitHubTaskContinuity.request(task)
+        val request = GitHubRequestCompletion.intentText(task)
         return when (GitHubLookupRoute.from(request)) {
             GitHubLookupRoute.ISSUES -> "Issues"
             GitHubLookupRoute.ISSUE -> "Issue details"
@@ -86,10 +101,40 @@ internal object GitHubAnswerPresentation {
                 GitHubStatusRequest.matches(request) -> "Repository status"
                 GitHubTaskCoverage.matches(request) -> "GitHub verification report"
                 !GitHubRequestCompletion.informational(request) && GitHubRequestCompletion.requiresRepositoryEvidence(request) -> "Implementation update"
-                reviewRequest.containsMatchIn(request) -> "Repository review"
+                reviewRequest.containsMatchIn(request) || GitHubRequestCompletion.informational(task) && implementationReviewRequest.containsMatchIn(request) -> "Repository review"
                 investigationRequest.containsMatchIn(request) -> "Investigation findings"
                 else -> "Repository update"
             }
+        }
+    }
+
+    /** The complete criterion ledger remains durable and expandable in Activity → Details. */
+    fun remainingWork(completion: JsonObject): String {
+        val remaining = (completion["remaining_requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it["required"] != JsonPrimitive(false) }
+        if (remaining.isEmpty()) return ""
+        val requirements = (completion["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it["required"] != JsonPrimitive(false) }
+        fun text(row: JsonObject, key: String) = (row[key] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        fun short(value: String, limit: Int) = value.replace(Regex("[\\p{Cntrl}`<>\\[\\]|]"), " ").replace(Regex("\\s+"), " ").trim().let {
+            if (it.length > limit) it.take(limit - 1).trimEnd() + "…" else it
+        }
+        val verified = requirements.count { text(it, "status") == "PASSED" || text(it, "acceptance_state") == "PASS" || text(it, "state") == "PASS" }
+        val selected = remaining.sortedBy { if (text(it, "acceptance_state") in setOf("BLOCKED", "FAIL")) 0 else 1 }.take(3)
+        val answerCoverage = text(completion, "task_kind") in setOf("READ_ONLY", "STATUS_SNAPSHOT", "STATUS_HEALTH")
+        return buildString {
+            append(if (answerCoverage) "\n\n## Answer coverage\n\n" else "\n\n## Remaining work\n\n")
+            if (requirements.isNotEmpty()) append("$verified of ${requirements.size} ${if (answerCoverage) "requested answer items" else "criteria"} verified. ")
+            append(if (answerCoverage) "${remaining.size} still need supporting evidence.\n\n" else "${remaining.size} remain unfinished.\n\n")
+            for (row in selected) {
+                val criterion = text(row, "requirement").ifBlank { text(row, "criterion") }
+                val reason = text(row, "acceptance").ifBlank { text(row, "reason") }
+                append("- ").append(short(criterion.ifBlank { "Unverified criterion" }, 160))
+                if (reason.isNotBlank()) append(" — ").append(short(reason, 180))
+                append('\n')
+            }
+            if (remaining.size > selected.size) append("\n${remaining.size - selected.size} additional ${if (answerCoverage) "answer items" else "criteria"} remain in the saved ledger.\n")
+            append("\nOpen Activity → Details for the full acceptance ledger and recovery controls.")
         }
     }
 
@@ -131,7 +176,11 @@ internal object GitHubAnswerPresentation {
         }
         if (excerpts.isNotEmpty()) append("\n## Source evidence\n\n").append(excerpts.distinct().joinToString("\n\n")).append('\n')
         if (recommendations.isNotEmpty()) append("\n## Recommendations\n\n").append(recommendations.joinToString("\n")).append('\n')
-        if (limits.isNotEmpty()) append("\n## Open items\n\n").append(limits.distinct().joinToString("\n")).append('\n')
+        if (limits.isNotEmpty()) {
+            val distinct = limits.distinct()
+            append("\n## Open items\n\n").append(distinct.take(3).joinToString("\n")).append('\n')
+            if (distinct.size > 3) append("\n${distinct.size - 3} additional unverified observations are retained with the acceptance details.\n")
+        }
         if (questions.isNotEmpty()) append("\n## Next steps\n\n").append(questions.distinct().joinToString("\n") { "- $it" })
     }
 }

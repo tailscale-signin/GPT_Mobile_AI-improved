@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.combinedOutputBudgetScope
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonProducts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -198,6 +199,7 @@ internal class AmazonCombinedTool(private val children: List<ResolvedAgentTool>,
             ),
             allFailed,
             outputBudgetExhausted = results.any { it.second.outputBudgetExhausted },
+            outputBudgetScope = results.map { it.second }.combinedOutputBudgetScope(),
             toolCallBudgetExhausted = results.any { it.second.toolCallBudgetExhausted }
         )
         if (cache.size >= 16) cache.remove(cache.keys.first())

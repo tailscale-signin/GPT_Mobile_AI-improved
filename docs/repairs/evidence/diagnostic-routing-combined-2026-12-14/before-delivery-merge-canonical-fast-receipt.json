@@ -1,0 +1,13 @@
+{
+  "command": [
+    "bash",
+    "scripts/validate-local.sh",
+    "fast"
+  ],
+  "source_revision": "d1685fc7e131ffb2751f6cdab86ddaec9411ba65",
+  "source_tree": "4815c9dbfe79e520ceda116efa47b36d74e9719e",
+  "source_state": "Clean committed merged tree including c339317",
+  "started_at": "2026-12-14T09:58:08.446479+00:00",
+  "duration_seconds": 147.33,
+  "exit_code": 0
+}

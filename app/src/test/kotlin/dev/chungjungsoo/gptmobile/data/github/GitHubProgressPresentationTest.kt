@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubProgressPresentationTest {
@@ -69,11 +73,123 @@ class GitHubProgressPresentationTest {
         )
         val audio = GitHubProgressPresentation.introduction("Fix microphone capture failure in voice chat")
         assertEquals("repo summaries", GitHubProgressPresentation.taskFocus("Exaine repo summaries, the updates are repetitive."))
-        org.junit.Assert.assertTrue(summaries.contains("repo summaries") && summaries.contains("short, distinct updates"))
-        org.junit.Assert.assertTrue(audio.contains("microphone capture failure in voice chat"))
+        org.junit.Assert.assertTrue(summaries.contains("summaries") && summaries.contains("same wording repeats"))
+        org.junit.Assert.assertTrue(audio.contains("microphone capture") && audio.contains("voice chat"))
         org.junit.Assert.assertFalse(summaries.contains("Next,") || summaries.contains("Repository findings"))
         org.junit.Assert.assertFalse(audio.contains("Next,") || audio.contains("Repository findings"))
         org.junit.Assert.assertTrue(summaries.length < 240 && audio.length < 240)
+    }
+
+    @Test fun diagnosticRequestsNeverBecomeClippedSubjectsInsideAnotherSentence() {
+        val analysis = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved compared to the latest PR branch"
+        val runs = "Show recent workflow runs"
+        val reviewed = GitHubProgressPresentation.introduction(analysis)
+        val listed = GitHubProgressPresentation.introduction(runs)
+        assertFalse(reviewed.contains("work through") || reviewed.contains("Do a very deep"))
+        assertFalse(listed.contains("work through") || listed.contains("Show recent"))
+        assertTrue(listed.contains("workflow runs"))
+        assertNotEquals(reviewed, listed)
+        assertTrue(reviewed.length < 240 && listed.length < 240)
+    }
+
+    @Test fun longUnknownRequestsAndSummarySubjectsCannotLeakIntoTheOpening() {
+        val unknown = "UNRECOGNIZED_REQUEST_TEXT ".repeat(100)
+        val summary = "Summarize how UNRECOGNIZED_REQUEST_TEXT ".repeat(100)
+        listOf(unknown, summary).forEach { task ->
+            val text = GitHubProgressPresentation.introduction(task)
+            assertFalse(text.contains("UNRECOGNIZED_REQUEST_TEXT"))
+            assertTrue(text.length < 240)
+        }
+    }
+
+    @Test fun inspectionOpeningsDoNotPromiseWritesEvenWhenTheSubjectMentionsRepairs() {
+        listOf(
+            "Explain how the microphone capture repair works; do not modify anything.",
+            "Review the summary redesign without changing files.",
+            "Show PR #2651 before any merge or release.",
+            "Design a repair for issue #42; do not implement it yet."
+        ).forEach { request ->
+            val text = GitHubProgressPresentation.introduction(request)
+            assertFalse(text, Regex("""(?i)\b(?:make the change|apply|write|implement|merge it|publish it)\b""").containsMatchIn(text))
+        }
+        assertTrue(GitHubProgressPresentation.introduction("Show PR #2651").contains("PR #2651"))
+        assertTrue(GitHubProgressPresentation.introduction("Inspect issue #42").contains("issue #42"))
+    }
+
+    @Test fun onlyTheExactLegacyOpeningCanBeReprojected() {
+        val old = "I’ll work through Show recent workflow runs in the current branch and check the result against what you requested."
+        assertTrue(GitHubProgressPresentation.isLegacyIntroduction(old))
+        assertTrue(GitHubProgressPresentation.isLegacyIntroduction(old.replace("I’ll", "I'll")))
+        assertFalse(GitHubProgressPresentation.isLegacyIntroduction(old + " The build failed."))
+        assertFalse(GitHubProgressPresentation.isLegacyIntroduction("I’ll work through the failed build logs next."))
+        assertFalse(GitHubProgressPresentation.isLegacyIntroduction(GitHubProgressPresentation.introduction("Show recent workflow runs")))
+    }
+
+    @Test fun knownMechanicalLoopsShareRowsWithoutMergingTargetsOrFindings() {
+        val pairs = listOf(
+            "Resolving exact review comparison revisions" to "Checking which revisions to compare",
+            "Inspecting PR changes · PR #2651" to "Pull request inspection result received · PR #2651",
+            "Inspecting repository information" to "Repository operation result received"
+        )
+        pairs.forEach { (start, result) ->
+            val key = GitHubProgressPresentation.semanticActivityKey(start)
+            assertTrue(key != null)
+            assertEquals(key, GitHubProgressPresentation.semanticActivityKey(result))
+            assertEquals(key, GitHubProgressPresentation.semanticActivityKey(GitHubProgressPresentation.legacyNarrative(result)))
+        }
+        assertEquals("Pull request details are ready to review · PR #2651", GitHubProgressPresentation.legacyNarrative(pairs[1].second))
+        val first = "Repository operation result received · src/Reader.kt"
+        assertNotEquals(GitHubProgressPresentation.semanticActivityKey(first), GitHubProgressPresentation.semanticActivityKey(first.replace("Reader.kt", "reader.kt")))
+        assertNotEquals(GitHubProgressPresentation.semanticActivityKey(pairs[1].second), GitHubProgressPresentation.semanticActivityKey(pairs[1].second.replace("2651", "2652")))
+        listOf(
+            "Pull request inspection needs attention · PR #2651",
+            "Pull request inspection result received; merge is blocked · PR #2651",
+            "Repository operation result received with 2 failures",
+            "Resolving exact review comparison revisions failed",
+            "PR #2651 is open.",
+            "PR #2651 is merged.",
+            "Tracing recent commits relevant to the requested tests revealed a failure"
+        ).forEach { text ->
+            assertNull(text, GitHubProgressPresentation.semanticActivityKey(text))
+            assertEquals(text, GitHubProgressPresentation.legacyNarrative(text))
+        }
+    }
+
+    @Test fun typedReadPreviewsNameTheirPurposeAndSuppressRepeatedReceiptLabels() {
+        val actions = listOf(
+            Triple("github_pr", "get", "PR #2651"),
+            Triple("github_pr", "context", "PR #2651"),
+            Triple("github_issue", "get", "Issue #42"),
+            Triple("github_ci", "runs", "branch main"),
+            Triple("github_ci", "run", "Run 123"),
+            Triple("github_watch_checks", "artifacts", "Run 123"),
+            Triple("github_context", "repository", "owner/project")
+        )
+        actions.forEach { (family, action, target) ->
+            val sequence = GitHubPreviewSequence("Review the current work")
+            val start = GitHubPreviewEvent(family, action, target, GitHubPreviewPhase.STARTED, "old result received")
+            val result = start.copy(phase = GitHubPreviewPhase.RESULT)
+            listOf(sequence.offer(start), sequence.offer(result)).forEach { text ->
+                assertTrue(text.orEmpty().contains(target))
+                assertFalse(text.orEmpty().contains("result received"))
+                assertFalse(Regex("""(?i)\b(?:passed|fixed|merged|published|complete)\b""").containsMatchIn(text.orEmpty()))
+            }
+            assertNull(sequence.offer(start))
+            assertNull(sequence.offer(result))
+            assertTrue(sequence.offer(result.copy(target = "$target changed")) != null)
+        }
+    }
+
+    @Test fun previewIdentityPreservesCaseSensitiveSourceTargetsAndMutationFallbacks() {
+        val sequence = GitHubPreviewSequence("Inspect source")
+        val upper = GitHubPreviewEvent("github_read", "", "src/Reader.kt", GitHubPreviewPhase.RESULT, "unused")
+        assertTrue(sequence.offer(upper) != null)
+        assertTrue(sequence.offer(upper.copy(target = "src/reader.kt")) != null)
+        assertNull(sequence.offer(upper))
+        listOf("github_pr" to "merge", "github_ci" to "dispatch", "github_issue" to "close").forEach { (family, action) ->
+            val fallback = "Change response needs verification"
+            assertEquals(fallback, sequence.offer(GitHubPreviewEvent(family, action, "", GitHubPreviewPhase.RESULT, fallback)))
+        }
     }
 
     @Test fun previewHidesInternalExecutionVocabulary() {

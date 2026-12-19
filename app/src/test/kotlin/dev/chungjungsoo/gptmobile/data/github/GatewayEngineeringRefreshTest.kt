@@ -18,7 +18,7 @@ class GatewayEngineeringRefreshTest {
 
     @Test fun unavailableJobStillRefreshesLaterJobsAndTranscriptBeforeReportingFailure() = runTest {
         val failure = IllegalStateException("Original profile unavailable")
-        coEvery { repository.bindings(1) } returns listOf(first, second)
+        coEvery { repository.bindingHeaders(1) } returns listOf(first, second)
         coEvery { repository.observe("first") } throws failure
         coEvery { repository.observe("second") } returns second
         coEvery { conversations.refreshChat(1) } returns Unit
@@ -34,7 +34,7 @@ class GatewayEngineeringRefreshTest {
 
     @Test fun cancellationStopsRemainingJobsAndTranscriptRefresh() = runTest {
         val cancelled = CancellationException("Chat closed")
-        coEvery { repository.bindings(1) } returns listOf(first, second)
+        coEvery { repository.bindingHeaders(1) } returns listOf(first, second)
         coEvery { repository.observe("first") } throws cancelled
 
         assertSame(cancelled, runCatching { repository.refreshChat(1) }.exceptionOrNull())

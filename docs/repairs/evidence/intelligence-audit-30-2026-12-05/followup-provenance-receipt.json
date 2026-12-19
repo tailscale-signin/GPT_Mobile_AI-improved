@@ -1,0 +1,73 @@
+{
+  "exit": 0,
+  "mutation": null,
+  "baseHead": "f8210017ac9fb15bb5e4bad0658822aaa6173826",
+  "sourceHashes": {
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayExecutionPolicy.kt": "6bcd40a77f0c6b56e140ec4f9c42b2e5cf2f475f59e47d979f3cafacb8f21a81",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecision.kt": "7fade6b9be07fd8838e7ab3be33bc2c9af335b5881b0362f1d7dec8e342e11de",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/MessageV2.kt": "4e9a4d96d456a83a058eb1f5d5d653c47a45fd26159296f03881fce31bea1b04",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AssistantTimelineItem.kt": "ce6f0d2d93b1c5a1dc4ad075fceef7fe94d50ff08cbce365c4f33a4018148b16",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseSource.kt": "ec89bbe936fe70db2d6cb8a582537799522fa47748cbecf4e6caf6612e417470",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorship.kt": "7f66cadc35c3bf70fda7207f61dfab5dbb46e1516f4b77284c57eda9e2511349",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ConversationSubject.kt": "cb9b93a4a6d3a3c914ffeff50c09b34000763dddb7ecf331cbe0290b2ac19088",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedMarkdownPaging.kt": "f9748656d6bb7d101d499a28fb8010c29f676f5e5d10da03a35907061399f06f",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentation.kt": "b9034dcc393398455ccadd75b27abe04e365480b7bf4310a02e272b8dd7fe589",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt": "3e459b71002975d8a22f66d43d6742ad91138f0d982acaf9d1461de51881d162",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenance.kt": "e11634718efc787b2608a663ab227778292e2d98b4cbf58dfdafba1272483000",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRouteDecisionTest.kt": "6e191f860631bb9baeade13f8a5aa09b46657040f01e6c6a044337b78ab810b8",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ResponseAuthorshipTest.kt": "6a57fee32c30e076d7a38dcee3fdd123b5a10b71cabfb3138cea95bb56dc2676",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantOutputProvenanceTest.kt": "30569e2538e5cf2aac85c4b82fed0778650962f9f504a474b3dbff541f3e3d27",
+    "/workspace/scratch/aee3c02edf62/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentationTest.kt": "1926130806391fa4e263e311d72af2563f95e51afd337b4bf15703d8ae467e94",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/CombinedPayload.kt": "c6d09ee831ec82e476038c6f8bee0413cd60c240db6bb741cc68129c0060eff9",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/CombinedVisible.kt": "a14b86a30a647c901873909ed5e6155e9a220aa835c101935d0f9e01641b66e6",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/Entities.kt": "02a38dc2763d910c138a5b7c1990bd1c6f828159942520c9f26a28e324590111",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/Models.kt": "a3f45b285e17e1266946614131d733ef4a6f71e9e72cc4dc6d7a4117d6f863b2",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/Room.kt": "0a837641e73bb6f4992d7b4cf7779b91ae918bdc8f5c2c8036ab6bbe80fd0b06",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/SelectedTests.kt": "e2a9e2c57f22f5e8b7159640a23eb9e4edaaa17d93f87f51bfbe0ddc9344cc0d",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/ThinkingParser.kt": "206bd9358b444bc558c5cf689d85b6c8f071c0227f05fff01274aa741fcff7bc",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/agent.kt": "4ad238201d89120c440a04640de3e5d46fc746cc2729fbd1160396e45c1af97c",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/assist.kt": "316b87020d5d5fa22b06a96f4dd35d165d9a1c8543b5ca539ca7801bae17df54",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/context.kt": "feb6bd56ccfa40d3b4e7f5b2182b8d3b77eda643745b7e0d0e8e0d89acfecccd",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/delivery.kt": "a916e160213ae48117810fc9e3c3b61bb0d87ff443bfc4a15e918f68fc0f56fe",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/permissions.kt": "bc8aab86931a8d21fcacf96724def70aa5d02bfe9fe6d4d392a5bd93f443bdc2",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/privacy.kt": "0a52f904d97d2a3e5cee9d02e33464a881261772ceec37415a0078ae664c5072",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/rag.kt": "4db126d697c55fb3b67f3c6d3beaa40557b817d15b7cd245fea6fda520432453",
+    "/workspace/scratch/aee3c02edf62/runtime-validation/provenance/ports/voice.kt": "dc2a670f864c4156ed0b7ea658c6d66cbcadec9b605ba1e3081676c17d6d9681"
+  },
+  "scope": "Whole production route policy/receipt, MessageV2 selected revisions, timeline, output fingerprints, authorship, export/provenance and page-frame sources. Complete production parser/filter/paging excerpts; Room annotations and unrelated data DTOs are explicit ports. Two exact existing paging regressions selected; classification tests are not run. No Compose/Room/device execution; original ChatViewModelStartupTest integration remains for hosted CI. ChatViewModel export dispatcher/grouping selection code is unchanged; this harness executes the actual formatter it calls.",
+  "testsRun": 19,
+  "failures": 0,
+  "ktlintExitCode": 0,
+  "negativeControl": {
+    "compiled": true,
+    "testsRun": 19,
+    "expectedFailures": [
+      "legacyAndUnknownTimelineExportsRetainOnlyTheSelectedAnswer",
+      "mismatchedSelectedRevisionCannotDecorateAnExportWithLiveProvenance"
+    ],
+    "mutation": "Remove only the export-attribution guard; keep all metadata/provenance code and test assertions unchanged."
+  },
+  "hostedFailure": {
+    "run": 47531589576,
+    "job": 145710288454,
+    "artifact": 15939422255,
+    "artifactSha256": "50643d5e4ef65cba733f5bab91eb0de26f90c2a44a4edba9ef8ba49ec6029c04",
+    "test": "ChatViewModelStartupTest.ordinaryTranscriptExportRunsOffTheUiCallerAndRetainsOnlyTheSelectedAnswer",
+    "line": 187
+  },
+  "logHashes": {
+    "fixed-compile.log": "748d09b3138c68528538d6370a153cea0f778b542eecd17c970c62f4b506d82b",
+    "fixed-tests.log": "fea9ec2ae31e1f2d6cf999130d06973e075cb089ae6f6369b05a195b21184cbe",
+    "fixed-paging-tests.log": "931ee70d01e6e668ee2b63e72419af7b80cf9e5c7903668f3f0e8e1c5c7d7d54",
+    "without-attribution-guard-compile.log": "878d0e6616585da7e1de14b4fb6bc0a0abd9314589349d768c5b15035ccfead4",
+    "without-attribution-guard-tests.log": "63cd5a6613938b55e345f23843606dea32d4bbce5a0baeeeff1772ce255f1999",
+    "without-attribution-guard-paging-tests.log": "931ee70d01e6e668ee2b63e72419af7b80cf9e5c7903668f3f0e8e1c5c7d7d54",
+    "ktlint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "unmodifiedIntegrationInputs": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": "a6d6f27720cbc91709b762ca8762cfce065050343f92b3259ff4b916d2f0e82b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt": "3a8589a58f427dd995db3e818c757016e4b1c25c5e61e8d199fa485203052f5b"
+  }
+}

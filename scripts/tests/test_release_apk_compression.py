@@ -137,3 +137,23 @@ class ReleaseCompressionTest(unittest.TestCase):
         self.assertLess(signed.index(command), signed.index("- name: Sign and verify APKs and bundle"))
         self.assertLess(unsigned.index(command), unsigned.index("python3 scripts/check_apk_size.py"))
         self.assertLess(unsigned.index(command), unsigned.index("cp app/build/outputs/apk/release/*-unsigned.apk release-assets/"))
+
+    def test_profile_capture_does_not_install_release_only_compression_tool(self):
+        repository = Path(__file__).resolve().parents[2]
+        capture = (repository / ".github/workflows/baseline-profile-generation.yml").read_text()
+        self.assertEqual(1, capture.count("run: bash scripts/install_android_native_dependencies.sh\n"))
+        self.assertNotIn("--release-apks", capture)
+        self.assertNotIn("optimize_release_apks.py", capture)
+        self.assertIn("require_capture_device('geniex')", capture)
+
+    def test_release_compression_keeps_required_tool_on_supported_runner(self):
+        repository = Path(__file__).resolve().parents[2]
+        for filename, job in (("release-build.yml", "unsigned_candidate"), ("unsigned-release-build.yml", "build")):
+            with self.subTest(workflow=filename):
+                workflow = (repository / ".github/workflows" / filename).read_text()
+                # Only match a job heading at exactly two spaces.
+                import re
+                block = re.split(r"(?m)^  [a-zA-Z_]+:[ \t]*$", workflow.split(f"\n  {job}:\n", 1)[1], maxsplit=1)[0]
+                self.assertIn("runs-on: ubuntu-24.04", block)
+                self.assertIn("install_android_native_dependencies.sh --release-apks", block)
+                self.assertLess(block.index("install_android_native_dependencies.sh --release-apks"), block.index("optimize_release_apks.py"))

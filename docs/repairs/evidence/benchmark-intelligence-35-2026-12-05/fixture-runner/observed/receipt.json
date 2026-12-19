@@ -1,0 +1,103 @@
+{
+  "policy": "benchmark-fixture-v3-host-qualification-v1",
+  "sourceCommit": "11ce37ab0865f9590fc69af71598005b11d7b561",
+  "sourceHashes": "source-manifest.json",
+  "sourceRevisionRole": "Base HEAD; exact tested worktree content is bound by the source hash manifests.",
+  "command": [
+    "docs/repairs/evidence/benchmark-intelligence-35-2026-12-05/fixture-runner/build.py",
+    "--repo",
+    "/tmp/benchmark35-e752",
+    "--tools",
+    "/tmp/gptmobile-d7a45-tools",
+    "--output",
+    "/tmp/benchmark35-fixture-current-v2"
+  ],
+  "runtimeDeclarationHashes": "runtime-source-manifest.json",
+  "tests": 98,
+  "failures": 0,
+  "processExitCode": 0,
+  "actualProductionOwners": [
+    "BenchmarkRunner",
+    "BenchmarkCaseExecution",
+    "BenchmarkToolScenario",
+    "GitHubEngineeringScenario",
+    "BenchmarkWorkflowContract",
+    "BenchmarkGuardVerifier",
+    "BenchmarkFinalRepair",
+    "BenchmarkReasoningEvidenceCollector",
+    "ToolArgumentValidator",
+    "CompiledToolContracts"
+  ],
+  "boundaryExclusions": [
+    "Android lifecycle/database/native engine",
+    "HTTP/GitHub/Copilot execution",
+    "catalog lookup",
+    "calculator executor",
+    "GitHubOperationArguments.errors facade",
+    "serialization plugin and APK packaging"
+  ],
+  "excludedTests": [
+    "GitHubProfileAuditSuiteTest.fullSuiteCoversEveryAdvertisedActionWithUniqueAndValidArguments",
+    "GitHubProfileAuditSuiteTest.copilotUpdateFixtureKeepsExplicitMinimalRepairPermission",
+    "BenchmarkRunnerTest.assistedArithmeticExecutesTheDeterministicCalculatorAndRecordsSeparateRounds"
+  ],
+  "boundaryPortHashes": [
+    {
+      "path": "agent_dependency_ports.kt",
+      "sha256": "7c42c4571e7de00ee8e67abaf38e07ce7d7762dcbd9fc41599e33b9cd8a5c472"
+    },
+    {
+      "path": "android_ports.kt",
+      "sha256": "4aa42c2d17c6a9b723d998dd61f1c5478ad1ad2478de04373ee9caa35fd1a53d"
+    },
+    {
+      "path": "audit_ports.kt",
+      "sha256": "e881135da6071a05d1ab4e505e14265e48500616e91c0719417246515da5db1a"
+    },
+    {
+      "path": "calculator_ports.kt",
+      "sha256": "ad6044ccc4f5adf935f422af37822e97f8a3a44287ac056337614ef99da5cfbf"
+    },
+    {
+      "path": "catalog_ports.kt",
+      "sha256": "db38b8632548b9b361abfaf8b9dbc9fc46db72512d808724d9fec1c4dae5ecda"
+    },
+    {
+      "path": "common_ports.kt",
+      "sha256": "0593620fa71db8eea82061f18ad73104ffe84cdf4177a9163d2df49c3a90f3f5"
+    },
+    {
+      "path": "gateway_other_ports.kt",
+      "sha256": "d6e5dac49347d2bbb5cee7b55dfbf643881e807d73efc4a935d59f3af62b2b4f"
+    },
+    {
+      "path": "message_ports.kt",
+      "sha256": "d0633e9a7af9b77d496b18567a757d07d03254987b8f5fe3e22fe9b66b36fd18"
+    },
+    {
+      "path": "model_ports.kt",
+      "sha256": "8dde3f0d8925fa6c339bf4f1423c4a3897f4e3c108d313fef84e13748dfc182c"
+    },
+    {
+      "path": "output_constant_ports.kt",
+      "sha256": "ddf653c6f08ea9ce8cfc31c0142ccb4e27405dffdf6b2c80340c188e71c43bdd"
+    },
+    {
+      "path": "parcelize_ports.kt",
+      "sha256": "a503f3a0c25d6f3cc57e664ec802401863b495a91063574d315a419731e38e74"
+    },
+    {
+      "path": "permission_ports.kt",
+      "sha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620"
+    },
+    {
+      "path": "research_ports.kt",
+      "sha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474"
+    },
+    {
+      "path": "room_ports.kt",
+      "sha256": "0f7295cd910db66913dadc19867ead587767fb08bca68bbb7a6a31429b1072c7"
+    }
+  ],
+  "noLiveRequests": true
+}

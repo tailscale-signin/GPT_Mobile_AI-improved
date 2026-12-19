@@ -115,6 +115,7 @@ class PrivacyModeStore @Inject constructor(
         }
 
         fun requireUnprotectedTransport() {
+            ConversationPrivacyContext.currentOrNull()?.requireKnownAuthority()
             if (active()) throw UnverifiedServiceTransport()
         }
     }

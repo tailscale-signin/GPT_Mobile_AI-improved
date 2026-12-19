@@ -1,0 +1,325 @@
+{
+  "run": 49225843940,
+  "job": 151440335036,
+  "testedHead": "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+  "comparisonHead": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "artifact": 16727964786,
+  "artifactSha256": "f23d12a0b2ecd61c9152d97e911fc62373fc16cd87f2bfa33813756acc41b948",
+  "scope": "Observed failures from earlier42 CI only. All39 test files are unchanged at5b; direct-owner comparison is evidence of applicability, not proof of the root cause or permission to weaken an assertion.",
+  "failures": [
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest",
+      "test": "localRecoveryRefusalPublishesTypedBlockedStateBeforeAnyRetainedCombinedFallback",
+      "type": "io.mockk.MockKException",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunProviderWaitTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Missing strict fixture answer for the required fetchChatRoom call"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest",
+      "test": "failedDurablePauseStillTerminalizesTheRunWithItsRetainedPartial",
+      "type": "io.mockk.MockKException",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunProviderWaitTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Missing strict fixture answer for the required fetchChatRoom call"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest",
+      "test": "resumedWaitCannotAdoptPermissionChangesAfterItsIndependentLaunch",
+      "type": "io.mockk.MockKException",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunProviderWaitTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Missing strict fixture answer for the required fetchChatRoom call"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunProviderWaitTest",
+      "test": "terminalQuotaPathsRetainTheirExactNoWaitReasonWithTheOriginalFailure",
+      "type": "io.mockk.MockKException",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunProviderWaitTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Missing strict fixture answer for the required fetchChatRoom call"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerFailureBoundaryTest",
+      "test": "titleOnlyCompletionRecoversOnceWithoutRepeatingTools",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerFailureBoundaryTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTerminalPublicationTest",
+      "test": "explicitUserStopCannotBeOverriddenByReadyReceiptCompletionWhileBudgetStopCan",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTerminalPublicationTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest",
+      "test": "llamaInstantEligibilityCannotOverrideExplicitOrEngineeringPolicy",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest",
+      "test": "routerExplicitOnWithDisabledProfileUsesOnlyAdvertisedBoundedControl",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest",
+      "test": "geminiExplicitOnWithDisabledProfileUsesOnlyKnownNativeControls",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderAdaptersTest",
+      "test": "anthropicExplicitOnWithDisabledProfilePreservesCapabilityAndVisibleAllowance",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest",
+      "test": "everyProviderKeepsItsSelectedRouteAndExactRequest",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Raw provider session identity differs from the actual delivery wrapper; verify route/request/behavior contract"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFixtureRunnerV3Test",
+      "test": "assistedFormatRepairUsesOnlyPreviouslyVerifiedCode",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkNormalizedExportTest",
+      "test": "repeatedAttemptAndReadinessBodiesResolveExactlyAndUseStableReceiptIdentities",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentsTest",
+      "test": "toolTransportCodesSurviveTheRecorderAndRepeatedMcpFailureIsOneIncident",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "searchValidationNamesAndOmissionsWaitForCompatibleHostWithoutChangingApproval",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "repeatPersistenceAndAcceptanceCausesNegotiateTheirOwnExtendedFeaturesForValuesAndOmissions",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "changedPolicyFieldsRequireTheirOwnCapabilityAndKeepApprovedBytes",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "searchArgumentEvidenceRequiresItsOwnServiceCapabilityBeforePosting",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "policyResponseValuesOmissionsAndUnavailableNamesWaitForCompatibleHostWithoutChangingApproval",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "inventoryPaginationValuesAndOmissionsWaitForCompatibleHostWithoutChangingApproval",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "incidentCapsuleRequiresSevenAndNeverDowngradesTheApprovedPayloadForAnOlderService",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "test": "ciRuleValuesAndOmissionsWaitForCompatibleHostWithoutChangingApprovedPayload",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Positive service submission rejected by capability negotiation; investigate the advertised fixture capability set"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest",
+      "test": "providerFailureRetainsVerifiedBytesButRetryRechecksGatewayIdentity",
+      "type": "java.util.NoSuchElementException",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest",
+      "test": "gatewayChangeAfterDownloadIsDetectedBeforeOpeningTheDestination",
+      "type": "java.util.NoSuchElementException",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringOutputTest",
+      "test": "changedAccountBindingDuringFetchCannotRetainOrExportThePage",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "google prompt safety block emits error",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "groq raw think fallback populates thinking state",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "complete chat propagates circuit breaker error as classified user message",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "litert lm path uses local runtime and streams thinking and text",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "groq token limit reports failure instead of completing with only thinking",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "litert lm tool capable run records engine owned tool calls on the timeline",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "failed historical turn is excluded from subsequent inline budget checks",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "groq path uses groq api and emits parsed reasoning",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.repository.ChatRepositoryImplTest",
+      "test": "google safety finish reason emits error",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest",
+      "test": "englishBenchmarkReusesTheInstalledSharedPackWithoutInstallingLegacyAttentionWeights",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest",
+      "test": "everyCpuPocketFactoryPreservesContinuousInputAndWarmReuseRefreshesTheObserver",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest",
+      "test": "multilingualBenchmarkUsesItsVerifiedForcedPackAndMemoryProbeBeforeNativeLoad",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayAgentWorkspaceViewModelTest",
+      "test": "foregroundWorkspaceRefreshOnlyReconcilesTheSavedCommand",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.GatewayEngineeringViewModelTest",
+      "test": "offlineActivityPagingKeepsOnlyOneWindowAndFailedReadsKeepThePreviousCursor",
+      "type": "java.lang.AssertionError",
+      "testPath": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt",
+      "testUnchangedFrom42": true,
+      "primaryObservedCause": "Assertion or invocation difference requires source-specific diagnosis"
+    }
+  ],
+  "original_private_report_sha256": "9147e10699a7e3792d99f2b684270fa3e16cf2f5a31a95cd270135a0fd970ec4",
+  "omission": "Full provider-event traces and source comparison bodies remain private scratch evidence; this compact inventory retains all 39 exact test identities, failure types and observed causes. Raw workflow and downloadable JUnit artifact identify the retained original."
+}

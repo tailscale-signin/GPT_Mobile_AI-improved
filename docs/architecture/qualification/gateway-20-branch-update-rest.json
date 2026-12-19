@@ -1,0 +1,25 @@
+{
+  "scenario": "Receive concurrent branch update",
+  "source_revision": "cbbed846b03fa99f32e3bfa44a77158596b049e4",
+  "environment": "Linux production public GitHub REST reader and live anonymous GitHub",
+  "scope": "Observed an open PR head and a verified descendant comparison. No Gateway job was enrolled or advanced against that PR.",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "branch": "feature/windows-native-benchmark-kit",
+  "pull": 2651,
+  "head": "cbbed846b03fa99f32e3bfa44a77158596b049e4",
+  "previous_head": "137a011eeeab607791ca11ba176c7eff8c43b1ed",
+  "ahead_by": 3,
+  "changed_paths": [
+    "app/src/main/assets/diagnostics/app-code-inventory.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudget.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinatorTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunnerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApprovalRecoveryTest.kt",
+    "docs/architecture/feature-map.json",
+    "docs/repairs/adaptive-intelligence-effort-2026-12-09.md",
+    "docs/repairs/benchmark-intelligence-80-2026-12-09.md"
+  ]
+}

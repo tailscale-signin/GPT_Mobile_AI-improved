@@ -67,7 +67,7 @@ class GitHubTaskRecoveryTest {
         assertEquals(1000L, GitHubTaskRecovery.delayMillis(ProviderEvent.Failed("stream ended", errorCode = "PROVIDER_INVOCATION_FAILED"), 0))
     }
 
-    @Test fun repeatedEmptyRoundsFinalizeFromReceiptsWithoutRepeatingTheTool() = runTest {
+    @Test fun emptyRoundPublishesRetainedReceiptsWithoutAnUnreservedExtraRequest() = runTest {
         var rounds = 0
         var executions = 0
         var retainedResponses = 0
@@ -98,7 +98,7 @@ class GitHubTaskRecoveryTest {
             }
         }
         val events = AgentRunner(AgentRunLimits(githubTask = true)).run(session, listOf(tool)).toList()
-        assertEquals(4, rounds)
+        assertEquals(2, rounds)
         assertEquals(1, executions)
         assertEquals(1, retainedResponses)
         val published = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
@@ -106,7 +106,7 @@ class GitHubTaskRecoveryTest {
         assertFalse(published.any { it is ProviderEvent.Completed })
     }
 
-    @Test fun ordinaryEmptyRoundGetsOneToolFreeFinalizationAttempt() = runTest {
+    @Test fun ordinaryEmptyRoundWithoutSavedEvidenceDoesNotMintAFinalizationAttempt() = runTest {
         var rounds = 0
         val tool = object : AgentTool {
             override val definition = AgentToolDefinition("read", "Read", JsonObject(emptyMap()))
@@ -119,7 +119,7 @@ class GitHubTaskRecoveryTest {
             }
         }
         val events = AgentRunner(AgentRunLimits()).run(session, listOf(tool)).toList()
-        assertEquals(2, rounds)
+        assertEquals(1, rounds)
         assertEquals("FINAL_RESPONSE_REQUIRED", events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
     }
 

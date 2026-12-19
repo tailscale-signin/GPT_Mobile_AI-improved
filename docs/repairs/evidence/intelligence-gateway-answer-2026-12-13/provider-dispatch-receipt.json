@@ -1,0 +1,309 @@
+{
+  "scope": "Execute profile reasoning, provider control serialization and frozen dispatch on the host JVM.\n\nWhole policy and receipt owners are compiled. Source-exact declarations supply pure output\nadmission and wire DTOs. Ports isolate Android/tool/orchestration types; no Android UI,\nprovider effectiveness, network dispatch or persisted database behavior is qualified here.\n",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "whole_files": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+      "source_sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+      "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+      "source_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerOnlySynthesisScope.kt",
+      "source_sha256": "ff25e242cd3353fd01abca741d9c9cfbf006b92fbe59f3489bac97a659c7a300"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
+      "source_sha256": "f213ae76161a6fdf121fb4d04c9f6c74d67c03d6088b3dbd161a31e0f18ded39"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
+      "source_sha256": "c74be21bc38d324882f8eddddcc07118aceac6b45a29cb7350a7cf900b7d0320"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
+      "source_sha256": "7f77281dd9d041d23f0da9ad31b1a50eed9576b34309e92834613fc60e175ecd"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenAiResponsesReasoning.kt",
+      "source_sha256": "22f1c00023b45466884848b8ea9053de89e35e51f3eca34f33de943382ad4f5f"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnReasoning.kt",
+      "source_sha256": "b06bf9aa308d85ac4faa12c38a94812ab21d723a41f140d2f7b03645cb49e314"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffort.kt",
+      "source_sha256": "43cf1a841c6dcfa0a175fc7382c75764ec6990db6fa504c185c6462a0356ada0"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffort.kt",
+      "source_sha256": "dc047d7e892706a8f00f18ef22a18920a15c572a919631134e4fee7d5d375f9e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt",
+      "source_sha256": "b9222981102697f4954cc8077dbdb4d627d5b4a86273bee0853bf21af03a0c66"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
+      "source_sha256": "ac4baeed698db1cabf19a707c62024bbd717c78a9c3545ee30015354a1f63058"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidence.kt",
+      "source_sha256": "dc0fceaaa04c8c93b7be3c4aa7d13e55e9d191bbfbe9dcb6decad17c83d53f19"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/SerializedToolSourceRanges.kt",
+      "source_sha256": "796d797a0743525cf01038ff34884d0acdf37941d3ab8b6c7c55eb0ffc1985be"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReasoningCapabilities.kt",
+      "source_sha256": "5a400f3ad126a7e1c520327252c9082cfef7102302dc2ae68bd1025b55fbb951"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
+      "source_sha256": "816adc67d8816eca357616f39cafe84bff0c98165c9f962f2543c5d77025b987"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterModel.kt",
+      "source_sha256": "5aecb9783535ee623890f8be5935a121b258e6514146b19dbbeebc6501e5240c"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterAdvancedOptions.kt",
+      "source_sha256": "b9c9d216bfba9884a1b00a24cf3f4848a7942c3e8c1b68dccdf1f63c0548982e"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/request/ChatCompletionRequest.kt",
+      "source_sha256": "448a34f952dd2b8d247181f5f3e39161138aef634a78c684e8577df68b1aeb47"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/request/ChatMessage.kt",
+      "source_sha256": "902c19bf7423b38838f2e67833bd8e21c016157721d7e6ea0a38d413a1f0a7e9"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/request/ResponsesRequest.kt",
+      "source_sha256": "369279b4b8651de59d254b2fa33744aa32baae4f09f7d406f7d73636e902fdb3"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/common/Role.kt",
+      "source_sha256": "e700fe110cd0cc6b6078b53a29ca4f4c1796848887514213159e5e802ac43826"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/openai/common/MessageContent.kt",
+      "source_sha256": "adf418f53382e0a55595e45066a5d430346b2e3d3e588604b19d975743d97c5d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/nvidia/NvidiaRequestPolicy.kt",
+      "source_sha256": "8ba92d6fbcb107fa97ffe4adf8ee48c0a0c4237bb06d03f1860a1d7dc39a1763"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/nvidia/NvidiaModelCapabilities.kt",
+      "source_sha256": "8eaff4c78d3dc829bff40aa828cf02abb656baecc9e97ecede2d2c14eda96c42"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+      "source_sha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreferenceTest.kt",
+      "source_sha256": "835c6dbe6285a1f0773bba18f62fa47be765c66c95b67512ac4efa51181abe18"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnReasoningTest.kt",
+      "source_sha256": "08acb7253bb4c5d9c6c3a24251b8382f421fa9cae0b7cc47a717f575ed9a8226"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnswerOnlySynthesisDispatchTest.kt",
+      "source_sha256": "ae330389092ef2031435c7e0bdba8007abe8a533310f7acc333802beec69da86"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProfileReasoningDispatchTest.kt",
+      "source_sha256": "0d636951dc2789005f5ed01edd633a1b606153cbc009f461afc696d3a0c210c5"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenAiResponsesReasoningTest.kt",
+      "source_sha256": "04375d59bc030396a6acaa10216520bd6d448604beb4b9e58b6afdec1b7b343e"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffortTest.kt",
+      "source_sha256": "486e946b58fa4764f747af52d36c01b5beeb608325206f8bc5214f8b93473b42"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt",
+      "source_sha256": "71602268fc21553b4a6244aebb1ec5dd3bb4818de137c3ee173b6bfb671c5c91"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffortTest.kt",
+      "source_sha256": "f2d141c5d60727d64b57df7ab61b8eedde5ecdcd463d81fda38ec8317547426d"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceiptTest.kt",
+      "source_sha256": "5b4713751dbeef5023a779b6c31ed4e350af065efd0fe4cfa09f17942562501e"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidenceTest.kt",
+      "source_sha256": "f98567b05de0a4a1a709a129c44cf83c998f9646ec5ccf84c8b18aa2f19ad1a5"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/nvidia/NvidiaRequestPolicyTest.kt",
+      "source_sha256": "c1a9ee29020fe6f71cfc4a6f66d6ab8acce64216a843a8e8d1d4b1917387bbcf"
+    }
+  ],
+  "declarations": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
+      "source_sha256": "13e4d03e40e546f98f497dc812a55948394365d0a5026dd7c288e7b453d944f7",
+      "start": "internal fun applyOutputAllowance(",
+      "end": null,
+      "compiled_sha256": "5673b025ec505ae617baa55a99e789b108dcc8fbe089ace1d2b0a690ae9513ac"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
+      "source_sha256": "049739d03d2b3bdb039624df8cf1f9e71f9a0954025b2781e8d3de100de2bcd2",
+      "start": "internal fun requireExplicitGeminiThinkingBudget(",
+      "end": "\nprivate fun kotlin.coroutines",
+      "compiled_sha256": "06a4909e0b2196aaa6bf410f22a706322a36942328f8e0b976bd1683c890846d"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/google/request/GenerateContentRequest.kt",
+      "source_sha256": "499413de908c44da5e140408defea2194a6fd6a549db6f9c288e441d7527f399",
+      "start": "@OptIn(ExperimentalSerializationApi::class)\n@Serializable\ndata class GenerationConfig(",
+      "end": "\n@Serializable\ndata class GoogleToolConfig(",
+      "compiled_sha256": "07df77ec98b6ab6320bbb94d24cd4d5f19161b5ab7a9582c8d1e5d12d651a0b6"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPolicy.kt",
+      "source_sha256": "975a6b7f73b9d37bce9d853ee0e462eaaec2d7fda87c279035eb66dbd0d5bdfd",
+      "start": "@OptIn(ExperimentalSerializationApi::class)",
+      "end": "/** One policy",
+      "compiled_sha256": "d1fa466854f7539ad16947a1eb53b5c09e52551d20f816a68a92a658d481f0f6"
+    }
+  ],
+  "ports": {
+    "DiagnosticPorts.kt": "b068675997eff387075134c1af8d468cee57338894e44e65b82726d93660b553",
+    "GitHubPorts.kt": "5238a70e69936fb437192a0472d06766d63078fb15e88d658f9edfb8ec57467d",
+    "ContextPorts.kt": "85da53936dcd21f85e7e49b8d583588dc7771ae00b52eb59b33424ee8bc7da29",
+    "GatewayPorts.kt": "8b60027a5219bbed2fc8f2bdb58752b620b8fbb040d992dc56f176c86f654c3c",
+    "LocalPorts.kt": "585f81a8c46b83937845ae28a9a286c39ae2fa6597b3a3443e6a4629595b0a4b",
+    "AgentPorts.kt": "8e273a88c79cfec114dfa1109934112f8649532e96692d1a3b02c084efb206db",
+    "DispatcherPorts.kt": "90e7e3c90eb35b7577bfd75d265589b779f03734b9790c0eb409d75194165668",
+    "PlatformPorts.kt": "713206c6f9e101231e68b7da79139caec78074a9beced1040f866979a99d5aca",
+    "ResearchPorts.kt": "ceee7ad09304f05a72bbd75411ed58bc0ea46786aecd28a8d1ff5e95ad9be9f9",
+    "OllamaPorts.kt": "0ed0bd67c41b287d0e3a635b4e41c6a33ec2d91b5ba12a45e229196f612825a7",
+    "NetworkPorts.kt": "82c0ed82f0d6e3046c5413e650d7fa084c6eecf100db80254f44104f62de5a49"
+  },
+  "commands": [
+    [
+      "java",
+      "-Xmx512m",
+      "-cp",
+      "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+      "-no-stdlib",
+      "-no-reflect",
+      "-jvm-target",
+      "21",
+      "-Xplugin=/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "-classpath",
+      "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "-d",
+      "/tmp/delivery-profile-dispatch-20261213-final/tests.jar",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/AgentPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/AnswerOnlySynthesisDispatchTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/AnswerOnlySynthesisScope.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/AnthropicAdaptiveEffort.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/AnthropicAdaptiveEffortTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ChatCompletionRequest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ChatMessage.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ClientType.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ContextPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/DeepSeekAdaptiveEffort.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/DeepSeekAdaptiveEffortTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/DiagnosticPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/DispatcherPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GatewayPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GeminiAdaptiveEffort.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GeminiAdaptiveEffortTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GeminiBudgetAdmission.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GitHubPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GitHubReasoningPolicy.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/GoogleGeneration.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/IntelligenceEffort.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/LocalPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/MessageContent.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/NetworkPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/NvidiaModelCapabilities.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/NvidiaRequestPolicy.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/NvidiaRequestPolicyTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OllamaPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenAiResponsesReasoning.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenAiResponsesReasoningTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenRouterAdvancedOptions.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenRouterCatalogLimits.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenRouterModel.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenRouterTurnReasoning.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OpenRouterTurnReasoningTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/OutputAllowance.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/PlatformPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ProfileReasoningDispatchTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ProfileReasoningPreference.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ProfileReasoningPreferenceTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ProviderReasoningCapabilities.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ProviderSessionDispatcher.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ReasoningControlReceipt.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ReasoningControlReceiptTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ReasoningDecisionEvidence.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ReasoningDecisionEvidenceTest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ReasoningPolicy.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/RequestConstraints.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ResearchPorts.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/ResponsesRequest.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/Role.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/RouterPrice.kt",
+      "/tmp/delivery-profile-dispatch-20261213-final/source/SerializedToolSourceRanges.kt"
+    ],
+    [
+      "java",
+      "-ea",
+      "-Xmx256m",
+      "-cp",
+      "/tmp/delivery-profile-dispatch-20261213-final/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+      "org.junit.runner.JUnitCore",
+      "dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreferenceTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.OpenRouterTurnReasoningTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.AnswerOnlySynthesisDispatchTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.ProfileReasoningDispatchTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.OpenAiResponsesReasoningTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.AnthropicAdaptiveEffortTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.DeepSeekAdaptiveEffortTest",
+      "dev.chungjungsoo.gptmobile.data.agent.provider.GeminiAdaptiveEffortTest",
+      "dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceiptTest",
+      "dev.chungjungsoo.gptmobile.data.network.ReasoningDecisionEvidenceTest",
+      "dev.chungjungsoo.gptmobile.data.nvidia.NvidiaRequestPolicyTest"
+    ]
+  ],
+  "live_requests": false,
+  "source_revision": "731d32aff6889cefff07bda9a649e056bc2a4439",
+  "runner_sha256": "db205a231a88c5d0a928e77ea5854d179203a22c5ff27959417ace4f498b3f3f",
+  "compile_exit": 0,
+  "test_exit": 0,
+  "tests_run": 58
+}

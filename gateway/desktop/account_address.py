@@ -7,7 +7,7 @@ import time
 from urllib.parse import urlsplit
 
 from desktop.configuration import account_engineering, private_lan_ip
-from desktop.control_store import ControlError
+from desktop.control_store import ControlError, require_github_credential_use
 from desktop.github_credentials import read_token
 
 
@@ -15,6 +15,7 @@ def credential_key(root):
     if not account_engineering(root):
         return None
     try:
+        require_github_credential_use(root)
         token = read_token(root)
     except (OSError, ValueError):
         return None

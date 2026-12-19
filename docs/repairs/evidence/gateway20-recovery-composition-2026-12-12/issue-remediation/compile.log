@@ -1,0 +1,6 @@
+/workspace/scratch/503a5f320522/issue-mutation-remediation-host/source/GitHubExecutionLedger.kt:26:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+/workspace/scratch/503a5f320522/issue-mutation-remediation-host/source/GitHubInventoryObservation.kt:15:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^

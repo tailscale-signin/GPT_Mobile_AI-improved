@@ -1,0 +1,1175 @@
+{
+  "schema_version": 2,
+  "status": "PASS",
+  "scope": "Fresh canonical Linux Gateway host gate: 189 Python suites, 2625 cases (2592 passed, 33 skipped), 7 Node browser tests passed. GitHub Actions job 147678374967 checked out merge 57915d9249c38c1805aa5be92d2161bed53c628e; its tree is identical to PR head 04a9cfb20c13a5bcbec657b16a43515dcb79adc2.",
+  "limitations": "Linux host/API/storage/scheduler/export coverage only. Native Windows packaging/UI, Android clients and actual Keystore/ContentResolver, devices, live providers and held-out quality remain separate qualification. Counts are from the hosted suite summary; no locally executed rerun is claimed.",
+  "command": [
+    "python",
+    "gateway/check_gateway.py"
+  ],
+  "host": "GitHub Actions ubuntu-latest Python 3.12",
+  "workflow_run_id": 48122996945,
+  "job_id": 147678374967,
+  "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48122996945/job/147678374967",
+  "tested_pr_head": "04a9cfb20c13a5bcbec657b16a43515dcb79adc2",
+  "tested_base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "tested_merge": "57915d9249c38c1805aa5be92d2161bed53c628e",
+  "tested_tree": "63aed4e258df76bd1509ba901f69a980956c740a",
+  "source_binding": {
+    "gateway/manifest-v14.json": "649da191a9cfdb40ea287df168ced6d264a84dee7233554e152dc7530d91a882",
+    "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+    "gateway/requirements.in": "b92267a84c7afc19b3e5f8ae19d10f78aa97a6cc8825410c1bb5230377e55ce8",
+    "gateway/requirements.txt": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+    "gateway/desktop/build_windows.py": "7a12fc47b6ec101ad53e236158990a0c7827262ff614a23fa0e5251765a614fb",
+    "gateway/v14/code_graph/sync.py": "c8945f8eedbfdb3932873dfafcf59d6d2980ec46d5545c5884ee6d4596fef906",
+    "gateway/tests/test_gateway_repository_index_sync.py": "6fe57195a4f72bc51bf93dc9a3fd98c1e562151303d59f174065ac7000b053c9",
+    "gateway/tests/test_gateway_schedule_recovery.py": "e5f0fd3ddce5a8420f5e5ac7b6b2efc1d9d4992d2a762c6b56320cdbcb95236f"
+  },
+  "expected_suite_count": 189,
+  "expected_suites": [
+    "test_gateway_acceptance_discovery.py",
+    "test_gateway_account_connection.py",
+    "test_gateway_adaptive_sampling.py",
+    "test_gateway_admission_diagnostics.py",
+    "test_gateway_agent_adapters.py",
+    "test_gateway_architecture_corpus.py",
+    "test_gateway_architecture_quality.py",
+    "test_gateway_artifact_resume.py",
+    "test_gateway_autonomous_recovery.py",
+    "test_gateway_autonomous_tools.py",
+    "test_gateway_backend_diagnostics.py",
+    "test_gateway_batch_deferral.py",
+    "test_gateway_benchmark_api_v2.py",
+    "test_gateway_benchmark_campaigns.py",
+    "test_gateway_benchmark_cleanup.py",
+    "test_gateway_benchmark_evidence_validation.py",
+    "test_gateway_benchmark_independent_grader.py",
+    "test_gateway_benchmark_patch_recovery.py",
+    "test_gateway_benchmark_qualification.py",
+    "test_gateway_benchmark_setup.py",
+    "test_gateway_benchmark_v17.py",
+    "test_gateway_campaign_gateway.py",
+    "test_gateway_campaign_powershell.py",
+    "test_gateway_capabilities.py",
+    "test_gateway_checkpoint_capacity.py",
+    "test_gateway_command_outcomes.py",
+    "test_gateway_completion_recovery.py",
+    "test_gateway_connection_diagnostics.py",
+    "test_gateway_connection_soak.py",
+    "test_gateway_context_completion.py",
+    "test_gateway_context_experiment.py",
+    "test_gateway_context_semantic.py",
+    "test_gateway_control_host_requests.py",
+    "test_gateway_control_policies.py",
+    "test_gateway_control_settings.py",
+    "test_gateway_control_tls.py",
+    "test_gateway_conversation_metadata.py",
+    "test_gateway_conversations.py",
+    "test_gateway_copilot_tasks.py",
+    "test_gateway_dashboard.py",
+    "test_gateway_debug_evidence.py",
+    "test_gateway_desktop.py",
+    "test_gateway_desktop_agent_worker.py",
+    "test_gateway_desktop_benchmark.py",
+    "test_gateway_desktop_comparison.py",
+    "test_gateway_desktop_control_identity.py",
+    "test_gateway_desktop_control_integration.py",
+    "test_gateway_desktop_conversations.py",
+    "test_gateway_desktop_dashboard.py",
+    "test_gateway_desktop_feature_repairs.py",
+    "test_gateway_desktop_native_bridge.py",
+    "test_gateway_desktop_native_ui.py",
+    "test_gateway_desktop_phone.py",
+    "test_gateway_desktop_qualification.py",
+    "test_gateway_desktop_updates.py",
+    "test_gateway_desktop_v17_upgrade.py",
+    "test_gateway_desktop_validation_focus.py",
+    "test_gateway_desktop_validation_policy.py",
+    "test_gateway_desktop_workspaces.py",
+    "test_gateway_diagnostic_delivery.py",
+    "test_gateway_diagnostic_stress.py",
+    "test_gateway_engineering_always_on.py",
+    "test_gateway_engineering_completion.py",
+    "test_gateway_engineering_onboarding.py",
+    "test_gateway_engineering_qualification_measurements.py",
+    "test_gateway_engineering_rejection.py",
+    "test_gateway_engineering_retention.py",
+    "test_gateway_engineering_source_authority.py",
+    "test_gateway_engineering_specialists.py",
+    "test_gateway_external_reference_cli.py",
+    "test_gateway_full_integration_batch.py",
+    "test_gateway_general_routing.py",
+    "test_gateway_generation_outcomes.py",
+    "test_gateway_github_api_governor.py",
+    "test_gateway_github_intelligence.py",
+    "test_gateway_github_intelligence_targets.py",
+    "test_gateway_graph_context.py",
+    "test_gateway_graph_effectiveness.py",
+    "test_gateway_graph_fragments.py",
+    "test_gateway_graph_index_jobs.py",
+    "test_gateway_incremental_delivery.py",
+    "test_gateway_inference_resources.py",
+    "test_gateway_intelligence_defaults.py",
+    "test_gateway_intelligence_evidence.py",
+    "test_gateway_intelligence_target_review.py",
+    "test_gateway_journal_scalability.py",
+    "test_gateway_jvm_impact.py",
+    "test_gateway_large_pr_retrieval.py",
+    "test_gateway_live_benchmark.py",
+    "test_gateway_memory_capability_adapters.py",
+    "test_gateway_memory_dispatch_fences.py",
+    "test_gateway_message_contract.py",
+    "test_gateway_model_preparation.py",
+    "test_gateway_model_preparation_http.py",
+    "test_gateway_multisearch.py",
+    "test_gateway_native_campaigns.py",
+    "test_gateway_native_product_trials.py",
+    "test_gateway_network.py",
+    "test_gateway_operator_work.py",
+    "test_gateway_package_runtime.py",
+    "test_gateway_phone_benchmark.py",
+    "test_gateway_post_merge_recovery.py",
+    "test_gateway_post_merge_recovery_durability.py",
+    "test_gateway_prefix_cache.py",
+    "test_gateway_preview_study.py",
+    "test_gateway_profile_checks.py",
+    "test_gateway_pull_file_inventory.py",
+    "test_gateway_queue_controls.py",
+    "test_gateway_reasoning_capabilities.py",
+    "test_gateway_recovery_benchmark_evidence.py",
+    "test_gateway_recovery_payload.py",
+    "test_gateway_release_checks.py",
+    "test_gateway_reliability_faults.py",
+    "test_gateway_repository_index_sync.py",
+    "test_gateway_repository_lifecycle.py",
+    "test_gateway_repository_lifecycle_http.py",
+    "test_gateway_repository_tasks.py",
+    "test_gateway_repository_validation_migration.py",
+    "test_gateway_repository_validation_setup.py",
+    "test_gateway_repository_validation_ui.py",
+    "test_gateway_saved_work_admission.py",
+    "test_gateway_scalability_admission.py",
+    "test_gateway_schedule_recovery.py",
+    "test_gateway_scheduler_recovery.py",
+    "test_gateway_security.py",
+    "test_gateway_selected_execution.py",
+    "test_gateway_selected_model_benchmark.py",
+    "test_gateway_session_contract.py",
+    "test_gateway_shutdown_ownership.py",
+    "test_gateway_singleflight.py",
+    "test_gateway_source_materialization.py",
+    "test_gateway_source_qa_quality.py",
+    "test_gateway_stream_observation.py",
+    "test_gateway_streaming_history.py",
+    "test_gateway_task_context.py",
+    "test_gateway_task_readiness.py",
+    "test_gateway_typed_acceptance.py",
+    "test_gateway_v12.py",
+    "test_gateway_v13.py",
+    "test_gateway_v14.py",
+    "test_gateway_v14_actions.py",
+    "test_gateway_v14_batch.py",
+    "test_gateway_v14_browser.py",
+    "test_gateway_v14_catalog_readiness.py",
+    "test_gateway_v14_code_graph.py",
+    "test_gateway_v14_component_readiness.py",
+    "test_gateway_v14_continuity.py",
+    "test_gateway_v14_contracts.py",
+    "test_gateway_v14_deadlines.py",
+    "test_gateway_v14_debug.py",
+    "test_gateway_v14_diagnostic_events.py",
+    "test_gateway_v14_engineering.py",
+    "test_gateway_v14_engineering_backend.py",
+    "test_gateway_v14_engineering_http.py",
+    "test_gateway_v14_engineering_memory.py",
+    "test_gateway_v14_engineering_worker.py",
+    "test_gateway_v14_events.py",
+    "test_gateway_v14_evidence.py",
+    "test_gateway_v14_github.py",
+    "test_gateway_v14_http.py",
+    "test_gateway_v14_jobs.py",
+    "test_gateway_v14_readiness.py",
+    "test_gateway_v14_stability.py",
+    "test_gateway_v14_state_lock.py",
+    "test_gateway_v14_upgrade.py",
+    "test_gateway_v14_usage.py",
+    "test_gateway_v14_validation.py",
+    "test_gateway_v16_preflight.py",
+    "test_gateway_voice.py",
+    "test_gateway_worker_contracts.py",
+    "test_gateway_workspace_board.py",
+    "test_gateway_workspace_checks.py",
+    "test_gateway_workspace_client.py",
+    "test_gateway_workspace_commands.py",
+    "test_gateway_workspace_discovery.py",
+    "test_gateway_workspace_evidence.py",
+    "test_gateway_workspace_guidance.py",
+    "test_gateway_workspace_http.py",
+    "test_gateway_workspace_integration_privacy.py",
+    "test_gateway_workspace_intelligence.py",
+    "test_gateway_workspace_lifecycle.py",
+    "test_gateway_workspace_lsp.py",
+    "test_gateway_workspace_outputs.py",
+    "test_gateway_workspace_profiles.py",
+    "test_gateway_workspace_qualification.py",
+    "test_gateway_workspace_terminal.py",
+    "test_gateway_workspace_timeline.py",
+    "test_github_intelligence_receipt_qualification.py",
+    "test_private_inference.py"
+  ],
+  "observed_suite_results": [
+    {
+      "suite": "test_gateway_acceptance_discovery.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_account_connection.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_adaptive_sampling.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_admission_diagnostics.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_agent_adapters.py",
+      "cases": 68,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_architecture_corpus.py",
+      "cases": 14,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_architecture_quality.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_artifact_resume.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_autonomous_recovery.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_autonomous_tools.py",
+      "cases": 13,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_backend_diagnostics.py",
+      "cases": 14,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_batch_deferral.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_api_v2.py",
+      "cases": 15,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_campaigns.py",
+      "cases": 20,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_cleanup.py",
+      "cases": 20,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_evidence_validation.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_independent_grader.py",
+      "cases": 16,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_patch_recovery.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_qualification.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_setup.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_benchmark_v17.py",
+      "cases": 48,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_campaign_gateway.py",
+      "cases": 30,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_campaign_powershell.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_capabilities.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_checkpoint_capacity.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_command_outcomes.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_completion_recovery.py",
+      "cases": 26,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_connection_diagnostics.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_connection_soak.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_context_completion.py",
+      "cases": 1,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_context_experiment.py",
+      "cases": 27,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_context_semantic.py",
+      "cases": 13,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_control_host_requests.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_control_policies.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_control_settings.py",
+      "cases": 24,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_control_tls.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_conversation_metadata.py",
+      "cases": 7,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_conversations.py",
+      "cases": 42,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_copilot_tasks.py",
+      "cases": 22,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_dashboard.py",
+      "cases": 22,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_debug_evidence.py",
+      "cases": 16,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop.py",
+      "cases": 59,
+      "skipped": 2
+    },
+    {
+      "suite": "test_gateway_desktop_agent_worker.py",
+      "cases": 2,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_benchmark.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_comparison.py",
+      "cases": 21,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_control_identity.py",
+      "cases": 2,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_control_integration.py",
+      "cases": 11,
+      "skipped": 1
+    },
+    {
+      "suite": "test_gateway_desktop_conversations.py",
+      "cases": 45,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_dashboard.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_feature_repairs.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_native_bridge.py",
+      "cases": 25,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_native_ui.py",
+      "cases": 8,
+      "skipped": 6
+    },
+    {
+      "suite": "test_gateway_desktop_phone.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_qualification.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_updates.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_v17_upgrade.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_validation_focus.py",
+      "cases": 7,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_validation_policy.py",
+      "cases": 31,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_desktop_workspaces.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_diagnostic_delivery.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_always_on.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_completion.py",
+      "cases": 18,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_onboarding.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_qualification_measurements.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_rejection.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_retention.py",
+      "cases": 26,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_source_authority.py",
+      "cases": 31,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_engineering_specialists.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_external_reference_cli.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_full_integration_batch.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_general_routing.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_generation_outcomes.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_github_api_governor.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_github_intelligence.py",
+      "cases": 19,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_github_intelligence_targets.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_graph_context.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_graph_effectiveness.py",
+      "cases": 21,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_graph_fragments.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_graph_index_jobs.py",
+      "cases": 36,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_incremental_delivery.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_inference_resources.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_intelligence_defaults.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_intelligence_evidence.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_intelligence_target_review.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_journal_scalability.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_jvm_impact.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_large_pr_retrieval.py",
+      "cases": 1,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_live_benchmark.py",
+      "cases": 16,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_memory_capability_adapters.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_memory_dispatch_fences.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_message_contract.py",
+      "cases": 27,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_model_preparation.py",
+      "cases": 21,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_model_preparation_http.py",
+      "cases": 42,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_multisearch.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_native_campaigns.py",
+      "cases": 31,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_native_product_trials.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_network.py",
+      "cases": 15,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_operator_work.py",
+      "cases": 14,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_package_runtime.py",
+      "cases": 1,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_phone_benchmark.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_post_merge_recovery.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_post_merge_recovery_durability.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_prefix_cache.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_preview_study.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_profile_checks.py",
+      "cases": 2,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_pull_file_inventory.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_queue_controls.py",
+      "cases": 21,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_reasoning_capabilities.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_recovery_benchmark_evidence.py",
+      "cases": 2,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_recovery_payload.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_release_checks.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_reliability_faults.py",
+      "cases": 27,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_repository_index_sync.py",
+      "cases": 46,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_repository_lifecycle.py",
+      "cases": 28,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_repository_lifecycle_http.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_repository_tasks.py",
+      "cases": 41,
+      "skipped": 2
+    },
+    {
+      "suite": "test_gateway_repository_validation_migration.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_repository_validation_setup.py",
+      "cases": 45,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_repository_validation_ui.py",
+      "cases": 22,
+      "skipped": 19
+    },
+    {
+      "suite": "test_gateway_saved_work_admission.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_scalability_admission.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_schedule_recovery.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_scheduler_recovery.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_security.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_selected_execution.py",
+      "cases": 26,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_selected_model_benchmark.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_session_contract.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_shutdown_ownership.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_singleflight.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_source_materialization.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_source_qa_quality.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_stream_observation.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_streaming_history.py",
+      "cases": 22,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_task_context.py",
+      "cases": 30,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_task_readiness.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_typed_acceptance.py",
+      "cases": 21,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v12.py",
+      "cases": 17,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v13.py",
+      "cases": 29,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14.py",
+      "cases": 26,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_actions.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_batch.py",
+      "cases": 14,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_browser.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_catalog_readiness.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_code_graph.py",
+      "cases": 47,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_component_readiness.py",
+      "cases": 5,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_continuity.py",
+      "cases": 24,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_contracts.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_deadlines.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_debug.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_diagnostic_events.py",
+      "cases": 29,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_engineering.py",
+      "cases": 56,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_engineering_backend.py",
+      "cases": 41,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_engineering_http.py",
+      "cases": 29,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_engineering_memory.py",
+      "cases": 24,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_engineering_worker.py",
+      "cases": 2,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_events.py",
+      "cases": 2,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_evidence.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_github.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_http.py",
+      "cases": 1,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_jobs.py",
+      "cases": 36,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_readiness.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_stability.py",
+      "cases": 31,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_state_lock.py",
+      "cases": 1,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_upgrade.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_usage.py",
+      "cases": 6,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v14_validation.py",
+      "cases": 18,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_v16_preflight.py",
+      "cases": 11,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_voice.py",
+      "cases": 41,
+      "skipped": 3
+    },
+    {
+      "suite": "test_gateway_worker_contracts.py",
+      "cases": 10,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_board.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_checks.py",
+      "cases": 12,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_client.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_commands.py",
+      "cases": 18,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_discovery.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_evidence.py",
+      "cases": 13,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_guidance.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_http.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_integration_privacy.py",
+      "cases": 26,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_intelligence.py",
+      "cases": 44,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_lifecycle.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_lsp.py",
+      "cases": 20,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_outputs.py",
+      "cases": 1,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_profiles.py",
+      "cases": 15,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_qualification.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_terminal.py",
+      "cases": 4,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_workspace_timeline.py",
+      "cases": 3,
+      "skipped": 0
+    },
+    {
+      "suite": "test_private_inference.py",
+      "cases": 8,
+      "skipped": 0
+    },
+    {
+      "suite": "test_github_intelligence_receipt_qualification.py",
+      "cases": 9,
+      "skipped": 0
+    },
+    {
+      "suite": "test_gateway_diagnostic_stress.py",
+      "cases": 1,
+      "skipped": 0
+    }
+  ],
+  "python_cases": 2625,
+  "python_passed": 2592,
+  "python_skipped": 33,
+  "node_passed": 7,
+  "node_failed": 0,
+  "decoded_job_log_sha256": "8cf2777ecdacf81296b4777765560ccaab4dddf14d30bab0edf6963f28e9cf52",
+  "historical_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/gateway-full-receipt.json",
+  "qualification": "SCOPED_PASS"
+}

@@ -24,16 +24,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -58,6 +55,21 @@ import org.robolectric.annotation.GraphicsMode
 class GitHubLiveProgressTest {
     @get:Rule val compose = createComposeRule()
     private fun line(text: String, summary: Boolean = false) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = text, progressCheckpoint = true, statusSummary = summary)
+
+    @Test fun richActivitySummaryShowsVerificationDetailsWithoutDisclosureControls() {
+        val summary = "# GitHub verification report\n\nOverview of the checks.\n\n### Verification details\n\n" +
+            (1..40).joinToString("\n\n") { "Observed check $it with its complete result." } +
+            "\n\nFinal verification caveat."
+        compose.setContent {
+            MaterialTheme { PublicActivitySummary(summary, animateEntry = false, lineIdentity = "complete", sourceOwned = false) }
+        }
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("github_activity_rich_summary").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onNodeWithText("Final verification caveat.", substring = true).runCatching { fetchSemanticsNode() }.isSuccess
+        }
+        compose.onNodeWithText("Show receipts and verification details").assertDoesNotExist()
+        compose.onNodeWithText("Show more text", substring = true).assertDoesNotExist()
+    }
 
     @Test fun finishedActivityKeepsHistoryWithoutAnAnimatedLatestRow() {
         var active by mutableStateOf(true)
@@ -145,7 +157,22 @@ class GitHubLiveProgressTest {
         compose.onAllNodesWithTag("github_latest_preview").assertCountEquals(0)
     }
 
-    @Test fun revealingEarlierRetainedActivityDoesNotAddLinePacingTime() {
+    @Test fun fullProgressShowsEarlierFindingsAndCurrentActivity() {
+        val earlier = "The workflow file is available."
+        val finding = "The signing step failed; the build is incomplete."
+        val current = "Reading the signing error"
+        val timeline = listOf(line(earlier, true), line("Inspecting the workflow"), line(finding, true), line(current))
+        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline) } }
+        compose.onAllNodesWithTag("github_activity_summary").assertCountEquals(2)
+        compose.onNodeWithText(finding).assertExists()
+        compose.onNodeWithTag("github_latest_preview").assertTextEquals(current)
+        compose.onNodeWithTag("github_activity_show_earlier").assertDoesNotExist()
+        compose.onNodeWithText(earlier).assertExists()
+        compose.onNodeWithText("Inspecting the workflow").assertExists()
+        compose.onNodeWithTag("github_latest_preview").assertTextEquals(current)
+    }
+
+    @Test fun longRetainedActivityIsVisibleWithoutAddingLinePacingTime() {
         val timeline = listOf(line("Retained summary", true)) + (1..35).map { line("Inspecting retained file $it") }
         lateinit var lines: GitHubRenderedLines
         compose.setContent {
@@ -155,7 +182,8 @@ class GitHubLiveProgressTest {
             }
         }
         compose.runOnIdle { lines.ledger.arm() }
-        compose.onNodeWithTag("github_activity_show_earlier").performClick()
+        compose.onNodeWithText("Inspecting retained file 1").assertExists()
+        compose.onNodeWithTag("github_activity_show_earlier").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, lines.ledger.takeLines()) }
     }
 
@@ -322,20 +350,18 @@ class GitHubLiveProgressTest {
                 }
             }
         }
-        compose.onNodeWithTag("github_preview_details").performClick()
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
         compose.runOnIdle { text += "The next result is still pending." }
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("github_latest_preview").assertTextEquals(text)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
-        assertEquals("Expanded", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
-        compose.onNodeWithTag("github_preview_details").performClick()
-        assertEquals("Collapsed", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
     }
 
     @Test fun detailedSummariesRemainCompleteInCompactActivity() {
         val summary = "I verified the files changed by this request.\n".repeat(8) + "The remaining check is still running."
-        compose.setContent { MaterialTheme { GitHubLiveProgressCard(listOf(line(summary, true).copy(modelAuthored = true)), expanded = false) } }
+        compose.setContent { MaterialTheme { GitHubLiveProgressCard(listOf(line(summary, true).copy(modelAuthored = true))) } }
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("github_activity_summary").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
@@ -358,29 +384,20 @@ class GitHubLiveProgressTest {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(2, layouts.single().lineCount)
-        assertTrue(layouts.single().hasVisualOverflow)
-        compose.onAllNodes(androidx.compose.ui.test.hasText(activity)).assertCountEquals(1)
-        compose.onNodeWithTag("github_preview_details").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
-        layouts.clear()
-        compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
         assertTrue(layouts.single().lineCount > 2)
-        assertTrue(!layouts.single().hasVisualOverflow)
-        assertEquals("Expanded", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onAllNodes(androidx.compose.ui.test.hasText(activity)).assertCountEquals(1)
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
 
-        // Becoming history must not close a detail view that the user opened.
+        // Becoming history must not clip previously visible public text.
         compose.runOnIdle { latest = false }
         layouts.clear()
         compose.onNodeWithTag("github_previous_preview").assertTextEquals(activity)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(Int.MAX_VALUE, layouts.single().layoutInput.maxLines)
-        compose.onNodeWithTag("github_preview_details").performClick()
-        layouts.clear()
-        compose.onNodeWithTag("github_previous_preview").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(2, layouts.single().lineCount)
-        assertEquals("Collapsed", compose.onNodeWithTag("github_preview_details").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
         compose.onAllNodes(androidx.compose.ui.test.hasText(activity)).assertCountEquals(1)
     }
 
@@ -539,7 +556,7 @@ class GitHubLiveProgressTest {
     @Test
     @Config(qualifiers = "w400dp-h1000dp-mdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun progressParagraphsAndExpandableActivityRenderInBothThemes() {
+    fun progressParagraphsAndFullActivityRenderInBothThemes() {
         val summary = "The saved results show that the repository read completed, so the next step can reuse it instead of repeating the request.\n\nI’m checking the remaining validation results before calling the work complete. The test run is still in progress."
         val activity = "Checking the retained source changes against the selected revision, including the recovery boundary, public progress presentation and the validation results that are still pending."
         var theme by mutableStateOf(ThemeMode.DARK)
@@ -567,9 +584,8 @@ class GitHubLiveProgressTest {
             file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
         compose.onNodeWithText(summary).assertIsDisplayed()
-        compose.onNodeWithTag("github_preview_details").assertIsDisplayed()
+        compose.onNodeWithTag("github_preview_details").assertDoesNotExist()
         capture("github-progress-dark")
-        compose.onNodeWithTag("github_preview_details").performClick()
         capture("github-progress-expanded-dark")
         compose.runOnIdle { theme = ThemeMode.LIGHT }
         capture("github-progress-expanded-light")

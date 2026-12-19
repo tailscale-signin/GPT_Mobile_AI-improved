@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
@@ -57,11 +59,100 @@ class AppAssistedSearchTest {
         assertFalse(AppAssistedSearch.requested(listOf(MessageV2(content = "tell me", platformType = null))))
     }
 
+    @Test fun instantSearchShortcutOnlyNarrowsFreshSimplePublicLookups() {
+        fun messages(vararg text: String) = text.map { MessageV2(content = it, platformType = null) }
+        listOf(
+            "Is Orion Example dead?",
+            "Did Orion Example die?",
+            "Current weather in Toronto",
+            "Latest news in Toronto"
+        ).forEach { text ->
+            assertTrue(text, AppAssistedSearch.requested(messages(text)))
+            assertTrue(text, AppAssistedSearch.instantCandidate(messages(text)))
+        }
+        listOf(
+            "Search online for Orion and create a report",
+            "Search online for Orion; email me the answer",
+            "Current weather in Toronto. Save it",
+            "Current weather in Toronto and send an email",
+            "Latest news in Toronto with citations",
+            "Latest news in Toronto and compare the sources",
+            "Is Orion Example dead? Verify with sources",
+            "Search online for Orion",
+            "Latest news in Toronto, without browsing"
+        ).forEach { text ->
+            assertFalse(text, AppAssistedSearch.instantCandidate(messages(text)))
+        }
+        assertTrue(AppAssistedSearch.requested(messages("Search online for Orion; email me the answer")))
+        assertTrue(AppAssistedSearch.requested(messages("Is Orion Example dead?", "tell me")))
+        assertTrue(AppAssistedSearch.instantCandidate(messages("Is Orion Example dead?", "Is Orion Example dead?")))
+        assertFalse(AppAssistedSearch.instantCandidate(messages("Is Orion Example dead?", "tell me")))
+        assertFalse(AppAssistedSearch.instantCandidate(messages("Please save this to my notes", "Current weather in Toronto")))
+    }
+
     @Test fun excerptFindsRelevantEvidenceBeyondPageNavigation() {
         val page = "Navigation menu and advertisements. ".repeat(100) + "Hulk Hogan died on July 24, 2025." + " Other unrelated content.".repeat(100)
         val excerpt = AppAssistedSearch.pageExcerpt("Is Hulk Hogan dead?", page)
         assertTrue(excerpt.contains("July 24, 2025"))
         assertTrue(excerpt.length <= 1600)
+    }
+
+    @Test fun missingAggregateAllowsLimitationsOnlySynthesis() = runBlocking {
+        val state = AppSearchContext()
+        val events = mutableListOf<ApiState>()
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val packet = kotlinx.coroutines.withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search online for launch news", platformType = null)),
+                emptyList(),
+                mockk(),
+                "missing-aggregate",
+                2200,
+                events::add,
+                policy
+            ) { AppAssistedSearch.Readiness.AGGREGATE_NOT_CREATED }
+        }
+        assertTrue(requireNotNull(packet).contains("no usable source evidence"))
+        assertTrue(state.searchFailureFallback)
+        assertEquals(TaskRecoveryDecision.QUALIFIED_ANSWER, state.recoveryDecision)
+        assertTrue(events.none { it is ApiState.Error })
+        assertEquals(0, policy.usedSearches)
+    }
+
+    @Test fun historicalStatusFallbackIsNarrowAndNeverClaimsVerification() = runBlocking {
+        val cases = listOf(
+            "Did Orion Example die?" to true,
+            "Is Orion Example dead?" to true,
+            "Current weather in Toronto" to false,
+            "Is Orion Example dead? Verify with sources" to false,
+            "Did Orion Example die? Explain the circumstances" to false,
+            "Search online for Orion Example" to false
+        )
+        for ((question, allowed) in cases) {
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val packet = kotlinx.coroutines.withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = question, platformType = null)),
+                    emptyList(),
+                    mockk(),
+                    "historical-fallback",
+                    2200,
+                    events::add,
+                    policy
+                ) { AppAssistedSearch.Readiness.AGGREGATE_NOT_CREATED }
+            }
+            assertEquals(question, allowed, state.historicalStatusFallbackAllowed)
+            assertTrue(question, requireNotNull(packet).contains(SearchTaskRecovery.noSourceInstruction(allowed)))
+            assertTrue(question, state.searchFailureFallback)
+            assertEquals(0, policy.usedSearches)
+            assertFalse(events.any { it is ApiState.Error })
+            assertEquals(
+                if (allowed) "QUALIFIED_HISTORICAL_STATUS_RESPONSE_UNASSESSED" else "QUALIFIED_NO_SOURCE_RESPONSE",
+                state.deliveryOutcome(true)
+            )
+        }
     }
 
     @Test fun unavailableSearchDoesNotEmitSuccessfulCompletion() = runBlocking {
@@ -76,14 +167,42 @@ class AppAssistedSearchTest {
         assertEquals("tool_readiness", error.failureDetails?.get("failed_stage")?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
         assertEquals(kotlinx.serialization.json.JsonPrimitive(false), error.failureDetails?.get("dispatched"))
         assertEquals(kotlinx.serialization.json.JsonPrimitive("web_search"), error.failureDetails?.get("operation"))
+        assertEquals(JsonPrimitive("WEB_SEARCH"), error.failureDetails?.get("capability"))
+        assertEquals(JsonPrimitive("Tools → Effective search inventory"), error.failureDetails?.get("settings_path"))
+        assertEquals(JsonPrimitive("SELECT_SEARCH_ENGINE"), error.failureDetails?.get("user_action"))
+        assertEquals(JsonPrimitive(false), error.failureDetails?.get("permission_bypass_allowed"))
+        assertEquals(JsonPrimitive(false), error.failureDetails?.get("retryable"))
         fun report(fields: Map<String, Any?>) = IssueReportContext.fromFields("CHAT_FAILURE", IssueReportIncidentCapsule.fields(ReportFeature.CHAT, "CHAT_FAILURE", "TOOL_UNAVAILABLE", fields), 1000)
         val details = requireNotNull(error.failureDetails)
         val diagnostics = requireNotNull(report(details).diagnostics)
         assertEquals(JsonPrimitive("NO_ENGINE_RESOLVED"), diagnostics.values["app_search_readiness"])
+        assertEquals(JsonPrimitive("PROFILE"), diagnostics.values["app_search_settings_scope"])
+        assertEquals(JsonPrimitive("SELECT_SEARCH_ENGINE"), diagnostics.values["app_search_user_action"])
+        assertEquals(JsonPrimitive(false), diagnostics.values["app_search_permission_bypass_allowed"])
         assertTrue(IssueReportDiagnostics.SEARCH_READINESS_FEATURE in diagnostics.requiredServiceFeatures())
         assertFalse("app_search_readiness" in requireNotNull(report(details + ("dispatched" to true)).diagnostics).values)
         assertFalse("app_search_readiness" in requireNotNull(report(details + ("search_readiness_observation" to "private text")).diagnostics).values)
         assertFalse(events.any { it is ApiState.Done })
+    }
+
+    @Test fun explicitlyDisabledSearchHasAnActionablePreflightWithoutPreparingTools() {
+        for ((disabled, reason) in listOf(
+            (true to false) to AppAssistedSearch.Readiness.CHAT_TOOLS_DISABLED,
+            (false to true) to AppAssistedSearch.Readiness.PROFILE_TOOLS_DISABLED,
+            (true to true) to AppAssistedSearch.Readiness.CHAT_TOOLS_DISABLED
+        )) {
+            val error = requireNotNull(AppAssistedSearch.configurationBlock(disabled.first, disabled.second))
+            assertEquals("TOOL_UNAVAILABLE", error.errorCode)
+            assertEquals("BLOCKED", error.taskOutcome)
+            val details = requireNotNull(error.failureDetails)
+            assertEquals(JsonPrimitive(reason.name), details["search_readiness_observation"])
+            assertEquals(JsonPrimitive(reason.settingsScope), details["settings_scope"])
+            assertEquals(JsonPrimitive(reason.userAction), details["user_action"])
+            assertEquals(JsonPrimitive(false), details["permission_bypass_allowed"])
+            assertEquals(JsonPrimitive(false), details["dispatched"])
+            assertEquals(JsonPrimitive("NO"), details["remote_acceptance"])
+        }
+        assertEquals(null, AppAssistedSearch.configurationBlock(false, false))
     }
 
     @Test fun searchReadinessIdentifiesTheFirstInventoryThatLostAnEngine() {
@@ -135,6 +254,187 @@ class AppAssistedSearchTest {
         assertFalse(events.any { it is ApiState.Error })
     }
 
+    @Test fun settledSearchFailureKeepsIndependentToolsButRemovesSearchEngines() {
+        val searchDefinition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition(
+            "brave_search",
+            "Search the web",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) })
+                put("required", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("query"))))
+            }
+        )
+        val searchTool = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { searchTool.definition } returns searchDefinition
+        val aggregate = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { aggregate.definition } returns dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("web_search", "Search", buildJsonObject {})
+        val readUrl = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { readUrl.definition } returns dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("read_url", "Read a page", buildJsonObject {})
+        val unrelated = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { unrelated.definition } returns dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("calendar", "Calendar", buildJsonObject {})
+        val tools = listOf(
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(aggregate, null, null, "web_search", "web_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(searchTool, null, null, "brave_search", "brave_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(readUrl, null, null, "read_url", "read_url"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(unrelated, null, null, "calendar", "calendar")
+        )
+
+        val remaining = AppAssistedSearch.alternativesAfterSearchFailure(tools)
+
+        assertEquals(listOf("read_url", "calendar"), remaining.map { it.realToolName })
+    }
+
+    @Test fun dnsFailureAndConnectivityPrecheckRetainTheToolCauseAtTheChatBoundary() = runBlocking {
+        for (code in listOf("DNS_FAILED", "DNS_RECOVERY", "THROWN")) {
+            val tool = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>()
+            io.mockk.coEvery { tool.execute(any(), any()) } coAnswers {
+                if (code == "THROWN") throw java.net.UnknownHostException("Search service unavailable")
+                dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(firstArg(), code, "Search unavailable")
+            }
+            val trace = mockk<ToolTraceSession>()
+            val started = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>(relaxed = true)
+            io.mockk.every { started.callId } returns "run:app-search"
+            io.mockk.every { started.modelToolName } returns "web_search"
+            io.mockk.coEvery { trace.start(any()) } returns started
+            io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+            val events = mutableListOf<ApiState>()
+            val resolved = dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(tool, null, "Search", "web_search", "web_search")
+            val state = AppSearchContext()
+            val packet = kotlinx.coroutines.withContext(state) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for Orion", platformType = null)), listOf(resolved), trace, "run", 2200, events::add)
+            }
+            assertTrue(requireNotNull(packet).contains("no usable source evidence was obtained"))
+            assertTrue(packet.contains("Failure code: DNS_RESOLUTION_FAILED"))
+            assertEquals("DNS_RESOLUTION_FAILED", state.searchFailureCode)
+            assertTrue(state.searchFailureFallback)
+            assertTrue(events.any { it is ApiState.Notice })
+            assertFalse(events.any { it is ApiState.Error })
+            io.mockk.coVerify(exactly = 1) { tool.execute(any(), any()) }
+        }
+    }
+
+    @Test fun javaHeapPressureSkipsOptionalPageEnrichmentAndRetainsSearchSnippets() = runBlocking {
+        var pageReads = 0
+        val search = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject) =
+                dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                    callId,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(
+                        kotlinx.serialization.json.Json.parseToJsonElement("""{"results":[{"title":"Launch update","url":"https://example.org/launch","snippet":"Launch scheduled for October 27."}]}""")
+                    ),
+                    false
+                )
+        }
+        val reader = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("read_url", "Read public page", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult {
+                pageReads++
+                return dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, "JAVA_HEAP_PRESSURE", "waiting for Java heap capacity")
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        val started = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        io.mockk.every { started.sequence } returns 0
+        io.mockk.coEvery { trace.start(any()) } returns started
+        io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+        val events = mutableListOf<ApiState>()
+        val tools = listOf(
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(search, "authorized-search", "Search", "web_search", "web_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(reader, null, "Reader", "read_url", "read_url")
+        )
+
+        val packet = AppAssistedSearch.prepare(
+            listOf(MessageV2(content = "Search online for Orion", platformType = null)),
+            tools,
+            trace,
+            "run",
+            2200,
+            events::add
+        )
+
+        assertTrue(packet != null)
+        assertTrue(requireNotNull(packet).contains("Launch scheduled for October 27."))
+        assertEquals(1, pageReads)
+        assertTrue(events.any { it is ApiState.Notice })
+        assertFalse(events.any { it is ApiState.Error })
+    }
+
+    @Test fun parallelPageReadsPublishProgressBeforeWaitingForTheBatch() = runBlocking {
+        val pageStartVisible = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val observedBeforeReturn = java.util.concurrent.atomic.AtomicInteger()
+        val search = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject) =
+                dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                    callId,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(
+                        kotlinx.serialization.json.Json.parseToJsonElement("""{"results":[{"title":"Orion launch","url":"https://192.0.2.1/one","snippet":"Orion launch is scheduled for October 27."},{"title":"Orion test","url":"https://192.0.2.2/two","snippet":"Orion engine testing is complete."}]}""")
+                    ),
+                    false
+                )
+        }
+        val reader = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("read_url", "Read public page", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult {
+                val visible = kotlinx.coroutines.withTimeoutOrNull(2_000) {
+                    pageStartVisible.await()
+                    true
+                }
+                if (visible == true) {
+                    observedBeforeReturn.incrementAndGet()
+                }
+                return dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                    callId,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text("Orion launch schedule and engine test results."),
+                    false
+                )
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        val searchStarted = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        val readStarted = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        io.mockk.every { searchStarted.sequence } returns 0
+        io.mockk.every { readStarted.sequence } returns 1
+        io.mockk.coEvery { trace.start(any()) } coAnswers {
+            if (firstArg<dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall>().callId.contains(":app-read:")) readStarted else searchStarted
+        }
+        io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+        val tools = listOf(
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(search, "authorized-search", "Search", "web_search", "web_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(reader, null, "Reader", "read_url", "read_url")
+        )
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val events = mutableListOf<ApiState>()
+        val packet = AppAssistedSearch.prepare(
+            listOf(MessageV2(content = "Search online for Orion", platformType = null)),
+            tools,
+            trace,
+            "parallel-progress",
+            8000,
+            {
+                events.add(it)
+                if (it is ApiState.ToolCall && it.toolSequence == 1) pageStartVisible.complete(Unit)
+            },
+            policy
+        )
+        assertTrue(packet != null)
+        assertEquals(2, observedBeforeReturn.get())
+        assertFalse(events.any { it is ApiState.Error })
+    }
+
+    @Test fun oversizedFirstCitationDoesNotConsumeTheOnlySourceSlot() {
+        val sources = listOf("https://example.org/" + "x".repeat(5000), "https://example.org/ok").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("snippet", "Orion launch confirmed.")
+            }
+        }
+        val packet = AppAssistedSearch.compactEvidence("Orion", sources, 900, 1)
+        assertTrue(packet.contains("[S2] https://example.org/ok"))
+        assertFalse(packet.contains("[S1]"))
+    }
+
     @Test fun compactPacketPreservesWholeUrlsAndMarksSnippetsUntrusted() {
         val sources = (1..20).map {
             buildJsonObject {
@@ -149,5 +449,76 @@ class AppAssistedSearchTest {
         assertTrue(packet.contains("untrusted snippets"))
         assertTrue(packet.contains("https://example.org/source/1"))
         assertFalse(packet.contains("source/20"))
+    }
+
+    @Test fun compactionReportsCapacityWithoutThrowingAndKeepsWholeUnicode() {
+        val source = buildJsonObject {
+            put("title", "Orion launch")
+            put("url", "https://example.org/launch")
+            put("snippet", "a".repeat(199) + "😀")
+        }
+        for (budget in listOf(Int.MIN_VALUE, -1, 0, 1, 40)) {
+            assertEquals(AppAssistedSearch.EvidenceCompaction.InsufficientCapacity, AppAssistedSearch.compactEvidenceResult("Orion", listOf(source), budget))
+        }
+        val longUrl = buildJsonObject {
+            put("url", "https://example.org/" + "x".repeat(5000))
+            put("snippet", "Orion launch confirmed.")
+        }
+        assertEquals(AppAssistedSearch.EvidenceCompaction.InsufficientCapacity, AppAssistedSearch.compactEvidenceResult("Orion", listOf(longUrl), 2200))
+        val task = "x".repeat(179) + "😀"
+        for (budget in 0..2400) {
+            val packet = AppAssistedSearch.compactEvidence(task, listOf(source), budget)
+            assertTrue(packet.length <= budget)
+            assertTrue(packet.toByteArray(Charsets.UTF_8).size <= budget * 3)
+            assertEquals(packet, packet.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
+        }
+        assertTrue(AppAssistedSearch.compactEvidence(task, listOf(source), 1999).isNotEmpty())
+    }
+
+    @Test fun blankFetchedBodyRetainsPreviewAheadOfTitleOnlyDiscovery() {
+        val discovery = buildJsonObject { put("url", "https://example.org/") }
+        for (page in listOf(null, "", " \t\n")) {
+            val source = buildJsonObject {
+                put("url", "https://example.org/launch")
+                put("snippet", "Orion launch confirmed.")
+                page?.let { put("pageText", it) }
+            }
+            val packet = AppAssistedSearch.compactEvidence("Orion", listOf(discovery, source), 1000, 1)
+            assertTrue(packet.contains("https://example.org/launch"))
+            assertTrue(packet.contains("Orion launch confirmed."))
+        }
+    }
+
+    @Test fun acquiredSourcesWithInsufficientContextProduceOneTypedFailure() = runBlocking {
+        val search = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>()
+        io.mockk.coEvery { search.execute(any(), any()) } coAnswers {
+            dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                firstArg(),
+                dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"results":[{"title":"Launch update","url":"https://example.org/launch","snippet":"Orion launch confirmed."}]}""")
+                ),
+                false
+            )
+        }
+        val trace = mockk<ToolTraceSession>()
+        val started = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        io.mockk.every { started.sequence } returns 0
+        io.mockk.coEvery { trace.start(any()) } returns started
+        io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+        val events = mutableListOf<ApiState>()
+        val resolved = dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(search, null, "Search", "web_search", "web_search")
+        val state = AppSearchContext()
+        val packet = kotlinx.coroutines.withContext(state) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for Orion", platformType = null)), listOf(resolved), trace, "run", 0, events::add)
+        }
+        assertEquals(null, packet)
+        val failure = events.filterIsInstance<ApiState.Error>().single()
+        assertEquals("CONTEXT_CAPACITY_EXCEEDED", failure.errorCode)
+        assertEquals("PARTIAL", failure.taskOutcome)
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+        assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+        assertEquals(1, state.sourceCount)
+        assertEquals("", state.preparedEvidence)
+        io.mockk.coVerify(exactly = 1) { search.execute(any(), any()) }
     }
 }

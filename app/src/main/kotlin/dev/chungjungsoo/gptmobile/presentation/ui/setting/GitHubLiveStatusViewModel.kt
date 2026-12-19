@@ -38,6 +38,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
+/** Immutable read identity; even switching away and back invalidates the original request. */
+internal data class GitHubStatusReadIdentity(
+    val scope: String,
+    val observer: Long,
+    val request: Long,
+    val filter: String
+)
+
+private class SupersededStatusRead : Exception()
+
 @HiltViewModel
 internal class GitHubLiveStatusViewModel @Inject constructor(
     private val auth: GitHubPublicAuthCoordinator,
@@ -53,12 +63,16 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
     private val jobPages = mutableMapOf<String, Int>()
     private val attempts = mutableMapOf<String, Int>()
     private var scope = ""
+    private var scopeRevision = 0L
+    private var observerGeneration = 0L
+    private var requestGeneration = 0L
     private val comparisons = mutableSetOf<String>()
     fun compare(id: String) {
         comparisons.add(id)
         refresh()
     }
     fun refresh() {
+        requestGeneration++
         refresh.trySend(Unit)
     }
 
@@ -78,6 +92,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
 
     fun repairDraft(connection: ToolConnection, selection: GitHubRepositoryContext, target: GitHubStatusActionTarget, queue: (GitHubDraftRepair) -> Unit) =
         statusAction(connection, selection, "The failed draft could not be verified. Refresh the tile before starting a repair.") {
+            val revision = scopeRevision
             require(target.canFix)
             val number = requireNotNull(target.pullNumber)
             val repair = withContext(Dispatchers.IO) {
@@ -119,28 +134,43 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                 }
                 GitHubDraftRepair(selection.fullName, number, target.headSha, head.text("ref"), base.text("ref"), target.runId, target.attempt)
             }
-            if (scope == scopeKey(connection, selection)) queue(repair)
+            if (scope == scopeKey(connection, selection) && scopeRevision == revision) queue(repair)
             null
         }
 
-    private fun scopeKey(connection: ToolConnection, selection: GitHubRepositoryContext) = "${connection.connectionUid}:${selection.fullName}:${selection.ref}"
+    private fun scopeKey(connection: ToolConnection, selection: GitHubRepositoryContext) = "${connection.connectionUid}:${connection.endpointUrl}:${selection.fullName}:${selection.ref}"
+
+    /** A collected snapshot may still belong to the preceding workspace. Fail closed until the current state arrives. */
+    fun statusFor(connection: ToolConnection, selection: GitHubRepositoryContext, observed: GitHubLiveStatus): GitHubLiveStatus =
+        if (scope == scopeKey(connection, selection) && observed == mutable.value) observed else GitHubLiveStatus()
 
     private fun statusAction(connection: ToolConnection, selection: GitHubRepositoryContext, failureText: String, action: suspend () -> String?) = viewModelScope.launch {
         val requestedScope = scopeKey(connection, selection)
+        val revision = scopeRevision
         if (scope != requestedScope) return@launch
+        fun currentScope() = scope == requestedScope && scopeRevision == revision
         try {
             val result = action()
-            if (scope == requestedScope) mutable.value = mutable.value.copy(notice = result)
+            if (currentScope()) mutable.value = mutable.value.copy(notice = result)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            if (scope == requestedScope) mutable.value = mutable.value.copy(notice = failureText)
+            if (currentScope()) mutable.value = mutable.value.copy(notice = failureText)
         }
     }
     fun filter(value: String) {
         require(value in setOf("ACTIVE", "CURRENT", "HISTORY"))
         pages = 1
-        mutable.value = mutable.value.copy(filter = value, rows = emptyList(), phase = "LOADING", total = null)
+        mutable.value = mutable.value.copy(
+            filter = value,
+            rows = emptyList(),
+            phase = "LOADING",
+            total = null,
+            checkedAt = null,
+            error = null,
+            hasMore = false,
+            moreJobs = emptySet()
+        )
         refresh()
     }
     fun more() {
@@ -165,7 +195,9 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
 
     suspend fun observe(connection: ToolConnection, selection: GitHubRepositoryContext, refreshPulls: () -> Unit, pullHeads: () -> Set<String> = { emptySet() }) {
         val selectedScope = scopeKey(connection, selection)
+        val observer = ++observerGeneration
         if (scope != selectedScope) {
+            scopeRevision++
             scope = selectedScope
             pages = 1
             attempts.clear()
@@ -176,16 +208,23 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
         var failures = 0
         var cycle = 0
         val pullChecks = mutableMapOf<String, Pair<Long, List<JsonObject>>>()
-        while (true) {
+        while (observer == observerGeneration && scope == selectedScope) {
             var nextDelay = 15_000L
             val filter = mutable.value.filter
+            val identity = GitHubStatusReadIdentity(selectedScope, observer, requestGeneration, filter)
+            fun currentRequest() = identity == GitHubStatusReadIdentity(scope, observerGeneration, requestGeneration, mutable.value.filter)
             try {
                 val current = requireNotNull(connections.getConnection(connection.connectionUid))
                 require(current.type == "GITHUB" && current.endpointUrl == connection.endpointUrl)
                 val token = auth.accessToken(current)
                 val api = factory.createForEndpoint(current.endpointUrl) { auth.accessToken(current) }
                 val root = GitHubEngineeringApi.root(selection.owner, selection.repo)
-                suspend fun read(path: String) = withContext(Dispatchers.Default) { Json.parseToJsonElement(api.request(path)) as JsonObject }
+                suspend fun read(path: String): JsonObject {
+                    if (!currentRequest()) throw SupersededStatusRead()
+                    val response = withContext(Dispatchers.Default) { Json.parseToJsonElement(api.request(path)) as JsonObject }
+                    if (!currentRequest()) throw SupersededStatusRead()
+                    return response
+                }
                 val sha = if (filter == "CURRENT") read("$root/commits/${GitHubWorkspaceClient.segment(selection.ref)}").text("sha") else ""
                 val queries = if (filter == "ACTIVE") listOf("in_progress", "queued", "waiting", "pending", "requested").map { "&status=$it" } else listOf(if (sha.isBlank()) "" else "&head_sha=$sha")
                 val runs = linkedMapOf<String, JsonObject>()
@@ -217,7 +256,8 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                         pullChecks[head] = System.nanoTime() / 1_000_000 to observed
                         observed
                     }
-                    checks.forEach { runs[it.text("id")] = it }
+                    // A cached PR observation must not replace a fresher branch response for the same run.
+                    checks.forEach { runs.putIfAbsent(it.text("id"), it) }
                 }
                 if (heads.isNotEmpty()) knownTotal = false
                 val rows = mutableListOf<GitHubLiveProcess>()
@@ -245,10 +285,11 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                         rows[index] = rows[index].copy(comparison = comparison)
                     }
                 }
-                if (scope != selectedScope || mutable.value.filter != filter) continue
+                if (!currentRequest()) continue
                 val account = auth.connectedAccount(connection.connectionUid)
                 val expires = auth.session(connection.connectionUid)?.expiresAt
                 val repo = read(root)
+                if (!currentRequest()) continue
                 val permissions = repo["permissions"] as? JsonObject
                 val health = listOf(
                     "Account: ${account?.login ?: "unavailable"}",
@@ -266,7 +307,10 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                 if (cycle++ % 3 == 0) refreshPulls()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SupersededStatusRead) {
+                continue
             } catch (failure: Exception) {
+                if (!currentRequest()) continue
                 failures++
                 val apiError = failure as? EngineeringApiException
                 val authError = apiError?.status in setOf(401, 403, 404) && apiError?.retryAtEpochMs == null
@@ -282,21 +326,28 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                     error = if (authError) "Repository access could not be verified. Reconnect GitHub or review installation access." else "Refresh unavailable. Retained results are stale; Retry refresh or open GitHub."
                 )
             }
+            if (!currentRequest()) continue
             mutable.value = mutable.value.copy(nextCheckAt = System.currentTimeMillis() + nextDelay)
             withTimeoutOrNull(nextDelay) { refresh.receive() }
         }
     }
 
     fun mutate(connection: ToolConnection, selection: GitHubRepositoryContext, row: GitHubLiveProcess, action: String) = viewModelScope.launch {
+        val requestedScope = scopeKey(connection, selection)
+        val revision = scopeRevision
+        fun currentScope() = scope == requestedScope && scopeRevision == revision
+        if (!currentScope()) return@launch
         try {
             require(action in setOf("rerun_workflow", "rerun_failed_jobs", "cancel_workflow"))
             val current = requireNotNull(connections.getConnection(connection.connectionUid))
+            require(current.endpointUrl == connection.endpointUrl && current.type == "GITHUB") { "GitHub connection changed." }
             require(current.toolPolicy != "READ_ONLY") { "This connection is read only." }
             val token = auth.accessToken(current)
             val api = factory.createForEndpoint(current.endpointUrl) { auth.accessToken(current) }
             val run = Json.parseToJsonElement(api.request("${GitHubEngineeringApi.root(selection.owner, selection.repo)}/actions/runs/${row.runId}")) as JsonObject
             require(run.text("head_sha") == row.headSha && run.text("run_attempt").toIntOrNull() == row.attempt) { "The run changed. Refresh and review the current attempt." }
             val identity = auth.durableIdentity(current.connectionUid)
+            if (!currentScope()) return@launch
             val result = GitHubTool(token, apiOrigins = dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(current.endpointUrl), connectionUid = current.connectionUid, conversationId = "status", taskId = "run:${row.runId}:${row.attempt}", stateStore = repositoryState, durableIdentity = identity, legacyCredentialIdentities = auth.legacyCredentialIdentities(current.connectionUid), credentialProvider = {
                 val live = requireNotNull(connections.getConnection(current.connectionUid))
                 require(live.endpointUrl == current.endpointUrl && live.authType == current.authType && live.toolPolicy == current.toolPolicy) { "GitHub authorization changed" }
@@ -308,15 +359,18 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                     put("owner", selection.owner)
                     put("repo", selection.repo)
                     put("run_id", requireNotNull(row.runId))
+                    put("run_attempt", row.attempt)
                     put("expected_head_sha", row.headSha)
                 }
             )
-            mutable.value = mutable.value.copy(notice = if (result.isError) "The action was not confirmed. Inspect its receipt before retrying: ${(result.content as? ToolResultContent.Text)?.text ?: result.errorCode}" else "GitHub accepted the action. Waiting for the new observation; completion is not yet verified.")
-            refresh()
+            if (currentScope()) {
+                mutable.value = mutable.value.copy(notice = if (result.isError) "The action was not confirmed. Inspect its receipt before retrying: ${(result.content as? ToolResultContent.Text)?.text ?: result.errorCode}" else "GitHub accepted the action. Waiting for the new observation; completion is not yet verified.")
+                refresh()
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            mutable.value = mutable.value.copy(notice = failure.message ?: "Action unavailable; refresh the run.")
+            if (currentScope()) mutable.value = mutable.value.copy(notice = failure.message ?: "Action unavailable; refresh the run.")
         }
     }
 }

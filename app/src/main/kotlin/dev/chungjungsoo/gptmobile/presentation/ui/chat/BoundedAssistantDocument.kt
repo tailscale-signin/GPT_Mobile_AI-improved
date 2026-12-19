@@ -1,24 +1,32 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
@@ -89,7 +97,8 @@ internal fun BoundedAssistantDocument(
     val currentLoader by rememberUpdatedState(loadBlocks)
     val cache = remember(reference) { CombinedDocumentPageCache { first, count -> currentLoader(reference, first, count) } }
     val page = remember<suspend (Int) -> CombinedDocumentBlock>(cache) { { index -> cache.get(index) } }
-    DocumentViewport(identity, reference.blockCount, wording, proseColor, page, outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"), articleCards)
+    val searchTarget = LocalConversationSearchTarget.current
+    DocumentViewport(identity, reference.blockCount, wording, proseColor, page, outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"), articleCards, initialBlock = searchTarget.block.takeIf { searchTarget.documentId == reference.id } ?: 0)
 }
 
 /** Contributor tabs share the bounded viewport; only the selected original is read. */
@@ -118,7 +127,7 @@ internal fun BoundedOriginalAssistantDocument(
         LinearProgressIndicator(Modifier.fillMaxWidth())
     } else {
         key(identity) {
-            DocumentViewport(identity, total, null, proseColor, page, outputTrace?.copy(partId = "source:${reader.source.platformUid}:${reader.source.originalDocument?.payloadId}"), articleCards, reader::endTabTransition)
+            DocumentViewport(identity, total, null, proseColor, page, outputTrace?.copy(partId = "source:${reader.source.platformUid}:${reader.source.originalDocument?.payloadId}"), articleCards, reader::endTabTransition, initialBlock = LocalConversationSearchTarget.current.let { target -> target.block.takeIf { target.documentId == reader.source.originalDocument?.payloadId } ?: 0 })
         }
     }
 }
@@ -163,7 +172,7 @@ internal fun BoundedInlineAssistantDocument(
                     CombinedDocumentBlock(index, range.start, block, researchHash(block), CombinedDocuments.slicePassages(ready.text, range.start, range.end, ready.wording?.passages.orEmpty()), range.openingFence, range.closingFence, range.tableHeader)
                 }
             }
-        }, outputTrace, articleCards, streaming = streaming, pageVersion = { index -> InlineDocumentPageKey(index, ready.replacement, ready.frames[index], ready.passageRevision) })
+        }, outputTrace, articleCards, streaming = streaming, inline = true, pageVersion = { index -> InlineDocumentPageKey(index, ready.replacement, ready.frames[index], ready.passageRevision) })
     }
 }
 
@@ -178,55 +187,109 @@ private fun DocumentViewport(
     articleCards: @Composable (String) -> Unit,
     onVisiblePage: (() -> Unit)? = null,
     streaming: Boolean = false,
-    pageVersion: (Int) -> Any = { page }
+    pageVersion: (Int) -> Any = { page },
+    initialBlock: Int = 0,
+    inline: Boolean = false
 ) {
     if (count == 0) return
     val viewport = (LocalConfiguration.current.screenHeightDp * 0.7f).coerceAtLeast(240f).dp
-    val state = rememberLazyListState()
-    LazyColumn(state = state, modifier = Modifier.fillMaxWidth().height(viewport).testTag("combined_document")) {
-        items(count = count, key = { "$identity:block:$it" }, contentType = { "answer-block" }) { index ->
-            val latestPage by rememberUpdatedState(page)
-            // Restarting only a producer preserves its previous value while a
-            // new page loads. Key the state too, so old bytes/attribution never
-            // render under a new document or page revision.
-            val loaded by key(identity, index, pageVersion(index)) {
-                produceState(DocumentPageState()) {
-                    value = try {
-                        DocumentPageState(latestPage(index))
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        DocumentPageState(failed = true)
+    val renderPage: @Composable (Int) -> Unit = { index ->
+        val latestPage by rememberUpdatedState(page)
+        // Restarting only a producer preserves its previous value while a
+        // new page loads. Key the state too, so old bytes/attribution never
+        // render under a new document or page revision.
+        val loaded by key(identity, index, pageVersion(index)) {
+            produceState(DocumentPageState()) {
+                value = try {
+                    DocumentPageState(latestPage(index))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    DocumentPageState(failed = true)
+                }
+            }
+        }
+        val block = loaded.block
+        when {
+            block != null -> {
+                if (index == 0 && block.attributionStatus == dev.chungjungsoo.gptmobile.data.agent.CombinedAttributionRecovery.PENDING) {
+                    Text("Source attribution is pending. The saved answer is preserved, but its source links could not be reconstructed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                val prefix = remember(block) { block.openingFence + block.tableHeader }
+                val display = remember(block) { prefix + block.text + block.closingFence }
+                val presentation = remember(wording, block) {
+                    wording?.copy(
+                        sources = wording.sources.map { it.copy(content = "") },
+                        fullAnswer = display,
+                        passages = block.passages.map { passage ->
+                            passage.copy(
+                                start = passage.start + prefix.length,
+                                end = passage.end + prefix.length,
+                                links = passage.links.map { it.copy(start = it.start + prefix.length, end = it.end + prefix.length) }
+                            )
+                        }
+                    )
+                }
+                ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = if (inline) 0.dp else viewport, onContentDrawn = onVisiblePage)
+                articleCards(block.text)
+            }
+            loaded.failed -> Text("This part of the saved answer could not be opened.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
+            else -> Box(Modifier.fillMaxWidth().height(if (inline) 24.dp else viewport)) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        }
+    }
+    if (inline) {
+        // Ordinary assistant prose shares the conversation's vertical scroll.
+        // Keep page identities and incremental Markdown preparation without a nested viewport.
+        Column(Modifier.fillMaxWidth().testTag("inline_assistant_document")) {
+            repeat(count) { index ->
+                key(identity, index) { renderPage(index) }
+            }
+        }
+    } else {
+        // The conversation owns scrolling. Keep off-screen pages as measured
+        // placeholders so archived answers do not retain every Markdown tree.
+        Column(Modifier.fillMaxWidth().testTag("combined_document")) {
+            repeat(count) { index ->
+                key(identity, index) {
+                    VisibleDocumentPage(viewport, index == initialBlock && initialBlock in 1 until count) {
+                        renderPage(index)
                     }
                 }
             }
-            val block = loaded.block
-            when {
-                block != null -> {
-                    if (index == 0 && block.attributionStatus == dev.chungjungsoo.gptmobile.data.agent.CombinedAttributionRecovery.PENDING) {
-                        Text("Source attribution is pending. The saved answer is preserved, but its source links could not be reconstructed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
-                    }
-                    val prefix = remember(block) { block.openingFence + block.tableHeader }
-                    val display = remember(block) { prefix + block.text + block.closingFence }
-                    val presentation = remember(wording, block) {
-                        wording?.copy(
-                            sources = wording.sources.map { it.copy(content = "") },
-                            fullAnswer = display,
-                            passages = block.passages.map { passage ->
-                                passage.copy(
-                                    start = passage.start + prefix.length,
-                                    end = passage.end + prefix.length,
-                                    links = passage.links.map { it.copy(start = it.start + prefix.length, end = it.end + prefix.length) }
-                                )
-                            }
-                        )
-                    }
-                    ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = viewport, onContentDrawn = onVisiblePage)
-                    articleCards(block.text)
-                }
-                loaded.failed -> Text("This part of the saved answer could not be opened.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
-                else -> Box(Modifier.fillMaxWidth().height(viewport)) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+/** Retain page height while its content is outside the conversation viewport. */
+@Composable
+private fun VisibleDocumentPage(
+    estimatedHeight: androidx.compose.ui.unit.Dp,
+    reveal: Boolean,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    var visible by remember { mutableStateOf(false) }
+    var measuredHeight by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(reveal) {
+        if (reveal) requester.bringIntoView()
+    }
+    Box(
+        Modifier.fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                visible = bounds.width > 0f && bounds.height > 0f
             }
+    ) {
+        if (visible || reveal) {
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { size ->
+                    measuredHeight = with(density) { size.height.toDp() }
+                }
+            ) { content() }
+        } else {
+            Box(Modifier.fillMaxWidth().height(measuredHeight ?: estimatedHeight))
         }
     }
 }

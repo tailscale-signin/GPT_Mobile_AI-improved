@@ -163,6 +163,55 @@ class LocalDelegationCoordinatorTest {
         assertTrue(saved?.delegationPlan?.steps?.all { it.status == dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.COMPLETE } == true)
     }
 
+    @Test fun failedDependencyDoesNotPreventIndependentPlanDeliverable() = runTest {
+        val missing = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep("missing", dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION, workerUid = "unavailable-profile")
+        val dependent = missing.copy(id = "dependent", workerUid = "", dependsOn = listOf("missing"))
+        val independent = missing.copy(id = "independent", workerUid = "", instruction = "Extract independent fixture")
+        val policy = config.normalized().copy(taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(missing, dependent, independent)), reviewerEnabled = false)
+        var calls = 0
+        val coordinator = LocalDelegationCoordinator(source, { policy }, { listOf(target) }, { _, prompt, _ ->
+            calls++
+            assertTrue(prompt.contains("Extract independent fixture"))
+            "Independent result survives."
+        })
+        val result = coordinator.prepare("Extract fixture facts", emptyList(), "independent")
+        assertEquals(1, calls)
+        assertTrue(result.handoff.contains("Step missing: FAILED"))
+        assertTrue(result.handoff.contains("Step dependent: PENDING"))
+        assertTrue(result.handoff.contains("Step independent: COMPLETE"))
+        assertTrue(result.handoff.contains("Independent result survives."))
+    }
+
+    @Test fun invalidPlanDeliverableDoesNotEraseIndependentSuccess() = runTest {
+        val contract = dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContract(outputSchema = dev.chungjungsoo.gptmobile.data.delegation.DelegationOutputSchema.EVIDENCE_CLAIMS)
+        val invalid = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep("invalid", dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION, contract = contract)
+        val independent = invalid.copy(id = "valid", contract = dev.chungjungsoo.gptmobile.data.delegation.DelegationStepContract())
+        val policy = config.normalized().copy(taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(invalid, independent)), reviewerEnabled = false)
+        var calls = 0
+        val coordinator = LocalDelegationCoordinator(source, { policy }, { listOf(target) }, { _, _, _ ->
+            calls++
+            if (calls == 1) "This prose does not satisfy the claims contract." else "Independent retained facts."
+        })
+        val result = coordinator.prepare("Extract fixture facts", emptyList(), "contracts")
+        assertEquals(2, calls)
+        assertTrue(result.handoff.contains("Step invalid: FAILED"))
+        assertTrue(result.handoff.contains("Step valid: COMPLETE"))
+        assertFalse(result.handoff.contains("This prose does not satisfy"))
+    }
+
+    @Test fun latePlanOutputIsNotCommittedAfterObjectiveChanges() = runTest {
+        val step = dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep("late", dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate.Role.DOCUMENT_EXTRACTION)
+        val policy = config.normalized().copy(taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(steps = listOf(step)), reviewerEnabled = false)
+        var current = true
+        val coordinator = LocalDelegationCoordinator(source, { policy }, { listOf(target) }, { _, _, _ ->
+            current = false
+            "OBSOLETE_CHILD_RESULT"
+        }, beforeDispatch = { current })
+        val result = coordinator.prepare("Original fixture objective", emptyList(), "late")
+        assertTrue(result.handoff.contains("INTERRUPTED"))
+        assertFalse(result.handoff.contains("OBSOLETE_CHILD_RESULT"))
+    }
+
     @Test fun `unavailable reviewer preserves evidence without a rejected verdict`() = runTest {
         val coordinator = LocalDelegationCoordinator(
             source,

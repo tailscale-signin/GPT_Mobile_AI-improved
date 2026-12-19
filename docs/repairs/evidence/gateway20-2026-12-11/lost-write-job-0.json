@@ -1,0 +1,361 @@
+{
+  "conversation_id": "conv_0430848374cb4ef58b72f279f15f9e70",
+  "gateway_id": "gw_5fc9344788ce4e41b6196ebd8908fc2c",
+  "principal_id": "owner",
+  "command_id": "lost-write-False",
+  "accepted_at": 1000.0,
+  "server_now": 1797032489.4788265,
+  "detach_safe": true,
+  "task_scope": "implement",
+  "started_at": 1000.0,
+  "queued_at": 1000.0,
+  "title": "Repair the build",
+  "phase_timings": {
+    "COMMIT": {
+      "execution_ms": 9,
+      "executions": 1,
+      "queue_observations": 1,
+      "queue_wait_ms": 0
+    },
+    "IMPLEMENT": {
+      "execution_ms": 2,
+      "executions": 1,
+      "queue_observations": 1,
+      "queue_wait_ms": 0
+    },
+    "PLAN": {
+      "execution_ms": 2,
+      "executions": 1,
+      "queue_observations": 1,
+      "queue_wait_ms": 0
+    },
+    "READ": {
+      "execution_ms": 2,
+      "executions": 1,
+      "queue_observations": 1,
+      "queue_wait_ms": 0
+    },
+    "REVIEW": {
+      "execution_ms": 2,
+      "executions": 1,
+      "queue_observations": 1,
+      "queue_wait_ms": 0
+    }
+  },
+  "provider_retry_at": null,
+  "provider_retry_source": null,
+  "provider_retry_attempts": null,
+  "retry": null,
+  "continuous_progress": null,
+  "substantive_progress": null,
+  "execution_mode": "standard",
+  "context_variant": "TASK",
+  "next_action_policy": "ACTIVE",
+  "batch_progress": null,
+  "cancellation_requested": false,
+  "cancellation_outcome": null,
+  "id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+  "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+  "repository": "owner/repo",
+  "branch": "feature/job",
+  "profile_id": "test-profile",
+  "profile_name": null,
+  "model": "local",
+  "source_branch": "feature/job",
+  "source_sha": null,
+  "working_branch": "feature/job",
+  "base": "main",
+  "duration_hours": 24,
+  "execution_budget": {
+    "model_calls": 512,
+    "model_tokens": 2097152,
+    "verification_calls": 2,
+    "final_calls": 1,
+    "final_seconds": 30
+  },
+  "chat_id": 12,
+  "state": "NEEDS_INPUT",
+  "revision": 5,
+  "created_at": 1000.0,
+  "finished_at": null,
+  "deadline": 87400.0,
+  "message": "A write could not be confirmed. Reconcile its remote outcome before continuing.",
+  "milestones_completed": 4,
+  "milestones_total": 10,
+  "repair_attempts": 0,
+  "pr": null,
+  "pr_url": null,
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "changed_files": [
+    "file"
+  ],
+  "change_review": null,
+  "tests": [],
+  "checks_passed": false,
+  "ci_observation": null,
+  "merge_ready": false,
+  "approval_expires_at": null,
+  "merge_sha": null,
+  "review": {
+    "approved": true,
+    "issues": []
+  },
+  "post_merge": null,
+  "recovery_of": null,
+  "recovery_job_id": null,
+  "qualified_revision": null,
+  "acceptance": [
+    {
+      "checks": [
+        "tests"
+      ],
+      "id": "build-fix",
+      "paths": [
+        "file"
+      ]
+    }
+  ],
+  "admission": null,
+  "execution_owner": "GATEWAY",
+  "completion_verification": null,
+  "evidence_policy": "github.evidence.v1",
+  "workspace_plan": "",
+  "active_instruction_files": [],
+  "workspace_next_action": null,
+  "workspace_outputs": [],
+  "workspace_workers": [],
+  "workspace_tests": [],
+  "workspace_steps": [],
+  "latest_evidence": null,
+  "execution_binding_id": "bind_88bce3410419982e49dfdd7c4821c644",
+  "execution_binding": {
+    "admitted_model_revision": null,
+    "admitted_template_digest": null,
+    "approved_alias_mapping": {},
+    "backend_connection_id": "configured-local-model",
+    "backend_endpoint_identity": "dd2b17eb21abc49d2d5614cfb9be5614a5aa424d5652b2d7357afb1ba326c13b",
+    "binding_id": "bind_88bce3410419982e49dfdd7c4821c644",
+    "configured_endpoint_identity": "dd2b17eb21abc49d2d5614cfb9be5614a5aa424d5652b2d7357afb1ba326c13b",
+    "credential_account_identity": null,
+    "credential_reference": null,
+    "gateway_installation_id": "gw_5fc9344788ce4e41b6196ebd8908fc2c",
+    "generation_parameters": {},
+    "generation_parameters_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "privacy_scope": "test-scope",
+    "profile_revision": "test-1",
+    "profile_uid": "test-profile",
+    "provider_connection_id": "test-connection",
+    "provider_connection_revision": "test-1",
+    "provider_kind": "LLAMA",
+    "requested_model_id": "local",
+    "required_capability_policy": [
+      "CONTEXT_BUDGET",
+      "MODEL_IDENTITY",
+      "SELECTED_ONLY"
+    ],
+    "routing_policy": "SELECTED_ONLY",
+    "runtime_config_revision": "e3426b5cbd9fdc2070a0b8cc4a1ce0b6ec54f648537400461b1dedc1c5de75e9",
+    "schema_version": 1,
+    "tool_owner": "GATEWAY",
+    "transport_kind": "OPENAI_HTTP"
+  },
+  "latest_execution_receipt": null,
+  "execution_budget_receipt": null,
+  "graph_retrieval": null,
+  "blocked_reason": {
+    "code": "EXECUTION_OPERATION_UNKNOWN_OUTCOME",
+    "failed_stage": "COMMIT",
+    "failure_classification": {
+      "authorizes_retry": false,
+      "category": "MUTATION_OUTCOME",
+      "condition": "UNKNOWN",
+      "recovery_action": "RECONCILE_REMOTE_OUTCOME",
+      "requires_original_criterion_verification": true,
+      "requires_reconciliation": true,
+      "schema_version": 1
+    },
+    "recovery_action": "RECONCILE_REMOTE_OUTCOME",
+    "request_replay_allowed": false,
+    "requires_reconciliation": true,
+    "resume_allowed": false,
+    "retryable": false
+  },
+  "latest_operation": {
+    "binding_id": "bind_88bce3410419982e49dfdd7c4821c644",
+    "created_at_ms": 1000000,
+    "dispatched": true,
+    "dispatched_at_ms": 1797032489472,
+    "error_code": "ValueError",
+    "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+    "lease_id": "45c28ff95c4e4106bf31a8810a671603",
+    "method": "PATCH",
+    "operation_id": "operation_31fd04851797f525163622c5690a532caf8f9160",
+    "owner_epoch": 5,
+    "path": "/repos/owner/repo/git/refs/heads/feature/job",
+    "reconciliation": "Inspect the exact branch, commit, pull request or merge resource recorded by this operation; do not infer failure from lease turnover.",
+    "request_ref": {
+      "availability": "AVAILABLE",
+      "byte_length": 145,
+      "chunk_size": 65536,
+      "coverage": "COMPLETE",
+      "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+      "media_type": "application/json",
+      "owner_scope": "5c9495d24d73d62e7eb2272a93319996ab0eed11b099f325d72ece893239716f",
+      "repository": "owner/repo",
+      "result_ref": "artifact_5900fb16c44ad7cc898d99856e019d20059332e0",
+      "schema_version": 1,
+      "sha256": "4ecc1bf9ee48435ff79873678f20f3509a8965cf51fc6fe68b1e9de5634cf9d1",
+      "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "revision": 4,
+    "schema_version": 1,
+    "state": "UNKNOWN_OUTCOME"
+  },
+  "last_failure": {
+    "authorizes_retry": false,
+    "category": "MUTATION_OUTCOME",
+    "condition": "UNKNOWN",
+    "recovery_action": "RECONCILE_REMOTE_OUTCOME",
+    "requires_original_criterion_verification": true,
+    "requires_reconciliation": true,
+    "revision": 4,
+    "schema_version": 1,
+    "stage": "COMMIT"
+  },
+  "final_report": {
+    "artifact": {
+      "availability": "AVAILABLE",
+      "byte_length": 3246,
+      "chunk_size": 65536,
+      "coverage": "COMPLETE",
+      "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+      "media_type": "application/json",
+      "owner_scope": "5c9495d24d73d62e7eb2272a93319996ab0eed11b099f325d72ece893239716f",
+      "repository": "owner/repo",
+      "result_ref": "artifact_fa5abba2c1288ce0a4e56ed0cee031c0d561519e",
+      "schema_version": 1,
+      "sha256": "1ae65006827c2fc052679bd31e3a84243b0b2fd8caba3f845927eeaee4f87ab3",
+      "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "artifact_refs": [],
+    "benchmark_status": "NOT_MEASURED",
+    "binding_id": "bind_88bce3410419982e49dfdd7c4821c644",
+    "blocked_steps": [
+      "PR head changed",
+      "No complete successful CI receipt",
+      "Acceptance evidence missing: build-fix"
+    ],
+    "branch": "feature/job",
+    "change_review": null,
+    "changed_paths": [],
+    "checks": [],
+    "ci_verdict": null,
+    "confirmed_milestones": [
+      "IMPLEMENT",
+      "PLAN",
+      "READ",
+      "REVIEW"
+    ],
+    "context_compaction": null,
+    "device_performance": "NOT_MEASURED",
+    "graph_retrieval": null,
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+    "latest_evidence": null,
+    "latest_execution_receipt": null,
+    "latest_operation": {
+      "binding_id": "bind_88bce3410419982e49dfdd7c4821c644",
+      "created_at_ms": 1000000,
+      "dispatched": true,
+      "dispatched_at_ms": 1797032489472,
+      "error_code": "ValueError",
+      "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+      "lease_id": "45c28ff95c4e4106bf31a8810a671603",
+      "method": "PATCH",
+      "operation_id": "operation_31fd04851797f525163622c5690a532caf8f9160",
+      "owner_epoch": 5,
+      "path": "/repos/owner/repo/git/refs/heads/feature/job",
+      "reconciliation": "Inspect the exact branch, commit, pull request or merge resource recorded by this operation; do not infer failure from lease turnover.",
+      "request_ref": {
+        "availability": "AVAILABLE",
+        "byte_length": 145,
+        "chunk_size": 65536,
+        "coverage": "COMPLETE",
+        "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+        "media_type": "application/json",
+        "owner_scope": "5c9495d24d73d62e7eb2272a93319996ab0eed11b099f325d72ece893239716f",
+        "repository": "owner/repo",
+        "result_ref": "artifact_5900fb16c44ad7cc898d99856e019d20059332e0",
+        "schema_version": 1,
+        "sha256": "4ecc1bf9ee48435ff79873678f20f3509a8965cf51fc6fe68b1e9de5634cf9d1",
+        "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "revision": 4,
+      "schema_version": 1,
+      "state": "UNKNOWN_OUTCOME"
+    },
+    "merge_sha": null,
+    "post_merge": null,
+    "qualified_revision": null,
+    "recovery": "Read this same durable job and its operation receipts before continuing; unknown writes are never replay permission.",
+    "recovery_evidence": {
+      "availability": "NOT_RECORDED",
+      "continuous_progress": null,
+      "last_retry": null,
+      "local_source_fallbacks": [],
+      "retry_history": [],
+      "source_read_progress": null
+    },
+    "repository": "owner/repo",
+    "request_id": "lost-write-False",
+    "requirement_counts": {
+      "UNAVAILABLE": 1
+    },
+    "requirements": [
+      {
+        "changed_paths_required": true,
+        "checks": [
+          "tests"
+        ],
+        "head_sha": null,
+        "id": "build-fix",
+        "paths": [
+          "file"
+        ],
+        "receipt_ids": [],
+        "scope": "Trusted producer evidence for this criterion and exact repository revision",
+        "status": "UNAVAILABLE",
+        "target_sha": null,
+        "type": "SOURCE_CHANGE"
+      }
+    ],
+    "requirements_total": 1,
+    "schema_version": 1,
+    "source_preparation": null,
+    "status": "PARTIAL_UNVERIFIED",
+    "summary": "A write could not be confirmed. Reconcile its remote outcome before continuing.",
+    "terminal_receipt": {
+      "acceptance_verified": false,
+      "checkpoint_revision": 5,
+      "failed_stage": "commit",
+      "job_id": "eng_67cf057a1a5e4e03bd58caab0822ab0b",
+      "last_completed_stage": "review",
+      "next_action": "inspect_failure",
+      "reason_code": "TASK_BLOCKED",
+      "remaining_criteria": 1,
+      "required_criteria": 1,
+      "schema": "gateway.terminal-receipt.v1",
+      "status": "BLOCKED",
+      "task_scope": "implement",
+      "verified_criteria": 0
+    },
+    "verification_only": false,
+    "workspace": {
+      "active_instructions": [],
+      "hooks": [],
+      "iterations": 0,
+      "receipt_digests": [],
+      "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  }
+}

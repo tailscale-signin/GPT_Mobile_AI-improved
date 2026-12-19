@@ -1,0 +1,61 @@
+{
+  "scope": "Read-only source-contract review of Android settings and presentation integration; complementary review checked Gateway client, transport, API, Hilt binding and crawler call-site signatures.",
+  "observed_at": "2026-12-14T07:12:25Z",
+  "outcome": "No concrete unresolved symbol, mismatched call signature or Hilt binding defect observed in inspected source.",
+  "limitations": [
+    "No Android/Compose compiler or Hilt/KSP generation was invoked. This is not an Android build pass.",
+    "No screenshot, device or live Gateway generation qualification.",
+    "Runtime changes after this review are outside this observation."
+  ],
+  "checked_contracts": [
+    "Settings ViewModel dependencies have existing Hilt providers or injectable constructors.",
+    "Profile repository suspend calls and explicit Gateway capability probe occur inside launched IO coroutine and timeout.",
+    "Probe uses crawler role, no tools/reasoning, and gatewayOwnerControl defaults false.",
+    "Settings panel named arguments match current DelegateModelDropdown, ThemeIcon and SettingsPanel declarations.",
+    "Global and per-profile caller scopes declare all crawler state and validity variables before use.",
+    "DetailsSection, FadingAlertDialog, FlowRow opt-in and Material3 call patterns match current production usage.",
+    "Bounded comparison projection uses current CrawlerSourceComparison fields, preserves both source passages and provenance, and never reads claimTruthVerified as a UI authority.",
+    "GatewayCrawlerClient request imports, network and boundedMetadata calls match current Ktor use; transport, API and provider signatures align.",
+    "Merged plugin dialog retains both intelligence panels, current saved-profile arguments and joint budget-validity save gate.",
+    "Crawler Retrieval panel explicitly applies when dedicated Crawler Intelligence is off; profile ceiling display follows the same precedence.",
+    "New default100 profile/plugin values carry serialized markers; legacy omitted5/20 migration and restricted backup intersections remain unchanged.",
+    "Budget labels identify the dedicated crawler Gateway research budget and the separate task budget shared by enabled Retrieval plugins.",
+    "Crawler dropdowns reuse unique saved-profile choices and disable ambiguous identities while full inventory remains authoritative for resolution.",
+    "Legacy capture times at or below zero render Retrieval time unavailable; valid positive times retain the existing formatter."
+  ],
+  "ui_sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligenceSettingsPanel.kt": "afe9d75b02f7f510c7959a240328e1dc559f12cb6cdeb626b76e40088e307b38",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligenceSettingsViewModel.kt": "c2bfe76f28e015b71f05ba9d2bcddd200ffbb4fac1a46023cac6b5522c7a28f9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentation.kt": "bb84f582f8c04c8fcc7a938586c75df1da69f4f38540d621d54452af2fe50e60",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerJobsPanel.kt": "aa6b0c3b270e1ed4d94d66df1436936f8b27c61d968ccaad63a938c824c8e2a3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerJobDetailsPanel.kt": "ba8f49387637e15749c3d4830f134d0c3f6ca79c47dddae9676955a4b73dadb4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginConfigurationDialog.kt": "e7ceeb67532c594cc0a0b2147dac7145da00726db3a09ea50de7dd349a0954e7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingScreen.kt": "e29affd93dfc20f33e76b4815d8594fd19aaff7bc43feae1e059cd4270e73f30",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalIntelligenceSettingsPanel.kt": "62f54446210bed9b18eb1016f4fdb66d626327e9c5751867692c27488f25f8c5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalProfileChoices.kt": "947dbb72631eff3e87b3610b3fb6370050b3700b9aa36e0f95e40a619e130445"
+  },
+  "behavioral_evidence": "settings-host.json: 33 exact named tests, zero skips, with declared ports and full-build limits; managed-host.json separately executes the actual CrawlerProfileResolver regression.",
+  "formatting": "ktlint 1.3.1 passed the merged settings owners and both budget-scope copy updates; scoped git diff --check clean.",
+  "followup_review": {
+    "observed_at": "2026-12-14T05:58:00.053635+00:00",
+    "scope": "Root reviewed the two budget-copy edits and unchanged surrounding Compose calls. Completed jobs now identify their shared budget values as the last observed update; unresolved historical usage is not described as a current reservation. No compiler or device qualification added."
+  },
+  "prior_source_review": {
+    "observed_at": "2026-12-14T06:24:21.908235+00:00",
+    "ui_sources": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligenceSettingsPanel.kt": "c60e2cc50134c73794af41807670c5f764386bc47b950fa36802906f8a466270",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligenceSettingsViewModel.kt": "c2bfe76f28e015b71f05ba9d2bcddd200ffbb4fac1a46023cac6b5522c7a28f9",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentation.kt": "435b5927d4eaf923c03397764e961fcdc1969f75857a355c4928b2eae2b667be",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerJobsPanel.kt": "aa6b0c3b270e1ed4d94d66df1436936f8b27c61d968ccaad63a938c824c8e2a3",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerJobDetailsPanel.kt": "56cb6ffb1c731b68d8cd87fa79806458ffa0e1928da0f15ebb6f11985b82af69",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginConfigurationDialog.kt": "e7ceeb67532c594cc0a0b2147dac7145da00726db3a09ea50de7dd349a0954e7",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingScreen.kt": "e29affd93dfc20f33e76b4815d8594fd19aaff7bc43feae1e059cd4270e73f30",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalIntelligenceSettingsPanel.kt": "62f54446210bed9b18eb1016f4fdb66d626327e9c5751867692c27488f25f8c5",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalProfileChoices.kt": "947dbb72631eff3e87b3610b3fb6370050b3700b9aa36e0f95e40a619e130445"
+    }
+  },
+  "integration_repair_review": {
+    "parent": "172af9a4c19420e3ac03cab9c9797375916a3996",
+    "scope": "Focused source review of duplicate-profile presentation, strict routing and unknown capture times; no new Android compiler, screenshot or device claim."
+  }
+}

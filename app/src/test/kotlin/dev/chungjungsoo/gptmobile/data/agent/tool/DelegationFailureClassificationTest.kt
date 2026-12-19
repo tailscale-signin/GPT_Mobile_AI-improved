@@ -6,7 +6,7 @@ import org.junit.Test
 
 class DelegationFailureClassificationTest {
     @Test fun deterministicConfigurationErrorsAreNotTransientConnectivity() {
-        listOf("REASONING_OFF_UNSUPPORTED", "REASONING_ON_UNSUPPORTED", "LOCAL_CONTEXT_EXHAUSTED", "NATIVE_SESSION_QUARANTINED", "This artifact/runtime/backend was interrupted inside native code.").forEach {
+        listOf("REASONING_OFF_UNSUPPORTED", "REASONING_ON_UNSUPPORTED", "LOCAL_CONTEXT_EXHAUSTED", "SELECTED_MODEL_NOT_LOADED: The exact selected model is advertised but not loaded.", "NATIVE_SESSION_QUARANTINED", "This artifact/runtime/backend was interrupted inside native code.").forEach {
             assertTrue(isDeterministicDelegateConfigurationFailure(it))
         }
         listOf("HTTP 429", "LOCAL_SERVICE_UNREACHABLE", "connection refused", "HTTP 503").forEach {

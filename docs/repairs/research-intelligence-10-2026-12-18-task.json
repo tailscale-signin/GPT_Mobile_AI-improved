@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "1f3028bf1e9a39f28509fc77974883e5979191a6",
+  "intent": "Integrate Research Intelligence 10.0 with the shared intelligence range, evidence acquisition, completion and research UI while retaining accepted task authority.",
+  "status": "READY_FOR_HOSTED_QUALIFICATION"
+}

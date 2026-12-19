@@ -1,0 +1,21 @@
+JUnit version 4.13.2
+..E...E.......
+Time: 0.056
+There were 2 failures:
+1) terminalTransportFailuresRejectAnOtherwiseAllowedReplayHint(dev.chungjungsoo.gptmobile.data.network.TlsTransportFailureTest)
+java.lang.AssertionError: expected:<false> but was:<true>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.network.TlsTransportFailureTest.terminalTransportFailuresRejectAnOtherwiseAllowedReplayHint(TlsTransportFailureTest.kt:24)
+2) incompleteCauseChainsCannotPublishReplayPermission(dev.chungjungsoo.gptmobile.data.network.TlsTransportFailureTest)
+java.lang.AssertionError: expected:<false> but was:<true>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.network.TlsTransportFailureTest.incompleteCauseChainsCannotPublishReplayPermission(TlsTransportFailureTest.kt:40)
+
+FAILURES!!!
+Tests run: 12,  Failures: 2

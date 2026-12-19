@@ -4,6 +4,15 @@ set -euo pipefail
 
 [[ "$GITHUB_REF" == refs/heads/main && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 canonical=$(PYTHONPATH=gateway python3 -c 'from v14 import VERSION; print(VERSION)')
+if [[ "$canonical" == 20.* ]]; then
+    python3 scripts/check_gateway_generation.py --require-release-qualification
+    qualification=$(mktemp)
+    python3 scripts/qualify_gateway_exclusive.py --output "$qualification" --require-certified || {
+        rm -f "$qualification"
+        exit 1
+    }
+    rm -f "$qualification"
+fi
 version=$canonical
 payload=dist/windows
 if [[ "${1:-}" == --v17-transition ]]; then
@@ -33,6 +42,19 @@ jq -e --arg version "$version" '.version == $version and (.passed | length > 0)'
 unzip -p "$zip" release.json |
     jq -e --arg version "$version" --arg sha "$GITHUB_SHA" '.version == $version and .sourceCommit == $sha' > /dev/null
 
+signature_note='The installer has no Windows Authenticode signature.'
+if [[ -f authenticode.json || "${version%%.*}" -ge 20 ]]; then
+    [[ "${GATEWAY_WINDOWS_SIGNER_SHA256:-}" =~ ^[a-fA-F0-9]{64}$ ]]
+    jq -es --arg version "$version" --arg sha "$GITHUB_SHA" --arg signer "$GATEWAY_WINDOWS_SIGNER_SHA256" \
+        --arg digest "$(sha256sum "$installer" | cut -d' ' -f1)" '
+        length == 1 and (.[0] | .version == $version and .revision == $sha and
+        .timestamped == true and .sha256 == $digest and
+        (.signer | ascii_downcase) == ($signer | ascii_downcase))' authenticode.json >/dev/null
+    signature_note='The Windows installer has a verified timestamped Authenticode signature.'
+elif [[ -n "${GATEWAY_WINDOWS_SIGNER_SHA256:-}" && "${1:-}" != --v17-transition ]]; then
+    echo "::error::Missing configured Windows signing receipt." >&2
+    exit 1
+fi
 for name in "$zip" "$installer"; do verify_provenance "$name"; done
 
 # A lost create/upload response can leave an unpublished release on GitHub.
@@ -63,7 +85,7 @@ fi
     if [[ "$version" == 17.0.2 && "$canonical" == 18.0.0 ]]; then
         printf 'This transition release upgrades the v17 updater. After Gateway restarts, check for updates again to install Gateway 18. Automatic updates continue when idle.\n\n'
     fi
-    printf 'The installer and portable ZIP carry GitHub Actions signed provenance for this source revision. The installer has no Windows Authenticode signature. CI verified the installer and update smoke scenarios. Physical Android and Windows integration requires its own observed results.\n'
+    printf 'The installer and portable ZIP carry GitHub Actions signed provenance for this source revision. %s CI verified the installer and update smoke scenarios. Physical Android and Windows integration requires its own observed results.\n' "$signature_note"
     if [[ -f "../../docs/repairs/post-1349-github-read-recovery-2026-11-17.md" ]]; then
         printf '\n[Feature delivery and qualification](https://github.com/%s/blob/%s/docs/repairs/post-1349-github-read-recovery-2026-11-17.md)\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
     fi

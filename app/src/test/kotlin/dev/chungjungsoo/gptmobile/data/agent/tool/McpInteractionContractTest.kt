@@ -25,4 +25,21 @@ class McpInteractionContractTest {
         assertFalse(supportedFormField(parse("""{"type":"string","pattern":".*"}""").jsonObject))
         assertNotNull(schemaError(parse("""{"${'$'}ref":"https://example.com/schema"}""").jsonObject, parse("{}")))
     }
+
+    @Test
+    fun outputValidationUsesTheSameLocalReferencesAndBoundsAsAdmission() {
+        val schema = parse("""{"type":"object","required":["count"],"properties":{"count":{"${'$'}ref":"#/${'$'}defs/Count"}},"${'$'}defs":{"Count":{"type":"integer","exclusiveMinimum":0}}}""").jsonObject
+        assertNull(schemaError(schema, parse("""{"count":1}""")))
+        assertNotNull(schemaError(schema, parse("""{"count":0}""")))
+        assertNotNull(schemaError(schema, parse("""{"count":1.5}""")))
+        assertNotNull(schemaError(parse("""{"type":"object","unevaluatedProperties":false}""").jsonObject, parse("{}")))
+    }
+
+    @Test
+    fun formChoiceLabelsRemainDisplayMetadataWhileValuesAreValidated() {
+        val field = parse("""{"type":"string","enum":["one","two"],"enumNames":["First","Second"]}""").jsonObject
+        assertTrue(supportedFormField(field))
+        assertNull(schemaError(field, parse("\"one\"")))
+        assertNotNull(schemaError(field, parse("\"First\"")))
+    }
 }

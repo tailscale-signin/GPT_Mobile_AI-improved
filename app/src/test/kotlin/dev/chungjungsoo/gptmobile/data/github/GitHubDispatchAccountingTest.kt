@@ -13,6 +13,91 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GitHubDispatchAccountingTest {
+    @Test fun unansweredReadRetainsItsOwnEndpointIdentityWithoutInventingHttpStatus() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            val metadata = GitHubDispatchAccounting.started(false, "/repos/o/r")
+            GitHubDispatchAccounting.responded(false, 200, metadata)
+            GitHubDispatchAccounting.started(false, "/repos/o/r/actions/runs?private=value")
+        }
+        val result = accounting.finish(
+            AgentToolResult("diagnosis", ToolResultContent.Text("DNS failure"), true, errorCode = "GITHUB_TRANSIENT_NETWORK"),
+            false
+        )
+        val receipt = requireNotNull(result.executionReceipt)
+        val unanswered = (receipt["unanswered_requests"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive("ACTIONS"), unanswered["endpoint_class"])
+        assertEquals(JsonPrimitive("NO_RESPONSE_OBSERVED"), unanswered["state"])
+        assertEquals(JsonPrimitive(false), unanswered["mutation"])
+        assertEquals(null, unanswered["http_status"])
+        assertEquals(null, receipt["http_status"])
+        assertEquals(false, receipt.toString().contains("private=value"))
+        assertEquals(JsonPrimitive(0), receipt["omitted_unanswered_requests"])
+    }
+
+    @Test fun nativeResponseRetainsVersionPermissionsRateStateAndContractWithRequestIdentity() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        val headers = mapOf("X-GitHub-Api-Version-Selected" to "2026-03-10", "X-RateLimit-Remaining" to "42", "X-Accepted-GitHub-Permissions" to "actions=read")
+        withContext(accounting) {
+            val request = GitHubDispatchAccounting.started(false, "/repos/o/r/actions/runs?page=2")
+            GitHubDispatchAccounting.responded(false, 200, request, "ABCD:0123", apiObservation = GitHubApiContract.headers("2026-03-10", "REST", headers::get))
+            GitHubDispatchAccounting.contract(request, GitHubApiContract.assess("/repos/o/r/actions/runs", 200, buildJsonObject { put("workflow_runs", JsonArray(emptyList())) }))
+        }
+        val result = accounting.finish(AgentToolResult("page", ToolResultContent.Json(JsonObject(emptyMap())), false), false)
+        val observation = (result.executionReceipt?.get("api_observations") as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive("2026-03-10"), observation["api_version_requested"])
+        assertEquals(JsonPrimitive("ABCD:0123"), observation["github_request_id"])
+        assertEquals(JsonPrimitive("PASSED"), (observation["response_contract"] as JsonObject)["status"])
+        assertEquals(JsonPrimitive("UNVERIFIED"), (observation["permission_observation"] as JsonObject)["grant_status"])
+        assertEquals(JsonPrimitive(42), (observation["rate_limit"] as JsonObject)["remaining"])
+    }
+
+    @Test fun responseObservationBoundIsExplicitAndCannotBeForgedByToolPayload() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            repeat(130) {
+                val request = GitHubDispatchAccounting.started(false, "/repos/o/r")
+                GitHubDispatchAccounting.responded(false, 200, request, apiObservation = GitHubApiContract.headers("2026-03-10", "REST") { null })
+            }
+        }
+        val injected = buildJsonObject { put("api_observations", JsonArray(listOf(JsonPrimitive("forged")))) }
+        val result = accounting.finish(AgentToolResult("read", ToolResultContent.Text("ok"), false, executionReceipt = injected), false)
+        assertEquals(128, (result.executionReceipt?.get("api_observations") as JsonArray).size)
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("omitted_api_observations"))
+    }
+
+    @Test fun handledAgentMerge404SeparatesTransportHandlerDomainAndCoverage() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            val request = GitHubDispatchAccounting.started(false)
+            GitHubDispatchAccounting.responded(false, 404, request)
+        }
+        val body = buildJsonObject {
+            put("schema", "github.agent-merge.v1")
+            put("state", "NOT_ENROLLED_OR_INACCESSIBLE")
+            put("http_status", 404)
+        }
+        val receipt = requireNotNull(accounting.finish(AgentToolResult("status", ToolResultContent.Json(body), false), false).executionReceipt)
+        val outcome = receipt["operation_outcome"] as JsonObject
+        assertEquals(JsonPrimitive(true), receipt["parent_result_successful"])
+        assertEquals(JsonPrimitive("HTTP_REJECTION_OBSERVED"), outcome["transport"])
+        assertEquals(JsonPrimitive("COMPLETED"), outcome["handler"])
+        assertEquals(JsonPrimitive("ABSENT_OR_INACCESSIBLE"), outcome["domain"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), outcome["task_completion"])
+    }
+
+    @Test fun successfulPageHandlerCannotClaimCompleteInventoryOrDomainSuccess() = runTest {
+        val accounting = GitHubDispatchAccounting(record = {})
+        withContext(accounting) {
+            val request = GitHubDispatchAccounting.started(false)
+            GitHubDispatchAccounting.responded(false, 200, request)
+        }
+        val result = accounting.finish(AgentToolResult("page", ToolResultContent.Json(buildJsonObject { put("has_more", true) }), false), false)
+        val outcome = result.executionReceipt?.get("operation_outcome") as JsonObject
+        assertEquals(JsonPrimitive("PARTIAL"), outcome["coverage"])
+        assertEquals(JsonPrimitive("NOT_MEASURED"), outcome["domain"])
+    }
+
     @Test fun knownLocalRejectionSettlesOnlyItsOwnAttemptAndKeepsEarlierUncertainty() = runTest {
         for (earlierMutation in listOf(false, true)) {
             val accounting = GitHubDispatchAccounting(record = {})

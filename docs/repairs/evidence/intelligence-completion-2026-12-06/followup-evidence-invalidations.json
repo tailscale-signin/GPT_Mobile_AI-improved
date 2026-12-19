@@ -1,0 +1,28 @@
+{
+  "continuation-fast-contracts": {
+    "evidence": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/fast-receipt-initial.json",
+      "scope": "Complete canonical fast gate: current inventory/ownership/CI/dependency/package/security contracts; 1307 host test cases (1300 passed,7 environment skips); Android regex/resource and whitespace checks. Includes13 architecture-owner controls and6 exact task-artifact SQL cases.",
+      "limitations": "Source/host checks only. Expected failure and download-retry text comes from negative-control fixtures, not real Android compilation. No Android/Room/Compose/device/provider/release execution is implied.",
+      "source_binding": {
+        "scripts/validate-local.sh": "3ca38392c3a40e54f1e422d9f12eee997c07a65848beae2e3d6e893fccfdc57d",
+        "scripts/check_architecture_owners.py": "649ea95dee9c89d63e995990bfc2bf3beb4c870918259698acdb80997460c2c3",
+        "scripts/tests/test_architecture_owners.py": "1b10bd1e3c63d5fdc649486f1114c11c9d65c3724387d3aefef61f0141098600",
+        "scripts/tests/test_task_artifact_queries.py": "975d57c1bb9c9d3935cfd5752fa37fe8977f688ab2f5f715718aa8ea7d48e49a",
+        "scripts/tests/test_ci_modernization.py": "d1394424618f8aa5ac8d69a6998f276baeb12f3f38199b85966bb9dac1141ef0",
+        "docs/architecture/authority-boundaries.json": "b3d00b86a27497606b5aee6c4599fbb3973379ef5c2dc10054e85c9d885cbf85",
+        ".github/workflows/pr-validation.yml": "f2d064711e846562262ec11dac61095e10a4ececf91a54bf9c09599f49570e91",
+        "app/src/main/assets/diagnostics/app-code-inventory.json": "74d0c9974a65bcfe8ab54ba43c125a91cb46f3d00ad9b6bc79480f99375a48ea",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt": "740daf49c95ec6f885c7d0fe9ee637d3ba907c00bed73ca0e0e1a2767c8c78ef"
+      }
+    },
+    "changed_paths": [
+      "scripts/tests/test_ci_modernization.py",
+      "docs/architecture/authority-boundaries.json",
+      ".github/workflows/pr-validation.yml"
+    ],
+    "reason": "Source edited by compatibility/CI follow-up; earlier receipt preserved as historical evidence."
+  }
+}

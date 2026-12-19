@@ -150,7 +150,7 @@ class DurablePromptQueueModelPreparationTest {
 
     private suspend fun settledStart(dispatcher: DurablePromptQueue, lease: GatewaySubmissionRecord, request: AgentRunRequest): GatewayQueuedChatState = withTimeout(5_000) {
         var state = dispatcher.startGatewayTurn(lease, request, observation())
-        while (state.state == GatewayQueuedState.WAITING_FOR_GATEWAY) {
+        while (state.state == GatewayQueuedState.PREPARING) {
             delay(1)
             state = dispatcher.startGatewayTurn(lease, request, observation())
         }
@@ -160,13 +160,13 @@ class DurablePromptQueueModelPreparationTest {
     @Test fun acceptedLeasePreparesItsFrozenModelThenFreshReadinessStartsTheSameRunOnce() = runBlocking {
         val (lease, request) = claim()
         val first = queue.startGatewayTurn(lease, request, observation(sleeping = true))
-        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, first.state)
+        assertEquals(GatewayQueuedState.PREPARING, first.state)
         withTimeout(5_000) { while (reads < 2) delay(1) }
         assertEquals(1, loads)
         assertEquals(2, reads)
         assertTrue(dispatched.isEmpty())
         assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
-        assertEquals(GatewayQueuedState.QUEUED, settledStart(queue, lease, request).state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
         settledStart(queue, lease, request)
         assertEquals(listOf(request), dispatched)
         assertEquals(1, loads)
@@ -239,7 +239,7 @@ class DurablePromptQueueModelPreparationTest {
         database.agentRunDao().upsert(run.copy(status = "INTERRUPTED", completedAt = 1, terminalError = "SERVICE_STOPPED"))
         val restarted = requireNotNull(store.resumedRequest(lease, profile))
         assertEquals(original, restarted)
-        assertEquals(GatewayQueuedState.QUEUED, settledStart(queue, lease, restarted).state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, restarted).state)
         assertEquals(1, loads)
         assertEquals(listOf(original), dispatched)
         assertFalse(dispatched.single().platform.reasoning)
@@ -262,7 +262,7 @@ class DurablePromptQueueModelPreparationTest {
         assertTrue(store.resumeModelPreparation(blocked))
         rejectLoad = false
         val resumed = database.gatewayJobDao().queuedDispatches().single()
-        assertEquals(GatewayQueuedState.QUEUED, settledStart(newQueue(), resumed, request).state)
+        assertEquals(GatewayQueuedState.SENDING, settledStart(newQueue(), resumed, request).state)
         assertEquals(2, loads)
         assertEquals(listOf(request), dispatched)
     }

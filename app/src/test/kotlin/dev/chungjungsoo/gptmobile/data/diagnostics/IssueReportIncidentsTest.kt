@@ -3,6 +3,13 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.CombinedRecordCheckpoint
+import dev.chungjungsoo.gptmobile.data.agent.CombinedRecordProtocol
+import dev.chungjungsoo.gptmobile.data.agent.CombinedRecordRecoverySession
+import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderRecoveryFailure
 import dev.chungjungsoo.gptmobile.data.github.GitHubCooldownActive
 import dev.chungjungsoo.gptmobile.data.github.GitHubRateLimitManager
@@ -13,6 +20,8 @@ import dev.chungjungsoo.gptmobile.data.network.error.ErrorClassification
 import dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure
 import io.ktor.http.headersOf
 import java.io.File
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,6 +43,112 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportIncidentsTest {
+    @Test fun reviewCapacityRetainsItsCauseAndObservedPhaseWithoutInventingTransport() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        IssueReportIncidents.chatFailure(
+            "GITHUB_REVIEW_CAPACITY",
+            false,
+            null,
+            mapOf("run_id" to "review-capacity", "failed_stage" to "answer_review")
+        )
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("REVIEW_INPUT_REQUIRED", report.errorCode)
+        assertEquals("answer_review", report.context?.stage)
+        assertNull(report.context?.dispatched)
+        assertNull(report.context?.remoteAcceptance)
+        assertEquals(
+            JsonPrimitive(IssueReportContext.identifierHash("chat-error-code", "GITHUB_REVIEW_CAPACITY")),
+            report.context?.diagnostics?.values?.get("original_error_code_hash")
+        )
+        assertFalse(report.approvedPayload().contains("UNRECOGNIZED"))
+    }
+
+    @Test fun reviewCapacityKeepsAnObservedUnsentAttemptDistinctFromUnknownTransport() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        IssueReportIncidents.chatFailure(
+            "GITHUB_REVIEW_CAPACITY",
+            false,
+            null,
+            mapOf("run_id" to "unsent-review-capacity", "failed_stage" to "answer_review", "dispatched" to false)
+        )
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("REVIEW_INPUT_REQUIRED", report.errorCode)
+        assertEquals(false, report.context?.dispatched)
+        assertNull(report.context?.remoteAcceptance)
+    }
+
+    @Test fun applicationOwnedAppendUncertaintyKeepsItsReviewEvidenceAndUnknownTransport() = runBlocking {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val checkpoint = CombinedRecordCheckpoint(snapshotDigest = "private-snapshot", revisionId = "private-revision", lastAttemptOutcome = "UNKNOWN")
+        val forbidden = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> { error("Unknown completion must not dispatch") }
+        }
+        val session = CombinedRecordRecoverySession(
+            forbidden,
+            CombinedRecordProtocol(checkpoint, emptySet(), emptySet(), emptySet(), 10_000),
+            1,
+            restored = true,
+            acceptedAppend = true,
+            validateAccess = {},
+            save = { error("The guard must retain the saved cursor unchanged") }
+        ) { _, _ -> error("Unknown completion must not append") }
+        val failure = session.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
+        IssueReportIncidents.chatFailure(failure.errorCode, false, null, failure.failureDetails.orEmpty() + mapOf("provider" to "OPENROUTER", "run_id" to "private-run"))
+        val report = IssueReportIncidents.pending.value.single()
+        val context = requireNotNull(report.context)
+        val diagnostics = requireNotNull(context.diagnostics)
+        assertEquals("REMOTE_OUTCOME_UNKNOWN", report.errorCode)
+        assertEquals("final_synthesis", context.stage)
+        assertEquals("REVIEW_SAVED_RECOVERY", context.recoveryAction)
+        assertEquals(true, context.requiresReconciliation)
+        assertEquals(false, context.retryable)
+        assertEquals(false, context.resumeAllowed)
+        assertEquals("INCIDENT", diagnostics.area)
+        assertEquals(JsonPrimitive("APPLICATION"), diagnostics.values["incident_origin"])
+        assertEquals(JsonPrimitive("TYPED_EVIDENCE"), diagnostics.values["incident_evidence_status"])
+        assertEquals(JsonPrimitive("EXPLICIT_CAUSE"), diagnostics.values["causal_provenance"])
+        assertEquals(JsonPrimitive("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN"), diagnostics.values["causal_failure_code"])
+        assertTrue(IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE in diagnostics.requiredServiceFeatures())
+        assertEquals(JsonPrimitive(IssueReportContext.identifierHash("incident-cause:EXPLICIT_CAUSE", "private-snapshot:private-revision:0")), diagnostics.values["causal_id_hash"])
+        assertEquals(JsonPrimitive(IssueReportContext.identifierHash("chat-error-code", failure.errorCode)), diagnostics.values["original_error_code_hash"])
+        assertNull(context.dispatched)
+        assertNull(context.remoteAcceptance)
+        assertNull(context.httpStatus)
+        assertNull(context.invocationIdHash)
+        assertTrue(context.unavailableFields.containsAll(listOf("dispatched", "remoteAcceptance", "httpStatus", "invocationIdHash")))
+        assertTrue(IssueReportContext.validDiagnosticsIn(IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context)))
+        assertFalse(report.approvedPayload().contains("private-"))
+    }
+
+    @Test fun anUnownedAppendCodeCannotInventTheApplicationReviewClassification() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val fields = mapOf(
+            "failed_stage" to "final_synthesis",
+            "failure_origin" to "APPLICATION",
+            "requires_reconciliation" to true,
+            "retryable" to false,
+            "resume_allowed" to false,
+            "request_replay_allowed" to false,
+            "recovery_action" to "REVIEW_SAVED_RECOVERY"
+        )
+        for ((index, incomplete) in listOf(emptyMap(), fields - "failure_origin", fields + ("failure_origin" to "PROVIDER"), fields + ("retryable" to true), fields + ("requires_reconciliation" to false)).withIndex()) {
+            IssueReportIncidents.chatFailure("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN", false, null, incomplete + ("run_id" to "incomplete-$index"))
+            val report = IssueReportIncidents.pending.value.last()
+            assertEquals("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN", report.errorCode)
+            assertFalse(report.errorCode == "REMOTE_OUTCOME_UNKNOWN")
+            val context = requireNotNull(report.context)
+            assertEquals(incomplete["recovery_action"], context.recoveryAction)
+            assertEquals(incomplete["retryable"], context.retryable)
+            assertEquals(incomplete["resume_allowed"], context.resumeAllowed)
+            assertEquals(incomplete["requires_reconciliation"], context.requiresReconciliation)
+            assertEquals(JsonPrimitive("UNAVAILABLE"), context.diagnostics?.values?.get("causal_provenance"))
+            assertNull(context.dispatched)
+            assertNull(context.remoteAcceptance)
+            assertNull(context.httpStatus)
+            assertNull(context.invocationIdHash)
+        }
+    }
+
     @Test fun groupedQuotaReportsKeepImmutableApprovalSnapshotsAndLaterOccurrences() = runBlocking {
         LocalDiagnosticsPolicy.setEnabled(true)
         val fields = mapOf(
@@ -437,14 +552,14 @@ class IssueReportIncidentsTest {
     }
 
     @Test
-    fun debugOptInProducesOneReportForRepeatedErrorAndOnlyProjectedLogs() {
+    fun debugOptInProducesOneReportForTheSameObservedAttemptAndOnlyProjectedLogs() {
         IssueReportIncidents.chatFailure("LOCAL_PREFILL_TIMEOUT", false)
         assertTrue(IssueReportIncidents.pending.value.isEmpty())
 
         LocalDiagnosticsPolicy.setEnabled(true)
         IssueReportIncidents.log("Android", "E", tracking = true)
         IssueReportIncidents.log("VoiceEngine", "I", tracking = false)
-        repeat(2) { IssueReportIncidents.chatFailure("LOCAL_PREFILL_TIMEOUT", false) }
+        repeat(2) { IssueReportIncidents.chatFailure("LOCAL_PREFILL_TIMEOUT", false, null, mapOf("run_id" to "owned-run", "invocation_id" to "owned-attempt")) }
         val report = IssueReportIncidents.pending.value.single()
         assertEquals("LOCAL_PREFILL_TIMEOUT", report.errorCode)
         assertEquals("chat", report.feature)
@@ -560,9 +675,9 @@ class IssueReportIncidentsTest {
         IssueReportIncidents.chatFailure("UNRECOGNIZED_CAUSE", false, null, admission)
 
         val reports = IssueReportIncidents.pending.value
-        assertEquals(2, reports.size)
-        assertEquals(listOf("CHAT_FAILED", "CHAT_FAILED"), reports.map { it.errorCode })
-        assertEquals(listOf("provider_admission", "final_synthesis"), reports.map { it.context?.stage })
+        assertEquals(3, reports.size)
+        assertEquals(listOf("CHAT_FAILED", "CHAT_FAILED", "CHAT_FAILED"), reports.map { it.errorCode })
+        assertEquals(listOf("provider_admission", "final_synthesis", "provider_admission"), reports.map { it.context?.stage })
     }
 
     @Test
@@ -575,8 +690,8 @@ class IssueReportIncidentsTest {
         IssueReportIncidents.chatFailure("UNRECOGNIZED_CAUSE", false, first)
 
         val reports = IssueReportIncidents.pending.value
-        assertEquals(2, reports.size)
-        assertEquals(listOf("CHAT_FAILED", "CHAT_FAILED"), reports.map { it.errorCode })
+        assertEquals(3, reports.size)
+        assertEquals(listOf("CHAT_FAILED", "CHAT_FAILED", "CHAT_FAILED"), reports.map { it.errorCode })
         assertTrue(reports.mapNotNull { it.context?.exceptionFingerprint }.distinct().size == 2)
         assertFalse(reports.any { "PRIVATE_" in it.approvedPayload() })
     }
@@ -589,7 +704,7 @@ class IssueReportIncidentsTest {
         IssueReportIncidents.chatFailure("GATEWAY_ENGINEERING_GITHUB_REQUIRED", false)
 
         assertEquals(
-            listOf("GATEWAY_ENGINEERING_GITHUB_REQUIRED", "GATEWAY_REMOTE_SURFACE_NOT_ADMITTED"),
+            listOf("GATEWAY_ENGINEERING_GITHUB_REQUIRED", "GATEWAY_REMOTE_SURFACE_NOT_ADMITTED", "GATEWAY_ENGINEERING_GITHUB_REQUIRED"),
             IssueReportIncidents.pending.value.map { it.errorCode }
         )
     }
@@ -867,6 +982,31 @@ class IssueReportIncidentsTest {
     }
 
     @Test
+    fun typedApplicationRejectionsRemainActionableWithoutChangingUnknownRemoteOutcome() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val codes = listOf("COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN", "GATEWAY_CONVERSATION_READ_ONLY", "TOOL_BATCH_REJECTED", "TOOL_BATCH_OVERSIZE")
+        for (code in codes) {
+            IssueReportIncidents.chatFailure(
+                code,
+                false,
+                null,
+                mapOf("run_id" to "private-$code", "requires_reconciliation" to true, "remote_acceptance" to "UNKNOWN", "message" to "private provider body")
+            )
+        }
+        val reports = IssueReportIncidents.pending.value
+        assertEquals(codes, reports.map { it.errorCode })
+        for (report in reports) {
+            assertEquals(true, report.context?.requiresReconciliation)
+            assertEquals("UNKNOWN", report.context?.remoteAcceptance)
+            assertNull(report.context?.retryable)
+            assertNull(report.context?.resumeAllowed)
+            assertEquals(JsonPrimitive(report.errorCode), report.context?.diagnostics?.values?.get("causal_failure_code"))
+            assertFalse(report.toString().contains("private provider body"))
+            assertFalse(report.toString().contains("private-${report.errorCode}"))
+        }
+    }
+
+    @Test
     fun toolFailureRetainsOnlyAnAllowlistedCodeAndNeverTheRawProviderCode() {
         LocalDiagnosticsPolicy.setEnabled(true)
         IssueReportIncidents.log("Tool", "E", tracking = false, code = "INVALID_ARGUMENTS")
@@ -933,8 +1073,9 @@ class IssueReportIncidentsTest {
         LocalDiagnosticsPolicy.setEnabled(true)
         val codes = listOf("DNS_RESOLUTION_FAILED", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "NETWORK_TIMEOUT", "TLS_FAILURE")
         for (code in codes) {
-            AppLogRecorder.record("MCP", "private connection details", "E", reportCode = code)
-            AppLogRecorder.record("Tool", "private tool details", "E", reportCode = code)
+            val fields = mapOf("run_id" to "transport-run", "call_id" to "transport-$code", "phase" to "tool_execution")
+            AppLogRecorder.record("MCP", "private connection details", "E", reportCode = code, reportFields = fields)
+            AppLogRecorder.record("Tool", "private tool details", "E", reportCode = code, reportFields = fields)
         }
 
         assertEquals(codes, IssueReportIncidents.pending.value.map { it.errorCode })
@@ -1127,6 +1268,37 @@ class IssueReportIncidentsTest {
         assertEquals(listOf("first-run", "second-run").map { IssueReportContext.identifierHash("run", it) }, reports.map { it.context?.runIdHash })
         assertEquals(1, reports.map { it.context?.callIdHash }.distinct().size)
         assertEquals(IssueReportContext.identifierHash("call", "same-deterministic-checklist-call"), reports.first().context?.callIdHash)
+    }
+
+    @Test fun originalOperationAndCurrentAttemptPreventDistinctRefusalsFromDisappearing() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        fun fields(attempt: String, dispatched: Boolean) = mapOf(
+            "run_id" to "owned-run",
+            "call_id" to "retained-call",
+            "dispatched" to dispatched,
+            "requires_reconciliation" to true,
+            "observed_outcome" to buildJsonObject {
+                put("schema", "gptmobile.observed-outcome.v1")
+                put("version", 1)
+                put("execution_authority", false)
+                put("budget_authority", false)
+                put("operation_hash", "a".repeat(64))
+                put("original_attempt_hash", "b".repeat(64))
+                put("attempt_hash", attempt.repeat(64))
+            }
+        )
+        IssueReportIncidents.failure(ReportFeature.TOOLS, "TOOL_RECONCILIATION_REQUIRED", null, fields("b", true), "TOOL_RESULT")
+        val original = IssueReportIncidents.pending.value.single()
+        val approved = original.approvedPayload()
+        repeat(2) { IssueReportIncidents.failure(ReportFeature.TOOLS, "TOOL_RECONCILIATION_REQUIRED", null, fields("c", false), "TOOL_RESULT") }
+        val reports = IssueReportIncidents.pending.value
+        assertEquals(2, reports.size)
+        assertEquals(approved, reports.first().approvedPayload())
+        assertEquals(true, reports.first().context?.dispatched)
+        assertEquals(false, reports.last().context?.dispatched)
+        assertTrue(reports.all { it.context?.requiresReconciliation == true })
+        assertEquals(reports.first().context?.diagnostics?.values?.get("incident_episode_hash"), reports.last().context?.diagnostics?.values?.get("incident_episode_hash"))
+        assertNotEquals(reports.first().context?.diagnostics?.values?.get("incident_attempt_hash"), reports.last().context?.diagnostics?.values?.get("incident_attempt_hash"))
     }
 
     @Test

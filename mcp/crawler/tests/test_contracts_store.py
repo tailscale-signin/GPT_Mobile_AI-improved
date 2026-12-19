@@ -24,14 +24,14 @@ class DurableCrawlerTest(unittest.TestCase):
         args = {"seeds": ["https://example.org/guide"], "idempotencyKey": key, **changes}
         return self.store.start(request("start", args), self.grant)
 
-    def publish(self, job, text="A legitimate short page.", links=()):
+    def publish(self, job, text="A legitimate short page.", links=(), retrieval_status="readable", discovery_only=False):
         claim = self.store.claim(job, self.grant)
         attempt = self.store.reserve_request(job, self.grant, claim["generation"], claim["url"])
         self.store.record_bytes(attempt, len(text.encode()), len(text.encode()))
         self.store.finish_attempt(attempt)
         revision = digest(claim["url"] + text)
         document = {"sourceId": digest(claim["url"]), "documentRevision": revision, "contentHash": digest(text), "text": text,
-                    "requestedUrl": claim["url"], "coverage": {"fullText": None, "abstractOnly": None}}
+                    "requestedUrl": claim["url"], "retrievalStatus": retrieval_status, "coverage": {"fullText": None, "abstractOnly": None, "discoveryOnly": discovery_only}}
         self.store.publish(claim, self.grant, document, text.encode(), links)
         return claim
 
@@ -39,6 +39,42 @@ class DurableCrawlerTest(unittest.TestCase):
         with self.assertRaises(CrawlerError) as caught:
             callback()
         self.assertEqual(code, caught.exception.code)
+
+    def test_partial_and_unknown_captures_do_not_satisfy_source_goal(self):
+        for key, retrieval_status, expected in (("partial", "partial", "partial"),
+                                                ("unknown", None, "partial"),
+                                                ("readable", "readable", "complete")):
+            job = self.start(key=key, sourceGoal=1)
+            self.publish(job, retrieval_status=retrieval_status)
+            self.store.finish(job, self.grant, "frontier_exhausted")
+            status = self.store.status(job, self.grant)
+            self.assertEqual(expected, status["outcome"])
+            self.assertEqual(1, status["progress"]["newDocuments"])
+            self.assertEqual(int(retrieval_status == "readable"), status["progress"]["readableNewDocuments"])
+            self.assertEqual(int(retrieval_status != "readable"), status["progress"]["partialOrUnknownNewDocuments"])
+
+    def test_discovery_index_does_not_satisfy_goal_and_deep_links_remain_in_scope(self):
+        job = self.start(key="feed-discovery", mode="deep", sourceGoal=1, maxPages=3, maxDepth=1)
+        self.publish(job, text="Retained sitemap", links=("https://example.org/article", "https://elsewhere.example/article"), discovery_only=True)
+        before = self.store.status(job, self.grant)
+        self.assertEqual(1, before["progress"]["discoveryNewDocuments"])
+        self.assertEqual(0, before["progress"]["readableNewDocuments"])
+        self.assertEqual(1, before["progress"]["pendingUrls"])
+        claim = self.publish(job, text="Retained article")
+        self.assertEqual("https://example.org/article", claim["url"])
+        self.store.finish(job, self.grant, "frontier_exhausted")
+        after = self.store.status(job, self.grant)
+        self.assertEqual("complete", after["outcome"])
+        self.assertEqual(1, after["progress"]["readableNewDocuments"])
+        self.assertEqual(1, after["progress"]["discoveryNewDocuments"])
+
+    def test_index_alone_remains_partial(self):
+        job = self.start(key="index-only", sourceGoal=1)
+        self.publish(job, discovery_only=True)
+        self.store.finish(job, self.grant, "frontier_exhausted")
+        status = self.store.status(job, self.grant)
+        self.assertEqual("partial", status["outcome"])
+        self.assertEqual(0, status["progress"]["readableNewDocuments"])
 
     def test_resume_references_content_and_parent_deletion_keeps_child_evidence(self):
         job = self.start()
@@ -89,7 +125,7 @@ class DurableCrawlerTest(unittest.TestCase):
         self.store.close()
         self.store = Store(self.path, clock=lambda: self.now)
         self.assertEqual("Pre-migration evidence 😀", self.store.results(job, self.grant)["chunks"][0]["text"])
-        self.assertEqual(3, self.store.db.execute("PRAGMA user_version").fetchone()[0])
+        self.assertEqual(4, self.store.db.execute("PRAGMA user_version").fetchone()[0])
         self.assertEqual(1, len(list(self.path.parent.glob("crawler.sqlite.schema2.*.backup"))))
 
     def test_temporary_evidence_expires_and_cannot_be_pinned_by_implicit_import(self):
@@ -166,6 +202,9 @@ class DurableCrawlerTest(unittest.TestCase):
         self.assertTrue(first["hasMoreWithinSnapshot"])
         cursor = first["nextCursor"]
         page = self.store.results(job, self.grant, output_bytes=4000, cursor=cursor)
+        revision = self.store.db.execute('SELECT revision FROM documents WHERE job_id=?', (job,)).fetchone()[0]
+        record = self.store.begin_intelligence(job, self.grant, revision)
+        self.store.intelligence_complete(record, self.grant, {'claims': [], 'model': 'fixture-model', 'profileUid': 'fixture-profile'})
         self.publish(job, "Newly arrived evidence.")
         self.store.finish(job, self.grant, "frontier_exhausted")
         self.assertEqual(page, self.store.results(job, self.grant, output_bytes=4000, cursor=cursor))
@@ -176,6 +215,29 @@ class DurableCrawlerTest(unittest.TestCase):
         self.assertCode("INVALID_CURSOR", lambda: self.store.results(job, self.grant, cursor=cursor[:-2] + "00"))
         self.now += 86401
         self.assertCode("CURSOR_EXPIRED", lambda: self.store.results(job, self.grant, cursor=cursor))
+
+    def test_deleting_retained_evidence_removes_processing_passages_and_snapshots(self):
+        job = self.start()
+        self.publish(job)
+        revision = self.store.db.execute('SELECT revision FROM documents WHERE job_id=?', (job,)).fetchone()[0]
+        record = self.store.begin_intelligence(job, self.grant, revision)
+        self.store.intelligence_complete(record, self.grant, {'claims': [{'passage': 'A legitimate short page.'}]})
+        self.store.results(job, self.grant)
+        self.store.delete(job, self.grant)
+        for table in ('intelligence_processing', 'snapshots', 'content_objects'):
+            self.assertEqual(0, self.store.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0])
+
+    def test_root_accounting_uses_one_confirmed_receipt_after_reservation_settles(self):
+        job = self.start()
+        with self.store.transaction() as db:
+            for index, result in enumerate(({'spentCloudMicrousd': 100000, 'reservedCloudMicrousd': 400000, 'accountingRevision': 2},
+                                            {'spentCloudMicrousd': 250000, 'reservedCloudMicrousd': 0, 'accountingRevision': 3})):
+                db.execute("INSERT INTO intelligence_processing VALUES (?,?,?,?, 'completed',?,NULL)",
+                           (job, str(index), str(index), 0, json.dumps(result)))
+        status = self.store.status(job, self.grant)['intelligence']
+        self.assertEqual(250000, status['spentCloudMicrousd'])
+        self.assertEqual(0, status['reservedCloudMicrousd'])
+        self.assertEqual(3, status['accountingRevision'])
 
     def test_deleted_content_cannot_be_recreated_by_a_late_worker(self):
         job = self.start()
@@ -198,7 +260,7 @@ class DurableCrawlerTest(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(CrawlerError):
                 request("fetch", args)
         self.assertCode("INVALID_ARGUMENTS", lambda: request("start", {"seeds": ["https://example.org/"], "resumeFromJobId": "old", "idempotencyKey": "key"}))
-        self.assertEqual(["fetch", "start", "status", "results", "cancel"], [tool["name"] for tool in tool_definitions()])
+        self.assertEqual(["fetch", "start", "status", "results", "cancel", "pause", "resume"], [tool["name"] for tool in tool_definitions()])
 
     def test_meaningful_queries_and_spa_routes_remain_distinct(self):
         self.assertNotEqual(url_identity("https://EXAMPLE.org:443/App?record=1#/one"), url_identity("https://example.org/App?record=2#/one"))

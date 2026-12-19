@@ -95,10 +95,28 @@ class ToolRepeatHistoryDiagnosticsTest {
         val diagnostic = requireNotNull(context.diagnostics)
         assertEquals(JsonPrimitive("INVALID_ARGUMENTS"), diagnostic.values[field])
         assertTrue(IssueReportDiagnostics.REPEAT_PRIOR_CAUSE_FEATURE in diagnostic.requiredServiceFeatures())
+        assertFalse(IssueReportDiagnostics.REPEAT_DNS_CAUSE_FEATURE in diagnostic.requiredServiceFeatures())
         assertTrue(report(context).approvedPayload().contains(field))
         val invalid = requireNotNull(capture(observations + ("dependency_repeat_prior_outcomes" to JsonArray(listOf(JsonPrimitive("DISPATCHED_SUCCESS"))))).diagnostics)
         assertNull(invalid.values[field])
         assertFalse(IssueReportDiagnostics.REPEAT_PRIOR_CAUSE_FEATURE in invalid.requiredServiceFeatures())
+    }
+
+    @Test fun dnsPriorCausesSurviveApprovalAndDecodeWithoutGrantingReplay() {
+        val field = IssueReportIncidentCapsule.LAST_UNSENT_CODE
+        for (code in listOf("DNS_FAILED", "DNS_RECOVERY")) {
+            val observations = operands() + history(outcomes = listOf("NOT_DISPATCHED")) + (field to JsonPrimitive(code))
+            val context = capture(observations + mapOf("url" to "https://private.invalid/source"))
+            assertEquals(JsonPrimitive(code), requireNotNull(context.diagnostics).values[field])
+            assertTrue(IssueReportDiagnostics.REPEAT_DNS_CAUSE_FEATURE in requireNotNull(context.diagnostics).requiredServiceFeatures())
+            assertEquals(false, context.dispatched)
+            assertNull(context.retryable)
+            val approved = report(context).approvedPayload()
+            assertFalse(approved.contains("private.invalid"))
+            val decoded = IssueReport.json.decodeFromString(IssueReport.serializer(), approved)
+            assertEquals(approved, decoded.approvedPayload())
+            assertEquals(JsonPrimitive(code), decoded.context?.diagnostics?.values?.get(field))
+        }
     }
 
     @Test fun missingOrMalformedHistoryIsDiscardedTogetherWithoutDroppingAdmissionOperands() {

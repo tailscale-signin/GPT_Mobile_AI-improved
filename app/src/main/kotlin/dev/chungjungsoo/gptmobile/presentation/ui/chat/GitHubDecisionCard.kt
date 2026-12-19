@@ -90,13 +90,27 @@ internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, content: @
     }
 }
 
+/** An acknowledged choice is a receipt, not another unanswered form. */
+@Composable
+internal fun GitHubSavedDecisionActions(decisions: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
+    decisions.forEach { decision ->
+        key(decision.id) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("github_saved_decision_${decision.id}"), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (busy) "Continuing" else "Ready to continue", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { onContinue(decision.id) }, enabled = !busy) { Text("Continue") }
+                TextButton(onClick = { onStop(decision.id) }) { Text("Stop task") }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, onAnswer: (Int?, String?) -> Unit, onResume: () -> Unit, onStop: () -> Unit, runStartedMs: Long? = null, observedWorkMs: Long? = null, compact: Boolean = false) {
     var custom by rememberSaveable(decision.id) { mutableStateOf(false) }
     var answer by rememberSaveable(decision.id) { mutableStateOf("") }
     var expanded by rememberSaveable(decision.id) { mutableStateOf(false) }
-    val showDetails = !compact || expanded
+    val showDetails = !compact || expanded || decision.fixturePlan != null
     val revisionInput = decision.options.any { it.enterValue }
     val validAnswer = if (revisionInput) dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.acceptsBaselineInput(answer) else answer.isNotBlank()
     val colors = MaterialTheme.colorScheme
@@ -139,14 +153,15 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                     observedWorkMs?.let { duration ->
                         Text("Recorded model and tool time before this choice · ${dev.chungjungsoo.gptmobile.data.github.githubElapsedTime(0, duration)}", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (decision.answer == null) Text("Work on this choice is paused. An explicit task deadline keeps running while you decide.", style = MaterialTheme.typography.bodySmall)
+                    if (decision.answer == null) Text("This choice remains saved after restart. Waiting does not use model requests, worker capacity or active task time.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (decision.answer == null && title != decision.question.trim()) Text(decision.question, style = MaterialTheme.typography.bodyMedium)
                 if (decision.context.isNotBlank()) Text(decision.context, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                decision.fixturePlan?.let { plan -> Text(dev.chungjungsoo.gptmobile.data.github.GitHubFixtureApproval.render(plan), style = MaterialTheme.typography.bodySmall) }
             }
             if (decision.answer == null) {
                 val select: (Int) -> Unit = { index -> if (decision.options[index].enterValue) custom = true else onAnswer(index, null) }
-                if (compact && !expanded) {
+                if (compact && !expanded && decision.fixturePlan == null) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val optionWidth = 128.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                         val columns = if (maxWidth >= optionWidth * 2 + 8.dp) 2 else 1
@@ -166,7 +181,7 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    TextButton(onClick = { custom = !custom }) { Text(if (custom) "Hide custom answer" else "Write my own answer") }
+                    if (decision.fixturePlan == null) TextButton(onClick = { custom = !custom }) { Text(if (custom) "Hide custom answer" else "Write my own answer") }
                     if (compact) TextButton(onClick = onStop) { Text("Stop task") }
                 }
                 if (custom) {
@@ -195,7 +210,7 @@ private fun GitHubDecisionOptionButton(index: Int, option: dev.chungjungsoo.gptm
 }
 
 @Composable
-internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem>, task: String = "", events: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(), expanded: Boolean = false, active: Boolean = true) {
+internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem>, task: String = "", events: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(), active: Boolean = true) {
     // Search receipts contain JSON and URLs; parse them off the composition thread.
     val search by produceState<GitHubSearchActivity?>(null, events) {
         value = withContext(Dispatchers.Default) { gitHubSearchActivity(events) }
@@ -205,27 +220,21 @@ internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.da
     val sourcePositions = remember(timeline) { timeline.mapIndexed { index, item -> (item.progressSequence ?: item.content) to index }.toMap() }
     fun identity(item: dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem): Any =
         item.progressId ?: "summary:${sourcePositions[item.progressSequence ?: item.content] ?: item.content}"
-    var visibleEntries by remember(task, expanded) { androidx.compose.runtime.mutableIntStateOf(20) }
-    // Saved history and rows revealed by "Show earlier" are already available;
-    // reserve the entrance fade for new arrivals during this presentation.
+    val visibleLines = gitHubVisibleActivityLines(lines)
+    // Existing history is already visible. Only newly arriving entries animate.
     val seenEntries = remember(task) { lines.mapTo(mutableSetOf()) { identity(it) to it.statusSummary } }
     SideEffect { lines.forEach { seenEntries.add(identity(it) to it.statusSummary) } }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val visibleLines = remember(lines, visibleEntries) { gitHubVisibleActivityLines(lines, compact = true, entryLimit = visibleEntries) }
         val latestPreview = visibleLines.lastIndex.takeIf { active && projection.hasActivePreview && visibleLines.lastOrNull()?.statusSummary == false } ?: -1
         val motion = rememberGitHubProgressMotion(latestPreview >= 0)
         Column(Modifier.fillMaxWidth().testTag("github_live_activity"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (visibleLines.size < lines.size) {
-                TextButton(onClick = { visibleEntries = (visibleEntries + 20).coerceAtMost(lines.size) }, modifier = Modifier.testTag("github_activity_show_earlier")) { Text("Show earlier activity") }
-            }
             visibleLines.forEachIndexed { index, item ->
                 val lineIdentity = identity(item)
                 androidx.compose.runtime.key(lineIdentity, item.statusSummary) {
-                    // Arrival eligibility is independent of animation preferences;
-                    // "Show earlier" only reveals retained rows and adds no reading budget.
+                    // Animate new arrivals once.
                     val animateEntry = remember { (lineIdentity to item.statusSummary) !in seenEntries }
                     if (item.statusSummary) {
-                        GitHubActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)
+                        PublicActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)
                     } else {
                         val searchRow = search?.takeIf {
                             item.progressId == "github-search-preview" ||
@@ -241,7 +250,7 @@ internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.da
 }
 
 @Composable
-private fun GitHubActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
+internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
     val entry = rememberGitHubActivityEntry(animateEntry)
     if (dev.chungjungsoo.gptmobile.data.github.GitHubRichSummaryPresentation.isRich(text)) {
         // The normal Markdown renderer already supports headings, bullets and
@@ -252,13 +261,15 @@ private fun GitHubActivitySummary(text: String, animateEntry: Boolean, lineIdent
                 .testTag("github_activity_rich_summary")
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
         ) {
-            ChatMarkdown(
-                content = text,
-                contentIdentity = "github-rich-summary:$lineIdentity",
-                streaming = false,
-                animateStreaming = false,
-                modifier = Modifier.fillMaxWidth()
-            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalCompleteMarkdownContent provides true) {
+                ChatMarkdown(
+                    content = text,
+                    contentIdentity = "github-rich-summary:$lineIdentity",
+                    streaming = false,
+                    animateStreaming = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             if (sourceOwned) GitHubRichSummaryChart(text)
         }
     } else {

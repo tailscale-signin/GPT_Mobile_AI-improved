@@ -1,0 +1,15 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Whole current production public diagnosis ledger and regressions, exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+  "tests_passed": 7,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "ff1e3739aa82f29509025b4eb781335bf50404823f2100921e8a64f3ca51f5cc"
+  },
+  "producer_receipt_sha256": "8ba6222d2d8ec1ce76ec48ee8ab8d9bef1ec025432785f69fb7ef6a5b8464100",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

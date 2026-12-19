@@ -55,6 +55,61 @@ class ScientificAppraisalContractTest {
         assertTrue(parsed.passages.single().passageId.endsWith(":P1009"))
     }
 
+    @Test fun identicalDomainDuplicatesNormalizeButConflictingDomainsHaveTypedBoundedRepair() = kotlinx.coroutines.runBlocking {
+        val base = Json.parseToJsonElement(appraisal()) as JsonObject
+        fun judgment(concern: String, rationale: String) = buildJsonObject {
+            put("domain", "Missing data")
+            put("concern", concern)
+            put("rationale", rationale)
+            put("passageIds", JsonArray(listOf(JsonPrimitive("P1"))))
+            put("applicability", "The analyzed sample")
+        }
+        val low = judgment("LOW", "Reported analyzed sample")
+        val high = judgment("HIGH", "Attrition explanation is unavailable")
+        val identical = JsonObject(base + ("judgments" to JsonArray(listOf(low, low)))).toString()
+        val normalized = ScientificAppraisalContract.validate(identical, version, source)
+        assertEquals(1, normalized.judgments.count { it.domain == "Missing data" })
+        assertTrue(normalized.limitations.any { it.contains("identical judgment normalized") })
+
+        val conflict = JsonObject(base + ("judgments" to JsonArray(listOf(low, high)))).toString()
+        val failure = runCatching { ScientificAppraisalContract.validate(conflict, version, source) }.exceptionOrNull() as ExaminationFieldValidationException
+        assertEquals(ExaminationFieldIssueCode.DUPLICATE_DOMAIN_CONFLICT, failure.issues.single().code)
+        assertEquals("judgments", failure.issues.single().path)
+        var requests = 0
+        val retained = mutableListOf<String>()
+        val repaired = validatedExaminationOutput(
+            prompt = "Examine exact source",
+            generate = { prompt, attempt ->
+                requests++
+                if (attempt == 1) {
+                    conflict
+                } else {
+                    assertTrue(prompt.contains("DUPLICATE_DOMAIN_CONFLICT"))
+                    buildJsonObject {
+                        put(
+                            "repairs",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("path", "judgments")
+                                        put("value", JsonArray(listOf(judgment("UNKNOWN", "The analyzed count is reported but attrition remains uncertain"))))
+                                    }
+                                )
+                            )
+                        )
+                    }.toString()
+                }
+            },
+            invalid = { _, raw, _ -> retained += raw },
+            validate = { ScientificAppraisalContract.validate(it, version, source) }
+        )
+        assertEquals(2, requests)
+        assertEquals(listOf(conflict), retained)
+        assertEquals(normalized.passages, repaired.passages)
+        assertEquals(normalized.fields, repaired.fields)
+        assertEquals(ScientificConcern.UNKNOWN, repaired.judgments.single { it.domain == "Missing data" }.concern)
+    }
+
     @Test fun extractsRequireExactVersionQuotesAndValues() {
         val parsed = ScientificAppraisalContract.validate(appraisal(), version, source)
         assertEquals("10", parsed.fields.single().value)

@@ -1,0 +1,39 @@
+{
+  "schema": "gateway20.host-qualification.v1",
+  "source_revision": "57ff6e2ecc775b30532945d69fea67272addb469",
+  "qualified_at": "2026-12-12",
+  "environment": "Linux host, CPython 3.12, persistent SQLite engineering store",
+  "scope": "Caller-owned synchronous authenticated repository graph indexing. The caller supplies a validated UUID; no engineering job ID is created. Physical request starts and finishes are encrypted, owner and revision bound, bounded, restart-safe, lease-recoverable and explicitly non-authoritative.",
+  "observed_outcomes": {
+    "focused_cases": {
+      "passed": 4,
+      "failed": 0
+    },
+    "graph_and_credential_cases": {
+      "passed": 137,
+      "failed": 0
+    },
+    "complete_gateway_gate": {
+      "python_suites": 212,
+      "python_cases_passed": 3090,
+      "environment_skips": 40,
+      "browser_cases_passed": 7,
+      "failed": 0
+    }
+  },
+  "complete_gateway_log_sha256": "9be1627fd9a648e0bc64b57256681f6a0fb0de9206a4eddd9d06c36b405e13c3",
+  "source_sha256": {
+    "gateway/v14/code_graph/sync_receipts.py": "95a565605ed6667c15743d20f968fa629256a76615c21b6fa4ece7e320ac1a96",
+    "gateway/v14/code_graph/service.py": "8dab10b11f089c534367f936ea41815d17f27dd2f297c21d9038f559c8b7850e",
+    "gateway/v14/engineering_crypto.py": "ed9e919bdcbf9cc088c2f3dd562f1ec74f0023f6b00289fee45c701ff00477c5",
+    "gateway/v14/package.py": "7a88b6a224e846b6cb365c6185e47c17cea81085e61f9a27c7f3ca39bd5ff998",
+    "gateway/tests/test_gateway_graph_index_jobs.py": "90b8d3c0353e1ea292b692bc273c3e956e4dfc0985a0667b914f8278bd942b25",
+    "gateway/tests/test_gateway_v14_code_graph.py": "25585c26bcb729153d806b426a8f084e5122f8c09644cea7ad359c48bbef5828"
+  },
+  "limitations": [
+    "No live GitHub credential was available; HTTP behavior remains covered by existing authenticated backend tests.",
+    "Synchronous anonymous public reads and unrelated non-job GitHub adapters are not qualified by this receipt.",
+    "The receipt grants no task, mutation, completion, merge or release authority."
+  ],
+  "status": "PASSED"
+}

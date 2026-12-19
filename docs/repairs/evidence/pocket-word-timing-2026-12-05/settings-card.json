@@ -1,0 +1,15 @@
+{
+  "exit": 0,
+  "scope": "Actual compiled Pocket card, transfer-progress composable and whole Compose regression; actual Compose/Robolectric API34, model state DTO copied, unrelated catalog/voice picker ported. No app backend or JNI execution.",
+  "originalTestSourceSha256": "e3da0b9bca3878727516962f65454abcb7f816fd8b013f63164f5dbb30bcedf4",
+  "testAnnotationPort": "Only replace Application with HostApplication and Config.NONE; host Application registers actual ComponentActivity for standalone Robolectric; all test methods/assertions unchanged.",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketCompiledModelCard.kt": "b937d7d4bd502de334025dd8c6ee2b13c41d998137d578cec1289f892adbfe95",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt": "c6eff3c66e7cded35e01fe207a30a7f709956137ef4f1d40902a747d27ea4b17",
+    "host-support/pocket-card/PocketCompiledModelCardTest.kt": "a817d72f1280188fee25a4c5c4e029c70d8adf2ba42ca5b38b4968b21d10e45d",
+    "host-support/pocket-card/HostApplication.kt": "143ca23a7d693ffd0a53e365cbce7323cf095127e2f89693266e4196f35e6090",
+    "host-support/pocket-card/ModelPorts.kt": "f1345aa044ba222025bcb991c41e58c446179a90fcc48c52e2bc1face46982cc",
+    "host-support/pocket-card/UiPorts.kt": "f7a7dc1adad7937962d36629de1f08b64df4337beadb197c13f218b1d541255f"
+  },
+  "source_mismatches": []
+}

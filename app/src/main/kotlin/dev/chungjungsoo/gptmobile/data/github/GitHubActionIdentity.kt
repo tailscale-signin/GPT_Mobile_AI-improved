@@ -67,6 +67,19 @@ internal object GitHubActionIdentity {
         return actual == digest(receipt.text("binding"), receipt.text("repository"), observedTool, arguments)
     }
 
+    /** Stable comparison for read scheduling. Preserve selectors, cursors and connection identity. */
+    fun readKey(tool: String, arguments: JsonObject): String {
+        val normalized = canonicalArguments(tool, arguments).mapValues { (key, value) ->
+            val name = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (key in setOf("owner", "repo") && name != null && name.matches(Regex("[A-Za-z0-9_.-]+"))) {
+                JsonPrimitive(name.lowercase(java.util.Locale.ROOT))
+            } else {
+                value
+            }
+        }
+        return tool + ordered(JsonObject(normalized)).toString()
+    }
+
     private fun string(arguments: JsonObject, key: String): String? {
         val value = arguments[key] ?: return null
         if (value == JsonNull) return null

@@ -1,0 +1,58 @@
+{
+  "schema": "gateway20.publication-fence-jvm.v1",
+  "source_revision": "a398a38b0d08953a112ea191437baef02e9483aa",
+  "source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationFence.kt": "b2ba79663ea0d4725a2918bb6d508ed37c05a96da35ed04bc6bd9749e520d06a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationFenceTest.kt": "ca3bbbb4c10797c4fbb000d71e3f2442e9f6d68ec21d8b871058ea9813357b86",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "abc061eaece10ecdbf9f2ecb976a748ec884796059d1cdc95aa3ecf2f20f0182",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt": "4621470ea9b6227f61ef71d60b43c5ed768530d11d11e8560a6458da2118bcbc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "2b6ca76c54b1ebc47174e2d19fc8a04a05786a1318b3b28c131b57496b274e3b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "85555b8de983951d69b2c8b9bcb83b9ec4a794d18c212b23cfe66ee805d3cccf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryOperations.kt": "23ec9a010cdb1a96d48c0aad22e2405d288b3706e7fea9ea29526d3df213b11d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "03cc3674e581d14636e114802f7dce601fd1dfed5cf7dba7bd59dbf927b72921",
+    "gateway/v14/engineering_operations.py": "b04bc940498fdd367647f25e15b3c63c694ef8e56ffb92db9241fc7a243d37cf",
+    "gateway/v14/engineering_routes.py": "9533b3673c3cb0277031bc2aedce8aba37537d6c2ac3c114d5bac6abbe2d6b69",
+    "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+    "scripts/validation/github_publication_fence_host.py": "998abf3a641bfae8bc6ba43f215dcc2fedc1f77deb51cc137674e001667c3c9a"
+  },
+  "source_state": "Working tree identified by exact hashes.",
+  "environment": "Linux",
+  "compiled": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationFence.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPublicationFenceTest.kt",
+    "scripts/validation/GatewayLedgerCases.java"
+  ],
+  "inspected_only": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDispatchAccounting.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayRepositoryOperations.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
+    "gateway/v14/engineering_operations.py",
+    "gateway/v14/engineering_routes.py"
+  ],
+  "scope": "Production Android publication policy with simulated Gateway acknowledgements. The Android HTTP transport and providers are outside this test.",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935"
+  },
+  "cases": [
+    "PASS dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFenceTest.restAndGraphQlUseTheSameGatewayScopeButDistinctAttempts",
+    "PASS dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFenceTest.actualRestTargetOverridesSelectedRepositoryAndSeparatesEnterpriseHosts",
+    "PASS dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFenceTest.uncertainAndMismatchedObservationsNeverClearAReservation",
+    "PASS dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFenceTest.definitiveOutcomesSettleOnlyTheirOriginalReservationOnce",
+    "PASS dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFenceTest.lostSettlementRetriesOnlyTheOriginalStatusAndNeverReacquires",
+    "PASS dev.chungjungsoo.gptmobile.data.github.GitHubPublicationFenceTest.ambiguousTargetsAndRefusedReservationsStopBeforeDispatch"
+  ],
+  "passed": 6,
+  "outcome": "PASSED"
+}

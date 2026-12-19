@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingStore
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeDestination
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.welcomeDestination
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,10 +19,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class MainViewModel @Inject constructor(private val settingRepositoryProvider: javax.inject.Provider<SettingRepository>, private val savedState: androidx.lifecycle.SavedStateHandle) : ViewModel() {
+class MainViewModel @Inject constructor(
+    private val settingRepositoryProvider: javax.inject.Provider<SettingRepository>,
+    private val savedState: androidx.lifecycle.SavedStateHandle,
+    private val onboarding: OnboardingStore,
+    private val backups: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager>
+) : ViewModel() {
 
     sealed class SplashEvent {
         data object OpenIntro : SplashEvent()
+        data object OpenSetup : SplashEvent()
         data object OpenHome : SplashEvent()
         data object OpenMigrate : SplashEvent()
     }
@@ -51,10 +60,21 @@ class MainViewModel @Inject constructor(private val settingRepositoryProvider: j
                 val settingRepository = settingRepositoryProvider.get()
                 val platforms = settingRepository.fetchPlatforms()
                 val platformV2s = settingRepository.fetchPlatformV2s()
-                when {
-                    platforms.all { !it.enabled && it.token == null } && platformV2s.isEmpty() -> sendSplashEvent(SplashEvent.OpenIntro)
-                    platformV2s.isEmpty() -> sendSplashEvent(SplashEvent.OpenMigrate)
-                    else -> sendSplashEvent(SplashEvent.OpenHome)
+                val hasLegacyProfiles = platforms.any { it.enabled || it.token != null }
+                var progress = onboarding.read()
+                if (!progress.initialized) {
+                    val existingInstallation = onboarding.isExistingInstallation()
+                    progress = onboarding.update { it.initializeForStartup(platformV2s.isNotEmpty(), hasLegacyProfiles, existingInstallation) }
+                }
+                if (progress.restorePending) {
+                    val committed = backups.get().lastCommittedRestoreIdentity()
+                    progress = onboarding.update { it.reconcileRestore(committed) }
+                }
+                when (welcomeDestination(progress, platformV2s.isNotEmpty(), hasLegacyProfiles)) {
+                    WelcomeDestination.INTRODUCTION -> sendSplashEvent(SplashEvent.OpenIntro)
+                    WelcomeDestination.SETUP -> sendSplashEvent(SplashEvent.OpenSetup)
+                    WelcomeDestination.MIGRATION -> sendSplashEvent(SplashEvent.OpenMigrate)
+                    WelcomeDestination.HOME -> sendSplashEvent(SplashEvent.OpenHome)
                 }
                 setAsReady()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

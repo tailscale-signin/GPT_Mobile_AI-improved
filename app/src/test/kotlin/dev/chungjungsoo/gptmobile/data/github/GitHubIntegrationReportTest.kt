@@ -39,12 +39,154 @@ class GitHubIntegrationReportTest {
         put("success", success)
         put("dispatched", true)
         put("evidence_origin", "LIVE")
+        put("observed_at_ms", 1000)
+        put("api_version", "2026-03-10")
+        put("tool_schema_sha256", "d".repeat(64))
+        put(GitHubPolicyReadRecovery.AUTHORITY, "e".repeat(64))
         put("tool", tool)
         put("arguments", arguments)
         put("result", result)
         if (!success) put("error_code", "GITHUB_NOT_FOUND_OR_HIDDEN")
     }
     private fun source() = receipt("source", "github_context", json("""{"action":"status"}"""), json("""{"branch":"main","commit_sha":"$sha","repository":{"default_branch":"main"}}"""))
+
+    private fun catalog(definitions: List<AgentToolDefinition>) = receipt(
+        "catalog",
+        GitHubAuthorizedCatalog.TOOL,
+        json("{}"),
+        buildJsonObject {
+            put("inventory_version", "version-1")
+            put("authorized_tool_count", definitions.size)
+            put("inventory_offset", 0)
+            put("returned", definitions.size)
+            put("has_more", false)
+            put(
+                "authorized_inventory",
+                JsonArray(
+                    definitions.map { definition ->
+                        buildJsonObject {
+                            put("name", definition.name)
+                            put("schema_fingerprint", GitHubEvidenceBook.digest(definition.contractSchema.toString()))
+                        }
+                    }
+                )
+            )
+        }
+    )
+
+    @Test fun reportLeadsWithReadableStatusAndSeparateModeCoverage() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val records = mapOf("source" to source())
+        val rendered = GitHubIntegrationReport.render(request, records, tools, 200, concise = true)
+        assertTrue(rendered.startsWith("### Integration status"))
+        assertTrue(rendered.contains("Coverage by test mode"))
+        assertTrue(rendered.contains("Passed / requested | Executed | Excluded"))
+        assertTrue(rendered.contains("Read access observed"))
+        assertFalse(rendered.contains("no authorization failures observed"))
+        assertTrue(rendered.contains("No attempt observed"))
+        assertFalse(rendered.contains("0 unauthorized"))
+    }
+
+    @Test fun detailedReportShowsIndependentHealthAndPrerequisiteResults() {
+        val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        val rendered = GitHubIntegrationReport.render(request, mapOf("source" to source()), tools, 200)
+        assertTrue(rendered.contains("Health by capability domain"))
+        assertTrue(rendered.contains("Ci execution"))
+        assertTrue(rendered.contains("Gateway source map"))
+        assertTrue(rendered.contains("Not run: missing prerequisites"))
+        assertTrue(rendered.contains("Intentionally excluded"))
+        assertTrue(rendered.contains("NOT_AUTHORIZED requires an explicit denial"))
+        assertTrue(rendered.contains("Overall integration health: Not measured"))
+    }
+
+    @Test fun successfulReadWithoutImmutableExecutionMetadataCannotCompleteTheSuite() {
+        val request = "Test all GitHub integration tools read only."
+        val available = listOf(tool("github_context", "status"))
+        val legacy = JsonObject(source() - setOf("observed_at_ms", "api_version", "tool_schema_sha256", GitHubPolicyReadRecovery.AUTHORITY))
+        val records = mapOf("source" to legacy)
+        val (_, verdict) = GitHubEvidencePolicy.testing(records, 2000, 0, request, available, 200)
+        val checklist = verdict.getValue("test_checklist").jsonObject
+        val conformance = checklist.getValue("conformance_report").jsonObject
+        assertEquals(JsonPrimitive(1), conformance.getValue("counts").jsonObject["INCONCLUSIVE"])
+        assertEquals(JsonPrimitive(false), verdict["completion_verified"])
+        assertEquals(JsonPrimitive("CAPABILITY_CONFORMANCE_INCOMPLETE"), GitHubIntegrationReport.stopReason(request, records, available, 200, checklist)["code"])
+    }
+
+    @Test fun finalReportCannotPromoteMissingOrAmbiguousConformanceEvidence() {
+        val request = "Test all authorized GitHub integration tools read only."
+        val available = listOf(tool("github_context", "status"))
+        val records = mapOf("source" to source(), "catalog" to catalog(available))
+        val withoutCatalog = GitHubTestChecklist.checkpoint(request, records - "catalog", available, 200)
+        assertFalse(GitHubTestChecklist.conformanceComplete(withoutCatalog, GitHubEvidenceBook.digest(request)))
+        val checkpoint = GitHubTestChecklist.checkpoint(request, records, available, 200)
+        val report = checkpoint.getValue("conformance_report").jsonObject
+        val proof = (report.getValue("per_operation_results") as JsonArray).single().jsonObject
+        assertEquals(JsonPrimitive(true), report["completion_verified"])
+        assertTrue(GitHubTestChecklist.conformanceComplete(checkpoint, GitHubEvidenceBook.digest(request)))
+
+        fun withRows(vararg rows: JsonObject) = JsonObject(
+            checkpoint + ("conformance_report" to JsonObject(report + ("per_operation_results" to JsonArray(rows.toList()))))
+        )
+
+        val foreignDigest = JsonPrimitive("b".repeat(64))
+        val invalid = listOf(
+            JsonObject(checkpoint - "conformance_report"),
+            withRows(),
+            withRows(proof, proof),
+            withRows(JsonObject(proof - "terminal")),
+            withRows(JsonObject(proof + ("execution_observed" to JsonPrimitive(false)))),
+            withRows(JsonObject(proof + ("qualifying_receipt_ids" to JsonArray(listOf(JsonPrimitive("foreign")))))),
+            JsonObject(checkpoint + ("conformance_report" to JsonObject(report - "revision_state"))),
+            JsonObject(checkpoint + ("conformance_report" to JsonObject(report + ("revision_state" to json("""{"state":"INVALIDATED","qualification_eligible":false}"""))))),
+            JsonObject(checkpoint + mapOf("request_digest" to foreignDigest, "acceptance_ledger" to JsonObject(checkpoint.getValue("acceptance_ledger").jsonObject + ("request_digest" to foreignDigest))))
+        )
+        for (entry in invalid) {
+            assertFalse(GitHubTestChecklist.conformanceComplete(entry, GitHubEvidenceBook.digest(request)))
+            assertFalse(GitHubIntegrationReport.stopReason(request, records, available, 200, entry)["code"] == JsonPrimitive("ACCEPTANCE_COMPLETE"))
+            for (concise in listOf(false, true)) {
+                val rendered = GitHubIntegrationReport.render(request, records, available, 200, checkpoint = entry, concise = concise)
+                assertTrue(rendered, rendered.contains("0/1 required API capabilities verified"))
+                assertTrue(rendered, rendered.contains("Cached aggregate claims are not used"))
+                assertFalse(rendered, rendered.contains("Task outcome: acceptance verified"))
+                assertFalse(rendered, rendered.contains("**Verified:** 1"))
+            }
+        }
+    }
+
+    @Test fun branchMovementStopsBothPrimaryAndIndependentScheduledAcquisition() {
+        val request = "Test all GitHub integration tools read only."
+        val available = listOf(tool("github_context", "status", "branches", "resolve"))
+        val changed = receipt("changed", "github_context", json("""{"action":"status"}"""), json("""{"branch":"main","commit_sha":"${"b".repeat(40)}"}"""))
+        val records = linkedMapOf("source" to source(), "changed" to changed)
+        assertEquals(null, GitHubTestChecklist.nextCall(request, available, records, 200))
+        assertEquals(null, GitHubTestChecklist.schedule(request, available, available, records, 200).next)
+        val checklist = GitHubTestChecklist.checkpoint(request, records, available, 200)
+        assertEquals(JsonPrimitive("REVISION_CONTEXT_INVALIDATED"), GitHubIntegrationReport.stopReason(request, records, available, 200, checklist)["code"])
+        assertEquals(JsonPrimitive("REVISION_INVALIDATED"), checklist.getValue("preparation").jsonObject["status"])
+        assertEquals(JsonPrimitive(false), checklist.getValue("conformance_report").jsonObject["completion_verified"])
+    }
+
+    @Test fun missingExecutionContextDiscoversAuthorizedStatusBeforeOtherCapabilities() {
+        val status = tool("github_context", "status", "branches")
+        val discovery = AgentToolDefinition("discover_available_tools", "Discover", json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}"""))
+        val request = "Test all GitHub integration tools read only."
+        val hidden = GitHubTestChecklist.schedule(request, listOf(status, discovery), listOf(discovery), emptyMap(), 200)
+        assertEquals(discovery.name, hidden.next?.name)
+        assertEquals(json("""{"names":["github_context"]}"""), hidden.next?.arguments)
+        val admitted = GitHubTestChecklist.nextCall(request, listOf(status, discovery), emptyMap(), 200)
+        assertEquals("github_context", admitted?.name)
+        assertEquals(JsonPrimitive("status"), admitted?.arguments?.get("action"))
+    }
+
+    @Test fun fullSuiteKeepsWorkflowMutationsRequiredWhenFixtureRunsAreMissing() {
+        val available = listOf(tool("github_context", "status"), tool("github_ci", "dispatch", "rerun", "cancel"))
+        val records = mapOf("source" to source())
+        val checkpoint = GitHubTestChecklist.checkpoint(task, records, available, 200)
+        val operations = checkpoint.getValue("conformance_report").jsonObject.getValue("per_operation_results").let { it as JsonArray }.filterIsInstance<JsonObject>().filter { it.text("operation").startsWith("github_ci:") }
+        assertEquals(3, operations.size)
+        assertTrue(operations.all { it["required"] == JsonPrimitive(true) && it["status"] == JsonPrimitive("BLOCKED_PREREQUISITE") })
+        assertFalse(GitHubTestChecklist.capabilitiesComplete(task, records, available))
+    }
 
     @Test fun terminalTimeWindowUsesLatestPageAndLeavesFixtureApprovalWithItsCriterion() {
         val records = mapOf("source" to source())
@@ -119,7 +261,7 @@ class GitHubIntegrationReportTest {
     @Test fun progressAndFinalReportShareTheRequiredDenominatorWhenLifecycleStatusIsConditional() {
         val request = "Test all authorized GitHub integration tools read only."
         val available = listOf(tool("github_context", "status"), tool("github_repository", "status"))
-        val receipts = mapOf("source" to source())
+        val receipts = mapOf("source" to source(), "catalog" to catalog(available))
         val checkpoint = GitHubTestChecklist.checkpoint(request, receipts, available, 200)
         val capabilities = (checkpoint.getValue("capabilities") as JsonArray).map { it.jsonObject }
         val lifecycle = capabilities.single { it.text("id") == "github_repository:status" }
@@ -188,7 +330,16 @@ class GitHubIntegrationReportTest {
         val exhausted = GitHubIntegrationReport.render(task, receipts, tools, 0)
         assertTrue(exhausted.contains("The accepted tool-call budget is exhausted"))
         assertTrue(exhausted.contains("**TOOL_BUDGET_EXHAUSTED**"))
-        val reserved = GitHubIntegrationReport.render(task, receipts, tools, 2)
+        val noProof = GitHubIntegrationReport.render(task, receipts, tools, 2)
+        assertTrue(noProof.contains("2 tool calls remain under the accepted budget"))
+        assertFalse(noProof.contains("**VERIFICATION_RESERVE_REACHED**"))
+        val run = JsonObject(
+            receipt("run", "github_ci", json("""{"action":"run","run_id":17}"""), json("""{"id":17,"head_sha":"$sha","status":"in_progress"}""")) +
+                ("source_head_sha" to JsonPrimitive(sha))
+        )
+        val pendingProof = receipts + ("run" to run)
+        val contract = json("""{"tool_call_limit":64,"acceptance_contract":{"criteria":[{"id":"ci","evidence_producer":"VALIDATION_JOBS"}]}}""")
+        val reserved = GitHubIntegrationReport.render(task, pendingProof, tools, 2, acceptedContract = contract)
         assertTrue(reserved.contains("2 tool calls remain, with acquisition stopped to preserve verification and cleanup"))
         assertTrue(reserved.contains("**VERIFICATION_RESERVE_REACHED**"))
     }
@@ -234,29 +385,7 @@ class GitHubIntegrationReportTest {
         val records = names.mapIndexed { index, name ->
             "source-$index" to JsonObject(source() + ("tool" to JsonPrimitive(name)) + ("receipt_id" to JsonPrimitive("source-$index")))
         }.toMap().toMutableMap()
-        records["catalog"] = receipt(
-            "catalog",
-            GitHubAuthorizedCatalog.TOOL,
-            json("{}"),
-            buildJsonObject {
-                put("inventory_version", "version-1")
-                put("authorized_tool_count", available.size)
-                put("inventory_offset", 0)
-                put("returned", available.size)
-                put("has_more", false)
-                put(
-                    "authorized_inventory",
-                    JsonArray(
-                        available.map { definition ->
-                            buildJsonObject {
-                                put("name", definition.name)
-                                put("schema_fingerprint", GitHubEvidenceBook.digest(definition.inputSchema.toString()))
-                            }
-                        }
-                    )
-                )
-            }
-        )
+        records["catalog"] = catalog(available)
         val originalRecords = records.toMap()
         val request = "Test all authorized GitHub integration tools read only."
         val checkpoint = GitHubTestChecklist.checkpoint(request, records, available, 200)

@@ -40,6 +40,23 @@ internal class GatewayAvailabilityNetworkSource(
     private val capabilities = RouteCapabilityCache<CapabilityObservation>({ System.nanoTime() / 1_000_000 }, positiveTtl = 10_000, negativeTtl = 60_000)
 
     override suspend fun probe(config: ProviderRequestConfig, model: String, refresh: Boolean): GatewayAvailabilityProbe {
+        // A failed private listener cannot answer either metadata request. Avoid
+        // multiplying HTTP timeouts, and retain the precise transport observation.
+        val allowDirectProbe = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.capture()?.enabled != true
+        val listener = gatewayPrivateHttpListener(config.apiUrl)?.takeIf {
+            allowDirectProbe &&
+                runCatching {
+                    java.net.ProxySelector.getDefault()?.select(it)?.all { proxy -> proxy.type() == java.net.Proxy.Type.DIRECT } != false
+                }.getOrDefault(false)
+        }
+        listener?.let {
+            val failure = probeGatewayDirect(listener, timeoutMillis = 1_500)
+            if (failure != null) {
+                val evidence = GatewayAvailabilityFailure(GatewayAvailabilityStatus.OFFLINE, "GATEWAY_TCP_${failure.name}")
+                val checked = System.currentTimeMillis()
+                return GatewayAvailabilityProbe(null, null, evidence, evidence, checked, checked)
+            }
+        }
         val key = "${GatewayClientDiagnostics.routeIdentity(config)}|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.runtimeEpoch(config)}"
         var capabilityObservedAt: Long? = null
         // Readiness and capabilities are independent observations. A timeout from /ready

@@ -1,0 +1,70 @@
+{
+  "schema": "audit30.pocket-hosted-crop-failures.v1",
+  "qualification": "Exact historical source heads only; neither contains the pending sealed-source integration",
+  "cases": [
+    {
+      "head": "d28f6556c3ec97253d04547e3f6bc732a1524a2d",
+      "runId": 47545736523,
+      "jobId": 145753825361,
+      "workflow": "Speech engine model smoke",
+      "job": "Real Kokoro JNI lifecycle and compiled contexts",
+      "failedStep": "Align real Pocket PCM and independent publisher recordings",
+      "conclusion": "failure",
+      "sourceFamily": "Generated 24k rolling cropped target acoustic rejection; full-source references aligned",
+      "otherSpeechJobs": {
+        "count": 8,
+        "conclusion": "success"
+      },
+      "errorExcerpts": [
+        {
+          "sourceLine": 698,
+          "lines": [
+            "2026-12-05T17:16:58.0434554Z ##[error]Exception in thread \"main\" java.lang.AssertionError: Provided reference alignment failed: [fr_fr-1.wav:rolling_source:Known rolling source failed for fr_fr group=0 shift=480: TEXT_MISMATCH gap=0.51026934 agreement=0.5263158 minimumWord=0.14745875, fr_fr-2.wav:rolling_source:Known rolling source failed for fr_fr group=1 shift=-480: TEXT_MISMATCH gap=0.80253005 agreement=0.0 minimumWord=0.008967442, de_de-1.wav:rolling_source:Known rolling source failed for de_de group=1 shift=-480: TEXT_MISMATCH gap=0.5600293 agreement=0.5 minimumWord=0.08621502]",
+            "2026-12-05T17:16:58.0443537Z \tat dev.melo.kokoro.PocketForcedAlignmentNativeIntegration.require(PocketForcedAlignmentNativeIntegration.java:29)",
+            "2026-12-05T17:16:58.0444503Z \tat dev.melo.kokoro.PocketForcedAlignmentNativeIntegration.main(PocketForcedAlignmentNativeIntegration.java:531)"
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "kokoro-native-context-d28f6556c3ec97253d04547e3f6bc732a1524a2d",
+          "id": 15944041710,
+          "uploadLogSha256": "8b23d3cbf839e81fd9ad034fb61b72a5e5ac55ed1d42e6bdcffa60e8943727c9",
+          "downloadVerified": false
+        }
+      ]
+    },
+    {
+      "head": "3f1566f13edc560b1de7670f09b0b93e494729b7",
+      "runId": 47547164622,
+      "jobId": 145758272712,
+      "workflow": "Speech engine model smoke",
+      "job": "Real Kokoro JNI lifecycle and compiled contexts",
+      "failedStep": "Align real Pocket PCM and independent publisher recordings",
+      "conclusion": "failure",
+      "sourceFamily": "Generated 24k rolling cropped target acoustic rejection; full-source references aligned",
+      "otherSpeechJobs": {
+        "count": 8,
+        "conclusion": "success"
+      },
+      "errorExcerpts": [
+        {
+          "sourceLine": 698,
+          "lines": [
+            "2026-12-05T17:26:45.0213236Z ##[error]Exception in thread \"main\" java.lang.AssertionError: Provided reference alignment failed: [fr_fr-1.wav:rolling_source:Known rolling source failed for fr_fr group=1 shift=-480: TEXT_MISMATCH gap=0.93917805 agreement=0.0 minimumWord=0.0050760484, fr_fr-2.wav:rolling_source:Known rolling source failed for fr_fr group=1 shift=-480: TEXT_MISMATCH gap=0.81761485 agreement=0.0 minimumWord=0.007667632, de_de-1.wav:rolling_source:Known rolling source failed for de_de group=1 shift=-480: TEXT_MISMATCH gap=0.54500103 agreement=0.46666664 minimumWord=0.0981127]",
+            "2026-12-05T17:26:45.0221901Z \tat dev.melo.kokoro.PocketForcedAlignmentNativeIntegration.require(PocketForcedAlignmentNativeIntegration.java:29)",
+            "2026-12-05T17:26:45.0222734Z \tat dev.melo.kokoro.PocketForcedAlignmentNativeIntegration.main(PocketForcedAlignmentNativeIntegration.java:531)"
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "kokoro-native-context-3f1566f13edc560b1de7670f09b0b93e494729b7",
+          "id": 15944037635,
+          "uploadLogSha256": "e887e94e1fceea98a1e932d629c278cb7f2fe0aab47a7f56f3fffa5ce01922a0",
+          "downloadVerified": false
+        }
+      ]
+    }
+  ]
+}

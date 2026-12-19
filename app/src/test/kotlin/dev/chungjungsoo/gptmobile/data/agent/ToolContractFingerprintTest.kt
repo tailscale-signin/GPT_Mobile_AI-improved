@@ -16,6 +16,25 @@ class ToolContractFingerprintTest {
         assertEquals(ToolContractFingerprint.schema(first), ToolContractFingerprint.schema(second))
     }
 
+    @Test fun changedValidatorCannotReuseAPreviousVersionedRejection() {
+        assertEquals(true, ToolArgumentValidator.compatibleSource(JsonObject(emptyMap())))
+        assertEquals(false, ToolArgumentValidator.compatibleSource(buildJsonObject { put("argument_validator_source", "f".repeat(64)) }))
+        assertEquals(true, ToolArgumentValidator.compatibleSource(buildJsonObject { put("argument_validator_source", dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST) }))
+    }
+
+    @Test fun validatorOwnsTheSchemaThatProducedTheRejection() {
+        val loose = Json.parseToJsonElement("""{"type":"object"}""").jsonObject
+        val strict = Json.parseToJsonElement("""{"type":"object","required":["page"]}""").jsonObject
+        val presented = AgentToolDefinition("read", "", loose)
+        val executor = presented.copy(inputSchema = strict)
+        val (failed, errors) = ToolArgumentValidator.admission(JsonObject(emptyMap()), presented, executor)
+        assertEquals(strict, failed.inputSchema)
+        assertEquals(ToolArgumentValidator.errors(JsonObject(emptyMap()), strict), errors)
+        assertNotEquals(emptyList<String>(), errors)
+        assertEquals(executor, ToolArgumentValidator.admission(JsonObject(emptyMap()), executor, presented).first)
+        assertEquals(emptyList<String>(), ToolArgumentValidator.admission(buildJsonObject { put("page", 1) }, presented, executor).second)
+    }
+
     @Test fun realPropertyAndPermissionConstraintChangesRemainSignificant() {
         val first = Json.parseToJsonElement("""{"type":"object","properties":{"description":{"type":"string"},"action":{"enum":["read"]}}}""").jsonObject
         val changedProperty = Json.parseToJsonElement("""{"type":"object","properties":{"description":{"type":"number"},"action":{"enum":["read"]}}}""").jsonObject

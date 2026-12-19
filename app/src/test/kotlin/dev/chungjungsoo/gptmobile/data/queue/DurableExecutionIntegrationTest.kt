@@ -15,7 +15,9 @@ import dev.chungjungsoo.gptmobile.data.knowledge.MemoryDocumentRepository
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.spyk
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -66,6 +68,51 @@ class DurableExecutionIntegrationTest {
         assertTrue(runCatching { database.agentPersistenceDao().persistAgentTurn(request()) }.isFailure)
         assertEquals(2, database.messageDao().loadMessages(1).size)
         assertEquals(result.userMessage.id, database.agentRunDao().getById("r")!!.userMessageId)
+    }
+
+    @Test fun repeatedAcceptedRequestKeepsOnePromptBeforeAndAfterItsAtomicRunTransfer() = runBlocking {
+        val queue = spyk(DurablePromptQueue(database, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), RuntimeEnvironment.getApplication(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), dagger.Lazy { mockk(relaxed = true) }))
+        // The physical dispatcher is a separate boundary here; Room and the
+        // public accepted-input API remain real throughout this regression.
+        justRun { queue.start() }
+        val payload = PendingPromptPayload(profileUids = listOf("p"), models = mapOf("p" to "model"), requestId = "accepted-request")
+        queue.enqueue(1, "queued", payload)
+        queue.enqueue(1, "queued", payload)
+        val accepted = database.pendingPromptDao().forChat(1).single()
+        val result = database.agentPersistenceDao().persistAgentTurn(request().copy(queuedPromptId = accepted.id))
+        queue.enqueue(1, "queued", payload)
+        val retained = database.pendingPromptDao().forChat(1).single()
+        assertEquals(accepted.id, retained.id)
+        assertEquals(result.userMessage.id, retained.userMessageId)
+        assertEquals("model", retained.details().models["p"])
+        assertTrue(database.pendingPromptDao().observePending().first().isEmpty())
+        assertEquals(2, database.messageDao().loadMessages(1).size)
+    }
+
+    @Test fun stoppingQueuedVoiceOnlyRemovesItsOwnPromptOrFindsItsCommittedRun() = runBlocking {
+        val queue = DurablePromptQueue(database, mockk(), mockk(), mockk(), RuntimeEnvironment.getApplication(), mockk(), mockk(), mockk(), mockk(), dagger.Lazy { mockk() })
+        val source = prompt()
+        val payload = source.details().copy(
+            requestId = "dictation",
+            tools = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig().withVoicePolicy(
+                dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.forLanguage("pt-BR", translate = true)
+            )
+        )
+        val voice = source.copy(payload = Json.encodeToString(payload))
+        val other = source.copy(id = "other", payload = Json.encodeToString(source.details().copy(requestId = "keyboard")))
+        val dao = database.pendingPromptDao()
+        dao.enqueue(voice)
+        dao.enqueue(other)
+        assertTrue(queue.stopVoiceRequest(1, "keyboard").isEmpty())
+        assertTrue(queue.stopVoiceRequest(2, "dictation").isEmpty())
+        assertTrue(queue.stopVoiceRequest(1, "dictation").isEmpty())
+        assertEquals(listOf(other.id), dao.forChat(1).map { it.id })
+        database.agentPersistenceDao().persistAgentTurn(request().copy(queuedPromptId = other.id, runs = listOf(AgentRunDraft("other-run", "p", "CUSTOM", "model"))))
+        database.agentRunDao().updateStatus("other-run", "COMPLETED", 1, 2, null)
+        dao.enqueue(voice)
+        database.agentPersistenceDao().persistAgentTurn(request())
+        assertEquals(setOf("r"), queue.stopVoiceRequest(1, "dictation"))
+        assertNotNull(dao.get(other.id))
     }
 
     @Test fun nativeApprovalContinuationPersistsItsOriginalRootAcrossAnUnrelatedTurn() = runBlocking {

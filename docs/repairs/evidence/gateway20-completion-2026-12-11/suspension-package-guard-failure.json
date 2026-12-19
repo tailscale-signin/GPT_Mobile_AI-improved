@@ -1,0 +1,20 @@
+{
+  "result": "FAILED",
+  "source_revision": "f0442aad8a22c923c53df51bfc1bb520c40da5e2",
+  "test": "gateway/tests/test_gateway_package_runtime.py",
+  "case": "test_every_unconditional_startup_module_is_required_in_distribution_manifest",
+  "source_hashes": {
+    "gateway/v14/package.py": "8f46ba863d39f1e34c75f8889a443dc8cd06fb4497133601c34801a8ea3d9c6b",
+    "gateway/v14/github_credential_use.py": "bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193",
+    "gateway/tests/test_gateway_package_runtime.py": "6a44cf00a20852384ed787651dd4e278115c8d0f4ba6bfbe690b509cfcb1254a",
+    "gateway/manifest-v14.json": "bf4071ec8f1dbbfef7049c5516d163ff5e05298f636a8e9abf75f797621a99a7"
+  },
+  "retained_log_sha256": "39971e29ac27e6b4aa1e6040ee061848a1ee4e63eab91fe2981f84d526b811a4",
+  "raw_log_sha256": "ddea58a3517ef2e181eb6a0fb86a26973777d7b3413c06b999370bbe0566d5ce",
+  "scope": "Observed canonical package-completeness failure before the required-file repair. The generated archive contained the helper, but omission from its manifest was not refused by the mandatory startup-file validator. No positive result is inferred from this partial run.",
+  "log_normalization": {
+    "operation": "Remove trailing horizontal whitespace only; no output lines, outcome or source bindings changed.",
+    "raw_sha256": "c83e2d578441a37f48c94291aad1ab69ef795e9a7e25a0a34d1d787040de8c62",
+    "retained_sha256": "39971e29ac27e6b4aa1e6040ee061848a1ee4e63eab91fe2981f84d526b811a4"
+  }
+}

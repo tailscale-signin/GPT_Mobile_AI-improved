@@ -34,6 +34,7 @@ private val legacyCreditDenial = Regex(
 )
 
 internal fun CombinedProfileFailure.shortStatus(now: Long): String = when {
+    category == "LOCAL_MEMORY_WAIT" -> "Waiting for memory"
     retrying -> "Retrying…"
     category == "WAITING_FOR_APPROVAL" -> "Waiting for approval"
     category == "ENDPOINT_RETIRED" -> "Endpoint retired"
@@ -82,6 +83,19 @@ internal fun combinedProfileFailures(
     if (message.isCombinedSynthesis()) return@mapNotNull null
     val run = runs[message.currentRunId] ?: return@mapNotNull null
     if (run.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING)) return@mapNotNull null
+    if (run.status == AgentRunStatus.WAITING_MEMORY) {
+        return@mapNotNull CombinedProfileFailure(
+            userMessageId = userMessageId,
+            profileUid = uid,
+            profileName = names[uid]?.takeIf { it.isNotBlank() } ?: "Saved profile",
+            model = models[uid] ?: run.modelSnapshot,
+            attemptId = message.currentRunId,
+            reason = "Saved work will resume when enough memory is available. You can combine other completed replies while this profile waits.",
+            details = "The saved task is paused while the app waits for available memory.",
+            retryAllowed = false,
+            category = "LOCAL_MEMORY_WAIT"
+        )
+    }
     val waitingForLimit = run.status == AgentRunStatus.WAITING_PROVIDER_LIMIT
     val waitingForApproval = run.status == AgentRunStatus.WAITING_FOR_APPROVAL
     val generation = message.timeline.lastOrNull { it.generation != null }?.generation

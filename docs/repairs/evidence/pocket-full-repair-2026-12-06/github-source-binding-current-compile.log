@@ -1,0 +1,18 @@
+/workspace/scratch/d1221bc206ab/validation/github-source-binding/planner-sources/GitHubChecklistBudget.kt:69:44: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            val request = (acceptedContract?.get("requested_actions") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: requirements.joinToString("\n")
+                                           ^^
+/workspace/scratch/d1221bc206ab/validation/github-source-binding/planner-sources/GitHubChecklistBudget.kt:82:62: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val digest = if (rawRequest != null) acceptedContract?.get("request_digest") else compiled?.get("request_digest")
+                                                             ^^
+/workspace/scratch/d1221bc206ab/validation/github-source-binding/planner-sources/GitHubExecutionLedger.kt:37:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+/workspace/scratch/d1221bc206ab/validation/github-source-binding/planner-sources/GitHubInteractionComparison.kt:140:35: warning: condition is always 'true'.
+            if (result != null && delta != null) {
+                                  ^^^^^^^^^^^^^
+/workspace/scratch/d1221bc206ab/validation/github-source-binding/planner-sources/GitHubInventoryObservation.kt:13:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+/workspace/scratch/d1221bc206ab/validation/github-source-binding/planner-sources/GitHubStatusRequest.kt:33:13: warning: condition is always 'true'.
+            GitHubLookupRoute.from(request) == null
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

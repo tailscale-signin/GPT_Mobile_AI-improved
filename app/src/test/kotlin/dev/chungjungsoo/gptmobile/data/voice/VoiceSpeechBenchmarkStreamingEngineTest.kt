@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.voice
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,6 +12,94 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechBenchmarkStreamingEngineTest {
+    @Test fun captionedPlaybackKeepsPcmMeasurementAndLateMetadataOutsideTheAudioWallClock() {
+        for (incremental in listOf(false, true)) {
+            val now = AtomicLong()
+            val receipt = VoiceSpeechEnginePlaybackObservation(now::get)
+            val callback = AtomicReference<((VoiceCaptionUpdate) -> Unit)?>()
+            val delegate = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override val supportsIncrementalInput = incremental
+                private fun produce(onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    callback.set(onCaptionUpdate)
+                    now.addAndGet(10_000_000)
+                    check(emit(VoicePcmChunk(FloatArray(24) { .1f })))
+                    now.addAndGet(20_000_000)
+                }
+                override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) = produce(onCaptionUpdate, emit)
+                override fun streamInputCaptioned(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                    assertEquals("word", nextText())
+                    assertNull(nextText())
+                    produce(onCaptionUpdate, emit)
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = Unit
+                override fun close() = Unit
+            }
+            val bridge = VoiceSpeechBenchmarkStreamingEngine(delegate, { null }, { receipt })
+            val updates = mutableListOf<VoiceCaptionUpdate>()
+            val emitted = mutableListOf<VoicePcmChunk>()
+            if (incremental) {
+                var input = true
+                bridge.streamInputCaptioned({ if (input) "word".also { input = false } else null }, 0, 1f, updates::add) {
+                    emitted += it
+                    true
+                }
+            } else {
+                bridge.streamCaptioned("word", 0, 1f, updates::add) {
+                    emitted += it
+                    true
+                }
+            }
+            assertTrue(receipt.validated())
+            assertEquals(1, receipt.callCount())
+            assertEquals(10L, receipt.firstPcmMs())
+            assertEquals(30L, receipt.streamWallMs())
+            assertEquals(24L, receipt.signalSnapshot()?.samples)
+            val update = VoiceCaptionUpdate(0, 4, 0, 24, listOf(VoiceWordCue(0, 4, 0, 24, VoiceWordCueProvenance.FORCED_ALIGNMENT)))
+            now.addAndGet(1_000_000_000)
+            requireNotNull(callback.get()).invoke(update)
+            assertEquals(listOf(update), updates)
+            assertEquals(30L, receipt.streamWallMs())
+            assertEquals(1, emitted.size)
+            bridge.cancel()
+            bridge.resetCancellation()
+            requireNotNull(callback.get()).invoke(update)
+            assertEquals("Resetting cancellation cannot revive an older caption callback", listOf(update), updates)
+            bridge.close()
+        }
+    }
+
+    @Test fun laterPhrasesRetainEarlierAcousticCallbacksUntilThePlaybackIsReset() {
+        val callbacks = mutableListOf<(VoiceCaptionUpdate) -> Unit>()
+        val delivered = mutableListOf<Int>()
+        val receipt = VoiceSpeechEnginePlaybackObservation()
+        val delegate = object : VoicePhraseEngine {
+            override val supportsStreaming = true
+            override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) {
+                callbacks += onCaptionUpdate
+                check(emit(VoicePcmChunk(FloatArray(24) { .1f })))
+            }
+            override fun resetCancellation() = Unit
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        VoiceSpeechBenchmarkStreamingEngine(delegate, { null }, { receipt }).use { bridge ->
+            bridge.resetCancellation()
+            repeat(2) { phrase -> bridge.streamCaptioned("word", 0, 1f, { delivered += phrase }) { true } }
+            val update = VoiceCaptionUpdate(0, 4, 0, 24, listOf(VoiceWordCue(0, 4, 0, 24, VoiceWordCueProvenance.FORCED_ALIGNMENT)))
+            callbacks[0](update)
+            callbacks[1](update)
+            assertEquals(listOf(0, 1), delivered)
+            assertEquals(2, receipt.callCount())
+            assertTrue(receipt.validated())
+            bridge.resetCancellation()
+            callbacks[0](update)
+            callbacks[1](update)
+            assertEquals("A new playback rejects all earlier phrase metadata", listOf(0, 1), delivered)
+        }
+    }
+
     @Test fun realCallbackAndConsumerWaitBelongToTheCompleteStreamWallClock() {
         val now = AtomicLong()
         val receipt = VoiceSpeechEnginePlaybackObservation(now::get)
@@ -104,7 +193,7 @@ class VoiceSpeechBenchmarkStreamingEngineTest {
             VoiceSpeechBackend.PHONON_CPU, VoiceSpeechPlaybackState.COMPLETE,
             chunks = 2, totalAudioMs = 500, firstPresentedAudioMs = 100,
             protocolVersion = VoiceSpeechPlaybackProtocol.VERSION, manifestWordsExpected = 1,
-            manifestWordsPrepared = 1, manifestWordsObserved = 1, unexpectedCaptionWords = 0,
+            manifestWordsPrepared = 1, manifestWordsObserved = 1, renderedManifestWords = 1, unexpectedCaptionWords = 0,
             cleanupState = "RETIRED", activePlaybackUnderruns = 0, thermalBefore = 0, thermalAfter = 0,
             streamedAudioValidated = true, requestedDelegate = "CPU", observedProviderStatus = "NOT_EXPOSED_BY_SDK", engineStreamCalls = 1
         )

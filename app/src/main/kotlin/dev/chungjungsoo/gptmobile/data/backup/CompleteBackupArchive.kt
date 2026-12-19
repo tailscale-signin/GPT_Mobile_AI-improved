@@ -56,24 +56,8 @@ internal object CompleteBackupArchive {
         maxFileBytes: Long,
         onProgress: ((Long, Long) -> Unit)? = null
     ): CompleteBackupManifest = ZipFile(file).use { zip ->
-        val entries = zip.entries().asSequence().toList()
-        require(entries.size <= 100_000 && entries.map { it.name }.toSet().size == entries.size) { "Invalid or duplicate archive entries." }
-        val metadata = requireNotNull(zip.getEntry(MANIFEST)) { "This file is not a complete backup." }
-        require(metadata.size in 1..MAX_MANIFEST) { "Invalid backup metadata." }
-        val manifest = zip.getInputStream(metadata).use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            copyExactly(input, out, metadata.size)
-            json.decodeFromString<CompleteBackupManifest>(out.toString(Charsets.UTF_8.name()))
-        }
-        require(manifest.version in 1..LegacyBackupConverter.CURRENT_VERSION) { "This backup requires a newer app version." }
-        if (manifest.version == 1) {
-            require("database.sqlite" in manifest.files) { "Incomplete legacy complete backup." }
-        }
-        require(entries.map { it.name }.toSet() == manifest.files.keys + MANIFEST) { "Incomplete backup archive." }
-        val totalBytes = manifest.files.values.fold(0L) { sum, size ->
-            require(size >= 0 && size <= maxFileBytes - sum) { "Insufficient space to restore the backup." }
-            sum + size
-        }
+        val manifest = readManifest(zip, maxFileBytes)
+        val totalBytes = manifest.files.values.sum()
         var remaining = maxFileBytes
         var extractedBytes = 0L
         var lastReportedBytes = -1L
@@ -106,6 +90,44 @@ internal object CompleteBackupArchive {
             report(extractedBytes)
         }
         LegacyBackupConverter.upgrade(manifest)
+    }
+
+    /** Validates archive metadata without extracting model packs or changing live data. */
+    fun inspect(file: File, maxFileBytes: Long, databaseTarget: File? = null): CompleteBackupManifest = ZipFile(file).use { zip ->
+        val manifest = readManifest(zip, maxFileBytes)
+        if (databaseTarget != null && "database.sqlite" in manifest.files) {
+            zip.getInputStream(requireNotNull(zip.getEntry("database.sqlite"))).use { input ->
+                databaseTarget.outputStream().buffered().use { output -> copyExactly(input, output, manifest.files.getValue("database.sqlite")) }
+            }
+        }
+        LegacyBackupConverter.upgrade(manifest)
+    }
+
+    private fun readManifest(zip: ZipFile, maxFileBytes: Long): CompleteBackupManifest {
+        val entries = zip.entries().asSequence().toList()
+        require(entries.size <= 100_000 && entries.map { it.name }.toSet().size == entries.size) { "Invalid or duplicate archive entries." }
+        val metadata = requireNotNull(zip.getEntry(MANIFEST)) { "This file is not a complete backup." }
+        require(metadata.size in 1..MAX_MANIFEST) { "Invalid backup metadata." }
+        val manifest = zip.getInputStream(metadata).use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            copyExactly(input, out, metadata.size)
+            json.decodeFromString<CompleteBackupManifest>(out.toString(Charsets.UTF_8.name()))
+        }
+        require(manifest.version in 1..LegacyBackupConverter.CURRENT_VERSION) { "This backup requires a newer app version." }
+        if (manifest.version == 1) {
+            require("database.sqlite" in manifest.files) { "Incomplete legacy complete backup." }
+        }
+        require(entries.map { it.name }.toSet() == manifest.files.keys + MANIFEST) { "Incomplete backup archive." }
+        manifest.files.values.fold(0L) { sum, size ->
+            require(size >= 0 && size <= maxFileBytes - sum) { "Insufficient space to restore the backup." }
+            sum + size
+        }
+        manifest.files.forEach { (path, size) ->
+            validatePath(path)
+            val entry = requireNotNull(zip.getEntry(path))
+            require(!entry.isDirectory && entry.size == size) { "Invalid file size in backup." }
+        }
+        return manifest
     }
 
     fun validatePath(path: String) {

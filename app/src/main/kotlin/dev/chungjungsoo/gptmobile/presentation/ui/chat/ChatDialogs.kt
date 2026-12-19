@@ -118,6 +118,7 @@ fun ChatModelDialog(
     usesDefaultDelegation: Boolean = true,
     researchSelection: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection = dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(),
     researchUnlockReason: String? = "Research is off",
+    researchEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     academicGateways: Map<String, String> = emptyMap(),
     onResearchChanged: (dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection) -> Unit = {},
     onAcademicConsent: () -> Unit = {},
@@ -142,6 +143,7 @@ fun ChatModelDialog(
     combinedSettings: ConversationCombinedSettings = ConversationCombinedSettings(),
     combinedSaveState: CombinedSettingsSaveUiState = CombinedSettingsSaveUiState(),
     onConfirmCombined: (CombinedChatSettingsDraft) -> Unit = {},
+    intelligenceSettings: (@Composable () -> Unit)? = null,
     onDismissRequest: () -> Unit,
     onConfirmRequest: (Map<String, String>, Float) -> Unit
 ) {
@@ -203,7 +205,7 @@ fun ChatModelDialog(
         text = {
             Column {
                 if (combinedMode && combinedSaveState.error != null) Text(combinedSaveState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                val sections = listOf(firstSection, "Tools", "Privacy")
+                val sections = listOf(firstSection, "Tools", "Privacy") + if (intelligenceSettings != null) listOf("Intelligence") else emptyList()
                 TabRow(selectedTabIndex = sections.indexOf(section).coerceAtLeast(0), containerColor = MaterialTheme.colorScheme.surface) {
                     sections.forEach { label ->
                         Tab(
@@ -224,6 +226,7 @@ fun ChatModelDialog(
                     }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (section == "Intelligence") intelligenceSettings?.invoke()
                     if (section == firstSection) {
                         if (combinedMode) {
                             CombinedSettingsControls(combinedDraft.settings, { combinedDraft = combinedDraft.copy(settings = it) }, enabled = !saving)
@@ -404,9 +407,9 @@ fun ChatModelDialog(
                                     }
                                     Text(
                                         if (githubCopilotAvailable) {
-                                            "Off by default. Turning this off blocks new Copilot calls; accepted cloud tasks continue on GitHub. To stop an already watched PR, use the approved agent_merge_disable action. Auto-merge stays off."
+                                            "On by default. Progress identifies Copilot delegation and the state GitHub reports. Turning this off blocks new Copilot work; accepted cloud tasks continue on GitHub. To stop an already watched PR, use the approved agent_merge_disable action."
                                         } else {
-                                            "Enable GitHub Copilot in GitHub plugin settings before opting in here."
+                                            "Enable GitHub Copilot in GitHub plugin settings to allow it here."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -457,7 +460,7 @@ fun ChatModelDialog(
                                 onCheckedChange = onWebSearchToolsChanged
                             )
                         }
-                        MultiSearchResearchPanel(researchSelection, delegationSettings, researchUnlockReason, academicGateways, onResearchChanged, onAcademicConsent, onSaveResearchDefault)
+                        MultiSearchResearchPanel(researchSelection, delegationSettings, researchUnlockReason, academicGateways, onResearchChanged, onAcademicConsent, onSaveResearchDefault, researchEffort)
                         var showConnectedTools by rememberSaveable { mutableStateOf(false) }
                         FilledTonalButton(onClick = { showConnectedTools = !showConnectedTools }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                             Icon(Icons.Rounded.Hub, null)

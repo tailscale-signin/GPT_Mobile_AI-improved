@@ -1,0 +1,42 @@
+package dev.chungjungsoo.gptmobile.data.research.feature
+
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
+
+internal enum class ResearchSettingsOrigin { TASK_OVERRIDE, CONVERSATION, PLUGIN, VERSIONED_DEFAULT, LEGACY }
+
+internal data class ResolvedResearchIntelligence(val settings: ResearchIntelligenceSettings?, val origin: ResearchSettingsOrigin)
+
+/** Selection precedence does not grant cloud or private-source authority. Dispatch checks those separately. */
+internal object ResearchIntelligenceResolver {
+    fun resolve(
+        features: AppFeatureSettings,
+        chatId: Int,
+        tools: ChatMcpToolConfig,
+        taskOverride: ResearchIntelligenceSettings? = null
+    ): ResolvedResearchIntelligence {
+        val conversation = features.conversationResearch[chatId]
+        val (selected, origin) = when {
+            taskOverride != null -> taskOverride to ResearchSettingsOrigin.TASK_OVERRIDE
+            conversation?.intelligence != null -> conversation.intelligence to ResearchSettingsOrigin.CONVERSATION
+            tools.research?.intelligence != null -> tools.research.intelligence to ResearchSettingsOrigin.PLUGIN
+            features.researchFeature.intelligence != null -> features.researchFeature.intelligence to ResearchSettingsOrigin.VERSIONED_DEFAULT
+            else -> null to ResearchSettingsOrigin.LEGACY
+        }
+        // Explicit legacy Examiner/reviewer selections survive installing the new policy.
+        val examiner = ResearchProfileResolver.examinerUid(features, chatId, tools)
+        val reviewer = features.researchFeature.reviewerProfileUid
+        return ResolvedResearchIntelligence(
+            selected?.let {
+                it.copy(
+                    examinerProfile = it.examinerProfile ?: examiner.takeIf(String::isNotBlank)?.let { uid -> RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, uid) },
+                    reviewerProfile = it.reviewerProfile ?: reviewer?.takeIf(String::isNotBlank)?.let { uid -> RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, uid) }
+                )
+            },
+            origin
+        )
+    }
+}

@@ -61,6 +61,33 @@ class ToolResultDeliveryProofTest {
         assertTrue(ToolResultDeliveryProof.capture(listOf(source.copy(isError = true))).isEmpty())
     }
 
+    @Test fun mandatoryTaskStateAndRunnerInstructionsSurviveOptionalAssistReplacementAndTightReplay() = kotlinx.coroutines.test.runTest {
+        val call = ProviderEvent.ToolCall("read", "github_read", JsonObject(emptyMap()))
+        val memory = buildJsonObject {
+            put("schema", "github.continuation-control.v1")
+            put("decisions", "Keep the exact accepted choice.")
+        }
+        val instruction = buildJsonObject {
+            put("schema", "github.runner-instruction.v1")
+            put("instruction", "Finish from retained evidence.")
+        }
+        val required = listOf(memory, instruction)
+        val source = AgentToolResult(call.callId, ToolResultContent.Text("Exact saved source"), false, optionalAssistKey = "annotation", assistMetadata = required)
+        val exchanges = listOf(AgentToolExchange(listOf(call), listOf(source)))
+        val cache = ToolExchangeCompactor.RenderCache()
+        val budget = SavedPageReading.projectionTokens(exchanges, cache)
+        val optional = buildJsonObject { put("note", "Optional model notes ".repeat(100)) }
+        val (ample, _) = SavedPageReading.providerProjection(exchanges, null, null, budget + 4096, cache) { it.copy(assistMetadata = listOf(optional)) }
+        assertEquals(required + optional, ample.single().results.single().assistMetadata)
+        val (tight, used) = SavedPageReading.providerProjection(ample, null, null, budget, cache) { it }
+        assertEquals(exchanges, tight)
+        assertEquals(budget, used)
+        val (overCapacity, actual) = SavedPageReading.providerProjection(ample, null, null, 1, cache) { it }
+        assertEquals(exchanges, overCapacity)
+        assertTrue(actual > 1)
+        assertEquals(ToolResultDeliveryProof.digest(source.content), ToolResultDeliveryProof.digest(tight.single().results.single().content))
+    }
+
     @Test fun captureIsBoundedAndRetainsTheNewestSuccessfulResults() {
         val results = (0..ToolResultDeliveryProof.MAX_RESULTS).map { AgentToolResult("page-$it", ToolResultContent.Text("page $it"), false) }
         val proof = ToolResultDeliveryProof.capture(results)
@@ -98,6 +125,108 @@ class ToolResultDeliveryProofTest {
         assertEquals(JsonPrimitive(false), body["previously_delivered"])
         assertEquals(arguments, (body["continuation_call"] as JsonObject)["arguments"])
         assertTrue(body["prior_delivery_scope"] != JsonPrimitive("FULL_RESULT"))
+    }
+
+    @Test fun exactDeliveryOfGenericProjectionDoesNotConsumeTheOriginalEvidence() {
+        val call = ProviderEvent.ToolCall("source", "github_context", JsonObject(emptyMap()))
+        val original = ToolResultContent.Json(
+            buildJsonObject {
+                put("path", "src/Feature.kt")
+                put("content", "source text 🚀".repeat(4000))
+            }
+        )
+        val projected = ToolResultEnvelope.compact(original, 512)
+        val result = AgentToolResult(call.callId, projected, false, retainedContent = original)
+        val delivered = ToolResultDeliveryProof.capture(listOf(result))
+        assertTrue(ToolResultDeliveryProof.matches(result, delivered))
+        assertEquals(JsonPrimitive(true), ((projected as ToolResultContent.Json).value as JsonObject)["projection_only"])
+        assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered).isEmpty())
+    }
+
+    @Test fun observationAndNativeCompactWrappersKeepTheirRecoveryEligible() {
+        val bodies = listOf(
+            buildJsonObject { put("observationTruncated", true) },
+            buildJsonObject {
+                put("schema", "github.operation.v1")
+                put("projection", "COMPACT")
+            },
+            buildJsonObject {
+                put("schema", "github.operation.v1")
+                put("original_available_via_recovery", true)
+            }
+        )
+        val call = ProviderEvent.ToolCall("page", "github_context", JsonObject(emptyMap()))
+        for (body in bodies) {
+            val result = AgentToolResult(call.callId, ToolResultContent.Json(body), false)
+            val delivered = ToolResultDeliveryProof.capture(listOf(result))
+            assertTrue(ToolResultDeliveryProof.matches(result, delivered))
+            assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered).isEmpty())
+        }
+    }
+
+    @Test fun replayAndObservationTextExcerptsDoNotQualifyAsCompleteDelivery() {
+        val call = ProviderEvent.ToolCall("text", "read_url", JsonObject(emptyMap()))
+        val original = AgentToolResult(call.callId, ToolResultContent.Text("Source text 🚀 ".repeat(2000)), false)
+        val exchanges = listOf(AgentToolExchange(listOf(call), listOf(original)))
+        val compacted = ToolExchangeCompactor.compact(exchanges, 1024, 256).single().results.single()
+        val excerpt = ToolObservationRetention.bound(original, 512)
+        assertTrue(ToolExchangeCompactor.isTextExcerpt(compacted.content))
+        assertTrue(ToolExchangeCompactor.isTextExcerpt(excerpt.content))
+        for (result in listOf(compacted, excerpt)) {
+            val delivered = ToolResultDeliveryProof.capture(listOf(result))
+            assertTrue(ToolResultDeliveryProof.matches(result, delivered))
+            assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered).isEmpty())
+        }
+        val delivered = ToolResultDeliveryProof.capture(listOf(original))
+        assertEquals(setOf(call.callId), ToolResultDeliveryProof.qualifiedConsumed(exchanges, setOf(call.callId), delivered))
+    }
+
+    @Test fun genericTextProjectionAndUnboundedStructuredTextCannotProveSourceDelivery() {
+        val call = ProviderEvent.ToolCall("text", "read_url", JsonObject(emptyMap()))
+        val projections = listOf(
+            buildJsonObject { put("projection_only", true) }.toString(),
+            buildJsonObject { put("observationTruncated", true) }.toString(),
+            "{\"content\":\"" + "x".repeat(256 * 1024) + "\"}",
+            "{\"content\":" + "[".repeat(65) + "0" + "]".repeat(65) + "}"
+        )
+        for (text in projections) {
+            val result = AgentToolResult(call.callId, ToolResultContent.Text(text), false)
+            val delivered = ToolResultDeliveryProof.capture(listOf(result))
+            assertTrue(ToolResultDeliveryProof.matches(result, delivered))
+            assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered).isEmpty())
+        }
+        val complete = AgentToolResult(call.callId, ToolResultContent.Text("""{"content":"complete 😀"}"""), false)
+        val delivered = ToolResultDeliveryProof.capture(listOf(complete))
+        assertEquals(setOf(call.callId), ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(complete))), setOf(call.callId), delivered))
+    }
+
+    @Test fun eitherReconciliationReceiptSpellingBlocksSuccessfulBodyAcknowledgement() {
+        val original = AgentToolResult("call", ToolResultContent.Text("Body returned"), false)
+        val proof = ToolResultDeliveryProof.capture(listOf(original))
+        for (key in listOf("requires_reconciliation", "requiresReconciliation")) {
+            val uncertain = original.copy(executionReceipt = buildJsonObject { put(key, true) })
+            assertFalse(ToolResultDeliveryProof.matches(uncertain, proof))
+            assertTrue(ToolResultDeliveryProof.capture(listOf(uncertain)).isEmpty())
+        }
+        assertTrue(ToolResultDeliveryProof.matches(original, proof))
+    }
+
+    @Test fun exactNativePartialPageMayQualifyItsOwnDeliveredScope() {
+        val call = ProviderEvent.ToolCall("page", "github_context", JsonObject(emptyMap()))
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("schema", "github.operation.v1")
+                    put("evidence_complete", false)
+                    put("has_more", true)
+                    put("next_cursor", "issued:next")
+                }
+            ),
+            false
+        )
+        val delivered = ToolResultDeliveryProof.capture(listOf(result))
+        assertEquals(setOf(call.callId), ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), delivered))
     }
 
     @Test fun anExactlyDeliveredSemanticSummaryQualifiesOnlyItsOwnScope() {

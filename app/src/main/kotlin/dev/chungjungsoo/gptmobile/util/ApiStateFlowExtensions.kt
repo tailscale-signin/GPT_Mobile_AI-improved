@@ -218,12 +218,12 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 is ApiState.Notice -> {
-                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty()) {
-                        buffer.observeProgress(chunk.message)
-                        buffer.appendNotice(chunk.message, chunk.researchDelivery, chunk.personalData)
+                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null || chunk.answerDelivery != null) {
+                        if (chunk.message.isNotBlank()) buffer.observeProgress(chunk.message)
+                        buffer.appendNotice(chunk.message, chunk.researchDelivery, chunk.personalData, chunk.executionRequest, chunk.answerDelivery)
                     }
                     if (chunk.message.isNotBlank()) onNotice(chunk.message, chunk.persistent)
-                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty()) {
+                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null || chunk.answerDelivery != null) {
                         buffer.publishNow(onUpdate)
                     }
                 }
@@ -295,7 +295,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                     fields = buffer.emptyAnswerFields(deliveryObservation, diagnosticRunId, diagnosticProvider)
                 )
             }
-            ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.")
+            ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.", errorCode = "NO_VISIBLE_ANSWER")
         }
         isCompletedSuccessfully -> ApiStateFlowOutcome.Completed
         else -> ApiStateFlowOutcome.Incomplete
@@ -339,7 +339,7 @@ private class StreamingMessageBuffer(
     private val contentLineage = OutputLineageAccumulator()
     private val githubPrefixLineage = OutputLineageAccumulator()
     private val outputPublications = OutputPublicationTracker()
-    private val timeline = mutableListOf<AssistantTimelineItem>()
+    private val timeline = restoredTimeline.filter { it.gatewayRoute != null }.toMutableList()
     private val privacyRanges = mutableListOf<dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectedRange>()
     private var hasPrivacyReceipt = false
     private var githubProgress = false
@@ -480,29 +480,18 @@ private class StreamingMessageBuffer(
     fun finishGitHubProgress() {
         if (!githubProgress) return
         flushTimelineText()
-        timeline.removeAll { it.progressCheckpoint || it.statusSummary }
         timelineVersion++
     }
 
     fun retireGitHubActivity() {
         if (!githubProgress) return
         flushTimelineText()
-        if (timeline.removeAll {
-                it.progressCheckpoint &&
-                    !it.statusSummary &&
-                    !it.modelAuthored &&
-                    dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.isTransientActivity(it.content)
-            }
-        ) {
-            timelineVersion++
-        }
+        timelineVersion++
     }
 
     private fun boundGitHubProgress() {
         if (!githubProgress) return
-        var excess = timeline.count { it.progressCheckpoint } - 48
-        if (excess > 0) timeline.removeAll { it.progressCheckpoint && dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.liveKey(it.content) == null && excess-- > 0 }
-        // Retained rows keep their identity when the bounded history shifts.
+        // Keep complete activity previews available when the conversation is restored.
         for (index in timeline.indices) {
             val item = timeline[index]
             if (item.progressCheckpoint && item.progressId == null) {
@@ -573,7 +562,7 @@ private class StreamingMessageBuffer(
                 val restored = chunk.substring(offset, offset + length)
                 val retainedOwner = OutputLineage(OutputOrigin.RETAINED_CONTENT)
                 observeOutput(restored, retainedOwner)
-                appendTimelineText(AssistantTimelineItemType.TEXT, restored, prior.responseSource, retainedOwner)
+                appendTimelineText(AssistantTimelineItemType.TEXT, restored, prior.responseSource, retainedOwner, prior.retainedOutputLineage ?: prior.outputLineage)
                 offset += length
                 restoredOffset += length
                 if (restoredOffset == prior.content.length) {
@@ -776,10 +765,17 @@ private class StreamingMessageBuffer(
         timelineVersion++
     }
 
-    fun appendNotice(message: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList()) {
+    fun appendNotice(message: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(), executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null, answerDelivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null) {
         flushTimelineText()
-        if (message.isBlank() && receipt == null && personalData.isEmpty()) return
-        timeline += AssistantTimelineItem(type = AssistantTimelineItemType.NOTICE, content = message, researchDeliveryReceipt = receipt, personalData = personalData)
+        if (message.isBlank() && receipt == null && personalData.isEmpty() && executionRequest == null && answerDelivery == null) return
+        if (executionRequest != null) {
+            // One latest physical observation per invocation, with a bounded retained history.
+            timeline.removeAll { it.executionRequest?.invocationId == executionRequest.invocationId }
+            val old = timeline.filter { it.executionRequest != null }.dropLast(15).toSet()
+            timeline.removeAll(old)
+        }
+        if (answerDelivery != null) timeline.removeAll { it.answerDelivery?.runId == answerDelivery.runId && it.answerDelivery.version == 1 }
+        timeline += AssistantTimelineItem(type = AssistantTimelineItemType.NOTICE, content = message, researchDeliveryReceipt = receipt, personalData = personalData, executionRequest = executionRequest, answerDelivery = answerDelivery)
         timelineVersion += 1
     }
 
@@ -837,11 +833,11 @@ private class StreamingMessageBuffer(
         lastPublishedAtNanos = publishedAtNanos
     }
 
-    private fun appendTimelineText(type: AssistantTimelineItemType, chunk: String, source: dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource? = null, lineage: OutputLineage? = null) {
+    private fun appendTimelineText(type: AssistantTimelineItemType, chunk: String, source: dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource? = null, lineage: OutputLineage? = null, retainedLineage: OutputLineage? = null) {
         val last = timeline.lastOrNull()
-        if (last?.type != type || last.toolSequence != null || last.responseSource != source) {
+        if (last?.type != type || last.toolSequence != null || last.responseSource != source || type == AssistantTimelineItemType.TEXT && (last.outputLineage != lineage || last.retainedOutputLineage != retainedLineage)) {
             flushTimelineText()
-            timeline += AssistantTimelineItem(type = type, content = "", responseSource = source)
+            timeline += AssistantTimelineItem(type = type, content = "", responseSource = source, retainedOutputLineage = retainedLineage)
         }
         if (pendingTimelineIndex != timeline.lastIndex) {
             flushTimelineText()

@@ -1,0 +1,48 @@
+JUnit version 4.13.2
+........E.E.E.E.E.E.........
+Time: 0.361
+There were 6 failures:
+1) theExistingCompletionEvaluatorRequiresEverySubordinateProof(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.lang.AssertionError: expected:<"SUBORDINATE_PROOF_REQUIRED"> but was:<"LINKED_RECEIPT_INELIGIBLE">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.theExistingCompletionEvaluatorRequiresEverySubordinateProof(GitHubSubordinateAcceptanceTest.kt:113)
+2) changedPrRevisionsInvalidateSourceChangeAndTestProofTogether(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.util.NoSuchElementException: List is empty.
+	at kotlin.collections.CollectionsKt___CollectionsKt.first(_Collections.kt:222)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.changedPrRevisionsInvalidateSourceChangeAndTestProofTogether(GitHubSubordinateAcceptanceTest.kt:141)
+3) conditionsAndClosureRemainUnresolvedUntilTheirOwnProofExists(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.lang.AssertionError: expected:<[DIAGNOSIS, CONDITIONAL_RESOLUTION, CHANGE, VALIDATION]> but was:<[]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.conditionsAndClosureRemainUnresolvedUntilTheirOwnProofExists(GitHubSubordinateAcceptanceTest.kt:125)
+4) proofPlanningMovesFromDiagnosisToChangeToExactRevisionValidation(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.lang.IndexOutOfBoundsException: Index 0 out of bounds for length 0
+	at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)
+	at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)
+	at java.base/jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)
+	at java.base/java.util.Objects.checkIndex(Objects.java:385)
+	at java.base/java.util.ArrayList.get(ArrayList.java:427)
+	at kotlinx.serialization.json.JsonArray.get(JsonElement.kt)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.proofPlanningMovesFromDiagnosisToChangeToExactRevisionValidation(GitHubSubordinateAcceptanceTest.kt:96)
+5) issueInventoryCannotProveDiagnosisOrAnImplementation(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.lang.AssertionError: expected:<[github_search, github_read]> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.issueInventoryCannotProveDiagnosisOrAnImplementation(GitHubSubordinateAcceptanceTest.kt:90)
+6) mixedIntentKeepsItsOriginalCriterionWhileExposingStableProofSteps(dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest)
+java.lang.AssertionError: expected:<[DIAGNOSIS, REPORT, CHANGE, VALIDATION]> but was:<[]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubSubordinateAcceptanceTest.mixedIntentKeepsItsOriginalCriterionWhileExposingStableProofSteps(GitHubSubordinateAcceptanceTest.kt:70)
+
+FAILURES!!!
+Tests run: 22,  Failures: 6

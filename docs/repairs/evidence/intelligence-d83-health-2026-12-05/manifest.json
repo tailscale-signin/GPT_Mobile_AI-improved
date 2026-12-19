@@ -1,0 +1,128 @@
+{
+  "schema": "diagnostics.d83.health-regressions.v1",
+  "date": "2026-12-05",
+  "baseline": "d6259e4acee530b5fd3f3d6bc023642f5373334a",
+  "implementation_commits": [
+    "a565ebae6a183fbffbd3752198d1f2413eb855d2",
+    "8333f66cc68189efc1cd5f1f95010af30bb7f552",
+    "2d12b4440c8e6f46315e16c9f0636d660ff79f5c",
+    "2ad25ebfaac4a7f69071dcaadcb4823caad9fe51",
+    "ec829cdee70985bd21e2e826008789657e80a92f",
+    "440111997e806d6711d0da746dc4c2fffa0fa3a1"
+  ],
+  "tested_scope": "D10 physical SQLite index; D15 queue/admission/release/state-store; D16 observation/mirror/acceptance checkpoint; named negative controls",
+  "separate_gates": [
+    "Full JVM Runner+decoder and catalog pipeline",
+    "Room integration and SQLCipher lifecycle",
+    "MCP transport/configuration isolation and native GitHub authorization integration",
+    "GatewayGraphRepository transport stage wiring",
+    "Android WorkManager scheduling/lifecycle",
+    "Physical model artifact/runtime/template protocol and handset timing"
+  ],
+  "runs": [
+    {
+      "name": "fts-baseline",
+      "receipt_sha256": "814a898d8914c5264ef9e36a1edadac3bbcadc0d469e359d949ace92c818a55c",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "0a554dacb4f2c9d28c56b62d254bef117af202fe7839ab3056b07354390c1ea3",
+      "junit_output_sha256": "a98d2763d6f6610998a1bd30011332885a1edb1076ca195a8783537e6b18354d"
+    },
+    {
+      "name": "fts-formatted-baseline",
+      "receipt_sha256": "df589c5a72d9b1b11309d5ef16933cdae6a1d10f7807f8b09999a37d09e4bf6d",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "79e7ef440ff15f8df928a3c19915f78fd8ff7ee8cdc8fc57a69bc6de7705d60a",
+      "junit_output_sha256": "b34f11f8aec6a37438aa9aab8cfc5b8425750886413d3fa4e83d3d407269108b"
+    },
+    {
+      "name": "fts-formatted-current",
+      "receipt_sha256": "e97bc1f9605d0471787fa3cbad84edc07c2929a0c302569dd2baf528b0dd7afd",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "junit_raw_sha256": "8f8a80d2e4c2f839777b57bc1cd3deb90f6df22a31dfe3c611703717e11ea7de",
+      "junit_output_sha256": "972660b30c636301f1ecef6532a3ae78692247dcd89da4499c0d1824c637b82f"
+    },
+    {
+      "name": "fts-formatted-race-negative",
+      "receipt_sha256": "82c39bf07f6da11772205b7237be19d2949ba3b46b184865dfe5e3f4510f350e",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "32bd4079b6383a096ef3452711a1a1f074075f4dd090b3d50472f584b4e54b2f",
+      "junit_output_sha256": "92e0f9f9b2d2f2c1c6b3c860acfafe4cd66676b41c36117c7570f056a18e16fb"
+    },
+    {
+      "name": "fts-initial-current",
+      "receipt_sha256": "b4638773ff7ea0dfd7d772c3c4a01d975591aabb77d0f3c6a584f53ac38f98a0",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "junit_raw_sha256": "ee0a6f4b72e24445ffff27b479803e51107c399e60eaf085b81b2ce73578dd5a",
+      "junit_output_sha256": "14a61fe0fa22dedee195d74be4f72b22cac5ead503526cb0abf5b21c3526d253"
+    },
+    {
+      "name": "fts-race-current",
+      "receipt_sha256": "935761bb623f61805b3fbd749093f543b0f8f44e236edd18e7d392b1b22e2ee1",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "junit_raw_sha256": "e67615ab43e2c6dc837a02704e143bdc0386bd40042f63f350d3fb592b6a4ec2",
+      "junit_output_sha256": "6b772156f7d4cc087bf632badb8218ca44f57f98666e06b49250eef2ebaca8d6"
+    },
+    {
+      "name": "fts-race-negative",
+      "receipt_sha256": "3a68efb2ee5c804b7627c8bb8e72be8544d40a81261cf1c8be70177c23ce0233",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "95acde381d2bb87f92f1662a9edee976140b6dd19d2e11becb7d6de7c888b5d4",
+      "junit_output_sha256": "a1d9ab000d75e333ed50b4a71e8967c385e9f279a72e9e4127b2b81fae3442ad"
+    },
+    {
+      "name": "sync-confirm-unknown",
+      "receipt_sha256": "2026e168b07ad24b7a82d97a498805363f0ab09b3ba951222d6ff88d92cff783",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "75ba8dae14b012e80137f9c97acf8146fee70fa76dce9a3aa6232be9182614b1",
+      "junit_output_sha256": "f7073bee6b109eb3414f522f984e5cf61ebc4f6fd59c2c28d23f918b98c390b9"
+    },
+    {
+      "name": "sync-current",
+      "receipt_sha256": "a701460deec6012d31b51091217c947c40bed568a6d3b796fb54f1d5d4376ce0",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "junit_raw_sha256": "91884c86bb1b0785ac587b8957d13eb4d7ab73087a74e3624c871a84beb9deb4",
+      "junit_output_sha256": "59efe8942548343bef5b0a62ecda8d297a8f31ca4747c82b6c1707b5336fc0eb"
+    },
+    {
+      "name": "sync-erase-stage",
+      "receipt_sha256": "39fce2bbe86978042b93aa812107dbddc0fa7cfffac54b05bf2de155437b0e3d",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "5d32150bf961ca9362934b34ef82e5a67ea2fb5f2b3648a46ffd567ce7ed18a1",
+      "junit_output_sha256": "a323c741c86d483824419423b44a325193a7e34763401500aa3de088c3f5fc90"
+    },
+    {
+      "name": "warmup-current",
+      "receipt_sha256": "9da4edb24e86b26a300f3ed3407b664d40b9fe350fe440048d38b09a79ecb7d9",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "junit_raw_sha256": "d686c604e66ac7ee438477892dd6ef4055e8621ac5b843a01ef8e6d42f054dc3",
+      "junit_output_sha256": "2f3d961cd96a5bb732693e369fe758df96f6d68d578c8df7fb684016df88e7db"
+    },
+    {
+      "name": "warmup-no-release-wake",
+      "receipt_sha256": "8b67c604ede2c9f1b1f8e2b07a1f626c9cd65c5897f807887116323bb1dd6d35",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "449f41d91cdce79815b49975b3215bdea26bd769aba43ddc5f031b1a1004454c",
+      "junit_output_sha256": "6d67110460beecb53957197de2d0bc252d736e1f4d5cafd04c413998667028bc"
+    },
+    {
+      "name": "warmup-retry-on-deferral",
+      "receipt_sha256": "6d06ef4b4aaa8e159bda8f6f453f772a0512ff137159f2c9de8b51cc6c1f3a90",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "junit_raw_sha256": "5ea71662ca8f52ac89a904b0e8f0d05fff4ff84c1720cf161d66c42b341d5dce",
+      "junit_output_sha256": "27635f7ca4610fff34a61f38b8a06b2d84f7faf60caffb279521789cc3d497dd"
+    }
+  ]
+}

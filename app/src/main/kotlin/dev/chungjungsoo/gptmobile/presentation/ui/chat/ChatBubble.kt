@@ -288,7 +288,6 @@ fun OpponentChatBubble(
 ) {
     val effectiveExecutionTrace = debugMode && showExecutionTrace
     var activityExpanded by rememberSaveable(contentIdentity) { mutableStateOf(false) }
-    LaunchedEffect(isLoading) { if (!isLoading && githubTask != null) activityExpanded = false }
     val bubbleColor = animateColorAsState(
         targetValue = if (debugMode && activityExpanded) MaterialTheme.colorScheme.primary.copy(alpha = if (isFavorite) 0.138f else 0.069f) else Color.Transparent,
         animationSpec = tween(durationMillis = 1000),
@@ -449,12 +448,13 @@ fun OpponentChatBubble(
                 exit = fadeOut(animationSpec = tween(650))
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = bubbleColor,
-                            shape = RoundedCornerShape(32.dp)
-                        )
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (effectiveExecutionTrace && activityExpanded) {
+                            Modifier.background(bubbleColor, RoundedCornerShape(32.dp))
+                        } else {
+                            Modifier
+                        }
+                    )
                 ) {
                     AnimatedVisibility(
                         visible = effectiveExecutionTrace && activityExpanded && generationTiming != null,
@@ -510,24 +510,22 @@ fun OpponentChatBubble(
                             debugMode = debugMode,
                             showExecutionTrace = effectiveExecutionTrace,
                             responseIcon = responseIcon ?: { GPTMobileIcon(loading = false) },
-                            activityToggleTag = when {
-                                githubTask != null -> "github_activity_history"
-                                isLoading || effectiveExecutionTrace && hasDetails || timeline.any { it.progressCheckpoint } || toolEvents.isNotEmpty() -> "chat_activity_history"
-                                else -> null
-                            },
+                            activityToggleTag = "chat_diagnostics_toggle",
                             beforeAnswer = {
-                                if (githubTask == null && (isLoading || activityExpanded)) {
+                                if (githubTask == null && (activityExpanded || timeline.any { publicCheckpointLine(it) != null } || taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current).showCollapsed)) {
                                     UniversalChatActivityFeed(
                                         task = conversationTask,
                                         timeline = timeline,
                                         toolEvents = toolEvents,
                                         active = isLoading,
                                         animate = debugSettings.responseAnimation,
-                                        expanded = activityExpanded
+                                        expanded = activityExpanded,
+                                        runStatus = agentRun?.status,
+                                        hasError = isError
                                     )
                                 }
-                                if (githubTask != null && (activityExpanded || holdGitHubAnswer)) {
-                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, expanded = activityExpanded, active = isLoading)
+                                if (githubTask != null && (holdGitHubAnswer || timeline.any { publicCheckpointLine(it) != null })) {
+                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, active = isLoading)
                                 }
                                 if (githubPresentation?.progressOnly == true) {
                                     Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -592,6 +590,8 @@ fun OpponentChatBubble(
                             telemetryNotice = telemetryNotice,
                             notices = (nonTelemetryNotices + contentTimeline.filter { it.type == AssistantTimelineItemType.NOTICE && isContextDiagnostic(it.content) }.map { it.content }).distinct(),
                             invocations = invocations,
+                            delivery = timeline.asReversed().firstNotNullOfOrNull { it.answerDelivery?.takeIf { receipt -> receipt.runId == agentRun?.runId } },
+                            contentDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(text),
                             assistTasks = contentTimeline.mapNotNull { it.assistDiagnostic },
                             settings = debugSettings,
                             modifier = Modifier
@@ -833,6 +833,15 @@ fun OpponentChatBubble(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
+                if (!isLoading && !isError && !holdGitHubAnswer && displayedText.isNotBlank()) {
+                    IconButton(onClick = onCopyClick) {
+                        Icon(
+                            ImageVector.vectorResource(R.drawable.ic_copy),
+                            contentDescription = stringResource(R.string.copy_text),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 if (!isLoading && showSourceBar) {
                     ChatResponseSources(
                         answer = text,
@@ -1060,6 +1069,8 @@ internal fun ChatDebugDiagnosticsCard(
     assistTasks: List<dev.chungjungsoo.gptmobile.data.assist.AssistTaskState> = emptyList(),
     notices: List<String> = emptyList(),
     invocations: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation> = emptyList(),
+    delivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null,
+    contentDigest: String? = null,
     settings: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     modifier: Modifier = Modifier
 ) {
@@ -1086,7 +1097,7 @@ internal fun ChatDebugDiagnosticsCard(
                 Text(if (running) "Live diagnostics" else "Response diagnostics", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = { copyScope.launch { dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(copyContext, dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(report), "Response diagnostics") } }) { Text("Copy") }
             }
-            ReadinessDiagnosticsCard(agentRun?.runId, running)
+            ReadinessDiagnosticsCard(agentRun?.runId, running, agentRun?.ownershipFence, contentDigest, delivery, invocations)
             LocalAssistDiagnosticsCard(assistTasks, invocations)
             val requests = invocations.distinctBy { it.id }
             if (settings.debugShowTokenComparison && requests.isNotEmpty()) {

@@ -1,0 +1,22 @@
+usage: pocket_portuguese_voice.py [-h]
+                                  {prepare-model,generate,prepare-review,score-review}
+                                  ...
+
+Offline CPU Pocket Portuguese voice candidates and blinded listening review.
+No recordings, weights, services, accelerator routes, or Android voice imports
+are downloaded/selected here. See docs/android/pocket-portuguese-custom-
+voice.md.
+
+positional arguments:
+  {prepare-model,generate,prepare-review,score-review}
+    prepare-model       Stage already obtained local Portuguese model assets;
+                        never download
+    generate            Create an unqualified CPU voice candidate from a
+                        consented recording
+    prepare-review      Blind a real baseline WAV set and a candidate for
+                        listeners
+    score-review        Check exact clip/sheet identities and summarize
+                        supplied judgments
+
+options:
+  -h, --help            show this help message and exit

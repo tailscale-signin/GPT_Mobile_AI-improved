@@ -1,0 +1,10 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/49559c8e4331/analysis/diagnostics-host-final-04/source/ConversationPrivacyContext.kt:115:62: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+            if (failure is VirtualMachineError || failure is ThreadDeath) throw failure
+                                                             ^^^^^^^^^^^
+/workspace/scratch/49559c8e4331/analysis/diagnostics-host-final-04/source/DiagnosticFatalFailureHandler.kt:51:68: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+                if (observed is VirtualMachineError || observed is ThreadDeath) return true
+                                                                   ^^^^^^^^^^^
+/workspace/scratch/49559c8e4331/analysis/diagnostics-host-final-04/source/DiagnosticProcessingBudget.kt:160:31: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+            } catch (failure: ThreadDeath) {
+                              ^^^^^^^^^^^

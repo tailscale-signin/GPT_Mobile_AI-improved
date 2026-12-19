@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -538,6 +539,48 @@ class ModernMcpTransportTest {
                 assertEquals(1, manager.healthSnapshot(config.connectionUid).consecutiveFailures)
             } finally {
                 manager.closeAll()
+            }
+        }
+    }
+
+    @Test fun identicalToolsOnAdjacentPagesKeepOneDeclarationAndConflictingSchemasFail() = runBlocking {
+        for (conflicting in listOf(false, true)) {
+            val methods = mutableListOf<String>()
+            HttpClient(
+                MockEngine { request ->
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    val method = body.getValue("method").jsonPrimitive.content
+                    methods += method
+                    val declaration = """{"name":"read","inputSchema":{"type":"object"}}"""
+                    val finalDeclaration = if (conflicting) """{"name":"read","inputSchema":{"type":"object","additionalProperties":false}}""" else declaration
+                    val result = when {
+                        method == "server/discover" -> obj("""{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}""")
+                        (body["params"] as? JsonObject)?.get("cursor") == JsonPrimitive("page2") -> obj("""{"tools":[$finalDeclaration]}""")
+                        else -> obj("""{"tools":[$declaration],"nextCursor":"page2"}""")
+                    }
+                    respond(
+                        buildJsonObject {
+                            put("jsonrpc", "2.0")
+                            put("id", body.getValue("id"))
+                            put("result", result)
+                        }.toString(),
+                        headers = headersOf("Content-Type", "application/json")
+                    )
+                }
+            ).use { client ->
+                val manager = McpClientManager(client, modern = ModernMcpTransport(client))
+                try {
+                    val listed = runCatching { manager.listTools(config, awaitCompletion = true) }
+                    if (conflicting) {
+                        assertTrue(listed.exceptionOrNull() is McpProtocolConfigurationException)
+                        assertFalse(manager.catalogueAvailability(config).executionAvailable)
+                    } else {
+                        assertEquals(listOf("read"), listed.getOrThrow().map { it.name })
+                    }
+                    assertEquals(listOf("server/discover", "tools/list", "tools/list"), methods)
+                } finally {
+                    manager.closeAll()
+                }
             }
         }
     }

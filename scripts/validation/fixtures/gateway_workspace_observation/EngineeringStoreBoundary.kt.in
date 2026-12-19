@@ -1,0 +1,88 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayEngineeringBindingRecord
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayEngineeringEventRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Save/record/events are exact production slices; Room/transaction storage and legacy migration are declared ports. */
+class GatewayEngineeringStore(var retained: GatewayEngineeringBinding?) {
+    private val ioDispatcher = Dispatchers.IO
+    private val json = Json { ignoreUnknownKeys = true }
+    val inventoryRows = linkedMapOf<String, GatewayEngineeringBinding>()
+    var retentionAllowed = true
+    var headerReads = 0
+    var inventoryLoads = 0
+    var inventoryQueries = 0
+    var saves = 0
+    var beforeSave: () -> Unit = {}
+    var beforeInventoryPage: suspend () -> Unit = {}
+    var state = "ACCEPTED"
+    val admissionStates = mutableMapOf<String, String>()
+    private fun rows() = inventoryRows + listOfNotNull(retained).associateBy { it.request.requestId }
+    private data class Row(val binding: String)
+    private data class Submission(val state: String, val conversationKey: String?, val receipt: String?)
+    private val transaction = Mutex()
+    private val database = object {
+        suspend fun withTransaction(block: suspend () -> Unit) = transaction.withLock {
+            beforeSave()
+            val before = retained
+            val beforeRows = inventoryRows.toMap()
+            val beforeSaves = saves
+            try {
+                block()
+            } catch (failure: Throwable) {
+                retained = before
+                inventoryRows.clear()
+                inventoryRows.putAll(beforeRows)
+                saves = beforeSaves
+                throw failure
+            }
+        }
+    }
+    private val dao = object {
+        suspend fun observationBindingBoundary(chatId: Int?): String? {
+            inventoryQueries++
+            return rows().values.filter { chatId == null || it.chatId == chatId }.maxOfOrNull { it.request.requestId }
+        }
+        suspend fun observationBindingIds(chatId: Int?, afterRequestId: String?, throughRequestId: String, limit: Int): List<String> {
+            inventoryQueries++
+            beforeInventoryPage()
+            return rows().values.filter {
+                (chatId == null || it.chatId == chatId) && (afterRequestId == null || it.request.requestId > afterRequestId) && it.request.requestId <= throughRequestId
+            }.map { it.request.requestId }.sorted().take(limit)
+        }
+        suspend fun binding(requestId: String): Row? {
+            inventoryLoads++
+            return rows()[requestId]?.let { Row(json.encodeToString(it)) }
+        }
+        suspend fun saveBinding(record: GatewayEngineeringBindingRecord) {
+            val binding = json.decodeFromString<GatewayEngineeringBinding>(record.binding)
+            if (record.requestId in inventoryRows) inventoryRows[record.requestId] = binding else retained = binding
+            saves++
+        }
+        suspend fun saveEvents(events: List<GatewayEngineeringEventRecord>) = Unit
+        suspend fun pruneEvents(requestId: String) = Unit
+        suspend fun submission(requestId: String): Submission? = null
+        suspend fun saveSubmission(submission: Submission) = Unit
+    }
+    suspend fun migrateLegacy() = Unit
+    suspend fun permitsOutputRetention(chatId: Int) = retentionAllowed && retained?.chatId == chatId
+    suspend fun bindingHeader(requestId: String): GatewayEngineeringBinding? {
+        headerReads++
+        return rows()[requestId]
+    }
+    suspend fun admissionState(requestId: String) = admissionStates[requestId] ?: state
+    suspend fun commandLookupDue(requestId: String) = true
+    suspend fun deferCommandLookup(requestId: String) = Unit
+    suspend fun rejectAdmission(requestId: String, outcome: WorkspaceHostCommandReceipt): Unit = error("Command rejection persistence is an unexercised host port")
+    suspend fun markAdmission(requestId: String, value: String): Unit = error("Observation must never create work")
+
+@STORE_SAVE_DECLARATIONS@
+}

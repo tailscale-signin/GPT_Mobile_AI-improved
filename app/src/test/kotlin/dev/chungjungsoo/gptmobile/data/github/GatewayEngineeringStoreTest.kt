@@ -4,11 +4,16 @@ import android.app.Application
 import androidx.room.Room
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -91,5 +96,105 @@ class GatewayEngineeringStoreTest {
         store.add(pending)
         assertTrue(runCatching { store.add(pending.copy(request = pending.request.copy(objective = "A different task"))) }.isFailure)
         assertEquals(row, db.gatewayJobDao().submission("command-1"))
+    }
+
+    @Test fun activityWindowsRetainAllEventsAndUseStableRevisionCursors() = runBlocking {
+        val store = GatewayEngineeringStore(db, settings)
+        val original = binding(1).copy(
+            updates = (1..501).map { GatewayEngineeringUpdate(it, "READ", "Observation $it", it.toDouble()) },
+            syncedRevision = 501,
+            seenRevision = 450
+        )
+        store.add(original)
+        val cached = store.bindings(7).single()
+        assertEquals((302..501).toList(), cached.updates.map { it.revision })
+        assertEquals(501, cached.retainedUpdateCount)
+        assertEquals(51, cached.unreadUpdateCount)
+        assertEquals(501, db.gatewayJobDao().events(original.request.requestId).size)
+
+        val older = store.activityPage(original.request.requestId, 302)
+        assertEquals((102..301).toList(), older.updates.map { it.revision })
+        assertEquals(102, older.nextBeforeRevision)
+        val header = requireNotNull(store.bindingHeader(original.request.requestId))
+        store.save(header.copy(updates = listOf(GatewayEngineeringUpdate(502, "READ", "New arrival", 502.0)), syncedRevision = 502))
+        assertEquals(older, store.activityPage(original.request.requestId, 302))
+
+        val earliest = store.activityPage(original.request.requestId, older.nextBeforeRevision)
+        assertEquals((1..101).toList(), earliest.updates.map { it.revision })
+        assertEquals(null, earliest.nextBeforeRevision)
+        assertTrue(!earliest.hasMore)
+        val reopened = GatewayEngineeringStore(db, settings)
+        assertEquals(earliest, reopened.activityPage(original.request.requestId, 102))
+        assertEquals(original.request, requireNotNull(reopened.bindingHeader(original.request.requestId)).request)
+    }
+
+    @Test fun savingMetadataDoesNotDropHistoryOrRewriteTheAcceptedRequest() = runBlocking {
+        val store = GatewayEngineeringStore(db, settings)
+        val original = binding(1).copy(
+            updates = (1..501).map { GatewayEngineeringUpdate(it, "READ", "Observation $it", it.toDouble()) },
+            syncedRevision = 501
+        )
+        store.add(original)
+        val header = requireNotNull(store.bindingHeader(original.request.requestId))
+        assertTrue(header.updates.isEmpty())
+        assertTrue(store.bindings(7, includeUpdates = false).single().updates.isEmpty())
+        store.save(header.copy(seenRevision = 501))
+        val restored = store.bindings(7).single()
+        assertEquals(original.request, restored.request)
+        assertEquals(200, restored.updates.size)
+        assertEquals(501, restored.retainedUpdateCount)
+        assertEquals(0, restored.unreadUpdateCount)
+        assertEquals(501, db.gatewayJobDao().events(original.request.requestId).size)
+    }
+
+    @Test fun readHandoffAndCursorShareTheOriginalRoomTransactionAndSurviveStoreRecreation() = runBlocking {
+        val executionId = "bind_" + "b".repeat(32)
+        val execution = buildJsonObject { put("binding_id", executionId) }
+        val original = binding(1).let {
+            it.copy(
+                request = it.request.copy(executionBindingId = executionId),
+                principalId = "paired:phone",
+                gatewayId = "pc",
+                syncedRevision = 3,
+                executionAdmission = GatewayExecutionAdmission(execution, JsonObject(emptyMap())),
+                job = GatewayEngineeringJob(
+                    "eng_" + "a".repeat(32), it.request.repository, it.request.branch, state = "IMPLEMENT", revision = 5, createdAt = 1.0, deadline = 300.0,
+                    message = "Working", principalId = "paired:phone", gatewayId = "pc", chatId = it.request.chatId, executionBindingId = executionId,
+                    executionBinding = execution, conversationId = "conversation"
+                )
+            )
+        }
+        val store = GatewayEngineeringStore(db, settings)
+        store.add(original)
+        val prepared = original.copy(
+            readRouteHandoffs = listOf(
+                GatewayReadRouteHandoff(
+                    GatewayReadRouteSelection(
+                        "a".repeat(32), "b".repeat(32), "c".repeat(32),
+                        "https://alternate.example:9443", "https://original.example:9443", "d".repeat(64), original.readRouteScope(), 100, 5, 3
+                    )
+                )
+            )
+        )
+        store.save(prepared)
+        val reopened = GatewayEngineeringStore(db, settings)
+        assertEquals(prepared.readRouteHandoffs, requireNotNull(reopened.bindingHeader(original.request.requestId)).readRouteHandoffs)
+        val observed = prepared.copy(syncedRevision = 5).withObservedReadRoute(200)
+        reopened.save(observed)
+        assertTrue(
+            runCatching {
+                reopened.save(
+                    observed.copy(
+                        readRouteHandoffs = emptyList(),
+                        syncedRevision = 6,
+                        updates = listOf(GatewayEngineeringUpdate(6, "READ", "Invalid dropped receipt", 6.0))
+                    )
+                )
+            }.isFailure
+        )
+        val retained = requireNotNull(reopened.bindingHeader(original.request.requestId))
+        assertEquals(5, retained.syncedRevision)
+        assertEquals("OBSERVED", retained.readRouteHandoffs.single().state)
+        assertEquals(listOf(0), db.gatewayJobDao().events(original.request.requestId).map { it.revision })
     }
 }

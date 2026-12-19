@@ -9,6 +9,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticExportSummaryTest {
+    @Test fun protectedLimitsExplainWhyTheSameCaptureWillNotRecoverOmittedPayloads() {
+        val limited = buildJsonObject {
+            put("id", "workspace")
+            put("status", "PARTIAL")
+            put("collectionCompleted", true)
+            put("omissionReason", "RETAINED_SOURCE_OMISSIONS")
+            put("omissions", buildJsonObject { put("PROTECTED_PAYLOAD_BYTE_LIMIT", 3) })
+        }
+        val root = buildJsonObject {
+            put("stages", JsonArray(listOf(stage("critical_logs", "COMPLETED", 4), limited)))
+            put("resumable", false)
+            // The same guidance must also work for an older retained manifest.
+            put("recoveryAction", "NEW_CAPTURE_REQUIRED")
+        }
+        val summary = diagnosticExportSummary(root)
+        assertTrue(summary.contains("safe export limits"))
+        assertTrue(summary.contains("no unfinished collection"))
+        assertFalse(summary.contains("Enable application log recording"))
+        assertFalse(summary.contains("Start a new diagnostic capture"))
+    }
+
+    @Test fun resumableSectionsRemainAvailableWhenOtherPayloadsExceedSourceLimits() {
+        val limited = buildJsonObject {
+            put("id", "workspace")
+            put("status", "PARTIAL")
+            put("omissions", buildJsonObject { put("PROTECTED_PAYLOAD_BYTE_LIMIT", 1) })
+        }
+        val root = buildJsonObject {
+            put("stages", JsonArray(listOf(stage("critical_logs", "COMPLETED", 4), limited)))
+            put("resumable", true)
+            put("continuationAvailable", true)
+        }
+        val summary = diagnosticExportSummary(root)
+        assertTrue(summary.contains("Resume diagnostic capture"))
+        assertTrue(summary.contains("safe export limits"))
+    }
+
     @Test fun verifiedBundleAndMissingDependenciesHaveDistinctShareStates() {
         val base = manifest(stage("critical_logs", "COMPLETED", 2))
         val bundle = buildJsonObject {

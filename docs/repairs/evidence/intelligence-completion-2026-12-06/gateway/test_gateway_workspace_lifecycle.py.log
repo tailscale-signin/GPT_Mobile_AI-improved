@@ -1,0 +1,8 @@
+test_hook_uses_exact_patch_and_command_evidence (test_gateway_workspace_lifecycle.LifecycleTests.test_hook_uses_exact_patch_and_command_evidence) ... ok
+test_issue_workflow_resumes_from_its_dependency_checkpoints (test_gateway_workspace_lifecycle.LifecycleTests.test_issue_workflow_resumes_from_its_dependency_checkpoints) ... ok
+test_worker_continues_private_context_without_publishing (test_gateway_workspace_lifecycle.LifecycleTests.test_worker_continues_private_context_without_publishing) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.452s
+
+OK

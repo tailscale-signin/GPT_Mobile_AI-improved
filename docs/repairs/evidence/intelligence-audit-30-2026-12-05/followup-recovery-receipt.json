@@ -1,0 +1,32 @@
+{
+  "status": "SCOPED_PASS",
+  "fixed": {
+    "tests": 7,
+    "failures": 0,
+    "manifest": "/workspace/scratch/aee3c02edf62/execution-validation/hosted-recovery-fixed/manifest.json"
+  },
+  "f821NegativeControl": {
+    "compile": "PASS",
+    "tests": 7,
+    "expectedRegressionFailures": 5,
+    "manifest": "/workspace/scratch/aee3c02edf62/execution-validation/hosted-recovery-before/manifest.json"
+  },
+  "ktlint": "PASS for all three changed Kotlin files",
+  "diffCheck": "PASS",
+  "review": "runtime_diagnostics independently reviewed precedence and legacy pending-approval admission guards; no remaining scoped blocker",
+  "scope": "Whole actual GitHubEffectiveRecovery and GitHubRecoveryProjectionTest with exact hasPrimaryFailure and failure vocabulary declarations; unexercised inventory/publication ports fail if called. Full ledger/session/Room and restart fixture execution are hosted-CI pending. No full Android gate bypass.",
+  "files": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+      "sha256": "6d1af883272bc992254e224122015c89ff65c332eca09a417f7c2f13300cceb4"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt",
+      "sha256": "4f7ddeadd281fa9f82760ab4df06a1eff89b56fe90fc3dd93a01dbfbf719c02f"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
+      "sha256": "f9e5376033688fce828ba3b47e7b4f55c3b7de23ac5ba9456f374d8a0794dd3f"
+    }
+  ]
+}

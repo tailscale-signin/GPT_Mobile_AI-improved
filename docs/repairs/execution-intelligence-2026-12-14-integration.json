@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_revision": "ce914fc7d14d454d4c1eebedb63dbe843fbce6b4",
+  "requirements": [
+    {
+      "id": "BG01",
+      "implementation": "PRESERVED",
+      "description": "Independent retained-source projections keep source capture separate from ordinary model-result bytes.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+          "sha256": "ee49b3b9f396b8c9f011567cd98d7b6d936ea1b082540229023c44ae7b8b38b2"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultProjection.kt",
+          "sha256": "02397aba37df7e33d9c483027f4e81262c4ee4115fc0a7896bab9f018406f187"
+        }
+      ],
+      "validation_suites": [
+        "tool-budget-integrated"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "BG02",
+      "implementation": "PRESERVED",
+      "description": "Existing minimal useful replay admission, protected answer reserve and retained-source recovery remain in effect.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+          "sha256": "ee49b3b9f396b8c9f011567cd98d7b6d936ea1b082540229023c44ae7b8b38b2"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
+          "sha256": "2dd3a8a10440cc4b57e09ccd00248da55d515d3a2172e3b231c5ff895f9f83e2"
+        }
+      ],
+      "validation_suites": [
+        "tool-budget-integrated"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "BG03",
+      "implementation": "MODIFIED",
+      "description": "Mechanical continuation is capped at 1024 output and 8192 input tokens; substantive synthesis and claim verification keep larger role-specific allocations.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStageBudget.kt",
+          "sha256": "921a2f89e46219e5221f83425c4683e4f4d72ac6a15aa4e58943bdb7f943746c"
+        }
+      ],
+      "validation_suites": [
+        "effective-profile-stage"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "BG04",
+      "implementation": "MODIFIED",
+      "description": "Result byte use is persisted atomically in the accepted task checkpoint. Resume, larger profiles, metadata upgrades and narrowed caps cannot renew spent debt; legacy unknown byte use is conservative.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpoint.kt",
+          "sha256": "327fb3b3ede37405e8a14a9c202dcc8d54ad3212b136dff28c07c745634c9bf9"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+          "sha256": "ee49b3b9f396b8c9f011567cd98d7b6d936ea1b082540229023c44ae7b8b38b2"
+        }
+      ],
+      "validation_suites": [
+        "tool-budget-integrated",
+        "capability-intelligence-integrated"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "BG05",
+      "implementation": "QUALIFIED_EXISTING",
+      "description": "Actual metadata allowance and Ktor MockEngine physical-send tests cover shared ceilings, nested scopes, cancellation, deadline and restoration; no duplicate budget subsystem.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudget.kt",
+          "sha256": "a9094cdeea116c49d3e2fdaf6bc85ee5f82e5c9b788bbf04cfe4d97f098c8cba"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpoint.kt",
+          "sha256": "327fb3b3ede37405e8a14a9c202dcc8d54ad3212b136dff28c07c745634c9bf9"
+        }
+      ],
+      "validation_suites": [
+        "capability-intelligence-integrated"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "UX01",
+      "implementation": "MODIFIED",
+      "description": "Profile and composer show effort, reasoning and origin, effective streaming override, selected conversation model and sanitized configured route. Configuration is kept distinct from observed delivery.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveProfileSettings.kt",
+          "sha256": "7dce028c9f3d605512b1930d13bc3a6653190044d502a917681f275235689eb4"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/EffectiveProfileSettingsPresentation.kt",
+          "sha256": "8b236ea147faa589ec47143c273fda5580596d33f2ee86d61e9312e6213ec7e2"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+          "sha256": "8f6a9389eb129728e6dae9bc2e9077d39c7a10027fcaef706e583522603b1261"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/EffectiveProfileSelection.kt",
+          "sha256": "184878a777edf73133a95b0efc3d219b922e635aa78b3c840691bf416350bd57"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
+          "sha256": "cc7dfdcbbe789412f4fb9a1fcbf65fc823e458c35525a24a0ce0cae798446c82"
+        }
+      ],
+      "validation_suites": [
+        "effective-profile-stage",
+        "effective-profile-selection"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "UX02",
+      "implementation": "QUALIFIED_EXISTING",
+      "description": "Follow slider remains explicit; legacy and user OFF choices retain precedence at every effort.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+          "sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileReasoningPreferenceControl.kt",
+          "sha256": "87aaf611420beed9291f8fc65f3cbd89a8ac2edb4b59b4507ba2b006e75f2c93"
+        }
+      ],
+      "validation_suites": [
+        "effective-profile-stage"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "UX03",
+      "implementation": "MODIFIED",
+      "description": "Provider and preview use one streaming-precedence resolver; a direct override editor is shown for malformed or effective provider JSON overrides.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveProfileSettings.kt",
+          "sha256": "7dce028c9f3d605512b1930d13bc3a6653190044d502a917681f275235689eb4"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+          "sha256": "4aed8b3d230b5ba9eac54c0477ce8049551fb393c1cf99791b833d4c4fd04fc1"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingScreen.kt",
+          "sha256": "02e7db0bd29c1c8fe3a63212abe5b3da2ae081a95d8382edbdc411c4c6865d17"
+        }
+      ],
+      "validation_suites": [
+        "effective-profile-stage"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "UX04",
+      "implementation": "QUALIFIED_EXISTING",
+      "description": "Configured request and sparse later receipts merge without erasing actual admitted context, route and delivery observations; failure phases stay separate.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
+          "sha256": "ef1d544173587205a537f18725aa716b1ece6ceb6359b0226bc2b47dba90dc94"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt",
+          "sha256": "14b8a1a0c807f55289922121f20875d9a5722330f1a5053eb75492e9e8abf64e"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
+          "sha256": "68bf365e34d43166755b98286eb9547d616fa2cb664d71d28c3272c5760f6f6c"
+        }
+      ],
+      "validation_suites": [
+        "dispatch-observation-integrated"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "UX05",
+      "implementation": "PRESERVED",
+      "description": "Configured Gateway selection and fallback None are retained; alternate profiles require an accepted fallback.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolver.kt",
+          "sha256": "ad82d6ef5377100c48bba8a0a67d11c415cb504b7e84fdedadf315a36726d259"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalGatewayReadiness.kt",
+          "sha256": "5c4c48f9467e858464d8c7787f0ab9d505f34f097fa941da2a9057157646039e"
+        }
+      ],
+      "validation_suites": [],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false
+    },
+    {
+      "id": "DG01",
+      "implementation": "QUALIFIED_EXISTING",
+      "description": "Emergency envelope pressure tests retain typed identities, dispatch evidence and safe failure fields, while private payload canaries are rejected.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEventEnvelope.kt",
+          "sha256": "255dca55f2bc77a1e198de557c478bf738555f616bdce2f5e81321b6b3018472"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt",
+          "sha256": "12167cd447104b832127fb3d205d6403a379e159d32447d60a56de289440845c"
+        }
+      ],
+      "validation_suites": [
+        "diagnostic-processing-final"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "DG02",
+      "implementation": "QUALIFIED_EXISTING",
+      "description": "Capture manifest and UI separate complete sections from history coverage, omissions, unavailable critical sections and required archive parts.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
+          "sha256": "c350a1661f4335eea24375c03f93b620668a63dd9c352d7b74925c80d8ecdcc2"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummary.kt",
+          "sha256": "34c831df0e221f429343490e35417198f0e2f7288ea6f5c0ca1219e6b3b2240a"
+        }
+      ],
+      "validation_suites": [
+        "diagnostic-capture"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "DG04",
+      "implementation": "MODIFIED",
+      "description": "Phase coalescing now uses the existing bounded monotonic interval union, preserves nested-capture API, reports inclusive/union/overlap separately and marks incomplete coverage. Scheduler/catalog/graph phases are admitted as typed observations.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverage.kt",
+          "sha256": "da6b3295ae303275a6805f4f6e6a05f822a91f94c2dc8074e7b7728fb0752f20"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPhaseAggregation.kt",
+          "sha256": "e2e48e2a870e47f1658e665bc9697ad468bace40959998702345aae38300928d"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt",
+          "sha256": "c0e52eb57da15a5af296310e9195631cca5287c81d9952a752da77de28277b73"
+        }
+      ],
+      "validation_suites": [
+        "diagnostic-processing-final",
+        "diagnostic-capture"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "DG05",
+      "implementation": "MODIFIED",
+      "description": "Incident recurrence identity includes the exact installed app commit, while the original causal episode remains correlated and individual occurrences are retained.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IncidentEpisodeDiagnostics.kt",
+          "sha256": "b0fc2f308bd94cc43e5fcd32d43485d83f568480c723ce5f1f3f6379484abdb5"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
+          "sha256": "d1e5590a7d1259a93e20b51d9a82d7a9d3c862bf41fc7be2a63e1fc339a169d9"
+        }
+      ],
+      "validation_suites": [
+        "incident-revision"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "TR01",
+      "implementation": "PRESERVED",
+      "description": "Readiness is per selected route and revision with a short negative reuse window; typed DNS/connect/TLS/HTTP/preflight versus inference stages are retained.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalGatewayReadiness.kt",
+          "sha256": "5c4c48f9467e858464d8c7787f0ab9d505f34f097fa941da2a9057157646039e"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadinessFailure.kt",
+          "sha256": "8e44c473345a1f39db2fbffcf2f49bd8ac4f99dbd393849996857047fa931b9c"
+        }
+      ],
+      "validation_suites": [],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false
+    },
+    {
+      "id": "TR02",
+      "implementation": "PRESERVED",
+      "description": "Existing shared circuit cooldown and one half-open read probe preserve original retry/deadline debt and mutation reconciliation.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
+          "sha256": "924f222f59cd3efae56184505d8da3659fb641feef4a735f44e1d3b0ab2775ba"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt",
+          "sha256": "3866d0734b97c62945718f845a857bbb033c2bcd3b602af5702dbd1709ad7fce"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowance.kt",
+          "sha256": "3c78e9557df716c279632ae65f5078988224828552bf7fce478de1094b8b71ee"
+        }
+      ],
+      "validation_suites": [
+        "capability-intelligence-integrated",
+        "ci-log-final"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "TR03",
+      "implementation": "PRESERVED",
+      "description": "Current permission/profile/revision is revalidated; changed policy blocks dispatch and requires new admission instead of replaying uncertain effects.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt",
+          "sha256": "3ac044bbdf3a8a9e1c48b7a685b4b62b002c8d734ed3e3e75012c0d9461a8373"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+          "sha256": "ee49b3b9f396b8c9f011567cd98d7b6d936ea1b082540229023c44ae7b8b38b2"
+        }
+      ],
+      "validation_suites": [],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false
+    },
+    {
+      "id": "TR04",
+      "implementation": "QUALIFIED_EXISTING",
+      "description": "Each selected engine retains sanitized acquisition phase, error/status, retryability, request/body observations and duration; health-aware retry stays within source/budget/fallback authority.",
+      "sources": [
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+          "sha256": "b734d3e792dfaf08ae4510835fdfb6cc117c4e9d97cf16b667d9256de0534f04"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureReceipt.kt",
+          "sha256": "4075c1222404339b9c8051cc8a1ceba2b00ab45404e164bddfadce4d627c1515"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchServiceHealth.kt",
+          "sha256": "24e336880425b47526d5a443d7709a03135441ee86ddd8dedd9431150d2a02cf"
+        }
+      ],
+      "validation_suites": [
+        "search-transport-final"
+      ],
+      "qualification": "SOURCE_OWNER_TESTS_OR_INTEGRATION_PENDING",
+      "android_ui_device_qualified": false,
+      "validation_status": "PASSED_IN_SCOPED_HOST_FIXTURE"
+    },
+    {
+      "id": "QA01",
+      "implementation": "IMPLEMENTED_SCOPED_REPLAY_PASSED",
+      "description": "Composed 41-case owner replay covers archived self-test counts, 149/1000 check inventory, exact failure-source preparation and user-cancelled baseline. Native log/saved/verifier integration and complete Android runtime remain pending.",
+      "android_ui_device_qualified": false,
+      "validation_suites": [],
+      "receipt": "docs/repairs/execution-intelligence-2026-12-14-github/archive-replay-receipt.json"
+    },
+    {
+      "id": "QA02",
+      "implementation": "IMPLEMENTED_CANONICAL_TESTS_PENDING",
+      "description": "Original serialization, log redaction and result-debt negative controls are retained. Repaired owner tests execute; full native log-to-verifier and Android integration tests remain required.",
+      "android_ui_device_qualified": false,
+      "validation_suites": []
+    },
+    {
+      "id": "QA03",
+      "implementation": "PENDING_QUALIFICATION",
+      "description": "Concurrent remote fixes through 3bbddeca are preserved. Exact combined candidate and independent merged-main checks, publication and final asset verification remain pending.",
+      "android_ui_device_qualified": false,
+      "validation_suites": []
+    },
+    {
+      "id": "QA04",
+      "implementation": "PENDING_QUALIFICATION",
+      "description": "Archive baseline of 204,276 total tokens is retained. Mechanical continuation and compact evidence have regressions; a matched live profile benchmark has not run, so no measured token or latency improvement is claimed.",
+      "android_ui_device_qualified": false,
+      "validation_suites": []
+    },
+    {
+      "id": "QA05",
+      "implementation": "PENDING_QUALIFICATION",
+      "description": "No connected Android device or selected user Gateway/model endpoint is available for installed-candidate observations; actual handset and Gateway qualification remains pending.",
+      "android_ui_device_qualified": false,
+      "validation_suites": []
+    }
+  ],
+  "qualification_scope": "Source-owner tests and explicitly bounded host fixtures do not establish a complete Android app, matched live-provider quality, physical handset/Gateway behavior, independent merged-main checks or publication."
+}

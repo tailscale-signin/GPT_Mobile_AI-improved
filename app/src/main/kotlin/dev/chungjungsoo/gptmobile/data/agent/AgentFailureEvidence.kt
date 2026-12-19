@@ -47,7 +47,51 @@ internal object AgentFailureEvidence {
 
     /** A typed binding rejection preserves server facts without logging its response body. */
     fun exception(error: Throwable, partialOutput: Boolean = false): ProviderEvent.Failed? {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        var candidate: Throwable? = error
+        repeat(8) { depth ->
+            val current = candidate ?: return null
+            if (!seen.add(current) || current is java.util.concurrent.CancellationException || current is VirtualMachineError || current is ThreadDeath) return null
+            directException(current, partialOutput)?.let { failure ->
+                if (depth == 0) return failure
+                return failure.copy(
+                    failureDetails = JsonObject(
+                        failure.failureDetails.orEmpty() + buildJsonObject {
+                            put("exception_cause_depth", depth)
+                            put("exception_wrapped", true)
+                            put("exception_lineage", "TYPED_CAUSE_PRESERVED")
+                        }
+                    )
+                )
+            }
+            candidate = current.cause
+        }
+        return null
+    }
+
+    private fun directException(error: Throwable, partialOutput: Boolean): ProviderEvent.Failed? {
+        if (error is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure) {
+            return ProviderEvent.Failed(
+                error.message.orEmpty(),
+                errorCode = "LOCAL_STORAGE_FAILURE",
+                taskOutcome = if (partialOutput) "PARTIAL" else "BLOCKED",
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "local_reservation")
+                    put("storage_operation", error.operation)
+                    error.cause?.let { cause ->
+                        ToolExceptionEvidence.fields(cause).forEach { (key, value) -> put(key, value) }
+                    }
+                    put("failure_origin", "APPLICATION")
+                    put("dispatched", false)
+                    put("remote_acceptance", "NO")
+                    put("request_replay_allowed", false)
+                    put("retryable", false)
+                    put("partial_output_preserved", partialOutput)
+                }
+            )
+        }
         if (error is ProviderRecoveryFailure) return error.event()
+        if (error is dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict) return error.event()
         if (error is GitHubTargetSelectionRequired) {
             return ProviderEvent.Failed(
                 error.message.orEmpty(),

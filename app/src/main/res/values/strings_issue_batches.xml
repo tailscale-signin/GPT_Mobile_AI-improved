@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="issue_report_batch_review">Review error report</string>
+    <string name="issue_report_batch_summary">%1$d incidents · %2$d occurrences</string>
+    <string name="issue_report_batch_frozen">One report contains this reviewed snapshot. Later errors stay in the next batch.</string>
+    <string name="issue_report_batch_export">Export full local evidence</string>
+    <string name="issue_report_batch_local_evidence">This report includes the incident identity and evidence fingerprint. Full redacted evidence is retained locally and is available in the export.</string>
+</resources>

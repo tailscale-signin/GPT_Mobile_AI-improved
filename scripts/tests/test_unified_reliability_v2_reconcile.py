@@ -361,7 +361,7 @@ class UnifiedV2ReconciliationTest(unittest.TestCase):
         collector = workflow.split("name: Collect named audit qualification", 1)[1].split("      - name:", 1)[0]
         reconciler = workflow.split("name: Reconcile v2 cases", 1)[1].split("      - name:", 1)[0]
         roots = re.findall(r"--junit-dir\s+(\S+)", collector)
-        self.assertEqual(["app/build/test-results/testDebugUnitTest", "core-domain/build/test-results/jvmTest"], roots)
+        self.assertEqual(["app/build/test-results/testDebugUnitTest", "core-domain/build/test-results/jvmTest", "caption-core/build/test-results/jvmTest"], roots)
         self.assertEqual(roots, re.findall(r"--junit-dir\s+(\S+)", reconciler))
 
     def test_repeated_failing_test_cannot_be_misrepresented_as_pass(self):

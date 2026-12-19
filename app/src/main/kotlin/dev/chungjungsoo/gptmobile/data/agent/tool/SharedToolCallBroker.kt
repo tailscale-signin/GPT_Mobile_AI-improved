@@ -4,7 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
-import java.util.concurrent.ConcurrentHashMap
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -26,8 +26,11 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 class SharedToolCallBroker(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val nowMillis: () -> Long = System::currentTimeMillis
-) {
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val maxResultBytes: Long = 1L * 1024 * 1024,
+    private val maxRetainedBytes: Long = 8L * 1024 * 1024,
+    private val wallMillis: () -> Long = System::currentTimeMillis
+) : dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner {
     private data class Key(
         val scopeId: String,
         val toolIdentity: String,
@@ -37,16 +40,51 @@ class SharedToolCallBroker(
     private data class Entry(
         val result: Deferred<AgentToolResult>,
         var subscribers: Int = 0,
-        @Volatile var completedAtMillis: Long? = null
+        val retentionEpoch: Long,
+        var completedAtMillis: Long? = null,
+        var retainedBytes: Long? = null
     )
 
-    private val entries = ConcurrentHashMap<Key, Entry>()
+    // All map/accounting changes are short and under this lock. Payload traversal and
+    // producer cancellation never hold it. Active subscribers are never evicted.
+    private val entries = hashMapOf<Key, Entry>()
+    private val idle = linkedMapOf<Key, Entry>()
+    private var retainedBytes = 0L
+    private var retentionEpoch = 0L
+
+    init {
+        require(ttlMillis >= 0 && maxResultBytes >= 0 && maxRetainedBytes >= 0)
+        SharedToolMemoryPressure.register(this)
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(this)
+    }
+
+    internal data class Retention(val entries: Int, val bytes: Long, val activeEntries: Int)
+
+    internal fun retention(): Retention = synchronized(entries) {
+        purgeExpired(nowMillis())
+        Retention(idle.size, retainedBytes, entries.size - idle.size)
+    }
+
+    /** Drop only idle cache references. In-flight results still reach every subscriber. */
+    fun trimMemory() = synchronized(entries) {
+        retentionEpoch++
+        idle.keys.forEach(entries::remove)
+        idle.clear()
+        retainedBytes = 0L
+    }
+
+    override fun releaseOptionalMemory(): Long = synchronized(entries) {
+        val weight = retainedBytes
+        trimMemory()
+        weight
+    }
 
     fun wrap(
         scopeId: String?,
         toolIdentity: String,
         shareableReadOnly: Boolean,
-        tool: AgentTool
+        tool: AgentTool,
+        canReuseResult: (suspend () -> Boolean)? = null
     ): AgentTool {
         if (scopeId.isNullOrBlank() || !shareableReadOnly) return tool
 
@@ -62,8 +100,10 @@ class SharedToolCallBroker(
             override val executionOwner = (tool as? OwnedAgentTool)?.executionOwner ?: AgentToolExecutionOwner.CLIENT
 
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
+                if (arguments["fresh"] == JsonPrimitive(true) || arguments["no_cache"] == JsonPrimitive(true)) return tool.execute(callId, arguments)
                 if (GitHubOperationTool.operationName(definition.name) != null && !GitHubOperationTool.immutableRead(definition.name, arguments)) return tool.execute(callId, arguments)
-                return executeShared(
+                val result = executeShared(
                     scopeId = scopeId,
                     toolIdentity = toolIdentity,
                     callId = callId,
@@ -71,6 +111,9 @@ class SharedToolCallBroker(
                 ) {
                     tool.execute(callId, arguments)
                 }
+                if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
+                // A response may forbid reuse even if its URL matched an in-flight read.
+                return if (result.sharedResult && !pageReusable(toolIdentity, result)) tool.execute(callId, arguments) else result
             }
         }
     }
@@ -87,10 +130,14 @@ class SharedToolCallBroker(
         val context = currentCoroutineContext()
         var shared = false
         val entry = synchronized(entries) {
-            purgeExpired(nowMillis())
-            val existing = entries[key]
+            val now = nowMillis()
+            purgeExpired(now)
+            // A completed producer can still have a subscriber waiting to resume.
+            // Keep that subscriber's result, but do not reuse it past its freshness limit.
+            val existing = entries[key]?.takeUnless { it.isExpired(now) }
             val selected = if (existing != null) {
                 shared = true
+                removeIdle(key)
                 existing
             } else {
                 // The physical read belongs to all subscribers, never to the first waiter.
@@ -99,15 +146,27 @@ class SharedToolCallBroker(
                 val producer = CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.LAZY) {
                     try {
                         val result = execute().copy(statisticsProducerId = context[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsContext]?.invocationId)
-                        created.completedAtMillis = nowMillis()
-                        if (result.isError) synchronized(entries) { entries.remove(key, created) }
+                        val bytes = if (result.isError || result.outputBudgetExhausted || result.toolCallBudgetExhausted || !pageReusable(toolIdentity, result)) {
+                            null
+                        } else {
+                            SharedToolRetention.bytes(
+                                result,
+                                listOf(key.scopeId, key.toolIdentity, key.canonicalArguments),
+                                minOf(maxResultBytes, maxRetainedBytes)
+                            )
+                        }
+                        synchronized(entries) {
+                            created.completedAtMillis = nowMillis()
+                            created.retainedBytes = bytes
+                            if (result.isError) entries.remove(key, created)
+                        }
                         result
                     } catch (error: Throwable) {
                         synchronized(entries) { entries.remove(key, created) }
                         throw error
                     }
                 }
-                created = Entry(producer)
+                created = Entry(producer, retentionEpoch = retentionEpoch)
                 entries[key] = created
                 created
             }
@@ -123,6 +182,19 @@ class SharedToolCallBroker(
                 entry.subscribers--
                 (entry.subscribers == 0 && !entry.result.isCompleted).also { cancel ->
                     if (cancel) entries.remove(key, entry)
+                    if (entry.subscribers == 0 && entry.result.isCompleted) {
+                        val bytes = entry.retainedBytes
+                        if (entries[key] === entry) {
+                            if (bytes != null && entry.retentionEpoch == retentionEpoch && !entry.isExpired(nowMillis())) {
+                                idle[key] = entry
+                                retainedBytes += bytes
+                            } else {
+                                entries.remove(key)
+                            }
+                        }
+                        purgeExpired(nowMillis())
+                        trimCompleted()
+                    }
                 }
             }
             // Join native/network cleanup before the last subscriber releases its owner.
@@ -130,14 +202,50 @@ class SharedToolCallBroker(
         }
     }
 
+    private fun pageReusable(toolIdentity: String, result: AgentToolResult): Boolean {
+        if (result.isError || result.outputBudgetExhausted || result.toolCallBudgetExhausted) return false
+        if (!toolIdentity.startsWith("builtin:read_url")) return true
+        val payload = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        if (payload["truncated"] == JsonPrimitive(true) || payload["status"] != JsonPrimitive("read")) return false
+        val url = (payload["url"] as? JsonPrimitive)?.content ?: return false
+        if (runCatching { java.net.URI(url).host.equals("web.archive.org", ignoreCase = true) }.getOrDefault(true)) return false
+        val policy = payload["httpCache"] as? JsonObject ?: return false
+        val now = wallMillis()
+        val retrievedAt = (policy["validatedAt"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() } ?: return false
+        return dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.reusable(retrievedAt, policy, now)
+    }
+
     private fun purgeExpired(now: Long) {
-        entries.entries.removeIf { (_, entry) ->
-            entry.isExpired(now)
+        val iterator = idle.entries.iterator()
+        while (iterator.hasNext()) {
+            val (key, entry) = iterator.next()
+            if (entry.isExpired(now)) {
+                retainedBytes -= checkNotNull(entry.retainedBytes)
+                entries.remove(key, entry)
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun removeIdle(key: Key) {
+        idle.remove(key)?.let { retainedBytes -= checkNotNull(it.retainedBytes) }
+    }
+
+    // Insertion order is least-recently-used: an acquired idle result leaves this
+    // map and rejoins at its tail when the last subscriber releases it.
+    private fun trimCompleted() {
+        val iterator = idle.entries.iterator()
+        while ((idle.size > MAX_COMPLETED_ENTRIES || retainedBytes > maxRetainedBytes) && iterator.hasNext()) {
+            val (key, entry) = iterator.next()
+            retainedBytes -= checkNotNull(entry.retainedBytes)
+            entries.remove(key, entry)
+            iterator.remove()
         }
     }
 
     private fun Entry.isExpired(now: Long): Boolean =
-        result.isCompleted && completedAtMillis?.let { now - it >= ttlMillis } == true
+        result.isCompleted && completedAtMillis?.let { now - it !in 0 until ttlMillis } == true
 
     private fun canonicalJson(element: JsonElement): String = when (element) {
         is JsonObject ->
@@ -157,5 +265,6 @@ class SharedToolCallBroker(
 
     private companion object {
         const val DEFAULT_TTL_MILLIS = 30_000L
+        const val MAX_COMPLETED_ENTRIES = 32
     }
 }

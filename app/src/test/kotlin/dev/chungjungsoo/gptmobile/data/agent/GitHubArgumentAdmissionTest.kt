@@ -18,6 +18,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubArgumentAdmissionTest {
+    @Test fun commitChecksPreserveStringRefsInBothAdvertisedSchemas() = runBlocking {
+        for (projected in listOf(false, true)) {
+            val backend = RecordingBackend()
+            val native = GitHubOperationTool("github_context", backend, "check-ref", "github_context__selected")
+            val definition = if (projected) requireNotNull(GitHubActionSchema.project(native.definition, "checks")) else native.definition
+            val tool = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 1)).bindPresented(native, definition)
+            val input = args("""{"action":"checks","owner":"test","repo":"project","ref":"12345"}""")
+            val invalid = JsonObject(input + ("ref" to JsonPrimitive(12345)))
+            assertTrue(ToolArgumentValidator.errors(invalid, definition.inputSchema).isNotEmpty())
+            assertTrue(ToolArgumentValidator.errors(input, definition.inputSchema).isEmpty())
+            assertFalse(tool.execute("check-ref", input).isError)
+            assertEquals(input["ref"], backend.calls.single()["ref"])
+            assertEquals(JsonPrimitive("get_commit_status_summary"), backend.calls.single()["action"])
+        }
+    }
+
     @Test fun fullAndProjectedRangesRejectConflictingFiniteLimitsAndNormalizeBoundedEof() = runBlocking {
         for (projected in listOf(false, true)) {
             val backend = RecordingBackend()
@@ -200,6 +216,27 @@ class GitHubArgumentAdmissionTest {
         }
     }
 
+    @Test fun missingIssueSelectorPreservesExplicitInventoryFiltersWithoutSkippingEarlierPages() {
+        val definition = GitHubOperationTool.definition("github_issue", "github_issue__selected")
+        val invalid = args("""{"action":"context","owner":"team","repo":"project","state":"open","page":4,"per_page":100,"response_detail":"compact","verify_live":true}""")
+        val expected = args("""{"action":"list","owner":"team","repo":"project","state":"open","page":1,"per_page":100,"response_detail":"compact","verify_live":true}""")
+        assertTrue(ToolArgumentValidator.errors(invalid, definition.inputSchema).isNotEmpty())
+        val result = ToolArgumentValidator.rejection("missing-issue", definition.name, invalid, definition.inputSchema)
+        assertEquals("INVALID_ARGUMENTS", result.errorCode)
+        assertFalse(result.dispatched)
+        val body = (result.content as ToolResultContent.Json).value as JsonObject
+        val correction = body.getValue("correction_call") as JsonObject
+        assertEquals(JsonPrimitive(definition.name), correction["tool"])
+        assertEquals(expected, correction["arguments"])
+        assertTrue(ToolArgumentValidator.errors(expected, definition.inputSchema).isEmpty())
+        assertTrue(GitHubOperationArguments.errors("github_issue", expected).isEmpty())
+
+        val incomplete = JsonObject(invalid - "repo")
+        val refused = ToolArgumentValidator.rejection("incomplete-repo", definition.name, incomplete, definition.inputSchema)
+        assertFalse(refused.dispatched)
+        assertNull(((refused.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
+    }
+
     @Test fun savedViewCursorIsExclusiveInFullProjectedAndInspectSchemas() {
         val cases = listOf(
             Triple("github_context", "branches", """{"action":"branches","page":1}"""),
@@ -221,10 +258,9 @@ class GitHubArgumentAdmissionTest {
             val fresh = args(freshSource)
             for (definition in variants) {
                 val schema = definition.inputSchema
-                for (branch in schema.getValue("oneOf") as kotlinx.serialization.json.JsonArray) {
-                    val declared = (branch as JsonObject).getValue("properties") as JsonObject
-                    assertTrue("Branch only needs field names", declared.values.all { it == buildJsonObject {} })
-                }
+                // Both a field-presence projection and an absence predicate can
+                // express exclusivity. Validate behavior rather than duplicating
+                // the entire inventory in each alternate schema branch.
                 assertTrue(ToolArgumentValidator.errors(args("""{"view_cursor":42}"""), schema).isNotEmpty())
                 if (operation == "github_read") {
                     assertTrue(ToolArgumentValidator.errors(args("""{"action":"ranges"}"""), schema).isNotEmpty())

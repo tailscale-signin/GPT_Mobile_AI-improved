@@ -75,6 +75,20 @@ class GatewayChatCreatorTest {
         coVerify(exactly = 0) { chats.deleteChatsV2(any()) }
     }
 
+    @Test fun explicitlySelectedCompatibleProfileCreatesAnOfflineGatewayRoom() = runBlocking {
+        val compatible = profile.copy(compatibleType = ClientType.CUSTOM)
+        val selected = GatewayQueuedSelection.capture(compatible, compatible.model)
+        val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(compatible.uid, compatible.apiUrl)
+        features = features.copy(gatewayExclusiveConnections = setOf(key))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(compatible)
+        coEvery { known.remembered(any()) } returns false
+
+        assertEquals(room, creator.create(selected))
+        assertEquals(selected, features.conversationGateway[room.id])
+        coVerify(exactly = 0) { known.remembered(any()) }
+        coVerify(exactly = 1) { chats.createDraftChat(listOf(profile.uid), ConversationMode.GATEWAY, "New Gateway Chat", null) }
+    }
+
     @Test fun unknownCandidateCannotCreateAGatewayRoom() = runBlocking {
         coEvery { known.remembered(profile) } returns false
         assertTrue(runCatching { creator.create(selection) }.isFailure)

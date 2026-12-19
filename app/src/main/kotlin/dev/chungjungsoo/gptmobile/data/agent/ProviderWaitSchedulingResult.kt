@@ -46,7 +46,10 @@ internal data class ProviderWaitSchedulingResult private constructor(
         PERSISTENCE_OUTCOME_UNKNOWN,
         WAIT_STORE_UNAVAILABLE,
         MESSAGE_CHECKPOINT_FAILED,
-        WAIT_PREPARATION_FAILED
+        WAIT_PREPARATION_FAILED,
+        COMBINED_MEMORY_CHECKPOINT_REQUIRED,
+        RESEARCH_MEMORY_CHECKPOINT_REQUIRED,
+        LOCAL_MEMORY_TOOL_CHECKPOINT_REQUIRED
     }
 
     val waiting: Boolean get() = persisted == true

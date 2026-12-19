@@ -1,0 +1,4 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/44a978eebf96/voice-session-host-formatted/sources/VoiceCaption.kt:135:63: warning: condition is always 'false'.
+            if (precision != CaptionPrecision.WORD_ALIGNED || timing == null || !timing.allowsWordHighlight()) return empty
+                                                              ^^^^^^^^^^^^^^

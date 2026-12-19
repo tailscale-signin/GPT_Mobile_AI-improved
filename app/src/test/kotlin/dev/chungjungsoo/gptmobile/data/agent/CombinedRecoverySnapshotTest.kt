@@ -115,11 +115,55 @@ class CombinedRecoverySnapshotTest {
         assertEquals(CombinedRecoveryCategory.INCOMPLETE_RECORD, retained.timeline.last().combinedFailure?.category)
     }
 
-    private fun modern(): CombinedInputSnapshot {
-        val accepted = CombinedRequestedPolicy(settings = ConversationCombinedSettings(collectionBias = 75, effort = 25), participantUids = listOf("pinned", "primary"), requestedModels = mapOf("primary" to "test"), preferredOwnerUid = "pinned", userPrompt = source.content)
+    private fun modern(request: String = source.content): CombinedInputSnapshot {
+        val accepted = CombinedRequestedPolicy(settings = ConversationCombinedSettings(collectionBias = 75, effort = 25), participantUids = listOf("pinned", "primary"), requestedModels = mapOf("primary" to "test"), preferredOwnerUid = "pinned", userPrompt = request)
         val requested = accepted.copy(requestedPolicyDigest = combinedDigest(Json.encodeToString(accepted)))
         val context = CombinedExecutionContext(requested = requested, rootBudgetId = "accepted-root", role = CombinedRunRole.SYNTHESIS)
-        return snapshot.copy(deliveryProtocol = "PASSAGES_V2", combined = context, acceptedTools = ChatMcpToolConfig(enabledToolIds = setOf("read_url"), allowAllByDefault = false, combined = context), answerContract = CombinedAnswerPolicy.from(source.content))
+        return snapshot.copy(userMessage = source.copy(content = request), deliveryProtocol = "PASSAGES_V2", combined = context, acceptedTools = ChatMcpToolConfig(enabledToolIds = setOf("read_url"), allowAllByDefault = false, combined = context), answerContract = CombinedAnswerPolicy.from(request))
+    }
+
+    @Test fun historicalVersionFourRecoveryPreservesFrozenContractAndSnapshotBytes() {
+        for (request in listOf("Full task", "Give a concise answer in at most 100 words.", "Give a detailed explanation in at most 100 words.")) {
+            val current = modern(request)
+            val saved = current.copy(version = 6, snapshotId = "historical-v4", revisionId = "original", answerContract = requireNotNull(current.answerContract).copy(version = 4, responseDetail = ResponseDetail.NORMAL)).seal()
+            val encoded = saved.encode()
+            org.junit.Assert.assertFalse(encoded.contains("\"responseDetail\""))
+            val persisted = run.copy(synthesisKey = researchHash(encoded), synthesisSnapshot = encoded)
+            val recovered = CombinedRecoverySnapshot.prepare(persisted, answer, "pinned", platform, segments)
+            assertEquals(saved.answerContract, recovered.answerContract)
+            assertEquals(saved.inputDigest, recovered.contentDigest())
+            assertEquals(encoded, recovered.copy(resumeFromRunId = null).encode())
+            assertEquals(encoded, persisted.synthesisSnapshot)
+        }
+    }
+
+    @Test fun historicalVersionFourRecoveryStillRejectsChangedConstraints() {
+        val current = modern("Give a detailed explanation in at most 100 words.")
+        val changed = current.copy(version = 6, snapshotId = "changed-v4", answerContract = requireNotNull(current.answerContract).copy(version = 4, responseDetail = ResponseDetail.NORMAL, maximumWords = 101)).seal()
+        val encoded = changed.encode()
+        val persisted = run.copy(synthesisKey = researchHash(encoded), synthesisSnapshot = encoded)
+        val failure = assertThrows(IllegalArgumentException::class.java) { CombinedRecoverySnapshot.prepare(persisted, answer, "pinned", platform, segments) }
+        assertEquals("The saved answer contract changed.", failure.message)
+        assertEquals(encoded, persisted.synthesisSnapshot)
+        assertEquals("Preserved chapter 🙂", answer.content)
+    }
+
+    @Test fun versionFiveRecoveryKeepsDetailExactAndRejectsFuturePolicies() {
+        val current = modern("Give a detailed explanation in at most 100 words.")
+        val policy = requireNotNull(current.answerContract)
+        assertEquals(5, policy.version)
+        assertEquals(ResponseDetail.DETAILED, policy.responseDetail)
+        val saved = current.copy(version = 6, snapshotId = "current-v5").seal()
+        val encoded = saved.encode()
+        val recovered = CombinedRecoverySnapshot.prepare(run.copy(synthesisKey = researchHash(encoded), synthesisSnapshot = encoded), answer, "pinned", platform, segments)
+        assertEquals(policy, recovered.answerContract)
+        for (changed in listOf(policy.copy(responseDetail = ResponseDetail.CONCISE), policy.copy(version = 6))) {
+            val altered = saved.copy(inputDigest = "", answerContract = changed).seal().encode()
+            val persisted = run.copy(synthesisKey = researchHash(altered), synthesisSnapshot = altered)
+            val failure = assertThrows(IllegalArgumentException::class.java) { CombinedRecoverySnapshot.prepare(persisted, answer, "pinned", platform, segments) }
+            assertEquals("The saved answer contract changed.", failure.message)
+            assertEquals(altered, persisted.synthesisSnapshot)
+        }
     }
 
     @Test fun modernRecoveryUsesActualFallbackOwnerAndPreservesAcceptedPolicyAndTools() {

@@ -7,12 +7,30 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Binds separate advice and read-selection grants to the named profiles and workspace. */
 internal object GitHubRecoveryConsult {
     const val ROLE = "github-recovery-consult"
+
+    /** References stay bound to the existing verified journal; the packet cannot become new evidence. */
+    fun context(binding: String, report: JsonObject?): JsonObject = buildJsonObject {
+        put("checkpoint_binding_sha256", GitHubRepositoryStateStore.digest(binding))
+        val decision = dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.activeDecision(report)
+        decision?.get("criterion_digest")?.let { put("criterion_digest", it) }
+        (decision?.get("proof_obligation") as? JsonObject)?.let { put("proof_obligation", it) }
+        val references = GitHubAcceptanceWork.replayReceiptIds(report)
+        put("retained_reference_count", references.size)
+        put("retained_reference_digests", JsonArray(references.sorted().take(4).map { JsonPrimitive(GitHubRepositoryStateStore.digest(it)) }))
+        put("references_truncated", references.size > 4)
+        put("last_report_completion_verified", report?.get("completion_verified") == JsonPrimitive(true))
+        put("verified_state_available", report != null)
+        put("reference_access", "ORIGINAL_AUTHORIZED_JOURNAL_ONLY")
+    }
 
     fun executionUnavailableReason(primary: PlatformV2): String? =
         if (primary.compatibleType == ClientType.LITERT_LM) {
@@ -58,10 +76,11 @@ internal object GitHubRecoveryConsult {
         primary: PlatformV2,
         profiles: List<PlatformV2>,
         policy: ModelDelegationSettings,
-        execution: Boolean = false
+        execution: Boolean = false,
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
     ): Map<String, PlatformV2> {
         if (execution && executionUnavailableReason(primary) != null) return emptyMap()
-        if (!preferences.githubTools || preferences.intelligenceLevel != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE || primary.uid != context.mainProfileUid || !policy.enabled || policy.processingOwnership >= 100) return emptyMap()
+        if (!preferences.githubTools || preferences.intelligenceLevel.forControls(effort) != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE || primary.uid != context.mainProfileUid || !policy.enabled || policy.processingOwnership >= 100) return emptyMap()
         if (policy.fallbackPolicy in setOf(DelegationFallback.NONE, DelegationFallback.ASK) || policy.fallbackPolicy == null && !policy.fallbackToAnotherProfile) return emptyMap()
         return profiles.filter { helper ->
             (helper.compatibleType == ClientType.LITERT_LM || execution && policy.remoteWorkersAllowed()) &&

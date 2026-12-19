@@ -20,11 +20,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubStageBudgetTest {
+    @Test fun claimJsonHasVisibleRoomInsideTheCapturedTwoThousandTokenCeiling() {
+        val allowance = GitHubStageBudget.resolve(32768, 2048, "github-claim-extraction")
+        assertEquals(2048, allowance.output)
+        assertEquals(1024, allowance.visibleOutput)
+        val reasoning = dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.manualThinkingBudget(allowance.output, "github-claim-extraction")
+        assertEquals(1024, reasoning)
+        assertTrue(reasoning + allowance.visibleOutput <= allowance.output)
+    }
+
     @Test fun visibleRecoveryReservesOutputWithinCapsAndRetainsUsefulEvidenceCapacity() {
         val normal = GitHubStageBudget.resolve(65536, 16384, GitHubStageBudget.CONTINUATION_ROLE)
         val repair = GitHubStageBudget.resolve(65536, 16384, GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE)
-        assertEquals(8192, normal.output)
-        assertEquals(2048, normal.visibleOutput)
+        assertEquals(16384, normal.output)
+        assertEquals(4096, normal.visibleOutput)
+        assertEquals(8192, normal.input)
         assertEquals(16384, repair.output)
         assertEquals(4096, repair.visibleOutput)
         assertTrue(repair.input > 32768)
@@ -39,9 +49,22 @@ class GitHubStageBudgetTest {
                     val measurement = RequestMeasurement(finalPrompt, RequestAdmission.estimateSafety(finalPrompt), TokenMeasurementKind.UTF8_ESTIMATE)
                     val prepared = RequestAdmission.prepare("bounded visible-output request", role, CapacitySnapshot(runtime(), context.toLong()), measurement, allowance.output.toLong(), "accepted")
                     assertTrue(prepared.receipt.capacityChecked)
-                    if (context >= 32768) assertTrue(allowance.input > 16000)
+                    if (context >= 32768 && role == GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE) assertTrue(allowance.input > 16000)
+                    if (role == GitHubStageBudget.CONTINUATION_ROLE) assertTrue(allowance.input <= 8192)
                 }
             }
+        }
+    }
+
+    @Test fun continuationUsesAcceptedEffortWithinHardLimits() {
+        val targets = listOf(768, 1536, 4096, 8192, 16384)
+        for ((effort, target) in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.zip(targets)) {
+            val role = GitHubStageBudget.CONTINUATION_ROLE
+            val allowance = GitHubStageBudget.resolve(131072, null, role, effort)
+            assertEquals(target, allowance.output)
+            assertTrue(allowance.visibleOutput in 1..allowance.output / 2)
+            assertEquals(minOf(target, 600), GitHubStageBudget.resolve(131072, 600, role, effort).output)
+            assertTrue(GitHubStageBudget.resolve(4096, null, role, effort).output <= 1024)
         }
     }
 

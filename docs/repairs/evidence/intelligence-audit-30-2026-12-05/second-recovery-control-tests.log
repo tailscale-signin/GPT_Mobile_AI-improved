@@ -1,0 +1,35 @@
+JUnit version 4.13.2
+.E.E.........E......E...............
+Time: 0.096
+There were 4 failures:
+1) explicitApprovalActionSurvivesExtractionProjectionWithoutReopeningWork(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<REVIEW_APPROVAL> but was:<INSPECT_FAILURE>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.explicitApprovalActionSurvivesExtractionProjectionWithoutReopeningWork(GitHubRecoveryProjectionTest.kt:37)
+2) unrelatedRetainedReviewFailureCannotAcquireAResumableExtractionAction(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest)
+java.lang.AssertionError: expected:<"INSPECT_VERIFICATION_FAILURE"> but was:<"RESUME_VERIFICATION">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest.unrelatedRetainedReviewFailureCannotAcquireAResumableExtractionAction(GitHubRecoveryProjectionTest.kt:78)
+3) unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority(dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest)
+java.lang.AssertionError: expected:<REVIEW_APPROVAL> but was:<INSPECT_FAILURE>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubBlockedExtractionRecoveryTest.unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority(GitHubBlockedExtractionRecoveryTest.kt:101)
+4) retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts(dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest)
+java.lang.AssertionError: expected:<"INSPECT_VERIFICATION_FAILURE"> but was:<"RESUME_VERIFICATION">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubTaskFailureMetadataTest.retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts(GitHubTaskFailureMetadataTest.kt:69)
+
+FAILURES!!!
+Tests run: 32,  Failures: 4

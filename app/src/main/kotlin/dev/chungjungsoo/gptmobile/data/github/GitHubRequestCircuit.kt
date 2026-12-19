@@ -12,7 +12,7 @@ import kotlinx.serialization.json.put
 internal class GitHubRequestCircuit(
     private val threshold: Int = 3,
     private val cooldownMillis: Long = 30_000,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
     init {
         require(threshold > 0 && cooldownMillis > 0)
@@ -22,26 +22,31 @@ internal class GitHubRequestCircuit(
 
     private var generation = 0L
     private var failures = 0
-    private var openUntil = 0L
+
+    // Cooldowns are elapsed durations, not wall-clock dates. A nullable start
+    // also permits zero and negative monotonic clock readings.
+    private var openedAt: Long? = null
     private var probing = false
 
-    @Synchronized fun admit(): Permit {
-        if (openUntil == 0L) return Permit(generation, false)
-        val remaining = openUntil - now()
-        if (remaining > 0 || probing) throw Open(maxOf(1000, remaining))
+    @Synchronized fun admit(readOnly: Boolean = true): Permit {
+        if (openedAt == null) return Permit(generation, false)
+        val remaining = retryAfterMillis()
+        if (remaining > 0 || probing || !readOnly) throw Open(maxOf(1000, remaining))
+        generation++
         probing = true
         return Permit(generation, true)
     }
 
     @Synchronized fun succeeded(permit: Permit) {
-        if (permit.generation != generation) return
+        if (permit.generation != generation || permit.probe && !probing) return
+        if (permit.probe) generation++
         failures = 0
-        openUntil = 0
+        openedAt = null
         probing = false
     }
 
-    @Synchronized fun failed(permit: Permit, failure: Throwable) {
-        if (permit.generation != generation) return
+    @Synchronized fun failed(permit: Permit, failure: Throwable, countFailure: Boolean = true) {
+        if (permit.generation != generation || permit.probe && !probing) return
         if (failure is CancellationException) {
             if (permit.probe) probing = false
             return
@@ -60,20 +65,28 @@ internal class GitHubRequestCircuit(
             }
             return
         }
+        // A retry loop may make several physical attempts for one immutable read.
+        // Count that logical read once. A failed half-open probe always reopens the
+        // circuit because it is the circuit's dedicated recovery observation.
+        if (!countFailure && !permit.probe) return
         failures++
         if (permit.probe || failures >= threshold) {
-            openUntil = now() + cooldownMillis
+            openedAt = now()
             probing = false
             generation++
         }
     }
 
-    @Synchronized fun retryAfterMillis(): Long = if (openUntil == 0L) 0L else (openUntil - now()).coerceAtLeast(0)
+    @Synchronized fun retryAfterMillis(): Long {
+        val started = openedAt ?: return 0L
+        val elapsed = (now() - started).coerceIn(0L, cooldownMillis)
+        return cooldownMillis - elapsed
+    }
 
     @Synchronized fun metrics() = buildJsonObject {
         put(
             "state",
-            if (openUntil == 0L) {
+            if (openedAt == null) {
                 "CLOSED"
             } else if (probing) {
                 "HALF_OPEN"

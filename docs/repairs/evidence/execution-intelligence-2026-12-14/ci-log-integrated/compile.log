@@ -1,0 +1,21 @@
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubCiLogSourceTest.kt:154:13: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+            runCurrent()
+            ^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubReadRetryHostPolicyTest.kt:18:40: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        assertEquals(0L, testScheduler.currentTime)
+                                       ^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubReadRetryHostPolicyTest.kt:39:43: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        assertEquals(5398L, testScheduler.currentTime)
+                                          ^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubReadRetryHostPolicyTest.kt:43:106: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        val circuit = GitHubRequestCircuit(threshold = 1, cooldownMillis = 30_000, now = { testScheduler.currentTime })
+                                                                                                         ^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubReadRetryHostPolicyTest.kt:54:45: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        assertEquals(30_000L, testScheduler.currentTime)
+                                            ^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubReadRetryHostPolicyTest.kt:68:44: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+            assertEquals(0L, testScheduler.currentTime)
+                                           ^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation/ci-log-integrated/sources/GitHubReadRetryHostPolicyTest.kt:82:43: warning: this declaration needs opt-in. Its usage should be marked with '@kotlinx.coroutines.ExperimentalCoroutinesApi' or '@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)'
+        assertEquals(1000L, testScheduler.currentTime)
+                                          ^^^^^^^^^^^

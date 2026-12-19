@@ -1,0 +1,3 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt:144:46: warning: expression is unused.
+            while (input.read(buffer) != -1) Unit
+                                             ^^^^

@@ -74,7 +74,10 @@ interface GatewayJobDao {
     @Query("SELECT * FROM gateway_jobs ORDER BY observedAtMillis, `key`")
     suspend fun cachedJobs(): List<GatewayJobRecord>
 
-    @Query("SELECT r.* FROM agent_runs r WHERE r.gateway_job_id IS NOT NULL AND r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_REMOTE_JOB','INTERRUPTED','CANCELED','FAILED','PARTIAL','EVIDENCE_MISSING','BLOCKED') AND NOT EXISTS (SELECT 1 FROM gateway_submissions s WHERE s.runId=r.run_id AND s.state NOT LIKE 'LOCAL_%') AND NOT EXISTS (SELECT 1 FROM gateway_submissions proof WHERE proof.runId=r.run_id AND proof.state='LOCAL_REMOTE_TERMINAL' AND proof.payload=r.gateway_job_id) ORDER BY r.created_at, r.run_id")
+    @Query("SELECT * FROM gateway_jobs ORDER BY observedAtMillis, `key`")
+    fun observeCachedJobs(): Flow<List<GatewayJobRecord>>
+
+    @Query("SELECT r.* FROM agent_runs r WHERE r.gateway_job_id IS NOT NULL AND r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_MEMORY','WAITING_REMOTE_JOB','INTERRUPTED','CANCELED','FAILED','PARTIAL','EVIDENCE_MISSING','BLOCKED') AND NOT EXISTS (SELECT 1 FROM gateway_submissions s WHERE s.runId=r.run_id AND s.state NOT LIKE 'LOCAL_%') AND NOT EXISTS (SELECT 1 FROM gateway_submissions proof WHERE proof.runId=r.run_id AND proof.state='LOCAL_REMOTE_TERMINAL' AND proof.payload=r.gateway_job_id) ORDER BY r.created_at, r.run_id")
     suspend fun legacyUnsettledRuns(): List<AgentRun>
 
     @Query("UPDATE gateway_submissions SET state=:state, receipt=:proof WHERE commandId=:commandId AND state='LOCAL_QUEUE_ACTIVE'")
@@ -157,6 +160,12 @@ interface GatewayJobDao {
     @Query("SELECT * FROM (SELECT * FROM gateway_engineering_events WHERE requestId=:requestId ORDER BY revision DESC LIMIT 10000) ORDER BY revision")
     suspend fun events(requestId: String): List<GatewayEngineeringEventRecord>
 
+    @Query("SELECT * FROM gateway_engineering_events WHERE requestId=:requestId AND (:beforeRevision IS NULL OR revision<:beforeRevision) ORDER BY revision DESC LIMIT :limit")
+    suspend fun eventPage(requestId: String, beforeRevision: Int?, limit: Int): List<GatewayEngineeringEventRecord>
+
+    @Query("SELECT COUNT(*) FROM gateway_engineering_events WHERE requestId=:requestId AND revision>:afterRevision")
+    suspend fun eventCount(requestId: String, afterRevision: Int): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun saveEvents(events: List<GatewayEngineeringEventRecord>)
 
@@ -212,7 +221,7 @@ interface GatewayJobDao {
     suspend fun localMessage(messageId: Int): MessageV2?
 
     /** A stream owned by a live run wins over a recovery projection. */
-    @Query("SELECT COUNT(*) FROM agent_runs r JOIN messages_v2 m ON m.message_id=r.assistant_message_id AND m.current_run_id=r.run_id AND m.ownership_fence=r.ownership_fence WHERE r.assistant_message_id=:messageId AND r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','STOPPING')")
+    @Query("SELECT COUNT(*) FROM agent_runs r JOIN messages_v2 m ON m.message_id=r.assistant_message_id AND m.current_run_id=r.run_id AND m.ownership_fence=r.ownership_fence WHERE r.assistant_message_id=:messageId AND r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_MEMORY','STOPPING')")
     suspend fun liveMessageOwners(messageId: Int): Int
 
     @Query("UPDATE agent_runs SET status='WAITING_REMOTE_JOB', completed_at=NULL WHERE run_id=:runId AND assistant_message_id=:messageId AND status='INTERRUPTED' AND COALESCE(terminal_error,'') != 'BACKUP_RESTORED' AND ownership_fence=:fence AND EXISTS (SELECT 1 FROM messages_v2 m WHERE m.message_id=:messageId AND m.current_run_id=:runId AND m.ownership_fence=:fence)")

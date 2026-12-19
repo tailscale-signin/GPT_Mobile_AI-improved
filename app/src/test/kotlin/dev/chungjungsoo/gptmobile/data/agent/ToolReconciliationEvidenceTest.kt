@@ -13,6 +13,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReconciliationEvidenceTest {
+    @Test fun restoredUnknownCallsRetainIdentityWithoutClaimingDispatch() {
+        val call = ProviderEvent.ToolCall("saved-call", "remote-write", buildJsonObject { put("id", "private") })
+        val snapshot = ToolBatchRecoverySnapshot(
+            pending = listOf(call),
+            dispatchedCount = 0,
+            pendingDispatchedIds = emptySet(),
+            pendingRetainedIds = setOf(call.callId),
+            loadMillis = 0,
+            objectiveMillis = null,
+            objectiveStatus = "NOT_CONFIGURED",
+            unsettledCalls = listOf(call)
+        )
+        val observations = ToolReconciliationEvidence.retainedObservations(snapshot) { false }
+        val evidence = observations.values.single()
+        assertTrue(ToolReconciliationEvidence.matchesOriginal(evidence, call.callId, call.name, call.arguments))
+        assertNull(evidence["reconciliation_original_dispatched"])
+        assertEquals(JsonPrimitive(1), ToolReconciliationEvidence.summary(observations.values)["reconciliation_tracked_operation_count"])
+        assertTrue(ToolReconciliationEvidence.retainedObservations(snapshot) { true }.isEmpty())
+    }
+
+    @Test fun gatewayUncertaintyRequiresACodeOrLeadingLegacyMarker() {
+        assertTrue(GatewayOutcomeRecovery.requiresReconciliation(" GATEWAY_OUTCOME_UNKNOWN: disconnected"))
+        assertTrue(GatewayOutcomeRecovery.requiresReconciliation("provider failed", "REMOTE_OUTCOME_UNKNOWN"))
+        assertFalse(GatewayOutcomeRecovery.requiresReconciliation("Documentation mentions GATEWAY_OUTCOME_UNKNOWN: example"))
+        assertFalse(GatewayOutcomeRecovery.requiresReconciliation("REMOTE_OUTCOME_UNKNOWN_EXTRA: example"))
+    }
+
+    @Test fun unsupportedOutcomeCannotSettleAReadAndCompletionRetainsExplicitRecovery() {
+        val result = ToolResultEnvelope.error("read", "SOURCE_UNAVAILABLE", "Source unavailable", dispatched = true)
+            .copy(executionReceipt = buildJsonObject { put(ObservedExecutionOutcome.FIELD, "unsupported") })
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(result, replayableRead = true))
+        val failure = requireNotNull(ToolReconciliationEvidence.completionFailure(true, listOf(original()), true, true))
+        assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+        val details = requireNotNull(failure.failureDetails)
+        assertEquals(JsonPrimitive("RECONCILE_OUTCOME"), details["recovery_action"])
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), details["retryable"])
+        assertEquals(JsonPrimitive(false), details["resume_allowed"])
+        assertEquals(JsonPrimitive(true), details["partial_output_preserved"])
+    }
+
     private val arguments = buildJsonObject { put("private-path", "private-user-content") }
 
     private fun original(id: String = "original-call"): JsonObject {
@@ -46,6 +87,14 @@ class ToolReconciliationEvidenceTest {
         assertEquals(JsonPrimitive("MULTIPLE"), ToolReconciliationEvidence.summary(listOf(original(), unknown))["reconciliation_identity_state"])
     }
 
+    @Test fun multipleUnknownOperationsRetainExplicitNoReplayRecovery() {
+        val failure = requireNotNull(ToolReconciliationEvidence.completionFailure(true, listOf(original("first"), original("second")), true, true))
+        assertTrue(failure.message.contains("2 tracked"))
+        assertEquals(JsonPrimitive(2), failure.failureDetails?.get("reconciliation_tracked_operation_count"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive("RECONCILE_OUTCOME"), failure.failureDetails?.get("recovery_action"))
+    }
+
     @Test fun projectionRequiresAnUnknownOutcomeAndRejectsMalformedIdentityFields() {
         val evidence = original()
         assertNull(ToolReconciliationEvidence.retained("CHAT_FAILED", evidence))
@@ -56,5 +105,70 @@ class ToolReconciliationEvidenceTest {
         assertNull(ToolReconciliationEvidence.validValue("reconciliation_original_dispatched", JsonPrimitive("true")))
         assertNull(ToolReconciliationEvidence.validValue("reconciliation_tracked_operation_count", JsonPrimitive(1025)))
         assertNull(ToolReconciliationEvidence.validValue("reconciliation_original_code", JsonPrimitive("PRIVATE_EXCEPTION")))
+    }
+
+    @Test fun partialSuccessfulReadRetainsExplicitDebtAndBlocksAnotherAttemptWithoutLosingItsBody() {
+        val call = ProviderEvent.ToolCall("partial-read", "web_search", arguments)
+        val result = AgentToolResult(
+            call.callId,
+            ToolResultContent.Text("A useful retained source."),
+            false,
+            executionReceipt = buildJsonObject { put("requires_reconciliation", true) }
+        )
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(result, replayableRead = true))
+        val observation = ToolReconciliationEvidence.observation(call, result)
+        assertEquals(JsonPrimitive("RECONCILIATION_REQUIRED"), observation["reconciliation_original_code"])
+        val blocked = ToolReconciliationEvidence.blocked("new-call-id", observation)
+        assertFalse(blocked.dispatched)
+        assertEquals("RECONCILIATION_REQUIRED", blocked.errorCode)
+        assertEquals("A useful retained source.", (result.content as ToolResultContent.Text).text)
+        assertFalse(result.isError)
+        val failure = requireNotNull(ToolReconciliationEvidence.completionFailure(true, listOf(observation), transportComplete = true, answerPresent = true))
+        assertEquals("PARTIAL", failure.taskOutcome)
+        assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+    }
+
+    @Test fun compactedObservedDebtStillBlocksReplayableReadAndPreservesPartialOutput() {
+        val result = AgentToolResult("retained", ToolResultContent.Text("Retained source"), false)
+        val debt = ObservedExecutionOutcome(
+            effect = ToolOperationEffect.READ_ONLY,
+            recovery = ObservedExecutionOutcome.Recovery.RECONCILE,
+            unresolvedOperations = 1
+        )
+        val compacted = result.copy(executionReceipt = buildJsonObject { put(ObservedExecutionOutcome.FIELD, debt.toJson()) })
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(compacted, replayableRead = true))
+        val settled = result.copy(
+            executionReceipt = buildJsonObject {
+                put(ObservedExecutionOutcome.FIELD, debt.copy(recovery = ObservedExecutionOutcome.Recovery.NONE, unresolvedOperations = 0).toJson())
+            }
+        )
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(settled, replayableRead = true))
+    }
+
+    @Test fun settledReadAndUnqualifiedReadTransportFailureDoNotAcquireReconciliationDebt() {
+        val settled = AgentToolResult("settled", ToolResultContent.Text("Observed source"), false)
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(settled, replayableRead = true))
+        assertNull(ToolReconciliationEvidence.completionFailure(false, emptyList(), transportComplete = true, answerPresent = true))
+        val transport = ToolResultEnvelope.error("read", "DISPATCH_OUTCOME_UNKNOWN", "response unavailable", dispatched = true)
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(transport, replayableRead = true))
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(transport, replayableRead = false))
+        val olderDebt = settled.copy(executionReceipt = buildJsonObject { put("reconciliation_original_code", "TOOL_OUTCOME_UNKNOWN") })
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(olderDebt, replayableRead = true))
+    }
+
+    @Test fun provenReadTransportFailureDoesNotCreateMutationDebtOnRestore() {
+        val transport = ToolResultEnvelope.error("read", "DISPATCH_OUTCOME_UNKNOWN", "response unavailable", dispatched = true)
+        val read = ObservedExecutionOutcome.attach(transport, ToolOperationEffect.READ_ONLY)
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(read, replayableRead = true))
+        assertFalse(ToolReconciliationEvidence.requiresRetainedReconciliation(read))
+        val mutation = ObservedExecutionOutcome.attach(transport, ToolOperationEffect.MUTATION)
+        assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(mutation))
+        val explicit = ObservedExecutionOutcome.attach(
+            transport.copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) }),
+            ToolOperationEffect.READ_ONLY
+        )
+        assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(explicit))
     }
 }

@@ -19,7 +19,8 @@ internal class InvocationRoundAccounting(
     private val retainAccounting: Boolean,
     private val liveRequests: MutableStateFlow<Map<String, ModelInvocation>>,
     private val researchTrace: ResearchStageTrace?,
-    private val turnKey: String
+    private val turnKey: String,
+    private val tokenCalibration: dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared
 ) {
     private val parentRunId = record.parentRunId
     private val kind = record.kind
@@ -31,6 +32,10 @@ internal class InvocationRoundAccounting(
     var inputSource = "estimated"
     var outputSource = "estimated"
     var actualRuntime: String? = null
+    private var gatewayCapabilityFailure: kotlinx.serialization.json.JsonObject? = null
+    private var reportedModelId: String? = null
+    private var reportedModelConflict = false
+    private var providerReceipt: kotlinx.serialization.json.JsonObject? = null
     var actualAccelerator: String? = null
     var serverRequestId: String? = null
     var serializedOutputCap: Int? = null
@@ -57,8 +62,10 @@ internal class InvocationRoundAccounting(
     private val recoveryAttemptEvidence = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
     private val savedJobAttemptEvidence = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
     private var savedResultJobId: String? = null
+    private var calibrationReusedOrMixed = false
     private fun recoveryEvidence() = GatewayRecoveryEvidence.combine(recoveryAttemptEvidence, savedJobAttemptEvidence)
     private fun observedRecoveryExecution() = recoveryAttempts.isNotEmpty() || recoveryAttemptEvidence.values.any(GatewayRecoveryEvidence::observedBackendExecution)
+    private fun observedInferenceDispatch() = observedRecoveryExecution() || generatedBytes > 0 || toolCallCount > 0 || providerGenerationCompleted
     private fun recordRecoveryEvidence(evidence: kotlinx.serialization.json.JsonObject) {
         val savedJob = savedResultJobId
         if (savedJob != null) {
@@ -90,13 +97,28 @@ internal class InvocationRoundAccounting(
         outputSource = outputCounter.source
     }
     fun recoveredUsageEvent(): ProviderEvent.Usage? = recoveryUsage()?.event(record.id)
+    private fun updateTokenCalibration(entirelyUnsent: Boolean) {
+        tokenCalibration.observeCompleted(
+            dispatch.receipts.toList(),
+            inputCounter.value,
+            inputCounter.source,
+            inputCounter.phase == dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.FINAL,
+            providerGenerationCompleted && status == "COMPLETED" && !entirelyUnsent,
+            calibrationReusedOrMixed || savedResultJobId != null || recoveryAttempts.isNotEmpty() || recoveryAttemptEvidence.isNotEmpty() || savedJobAttemptEvidence.isNotEmpty()
+        )
+    }
     fun retainedInput(): Int = if (measuredUsageSource(inputSource)) input ?: record.inputTokens else maxOf(input ?: 0, record.inputTokens)
     fun retainedOutput(): Int = if (measuredUsageSource(outputSource)) output ?: 0 else maxOf(output ?: 0, ((generatedBytes + 2) / 3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     fun retainedInputSource(): String = if (inputSource == "not_dispatched" || input != null && retainedInput() == input) inputSource else "estimated"
     fun retainedOutputSource(): String = if (outputSource == "not_dispatched" || output != null && retainedOutput() == output) outputSource else "estimated"
     fun estimatedUsage(): Boolean = input == null || output == null || !measuredUsageSource(inputSource) || !measuredUsageSource(outputSource) || recoveryUsage()?.let { !it.inputComplete || !it.outputComplete } == true
     fun usageEvidence(costConfirmed: Boolean, includeSourceDelivery: Boolean = true): String = kotlinx.serialization.json.buildJsonObject {
+        dispatch.taskObjective?.let { put("task_objective", it.receipt()) }
+        dispatch.compiledResearchReceipt?.let { put("compiled_research_envelope", it) }
         put("invocation_id", kotlinx.serialization.json.JsonPrimitive(record.id))
+        dispatch.preparedRoute?.let { put("prepared_route", it) }
+        providerReceipt?.let { put("provider_receipt", it) }
+        gatewayCapabilityFailure?.let { put("gateway_capability_failure", it) }
         put("input_reservation", kotlinx.serialization.json.JsonPrimitive(record.inputTokens))
         put("output_reservation", kotlinx.serialization.json.JsonPrimitive(record.outputTokens))
         put("input", inputCounter.evidence())
@@ -157,6 +179,7 @@ internal class InvocationRoundAccounting(
     private var diagnosticFailure: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord? = null
     var lastPublished = started
     init {
+        combinedAccounting?.bindLogicalClock(started)
         liveRequests.update { it + (record.id to record.copy(outputTokens = 0, usageEvidenceJson = usageEvidence(false, includeSourceDelivery = false))) }
     }
 
@@ -181,6 +204,9 @@ internal class InvocationRoundAccounting(
                 put("failed_stage", kotlinx.serialization.json.JsonPrimitive(rejection.failedStage))
                 put("dispatch_state", kotlinx.serialization.json.JsonPrimitive("NOT_DISPATCHED"))
                 put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("http_request_dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("upstream_inference_dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("dispatch_scope", kotlinx.serialization.json.JsonPrimitive("UPSTREAM_INFERENCE"))
                 put("retryable", kotlinx.serialization.json.JsonPrimitive(false))
             }
         )
@@ -199,13 +225,26 @@ internal class InvocationRoundAccounting(
 
     private val visibleLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
 
+    private fun observeReportedModel(value: String?) {
+        dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(value)?.let { reported ->
+            if (reportedModelId != null && reportedModelId != reported) reportedModelConflict = true
+            reportedModelId = reportedModelId ?: reported
+        }
+    }
+
     fun observe(event: ProviderEvent) {
+        if (event is ProviderEvent.Failed && (event.invocationId == null || event.invocationId == record.id)) {
+            val capability = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.retained(event.errorCode.orEmpty(), event.failureDetails)
+            if (capability.isNotEmpty()) gatewayCapabilityFailure = kotlinx.serialization.json.JsonObject(capability)
+        }
         when (event) {
             is ProviderEvent.TextDelta -> {
                 if (event.lineage.origin in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT)) return
+                if (event.lineage.invocationId == null || event.lineage.invocationId == record.id) observeReportedModel(event.lineage.reportedModelId)
                 if (event.text.isNotEmpty()) visibleLineage.append(event.lineage)
                 if (first == null && event.text.isNotEmpty() && event.lineage.origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT) {
                     first = (System.nanoTime() - started) / 1_000_000
+                    researchTrace?.phase(dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.FIRST_TEXT, dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.COMPLETED, record.id, elapsedMillis = first, clock = dev.chungjungsoo.gptmobile.data.research.ResearchTraceClock.LOGICAL_INVOCATION_MONOTONIC)
                     dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.FIRST_TEXT, role = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, elapsedMillis = first, outputOrigin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
                 }
                 val size = event.text.toByteArray().size
@@ -218,6 +257,7 @@ internal class InvocationRoundAccounting(
                 hasVisibleAnswer = hasVisibleAnswer || event.text.any { !it.isWhitespace() }
             }
             is ProviderEvent.ToolCall -> {
+                observeReportedModel(event.reportedModelId)
                 toolCallCount++
                 if (!firstToolRecorded) {
                     firstToolRecorded = true
@@ -249,6 +289,7 @@ internal class InvocationRoundAccounting(
             }
             is ProviderEvent.Usage -> {
                 if (event.invocationId != null && event.invocationId != record.id) return
+                if ((event.retryAttempts ?: 1) > 1 || event.writerObservationKey != null || event.advisoryRole != null) calibrationReusedOrMixed = true
                 GatewayRecoveryEvidence.fromRecovery(event.gatewayRecovery)?.let(::recordRecoveryEvidence)
                 event.reasoningControlReceipt?.let { requestSettings = it.evidence() }
                 event.gatewayProvenance?.let { gatewayProvenance = it }
@@ -273,6 +314,9 @@ internal class InvocationRoundAccounting(
                 applyRecoveryUsage()
             }
             is ProviderEvent.GatewayMetadataCaptured -> {
+                // A follower may have a new HTTP attempt but the same backend generation.
+                // Empty/later metadata cannot turn that reused result into an independent sample.
+                if (event.metadata.transportVerified && event.metadata.singleflightRole != "leader") calibrationReusedOrMixed = true
                 serverRequestId = event.metadata.requestId ?: serverRequestId
                 savedResultJobId = event.metadata.takeIf { it.transportVerified && it.singleflightRole == "saved_result" }
                     ?.jobId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,128}")) }
@@ -303,10 +347,20 @@ internal class InvocationRoundAccounting(
                     val observedAcceptance = observedRemoteAcceptance()
                     val provenUnsent = hasNoExecutionEvidence() && dispatch.provenEntirelyUnsent()
                     failure.copy(
-                        dispatched = if (provenUnsent) false else true.takeIf { observedRecoveryExecution() } ?: failure.dispatched,
+                        dispatched = if (provenUnsent) false else true.takeIf { observedInferenceDispatch() } ?: failure.dispatched,
+                        httpRequestDispatched = if (provenUnsent) false else failure.httpRequestDispatched,
+                        upstreamInferenceDispatched = if (provenUnsent) false else true.takeIf { observedInferenceDispatch() } ?: failure.upstreamInferenceDispatched,
+                        dispatchScope = if (provenUnsent || observedInferenceDispatch()) "UPSTREAM_INFERENCE" else failure.dispatchScope,
+                        dispatchState = if (provenUnsent) {
+                            "NOT_DISPATCHED"
+                        } else if (observedInferenceDispatch()) {
+                            "DISPATCHED"
+                        } else {
+                            failure.dispatchState
+                        },
                         remoteAcceptance = when {
                             provenUnsent -> dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.NO
-                            observedRecoveryExecution() -> dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.YES
+                            observedInferenceDispatch() -> dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.YES
                             failure.remoteAcceptance == dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.UNKNOWN ->
                                 dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.entries.firstOrNull { it.name == observedAcceptance } ?: failure.remoteAcceptance
                             else -> failure.remoteAcceptance
@@ -327,6 +381,9 @@ internal class InvocationRoundAccounting(
                         "failureMessage" to event.message,
                         "failedStage" to diagnosticFailure?.phase,
                         "dispatched" to diagnosticFailure?.dispatched,
+                        "httpRequestDispatched" to diagnosticFailure?.httpRequestDispatched,
+                        "upstreamInferenceDispatched" to diagnosticFailure?.upstreamInferenceDispatched,
+                        "dispatchScope" to diagnosticFailure?.dispatchScope,
                         "remoteAcceptance" to diagnosticFailure?.remoteAcceptance?.name,
                         "retryable" to diagnosticFailure?.retryAllowed
                     ),
@@ -364,6 +421,9 @@ internal class InvocationRoundAccounting(
     }
 
     suspend fun finish() {
+        // Finish observation precedes ledger IO; every exported logical duration uses this event.
+        val finishedNanos = System.nanoTime()
+        val durationMillis = (finishedNanos - started) / 1_000_000
         visibleFingerprint?.snapshot()?.let { fingerprint ->
             visibleBytes = fingerprint.utf8Bytes
             generatedBytes = visibleBytes + reasoningBytes
@@ -379,7 +439,21 @@ internal class InvocationRoundAccounting(
             outputSource = "not_dispatched"
             status = "NOT_DISPATCHED"
         }
-        dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INVOCATION_FINISHED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, inputTokens = input?.toLong(), outputTokens = output?.toLong(), visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = (System.nanoTime() - started) / 1_000_000, successful = (status == "COMPLETED").takeUnless { status == "WAITING_REMOTE_JOB" }, measured = !estimatedUsage())
+        updateTokenCalibration(entirelyUnsent)
+        dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INVOCATION_FINISHED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, inputTokens = input?.toLong(), outputTokens = output?.toLong(), visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = durationMillis, successful = (status == "COMPLETED").takeUnless { status == "WAITING_REMOTE_JOB" }, measured = !estimatedUsage())
+        researchTrace?.phase(
+            dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.COMPLETION,
+            if (status == "COMPLETED") {
+                dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.COMPLETED
+            } else if (status == "CANCELED") {
+                dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.CANCELLED
+            } else {
+                dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.UNKNOWN
+            },
+            record.id,
+            elapsedMillis = durationMillis,
+            clock = dev.chungjungsoo.gptmobile.data.research.ResearchTraceClock.LOGICAL_INVOCATION_MONOTONIC
+        )
         researchTrace?.usage(
             dev.chungjungsoo.gptmobile.data.research.ResearchUsageObservation(
                 invocationId = record.id,
@@ -390,7 +464,7 @@ internal class InvocationRoundAccounting(
                 visibleOutputEstimate = (visibleBytes + 2) / 3,
                 reasoningTokens = providerReasoningTokens?.toLong(),
                 firstTextMillis = first,
-                durationMillis = ((System.nanoTime() - started) / 1_000_000).coerceAtLeast(0)
+                durationMillis = durationMillis
             )
         )
         val recordedOutput = if (entirelyUnsent) 0 else retainedOutput()
@@ -403,7 +477,20 @@ internal class InvocationRoundAccounting(
             toolCallCount > 0 -> "TOOL_CALLS_PRODUCED"
             else -> "ANSWER_CANDIDATE_PRODUCED"
         }
-        val providerReceipt = ProviderCallReceipt(
+        val httpDispatched = if (entirelyUnsent) {
+            false
+        } else {
+            diagnosticFailure?.httpRequestDispatched
+                ?: true.takeIf { (responseParsing?.get("http_status") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() != null }
+        }
+        val inferenceDispatched = when {
+            entirelyUnsent -> false
+            observedInferenceDispatch() -> true
+            else -> diagnosticFailure?.upstreamInferenceDispatched
+        }
+        val receiptScope = if (inferenceDispatched != null) "UPSTREAM_INFERENCE" else diagnosticFailure?.dispatchScope ?: "HTTP_REQUEST".takeIf { httpDispatched != null }
+        val scopedDispatched = if (receiptScope == "UPSTREAM_INFERENCE") inferenceDispatched else httpDispatched
+        val completedReceipt = ProviderCallReceipt(
             clientRequestId = record.id,
             serverRequestId = serverRequestId,
             finishReason = finishReason,
@@ -419,19 +506,21 @@ internal class InvocationRoundAccounting(
             reasoningState = reasoningState,
             settingsConfirmed = settingsConfirmed,
             runtime = actualRuntime,
+            reportedModelId = reportedModelId.takeUnless { reportedModelConflict },
             accelerator = actualAccelerator,
             roundOutcome = roundOutcome,
             toolCallCount = toolCallCount,
             visibleBytes = visibleBytes,
             reasoningBytes = reasoningBytes,
             reasoningTokens = providerReasoningTokens,
-            dispatchEvidence = if (entirelyUnsent) {
-                "NOT_DISPATCHED"
-            } else if (diagnosticFailure?.dispatched == true || (responseParsing?.get("http_status") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() != null) {
-                "DISPATCHED"
-            } else {
-                "UNKNOWN"
+            dispatchEvidence = when (scopedDispatched) {
+                true -> "DISPATCHED"
+                false -> "NOT_DISPATCHED"
+                null -> "UNKNOWN"
             },
+            httpRequestDispatched = httpDispatched,
+            upstreamInferenceDispatched = inferenceDispatched,
+            dispatchScope = receiptScope,
             failurePhase = dispatch.preflightRejection?.phase ?: diagnosticFailure?.phase,
             reasonCode = dispatch.preflightRejection?.reason?.name ?: diagnosticFailure?.category,
             remoteAcceptance = if (entirelyUnsent) "NO" else diagnosticFailure?.remoteAcceptance?.name?.takeUnless { it == "UNKNOWN" } ?: observedRemoteAcceptance() ?: "UNKNOWN",
@@ -444,6 +533,7 @@ internal class InvocationRoundAccounting(
                 recoveryEvidence()?.let { put("gateway_attempt_evidence", it) }
             }
         ).json()
+        providerReceipt = completedReceipt
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Model", "PROVIDER_RECEIPT · runId=$parentRunId · invocationId=${record.id} · receipt=$providerReceipt")
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
             "Model",
@@ -458,7 +548,7 @@ internal class InvocationRoundAccounting(
                 "failedStage" to diagnosticFailure?.phase,
                 "dispatched" to if (entirelyUnsent) false else diagnosticFailure?.dispatched,
                 "toolCallCount" to toolCallCount,
-                "durationMs" to (System.nanoTime() - started) / 1_000_000,
+                "durationMs" to durationMillis,
                 "output" to recordedOutput,
                 "estimated" to (!entirelyUnsent && estimatedUsage()),
                 "inputSource" to inputSource,
@@ -502,10 +592,10 @@ internal class InvocationRoundAccounting(
                     } else {
                         record.costMicros
                     },
-                    durationMs = (System.nanoTime() - started) / 1_000_000,
+                    durationMs = durationMillis,
                     firstTokenMs = first
                 )
-                if (combinedAccounting != null) combinedAccounting.finish(observation, providerReasoningTokens) else dao.save(observation)
+                if (combinedAccounting != null) combinedAccounting.finish(observation, providerReasoningTokens, finishedNanos) else dao.save(observation)
             }
         } finally {
             liveRequests.update { it - record.id }

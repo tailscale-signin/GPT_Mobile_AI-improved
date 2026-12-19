@@ -1,0 +1,604 @@
+[
+  {
+    "name": "local_ref",
+    "schema": {
+      "$defs": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "v"
+      ]
+    },
+    "arguments": {
+      "v": 2
+    },
+    "accepted": true
+  },
+  {
+    "name": "ref_failure",
+    "schema": {
+      "$defs": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "arguments": {
+      "v": 0
+    },
+    "accepted": false
+  },
+  {
+    "name": "cycle",
+    "schema": {
+      "$defs": {
+        "id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "arguments": {
+      "v": 1
+    },
+    "accepted": false
+  },
+  {
+    "name": "unknown_assertion",
+    "schema": {
+      "unevaluatedProperties": false
+    },
+    "arguments": {},
+    "accepted": false
+  },
+  {
+    "name": "boolean_false",
+    "schema": {
+      "allOf": [
+        false
+      ]
+    },
+    "arguments": {},
+    "accepted": false
+  },
+  {
+    "name": "boolean_true_property",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": true
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": "yes"
+    },
+    "accepted": true
+  },
+  {
+    "name": "boolean_false_property",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": false
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 1
+    },
+    "accepted": false
+  },
+  {
+    "name": "not_constraint",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "not": {
+            "const": "forbidden"
+          }
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": "forbidden"
+    },
+    "accepted": false
+  },
+  {
+    "name": "nullable",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "string",
+          "nullable": true
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": null
+    },
+    "accepted": true
+  },
+  {
+    "name": "union_type",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 1
+    },
+    "accepted": true
+  },
+  {
+    "name": "integer_decimal",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 1.0
+    },
+    "accepted": true
+  },
+  {
+    "name": "bool_not_number",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "enum": [
+            1
+          ]
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": true
+    },
+    "accepted": false
+  },
+  {
+    "name": "numeric_const",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "const": 1
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 1.0
+    },
+    "accepted": true
+  },
+  {
+    "name": "unique_numeric",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": [
+        1,
+        1.0
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "name": "unique_boolean",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": [
+        1,
+        true
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "name": "multiple_of_exact",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "multipleOf": 0.1
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 0.3
+    },
+    "accepted": true
+  },
+  {
+    "name": "multiple_of_rejected",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "multipleOf": 0.1
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 0.31
+    },
+    "accepted": false
+  },
+  {
+    "name": "exclusive_minimum",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 0
+    },
+    "accepted": false
+  },
+  {
+    "name": "exclusive_maximum",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "exclusiveMaximum": 1
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 1
+    },
+    "accepted": false
+  },
+  {
+    "name": "min_properties",
+    "schema": {
+      "minProperties": 1
+    },
+    "arguments": {},
+    "accepted": false
+  },
+  {
+    "name": "max_properties",
+    "schema": {
+      "maxProperties": 1
+    },
+    "arguments": {
+      "a": 1,
+      "b": 2
+    },
+    "accepted": false
+  },
+  {
+    "name": "bounded_pattern",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "accepted": true
+  },
+  {
+    "name": "legacy_identifier_pattern",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": "123"
+    },
+    "accepted": true
+  },
+  {
+    "name": "nested_quantifier",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "string",
+          "pattern": "(a+)+$"
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": "aaa"
+    },
+    "accepted": false
+  },
+  {
+    "name": "unicode_length",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": "🌎"
+    },
+    "accepted": true
+  },
+  {
+    "name": "ambiguous_one_of",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "oneOf": [
+            {},
+            {}
+          ]
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": 3
+    },
+    "accepted": false
+  },
+  {
+    "name": "semantic_object_equality",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "const": {
+            "a": 1,
+            "b": true
+          }
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "additionalProperties": false
+    },
+    "arguments": {
+      "v": {
+        "b": true,
+        "a": 1.0
+      }
+    },
+    "accepted": true
+  },
+  {
+    "name": "bounded_backtracking",
+    "schema": {
+      "properties": {
+        "v": {
+          "type": "string",
+          "pattern": "^a{0,1000}a{0,1000}a{0,1000}a{0,1000}$"
+        }
+      }
+    },
+    "arguments": {
+      "v": "aaab"
+    },
+    "accepted": false
+  },
+  {
+    "name": "unanchored_backtracking",
+    "schema": {
+      "properties": {
+        "v": {
+          "pattern": "a+b"
+        }
+      }
+    },
+    "arguments": {
+      "v": "aaa"
+    },
+    "accepted": false
+  },
+  {
+    "name": "null_type",
+    "schema": {
+      "type": null
+    },
+    "arguments": {},
+    "accepted": false
+  },
+  {
+    "name": "null_bound",
+    "schema": {
+      "maxLength": null
+    },
+    "arguments": {},
+    "accepted": false
+  },
+  {
+    "name": "null_pattern",
+    "schema": {
+      "pattern": null
+    },
+    "arguments": {},
+    "accepted": false
+  },
+  {
+    "name": "enum_display_annotation",
+    "schema": {
+      "properties": {
+        "v": {
+          "type": "string",
+          "enum": [
+            "raw"
+          ],
+          "enumNames": [
+            "Display label"
+          ]
+        }
+      }
+    },
+    "arguments": {
+      "v": "raw"
+    },
+    "accepted": true
+  },
+  {
+    "name": "enum_display_label_is_not_value",
+    "schema": {
+      "properties": {
+        "v": {
+          "type": "string",
+          "enum": [
+            "raw"
+          ],
+          "enumNames": [
+            "Display label"
+          ]
+        }
+      }
+    },
+    "arguments": {
+      "v": "Display label"
+    },
+    "accepted": false
+  }
+]

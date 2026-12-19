@@ -71,6 +71,19 @@ class GatewayOutcomeRecoveryTest {
         assertTrue(runCatching { GatewayOutcomeRecovery.requireTaskReconciled(7, 1, listOf(failedMessage), listOf(pending)) }.isFailure)
     }
 
+    @Test fun liveVerifiedWaitingHandoffClearsOnlyItsOwnTransportFence() {
+        val saved = Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult>(
+            """{"job_id":"job","status":"waiting_for_client_tool","job":{"job_id":"job","model":"model","pending_client_tool_call_ids":["call"]},"result":{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call","type":"function","function":{"name":"read","arguments":"{}"}}]}}]}}"""
+        )
+        val binding = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding.verified("profile", "https://gateway.invalid/v1", "model", "job", saved)
+        val owner = failedRun.copy(gatewayJobId = "job", gatewayBaseUrl = "https://gateway.invalid/v1")
+        assertTrue(runCatching { GatewayOutcomeRecovery.requireTaskReconciled(7, 1, listOf(failedMessage), listOf(owner), binding) }.isSuccess)
+        for (other in listOf(owner.copy(gatewayJobId = "other"), owner.copy(modelSnapshot = "other"), owner.copy(gatewayBaseUrl = "https://other.invalid/v1"), owner.copy(profileUid = "other"), owner.copy(status = AgentRunStatus.CANCELED))) {
+            assertTrue(runCatching { GatewayOutcomeRecovery.requireTaskReconciled(7, 1, listOf(failedMessage), listOf(other), binding) }.isFailure)
+        }
+        assertTrue(runCatching { GatewayOutcomeRecovery.requireTaskReconciled(7, 1, listOf(failedMessage), listOf(owner, owner.copy(runId = "other", gatewayJobId = "unrelated-job")), binding) }.isFailure)
+    }
+
     @Test fun onlyTheMatchingCompletedGatewayReceiptCanReconcileAnArchivedFailure() {
         val reconciled = failedRun.copy(status = AgentRunStatus.COMPLETED, terminalError = null, completedAt = 10, gatewayJobId = "job", gatewayBaseUrl = "https://gateway.invalid/v1")
         val archived = failedMessage.copy(

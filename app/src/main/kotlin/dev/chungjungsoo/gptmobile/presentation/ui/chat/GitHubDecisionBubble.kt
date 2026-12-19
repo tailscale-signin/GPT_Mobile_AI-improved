@@ -38,7 +38,7 @@ import kotlin.math.abs
 
 internal val LocalGitHubNativeDecisions = staticCompositionLocalOf { emptyList<GitHubNativeDecisionReceipt>() }
 
-internal data class GitHubDecisionBubbleData(val label: String, val summary: String, val rejected: Boolean = false, val choice: Boolean = false)
+internal data class GitHubDecisionBubbleData(val label: String, val summary: String, val rejected: Boolean = false, val choice: Boolean = false, val decision: GitHubChatDecision? = null)
 
 private fun gitHubCommitCommandSha(text: String): String? =
     text.takeIf { it.startsWith("GitHub workspace: ") }?.let(GitHubTaskContinuity::publishedCommit)
@@ -62,9 +62,9 @@ internal fun GitHubNativeDecisionReceipt.bubble(): GitHubDecisionBubbleData {
 internal fun GitHubChatDecision.bubble(): GitHubDecisionBubbleData? {
     val selected = answer ?: return null
     return if (cancelled) {
-        GitHubDecisionBubbleData("Stopped task", question.take(110), rejected = true, choice = true)
+        GitHubDecisionBubbleData("Stopped task", question.take(110), rejected = true, choice = true, decision = this)
     } else {
-        GitHubDecisionBubbleData(if (automatic) "Suggested choice accepted" else "Choice saved", selected.take(150), choice = true)
+        GitHubDecisionBubbleData(if (automatic) "Suggested choice accepted" else "Choice saved", selected.take(150), choice = true, decision = this)
     }
 }
 
@@ -76,21 +76,32 @@ internal fun rememberGitHubTurnDecisions(choices: List<GitHubChatDecision>, comm
         } else {
             emptySet()
         }
-        val completedChoices = choices.filter { it.delivered || it.cancelled }.mapNotNull { decision -> decision.bubble()?.let { decision.sourceMessageId to it } }
+        val completedChoices = choices.filter { it.answer != null }.mapNotNull { decision -> decision.bubble()?.let { decision.sourceMessageId to it } }
         val otherReceipts = commits.filter { it.sha?.lowercase(java.util.Locale.ROOT) !in visibleCommits }.map { it.sourceMessageId to it.bubble() }
         (completedChoices + otherReceipts).groupBy({ it.first }, { it.second })
     }
 
 @Composable
-internal fun GitHubTurnDecisions(values: List<GitHubDecisionBubbleData>) {
+internal fun GitHubTurnDecisions(values: List<GitHubDecisionBubbleData>, busy: Boolean = false, onContinue: ((String) -> Unit)? = null, onStop: ((String) -> Unit)? = null) {
     if (values.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
-        values.forEach { GitHubDecisionBubble(it) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        values.forEach { value ->
+            androidx.compose.runtime.key(value.decision?.id ?: value) {
+                GitHubDecisionBubble(value)
+                value.decision?.takeIf { it.awaitingDelivery }?.let { decision ->
+                    if (onContinue != null && onStop != null) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
+                }
+            }
+        }
     }
 }
 
 @Composable
 internal fun GitHubDecisionBubble(value: GitHubDecisionBubbleData, modifier: Modifier = Modifier) {
+    value.decision?.let { decision ->
+        GitHubChoiceReceipt(decision, modifier)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val accent = if (value.rejected) colors.onSurfaceVariant else colors.primary
     Surface(

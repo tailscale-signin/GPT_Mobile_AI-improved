@@ -1,0 +1,3 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicy.kt:95:55: warning: unnecessary safe call on a non-null receiver of type 'Double'.
+        val withinDeadline = current && job.observedAt?.let { it.isFinite() && job.deadline.isFinite() && it + requireNotNull(age) / 1000.0 < job.deadline } == true
+                                                      ^^

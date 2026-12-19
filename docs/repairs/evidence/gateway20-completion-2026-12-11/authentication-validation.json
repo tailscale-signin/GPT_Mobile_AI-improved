@@ -1,0 +1,33 @@
+{
+  "source_revision": "6de2e06bf88018826d80819fd01039cdbc6ea439",
+  "command": "python -m unittest discover -s authentication -t . -p test_*.py -v",
+  "exit_code": 0,
+  "source_hashes": {
+    "authentication/__init__.py": "a001188e3ea6cf5294dd818c320bc43671d31d2520171df153ad770fdbf31b22",
+    "authentication/app.py": "b5e1dc0b78f4683c57f544ec6baf4f05347d348993c1a66fb34e408791ac9525",
+    "authentication/engineering_report_contract.py": "93046e0f97a6027da8e8d579deedd056b6ae3b4734f005619c5ee6fbb3723960",
+    "authentication/github_broker.py": "4040f8709e61af1ee171d8a6c1fb1174ac3381cc9a9636216be5c6ef468f60a5",
+    "authentication/incident_report_contract.py": "1a8565ce15c7dcacce65128d55b6b0543443d64bb7580575e1861b0939d3b390",
+    "authentication/issue_report_app.py": "161e0583867dbe91a3476396b4a165c21ad358d822d7f20b93b52801c85ad0b2",
+    "authentication/issue_report_diagnostics.py": "3d9e427bd8e8be7f15e95d76022bd2dd016d7b7d2cb07e6b6c0db0c0ec857f74",
+    "authentication/issue_reports.py": "71a80cd38eca96ac43fd51bfe46410eb7d07fc832aa4d16e4d8d298b39674eb1",
+    "authentication/repository_operation_report_contract.py": "4301e6e09c1f3eda9e2dfa38e2224510665a7a70812b6b05e78c720b740c7aae",
+    "authentication/test_app.py": "66a978b60bd7e9d7c739e33549f5c60f235ffd09480be985987c2230ee0bb4b7",
+    "authentication/test_failure_details.py": "c4bb1cd266f2ad617a4b88919a14ac7724c73a212b496809057ce4e76b27570d",
+    "authentication/test_framework_frames.py": "a9fca5be129d805197175d5091cfb6dec7cd0f3f4c21322a830fda475632026c",
+    "authentication/test_github_broker.py": "1d02fd2b5e74a60657405e2d3ad03ebf1ac730c5b41bd844ebce794bc61e53a7",
+    "authentication/test_incident_report_contract.py": "93c962d10a807f435e692e59766a4e56100c1912ca98a6aff5d48ed1703b5c3e",
+    "authentication/test_privacy_final_request_evidence.py": "378e7fa6a41a056e37fa8a6cb802c669093db796a01c24c03dd64a5567a0d1c6",
+    "authentication/test_report_extensions.py": "9f46360223526e918ddad086452e223d54a4b946de14c50b0f7da2b8fa0949fa",
+    "authentication/test_request_byte_budget.py": "ebc366cb1d25e5eb17c70d3ebfe7675745065de566da3979d920b22d3834f776",
+    "authentication/test_ticket_broker.py": "fc03fcbabb7e9050f0f41e2a8adee65b623d603200958077ca5279fae410fbd5",
+    "authentication/ticket_broker.py": "87281cc481be2aae448692677e6e7a602cce8e307be79287b5e862c277b6db46"
+  },
+  "changed_inputs": [],
+  "reported": 277,
+  "skipped": 0,
+  "outcome": "OK",
+  "elapsed_seconds": 2.198,
+  "retained_log_sha256": "b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d",
+  "scope": "Complete authentication-service host test discovery, including actual local HTTP report projection. No external public report was submitted and no live GitHub mutation is qualified."
+}

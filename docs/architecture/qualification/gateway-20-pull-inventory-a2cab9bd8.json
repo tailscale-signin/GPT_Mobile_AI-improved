@@ -1,0 +1,101 @@
+{
+  "scenario": "Inspect thousands of changed files",
+  "end_to_end_status": "PASSED",
+  "source_revision": "a2cab9bd8e17c3b063fb0310e011fb9b26e7c67e",
+  "environment": "Linux packaged Gateway, loopback HTTP, live anonymous GitHub and isolated approved Git mirror",
+  "scope": "Production graph route and production changed-file collector. The service was forcibly restarted after the first page.",
+  "target": {
+    "action": "pull_inventory",
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "branch": "feature/windows-native-benchmark-kit",
+    "base_branch": "main",
+    "commit_sha": "20c3e1400a49b80bd84a05bf34d0a27b96077c0c",
+    "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "pull_number": 2651,
+    "limit": 500,
+    "budget_bytes": 64000
+  },
+  "checks": {
+    "complete_inventory": true,
+    "expected_count": true,
+    "unique_paths": true,
+    "approved_exact_objects": true,
+    "remote_revision_revalidated": true,
+    "terminal_revision_revalidated": true,
+    "inventory_digest": true,
+    "crossed_rest_ceiling": true,
+    "durable_paging": true
+  },
+  "coverage": {
+    "source": "APPROVED_GIT_MIRROR",
+    "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "head_sha": "20c3e1400a49b80bd84a05bf34d0a27b96077c0c",
+    "expected": 5304,
+    "observed_unique": 5304,
+    "missing": 0,
+    "complete": true,
+    "remote_pages_read": 1,
+    "remote_revision_revalidated": true
+  },
+  "inventory_sha256": "3ecc65aef44b40620d9c0fbe4a85392ad4a0387e22c06d1ba48661b58bd66bc6",
+  "gateway_manifest_sha256": "3e6536f029a3a93fb94586adc8d180dd900253e065e976ba40c31c73222b4f06",
+  "qualifier_sha256": "f08479c0ee350ca661bc7abbc4c24b28de9429607af8dc50b32397a6156213b0",
+  "pages": [
+    {
+      "offset": 0,
+      "files": 500,
+      "response_bytes": 47850
+    },
+    {
+      "offset": 500,
+      "files": 500,
+      "response_bytes": 49429
+    },
+    {
+      "offset": 1000,
+      "files": 500,
+      "response_bytes": 51704
+    },
+    {
+      "offset": 1500,
+      "files": 500,
+      "response_bytes": 52711
+    },
+    {
+      "offset": 2000,
+      "files": 500,
+      "response_bytes": 49807
+    },
+    {
+      "offset": 2500,
+      "files": 500,
+      "response_bytes": 44608
+    },
+    {
+      "offset": 3000,
+      "files": 500,
+      "response_bytes": 47886
+    },
+    {
+      "offset": 3500,
+      "files": 500,
+      "response_bytes": 51959
+    },
+    {
+      "offset": 4000,
+      "files": 500,
+      "response_bytes": 46488
+    },
+    {
+      "offset": 4500,
+      "files": 500,
+      "response_bytes": 29789
+    },
+    {
+      "offset": 5000,
+      "files": 304,
+      "response_bytes": 19641
+    }
+  ],
+  "elapsed_seconds": 39.739
+}

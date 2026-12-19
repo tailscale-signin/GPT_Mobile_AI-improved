@@ -1,0 +1,8 @@
+> Task :app:kaptGenerateStubsDebugKotlin
+> Task :app:kaptGenerateStubsDebugKotlin
+e: java.lang.OutOfMemoryError: Java heap space
+> Task :app:kaptGenerateStubsDebugKotlin FAILED
+Execution failed for task ':app:kaptGenerateStubsDebugKotlin' (registered by plugin 'com.android.internal.application').
+         java.lang.OutOfMemoryError: Java heap space
+Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: java.lang.OutOfMemoryError: Java heap space
+BUILD FAILED in 7m 16s

@@ -1,0 +1,18 @@
+{
+  "scope": "JDK 21 thread-allocation probe, one million complete thread-context installation/restoration pairs after warmup. Not Android, process RSS, or crash elimination evidence.",
+  "probe_sha256": "e24f1547d82eb6a9965fd051f00bf5ce27ff5c81159f24951d3a6dd217c0022b",
+  "results": [
+    {
+      "label": "baseline",
+      "source_sha256": "e0eeb6263103844f100d119c683b22ef16c30856ca675985bea7dbe98a66436b",
+      "exit": 0,
+      "output": "dispatchPairs=1000000 allocatedBytes=32000080\n"
+    },
+    {
+      "label": "candidate",
+      "source_sha256": "e3774595233209707d95d136e245e18556a528640a96fe49de27cbad1f9dde81",
+      "exit": 0,
+      "output": "dispatchPairs=1000000 allocatedBytes=80\n"
+    }
+  ]
+}

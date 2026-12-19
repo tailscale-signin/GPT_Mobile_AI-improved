@@ -1,0 +1,63 @@
+{
+  "new_positive_cases": [
+    "ak02-71d5076f5da0d33b",
+    "ak02-70c8dfa44c4d149a",
+    "ak02-6803f715c0639839",
+    "ak02-26c7c8569720faca",
+    "ak02-6ceb6c57b7e42acf",
+    "ak02-421f5c703549102b",
+    "ak02-3330c88b24dd48e6",
+    "ak02-64822788c597bd2b",
+    "ak02-4016679f1e4ccd27",
+    "ak02-0407126082836d5a",
+    "ak02-987bfc7e5246034b",
+    "ak02-aa6c52a83dd5d74f",
+    "ak02-664ce1172377ff2e",
+    "ak02-9ebca6a718147269",
+    "ak02-48f722cd6e210b8e",
+    "ak02-9d7b69a936920278",
+    "ak02-876feecdaef9dd26",
+    "ak02-780857c444cbecda",
+    "ak02-e840f98fff7e86a2",
+    "ak02-7180582bf08a6f5e",
+    "ak02-f1c76a78624bdb11",
+    "ak02-bbfe58845f82c728",
+    "ak02-d47482bbde69152c",
+    "ak02-a0da5894bee2ae6a",
+    "ak02-b2a8318264a63db1",
+    "ak02-2722241bdcff70a4",
+    "ak02-715c299e848a29f6"
+  ],
+  "rerun_existing_cases": [
+    "completion-3e77cc6230ecb6f8",
+    "completion-c90f348ce7f85453",
+    "completion-1d25e5eaa30fcfac",
+    "completion-c559b747ace6cd9a",
+    "completion-aa698b43dfcafbee",
+    "completion-12093d9d66e065b6",
+    "completion-cd417e9c77fad9e2",
+    "completion-8616b634b3bdb27d",
+    "completion-2fb0cb4fba19ef68",
+    "completion-27cd8624839c88a9",
+    "completion-6aa636ed2788d1b2"
+  ],
+  "historical_unchanged_declaration_cases": [
+    "issue-detail-triage",
+    "issue-triage-bounds",
+    "issue-duplicate-candidates",
+    "completion-2089f69146546cc3",
+    "completion-170079f29039f499",
+    "completion-195ef63bea890861",
+    "completion-89fe3f906393d113",
+    "completion-91246e97af20194a",
+    "completion-6b4833089ab7b319"
+  ],
+  "historical_equivalence": {
+    "path": "docs/repairs/evidence/gateway20-ak02-2026-12-12/receipt-equivalence.json",
+    "sha256": "1f66d524106df966702359c6cf1d1885044a1b787adee51d59f68a95e64e3cca"
+  },
+  "requirement_status": {
+    "AK02": "PARTIAL"
+  },
+  "policy": "Only retained zero-exit positive executions were enrolled. Mutation controls and ten unrun native methods are excluded; unchanged declaration evidence does not relabel historical execution."
+}

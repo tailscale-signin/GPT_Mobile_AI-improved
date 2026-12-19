@@ -1,0 +1,6 @@
+/workspace/scratch/a6029a9df6b5/implementation-verification/retrieval/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> payload
+            ^^^^
+/workspace/scratch/a6029a9df6b5/implementation-verification/retrieval/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> emptyList()
+            ^^^^

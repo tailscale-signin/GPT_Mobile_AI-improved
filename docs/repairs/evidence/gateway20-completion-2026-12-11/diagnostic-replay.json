@@ -1,0 +1,16 @@
+{
+  "source_revision": "972effd5a88c02410ee5779c61ab37c98b5f6c17",
+  "command": "python -m unittest discover -s scripts/tests -p test_github_routing_replay.py -v",
+  "exit_code": 0,
+  "source_hashes": {
+    "scripts/github_routing_replay.py": "3b79f449e948da596a9f76932893070c82b52f7a1467f2483e89d32b326143e0",
+    "scripts/tests/test_github_routing_replay.py": "7d730b9a070981ba6c2c2f6b712428104381c782cc9f8febe0b26435795149ba",
+    "scripts/tests/fixtures/github-engineering-failure-replay.json": "79c4891ca030fd6ce278d9a5a147d4f90f398abccfc8addd98c5dec0f59db4c7"
+  },
+  "changed_inputs": [],
+  "reported": 7,
+  "skipped": 0,
+  "elapsed_seconds": 0.118,
+  "retained_log_sha256": "50effc31f4f0c23e2cda4d73453f3586888db9d92e6e2646cbb48f8032d73b51",
+  "scope": "Host diagnostic replay fixtures only. Does not replay protected original captures or qualify a live provider/device incident."
+}

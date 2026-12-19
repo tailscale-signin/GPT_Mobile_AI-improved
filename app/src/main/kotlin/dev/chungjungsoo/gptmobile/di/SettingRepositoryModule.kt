@@ -31,7 +31,8 @@ object SettingRepositoryModule {
         chatPlatformModelV2Dao: ChatPlatformModelV2Dao,
         secretVault: SecretVault,
         providerActivation: dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore,
-        personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore
+        personalToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore,
+        profileToolRegistry: dev.chungjungsoo.gptmobile.data.agent.tool.ProfileToolRegistry
     ): SettingRepository = SettingRepositoryImpl(
         settingDataSource,
         platformV2Dao,
@@ -39,6 +40,7 @@ object SettingRepositoryModule {
         chatPlatformModelV2Dao,
         secretVault,
         providerActivation = providerActivation,
-        personalToolConsent = personalToolConsent
+        personalToolConsent = personalToolConsent,
+        profileToolRegistry = profileToolRegistry
     )
 }

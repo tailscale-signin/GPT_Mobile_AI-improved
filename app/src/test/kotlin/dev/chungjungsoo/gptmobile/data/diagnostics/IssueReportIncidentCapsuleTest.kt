@@ -515,7 +515,8 @@ class IssueReportIncidentCapsuleTest {
     }
 
     @Test fun everyKnownPolicyNameSurvivesWithoutChangingAuthorityOrUnknownOutcomeEvidence() {
-        assertEquals(85, IssueReportIncidentCapsule.policyFieldNames.size)
+        assertEquals(87, IssueReportIncidentCapsule.policyFieldNames.size)
+        val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         for (field in IssueReportIncidentCapsule.policyFieldNames) {
             val context = capture(
                 ReportFeature.CHAT,
@@ -526,6 +527,7 @@ class IssueReportIncidentCapsuleTest {
             val diagnostic = requireNotNull(context.diagnostics)
             val values = diagnostic.values
             assertEquals(field.startsWith("profileBehavior."), IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE in diagnostic.requiredServiceFeatures())
+            assertEquals(field in crawlerNames, IssueReportDiagnostics.CRAWLER_POLICY_FEATURE in diagnostic.requiredServiceFeatures())
             assertEquals(JsonArray(listOf(JsonPrimitive(field))), values["changed_policy_fields"])
             assertEquals(JsonPrimitive("OBSERVED"), values["changed_policy_observation"])
             assertEquals(true, context.requiresReconciliation)
@@ -624,6 +626,17 @@ class IssueReportIncidentCapsuleTest {
         assertNull(values["request_replay_allowed"])
         assertNull(IssueReportIncidentCapsule.identity(context, "CHAT_FAILED"))
         assertFalse(report(context).approvedPayload().contains("private"))
+    }
+
+    @Test fun sameAuthorizationGateKeepsOneCausalIdentityAcrossProjectionsAndRunBoundaries() {
+        val permission = "a".repeat(64)
+        val gate = mapOf("run_id" to "run-one", "causal_id" to "blocked-call", "causal_provenance" to "TOOL_CALL", "causal_failure_code" to "PERMISSION_DENIED", "tool_permission_revision_hash" to permission)
+        val tool = capture(ReportFeature.TOOLS, "TOOL_RESULT", "PERMISSION_DENIED", gate + ("phase" to "tool_execution"))
+        val chat = capture(ReportFeature.CHAT, "CHAT_FAILURE", "CHAT_FAILED", gate)
+        assertEquals(JsonPrimitive(permission), requireNotNull(tool.diagnostics).values["tool_permission_revision_hash"])
+        assertEquals(IssueReportIncidentCapsule.identity(tool, "PERMISSION_DENIED"), IssueReportIncidentCapsule.identity(chat, "CHAT_FAILED"))
+        assertNotEquals(IssueReportIncidentCapsule.identity(chat, "CHAT_FAILED"), IssueReportIncidentCapsule.identity(capture(ReportFeature.CHAT, "CHAT_FAILURE", "CHAT_FAILED", gate + ("run_id" to "run-two")), "CHAT_FAILED"))
+        assertNull(capture(ReportFeature.TOOLS, "TOOL_RESULT", "PERMISSION_DENIED", gate + ("tool_permission_revision_hash" to "private permission text")).diagnostics?.values?.get("tool_permission_revision_hash"))
     }
 
     @Test fun exactPropagatedToolCauseJoinsLayersButDifferentCallsRunsAndMissingIdsDoNot() {
@@ -791,6 +804,43 @@ class IssueReportIncidentCapsuleTest {
                 mapOf("diagnostic_area" to "TOOL", "claim_extraction_failure_kind" to "SCHEMA_REJECTED")
             ).diagnostics?.values?.get("claim_extraction_failure_kind")
         )
+    }
+
+    @Test fun everyClaimValidationStageSurvivesApprovedDiagnosticsWithoutAdmittingRawOutput() {
+        val stages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+        assertEquals(stages, dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.validationStages)
+        for (stage in stages) {
+            val context = capture(
+                ReportFeature.CHAT,
+                "CHAT_FAILURE",
+                "GITHUB_TASK_INCOMPLETE",
+                mapOf(
+                    "diagnostic_area" to "PROVIDER",
+                    "failed_stage" to "claim_extraction",
+                    "claim_extraction_failure_kind" to "SCHEMA_REJECTED",
+                    "claim_extraction_validation_stage" to stage,
+                    "raw_model_response" to "private-response-token"
+                )
+            )
+            assertEquals(stage, JsonPrimitive(stage), requireNotNull(context.diagnostics).values["claim_extraction_validation_stage"])
+            val features = requireNotNull(context.diagnostics).requiredServiceFeatures()
+            assertTrue("GITHUB_VALIDATION_CONTEXT_V1" in features)
+            assertEquals(stage in IssueReportIncidentCapsule.claimRepairStages, IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE in features)
+            val approved = report(context).approvedPayload()
+            assertTrue(stage, approved.contains("\"claim_extraction_validation_stage\":\"$stage\""))
+            assertFalse(approved.contains("private-response-token"))
+        }
+        for (invalid in listOf(
+            JsonPrimitive("private-response-token"),
+            JsonPrimitive("REQUIREMENT_IDS: private-response-token"),
+            JsonPrimitive(1),
+            JsonPrimitive(true),
+            JsonNull,
+            JsonArray(listOf(JsonPrimitive("REQUIREMENT_IDS"))),
+            buildJsonObject { put("stage", "REQUIREMENT_IDS") }
+        )) {
+            assertNull(IssueReportIncidentCapsule.validValue("claim_extraction_validation_stage", invalid))
+        }
     }
 
     @Test fun chatAcceptanceCanReportTheSharedBudgetWithoutClaimingToolDispatch() {

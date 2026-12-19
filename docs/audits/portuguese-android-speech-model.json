@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "model": "joserui/tiny-voca-pt-pt",
+  "source": "https://huggingface.co/joserui/tiny-voca-pt-pt",
+  "license": "Apache-2.0",
+  "publisherVoiceDescription": "Designed European Portuguese Lisbon voices; F3 female and M1 male.",
+  "referenceSpeakerConditioning": false,
+  "publisherRevision": "9d547821151d1f009eada6f49b5be73af77ae245",
+  "downloadBytes": 21373686,
+  "assets": [
+    {
+      "file": "onnx/model.onnx",
+      "bytes": 21368660,
+      "sha256": "bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88",
+      "publisherIdentity": "bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88",
+      "publisherIdentityType": "lfsSha256",
+      "publisherIdentityMatched": true,
+      "url": "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/9d547821151d1f009eada6f49b5be73af77ae245/onnx/model.onnx"
+    },
+    {
+      "file": "config.json",
+      "bytes": 679,
+      "sha256": "55bda62f6e259a346d865f143af0e020cc21a5f9144adfcded553a1c4d753913",
+      "publisherIdentity": "4da425f40c8544e7ebf7451d53e6fa57507392f9",
+      "publisherIdentityType": "gitBlobSha1",
+      "publisherIdentityMatched": true,
+      "url": "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/9d547821151d1f009eada6f49b5be73af77ae245/config.json"
+    },
+    {
+      "file": "README.md",
+      "bytes": 4347,
+      "sha256": "aa8953c5b1f67d42274c0b75d7e9bac6918a96716cd81f0004a599ef01af06dd",
+      "publisherIdentity": "8f10838ff788f0513cf2ac52e6fb62d29188145e",
+      "publisherIdentityType": "gitBlobSha1",
+      "publisherIdentityMatched": true,
+      "url": "https://huggingface.co/joserui/tiny-voca-pt-pt/resolve/9d547821151d1f009eada6f49b5be73af77ae245/README.md"
+    }
+  ],
+  "attribution": [
+    {
+      "path": "LICENSE",
+      "revision": "744e42406fd481fbe61f3b67bf8012a7d29cb57a",
+      "gitBlobSha1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358,
+      "url": "https://github.com/joseruimemory/tiny-voca-pt-pt/blob/744e42406fd481fbe61f3b67bf8012a7d29cb57a/LICENSE"
+    },
+    {
+      "path": "NOTICE",
+      "revision": "744e42406fd481fbe61f3b67bf8012a7d29cb57a",
+      "gitBlobSha1": "a676626919e9455c19eac59f889e21b65f3600c1",
+      "sha256": "d7ac92cb8a58535d18a5b2fec66ed2b51b229bfbe26f3cfaad77d4ea85477712",
+      "bytes": 931,
+      "url": "https://github.com/joseruimemory/tiny-voca-pt-pt/blob/744e42406fd481fbe61f3b67bf8012a7d29cb57a/NOTICE"
+    }
+  ],
+  "frontend": {
+    "source": "https://github.com/joseruimemory/tiny-voca-pt-pt",
+    "commit": "744e42406fd481fbe61f3b67bf8012a7d29cb57a",
+    "implementation": "Full local Kotlin port of pronuncia-pt 0.2.0 with lexical exceptions and measured vowel data",
+    "vocabularySize": 53,
+    "containsFrontRoundedY": false,
+    "containsFrontRoundedO": false
+  },
+  "runtime": {
+    "provider": "ONNX Runtime 1.31.0 CPU",
+    "sampleRate": 24000,
+    "channels": 1,
+    "hopSamples": 256,
+    "speakers": {
+      "portuguese-f3": 0,
+      "portuguese-m1": 1
+    },
+    "modelTokenLimit": 512,
+    "appTokenLimitPerInference": 128,
+    "speed": 1.0,
+    "pitchShift": 0.0,
+    "pitchRange": 1.0,
+    "playbackTempoOwner": "VoiceTempoProcessor / Sonic",
+    "configuredThreads": [
+      1,
+      4
+    ],
+    "maxAcousticFramesPerInference": 3000,
+    "maxPcmSamplesPerInference": 768000
+  },
+  "experimentalPronunciation": {
+    "scope": "pt-PT / PT-20 / SAO_MIGUEL only",
+    "mainland": "strength < 0.25",
+    "light": "0.25 <= strength < 0.75; final-stressed R deletion in comer and passear",
+    "expanded": "strength >= 0.75; final R deletion in final-stressed words",
+    "researchSource": "https://www.revistaconfluencia.org.br/rc/article/download/507/299/2137",
+    "researchPage": 527,
+    "otherIslands": "Retain mainland phoneme plan",
+    "writtenTextChanged": false,
+    "continuousLearnedAccentInterpolation": false
+  },
+  "qualification": {
+    "publisherBytesIndependentlyVerified": true,
+    "optionalModelDownload": true,
+    "inferenceNetworkRequired": false,
+    "recordingOrTrainingRequiredForCurrentFeatures": false,
+    "nativeListenerQualified": false,
+    "physicalAndroidDeviceQualified": false,
+    "allAzoreanAccentFeaturesSupported": false,
+    "modelDurationCaptions": "Actual model predicted durations; not independent acoustic word-boundary measurement",
+    "deterministicAudio": false,
+    "offlineTranslation": "Requires separately installed local language model and supported local recognition; speech itself is local.",
+    "modelBundledInApk": false,
+    "frontendBundledInApk": true
+  }
+}

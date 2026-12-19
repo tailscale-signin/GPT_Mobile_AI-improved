@@ -155,10 +155,11 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                 try {
                     check(allowed()) { "permission_denied" }
                     currentCoroutineContext().ensureActive()
-                    val saved = cache[key]
+                    val reuse = dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()
+                    val saved = if (reuse) cache[key] else null
                     cacheHit = saved != null
                     val papers = saved ?: permits.getValue(provider).withPermit {
-                        cache[key]?.let {
+                        (if (reuse) cache[key] else null)?.let {
                             cacheHit = true
                             return@withPermit it
                         }
@@ -176,7 +177,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                                 } else {
                                     reserve(provider, allowed)
                                     val xml = fetch(dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.fetchUrl(page.ids), request.includeDomains, request.excludeDomains, allowed, provider).first
-                                    dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.parseRecords(xml).filter { it.identifiers["pmid"] in page.ids }
+                                    dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.parseRecords(xml).filter { it.identifiers["pmid"] in page.ids }.map { observeAcademicPublicationStatus(it, provider, receipt, System.currentTimeMillis()) }
                                 }
                                 cache[key] = records
                                 records
@@ -189,7 +190,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                                         saveCursor(provider, request, request.page + 1, cursor)
                                     }
                                 }
-                                parseSearch(provider, body).also { cache[key] = it }
+                                parseSearch(provider, body).map { observeAcademicPublicationStatus(it, provider, receipt, System.currentTimeMillis()) }.also { cache[key] = it }
                             }
                         }
                     }
@@ -198,7 +199,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                             (request.fromYear == null || paper.year?.let { it >= request.fromYear } == true) &&
                             (request.toYear == null || paper.year?.let { it <= request.toYear } == true) &&
                             (request.reviewStatus == "any" || paper.reviewStatus == request.reviewStatus)
-                    }.map { remember(it.copy(sourceProviders = listOf(provider), providerReceipts = listOf(receipt))) }
+                    }.map { remember(it.copy(sourceProviders = listOf(provider), providerReceipts = (it.providerReceipts + receipt).distinct())) }
                     currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.AcademicDiscoveryObserver]?.accept?.invoke(
                         filtered.map { json.encodeToJsonElement(AcademicPaper.serializer(), it).jsonObject }
                     )
@@ -244,7 +245,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                 }
             }
         }.awaitAll()
-        val merged = mergeAcademicPapers(results.flatMap { it.first }).map(::remember)
+        val merged = applyAcademicPublicationUpdates(mergeAcademicPapers(results.flatMap { it.first })).map(::remember)
         val states = results.map { it.second }
         AcademicSearchResult(
             searchId = UUID.randomUUID().toString(),
@@ -260,8 +261,9 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
     internal suspend fun getPaper(identifier: String, allowed: suspend () -> Boolean, policy: AcademicAccessPolicy = AcademicAccessPolicy(), refresh: Boolean = false): AcademicPaper? = withContext(Dispatchers.IO) {
         check(allowed()) { "permission_denied" }
         val doi = SourceIdentity.normalizeDoi(identifier.removePrefix("doi:"))
+        val reuse = !refresh && dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()
         (
-            (if (refresh) null else papers[if (doi.isNotBlank()) "doi:$doi" else identifier]) ?: papers.values.takeUnless { refresh }?.firstOrNull { cached ->
+            (if (reuse) papers[if (doi.isNotBlank()) "doi:$doi" else identifier] else null) ?: papers.values.takeIf { reuse }?.firstOrNull { cached ->
                 cached.identifiers["pmcid"] == identifier.removePrefix("pmcid:").uppercase() ||
                     cached.identifiers["pmid"] == identifier.removePrefix("pmid:")
             }
@@ -276,7 +278,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             return@withContext permits.getValue(provider).withPermit {
                 reserve(provider, allowed)
                 val obj = json.parseToJsonElement(fetch("https://api.crossref.org/works/${encode(doi)}", policy.included, policy.excluded, allowed, provider).first).jsonObject
-                remember(crossref(obj["message"]!!.jsonObject).copy(sourceProviders = listOf(provider), providerReceipts = listOf(UUID.randomUUID().toString())))
+                remember(observeAcademicPublicationStatus(crossref(obj["message"]!!.jsonObject).copy(sourceProviders = listOf(provider)), provider, UUID.randomUUID().toString(), System.currentTimeMillis()))
             }
         }
         val arxiv = identifier.removePrefix("arxiv:").substringAfter("arxiv.org/abs/", identifier.removePrefix("arxiv:")).substringAfter("arxiv.org/pdf/").removeSuffix(".pdf")
@@ -284,7 +286,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             require(policy.allows("arxiv")) { "Academic provider disabled" }
             return@withContext permits.getValue("arxiv").withPermit {
                 reserve("arxiv", allowed)
-                parseSearch("arxiv", fetch("https://export.arxiv.org/api/query?id_list=${encode(arxiv)}", policy.included, policy.excluded, allowed, "arxiv").first).firstOrNull()?.copy(sourceProviders = listOf("arxiv"), providerReceipts = listOf(UUID.randomUUID().toString()))?.let(::remember)
+                parseSearch("arxiv", fetch("https://export.arxiv.org/api/query?id_list=${encode(arxiv)}", policy.included, policy.excluded, allowed, "arxiv").first).firstOrNull()?.let { observeAcademicPublicationStatus(it.copy(sourceProviders = listOf("arxiv")), "arxiv", UUID.randomUUID().toString(), System.currentTimeMillis()) }?.let(::remember)
             }
         }
         val pmcid = identifier.removePrefix("pmcid:").uppercase()
@@ -294,7 +296,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             return@withContext permits.getValue("pubmed").withPermit {
                 reserve("pubmed", allowed)
                 val xml = fetch(dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.fetchUrl(listOf(pmid)), policy.included, policy.excluded, allowed, "pubmed").first
-                dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.parseRecords(xml).firstOrNull { it.identifiers["pmid"] == pmid }?.copy(sourceProviders = listOf("pubmed"), providerReceipts = listOf(UUID.randomUUID().toString()))?.let(::remember)
+                dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.parseRecords(xml).firstOrNull { it.identifiers["pmid"] == pmid }?.let { observeAcademicPublicationStatus(it.copy(sourceProviders = listOf("pubmed")), "pubmed", UUID.randomUUID().toString(), System.currentTimeMillis()) }?.let(::remember)
             }
         }
         val query = if (pmcid.startsWith("PMC")) "EXT_ID:$pmcid" else "EXT_ID:$pmid AND SRC:MED"
@@ -325,7 +327,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                 else -> academicHtmlAlternative(paper.openAccessUrl.orEmpty().ifBlank { if (targetedCrawl) paper.canonicalUrl else "" })
             }
             if (url.isBlank() && paper.abstract.isNotBlank()) {
-                val evidence = AcademicEvidence(paper.paperId, paper.versionId + ":abstract:" + researchHash(paper.abstract), paper.canonicalUrl, System.currentTimeMillis(), researchHash(paper.abstract), paper.abstract, "abstract_only", section = "Provider abstract", providerReceipts = paper.providerReceipts)
+                val evidence = AcademicEvidence(paper.paperId, paper.versionId + ":abstract:" + researchHash(paper.abstract), paper.canonicalUrl, paper.observedAtMillis ?: 0L, researchHash(paper.abstract), paper.abstract, "abstract_only", section = "Provider abstract", providerReceipts = paper.providerReceipts)
                 check(allowed()) { "permission_denied" }
                 if (persistent) save(evidence) else transientEvidence[researchHash("${evidence.paperId}|${evidence.versionId}")] = evidence
                 return@withContext recorded(evidence)
@@ -563,52 +565,55 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             var networkStarted = false
             val result = try {
                 boundBudget?.reserve("http_request", lane = lane)
-                networkStarted = true
-                http.prepareGet(target) {
-                    header("User-Agent", "GPTMobileAcademic/1 (keyless public research)")
-                    timeout { requestTimeoutMillis = if (sourceDocument || uri.path.endsWith("fullTextXML")) 30_000 else 20_000 }
-                }.execute { response ->
-                    responseCode = response.status.value
-                    connectivity.success(uri.host)
-                    if (response.status.value in 300..399) {
-                        redirect = uri.resolve(response.headers["Location"] ?: error("Missing redirect target")).toString()
-                        return@execute null
-                    }
-                    if (response.status.value == 429) {
-                        val retry = response.headers["Retry-After"]
-                        val now = System.currentTimeMillis()
-                        val duration = dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy.retryAfterMillis(retry.orEmpty(), now) ?: 60_000
-                        val until = dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy.deadlineMillis(now, duration)
-                        withContext(Dispatchers.IO) { preferences.edit().putLong("$provider:cooldown", until).commit() }
-                        throw AcademicHttpFailure(429, until, target)
-                    }
-                    if (response.status.value == 401) {
-                        withContext(Dispatchers.IO) { preferences.edit().putBoolean("$provider:authBlocked", true).commit() }
-                    }
-                    if (response.status.value !in 200..299) throw AcademicHttpFailure(response.status.value, sourceUrl = target)
-                    val stream = response.bodyAsChannel()
-                    check(downloadDirectory.mkdirs() || downloadDirectory.isDirectory)
-                    check(downloadDirectory.usableSpace >= 8L * 1024 * 1024) { "Insufficient space for academic reading" }
-                    val download = File.createTempFile("academic-", ".body", downloadDirectory)
-                    try {
-                        val buffer = ByteArray(8192)
-                        var size = 0
-                        download.outputStream().use { output ->
-                            while (true) {
-                                check(allowed()) { "permission_denied" }
-                                val read = stream.readAvailable(buffer)
-                                if (read < 0) break
-                                require(size + read <= 2 * 1024 * 1024) { "Academic response exceeds 2 MiB" }
-                                boundBudget?.chargeBytes(read)
-                                output.write(buffer, 0, read)
-                                size += read
-                            }
+                dev.chungjungsoo.gptmobile.data.agent.withResearchAcquisitionPermit(target) {
+                    currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root?.reserveAcquisition(page = lane == dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger.AcquisitionLane.READ)
+                    networkStarted = true
+                    http.prepareGet(target) {
+                        header("User-Agent", "GPTMobileAcademic/1 (keyless public research)")
+                        timeout { requestTimeoutMillis = if (sourceDocument || uri.path.endsWith("fullTextXML")) 30_000 else 20_000 }
+                    }.execute { response ->
+                        responseCode = response.status.value
+                        connectivity.success(uri.host)
+                        if (response.status.value in 300..399) {
+                            redirect = uri.resolve(response.headers["Location"] ?: error("Missing redirect target")).toString()
+                            return@execute null
                         }
-                        successful = true
-                        dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("academic_body") { download.readText(Charsets.UTF_8) } to response.headers["Content-Type"].orEmpty()
-                    } finally {
-                        stream.cancel(null)
-                        download.delete()
+                        if (response.status.value == 429) {
+                            val retry = response.headers["Retry-After"]
+                            val now = System.currentTimeMillis()
+                            val duration = dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy.retryAfterMillis(retry.orEmpty(), now) ?: 60_000
+                            val until = dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy.deadlineMillis(now, duration)
+                            withContext(Dispatchers.IO) { preferences.edit().putLong("$provider:cooldown", until).commit() }
+                            throw AcademicHttpFailure(429, until, target)
+                        }
+                        if (response.status.value == 401) {
+                            withContext(Dispatchers.IO) { preferences.edit().putBoolean("$provider:authBlocked", true).commit() }
+                        }
+                        if (response.status.value !in 200..299) throw AcademicHttpFailure(response.status.value, sourceUrl = target)
+                        val stream = response.bodyAsChannel()
+                        check(downloadDirectory.mkdirs() || downloadDirectory.isDirectory)
+                        check(downloadDirectory.usableSpace >= 8L * 1024 * 1024) { "Insufficient space for academic reading" }
+                        val download = File.createTempFile("academic-", ".body", downloadDirectory)
+                        try {
+                            val buffer = ByteArray(8192)
+                            var size = 0
+                            download.outputStream().use { output ->
+                                while (true) {
+                                    check(allowed()) { "permission_denied" }
+                                    val read = stream.readAvailable(buffer)
+                                    if (read < 0) break
+                                    require(size + read <= 2 * 1024 * 1024) { "Academic response exceeds 2 MiB" }
+                                    boundBudget?.chargeBytes(read)
+                                    output.write(buffer, 0, read)
+                                    size += read
+                                }
+                            }
+                            successful = true
+                            dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("academic_body") { download.readText(Charsets.UTF_8) } to response.headers["Content-Type"].orEmpty()
+                        } finally {
+                            stream.cancel(null)
+                            download.delete()
+                        }
                     }
                 }
             } catch (failure: Exception) {
@@ -798,7 +803,8 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             publicationType = row.string("type").ifBlank { "unknown" },
             authors = row.rows("author").map { (it.string("given") + " " + it.string("family")).trim() }.filter(String::isNotBlank).take(30),
             reviewStatus = if (row.string("type") == "posted-content") "preprint" else "unknown",
-            isPreprint = true.takeIf { row.string("type") == "posted-content" }
+            isPreprint = true.takeIf { row.string("type") == "posted-content" },
+            publicationStatusObservations = crossrefPublicationUpdates(row)
         )
     }
     private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()

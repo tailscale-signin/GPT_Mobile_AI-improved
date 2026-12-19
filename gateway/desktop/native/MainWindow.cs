@@ -40,6 +40,22 @@ public partial class MainWindow : Window
     private readonly TextBlock connection = Ui.Text("Connecting", 13, "MutedBrush");
     private readonly ScrollViewer pageScroll;
     private readonly Dictionary<string, Button> navigation = [];
+    private Button? moreNavigation;
+    private bool expandedNavigation, compactNavigation;
+    private void UpdateNavigationVisibility()
+    {
+        foreach (var (name, button) in navigation)
+        {
+            bool secondary = name is "Saved" or "Tools" or "Diagnostics" or "Connect phone";
+            button.Visibility = !secondary || expandedNavigation || name == selectedPage
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (moreNavigation is null) return;
+        moreNavigation.ContentTemplate = null;
+        moreNavigation.Content = Ui.NavigationLabel("\uE712", compactNavigation ? null : expandedNavigation ? "Less" : "More");
+        moreNavigation.ToolTip = expandedNavigation ? "Show fewer pages" : "Show more pages";
+        System.Windows.Automation.AutomationProperties.SetName(moreNavigation, moreNavigation.ToolTip.ToString()!);
+    }
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly double openedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
     private JsonObject snapshot = [];
@@ -92,7 +108,7 @@ public partial class MainWindow : Window
         var glyphs = new Dictionary<string, string>
         {
             ["Overview"] = "\uE80F", ["Chat"] = "\uE8F2", ["Saved"] = "\uE734", ["Jobs"] = "\uE9F9",
-            ["Diagnostics"] = "\uE9D9", ["Tools"] = "\uE90F", ["Settings"] = "\uE713"
+            ["Diagnostics"] = "\uE9D9", ["Tools"] = "\uE90F", ["Settings"] = "\uE713", ["Connect phone"] = "\uE8CC"
         };
         bool compact = Width < 1000;
         var collapse = new Button();
@@ -102,6 +118,8 @@ public partial class MainWindow : Window
         void SetRail(bool small)
         {
             compact = small;
+            compactNavigation = small;
+            UpdateNavigationVisibility();
             layout.ColumnDefinitions[0].Width = new GridLength(small ? 80 : 202);
             rail.Margin = new Thickness(small ? 10 : 14, 18, small ? 10 : 14, 14);
             brand.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
@@ -126,6 +144,10 @@ public partial class MainWindow : Window
             navigation[name] = button;
             rail.Children.Add(button);
         }
+        moreNavigation = Ui.Button("More", () => { expandedNavigation = !expandedNavigation; UpdateNavigationVisibility(); });
+        moreNavigation.Margin = new Thickness(0, 8, 0, 2);
+        rail.Children.Add(moreNavigation);
+        UpdateNavigationVisibility();
         SizeChanged += (_, e) =>
         {
             if ((e.PreviousSize.Width < 1000) != (e.NewSize.Width < 1000)) SetRail(e.NewSize.Width < 1000);
@@ -209,6 +231,7 @@ public partial class MainWindow : Window
             views[route] = (page, pageScroll.Content, pageScroll.VerticalOffset);
         bool repeat = next == route;
         route = next; epoch++; selectedPage = destination;
+        UpdateNavigationVisibility();
         heading.Text = destination == "Overview" ? "Home" : destination;
         foreach (var (key, button) in navigation)
         {
@@ -270,8 +293,8 @@ public partial class MainWindow : Window
                 Run(RefreshCatalog);
             if (selectedPage == "Chat") Run(RefreshChatActivity);
             if (selectedPage == "Diagnostics") RefreshDiagnosticValues();
-            if (selectedPage == "Overview") RefreshReadinessIfDue();
-            connection.Text = snapshot.Flag("fresh") ? "●  Live" : "○  Offline · last known status";
+            // Detailed readiness is loaded by its own settings/diagnostic surfaces.
+            connection.Text = snapshot.Flag("managerFresh") ? "●  " + snapshot.Object("manager").Text("state", "unknown") : "○  Gateway status unavailable";
             if (selectedPage == "Overview")
             {
                 overviewRefreshPending |= !JsonNode.DeepEquals(previous, OverviewData(snapshot));
@@ -286,7 +309,9 @@ public partial class MainWindow : Window
     private bool overviewRefreshPending;
     private static JsonArray OverviewData(JsonObject data) => new(
         data.Object("manager")["state"]?.DeepClone(), data.Object("manager")["backend"]?.DeepClone(),
-        data["fresh"]?.DeepClone(), data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
+        data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
+        data.Object("manager")["recoveryAttempt"]?.DeepClone(), data.Object("manager")["recoveryRetryAt"]?.DeepClone(),
+        data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
         data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 
@@ -438,6 +463,47 @@ public partial class MainWindow : Window
                 if (pageScroll.ActualWidth < 300 || pageScroll.ActualHeight < 200) throw new InvalidOperationException("Native page is not usable at minimum size: " + name);
                 Ui.Capture(this, System.IO.Path.Combine(root, "native-" + name.ToLowerInvariant().Replace(' ', '-') + ".png"));
             }
+            // Exercise the actual native-product navigation at minimum size.
+            // Only local history reads run; execution controls are inspected, not invoked.
+            phase = "native product campaign setup";
+            Navigate("Diagnostics/Benchmarks");
+            await SettleSmokeReads(); await Task.Delay(250); UpdateLayout();
+            Button CampaignButton(string title) => Ui.Descendants<Button>(page).SingleOrDefault(button => button.IsVisible &&
+                System.Windows.Automation.AutomationProperties.GetName(button) == title)
+                ?? throw new InvalidOperationException("Native campaign control is unavailable: " + title);
+            TextBlock CampaignText(Func<TextBlock, bool> matches, string title) => Ui.Descendants<TextBlock>(page)
+                .SingleOrDefault(text => text.IsVisible && matches(text))
+                ?? throw new InvalidOperationException("Native campaign text is unavailable: " + title);
+            async Task RequireCampaignRender(FrameworkElement control, string title)
+            {
+                control.BringIntoView(); UpdateLayout();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                UpdateLayout();
+                if (!Ui.FullyWithinRenderBounds(control, pageScroll, out string rejection))
+                    throw new InvalidOperationException("Native campaign control is clipped at 900x600: " + title + ". " + rejection);
+            }
+            var nativeProducts = CampaignButton("Native products");
+            await RequireCampaignRender(nativeProducts, "Native products");
+            nativeProducts.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleSmokeReads(); UpdateLayout();
+            var campaignHistoryState = Ui.Descendants<TextBlock>(page).SingleOrDefault(text => text.IsVisible &&
+                System.Windows.Automation.AutomationProperties.GetLiveSetting(text) == System.Windows.Automation.AutomationLiveSetting.Polite)
+                ?? throw new InvalidOperationException("Native campaign history has no visible operation status.");
+            if (campaignHistoryState.Text != "Choose a saved campaign or prepare a new matched campaign.")
+                throw new InvalidOperationException("Packaged native campaign history did not complete. Operation state: " + campaignHistoryState.Text);
+            await RequireCampaignRender(CampaignText(text => text.Text == "Compare native products", "Compare native products"), "Compare native products");
+            await RequireCampaignRender(CampaignButton("Choose campaign definition"), "Choose campaign definition");
+            await RequireCampaignRender(CampaignButton("Freeze matched campaign"), "Freeze matched campaign");
+            await RequireCampaignRender(CampaignText(text => text.Text.Contains("64 scheduled trials") &&
+                text.Text.Contains("cost ceiling: USD 0"), "Quick budget preview"), "Quick budget preview");
+            Ui.Capture(this, System.IO.Path.Combine(root, "native-native-products.png"));
+            phase = "native product campaign scoreboard";
+            var campaignScoreboard = CampaignButton("Scoreboard");
+            await RequireCampaignRender(campaignScoreboard, "Scoreboard");
+            campaignScoreboard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SettleSmokeReads(); UpdateLayout();
+            await RequireCampaignRender(CampaignText(text => text.Text == "Comparative product quality · Unknown", "Unknown product quality"), "Unknown product quality");
+            Ui.Capture(this, System.IO.Path.Combine(root, "native-native-products-scoreboard.png"));
             // Reference screen with room reserved for the taskbar and non-client chrome.
             phase = "reference layout and catalog";
             var referenceSize = new Size(1904, 1000);
@@ -515,7 +581,8 @@ public partial class MainWindow : Window
             { pages = Pages, width = ActualWidth, height = ActualHeight, highContrast = SystemParameters.HighContrast, animations = SystemParameters.ClientAreaAnimation,
                 visibleCompactRows = visible.Length, catalogReceipts = receiptCount, selectionAndPinsPreserved = observed,
                 referenceCapture = new { width = (int)referenceSize.Width, height = (int)referenceSize.Height, dpi = 96, mode = "offscreenWpf" },
-                simulatedScales = scales, highContrastPaletteExercised = true, simulatedLayoutScale = 1.5, reducedMotionExercised = true, focusAndScrollPreserved = true, runtime = "WPF", passed = true }));
+                simulatedScales = scales, highContrastPaletteExercised = true, simulatedLayoutScale = 1.5, reducedMotionExercised = true,
+                focusAndScrollPreserved = true, nativeProductCampaignsExercised = true, runtime = "WPF", passed = true }));
             allowWindowExit=true;Close();
         }
         catch (Exception error) { File.WriteAllText(System.IO.Path.Combine(root, "native-ui-failure.txt"), $"Phase: {phase}{Environment.NewLine}{error}"); Application.Current.Shutdown(1); }

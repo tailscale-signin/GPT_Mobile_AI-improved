@@ -1,0 +1,147 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IntelligenceResearchPacketTest {
+    @Test fun relevantIndependentHostsCanDisplaceRepeatedReports() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery results https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery results https://a.example/two", true),
+            IntelligenceResearchPacket.Observation("battery results https://b.example/three", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery results", rows, 2))
+    }
+
+    @Test fun distinctRelevantDetailsDisplaceRepeatedReportsFromTheSameHost() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity measured 60 watt hours https://a.example/a", true),
+            IntelligenceResearchPacket.Observation("battery study capacity measured 60 watt hours https://a.example/b", true),
+            IntelligenceResearchPacket.Observation("battery study thermal cycling reduced lifetime https://a.example/c", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery study", rows, 2))
+    }
+
+    @Test fun failedAcquisitionDoesNotConsumeTopicOrHostCoverage() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study https://a.example/error", false),
+            IntelligenceResearchPacket.Observation("battery study https://a.example/report", true),
+            IntelligenceResearchPacket.Observation("battery study https://b.example/report", true)
+        )
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery study", rows, 2))
+    }
+
+    @Test fun urlPathsAndUnrelatedLongPagesDoNotCountAsNovelEvidence() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study capacity https://a.example/very-long-path-with-many-words", true),
+            IntelligenceResearchPacket.Observation("battery study thermal https://a.example/two", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery study", rows, 2))
+        val unrelated = listOf(
+            IntelligenceResearchPacket.Observation("battery study", true),
+            IntelligenceResearchPacket.Observation("unrelated material ".repeat(100) + "https://b.example/one https://c.example/two", true)
+        )
+        assertEquals(listOf(0), IntelligenceResearchPacket.select("battery study", unrelated, 1))
+        val many = (0..120).map { IntelligenceResearchPacket.Observation("battery study $it", true) }
+        assertEquals(96, IntelligenceResearchPacket.select("battery study", many, 200).size)
+    }
+
+    @Test fun failuresRemainVisibleAndSelectionIsBounded() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("access denied", false),
+            IntelligenceResearchPacket.Observation("thermal results", true)
+        )
+        assertEquals(listOf(1), IntelligenceResearchPacket.select("thermal results", rows, 1))
+        assertTrue(IntelligenceResearchPacket.select("thermal", rows, 0).isEmpty())
+        assertEquals(2, IntelligenceResearchPacket.select("thermal", rows, 1000).distinct().size)
+    }
+
+    @Test fun failedReadsCannotCrowdOutEvidenceOrRepeatWithoutBound() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("timeout", false),
+            IntelligenceResearchPacket.Observation("DNS failed", false),
+            IntelligenceResearchPacket.Observation("rate limited", false),
+            IntelligenceResearchPacket.Observation("battery results capacity", true),
+            IntelligenceResearchPacket.Observation("battery results durability", true)
+        )
+        assertEquals(listOf(3), IntelligenceResearchPacket.select("battery results", rows, 1))
+        assertEquals(listOf(0, 3, 4), IntelligenceResearchPacket.select("battery results", rows, 3))
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery", rows.take(3), 12))
+    }
+
+    @Test fun unrelatedAndDuplicateReportsDoNotFillRemainingSlots() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/two", true),
+            IntelligenceResearchPacket.Observation("unrelated travel guide https://b.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study thermal results https://c.example/one", true)
+        )
+        assertEquals(setOf(0, 3), IntelligenceResearchPacket.select("battery study", rows, 8).toSet())
+    }
+
+    @Test fun identicalReportsFromDifferentHostsRemainAvailableForReview() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://b.example/one", true)
+        )
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery study", rows, 2))
+    }
+
+    @Test fun paraphrasedEvidenceRemainsEligibleWhenNoQueryTermsMatch() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("storage measured sixty watt hours https://a.example/one", true)
+        )
+        assertEquals(listOf(0), IntelligenceResearchPacket.select("battery capacity", rows, 2))
+    }
+
+    @Test fun shortNumericFindingsContributeNovelty() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery capacity 60 https://a.example/a", true),
+            IntelligenceResearchPacket.Observation("battery capacity 60 https://a.example/b", true),
+            IntelligenceResearchPacket.Observation("battery capacity 80 https://a.example/c", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery capacity", rows, 2))
+    }
+
+    @Test fun boundedScanDoesNotPresentAnIncompleteCorrection() {
+        val text = "Battery estimate was 80 percent. Correction: " + "unrelated ".repeat(5000)
+        assertEquals("", IntelligenceResearchPacket.excerpt("battery estimate", text, 100))
+    }
+
+    @Test fun multilingualTermsAndStableTiesAreSupported() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("informe energía", true),
+            IntelligenceResearchPacket.Observation("informe energía", true),
+            IntelligenceResearchPacket.Observation("unrelated", true)
+        )
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("informe energía", rows, 2))
+    }
+
+    @Test fun laterRelevantPassagesAndCorrectionsSurviveFitting() {
+        val text = "A long introduction about unrelated scenery. ".repeat(15) +
+            "The battery estimate was 80 percent. The estimate was later corrected to 60 percent."
+        val excerpt = IntelligenceResearchPacket.excerpt("battery estimate", text, 110)
+        assertTrue(excerpt.length <= 110)
+        assertTrue(excerpt.contains("80 percent"))
+        assertTrue(excerpt.contains("60 percent"))
+    }
+
+    @Test fun correctionThatCannotFitDoesNotLeaveUnqualifiedClaim() {
+        val text = "The battery estimate was 80 percent. Correction: the estimate was 60 percent."
+        assertEquals("", IntelligenceResearchPacket.excerpt("battery estimate", text, 40))
+    }
+
+    @Test fun reviewPrioritizesPassagesCheckingTheDraft() {
+        val text = "Battery colors vary widely. Battery capacity measured 60 watt hours. Battery colors vary widely."
+        val excerpt = IntelligenceResearchPacket.excerpt("battery", text, 50, "Capacity measured 60 watt hours")
+        assertTrue(excerpt.contains("60 watt hours"))
+        assertTrue(!excerpt.contains("colors"))
+    }
+
+    @Test fun noMatchPrefixDoesNotSplitSurrogatePairs() {
+        val excerpt = IntelligenceResearchPacket.excerpt("unrelated", "a😀b", 2)
+        assertEquals("a", excerpt)
+    }
+}

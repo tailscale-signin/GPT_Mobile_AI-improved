@@ -66,12 +66,12 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("health", "Connection & Runtime Health", "Diagnostics › Health", SettingsSearchDestination.DEBUG, "health", "connection online offline provider local backend accelerator fallback"),
         SettingsSearchEntry("debug.live", "Live Diagnostics", "Debug › Live", SettingsSearchDestination.DEBUG, "live", "health runtime connectivity hardware logs tools"),
         SettingsSearchEntry("debug.runs", "Recent Runs", "Debug › Runs", SettingsSearchDestination.DEBUG, "runs", "failed interrupted cancelled canceled requests"),
-        SettingsSearchEntry("debug.logs", "Diagnostic Logs", "Debug › Logs", SettingsSearchDestination.DEBUG, "logs", "redacted export events"),
+        SettingsSearchEntry("debug.logs", "Diagnostic Logs", "Debug › Logs", SettingsSearchDestination.DEBUG, "logs", "redacted export events compact network detailed headers timing"),
         SettingsSearchEntry("statistics", "Usage Statistics", "Diagnostics › Statistics", SettingsSearchDestination.STATISTICS, keywords = "tokens cost spending accounting"),
         SettingsSearchEntry("benchmarks", "Benchmarks", "Diagnostics › Benchmarks", SettingsSearchDestination.BENCHMARKS, keywords = "scores ranking cohort local remote throughput speed delegation history"),
         SettingsSearchEntry("smart-readiness", "Smart Readiness", "Advanced › Performance", SettingsSearchDestination.ADVANCED, "smart-readiness", "preload cache memory typing latency warmup"),
         SettingsSearchEntry("backup", "Backup & Restore", "Data › Backup & Restore", SettingsSearchDestination.BACKUP, keywords = "encryption recovery password statistics plugins export import"),
-        SettingsSearchEntry("about", "About", "Settings › About", SettingsSearchDestination.ABOUT, keywords = "version licence license")
+        SettingsSearchEntry("about", "Help & About", "Settings › Help & About", SettingsSearchDestination.ABOUT, keywords = "version licence license welcome introduction tour replay")
     )
 
     fun search(query: String, candidates: List<SettingsSearchEntry> = entries): List<SettingsSearchEntry> {

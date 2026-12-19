@@ -20,10 +20,10 @@ class ReportExtensionsTest(unittest.TestCase):
         return values
 
     def test_voice_focus_counts_match_the_normal_mode_retry_limit(self):
-        for attempts in (1, 2, 3):
+        for attempts in (1, 2, 3, 4):
             sample = self.snapshot("VOICE", {"voice_playback_focus_attempts": attempts, "voice_focus_result": "DENIED", "voice_playback_audio_mode": "NORMAL"})
             self.assertEqual(sample, validate_diagnostics(sample))
-        for invalid in (0, 4, "3", True):
+        for invalid in (0, 5, "4", 4.0, True, None):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_diagnostics(self.snapshot("VOICE", {"voice_playback_focus_attempts": invalid}))
 

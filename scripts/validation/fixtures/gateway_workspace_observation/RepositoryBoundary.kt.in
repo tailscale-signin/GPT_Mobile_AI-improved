@@ -1,0 +1,135 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState
+import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayQualifiedReadRoute
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoff
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteScope
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Marked methods are exact production slices. HTTP, configuration and Room are declared ports. */
+data class ProviderRequestConfig(val connectionRevision: String, val gatewayReadRoute: GatewayReadRouteSelection? = null)
+data class WorkspaceHostIdentity(val gatewayId: String, val principalId: String)
+data class WorkspaceHostCommandReceipt(val commandId: String, val jobId: String, val conversationId: String, val gatewayId: String, val principalId: String, val jobKind: String = "engineering")
+data class WorkspaceHostCapability(val conversationSync: Boolean = true)
+class GatewayCommandRejected(val outcome: WorkspaceHostCommandReceipt) : Exception()
+fun ProviderRequestConfig.withGatewayIdentity(identity: WorkspaceHostIdentity): ProviderRequestConfig = error("New-job creation is outside this host route fixture")
+
+class WorkspaceHostObservationConditions {
+    var route: Boolean? = true
+    var metered: Boolean? = false
+    internal fun observe() = GatewayObservationPolicy.evaluate(route, metered, DeviceHardwareState(DeviceThermalState.NORMAL, 80, false, false))
+}
+class WorkspaceHostClient(var board: GatewayAgentWorkspace) {
+    lateinit var job: GatewayEngineeringJob
+    var principal = board.principalId
+    var principalFailure: Exception? = null
+    var workspaceFailure: Exception? = null
+    var jobFailure: Exception? = null
+    var jobReads = 0
+    val pages = ArrayDeque<GatewayEngineeringJob>()
+    var reads = 0
+    var onRead: () -> Unit = {}
+    var onGet: () -> Unit = {}
+    var onPrepareRoute: () -> Unit = {}
+    var readRouteAvailable = true
+    val observedReadConfigs = mutableListOf<ProviderRequestConfig>()
+    val routes = listOf(GatewayQualifiedReadRoute("a".repeat(32), "b".repeat(32), "https://alternate.example:9443", "c".repeat(64), board.gatewayId, board.principalId, "owner", 1, Long.MAX_VALUE))
+    suspend fun qualifiedReadRoutes(config: ProviderRequestConfig) = routes
+    suspend fun requireReadHandoff(config: ProviderRequestConfig) {
+        if (config.gatewayReadRoute != null) check(readRouteAvailable) { "Selected route removed" }
+    }
+    suspend fun prepareReadHandoff(config: ProviderRequestConfig, scope: GatewayReadRouteScope, routeId: String, revision: Int, cursor: Int): GatewayReadRouteHandoff {
+        onPrepareRoute()
+        check(readRouteAvailable)
+        val route = routes.single { it.id == routeId }
+        return GatewayReadRouteHandoff(GatewayReadRouteSelection("d".repeat(32), route.id, route.qualificationId, route.endpoint, "https://original.example:9443", route.authoritySha256, scope, System.currentTimeMillis(), revision, cursor))
+    }
+    suspend fun principal(config: ProviderRequestConfig, requireReady: Boolean, forceRefresh: Boolean = false): String {
+        principalFailure?.let { throw it }
+        return principal
+    }
+    suspend fun get(config: ProviderRequestConfig, jobId: String, revision: Int): GatewayEngineeringJob {
+        jobReads++
+        observedReadConfigs += config
+        onGet()
+        jobFailure?.let { throw it }
+        val next = if (pages.isEmpty()) job else pages.removeFirst()
+        check(next.id == jobId)
+        return next
+    }
+    suspend fun capabilities(config: ProviderRequestConfig) = WorkspaceHostCapability()
+    suspend fun bindingCapabilities(config: ProviderRequestConfig, selection: GatewayExecutionSelection, bindingId: String): Unit = error("New-job admission is outside this host route fixture")
+    suspend fun create(config: ProviderRequestConfig, request: GatewayEngineeringRequest): GatewayEngineeringJob = error("Observation must never create work")
+    suspend fun workspace(config: ProviderRequestConfig, jobId: String): GatewayAgentWorkspace {
+        reads++
+        onRead()
+        workspaceFailure?.let { throw it }
+        check(jobId == board.jobId)
+        return board
+    }
+}
+class WorkspaceHostHistory(var observed: WorkspaceHostIdentity) {
+    var receipt: WorkspaceHostCommandReceipt? = null
+    val observedCommands = mutableListOf<String>()
+    suspend fun identity(config: ProviderRequestConfig) = observed
+    suspend fun observeIdentity(config: ProviderRequestConfig) = observed
+    suspend fun command(config: ProviderRequestConfig, requestId: String) = receipt.also { observedCommands += requestId }
+    suspend fun observeCommand(config: ProviderRequestConfig, requestId: String) = receipt.also { observedCommands += requestId }
+}
+class WorkspaceHostConversation {
+    var permitted = true
+    suspend fun requireUnprotectedConversation(chatId: Int) { check(permitted && chatId > 0) }
+    suspend fun recordEngineering(binding: GatewayEngineeringBinding) = Unit
+    suspend fun requireSavedSelection(binding: GatewayEngineeringBinding): Unit = error("New-job admission is outside this host route fixture")
+}
+class WorkspaceHostNotifications {
+    fun prompt(jobId: String, chatId: Int, messageId: Int, message: String, title: String, action: String) = Unit
+}
+class GatewayEngineeringRepository(
+    private val store: GatewayEngineeringStore,
+    private val workspaceObservations: GatewayWorkspaceObservationStore?,
+    val client: WorkspaceHostClient,
+    val history: WorkspaceHostHistory,
+    val conversations: WorkspaceHostConversation = WorkspaceHostConversation()
+) {
+    private val access = GatewayEngineeringAccessCoordinator()
+    private val polling = Mutex()
+    private val lastPoll = mutableMapOf<String, Long>()
+    private val settings = SettingRepository()
+    private val notifications = WorkspaceHostNotifications()
+    private val controlObservations = GatewayEngineeringControlObservations()
+    val observationConditions = WorkspaceHostObservationConditions()
+    private val initialJobReads = client.jobReads
+    val observations get() = client.jobReads - initialJobReads
+    var observationFailure: Exception?
+        get() = client.jobFailure
+        set(value) { client.jobFailure = value }
+    var configurationRevision = "b".repeat(64)
+    init {
+        store.retained?.job?.let { client.job = it }
+    }
+    private suspend fun config(binding: GatewayEngineeringBinding, includeReadRoute: Boolean = true): ProviderRequestConfig {
+        conversations.requireUnprotectedConversation(binding.chatId)
+        return ProviderRequestConfig(configurationRevision, if (includeReadRoute) binding.readRouteSelection() else null).also { client.requireReadHandoff(it) }
+    }
+    private suspend fun save(binding: GatewayEngineeringBinding) = store.save(binding)
+    internal suspend fun automaticPoll(requestId: String, maxPages: Int = 2) = poll(requestId, false, maxPages, automatic = true)
+    internal fun project(binding: GatewayEngineeringBinding) = withControlObservation(binding)
+    internal fun observeConditions() = observationDecision()
+
+@WORKSPACE_DECLARATIONS@
+
+@WORKSPACE_ROUTE_DECLARATION@
+
+@POLL_DECLARATIONS@
+
+@OBSERVATION_HELPERS@
+}

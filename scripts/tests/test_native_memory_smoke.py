@@ -205,9 +205,11 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
     SOURCES = {
         'privacy-migration-instrumentation.txt': 'data/database/PrivacyModeMigrationInstrumentedTest',
         'agent-persistence-instrumentation.txt': 'data/database/AgentPersistenceDaoInstrumentedTest',
+        'profile-tool-registry-instrumentation.txt': 'data/agent/tool/ProfileToolRegistryTest',
         'privacy-profile-selection-instrumentation.txt': 'presentation/ui/home/PrivacyProfileSelectionInstrumentedTest',
         'voice-entry-instrumentation.txt': 'presentation/ui/voice/VoiceEntryInstrumentedTest',
         'voice-conversation-instrumentation.txt': 'presentation/ui/voice/VoiceConversationInstrumentedTest',
+        'voice-microphone-instrumentation.txt': 'presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest',
         'voice-message-controls-instrumentation.txt': 'presentation/ui/voice/VoiceMessageControlsInstrumentedTest',
     }
 

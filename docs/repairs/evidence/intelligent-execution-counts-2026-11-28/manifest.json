@@ -1,0 +1,35 @@
+{
+  "whole_sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt": "cadaef62b82d1e10f332bc804018380de6a7b9e429ffc236f2e82684e3926a43",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExecutionEvidence.kt": "1adfdc94efbca588c6e6cf81adec0cc016b0bdab5ec865f3637f59f3be3a381f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticEvent.kt": "e0b817b4ea6570bb8b3b9edd2516d731f49c1e71bcef82b0fcbdeed7cf188abe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt": "51a72b3bfb6cb28ea9edd5c98bd70d82b9d849ee38e6584520d999ecec40a4d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJson.kt": "92f50c0a45df9d6a4322c46bf1d5b10bdf139e348b9d0710e7d3bd029ec4b96a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTracker.kt": "da1c3541a4e3ec8de960a440da6863893c15fa465e2cfa0a3308b70b8be09b22",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCrashCorrelation.kt": "dfb9376be6e2f87ad7ccb874a550b2d43330b6d2704f5792db0348df21e0465f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordChunks.kt": "754765b458f82ce11fb449928b46218a0da67dedf06d92f23cf60fa9692fbd67",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AndroidProcessExitEvidence.kt": "ed1e0538f64a92e72cf9504848b34c640033faec96e5bf4ba8855403eed6b594",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameJankPolicy.kt": "ca69b9a085a4482cb7fa54b08c041673aee8440d13f67107bb3e163bc4609703",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSemanticFields.kt": "f40d4589d00cdfe0232f4efee7593ef882732c99577f967bf52d011058ea52f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt": "07cd12b064a5f60ab08499ac123060e3ea3c0293d3bf931d59c23e58f97b7f9d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCounts.kt": "98ac6828d8bd22a3108036e7a2a47ddffb1245cb1ab835bccc4c0712c06e3f27",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/NativeVoiceDiagnosticClassificationTest.kt": "cc02f846237f5ce2415b79ff1d2f584017422f1ef0cdc3c385a63ae1a1ac5db1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTrackerTest.kt": "4b88283bfcea656c9a805fd53a7496a06b5cc0d4cb2705dd3b3a43066a8e106e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummaryTest.kt": "6d8e3b2ff43fa0fed2e85367ada7ccb2928252f3a98041d593ebdaea818b2d0f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticOperationCountsTest.kt": "68362e1c48d823af89f2d872adb79d3bb9aebbbfe052fd66bb198f1349fb6077",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDependencies.kt": "b640ce61b57f838c17ed38104f005340f79a29f23feb8770fd498b5155da89ce",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDependenciesTest.kt": "208f5b86237674f433f05ddde4408d023913ab9cef3571cf074bf4a0220c39bd"
+  },
+  "extractions": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticExport.kt": {
+      "scope": "Whole file except unrelated FreeProviderFailureRecord adapter at end",
+      "source_sha256": "16b3d8cffd342b5d087e5967ea243fbed49a8faa9e4c4b4efbf4bce6fdb0d4cd",
+      "extracted_sha256": "97d8640f9d9718493dbca2ec614296804c824774fa9c2643844ddb7af7a5afac"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt": {
+      "scope": "Complete final DiagnosticRedactor object; unrelated endpoint-vault code omitted",
+      "source_sha256": "8ca68b139def70e468d43c2fe4b7707b22f8c461c624035432525e8ccedc760c",
+      "extracted_sha256": "9c53c98a3e1c3254f436825b4c5df34fe8c16afd2f13ce9fd54969925d30a2e9"
+    }
+  }
+}

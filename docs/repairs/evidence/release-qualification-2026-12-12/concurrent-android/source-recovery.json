@@ -1,0 +1,26 @@
+{
+  "schema": "source-recovery.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "original_local_commit": "3cf2e700045d10e74bed2cc533cc7f5aef65858a",
+  "prepared_github_commit": "95aa95ef651d15cf863079572af3cb8de697bef1",
+  "exact_source_tree": "a96161f77b10338b57ae464499a82b3436735b35",
+  "restoration": "Fresh checkout of the prepared GitHub commit after host restart; exact Git tree matched. Prepared commits did not update any branch ref.",
+  "prepared_component_mapping": {
+    "c2788d6e590553ebea4049be3d60ec3904115218": "579e93486880d9b67b3451766bf1ad67cd97d5e8",
+    "3d0f59273e99cac148aa1f8de8c036cfedbb4b69": "1b744a384d4eea2ea4ec441720280d6bbf09fd40",
+    "8c0f67086468af2bf5188d22e88060e544677450": "4884600f5b4931a47f9584701505b935f3453928",
+    "8dc89cb47122b525dbff7eaab4cc1b17d21d7454": "222d554ed1ac9d2b1c38dc6b045d7bcd545c61d4",
+    "63c23dd277bc292b44476f94b2ad369b93479501": "53f269c2533be94ef1d07916fb5b7cf31bcd24a8",
+    "537230274af4383fb0ea127bcfb6c8538b2c7bba": "d69c667af6ca7f14a7325bfedac076ab0d11efb7",
+    "9b070013702b024bd9e22e119a3d955c19a1044d": "80a5c0eee2a07c9a3e757bb8e5595d36a850a841",
+    "2b6e116de972450c55245417e7a2c5738556941f": "ab7b869bd7aaf3ca8b22a50b33e346596504c476",
+    "1a5633e8ec8575ec2d965ca61f92613077937ca4": "1648439594d2aea31d5b9a7b6b2cfcd868d4871f",
+    "38ae3c00bf3e3a5b560c579d428770cd163749d5": "f35901c6ba8317d34f22bfbe12593037caf2de10",
+    "313b96654bf5f69638c26dcb0acb3d639ed05746": "194ba2d13676b71ce9a35a07c553547759201915",
+    "3cf2e700045d10e74bed2cc533cc7f5aef65858a": "95aa95ef651d15cf863079572af3cb8de697bef1"
+  },
+  "concurrent_remote_head": "124313d34166f34986b551b5c84bfe904957978f",
+  "merge_commit": "ecab54e669ad89a403efeb121bc014c76f928709",
+  "guard_commit": "acfda9c79c12bbb82ff13355fa1b90cd74d7f039",
+  "pending": "Final integrated evidence and current-head hosted qualification. No merge or release publication claimed."
+}

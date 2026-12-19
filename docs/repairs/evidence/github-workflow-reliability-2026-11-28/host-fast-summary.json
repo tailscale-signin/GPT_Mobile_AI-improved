@@ -1,0 +1,80 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "working_directory": "/workspace/scratch/f5b0e8602312/repo",
+  "head": "03679b6d62c249fa3f39103e47d785a4133d1b7c",
+  "exit_code": 0,
+  "status": "PASSED",
+  "unittest": {
+    "discovered_and_reported_run": 1021,
+    "passed": 1014,
+    "skipped": 7,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 25.344
+  },
+  "skip_details": [
+    {
+      "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_android_does_not_register_host_tests_or_fixtures",
+      "reason": "CMake is required for native configuration regressions"
+    },
+    {
+      "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_dependency_cache_override_preserves_all_required_host_tests_and_reconfiguration",
+      "reason": "CMake is required for native configuration regressions"
+    },
+    {
+      "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_explicit_host_opt_out_remains_disabled",
+      "reason": "CMake is required for native configuration regressions"
+    },
+    {
+      "test": "test_kokoro_host_test_configuration.KokoroHostTestConfigurationTest.test_mandatory_driver_rejects_an_empty_ctest_configuration",
+      "reason": "CMake is required for native configuration regressions"
+    },
+    {
+      "test": "test_kokoro_host_test_configuration.StreamingSentencepieceConfigurationTest.test_an_unexpected_shared_dependency_fails_configuration",
+      "reason": "CMake is required for native configuration regressions"
+    },
+    {
+      "test": "test_kokoro_host_test_configuration.StreamingSentencepieceConfigurationTest.test_legacy_dependency_remains_static_without_changing_caller_settings",
+      "reason": "CMake is required for native configuration regressions"
+    },
+    {
+      "test": "test_jvm_call_index.RealCompilerTest.test_mixed_language_overload_call_chain_and_body_only_edit",
+      "reason": "Set JVM_GRAPH_ASM and provide kotlinc or JVM_GRAPH_KOTLIN_CLASSPATH for the real compiler fixture"
+    }
+  ],
+  "gates_passed": [
+    "CI policy",
+    "Architecture index freshness",
+    "Agent metadata freshness",
+    "Repository reference freshness",
+    "Diagnostic schema freshness",
+    "App audit inventory freshness",
+    "Dependency version catalog",
+    "Gateway v14 package validation",
+    "Secret scan",
+    "Host script unit suite",
+    "Android regex check",
+    "Android resources, icon and QNN provenance",
+    "git diff --check"
+  ],
+  "regex": {
+    "literal_patterns_checked": 2437,
+    "dynamic_patterns_skipped": 158,
+    "errors": 0
+  },
+  "resources": {
+    "xml_files_checked": 38,
+    "icon_reference": "MATCH",
+    "qnn_provenance": "MATCH",
+    "device_execution": "UNVERIFIED"
+  },
+  "scope_exclusions": [
+    "Full Android build/lint/unit execution",
+    "Device execution",
+    "Full gateway validation and authentication suite invoked only by full mode",
+    "No live GitHub mutations"
+  ],
+  "log": "/workspace/scratch/f5b0e8602312/validation/canonical-fast.log",
+  "log_sha256": "93c9f0d5306b4e439826d95d711e9c3e80925eb681ffe7627c7c207402a86922",
+  "notes": "Retry/build/download failure messages inside the host suite are simulated negative-test output; canonical command returned zero. No production files edited or gates weakened."
+}

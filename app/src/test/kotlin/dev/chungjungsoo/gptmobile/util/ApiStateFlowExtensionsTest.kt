@@ -20,6 +20,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ApiStateFlowExtensionsTest {
+    @Test fun rejectedRequestDetailsSurviveFailureWithoutBecomingAnswerOrProgressText() = runBlocking {
+        val observation = dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails(
+            invocationId = "physical-1", role = "primary", physicalRound = 2, contextTokens = 8192, outputTokens = 256,
+            configuredOutputTokens = 16384, toolMode = dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode.PROMPT_BRIDGE,
+            admitted = false, blocker = "CONTEXT_CAPACITY_EXCEEDED"
+        )
+        var answer = ""
+        var timeline = emptyList<AssistantTimelineItem>()
+        val notices = mutableListOf<String>()
+        flowOf(ApiState.Notice("", executionRequest = observation), ApiState.Error("Context full", errorCode = "CONTEXT_CAPACITY_EXCEEDED"))
+            .collectApiStateUpdates(
+                onUpdate = { text, _, items ->
+                    answer = text
+                    timeline = items
+                },
+                onNotice = { message, _ -> notices += message }
+            )
+        assertEquals(observation, timeline.single { it.executionRequest != null }.executionRequest)
+        assertTrue(answer.isEmpty())
+        assertTrue(notices.isEmpty())
+    }
+
     @Test fun privacyEvidenceSurvivesBufferedChunksWithoutClaimingUnprotectedDuplicates() = runBlocking {
         var content = ""
         var timeline = emptyList<AssistantTimelineItem>()
@@ -1215,5 +1237,35 @@ class ApiStateFlowExtensionsTest {
         assertEquals(2, assistantMessage.revisions.size)
         assertEquals("Previous answer", assistantMessage.revisions[0].content)
         assertEquals("Older answer", assistantMessage.revisions[1].content)
+    }
+
+    @Test fun gatewayModelAndApplicationTailKeepSeparateAuthorshipAfterPersistence() = runBlocking {
+        val gateway = dev.chungjungsoo.gptmobile.data.database.entity.ResponseSource(dev.chungjungsoo.gptmobile.data.database.entity.ResponseTransport.GATEWAY, gatewayVerified = true)
+        val model = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, "primary")
+        val application = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+        var timeline = emptyList<AssistantTimelineItem>()
+        flowOf(ApiState.ResponseSourceCaptured(gateway), ApiState.Success("Model answer. ", model), ApiState.Success("Task paused.", application), ApiState.Done)
+            .collectApiStateUpdates(onUpdate = { _, _, items -> timeline = items })
+        val restored = kotlinx.serialization.json.Json.decodeFromString<List<AssistantTimelineItem>>(kotlinx.serialization.json.Json.encodeToString(timeline))
+        val parts = restored.filter { it.type == AssistantTimelineItemType.TEXT }
+        assertEquals(listOf(model, application), parts.map { it.outputLineage })
+        assertEquals(listOf(gateway, gateway), parts.map { it.responseSource })
+    }
+
+    @Test fun restoredMixedTextKeepsOriginalAuthorshipAndRouteReceipt() = runBlocking {
+        val model = OutputLineage(OutputOrigin.MODEL_TEXT, "original-model")
+        val report = OutputLineage(OutputOrigin.APPLICATION_REPORT)
+        val route = dev.chungjungsoo.gptmobile.data.github.GatewayRouteDecision("run", "profile", "model", dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.SELECTED_PROFILE, "read", "CLIENT", "READ_OR_PLAN_CLIENT")
+        val restored = listOf(
+            AssistantTimelineItem(AssistantTimelineItemType.NOTICE, gatewayRoute = route),
+            AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Model. ", outputLineage = model),
+            AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Report.", outputLineage = report)
+        )
+        var timeline = emptyList<AssistantTimelineItem>()
+        flowOf(ApiState.Success("Model. Report."), ApiState.Done).collectApiStateUpdates(restoredTimeline = restored, onUpdate = { _, _, items -> timeline = items })
+        assertEquals(route, timeline.single { it.gatewayRoute != null }.gatewayRoute)
+        val text = timeline.filter { it.type == AssistantTimelineItemType.TEXT }
+        assertEquals(listOf(OutputOrigin.RETAINED_CONTENT, OutputOrigin.RETAINED_CONTENT), text.map { it.outputLineage?.origin })
+        assertEquals(listOf(model, report), text.map { it.retainedOutputLineage })
     }
 }

@@ -18,6 +18,27 @@ def identifier(value):
     return value
 
 
+def task_processes(user, idle_processes=None, *, root=Path('/proc')):
+    """Bounded namespace read includes detached descendants of exited commands."""
+    active = 0
+    try:
+        entries = [entry for entry in root.iterdir() if entry.name.isdecimal()]
+        if len(entries) > 512:
+            return None
+        for entry in entries:
+            try:
+                fields = entry.joinpath('stat').read_text().rsplit(')', 1)[1].split()
+                uid = next(line.split()[1] for line in entry.joinpath('status').read_text().splitlines() if line.startswith('Uid:'))
+                identity = (idle_processes or {}).get(int(entry.name))
+                if int(uid) == user and fields[0] not in {'Z', 'X'} and (identity is None or identity != fields[19]):
+                    active += 1
+            except FileNotFoundError:
+                continue  # An observed process exited during the read.
+        return active
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
 class Processes:
     def __init__(self, workspace, control, deadline, *, user=None, lsp_pool=None):
         self.workspace = workspace.resolve()
@@ -34,7 +55,7 @@ class Processes:
             self.lsp_pool = self.lsp_factory()
         if self.lsp_pool is None:
             raise ValueError('Language-server sessions are unavailable in this workspace')
-        allowed = {'action', 'process_id', 'language', 'operation', 'path', 'line', 'column', 'new_name', 'workspace_identity', 'source_sha'}
+        allowed = {'action', 'process_id', 'language', 'operation', 'path', 'line', 'column', 'new_name', 'hierarchy_cursor', 'hierarchy_limit', 'workspace_identity', 'source_sha'}
         if set(action) - allowed or len(json.dumps(action).encode()) > 16000:
             raise ValueError('Invalid bounded language-server request')
         identity = hashlib.sha256(json.dumps(action, sort_keys=True).encode()).hexdigest()
@@ -79,6 +100,18 @@ class Processes:
 
     def dispatch(self, action):
         kind = action['action']
+        if kind == 'terminal_observation':
+            if set(action) != {'action'}:
+                raise ValueError('Unexpected process observation fields')
+            with self.lock:
+                # Reading this inventory neither creates nor stops a process.
+                idle_processes = self.lsp_pool.idle_processes() if self.lsp_pool is not None else {}
+                # The production terminal is PID 1 in its private namespace.
+                # Host fixtures do not establish namespace quiescence.
+                remaining = task_processes(self.user, idle_processes) if self.user is not None and os.getpid() == 1 else None
+                return {'schema': 'gateway.terminal-quiescence.v1', 'process_count': len(self.jobs),
+                        'active_count': sum(row['exit_code'] is None for row in self.jobs.values()),
+                        'namespace_observed': remaining is not None, 'namespace_active_count': remaining}
         name = identifier(action.get('process_id'))
         with self.lock:
             row = self.jobs.get(name)

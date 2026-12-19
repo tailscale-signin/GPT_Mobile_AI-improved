@@ -17,6 +17,38 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportContextTest {
+    @Test fun acceptanceHistoryExportsOnlyRecognizedOriginalCauseWithoutCurrentHttpFacts() {
+        val fields = mapOf(
+            "diagnostic_area" to "ACCEPTANCE",
+            "acceptance_original_failure_present" to true,
+            "original_failure_code" to "GITHUB_TRANSIENT_NETWORK",
+            "original_http_status" to 503,
+            "dispatched" to false
+        )
+        val context = IssueReportContext.fromFields("CHAT_FAILURE", fields, 1_700_000_000_000)
+        assertEquals("GITHUB_TRANSIENT_NETWORK", context.originalFailureCode)
+        assertEquals(503, context.originalHttpStatus)
+        assertNull(context.httpStatus)
+        assertNull(context.stage)
+        assertNull(context.invocationIdHash)
+        assertEquals(false, context.dispatched)
+        assertNull(IssueReportContext.fromFields("CHAT_FAILURE", fields - "acceptance_original_failure_present").originalFailureCode)
+        assertNull(IssueReportContext.fromFields("CHAT_FAILURE", fields + ("original_failure_code" to "CHAT_FAILED")).originalFailureCode)
+        assertNull(IssueReportContext.fromFields("CHAT_FAILURE", fields + ("original_failure_code" to "private-provider-text")).originalFailureCode)
+    }
+
+    @Test fun exhaustedMinimumClaimBatchRetainsTheManualAllowanceRecoveryAction() {
+        val context = IssueReportContext.fromFields(
+            "CHAT_FAILURE",
+            mapOf("failed_stage" to "claim_extraction", "reason_code" to "GITHUB_EXTRACTION_OUTPUT_LIMIT", "recovery_action" to "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST")
+        )
+        assertEquals("UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST", context.recoveryAction)
+        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", context.reasonCode)
+        assertNull(context.retryable)
+        assertNull(context.resumeAllowed)
+        assertTrue(IssueReportContext.validDiagnosticsIn(IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context)))
+    }
+
     @Test fun inspectionToolsUseTheirPublicOperationFamily() {
         for ((tool, expected) in listOf("github_context_inspect__selected" to "github_context", "github_pr_inspect__selected" to "github_pr")) {
             val context = IssueReportContext.fromFields("TOOL_RESULT", mapOf("tool" to tool))
@@ -108,7 +140,7 @@ class IssueReportContextTest {
     }
 
     @Test fun newExtractionAndToolPrecheckReasonsSelectFourWithoutChangingLegacyCauses() {
-        for (reason in listOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")) {
+        for (reason in listOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")) {
             val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("failed_stage" to "claim_extraction", "reason_code" to reason, "next_action" to "RETRY_CLAIM_EXTRACTION_FROM_SAVED_RECEIPTS"))
             assertEquals(4, context.schemaVersion)
             assertEquals(reason, context.reasonCode)

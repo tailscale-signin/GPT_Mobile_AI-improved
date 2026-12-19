@@ -24,8 +24,11 @@ internal class OutputLimitRecoverySession(
     private val requestedRepetitionCharacters: Int = 0,
     private val saveProgress: suspend (draft: String, index: Int, outputCap: Int?, reason: String) -> Unit = { _, _, _, _ -> },
     private val onContinuationTrigger: (ContinuationTrigger) -> Unit = {},
+    private val activeControlOwner: Boolean = true,
     private val continuation: suspend (String, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession {
+    private val initialControlSession = active
+    private val controlEligibleAtEntry = initialDraft.isBlank() && combined == null && targetWords == null
     private var continuations = 0
     private var transientRetries = 0
     private var noProgressRetries = 0
@@ -44,8 +47,44 @@ internal class OutputLimitRecoverySession(
 
     private var resumePending = initialDraft.isNotBlank()
     override val handlesToolsInternally: Boolean get() = active.handlesToolsInternally
+    override val supportsIntelligenceRunControl: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsIntelligenceRunControl && !handlesToolsInternally
+    override val supportsAnswerOnlySynthesis: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsAnswerOnlySynthesis && !handlesToolsInternally
+    override val allowsControlJsonText: Boolean get() = active.allowsControlJsonText
+    override val hasPreparedSearchEvidence: Boolean get() = active.hasPreparedSearchEvidence
+    override val isSourceTranslation: Boolean get() = active.isSourceTranslation
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
+            check(supportsAnswerOnlySynthesis && tools.isEmpty()) { "ANSWER_ONLY_SYNTHESIS_NOT_SUPPORTED" }
+            emitAll(initialControlSession.streamRound(emptyList(), exchanges))
+            return@flow
+        }
+        val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]
+        if (activeControlOwner && control != null) {
+            check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active finalization requires the original supported no-tools route." }
+            val prefix = answer.toString() + control.separator
+            val remaining = retainedCharacterLimit - prefix.length
+            if (remaining <= 0) {
+                emit(ProviderEvent.Failed("The retained answer already occupies the accepted response buffer.", errorCode = "INTELLIGENCE_REVIEW_CAPACITY"))
+                return@flow
+            }
+            // Reuse production continuation guards with zero further continuations.
+            // The original primary session still owns accounting, authorization and transport.
+            val bounded = OutputLimitRecoverySession(
+                initialControlSession,
+                maxContinuations = 0,
+                recoverTransientFailures = false,
+                continueEmptyOutput = false,
+                effectiveOutputCap = effectiveOutputCap,
+                maxAnswerCharacters = remaining,
+                requestedRepetitionCharacters = requestedRepetitionCharacters,
+                // The outer answer validator owns this revision's checkpoint. A failed
+                // optional review cannot downgrade or overwrite the earlier valid answer.
+                activeControlOwner = false
+            ) { _, _ -> error("An active review cannot open an optional continuation.") }
+            emitAll(bounded.streamRound(emptyList(), exchanges))
+            return@flow
+        }
         if (handlesToolsInternally && !allowInternalToolRecovery) {
             emitAll(guardInternalToolStream(tools, exchanges))
             return@flow
@@ -111,7 +150,7 @@ internal class OutputLimitRecoverySession(
                     }.withSummedRequestUsage().collect { event ->
                         when (event) {
                             is ProviderEvent.ToolCall -> {
-                                if (!admission.admit(event)) throw ToolBatchOversizeException()
+                                if (!admission.admit(event)) throw requireNotNull(admission.rejection)
                                 if (continuing) failure = ProviderEvent.Failed("The continuation requested a tool despite tools being disabled. No action was repeated.") else pendingCalls += event
                             }
                             is ProviderEvent.ToolResult -> if (continuing) {
@@ -193,13 +232,14 @@ internal class OutputLimitRecoverySession(
             // cap still establishes the budget; absent usage must not disable the
             // visible-progress guard and fund repeated reasoning-only requests.
             val outputBudget = reportedOutputTokens ?: effectiveOutputCap ?: 0
-            lowYieldLimitRounds = if (limitFailure && outputBudget >= 1024 && novel.toByteArray(Charsets.UTF_8).size <= 256) lowYieldLimitRounds + 1 else 0
+            lowYieldLimitRounds = if (limitFailure && outputBudget >= 1024 && ReplayUtf8.byteCount(novel) <= 256) lowYieldLimitRounds + 1 else 0
             if (lowYieldLimitRounds >= 2) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))
                 return@flow
             }
-            val transientFailure = failure != null &&
+            val failedEvent = failure
+            val transientFailure = failedEvent != null &&
                 !limitFailure &&
                 recoverTransientFailures &&
                 // A watchdog expiry with no saved answer or evidence cannot resume anything.
@@ -207,7 +247,14 @@ internal class OutputLimitRecoverySession(
                 (failure?.progressDeadline == null || answer.isNotBlank() || evidence.isNotEmpty()) &&
                 (tools.isEmpty() || continuing) &&
                 pendingCalls.isEmpty() &&
-                (isRecoverableStreamFailure(requireNotNull(failure).message) || failure?.progressDeadline?.deadline == "GENERATION_STALLED") &&
+                failedEvent.providerLimit == null &&
+                failedEvent.failureDetails?.get("request_replay_allowed") != kotlinx.serialization.json.JsonPrimitive(false) &&
+                (
+                    isRecoverableStreamFailure(failedEvent.message) ||
+                        failedEvent.errorCode in setOf("INCOMPLETE_PROVIDER_STREAM", "STREAM_INTERRUPTED") &&
+                        (answer.isNotBlank() || evidence.isNotEmpty()) ||
+                        failedEvent.progressDeadline?.deadline == "GENERATION_STALLED"
+                    ) &&
                 transientRetries < 2
             if (failure != null && !limitFailure && !transientFailure) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")

@@ -1,0 +1,21 @@
+{
+  "scope": "HOST_SYNTHETIC_CTC_ORACLE_AND_JAVA_COMPILE_ONLY",
+  "nativeOracleExitCode": 0,
+  "completeOracleCases": 42,
+  "neighborhoodOracleCases": 35,
+  "openPrefixOracleCases": 180,
+  "javaProductionAndNativeHarnessCompiled": true,
+  "nativeJniLibraryCompiled": false,
+  "realJniExecuted": false,
+  "acousticModelExecuted": false,
+  "physicalDeviceQualified": false,
+  "manuallyAnnotatedBoundaryAccuracyMeasured": false,
+  "nativeIntegrationUnavailableReason": "No local ORT headers/library or pinned acoustic model/fixture assets",
+  "sourceSha256": {
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h": "fcc0063b613fa8c97df4f3113a4eda37ce0107567eeaabb7f90860351436612c",
+    "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment_test.cpp": "7481f44184aec7f1a50726e0bc19ff39fb7d762e61a930377501e20e4f4efce5",
+    "local-kokoro-runtime/src/main/cpp/pocket_forced_alignment.cpp": "6171c63d36984d92b1e9ae06ec0f164a9636eff34a00b8311bb10677bea96560",
+    "local-kokoro-runtime/src/main/java/dev/melo/kokoro/PocketForcedAlignment.java": "76d6704d172d1abf526dfb49aa2205a0bb4ba35a9271a6c68cde39990d13c426",
+    "local-kokoro-runtime/src/test/java/dev/melo/kokoro/PocketForcedAlignmentNativeIntegration.java": "a2dbb959e3995c6caeb2772463db8aaea637613d9dbf21bd8b6f1bbc55f6c4f0"
+  }
+}

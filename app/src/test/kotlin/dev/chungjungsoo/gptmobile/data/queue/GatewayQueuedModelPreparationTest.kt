@@ -54,7 +54,7 @@ class GatewayQueuedModelPreparationTest {
             val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
             val request = GatewayQueuedModelPreparation.Request(owner, profile, ReasoningMode.OFF, "original-vault-record")
             val sleeping = availability(testScheduler.currentTime)
-            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, sleeping) { true }?.state)
+            assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, sleeping) { true }?.state)
             runCurrent()
             repeat(3) { assertNotNull(preparation.admission(request, sleeping) { true }) }
             assertEquals(1, prepares)
@@ -139,7 +139,7 @@ class GatewayQueuedModelPreparationTest {
         val preparation = GatewayQueuedModelPreparation(repository, backgroundScope) { testScheduler.currentTime }
         val request = GatewayQueuedModelPreparation.Request("lease:accepted-online", profile, ReasoningMode.OFF, "original-vault-record", checkReadyModel = true)
         val online = availability(testScheduler.currentTime, ready = true)
-        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, preparation.admission(request, online, onRejected = { persistedStops++ }) { true }?.state)
+        assertEquals(GatewayQueuedState.PREPARING, preparation.admission(request, online, onRejected = { persistedStops++ }) { true }?.state)
         assertEquals(0, loads)
         runCurrent()
         repeat(3) { assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, online, onRejected = { persistedStops++ }) { true }?.state) }

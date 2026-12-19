@@ -1,0 +1,118 @@
+{
+  "scope": "Source-bound portable diagnostic and discovery-canonicalization regressions.\n\nNo Android/Room execution or full ProgressiveToolCatalog execution is claimed.\nThe diagnostic tests use whole production files plus the complete actual archive\ncodec object. The catalog harness compiles exact definition/canonicalization and\nvalidator declarations with throwing ports for unrelated action projections.\nThe production ProgressiveToolCatalogRecoveryTest remains a hosted Android gate.\n",
+  "source_revision": "4cd29b85255df2c95af5b4cfe0fc218ed7562fcd",
+  "baseline": false,
+  "baseline_ref": null,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt": "0e0bd2149ca7decebe35a0a022ce291c15fc1107fc0978e4eba6ce1cc8dacc0a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt": "59852c8c9b97285213cb67bac06f37d46b180fd7e55c27f141e6cec4d4530c70",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJson.kt": "92f50c0a45df9d6a4322c46bf1d5b10bdf139e348b9d0710e7d3bd029ec4b96a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSemanticFields.kt": "f40d4589d00cdfe0232f4efee7593ef882732c99577f967bf52d011058ea52f0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValueTest.kt": "fc5e1720e7e33e28ce5a3af2970df4b2a6be8bc32d84c79847625a8a6989d2f6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactorTest.kt": "a7333a2e7ef276f93341361ccb6983ff7defa88d1f05b98661bf65c3a960076f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ArchivedTextCodec.kt": "4e4235656b6621e8f33dab4939dab38a12e29c624c26003d18acf03064282931",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt": "d771d5ba86fa43c6910f34907c2e7f552859933a3aaef3081514dd643b2e7473",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "3420cdecfb2b011d42196dfd37511081b7fc4535e77697b2f924d8915c35a89e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "fdde87e9dc7a49318fb4fa5d15e470a975ca1dd986d8e4e793deaed92087a984",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "d0c23565f95e19259dbc46e81a72561eef52ff6b6698d9abb1f19bb597aaa976"
+  },
+  "whole_files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValue.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJson.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSemanticFields.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValueTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactorTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CompiledToolContract.kt"
+  ],
+  "declaration_slices": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ArchivedTextCodec.kt",
+      "compiled": "ArchivedTextCodec.kt",
+      "sha256": "d5b6c240a855963b126e358c50ab846facc4e595d38f350fe28d21ddbbdbd930",
+      "scope": "Complete production ArchivedTextCodec object; Room entity extensions omitted"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled": "AgentDefinitions.kt",
+      "sha256": "ff6af1b66eefc2d2c58b229bf25264cbea0b7e64d1dae06be32b9ce208ee3a4f",
+      "scope": "Complete definition, capability, workflow-link and projection DTOs"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled": "AgentContractVersion.kt",
+      "sha256": "2cd6a8868ad7bcb8581e05726f50f7317bf7ddd892b3722861abab8651b90c23",
+      "scope": "Complete actual version declaration"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+      "compiled": "ToolArgumentValidator.kt",
+      "sha256": "123c7f69e1783de3fbdec0e930199fe073cff034e899ed8bec44b924eba20650",
+      "scope": "Exact validator errors entry, encodedDiscoveryNames, and bounded validation delegation"
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+      "compiled": "ProgressiveToolCatalog.kt",
+      "sha256": "1cc66b62dd2bd136e076a0985ab5e021e8f8dd4942560a4065204eaf12a3a61e",
+      "scope": "Exact source definition, candidate visibility filter, canonicalArguments and NAME. Constructor/planner/execute not compiled. Unused action projection/previous scalar selector ports throw."
+    }
+  ],
+  "throwing_ports": [
+    {
+      "file": "CatalogPorts.kt",
+      "sha256": "06ce42c508573c42816ac2cf32fb4b5ee24ae15f023679e6dd05733bede9e678"
+    },
+    {
+      "file": "OperationPort.kt",
+      "sha256": "c044ec8ee663993885319a79e0d6cdc99a2bc15f4f7bdffb2409d22499323d15"
+    }
+  ],
+  "host_test_sha256": "b636f05b5893f16dc0cda26fefb9bbd6f4779cca339b6358e7cb070bdc76b81e",
+  "harness_sha256": "26164259eba5c1e8bbf2277cc08b04b1c3fe747fe4ef6be726e06c11296f2fe8",
+  "compiler": "Kotlin 2.4.20",
+  "compiler_sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+  "compile_command": [
+    "java",
+    "-Xmx768m",
+    "-cp",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "-d",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/tests.jar",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/DiscoveryArgumentsHostTest.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/OperationPort.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/CatalogPorts.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/ProgressiveToolCatalog.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/ToolArgumentValidator.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/AgentContractVersion.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/AgentDefinitions.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/CompiledToolContract.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/ArchivedTextCodec.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/ChatDebugRedactorTest.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/DiagnosticStoredValueTest.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/DiagnosticSemanticFields.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/DiagnosticJson.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/ChatDebugRedactor.kt",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/sources/DiagnosticStoredValue.kt"
+  ],
+  "test_command": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "/tmp/gptmobile-audit-3414/tool-contract-validation/formatted-fixed/tests.jar:/tmp/gptmobile-d7a45-tools/annotations-26.0.2.jar:/tmp/gptmobile-d7a45-tools/hamcrest-core-1.3.jar:/tmp/gptmobile-d7a45-tools/junit-4.13.2.jar:/tmp/gptmobile-d7a45-tools/kotlin-build-tools-api-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-compiler-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-daemon-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-reflect-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-script-runtime-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlin-stdlib-2.4.20.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-coroutines-test-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/gptmobile-d7a45-tools/kotlinx-serialization-json-jvm-1.11.0.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStoredValueTest",
+    "dev.chungjungsoo.gptmobile.data.diagnostics.ChatDebugRedactorTest",
+    "dev.chungjungsoo.gptmobile.data.agent.DiscoveryArgumentsHostTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "junit": "JUnit version 4.13.2\n..........................\nTime: 0.373\n\nOK (26 tests)\n\n"
+}

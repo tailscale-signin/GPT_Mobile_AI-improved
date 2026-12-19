@@ -84,7 +84,7 @@ class BenchmarkRuntimeReceiptTest {
             observeRuntime = { receipt }
         ).run(fixture, false).copy(runtimeCleanup = healthyCleanup())
         assertEquals(BenchmarkOutcome.PARTIAL, partial.outcome)
-        assertEquals("OUTPUT_LIMIT", partial.failureCategory)
+        assertEquals(BENCHMARK_OUTPUT_BUDGET_EXHAUSTED, partial.failureCategory)
         assertEquals(true, partial.terminalReceived)
         assertTrue(partial.runtimeExecution!!.hasNativeTerminal)
         assertEquals("output_limit", partial.runtimeExecution!!.terminalKind)
@@ -128,6 +128,34 @@ class BenchmarkRuntimeReceiptTest {
         assertEquals(10L, retained.nativeReturnedAtElapsedMs)
         val unrelated = first.copy(runtimeRequestId = "other", physicalAttemptId = "other", workerGenerationId = "other")
         assertEquals(listOf(first), benchmarkExecutionReceipts(sample, unrelated, setOf("physical")))
+    }
+
+    @Test fun nativeGenerationDurationRequiresNonnegativeIndependentTerminalIntervals() {
+        val first = entered().copy(nativeReturned = true, nativeReturnedAtElapsedMs = 10, terminalKind = "eos")
+        val second = entered(18).copy(
+            runtimeRequestId = "request-2",
+            physicalAttemptId = "physical-2",
+            nativeEnteredAtElapsedMs = 20,
+            nativeReturned = true,
+            nativeReturnedAtElapsedMs = 35,
+            terminalKind = "eos"
+        )
+        assertEquals(25L, benchmarkNativeGenerationDuration(listOf(first, second)))
+        assertEquals(0L, benchmarkNativeGenerationDuration(listOf(first.copy(nativeReturnedAtElapsedMs = 0))))
+        assertNull(benchmarkNativeGenerationDuration(emptyList()))
+        val invalid = listOf(
+            first.copy(nativeEnteredAtElapsedMs = -1),
+            first.copy(nativeEnteredAtElapsedMs = Long.MIN_VALUE, nativeReturnedAtElapsedMs = Long.MAX_VALUE),
+            first.copy(nativeEnteredAtElapsedMs = 11),
+            first.copy(nativeReturnedAtElapsedMs = null),
+            first.copy(nativeReturned = false),
+            first.copy(nativeEntered = false)
+        )
+        invalid.forEach { assertNull(benchmarkNativeGenerationDuration(listOf(it))) }
+        assertNull(benchmarkNativeGenerationDuration(listOf(first, first)))
+        assertNull(benchmarkNativeGenerationDuration(listOf(first, first.copy(observedAtElapsedMs = 100))))
+        assertNull(benchmarkNativeGenerationDuration(listOf(first.copy(nativeReturnedAtElapsedMs = Long.MAX_VALUE), second)))
+        assertEquals(Long.MAX_VALUE, benchmarkNativeGenerationDuration(listOf(first.copy(nativeReturnedAtElapsedMs = Long.MAX_VALUE))))
     }
 
     @Test fun unsafeCleanupQuarantinesBeforeMeasurementOwnershipIsReleased() = runTest {

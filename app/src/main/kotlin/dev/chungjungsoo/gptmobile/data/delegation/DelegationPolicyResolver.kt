@@ -33,6 +33,11 @@ enum class DelegationBlockReason {
 
 /** Metadata inspection only: no network, native load, or billable request. */
 object DelegationPolicyResolver {
+    /** Explicit policy and narrower pinned-helper consent must both permit an automatic switch. */
+    fun allowsAutomaticFallback(config: ModelDelegationSettings): Boolean =
+        config.fallbackPolicy !in setOf(DelegationFallback.NONE, DelegationFallback.ASK) &&
+            (config.targetProfileUid.isBlank() || config.fallbackToAnotherProfile)
+
     fun resolve(features: AppFeatureSettings, primaryUid: String, chat: ConversationDelegationSettings?, combined: CombinedExecutionContext? = null): ModelDelegationSettings {
         val defaults = features.delegationFor(primaryUid).normalized()
         return suppressForCombined(chat?.applyTo(defaults) ?: defaults, combined)

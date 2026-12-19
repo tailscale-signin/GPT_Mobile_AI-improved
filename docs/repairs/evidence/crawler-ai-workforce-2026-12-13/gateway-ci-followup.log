@@ -1,0 +1,69 @@
+/home/agent/.local/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+...............................................2026-12-14 02:11:33,521 [INFO] HTTP Request: GET http://testserver/health "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:33,528 [INFO] HTTP Request: GET http://testserver/health "HTTP/1.1 200 OK"
+2026-12-14 02:11:33,530 [INFO] HTTP Request: GET http://testserver/gateway/jobs "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:33,533 [INFO] HTTP Request: GET http://testserver/gateway/mcp/sessions "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:33,535 [INFO] HTTP Request: GET http://testserver/gateway/docs "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:33,539 [INFO] HTTP Request: GET http://testserver/v1/models "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:33,541 [INFO] HTTP Request: POST http://testserver/gateway/mcp/restart/private "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:33,543 [INFO] HTTP Request: POST http://testserver/v1/chat/completions "HTTP/1.1 401 Unauthorized"
+....2026-12-14 02:11:33,554 [WARNING] v9 hard synthesis chat response contained no usable prose; falling back without re-entering the tool loop
+..2026-12-14 02:11:33,562 [INFO] HTTP Request: POST http://testserver/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-14 02:11:33,566 [INFO] HTTP Request: POST http://testserver/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-14 02:11:33,568 [INFO] HTTP Request: POST http://testserver/v1/chat/completions "HTTP/1.1 400 Bad Request"
+.2026-12-14 02:11:33,573 [INFO] HTTP Request: GET http://testserver/gateway/jobs/job-a "HTTP/1.1 404 Not Found"
+2026-12-14 02:11:33,576 [INFO] HTTP Request: GET http://testserver/gateway/jobs/job-a/result "HTTP/1.1 404 Not Found"
+2026-12-14 02:11:33,581 [INFO] HTTP Request: GET http://testserver/gateway/jobs/job-a/events "HTTP/1.1 404 Not Found"
+2026-12-14 02:11:33,584 [INFO] HTTP Request: POST http://testserver/gateway/jobs/job-a/cancel "HTTP/1.1 404 Not Found"
+.2026-12-14 02:11:33,590 [INFO] HTTP Request: GET http://testserver/gateway/pair "HTTP/1.1 200 OK"
+2026-12-14 02:11:33,595 [INFO] HTTP Request: GET http://testserver/gateway/pair "HTTP/1.1 401 Unauthorized"
+......2026-12-14 02:11:33,617 [INFO] HTTP Request: GET http://testserver/health "HTTP/1.1 401 Unauthorized"
+...2026-12-14 02:11:34,370 [INFO] HTTP Request: GET http://testserver/gateway/v13 "HTTP/1.1 200 OK"
+2026-12-14 02:11:34,374 [INFO] HTTP Request: GET http://testserver/gateway/ready "HTTP/1.1 503 Service Unavailable"
+2026-12-14 02:11:34,375 [INFO] HTTP Request: GET http://testserver/gateway/ready "HTTP/1.1 401 Unauthorized"
+..2026-12-14 02:11:36,534 [INFO] HTTP Request: POST http://127.0.0.1:8090/v1/chat/completions "HTTP/1.1 403 Forbidden"
+2026-12-14 02:11:36,535 [INFO] HTTP Request: GET http://127.0.0.1:8090/gateway/session "HTTP/1.1 200 OK"
+2026-12-14 02:11:36,538 [INFO] HTTP Request: POST http://127.0.0.1:8090/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-14 02:11:36,541 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 200 OK"
+...2026-12-14 02:11:36,545 [INFO] HTTP Request: GET http://127.0.0.1:8090/gateway/jobs/private "HTTP/1.1 404 Not Found"
+2026-12-14 02:11:36,548 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/gateway/jobs/private/result "HTTP/1.1 404 Not Found"
+2026-12-14 02:11:36,550 [INFO] HTTP Request: GET http://127.0.0.1:8090/gateway/jobs/private/events "HTTP/1.1 404 Not Found"
+2026-12-14 02:11:36,553 [INFO] HTTP Request: POST http://127.0.0.1:8090/gateway/jobs/private/cancel "HTTP/1.1 404 Not Found"
+.2026-12-14 02:11:36,555 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 200 OK"
+2026-12-14 02:11:36,557 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 401 Unauthorized"
+.2026-12-14 02:11:36,559 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:36,561 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 200 OK"
+2026-12-14 02:11:36,562 [INFO] HTTP Request: POST http://127.0.0.1:8090/gateway/mcp/restart/private "HTTP/1.1 403 Forbidden"
+2026-12-14 02:11:36,563 [INFO] HTTP Request: GET http://127.0.0.1:8090/gateway/health "HTTP/1.1 403 Forbidden"
+2026-12-14 02:11:36,565 [INFO] HTTP Request: POST http://127.0.0.1:8090/props "HTTP/1.1 403 Forbidden"
+.2026-12-14 02:11:36,567 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:36,568 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 401 Unauthorized"
+2026-12-14 02:11:36,569 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 403 Forbidden"
+2026-12-14 02:11:36,570 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 403 Forbidden"
+......./opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:1019: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmp1np8om5h'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:1019: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpe8gwtil0'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:1019: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpcqsp1qbv'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:1019: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpmylfshdf'>
+  _warnings.warn(warn_message, ResourceWarning)
+......./opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:1019: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpz2d0r930'>
+  _warnings.warn(warn_message, ResourceWarning)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/tempfile.py:1019: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpimdjfx2d'>
+  _warnings.warn(warn_message, ResourceWarning)
+2026-12-14 02:11:36,948 [INFO] v9.1 durable jobs initialized: db=/tmp/tmps22e_6rq/v13jobs.sqlite3, restored=0, interrupted=0
+2026-12-14 02:11:36,966 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/gateway/capabilities "HTTP/1.1 200 OK"
+2026-12-14 02:11:36,968 [INFO] HTTP Request: POST http://127.0.0.1:8090/mcp "HTTP/1.1 404 Not Found"
+.2026-12-14 02:11:37,962 [INFO] HTTP Request: GET http://127.0.0.1:8090/models "HTTP/1.1 502 Bad Gateway"
+2026-12-14 02:11:37,964 [INFO] HTTP Request: GET http://127.0.0.1:8090/v1/models "HTTP/1.1 502 Bad Gateway"
+..2026-12-14 02:11:40,011 [INFO] HTTP Request: POST http://127.0.0.1:8090/gateway/models/prepare "HTTP/1.1 202 Accepted"
+2026-12-14 02:11:40,013 [INFO] HTTP Request: POST http://127.0.0.1:8090/v1/gateway/models/prepare "HTTP/1.1 202 Accepted"
+.2026-12-14 02:11:41,067 [INFO] HTTP Request: POST http://127.0.0.1:8090/v1/chat/completions "HTTP/1.1 200 OK"
+.2026-12-14 02:11:42,071 [INFO] HTTP Request: POST http://127.0.0.1:8090/gateway/jobs/done/cancel "HTTP/1.1 200 OK"
+.
+----------------------------------------------------------------------
+Ran 92 tests in 12.645s
+
+OK

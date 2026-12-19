@@ -4,3 +4,6 @@
 -keep class dev.chungjungsoo.gptmobile.data.memory.LocalSemanticMemoryInstrumentedTest { *; }
 -keep class dev.chungjungsoo.gptmobile.data.localruntime.GgufNativeInstrumentedTest { *; }
 -keep class dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechNativeSmokeTest { *; }
+
+# Exact Sopro audition entry point in the disposable emulator.
+-keep class dev.chungjungsoo.gptmobile.data.voice.SoproAndroidAuditionSmokeTest { *; }

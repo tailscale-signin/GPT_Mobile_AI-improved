@@ -1,0 +1,37 @@
+{
+  "baseline_revision": "124313d34166f34986b551b5c84bfe904957978f",
+  "scope": "Current complete 24-case staged and nested diagnostic inspection tests; baseline substitutes the exact immutable replay inspector owner. CLI fixture still calls the current inspector.",
+  "sources": {
+    "scripts/replay_conversation_debug.py": "caf863ae164764c8d750d95a5024372d2c50cd0699d69ac9460f1abe2c139409",
+    "scripts/tests/test_staged_diagnostic_inspection.py": "3e9b6b83f917422d5f630b32533ad02463af7616dc01ac69b74c241553e4be17"
+  },
+  "baseline_owner_sha256": "81f6a12a8ecb46cdc9484157b16126e0dd1000e310b036b5c4e921f04f08f5db",
+  "current": {
+    "tests": 24,
+    "failures": 0,
+    "errors": 0,
+    "success": true,
+    "failed_tests": []
+  },
+  "baseline": {
+    "tests": 24,
+    "failures": 1,
+    "errors": 4,
+    "success": false,
+    "failed_tests": [
+      "test_source_only_retry_and_attention_claims_require_matching_evidence (feb68_staged_tests.StagedDiagnosticInspectionTest.test_source_only_retry_and_attention_claims_require_matching_evidence) (change=2)",
+      "test_legacy_source_only_retry_flag_remains_readable (feb68_staged_tests.StagedDiagnosticInspectionTest.test_legacy_source_only_retry_flag_remains_readable)",
+      "test_source_only_retry_and_attention_claims_require_matching_evidence (feb68_staged_tests.StagedDiagnosticInspectionTest.test_source_only_retry_and_attention_claims_require_matching_evidence)",
+      "test_source_only_review_does_not_recommend_retry_or_claim_capture_is_complete (feb68_staged_tests.StagedDiagnosticInspectionTest.test_source_only_review_does_not_recommend_retry_or_claim_capture_is_complete)",
+      "test_complete_dependency_closure_does_not_hide_source_only_omissions (feb68_staged_tests.DiagnosticBundleInspectionTest.test_complete_dependency_closure_does_not_hide_source_only_omissions)"
+    ]
+  },
+  "original_uploaded_archive": {
+    "sha256": "ca763a2f9bdba210f637133417414962ac080336936e564e16d0c363416118cc",
+    "result": "partial",
+    "captureCompleted": false,
+    "needsAttention": true,
+    "retryRecommended": true,
+    "stage_count": 20
+  }
+}

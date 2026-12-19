@@ -12,6 +12,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportAttachment
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportAttachmentCapture
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBatch
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBatchSnapshot
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBurstWindow
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportManualCapture
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportOutbox
@@ -22,9 +25,11 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -42,7 +47,12 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     private val mutableRoute = MutableStateFlow<IssueReportRoute?>(null)
     private val mutableDraft = MutableStateFlow(ManualDraft())
     private val setupInProgress = MutableStateFlow(false)
-    private val selectedReportId = MutableStateFlow<String?>(null)
+    private val promptsVisible = MutableStateFlow(false)
+    private val reviewedIncident = MutableStateFlow<IssueReportBatchSnapshot?>(null)
+    private val incidentWindow = IssueReportBurstWindow()
+    private data class ReportSelection(val reportId: String, val generation: Long, val closeWhenSent: Boolean)
+    private var modalGeneration = 0L
+    private val selectedReport = MutableStateFlow<ReportSelection?>(null)
     private val announced = MutableStateFlow<Set<String>>(emptySet())
     private val preferences by lazy { context.getSharedPreferences("issue_report_receipts", Context.MODE_PRIVATE) }
     internal val saving = mutableSaving.asStateFlow()
@@ -53,16 +63,49 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     internal val routes = mutableRoutes.asStateFlow()
     internal val route = mutableRoute.asStateFlow()
     internal val draft = mutableDraft.asStateFlow()
-    internal val submission = combine(mutableReports, selectedReportId) { reports, id -> reports.firstOrNull { it.reportId == id } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    internal val receipts = combine(mutableReports, selectedReportId, announced) { reports, selected, seen ->
-        reports.filter { it.reportId != selected && it.state in setOf(IssueReportOutbox.State.SENT, IssueReportOutbox.State.FAILED) && it.receiptKey !in seen }
+    internal data class SubmissionPresentation(val report: IssueReportOutbox.Entry, val showSuccess: Boolean)
+
+    // A single emission owns the progress-to-success transition. Independent flows
+    // can briefly remove the dialog or expose an unrelated pending incident.
+    internal val submissionPresentation = combine(mutableReports, selectedReport) { reports, selected ->
+        reports.firstOrNull { it.reportId == selected?.reportId }?.let { report ->
+            SubmissionPresentation(report, selected?.closeWhenSent == true && report.state == IssueReportOutbox.State.SENT)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val receipts = combine(mutableReports, selectedReport, announced) { reports, selected, seen ->
+        reports.filter { it.reportId != selected?.reportId && it.state in setOf(IssueReportOutbox.State.SENT, IssueReportOutbox.State.FAILED) && it.receiptKey !in seen }
     }
-    internal val currentIncident = combine(IssueReportIncidents.pending, LocalDiagnosticsPolicy.state, IssueReportIncidents.privateSession, setupInProgress) { reports, debug, isPrivate, setup ->
-        reports.firstOrNull().takeIf { debug && !isPrivate && !setup }
+    internal val currentIncident = combine(reviewedIncident, LocalDiagnosticsPolicy.state, IssueReportIncidents.privateSession, setupInProgress) { snapshot, debug, isPrivate, setup ->
+        snapshot.takeIf { debug && !isPrivate && !setup }
     }
 
     init {
+        viewModelScope.launch {
+            val available = combine(LocalDiagnosticsPolicy.state, IssueReportIncidents.privateSession) { debug, isPrivate -> debug && !isPrivate }
+            val canPresent = combine(setupInProgress, mutableManual, selectedReport, promptsVisible) { setup, manual, selected, visible -> visible && !setup && !manual && selected == null }
+            combine(IssueReportIncidents.pending, available, canPresent, reviewedIncident) { pending, allowed, present, frozen ->
+                IncidentReviewInput(pending, allowed, present, frozen)
+            }.collectLatest { input ->
+                if (!input.allowed) {
+                    incidentWindow.reset()
+                    reviewedIncident.value = null
+                    return@collectLatest
+                }
+                if (input.frozen != null) return@collectLatest
+                incidentWindow.observe(input.pending, System.currentTimeMillis())
+                if (!input.present) return@collectLatest
+                val remaining = incidentWindow.remainingMillis(System.currentTimeMillis()) ?: return@collectLatest
+                delay(remaining)
+                try {
+                    reviewedIncident.value = withContext(Dispatchers.Default) { incidentWindow.snapshot(System.currentTimeMillis()) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Evidence stays pending; a reporting failure must not crash the conversation.
+                    mutableError.value = Notice.SaveFailed
+                }
+            }
+        }
         viewModelScope.launch {
             combine(LocalDiagnosticsPolicy.state, IssueReportIncidents.privateSession) { debug, isPrivate -> debug && !isPrivate }
                 .collect { available ->
@@ -80,6 +123,8 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     }
 
     internal fun openManual() {
+        modalGeneration++
+        selectedReport.value = null
         setupInProgress.value = false
         mutableError.value = null
         // This timestamp describes report creation, not an inferred failure time.
@@ -88,18 +133,24 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
         refreshAvailability()
     }
 
+    internal fun setPromptsVisible(visible: Boolean) {
+        promptsVisible.value = visible
+    }
+
     internal fun closeManual() {
-        if (!mutableSaving.value) {
-            mutableError.value = null
-            mutableManual.value = false
-        }
+        // Dismiss only the UI. An already accepted outbox operation retains its
+        // identity and continues independently of the dialog window.
+        modalGeneration++
+        mutableError.value = null
+        mutableManual.value = false
     }
 
     /** The user selects current download observations; the usual preview and approval remain required. */
     internal fun openVoiceDownloadReport() {
         if (mutableSaving.value) return
+        modalGeneration++
         setupInProgress.value = false
-        selectedReportId.value = null
+        selectedReport.value = null
         mutableError.value = null
         mutableManualPreview.value = IssueReport.manual("", "", emptyList())
         mutableDraft.value = ManualDraft(
@@ -113,10 +164,11 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     }
 
     internal fun selectReport(reportId: String) {
+        modalGeneration++
         mutableManual.value = false
         mutableError.value = null
-        selectedReportId.value = reportId
         val report = mutableReports.value.firstOrNull { it.reportId == reportId }
+        selectedReport.value = ReportSelection(reportId, modalGeneration, report != null && report.state != IssueReportOutbox.State.SENT)
         mutableRoute.value = report?.route ?: defaultRoute(mutableRoutes.value)
         refreshAvailability()
     }
@@ -179,21 +231,29 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     }
 
     internal fun closeForSetup() {
+        modalGeneration++
         setupInProgress.value = true
         mutableManual.value = false
-        selectedReportId.value = null
+        selectedReport.value = null
     }
 
     internal fun completeSetup() {
         if (setupInProgress.compareAndSet(expect = true, update = false)) refreshAvailability()
     }
 
+    internal fun finishSuccess(reportId: String) {
+        val selected = selectedReport.value
+        if (selected == null || selected.reportId != reportId || !selected.closeWhenSent || mutableReports.value.none { it.reportId == reportId && it.state == IssueReportOutbox.State.SENT }) return
+        closeSubmission()
+    }
+
     internal fun closeSubmission() {
-        val saved = submission.value
+        val saved = mutableReports.value.firstOrNull { it.reportId == selectedReport.value?.reportId }
+        modalGeneration++
+        selectedReport.value = null
+        mutableError.value = null
         viewModelScope.launch {
             if (saved?.state in setOf(IssueReportOutbox.State.SENT, IssueReportOutbox.State.FAILED)) saved?.let { acknowledge(it) }
-            selectedReportId.value = null
-            mutableError.value = null
         }
     }
 
@@ -243,6 +303,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
             original?.feature == "app" -> "APP"
             else -> null
         }
+        modalGeneration++
         mutableManualPreview.value = IssueReport.manual("", "", emptyList())
         mutableDraft.value = ManualDraft(
             title = original?.title?.takeIf(String::isNotBlank) ?: original?.errorCode.orEmpty(),
@@ -250,44 +311,80 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
             diagnosticArea = area,
             relatedIssueNumber = number
         )
-        selectedReportId.value = null
+        selectedReport.value = null
         mutableError.value = null
         mutableManual.value = true
         previewManualDiagnostics(true)
         refreshAvailability()
     }
 
-    internal fun submitIncident(report: IssueReport, approvedRoute: IssueReportRoute?) {
+    internal fun submitIncident(snapshot: IssueReportBatchSnapshot, approvedRoute: IssueReportRoute?) {
         if (!LocalDiagnosticsPolicy.enabled || IssueReportIncidents.privateSession.value) return
-        enqueue(approvedRoute, incidentId = report.reportId) { report }
+        if (reviewedIncident.value != snapshot) return
+        enqueue(approvedRoute, incident = snapshot) { snapshot.report }
     }
 
-    internal fun dismissIncident(report: IssueReport) {
-        if (!mutableSaving.value) {
-            mutableError.value = null
-            viewModelScope.launch { IssueReportIncidents.dismiss(report.reportId) }
+    internal fun dismissIncident(snapshot: IssueReportBatchSnapshot) {
+        if (mutableSaving.value || reviewedIncident.value != snapshot) return
+        modalGeneration++
+        mutableError.value = null
+        viewModelScope.launch { consumeIncident(snapshot) }
+    }
+
+    internal fun exportIncident(reportId: String?, snapshotDigest: String?, uri: Uri?) {
+        if (uri == null || !LocalDiagnosticsPolicy.enabled || IssueReportIncidents.privateSession.value) return
+        val snapshot = reviewedIncident.value?.takeIf { it.report.reportId == reportId && IssueReportBatch.sha256(it.exportPayload()) == snapshotDigest }
+        if (snapshot == null) {
+            mutableError.value = Notice.DiagnosticsChanged
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    check(LocalDiagnosticsPolicy.enabled && !IssueReportIncidents.privateSession.value)
+                    require(snapshot.valid())
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(snapshot.exportPayload().encodeToByteArray()) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableError.value = Notice.SaveFailed
+            }
         }
     }
 
+    private suspend fun consumeIncident(snapshot: IssueReportBatchSnapshot) {
+        // A producer may have replaced a grouped incident while this review was open.
+        // Consume only exactly reviewed versions; newer evidence remains for the next batch.
+        snapshot.originals.forEach { IssueReportIncidents.dismissExact(it) }
+        incidentWindow.reset()
+        if (reviewedIncident.value == snapshot) reviewedIncident.value = null
+    }
+
     internal fun retrySubmission(reportId: String, approvedRoute: IssueReportRoute?) {
-        viewModelScope.launch { retry(reportId, approvedRoute) }
+        val owner = modalGeneration
+        viewModelScope.launch { if (owner == modalGeneration) retry(reportId, approvedRoute) }
     }
 
     internal suspend fun retry(reportId: String, approvedRoute: IssueReportRoute?): Boolean {
         if (!mutableSaving.compareAndSet(expect = false, update = true)) return false
+        val owner = modalGeneration
         return try {
             mutableError.value = null
             val saved = mutableReports.value.firstOrNull { it.reportId == reportId } ?: return false
             val destination = approvedRoute ?: return false
             if (saved.mayHaveBeenSubmitted && saved.route != destination) return false
             IssueReportWorker.retry(context, reportId, destination)
-            selectReport(reportId)
+            if (owner == modalGeneration) {
+                mutableManual.value = false
+                selectedReport.value = ReportSelection(reportId, owner, closeWhenSent = true)
+            }
             refresh()
             true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            mutableError.value = Notice.SaveFailed
+            if (owner == modalGeneration) mutableError.value = Notice.SaveFailed
             false
         } finally {
             mutableSaving.value = false
@@ -295,41 +392,58 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     }
 
     internal fun removeFailed(reportId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val owner = modalGeneration
+        viewModelScope.launch {
             try {
-                IssueReportOutbox.forContext(context).removeFailed(reportId)
-                selectedReportId.value = null
+                withContext(Dispatchers.IO) { IssueReportOutbox.forContext(context).removeFailed(reportId) }
+                if (owner == modalGeneration && selectedReport.value?.reportId == reportId) {
+                    modalGeneration++
+                    selectedReport.value = null
+                }
                 refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
-                mutableError.value = Notice.SaveFailed
+                if (owner == modalGeneration) mutableError.value = Notice.SaveFailed
             }
         }
     }
 
-    private fun enqueue(approvedRoute: IssueReportRoute?, incidentId: String? = null, buildReport: () -> IssueReport) {
+    private fun enqueue(approvedRoute: IssueReportRoute?, incident: IssueReportBatchSnapshot? = null, buildReport: () -> IssueReport) {
         if (!mutableSaving.compareAndSet(expect = false, update = true)) return
+        val owner = modalGeneration
         viewModelScope.launch {
             try {
-                mutableError.value = null
+                if (owner == modalGeneration) mutableError.value = null
                 val report = buildReport()
-                val saved = IssueReportWorker.enqueue(context, report, approvedRoute)
-                selectedReportId.value = saved.reportId
-                refresh()
-                if (incidentId == null) {
-                    mutableManual.value = false
-                    mutableManualPreview.value = null
-                    mutableDraft.value = ManualDraft()
-                } else {
-                    IssueReportIncidents.dismiss(incidentId)
+                if (incident != null) {
+                    withContext(Dispatchers.IO) {
+                        check(LocalDiagnosticsPolicy.enabled && !IssueReportIncidents.privateSession.value)
+                        incident.originals.forEach { IssueReportIncidents.retainCorrelation(it) }
+                    }
                 }
+                val saved = IssueReportWorker.enqueue(context, report, approvedRoute, incident)
+                // Publish the saved entry before changing modal ownership so the
+                // submission dialog never waits for the next WorkManager refresh.
+                mutableReports.update { reports -> if (reports.any { it.reportId == saved.reportId }) reports else listOf(saved) + reports }
+                if (owner == modalGeneration) {
+                    if (incident == null) {
+                        mutableManual.value = false
+                        mutableManualPreview.value = null
+                        mutableDraft.value = ManualDraft()
+                    }
+                    selectedReport.value = ReportSelection(saved.reportId, owner, closeWhenSent = true)
+                }
+                if (incident != null) consumeIncident(incident)
+                refresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IllegalArgumentException) {
-                mutableError.value = Notice.TooLarge
+                if (owner == modalGeneration) mutableError.value = Notice.TooLarge
             } catch (failure: IllegalStateException) {
-                mutableError.value = if (failure.message == IssueReportOutbox.CAPACITY_MESSAGE) Notice.StorageFull else Notice.SaveFailed
+                if (owner == modalGeneration) mutableError.value = if (failure.message == IssueReportOutbox.CAPACITY_MESSAGE) Notice.StorageFull else Notice.SaveFailed
             } catch (_: Exception) {
-                mutableError.value = Notice.SaveFailed
+                if (owner == modalGeneration) mutableError.value = Notice.SaveFailed
             } finally {
                 mutableSaving.value = false
             }
@@ -338,12 +452,14 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
 
     private suspend fun refresh() = withContext(Dispatchers.IO) { mutableReports.value = IssueReportOutbox.forContext(context).entries() }
 
+    private data class IncidentReviewInput(val pending: List<IssueReport>, val allowed: Boolean, val present: Boolean, val frozen: IssueReportBatchSnapshot?)
+
     private suspend fun refreshRoutes() {
         try {
             val available = routing.get().options()
             mutableRoutes.value = available
             val current = mutableRoute.value
-            val saved = mutableReports.value.firstOrNull { it.reportId == selectedReportId.value }
+            val saved = mutableReports.value.firstOrNull { it.reportId == selectedReport.value?.reportId }
             if (saved?.mayHaveBeenSubmitted == true) {
                 mutableRoute.value = saved.route
             } else if (current !in available) {

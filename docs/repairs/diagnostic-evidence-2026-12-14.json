@@ -1,0 +1,244 @@
+{
+  "schema": "gptmobile.audit-evidence-implementation.v1",
+  "date": "2026-12-14",
+  "owner": "/root/diagnostic_failures",
+  "branch": "audit/diagnostic-evidence-20261214",
+  "base": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "commits": [
+    "446e90600e85a01b0fdf85dc3783fb9e0b8dc45a",
+    "a69fb2724528e095a8ba22cfca2c11e65d08ed11"
+  ],
+  "integration_note": "Parent already cherry-picked main commit on concurrent latest PR changes, and owns final merge/generator/app build gates. No pushes or remote edits were made by this child.",
+  "items": [
+    {
+      "id": "B08",
+      "implementation": "One typed RepositoryGraphOperationCatalog supplies model action enum, exact graph operation identity, replay and local index effects. Checklist owner consumes the same catalog in the sibling commit. task_context_bundle is a selected-source read with cache effects; index, note and external provider work retain distinct authority and no generic replay.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphOperationCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RepositoryGraphTool.kt"
+      ],
+      "executed": [
+        "RepositoryGraphOperationCatalogTest (2)",
+        "RepositoryGraphReplayClassificationTest (1; every action in native and two selected graph forms)"
+      ],
+      "added_app_regressions": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundaryTest.kt"
+      ],
+      "limits": "Does not grant any missing tool/repository/provider permission. Physical Gateway provider operations were not invoked."
+    },
+    {
+      "id": "B09",
+      "implementation": "Compile and retain an acceptance_kind on the exact accepted clause. Quoted or negated mutation vocabulary cannot turn existing-fixture inspection into a mutation/cleanup obligation. The kind is carried through integration acceptance and ledger diagnostics; fixed labels and next action include existing-fixture inspection. Both diagnostic contract allowlists are generated from the JSON source contract.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceKind.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnostics.kt",
+        "docs/contracts/gateway-diagnostic-schema-v2.json"
+      ],
+      "executed": [
+        "GitHubAcceptanceKindTest (2)",
+        "Existing GitHubCriterionIncrementalTest production-owner host suite (13)"
+      ],
+      "added_app_regressions": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnosticsTest.kt"
+      ],
+      "limits": "Typed proof classification never supplies write authority. Full acceptance-ledger integration regression is added for canonical app CI and was not run as an Android test here."
+    },
+    {
+      "id": "B10",
+      "implementation": "Diagnostics resolve graph identities through the exact canonical graph catalog, including task_context_bundle and unreachable. Known graph prerequisite codes remain visible; unknown graph action names remain unresolved without leaking raw names or being silently treated as another operation.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphOperationCatalog.kt"
+      ],
+      "executed": [
+        "Canonical graph identity/effect host cases (3 total)"
+      ],
+      "added_app_regressions": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceDiagnosticsTest.kt"
+      ],
+      "limits": "The full diagnostic snapshot/prerequisite tests are added but require canonical app CI; they are not claimed as executed by the portable graph tests."
+    },
+    {
+      "id": "B12",
+      "implementation": "Record monotonic spans around actual receipt snapshots, approval resolution, checklist evaluation, protected loads, qualification, ledger projection, serialization, vault work, publication and checkpoint persistence. Cache one bounded checklist projection using exact current receipt digest, accepted contract, authorization, runtime, tools, preflight, budget and execution plan. Protected object reuse validates live row/chat ownership and ciphertext revisions, with authorization checked after all revision IO.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhase.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt"
+      ],
+      "executed": [
+        "GitHubEvidencePhaseTest (2)",
+        "ProtectedCheckpointBodiesTest read-cache bounds case",
+        "ProtectedCheckpointBodyStoreTest cached read, revocation and revision race cases"
+      ],
+      "integration": "Routing owner replaced session checklist calls with book.checklist. This child did not edit GitHubVerifiedSession.",
+      "limits": "No physical device performance comparison was run. Spans measure wall duration of named work, not CPU time or a claim that all historical gaps are explained."
+    },
+    {
+      "id": "B13",
+      "implementation": "Compact oversized CI workflow/job/workflow-definition/artifact rows to exact scheduling and outcome fields, preserving all admitted page identities, source digest, statuses, revision, step outcomes and continuation. Apply only to bounded handoff after the existing durable observer has received original evidence; retain generic fail-closed handling for malformed/truncated/oversized proofs.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
+      ],
+      "executed": [
+        "GitHubCiEvidenceProjectionTest (2; 100 full rows plus continuation retained)",
+        "Tool recovery production-owner host suite (60; compiles changed budget owner)"
+      ],
+      "limits": "Tool recovery host intentionally fails on GitHub transport ports; the CI branch is directly executed in the projection suite. No live GitHub inventory or new CI runs were created."
+    },
+    {
+      "id": "D01",
+      "implementation": "Split large protected bodies at stable semantic boundaries and reuse content-addressed encrypted chunks scoped to conversation and accepted task. Publish small manifests only through the existing Room CAS/fence transaction. A shared in-flight lease prevents GC from deleting another writer body; actual durable reference checks protect published owners. New protectedBodyChunks plus explicit bodyFormat prevents older blind-cleanup readers from deleting shared data; legacy protectedChunks still reads. Current-source cached reads verify ciphertext revisions and authorization before return.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodies.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayload.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubIncidentExport.kt"
+      ],
+      "executed": [
+        "ProtectedCheckpointBodiesTest (4)",
+        "ProtectedCheckpointBodyStoreTest (7 at final follow-up; actual production store and reader with deterministic storage ports)"
+      ],
+      "added_app_regressions": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedSynthesisCheckpointTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticPayloadTest.kt"
+      ],
+      "limits": "Existing 1,500,000-byte logical source, 25-chunk and per-chunk bounds remain. The host tests execute GC/read logic, not Room, Android keystore or physical process death. Older builds fail closed on new manifest format; no downgrade ability to read new snapshots is claimed."
+    },
+    {
+      "id": "D02",
+      "implementation": "New authenticated continuation references request bounded semantic row pages. Every page retains exact source and redacted-value digest, logical offset and typed continuation metadata; it explicitly grants no execution authority. Large scalar/path values yield explicit text-continuation references. The existing UI displays structured rows and uses the original authenticated reference for the next page. Legacy text continuation remains readable.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticSemanticPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReferences.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReader.kt"
+      ],
+      "executed": [
+        "WorkspaceDiagnosticSemanticPageTest (3; all 147 rows; changed source/policy; bounded oversize path)",
+        "ProtectedCheckpointBodyStoreTest current authorization and cached-read race cases"
+      ],
+      "limits": "Semantic export does not create missing source evidence or increase the protected source limit. Compose/UI and real export ZIP capture were not executed on a device."
+    },
+    {
+      "id": "H03",
+      "implementation": "Capture bounded causal exception types and safe frames with process ID, process session and crash time while keeping exception messages/paths out. Retain approved errorType/frames and local causal evidence in the report correlation index, including after dismissal and restart. Correlate a JVM exit only through recorded PID/session and a bounded crash window; root-cause attribution remains not established. Emergency VM-error handling and existing crash spool byte bound remain.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/JvmCrashCausalEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCorrelationIndex.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt"
+      ],
+      "executed": [
+        "JvmCrashCausalEvidenceTest (3)"
+      ],
+      "added_app_regressions": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCorrelationIndexTest.kt"
+      ],
+      "limits": "No historical JVM crash cause is retroactively asserted. Android uncaught-process crash, AtomicFile restart and process-exit retrieval are not physically qualified here; the added correlation index regression awaits canonical app runner."
+    },
+    {
+      "id": "H04",
+      "implementation": "Use VOICE_MICROPHONE_POLICY_SILENCED and VOICE_MICROPHONE_SYSTEM_MUTED for distinct Android capture conditions. Keep VOICE_MICROPHONE_BUSY for this app owned-lease contention. Preserve typed recovery when the Throwable is absent, existing model retention and no automatic capture recreation on policy silence.",
+      "production": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt"
+      ],
+      "executed": [
+        "Voice capture/recovery production-owner host suite (79)"
+      ],
+      "limits": "Host fixtures execute production recognizer/recovery around declared capture/decoder ports. No real microphone, OEM policy transition, Bluetooth route, model inference or Android AudioRecord device run is claimed."
+    }
+  ],
+  "cross_owner_hooks": [
+    {
+      "ids": [
+        "B07"
+      ],
+      "change": "GitHubRepresentativeScope.accepted is frozen only for newly accepted contracts; effectiveIntegrationTask applies the saved scope on continuation. Helper belongs to scheduler child."
+    },
+    {
+      "ids": [
+        "H07"
+      ],
+      "change": "recoverMissingProof loads at most16 exact known retained originals per request and64 attempted IDs per book. It validates binding/repository/head/current proof, accounts memory by delta, preserves repository mutation epoch, and changes receipt-ledger revision. Routing owner calls it before planning only while task time remains."
+    },
+    {
+      "ids": [
+        "H09"
+      ],
+      "change": "tool_permission_revision_hash is a validated optional hash and priority field in IncidentCapsule. Added causal gate projection/run identity regression and updated host CapturedProviderAuthority port. Executor gate changes belong to root."
+    }
+  ],
+  "executed_suites": [
+    {
+      "suite": "diagnostic_evidence_host",
+      "receipt": "/workspace/scratch/adc94690a791/validation/evidence-a69fb27-core/receipt.json",
+      "cases": 26,
+      "status": "PASS"
+    },
+    {
+      "suite": "diagnostic_evidence_host main commit",
+      "receipt": "/workspace/scratch/adc94690a791/validation/evidence-446e906-core/receipt.json",
+      "cases": 25,
+      "status": "PASS"
+    },
+    {
+      "suite": "voice_capture_recovery_host",
+      "receipt": "/workspace/scratch/adc94690a791/validation/evidence-voice-v2/receipt.json",
+      "cases": 79,
+      "status": "PASS"
+    },
+    {
+      "suite": "criterion_incremental_host",
+      "receipt": "/workspace/scratch/adc94690a791/validation/evidence-criterion/receipt.json",
+      "cases": 13,
+      "status": "PASS"
+    },
+    {
+      "suite": "tool_recovery_host",
+      "receipt": "/workspace/scratch/adc94690a791/validation/evidence-tool-recovery-v2/receipt.json",
+      "cases": 60,
+      "status": "PASS",
+      "extra_dependency": "kotlinx-coroutines-test-jvm-1.11.0.jar"
+    },
+    {
+      "suite": "github_self_test_dependencies_host",
+      "receipt": "/workspace/scratch/adc94690a791/validation/evidence-self-test-dependencies/receipt.json",
+      "cases": 20,
+      "status": "PASS"
+    }
+  ],
+  "static_checks": [
+    {
+      "check": "ktlint1.3.1 changed Kotlin files",
+      "files": 48,
+      "status": "PASS",
+      "log": "/workspace/scratch/adc94690a791/validation/evidence-ktlint-final.log"
+    },
+    {
+      "check": "git diff --check",
+      "status": "PASS"
+    }
+  ],
+  "not_executed": [
+    "Full Gradle Android app compilation / app unit runner by this child",
+    "Room/keystore process-death integration",
+    "Physical microphone / OEM policy recovery",
+    "Real JVM fatal-process crash and ApplicationExitInfo recovery",
+    "Live Gateway/GitHub/network operations",
+    "Device performance comparison of historical inter-tool gaps"
+  ],
+  "generator_note": "Reviewed JSON contract and generated diagnostic allowlists are in the commit. Full generator stopped in this sparse checkout at absent authentication/repository_operation_report_contract.py; parent complete checkout owns final canonical generation.",
+  "storage_boundaries": "No byte/chunk/source export limit is raised; projections and content references never establish missing evidence or grant execution."
+}

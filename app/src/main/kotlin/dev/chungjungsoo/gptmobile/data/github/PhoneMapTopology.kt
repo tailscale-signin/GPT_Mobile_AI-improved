@@ -37,10 +37,13 @@ internal data class PhoneMapTopology(val nodes: List<JsonObject>, val edges: Lis
     companion object {
         private const val PAGE_SIZE = 256
 
-        fun key(context: GitHubTaskSnapshot, cached: Map<String, JsonObject>, paths: JsonArray?): String {
+        fun key(context: GitHubTaskSnapshot, cached: Map<String, JsonObject>, paths: JsonArray?, tree: JsonObject): String {
             val identity = buildString {
                 appendLine(context.connectionUid)
                 appendLine(context.treeSha)
+                // One immutable tree can be observed in successively larger pages.
+                // Its SHA alone cannot identify the nodes currently available.
+                appendLine(GitHubRepositoryStateStore.digest(tree.toString()))
                 appendLine(GITHUB_TREE_CACHE_VERSION)
                 appendLine(PhoneRepositoryGraph.PARSER_VERSION)
                 appendLine(paths.orEmpty().filterIsInstance<JsonPrimitive>().take(8).distinct().sortedBy { it.toString() })
@@ -52,7 +55,7 @@ internal data class PhoneMapTopology(val nodes: List<JsonObject>, val edges: Lis
                     appendLine(shard?.get("complete"))
                 }
             }
-            return "phone-graph:topology-v1:" + GitHubRepositoryStateStore.digest(identity)
+            return "phone-graph:topology-v2:" + GitHubRepositoryStateStore.digest(identity)
         }
 
         suspend fun load(store: GitHubRepositoryStateStore, scope: String, key: String): PhoneMapTopology? {

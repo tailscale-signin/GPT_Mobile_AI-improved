@@ -106,6 +106,28 @@ def control_transition(job, following, action):
         plan['nodes'][-1]['state'] = 'blocked' if following == 'NEEDS_INPUT' else states[following]
 
 
+def resume_revalidation(job):
+    """A parked merge was not executed; revalidation gets its own honest node."""
+    plan = job.get('data', {}).get('integration_batch')
+    if not isinstance(plan, dict) or plan.get('schema_version') != VERSION:
+        return
+    nodes = plan.get('nodes') or []
+    if not nodes or job['state'] != 'MERGE' or nodes[-1]['phase'] != 'MERGE' or nodes[-1]['state'] == 'completed' or len(nodes) >= 256:
+        raise ValueError('The retained batch plan cannot safely admit merge revalidation')
+    current = nodes[-1]
+    identifier = 'stage-' + str(len(nodes) + 1).zfill(4)
+    current.update(state='blocked', blocked_reason='MERGE_APPROVAL_INVALIDATED_BY_PAUSE', superseded_by=identifier)
+    # Revalidation depends on the work that admitted the old merge, not on a
+    # successful merge that never happened. Preserve the retired node verbatim
+    # apart from its truthful control state and explicit replacement relation.
+    nodes.append({'id': identifier, 'phase': 'CI', 'depends_on': list(current['depends_on']),
+                  'revalidates': current['id'], 'state': 'queued',
+                  'attempt': sum(1 for node in nodes if node['phase'] == 'CI') + 1, 'receipt_sha256': None})
+    plan['revision'] += 1
+    plan['state'] = 'active'
+    plan['control_receipt_sha256'] = _digest({'phase': 'MERGE', 'following': 'CI', 'action': 'resume_revalidate', 'revision': job['revision']})
+
+
 def summary(plan):
     if not isinstance(plan, dict) or plan.get('schema_version') != VERSION:
         return None

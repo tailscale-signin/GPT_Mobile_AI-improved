@@ -1,0 +1,72 @@
+{
+  "schema": "audit30.recovery-correction-validation.v1",
+  "sourceRevision": "641dd449a45f1fdf568fbbf34c74b1aae29d7f86",
+  "workingChanges": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+      "sha256": "70e06f7141a53d45a0196cbff832bc1a54121dc9f623e3ff4c88c4f99dd55e17"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt",
+      "sha256": "09961cbf041759d7b710f7b3ff5b89298509f30824fd51fdb80bec698334deaf"
+    }
+  ],
+  "unchangedOriginalHostedFailureTests": [
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt",
+      "sha256": "8de48ad4d43cc54e1ba48071490cb8a30646628bb4624da3295a87378ecbb211"
+    },
+    {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskFailureMetadataTest.kt",
+      "sha256": "f5da36774f1add63389e6e7b688cedd7478b97153056644ea555cd19b0ce9f3a"
+    }
+  ],
+  "positive": {
+    "tests": 32,
+    "failures": 0,
+    "compileExit": 0,
+    "junitExit": 0,
+    "manifest": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-fixed/manifest.json",
+    "log": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-fixed/junit.log"
+  },
+  "negativeControl": {
+    "revision": "befe00e97fe8fd1916960322b7148a2ae8ec113c",
+    "tests": 32,
+    "expectedFailures": 4,
+    "compileExit": 0,
+    "junitExit": 1,
+    "manifest": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-before/manifest.json",
+    "log": "/workspace/scratch/aee3c02edf62/execution-validation/befe-recovery-before/junit.log",
+    "failureMethods": [
+      "explicitApprovalActionSurvivesExtractionProjectionWithoutReopeningWork",
+      "unrelatedRetainedReviewFailureCannotAcquireAResumableExtractionAction",
+      "unknownOutcomesChangedAuthorityAndApprovalsKeepHigherPriority",
+      "retainedPrimaryFailureKeepsItsStageAndCannotAcquireMissingDispatchFacts"
+    ]
+  },
+  "lint": {
+    "tool": "ktlint-cli-1.3.1-all.jar",
+    "heapMiB": 256,
+    "files": [
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProjectionTest.kt"
+    ],
+    "exit": 0
+  },
+  "memory": {
+    "compilerHeapMiB": 384,
+    "testHeapMiB": 256,
+    "sequentialJvmSlot": true,
+    "fullAndroidGateBypass": false
+  },
+  "scope": "Complete current recovery object plus exact production primary-failure classification and lifecycle acceptanceFailureDetails/originalFailureIdentity; exact unchanged original failed methods and focused policy/authority/deadline/projection tests. Nonexercised Android, inventory, publication-text and acceptance-ledger diagnostic paths use explicit throwing ports documented in manifests.",
+  "independentReview": {
+    "agent": "runtime_diagnostics",
+    "result": "No blocker; current approval gate persists across canonical projection, unchanged reconciliation/authority precedence, and nonresumable retained review failures remain inspect-only."
+  },
+  "limitations": [
+    "Full Android, complete execution ledger attachment, Room, coordinator/process restart and actual provider/native dispatch were not executed in this scope. Exact-head hosted suite remains required."
+  ],
+  "historicalFailureEvidence": "/workspace/scratch/aee3c02edf62/execution-validation/befe-hosted-failure.json",
+  "gitCommitCreated": false
+}

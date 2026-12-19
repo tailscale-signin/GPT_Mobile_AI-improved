@@ -21,6 +21,8 @@ from urllib.parse import quote
 
 import requests
 
+from v14.engineering_crypto import EngineeringCipher
+
 
 SCHEMA = 'github.repository-lifecycle.v1'
 SHA = re.compile(r'^[a-f0-9]{40}(?:[a-f0-9]{24})?$')
@@ -31,6 +33,7 @@ MAX_WORKSPACE_BYTES = 1024 * 1024 * 1024
 MAX_RETAINED_WORKSPACE_BYTES = 4 * MAX_WORKSPACE_BYTES
 MIN_FREE_BYTES = 256 * 1024 * 1024
 OWNER_LEASE_MS = 30000
+MAX_HTTP_REQUESTS = 10000
 TERMINAL = {'VERIFIED', 'RECONCILE_REQUIRED', 'BLOCKED', 'FAILED'}
 
 
@@ -53,7 +56,7 @@ def canonical(value):
 def validate_request(value):
     common = {'operation', 'source_owner', 'source_repo', 'source_ref', 'expected_actor_id', 'source_commit_sha'}
     importing = isinstance(value, dict) and value.get('operation') == 'import_repository'
-    allowed = common | ({'destination_owner', 'destination_repo', 'owner_type', 'visibility', 'copy_mode'} if importing else set())
+    allowed = common | ({'destination_owner', 'destination_repo', 'owner_type', 'visibility', 'copy_mode'} if importing else {'clone_mode', 'sparse_directories'})
     if not isinstance(value, dict) or set(value) - allowed or value.get('operation') not in {'clone_repository', 'import_repository'}:
         raise RepositoryLifecycleError('REPOSITORY_REQUEST_INVALID', 'Choose an explicit supported repository operation.', 400)
     result = dict(value)
@@ -72,6 +75,23 @@ def validate_request(value):
         raise RepositoryLifecycleError('REPOSITORY_ACTOR_REQUIRED', 'Verify the GitHub account before this operation.', 400)
     if 'source_commit_sha' in result and (not isinstance(result['source_commit_sha'], str) or not SHA.fullmatch(result['source_commit_sha'])):
         raise RepositoryLifecycleError('REPOSITORY_COMMIT_INVALID', 'Use an exact source commit SHA.', 400)
+    if result.get('clone_mode') == 'full':
+        del result['clone_mode']
+    if 'clone_mode' in result or 'sparse_directories' in result:
+        if result.get('clone_mode') != 'blobless' or 'source_commit_sha' not in result:
+            raise RepositoryLifecycleError('REPOSITORY_FILTER_INVALID', 'Select blobless mode and pin the source commit.', 400)
+        if 'sparse_directories' in result:
+            directories = result['sparse_directories']
+            if (not isinstance(directories, list) or not 1 <= len(directories) <= 32
+                    or not all(isinstance(path, str) and 1 <= len(path) <= 240 and all(
+                        re.fullmatch(r'[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}', part)
+                        and not part.endswith('.') and part.lower() != '.git' for part in path.split('/'))
+                               for path in directories)):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_INVALID', 'Choose one to 32 literal repository directories.', 400)
+            folded = [path.lower() for path in directories]
+            if len(set(folded)) != len(folded) or any(a.startswith(b + '/') for a in folded for b in folded):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_INVALID', 'Use distinct non-overlapping directories.', 400)
+            result['sparse_directories'] = sorted(directories)
     if importing:
         if result.get('owner_type') not in {'user', 'organization'} or result.get('visibility') not in {'private', 'public'} or result.get('copy_mode') != 'history':
             raise RepositoryLifecycleError('REPOSITORY_DESTINATION_REQUIRED', 'Choose the destination owner type, visibility and history copy mode.', 400)
@@ -175,6 +195,8 @@ class SafeGit:
             raise RepositoryLifecycleError('REPOSITORY_DISK_LIMIT', 'The gateway host needs more free disk space before this repository operation.')
 
     def run(self, args, cwd, token, *, timeout=300, maximum=4 * 1024 * 1024, input_bytes=None, lfs_url=None):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         if not self.executable:
             raise RepositoryLifecycleError('REPOSITORY_GIT_REQUIRED', 'Install Git on the gateway host before using repository operations.', 412)
         self.disk_budget(cwd)
@@ -185,6 +207,7 @@ class SafeGit:
         env.update(GIT_CONFIG_COUNT=str(index + 1))
         env['GIT_CONFIG_KEY_' + str(index)] = 'lfs.storage'
         env['GIT_CONFIG_VALUE_' + str(index)] = str(workspace / 'lfs-storage')
+        require_managed_github_credential_use()
         process = subprocess.Popen([self.executable, *args], cwd=cwd, env=env,
                                    shell=False, stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=os.name == 'posix')
@@ -264,6 +287,7 @@ class RepositoryLifecycle:
         available = getattr(self.backend, 'available', None)
         configured = bool(self.root and self.git and self.git.available() and self.store.runtime.GATEWAY_DURABLE_JOBS and callable(available) and available())
         return {'schema': SCHEMA, 'enabled': configured, 'operations': ['clone_repository', 'import_repository'] if configured else [],
+                'clone_modes': ['full', 'blobless'] if configured else [], 'sparse_cone_limit': 32 if configured else 0,
                 'copy_modes': ['history'] if configured else [], 'requires_expected_actor_id': True,
                 'remote_authorization_verified': False, 'max_source_size_kib': MAX_SOURCE_SIZE_KIB, 'max_refs': MAX_REFS,
                 'max_workspace_bytes': MAX_WORKSPACE_BYTES, 'min_free_bytes': MIN_FREE_BYTES}
@@ -273,6 +297,11 @@ class RepositoryLifecycle:
             db.execute('CREATE TABLE IF NOT EXISTS repository_lifecycle_operations ('
                        'id TEXT PRIMARY KEY, principal TEXT NOT NULL, request_digest TEXT NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS repository_lifecycle_instances (id TEXT PRIMARY KEY, heartbeat_ms INTEGER NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS repository_lifecycle_requests ('
+                       'request_id TEXT PRIMARY KEY, operation_id TEXT NOT NULL, principal TEXT NOT NULL, '
+                       'started TEXT NOT NULL, finished TEXT)')
+            db.execute('CREATE INDEX IF NOT EXISTS repository_lifecycle_request_scope '
+                       'ON repository_lifecycle_requests(operation_id,principal)')
             return action(db)
         return self.store.tx(run)
 
@@ -425,7 +454,7 @@ class RepositoryLifecycle:
         names = {'schema', 'operation_id', 'request_digest', 'operation', 'status', 'phase', 'source_repository', 'source_commit_sha',
                  'source_tree_sha', 'destination_tree_sha', 'destination_repository', 'repository_id', 'visibility',
                  'copy_mode', 'history_preserved', 'ref_count', 'refs_sha256', 'workspace_id', 'checked_out_sha',
-                 'remote_url', 'remote_state_verified', 'observed_at_ms', 'error_code', 'message', 'lfs_objects'}
+                 'clone_mode', 'sparse_directories', 'initial_deferred_objects', 'remote_url', 'remote_state_verified', 'observed_at_ms', 'error_code', 'message', 'lfs_objects'}
         return {name: value for name, value in row.items() if name in names and value is not None}
 
     def _authorize(self, owner):
@@ -434,24 +463,143 @@ class RepositoryLifecycle:
         if getattr(self.backend, 'stopping', threading.Event()).is_set():
             raise RepositoryLifecycleError('REPOSITORY_HOST_STOPPING', 'The gateway is stopping. Inspect this operation after reconnecting.', 503)
 
-    def _api(self, path, token, method='GET', body=None):
+    def request_receipts(self, owner, operation_id, *, after=0, limit=100):
+        """Read bounded diagnostics without refreshing or redispatching the operation."""
+        self._authorize(owner)
+        if type(after) is not int or not 0 <= after < 2**63 or type(limit) is not int or not 1 <= limit <= 100:
+            raise RepositoryLifecycleError('REPOSITORY_RECEIPT_PAGE_INVALID', 'Choose a bounded repository request receipt page.', 400)
+        if not isinstance(operation_id, str) or not re.fullmatch(r'repoop_[a-f0-9]{32}', operation_id):
+            raise RepositoryLifecycleError('REPOSITORY_OPERATION_UNKNOWN', 'The saved repository operation is unavailable.', 404)
+
+        def read(db):
+            operation = db.execute('SELECT request_digest FROM repository_lifecycle_operations WHERE id=? AND principal=?',
+                                   (operation_id, owner)).fetchone()
+            if operation is None:
+                raise RepositoryLifecycleError('REPOSITORY_OPERATION_UNKNOWN', 'The saved repository operation is unavailable.', 404)
+            rows = db.execute('SELECT rowid,request_id,started,finished FROM repository_lifecycle_requests '
+                              'WHERE operation_id=? AND principal=? AND rowid>? ORDER BY rowid LIMIT ?',
+                              (operation_id, owner, after, limit + 1)).fetchall()
+            cipher = EngineeringCipher.records(db) if rows else None
+            records = []
+            for sequence, request_id, started, finished in rows[:limit]:
+                admission = json.loads(cipher.decrypt(request_id + ':started', started))
+                result = json.loads(cipher.decrypt(request_id + ':finished', finished)) if finished is not None else None
+                if (admission.get('operation_id') != operation_id or admission.get('request_digest') != operation[0]
+                        or admission.get('physical_request_id') != request_id
+                        or result is not None and (result.get('operation_id') != operation_id or result.get('physical_request_id') != request_id)):
+                    raise RepositoryLifecycleError('REPOSITORY_REQUEST_RECEIPT_UNAVAILABLE', 'The repository request receipt could not be verified.')
+                # An unfinished admission does not establish whether its request
+                # reached GitHub, and no transport receipt proves task completion.
+                records.append({'sequence': sequence, 'started': admission, 'finished': result, 'completion_authority': False})
+            return {'schema': 'github.repository-requests.v1', 'operation_id': operation_id, 'request_digest': operation[0],
+                    'requests': records, 'after': rows[min(limit, len(rows)) - 1][0] if rows else after,
+                    'has_more': len(rows) > limit, 'completion_authority': False}
+        return self._tx(read)
+
+    @staticmethod
+    def _require_request_owner(db, row):
+        saved = db.execute('SELECT request_digest,data FROM repository_lifecycle_operations WHERE id=? AND principal=?',
+                           (row['operation_id'], row['principal'])).fetchone()
+        retained = json.loads(saved[1]) if saved is not None else None
+        if (retained is None or saved[0] != row['request_digest']
+                or any(retained.get(key) != row.get(key) for key in ('owner_instance', 'revision', 'status', 'phase'))):
+            raise RepositoryLifecycleError('REPOSITORY_OWNER_CHANGED',
+                'The saved repository operation changed. Reconcile its existing result before dispatching another request.')
+
+    def _request_started(self, row, request_id, method, path, queue_wait_ms):
+        value = {'physical_request_id': request_id, 'operation_id': row['operation_id'],
+                 'request_digest': row['request_digest'], 'operation_revision': row.get('revision', 0),
+                 'phase': row['phase'], 'method': method, 'path': path,
+                 'queue_wait_ms': queue_wait_ms, 'observed_at_ms': int(time.time() * 1000),
+                 'completion_authority': False}
+        def save(db):
+            self._require_request_owner(db, row)
+            count = db.execute('SELECT COUNT(*) FROM repository_lifecycle_requests WHERE operation_id=?',
+                               (row['operation_id'],)).fetchone()[0]
+            if count >= MAX_HTTP_REQUESTS:
+                raise RepositoryLifecycleError('REPOSITORY_REQUEST_JOURNAL_FULL',
+                    'The repository request journal is full. No further request was dispatched.', 503)
+            # This journal can be the first encrypted table in a host database.
+            # Never replace a missing key while any earlier request is retained.
+            existing = db.execute('SELECT 1 FROM repository_lifecycle_requests LIMIT 1').fetchone()
+            cipher = EngineeringCipher.records(db, create=existing is None)
+            encoded = cipher.encrypt(request_id + ':started', canonical(value))
+            db.execute('INSERT INTO repository_lifecycle_requests VALUES(?,?,?,?,NULL)',
+                       (request_id, row['operation_id'], row['principal'], encoded))
+        self._tx(save)
+
+    def _request_finished(self, row, request_id, status, success, elapsed_ms, dispatched):
+        value = {'physical_request_id': request_id, 'operation_id': row['operation_id'],
+                 'status': status, 'success': success, 'transport_and_decode_ms': elapsed_ms,
+                 'dispatched': dispatched, 'observed_at_ms': int(time.time() * 1000), 'completion_authority': False}
+        def save(db):
+            encoded = EngineeringCipher.records(db).encrypt(request_id + ':finished', canonical(value))
+            changed = db.execute('UPDATE repository_lifecycle_requests SET finished=? '
+                'WHERE request_id=? AND operation_id=? AND principal=? AND finished IS NULL',
+                (encoded, request_id, row['operation_id'], row['principal'])).rowcount
+            if changed != 1:
+                raise RepositoryLifecycleError('REPOSITORY_REQUEST_RECEIPT_UNAVAILABLE',
+                    'The physical repository request receipt could not be retained.')
+        self._tx(save)
+
+    def _api(self, path, token, method='GET', body=None, *, row):
+        from v14.github_credential_use import require_managed_github_credential_use
+        require_managed_github_credential_use()
         headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
-        with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body, timeout=(10, 60), allow_redirects=False, stream=True) as response:
-            if not 200 <= response.status_code < 300:
-                raise RepositoryLifecycleError('REPOSITORY_HTTP_REJECTED', 'GitHub did not admit the exact repository operation. Verify its target and account.', response.status_code)
-            value = self.backend.read_response(response, False)
-            if not isinstance(value, dict):
-                raise RepositoryLifecycleError('REPOSITORY_RESPONSE_INVALID', 'The GitHub response could not be verified.')
-            return value
+        governor = self.backend.github_governor
+        queued = time.monotonic()
+        stopped = lambda: self.backend.stopping.is_set() or time.monotonic() >= row.get('_deadline', float('inf'))
+        with governor.lease(token, mutating=method not in {'GET', 'HEAD'}, cancelled=stopped):
+            require_managed_github_credential_use()
+            self._authorize(row['principal'])
+            if stopped():
+                raise RepositoryLifecycleError('REPOSITORY_DEADLINE', 'The repository operation exceeded its total deadline.')
+            request_id = 'ghr_' + uuid.uuid4().hex
+            self._request_started(row, request_id, method, path, max(0, int((time.monotonic() - queued) * 1000)))
+            started, status, success, failed, dispatched = time.monotonic(), None, False, False, False
+            try:
+                # Admission and its durable journal may have waited on another
+                # worker. Recheck immediately before crossing the network fence.
+                self._authorize(row['principal'])
+                self._tx(lambda db: self._require_request_owner(db, row))
+                if stopped():
+                    raise RepositoryLifecycleError('REPOSITORY_DEADLINE', 'The repository operation exceeded its total deadline.')
+                require_managed_github_credential_use()
+                dispatched = True
+                with requests.request(method, 'https://api.github.com' + path, headers=headers, json=body,
+                                      timeout=(10, 60), allow_redirects=False, stream=True) as response:
+                    status = response.status_code
+                    governor.observe(token, status, response.headers)
+                    if not 200 <= status < 300:
+                        raise RepositoryLifecycleError('REPOSITORY_HTTP_REJECTED', 'GitHub did not admit the exact repository operation. Verify its target and account.', status)
+                    value = self.backend.read_response(response, False)
+                    if not isinstance(value, dict):
+                        raise RepositoryLifecycleError('REPOSITORY_RESPONSE_INVALID', 'The GitHub response could not be verified.')
+                    success = True
+                    return value
+            except BaseException:
+                failed = True
+                success = False
+                raise
+            finally:
+                try:
+                    self._request_finished(row, request_id, status, success, max(0, int((time.monotonic() - started) * 1000)), dispatched)
+                except Exception:
+                    # Keep the original HTTP/transport error. A successful read
+                    # or write cannot hide failure to retain its observation.
+                    if not failed:
+                        raise RepositoryLifecycleError('REPOSITORY_REQUEST_RECEIPT_UNAVAILABLE',
+                            'The physical repository request receipt could not be retained.') from None
 
     def _credentials(self, row):
         self._authorize(row['principal'])
         token = self.backend.token()
-        actor = self._api('/user', token)
-        if actor.get('id') != row['request']['expected_actor_id']:
+        actor = self._api('/user', token, row=row)
+        if type(actor.get('id')) is not int or actor['id'] <= 0 or actor['id'] != row['request']['expected_actor_id']:
             raise RepositoryLifecycleError('REPOSITORY_ACTOR_CHANGED', 'The gateway host GitHub account differs from the approved account.', 403)
         if row['operation'] == 'import_repository' and row['request']['owner_type'] == 'user' and str(actor.get('login', '')).lower() != row['request']['destination_owner'].lower():
             raise RepositoryLifecycleError('REPOSITORY_OWNER_CHANGED', 'The approved destination owner is not the authenticated GitHub user.', 403)
+        self.backend.github_governor.bind_account(token, actor['id'])
         return token
 
     @staticmethod
@@ -487,25 +635,29 @@ class RepositoryLifecycle:
         return workspace
 
     def _git(self, row, args, cwd, token, **kwargs):
+        from v14.github_credential_use import require_managed_github_credential_use
         self._authorize(row['principal'])
         remaining = row.get('_deadline', time.monotonic() + 300) - time.monotonic()
         if remaining <= 0:
             raise RepositoryLifecycleError('REPOSITORY_DEADLINE', 'The repository operation exceeded its total deadline.')
+        require_managed_github_credential_use()
         return self.git.run(args, cwd, token, timeout=min(300, remaining), **kwargs)
 
     def _source(self, row, token, workspace):
         root = self._root(row['source_repository'])
-        source = self._api(root, token)
+        source = self._api(root, token, row=row)
         if (str(source.get('full_name', '')).lower() != row['source_repository'].lower() or type(source.get('id')) is not int or source['id'] <= 0
                 or type(source.get('size')) is not int or not 0 <= source['size'] <= MAX_SOURCE_SIZE_KIB):
             raise RepositoryLifecycleError('REPOSITORY_SOURCE_UNVERIFIED', 'The exact source identity or supported repository size could not be verified.')
-        commit = self._api(root + '/commits/' + quote(row['request']['source_ref'], safe=''), token)
+        commit = self._api(root + '/commits/' + quote(row['request']['source_ref'], safe=''), token, row=row)
         sha, tree = commit.get('sha'), commit.get('commit', {}).get('tree', {}).get('sha')
         if not isinstance(sha, str) or not SHA.fullmatch(sha) or not isinstance(tree, str) or not SHA.fullmatch(tree) or row['request'].get('source_commit_sha', sha) != sha:
             raise RepositoryLifecycleError('REPOSITORY_SOURCE_CHANGED', 'The requested source commit could not be verified. Resolve it again before importing.')
         self._save(row, source_repository_id=source['id'], source_commit_sha=sha, source_tree_sha=tree, source_default_branch=source.get('default_branch'), phase='SOURCE_VERIFIED')
         target = workspace / ('mirror.git' if row['operation'] == 'import_repository' else 'checkout')
         args = ['clone', '--mirror' if row['operation'] == 'import_repository' else '--no-checkout', '--no-recurse-submodules', '--', self._url(row['source_repository']), str(target)]
+        if row['request'].get('clone_mode') == 'blobless':
+            args.insert(1, '--filter=blob:none')
         self._git(row, args, workspace, token)
         ref = row['request']['source_ref']
         if row['operation'] == 'clone_repository' and not SHA.fullmatch(ref) and not ref.startswith('refs/tags/'):
@@ -525,6 +677,50 @@ class RepositoryLifecycle:
         if resolved != sha or actual_tree != tree:
             raise RepositoryLifecycleError('REPOSITORY_SOURCE_CHANGED', 'The source changed between GitHub inspection and Git fetch. No destination was created.')
         return target
+
+    def _partial_checkout(self, row, checkout, token):
+        sha = row['source_commit_sha']
+        directories = row['request'].get('sparse_directories', [])
+        # Cloning can succeed with a warning when the server ignores filtering.
+        # Require real deferred objects before materializing anything.
+        listing = self._git(row, ['rev-list', '--objects', '--missing=print', '--no-object-names', sha],
+                            checkout, token).decode('ascii').splitlines()
+        missing = sum(item.startswith('?') and bool(SHA.fullmatch(item[1:])) for item in listing)
+        if not missing:
+            raise RepositoryLifecycleError('REPOSITORY_FILTER_UNVERIFIED', 'The source did not demonstrate blob filtering.')
+        if directories:
+            entries = self._git(row, ['ls-tree', '-d', '--name-only', '-z', sha, '--', *directories], checkout, token)
+            if sorted(entries.rstrip(b'\0').split(b'\0')) != [path.encode() for path in directories]:
+                raise RepositoryLifecycleError('REPOSITORY_CONE_MISSING', 'Every directory must exist as a tree in the selected commit.')
+            self._git(row, ['sparse-checkout', 'set', '--cone', '--no-sparse-index', '--stdin'],
+                      checkout, token, input_bytes=('\n'.join(directories) + '\n').encode())
+        self._git(row, ['checkout', '--detach', sha, '--'], checkout, token)
+        self._save(row, clone_mode='blobless', sparse_directories=directories, initial_deferred_objects=missing)
+
+    def _verify_partial(self, row, checkout, token):
+        def read(*args):
+            return self._git(row, ['--no-lazy-fetch', *args], checkout, token)
+        directories = row['request'].get('sparse_directories', [])
+        if (row.get('clone_mode') != 'blobless' or row.get('sparse_directories') != directories
+                or not row.get('initial_deferred_objects')
+                or read('config', '--bool', 'remote.origin.promisor').strip() != b'true'
+                or read('config', 'remote.origin.partialclonefilter').strip() != b'blob:none'):
+            raise RepositoryLifecycleError('REPOSITORY_FILTER_UNVERIFIED', 'The saved partial clone settings changed.')
+        if directories:
+            if (read('config', '--bool', 'core.sparseCheckoutCone').strip() != b'true'
+                    or sorted(read('sparse-checkout', 'list').decode().splitlines()) != directories):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_CHANGED', 'The saved sparse directory selection changed.')
+        # Cone mode includes the root and the files immediately inside every
+        # ancestor. Inspect the actual skip-worktree bits as well as the config.
+        cones = [path.encode() + b'/' for path in directories]
+        for entry in read('ls-files', '-t', '-z').split(b'\0'):
+            if not entry:
+                continue
+            flag, _, name = entry.partition(b' ')
+            parent = name.rpartition(b'/')[0]
+            wanted = not cones or not parent or any(name.startswith(cone) or cone.startswith(parent + b'/') for cone in cones)
+            if flag != (b'H' if wanted else b'S'):
+                raise RepositoryLifecycleError('REPOSITORY_CONE_CHANGED', 'The checkout index no longer matches the requested directories.')
 
     def _lfs(self, row, checkout, token):
         if row.get('source_refs'):
@@ -564,6 +760,8 @@ class RepositoryLifecycle:
                 pointers[oid] = size
                 by_blob[sha] = {'oid': oid, 'size': size}
         if pointers:
+            if row.get('clone_mode') == 'blobless':
+                raise RepositoryLifecycleError('REPOSITORY_PARTIAL_LFS', 'Use a full clone to verify and materialize Git LFS assets.')
             if sum(pointers.values()) > MAX_WORKSPACE_BYTES:
                 raise RepositoryLifecycleError('REPOSITORY_DISK_LIMIT', 'The source LFS objects exceed this host workspace budget. No destination was created.')
             try:
@@ -591,10 +789,10 @@ class RepositoryLifecycle:
             raise RepositoryLifecycleError('REPOSITORY_LFS_UNVERIFIED', 'A source LFS object does not match its recorded SHA-256.')
 
     def _verify_source(self, row, token):
-        source = self._api(self._root(row['source_repository']), token)
+        source = self._api(self._root(row['source_repository']), token, row=row)
         if source.get('id') != row['source_repository_id'] or str(source.get('full_name', '')).lower() != row['source_repository'].lower():
             raise RepositoryLifecycleError('REPOSITORY_SOURCE_CHANGED', 'The original source repository identity has changed.')
-        commit = self._api(self._root(row['source_repository']) + '/commits/' + row['source_commit_sha'], token)
+        commit = self._api(self._root(row['source_repository']) + '/commits/' + row['source_commit_sha'], token, row=row)
         if commit.get('sha') != row['source_commit_sha'] or commit.get('commit', {}).get('tree', {}).get('sha') != row['source_tree_sha']:
             raise RepositoryLifecycleError('REPOSITORY_SOURCE_CHANGED', 'The exact original source commit is no longer verified.')
 
@@ -604,7 +802,11 @@ class RepositoryLifecycle:
         remote = self._git(row, ['remote', 'get-url', 'origin'], checkout, token).decode().strip()
         if actual != row['source_commit_sha'] or remote != self._url(row['source_repository']):
             raise RepositoryLifecycleError('REPOSITORY_CLONE_UNVERIFIED', 'The saved checkout does not match the approved source.')
-        changes = self._git(row, ['diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', 'HEAD', '--'], checkout, token)
+        partial = row['request'].get('clone_mode') == 'blobless'
+        if partial:
+            self._verify_partial(row, checkout, token)
+        options = ['--no-lazy-fetch'] if partial else []
+        changes = self._git(row, [*options, 'diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', 'HEAD', '--'], checkout, token)
         if changes:
             tree = self._git(row, ['ls-tree', '-r', '-z', 'HEAD'], checkout, token)
             entries = {}
@@ -627,7 +829,7 @@ class RepositoryLifecycle:
         return actual, remote
 
     def _destination(self, row, token):
-        value = self._api(self._root(row['destination_repository']), token)
+        value = self._api(self._root(row['destination_repository']), token, row=row)
         if (value.get('id') != row.get('repository_id') or str(value.get('full_name', '')).lower() != row['destination_repository'].lower()
                 or value.get('private') is not (row['visibility'] == 'private') or value.get('visibility', row['visibility']) != row['visibility']):
             raise RepositoryLifecycleError('REPOSITORY_DESTINATION_CHANGED', 'The destination identity or visibility differs from the saved operation.')
@@ -641,7 +843,7 @@ class RepositoryLifecycle:
         actual = ref_map(self._git(row, ['ls-remote', '--refs', '--heads', '--tags', self._url(row['destination_repository'])], workspace, token))
         if actual != row['source_refs']:
             raise RepositoryLifecycleError('REPOSITORY_IMPORT_UNVERIFIED', 'The destination heads and tags do not match the saved source inventory.')
-        commit = self._api(self._root(row['destination_repository']) + '/git/commits/' + row['source_commit_sha'], token)
+        commit = self._api(self._root(row['destination_repository']) + '/git/commits/' + row['source_commit_sha'], token, row=row)
         if commit.get('sha') != row['source_commit_sha'] or commit.get('tree', {}).get('sha') != row['source_tree_sha']:
             raise RepositoryLifecycleError('REPOSITORY_IMPORT_UNVERIFIED', 'The destination commit and tree do not match the saved source.')
         default = row.get('source_default_branch')
@@ -663,7 +865,7 @@ class RepositoryLifecycle:
         push = creation_push_arguments(destination, refs)
         token = self._credentials(row)
         try:
-            self._api(self._root(row['destination_repository']), token)
+            self._api(self._root(row['destination_repository']), token, row=row)
         except RepositoryLifecycleError as error:
             if error.status != 404:
                 raise
@@ -674,7 +876,7 @@ class RepositoryLifecycle:
         self._authorize(row['principal'])
         self._save(row, phase='CREATE_DISPATCHED', remote_write_started=True)
         self._authorize(row['principal'])
-        created = self._api(path, token, 'POST', {'name': row['request']['destination_repo'], 'private': row['visibility'] == 'private', 'auto_init': False})
+        created = self._api(path, token, 'POST', {'name': row['request']['destination_repo'], 'private': row['visibility'] == 'private', 'auto_init': False}, row=row)
         if type(created.get('id')) is not int or created['id'] <= 0:
             raise RepositoryLifecycleError('REPOSITORY_CREATE_UNVERIFIED', 'The repository creation response has no verifiable identity.')
         self._save(row, repository_id=created['id'], phase='CREATED')
@@ -696,7 +898,7 @@ class RepositoryLifecycle:
             self._destination(row, token)
             self._save(row, phase='DEFAULT_BRANCH_DISPATCHED')
             self._authorize(row['principal'])
-            self._api(self._root(row['destination_repository']), token, 'PATCH', {'default_branch': default})
+            self._api(self._root(row['destination_repository']), token, 'PATCH', {'default_branch': default}, row=row)
         self._save(row, phase='VERIFYING')
         self._verify_import(row, self._credentials(row))
         self._save(row, status='VERIFIED', phase='VERIFIED', remote_state_verified=True, history_preserved=True, verified_once=True)
@@ -711,12 +913,15 @@ class RepositoryLifecycle:
                 checkout = self._source(row, token, workspace)
                 if row['operation'] == 'import_repository':
                     self._snapshot_refs(row, checkout, token)
+                if row['request'].get('clone_mode') == 'blobless':
+                    self._partial_checkout(row, checkout, token)
                 lfs = self._lfs(row, checkout, token)
                 self._save(row, lfs_objects=lfs)
                 if row['operation'] == 'import_repository':
                     self._import(row, checkout, token)
                 else:
-                    self._git(row, ['checkout', '--detach', row['source_commit_sha'], '--'], checkout, token)
+                    if row.get('clone_mode') != 'blobless':
+                        self._git(row, ['checkout', '--detach', row['source_commit_sha'], '--'], checkout, token)
                     if lfs:
                         self._git(row, ['lfs', 'checkout'], checkout, token, lfs_url=self._url(row['source_repository']))
                     actual, remote = self._verify_clone(row, token)

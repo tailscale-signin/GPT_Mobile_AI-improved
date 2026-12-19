@@ -70,6 +70,28 @@ class AppAuditQualificationEvidenceTest(unittest.TestCase):
         self.assertNotIn('source_path', rows['sameName'])
         self.assertEqual(BETA, rows['located']['source_path'])
 
+    def test_early_failure_subset_never_publishes_application_qualification(self):
+        self.now = datetime.now(timezone.utc)
+        self.since = self.now - timedelta(minutes=10)
+        self.fresh = self.now - timedelta(seconds=1)
+        self.junit([(PACKAGE + '.AlphaTest', 'earlyFailure', 'FAILURE')])
+        started = self.root / 'started.txt'
+        started.write_text(self.since.isoformat())
+        output = self.root / 'early-ci-junit.json'
+        qualification = self.root / 'must-not-exist.json'
+        checkout = {'commit': 'b' * 40, 'pull_request_event_parents': ['c' * 40, 'a' * 40], 'tracked_files_clean': False}
+        arguments = ['collector', '--junit-dir', str(self.root), '--started-at-file', str(started),
+                     '--ci-failure-output', str(output), '--ci-failure-subset', '--output', str(qualification)]
+        with patch('sys.argv', arguments), patch.object(COLLECTOR, 'ROOT', self.root), \
+                patch.object(COLLECTOR, 'checkout_identity', return_value=checkout), \
+                patch.object(COLLECTOR, 'collect', side_effect=AssertionError('subset must not run qualification')):
+            self.assertFalse(COLLECTOR.main())
+        report = json.loads(output.read_text())
+        self.assertTrue(report['partial'])
+        self.assertEqual(('a' * 40, 'b' * 40), (report['head_sha'], report['tested_sha']))
+        self.assertEqual(['earlyFailure'], [row['name'] for row in report['failures']])
+        self.assertFalse(qualification.exists())
+
     def junit(self, cases=None, observed=UNSET, name="TEST-fixture.xml", attributes=None):
         cases = cases if cases is not None else [(PACKAGE + ".AlphaTest", "observedBehavior", "PASS")]
         counts = {"tests": len(cases), "failures": 0, "errors": 0, "skipped": 0}
@@ -150,6 +172,27 @@ class AppAuditQualificationEvidenceTest(unittest.TestCase):
                 if status == "PASS":
                     self.assertEqual(2, result["junit_receipt"]["report_count"])
                     self.assertEqual(2, result["junit_receipt"]["case_count"])
+
+    def test_engine6_qualifies_only_selected_fresh_cases_at_the_tested_checkout(self):
+        cases = {'resume': 'AlphaTest.resume', 'stop': 'BetaTest.stop'}
+        clean = dict(commit='a' * 40, tracked_files_clean=True, pull_request_event_parents=['b' * 40, 'c' * 40])
+        ok = self.junit([(PACKAGE + '.AlphaTest', 'resume', 'PASS')])
+        def report(paths, engine=6, **overrides):
+            junit = COLLECTOR.junit_observations(paths, self.since, self.now)
+            return COLLECTOR.engine_jvm_report(*junit, {**clean, **overrides}, cases, PACKAGE + '.', engine)
+        partial = report([ok])
+        self.assertEqual('github.engine7.regression.v1', report([ok], engine=7)['suite'])
+        self.assertFalse(report([ok], engine=7)['complete_pass'])
+        self.assertFalse(partial['complete_pass'])
+        self.assertEqual('NOT_RUN', partial['scenarios']['stop']['outcome'])
+        self.assertEqual(clean['commit'], partial['tested_sha'])
+        stale = self.junit([(PACKAGE + '.BetaTest', 'stop', 'PASS')], observed=self.since - timedelta(minutes=1), name='TEST-stale.xml')
+        self.assertEqual('UNVERIFIED', report([ok, stale])['scenarios']['stop']['outcome'])
+        second = self.junit([(PACKAGE + '.BetaTest', 'stop', 'PASS')], name='TEST-second.xml')
+        self.assertTrue(report([ok, second])['complete_pass'])
+        self.assertFalse(report([ok, second, stale])['complete_pass'])
+        self.assertIsNone(report([ok, second], tracked_files_clean=False)['tested_sha'])
+        self.assertEqual(clean['pull_request_event_parents'], report([ok, second])['pull_request_event_parents'])
 
     def test_product_journeys_bind_exact_current_case_and_preserve_missing_or_ambiguous_results(self):
         route_class, route_method = (PACKAGE + '.' + COLLECTOR.PREMIUM_JOURNEYS['fast_research_route']).rsplit('.', 1)

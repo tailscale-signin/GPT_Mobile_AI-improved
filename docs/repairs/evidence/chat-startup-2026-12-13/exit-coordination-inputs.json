@@ -1,0 +1,7 @@
+{
+  "inputs_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/ConversationExitWork.kt": "9a050e8b5b0e1cd4fef39c787a2ea3d5bba86a71de03ee284e1c1fd109976001",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/chat/ConversationExitWorkTest.kt": "fef0d232b288c651e1ab7a4871de559dd5a1551af55b91e6912004edcd06a9a7"
+  },
+  "scope": "Full exact production ConversationExitWork and actual 4-test JUnit file, real kotlinx.coroutines runtime. Injection annotation and Android diagnostic logger are inert host stubs. No Android Room, lifecycle or full application build."
+}

@@ -4,6 +4,289 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# Reviewed public source blob IDs and dependency receipt SHA-256.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration\.kt":\s*"024a6f7fadbe06a94d09120faa8fef563bed4d6c",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":\s*"13fce37bbfa7b507c9306cfa8ebe547556822122",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":\s*"6f605258059662f30e8512bce3df7020de21bee0",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway-exclusive-continuation-2026-12-16/delegation-contract/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar":\s*"47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
+# BEGIN VERIFIED DECEMBER 14 PUBLIC DECLARATIONS
+# Exact paths and complete lines only: approved dependency digests, source blob IDs,
+# immutable producer-bound class digests, and one verified public JAR filename list.
+# Every line has real-scanner controls for changed values, fields, paths and nearby credentials.
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":"ec002a3fad84190034e0f9031659c8874e81929a",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/capability\-intelligence/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/diagnostic\-processing/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/mcp\-sdk/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDenied\.class":\ "9cdd8eb80525574e7ef5a6d74066f50eba556467fb6265ba7017ecee6900e73c",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDeniedKt\.class":\ "e0cedea185a90b0d675e5d7f52fea1fd810068eb0ae992d4f37370cb8dcd5efa",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate\.class":\ "250d508202758f5c09a114d8dcecd6cf32dad40bd0e3bf6bd2a5f7989fd3ef05",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace\$Key\.class":\ "e56186c9a4ab8e8247058225ba978ef77ec169a9951adef197ce9b33449b6d99",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-evidence\-prerequisite/dependency\-verification\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-2026\-12\-14/gateway\-delivery\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/gateway\-delivery\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/pre\-research\-gateway\-delivery\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/pre\-research\-search\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/search\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/capability\-intelligence\-integrated/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/ci\-log\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/ci\-log\-integrated/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/diagnostic\-processing\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/incident\-revision\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/incident\-revision\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-1\.7\.30\.jar":\ "cdba07964d1bb40a0761485c6b1e8c2f8fd9eb1d19c53928ac0d7f9510105c57",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/incident\-revision\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/retrieval\-attachment/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/search\-transport\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/budget\-validation/gateway\-baseline/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/final\-dispatch/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/source\-dispatch\-tests/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/source\-retrieval\-tests/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDenied\.class":\ "9cdd8eb80525574e7ef5a6d74066f50eba556467fb6265ba7017ecee6900e73c",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDeniedKt\.class":\ "e0cedea185a90b0d675e5d7f52fea1fd810068eb0ae992d4f37370cb8dcd5efa",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate\.class":\ "250d508202758f5c09a114d8dcecd6cf32dad40bd0e3bf6bd2a5f7989fd3ef05",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace\$Key\.class":\ "e56186c9a4ab8e8247058225ba978ef77ec169a9951adef197ce9b33449b6d99",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/answer\-delivery\-merged\-7b\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/answer\-delivery\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/app\-search\-dispatch\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/native\-reader\-http\-merged\-7b\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/native\-reader\-http\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/search\-provider\-policy\-merged\-7b\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/search\-provider\-policy\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/ux\-enhancements\-2026\-12\-14/ci\-followup/composer\-host\-current/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/ux\-enhancements\-2026\-12\-14/composer\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/ux\-composer\-2026\-12\-14\-host\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/validation/gateway_answer_delivery_host\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*names\ =\ \['kotlin\-compiler\-embeddable\-2\.4\.20\.jar',\ 'kotlin\-stdlib\-2\.4\.20\.jar',\ 'kotlin\-reflect\-2\.4\.10\.jar',\ 'kotlin\-script\-runtime\-2\.4\.20\.jar',\ 'annotations\-23\.0\.0\.jar',\ 'kotlinx\-coroutines\-core\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-coroutines\-test\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-serialization\-core\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-serialization\-json\-jvm\-1\.11\.0\.jar',\ 'junit\-4\.13\.2\.jar',\ 'hamcrest\-core\-1\.3\.jar',\ 'mockk\-jvm\-1\.14\.11\.jar',\ 'mockk\-core\-jvm\-1\.14\.11\.jar',\ 'mockk\-dsl\-jvm\-1\.14\.11\.jar',\ 'mockk\-agent\-jvm\-1\.14\.11\.jar',\ 'mockk\-agent\-api\-jvm\-1\.14\.11\.jar',\ 'byte\-buddy\-1\.18\.2\.jar',\ 'byte\-buddy\-agent\-1\.18\.2\.jar',\ 'objenesis\-3\.4\.jar'\]\s*$''']
+# END VERIFIED DECEMBER 14 PUBLIC DECLARATIONS
+
 # Each matching line is a single filename-to-digest entry produced by the
 # Gateway manifest or a source inventory. Other fields and rules still scan.
 [[rules.allowlists]]
@@ -27,6 +310,14 @@ condition = "AND"
 paths = ['''^gateway/v14/task_context\.py$''']
 regexTarget = "line"
 regexes = ['''^\s*'token_estimate_method': 'UTF8_BYTES_DIVIDED_BY_FOUR',\s*$''']
+
+# The offline retrieval fixture copies the exact public approximation label.
+# Pin its complete line and path; controls verify the source formula and generator.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/adaptive-evidence-execution-fixture\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"token_estimate_method": "UTF8_BYTES_DIVIDED_BY_FOUR",\s*$''']
 
 # Exact public model-file pin, checked by this harness and exported in its receipt.
 # Other hashes, fields and paths remain subject to the complete rule set.
@@ -52,6 +343,31 @@ condition = "AND"
 paths = ['''^docs/repairs/evidence/speech-benchmark-1795470489503/combined-host-source-tests\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"mockk-agent-api-jvm-1\.14\.11\.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+# Exact public Kotlin build-tools API artifact pin in the two historical host receipts.
+# The regression verifies the approved Gradle digest and every path/field/value boundary.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic-intelligence-2026-12-05/(host-root|memory-host/receipt)\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
+# The same approved Kotlin artifact pin in six exact concurrent-worker receipts.
+# These paths and the full field/value declaration each have scanner controls.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence-completion-3414-2026-12-05/(toolchain|source-recovery/(fixed|negative-extraction|negative-focused|negative-reserve-binding|negative-reserve-head)/receipt)\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
+# The same approved compiler artifact in the exact Pocket repair/enhancement
+# receipts. Each path is checked against Gradle's pin and receives changed-path,
+# changed-field, changed-value and neighboring-credential scanner controls.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/pocket-full-repair-2026-12-06/(github-projection-(baseline|current)|recognition-(baseline|current)|tool-budget-current)-receipt\.json$''', '''^docs/repairs/evidence/pocket-enhancement-2026-12-06/(github-json-(baseline|current)|session-caption-(baseline|current|plugin-baseline))-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
 
 # Exact public Compose UI test AAR checksum in the lifecycle API review.
 # Scanner controls bind it to the approved dependency pin. Only this complete
@@ -119,3 +435,995 @@ condition = "AND"
 paths = ['''^scripts/tests/fixtures/github-routing-pr-2568\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"key": "(6a6bd68782278399629870a5ae6b2cf801330b549f28ea897502996308a9a18c|c9038b866084f5176635e2d8868d5025fc07659b06edc1dd76b81af4d3dd7e16)",\s*$''']
+
+# Exact public log label for the recorded successful a20 Android APK job.
+# Scanner controls verify its job provenance and every path/field/value boundary,
+# including credentials on the same line or neighboring lines.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/pr-2651-ci-followup-2026-12-05\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"key": "a20_successful_apk_log",\s*$''']
+
+# Exact public Hugging Face tokenizer revision, verified by publisher identity and pinned model bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog\.kt$''']
+regexTarget = "line"
+regexes = ['''^\s*const val TOKENIZER_REVISION = "d29db7978e464fb90cb3359ee0c69a273b9142cc"\s*$''']
+
+# Exact historical tokenizer source digest, reproduced from the reviewed public source bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-caption-alignment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizer\.kt": "557e169710ab0410c39eb69824a1b7da7d6524187acd9b31b0e5d20f0395f9d4",\s*$''']
+
+# Exact historical tokenizer test digest, reproduced from the reviewed public test bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-caption-alignment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizerTest\.kt": "cddc4bdbb0bf73528450094fd9947316b5d5f05d20dda9e0a3c5869a288ae695",\s*$''']
+
+# Exact historical LiteRT classes.jar digest, verified against the pinned Google publisher AAR.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-caption-alignment\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"/workspace/scratch/d6788699ebc6/pocket-research/litert-api-2\.4\.1\.jar": "c3853a07330b1be8fb62ed880573e08567b827b764d714360d2e1c1c62249088",\s*$''']
+
+# Exact historical residency-source extract digest, reproduced from the production declaration.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/pocket-diagnostics-ci-review-2026-11-28\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"modelKey": "dc6e8f08a052df4f0cd2593187f5843a8d6b140e8cc2ddf23e00e6ab665c0375",\s*$''']
+
+# Exact historical Android smoke script digest, reproduced from the reviewed script bytes.
+# Other values, fields, paths, surrounding content and adjacent credentials still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/pocket-caption-validation-2026-11-28\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"scripts/run_mediapipe_android_smoke\.sh": "83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5",\s*$''']
+
+# Exact public Zipformer English token-file digest, reproduced from the pinned
+# publisher bytes and bound to the historical catalog by the scanner controls.
+# Other values, fields, paths, surrounding content and adjacent credentials scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/voice-recognition-models\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"tokens_sha256": "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb",\s*$''']
+
+# Exact public Zipformer French token-file digest; the same independent byte and
+# source proof applies. Only this complete field/value line at this path is exempt.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/voice-recognition-models\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"tokens_sha256": "37fb3f2a7bcb85e5fff3f1f66be04e6fbb05077a22f56d177fe85704e945fb31",\s*$''']
+
+# Exact public multilingual alignment vocabulary digest, independently checked
+# against the pinned publisher bytes and retained immutable source declarations.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore\.kt$''']
+regexTarget = "line"
+regexes = ['''^\s*const val TOKENS_SHA256 = "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"\s*$''']
+
+# The same verified public vocabulary bytes in one historical execution receipt.
+# Changed values, fields, paths and adjacent credential-like content still scan.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/pocket-multilingual-caption-integration\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"validation/multilingual-alignment-research/omnilingual-v2-int8/tokens\.txt": "7d99997ef207ff14c2cfe825f2aa037528ea250113cc3c6392bfe49326884ba6"\s*$''']
+
+# Exact local implementation commit identifier in the capture-ownership receipt.
+# Its recorder method is bound to published source; this is not an API credential.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"recorder_api_dependency": "41e29f3bca3745211ceab81fd0d9422f042cced0",\s*$''']
+
+# Six SHA-256 digests of public (phoneme ID, stress) int64 pairs, independently
+# reconstructed by the scanner controls from the pinned production frontend.
+# The whole line, exact field/value, and single audit path must all match.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/audits/portuguese-app-adapter-validation-2026-11-28\.json$''']
+regexTarget = "line"
+regexes = [
+    '''^\s*"tokenSha256": "32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b",\s*$''',
+    '''^\s*"tokenSha256": "ce9a810d3604c685faa013637cebbd0d07aec59934ebba2e011a8a03f21f67ef",\s*$''',
+    '''^\s*"tokenSha256": "13b3243b86e6b257ef728d01bed2217cf09f5d57eab16b4cc5d3cbcaa73e2a95",\s*$''',
+    '''^\s*"tokenSha256": "a58a0ac821e516130d86d7d5b5c38bb24510a81b7f980ed5ece6fc48f18b5f5a",\s*$''',
+    '''^\s*"tokenSha256": "f02b74b9b210af3054e1247809ac71f075b524ebb5394149b30b08b0a0103e50",\s*$''',
+    '''^\s*"tokenSha256": "13e52c389fb76192ad171878019d399f1d5db97419c9eaedda19a1bfd722658e",\s*$''',
+]
+
+# Exact public Kyutai Portuguese tokenizer revision and verified publisher digest.
+# Same-line or adjacent credential-shaped content remains subject to every rule.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/pocket_portuguese_voice\.py$''']
+regexTarget = "line"
+regexes = [
+    '''^\s*TOKENIZER_REVISION = "4e1e0a3e611c51c0b4ed8174fc10f32a54644303"\s*$''',
+    '''^\s*TOKENIZER_SHA256 = "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab"\s*$''',
+]
+
+# Actual immutable baseline commit for the English-factory regression receipt.
+# Controls verify the Git commit object and reject any other field/path/value.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/controls/english-factory-intake/manifest\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"baseline_wrapper_and_mediapipe_factory_ref": "e6fabfb087b47e7bf0e0d426e3959d535e33d205",\s*$''']
+
+# Exact architecture inventory source objects, verified from immutable Git preimages.
+# Match-scoped exceptions retain scanning of every adjacent field on compact JSON lines.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^ProviderTokenCalibration\.kt":\s*"b21d3255474ba0fe2d75b699ede00033d7354bc1"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"61e241e126405e8e3939d604968f61c2b009d9bb"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"78afb494f09db7ea5b42c7ee53fcebc656311497"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"ef157482d54a6df2d449b74c4c09887232b651e6"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"d259677ed045b982511f4ec8f07863cdf56dcfec"$''',
+    '''^GatewayAPI\.kt":\s*"d93d950e9cc8e5317a43cdd53838271a407874d1"$''',
+    '''^GatewayAPIImpl\.kt":\s*"efb6d1df26e6033184f63f9328ee8fbaa1c56569"$''',
+    '''^PocketCompiledTokenizer\.kt":\s*"c92cc378243d3dac053b6921f89f44cc817f3199"$''',
+    '''^InvocationTokenCalibrationTest\.kt":\s*"375c504a7ef2392abde4dfda87f6e3744b9385d1"$''',
+    '''^ProviderTokenCalibrationTest\.kt":\s*"8c86efbe396acf2cfd4a619d956e5d569f4cdd41"$''',
+    '''^PocketCompiledTokenizerTest\.kt":\s*"38619ae6c3431a2eef88033a26041cb4c924f54c"$''',
+    '''^check_mediapipe_android_smoke\.py":\s*"e9d5650b4cb937beeafd86f23f43958bc0bb5752"$''',
+    '''^smoke_mediapipe_speech\.py":\s*"888f1b9249fdf7e5afa5154aaa9b344fe6d0b4c8"$''',
+    '''^test_mediapipe_android_smoke\.py":\s*"818c42834d7274090b4335830d7686661d5ee972"$'''
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/intelligence\-upgrade\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^MemoryTokenWindow\.kt":\s*"b815c95c03247c438462e6212a5973a69fe16f1b4843a2c01c18202a53b7b35c"$''',
+    '''^TextTokenEstimate\.kt":\s*"2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69"$''',
+    '''^SecretVault\.kt":\s*"ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63"$'''
+]
+
+# Exact independently verified historical Gateway governor source SHA-256 pins.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/gateway\-20\-intelligence\-10\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^test_gateway_github_api_governor\.py":\s*"1f54f07c3b63f09f7b551cac52f35432bc87b151ac3bc2a01e4b4c11af2a5f7d"$''',
+    '''^github_api_governor\.py":\s*"0afae709f318754982facaa435adab5c9b2411216995ef5dc801c8b79947feee"$'''
+]
+
+# Release 153: five reviewed noncredential declarations. Frozen source/receipt
+# objects and real-scanner controls bind every complete line, path and literal.
+# The archived checksum does not requalify the historical execution.
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^gateway/v14/crawler_contracts\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*'inputTokenEstimateMethod':\ 'utf8_bytes_plus_fixed_framing_upper_bound',\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI\.kt":"736fa83f9993cdd7deb098ea80dc0de4d23b8d7f",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":"b922a6b02367c2a9f5b117b81ab75dd4540d3c3b",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/tests/fixtures/github\-engineering\-failure\-replay\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"key":\ "09da63ee45f1ad391c5293590b8c1510e488accd03164b89c2298c7fe5bff698",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/gateway\-20\-intelligence\-10\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"gateway/v14/repository_provider_access\.py":\ "ccb650ab86f536dfa8be9386c2a22f46003e805435cbb83ef5ae9171d571d9ba",\s*$''']
+
+# BEGIN VERIFIED RECOVERY PUBLIC DECLARATIONS
+# Each exact declaration has immutable public preimages and adversarial controls.
+# Source provenance is verified by scripts/recovery_public_declarations.py.
+# The two unproven historical identities remain detected; no shape-based rule is added.
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/evidence/gateway20\-credential\-suspension/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^github_credential_use\.py":\s*"bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"$''',
+    '''^test_gateway_github_credential_suspension\.py":\s*"7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^GatewayAPIImpl\.kt":\s*"31b21b4225c243d751af0c3dd70f7d9919aa90ec"$''',
+    '''^GatewayAPIImpl\.kt":\s*"c9927ed876236e370b627551a66ac8b14750e03b"$''',
+    '''^GatewayAPIImpl\.kt":\s*"ca7c528cefe093f229a737171c14b0d986eba921"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"0408b634e6e8a4f251d347f177a3058eccbc37ad"$''',
+    '''^OpenAIAPIImpl\.kt":\s*"bcf80d3f22b7fb869e7aa43e771f9c0dcf8ca5ba"$''',
+    '''^engineering_secret_scan\.py":\s*"0592a5865bc38a364196d6cfedd647c769d4827a"$''',
+    '''^engineering_secret_scan\.py":\s*"21c1fddc7e354cdb28555dbf16143bd559d6bafb"$''',
+    '''^engineering_secret_scan\.py":\s*"244442800cc4650867f20ddd5f44f65189de4305"$''',
+    '''^engineering_secret_scan\.py":\s*"715038c647213f03bbe96840c2287361a7dd8247"$''',
+    '''^engineering_secret_scan\.py":\s*"85a545da9b12ecdb2a70e9674b8abc8d9f909f08"$''',
+    '''^github_credential_use\.py":\s*"58919804d878207cd115adaf985f939795be07b9"$''',
+    '''^github_credential_use\.py":\s*"610910b84c57ab429befb0bf6f233fbdefb4b79a"$''',
+    '''^github_credential_use\.py":\s*"97198c684788a78025438aba467c8f4fd9015734"$''',
+    '''^github_credential_use\.py":\s*"ea8737faf6031ab2b6a4fcdb7726fcade20bbd03"$''',
+    '''^github_credentials\.py":\s*"67dcf10c7572d2d7487384186da9e1926f8d92f8"$''',
+    '''^scan_secrets\.py":\s*"8779cb597fb30c084d7f87f9e8e92575ce4b0212"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"57521b0af23e96187c65e8436dafad6f921e0bdb"$''',
+    '''^test_gateway_generated_secret_scan\.py":\s*"4e90973cda143a74a90e60763855956aef44b3ca"$''',
+    '''^test_gateway_generated_secret_scan\.py":\s*"c4366cb493cb0365a20ad318ee0c4d5ee260b002"$''',
+    '''^test_gateway_github_credential_suspension\.py":\s*"18884e50fa11311cbcb2868c7139e6d546d4ca54"$''',
+    '''^test_gateway_github_credential_suspension\.py":\s*"aecd890acfc614c3f61384316665346d23da3757"$''',
+    '''^test_gateway_github_credential_suspension\.py":\s*"b2555cc46840198ab719d28764fded4a14c9babb"$''',
+    '''^test_mediapipe_android_smoke\.py":\s*"a26102d9d90bdaf71e26781038cd68fcf4d6a1ff"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/gateway\-20\-intelligence\-10\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^AndroidKeyStoreBoundary\.kt":\s*"c5e8210a58751f5207d8089ca9b97fe6596e9825ceb68634a81c9b95dbb145ff"$''',
+    '''^EndpointSecrets\.kt":\s*"8ca68b139def70e468d43c2fe4b7707b22f8c461c624035432525e8ccedc760c"$''',
+    '''^GatewayAPIImpl\.kt":\s*"4f5ab1f105e421efc27d17f51d167cfd65b0bc1301e86bab18cb5ef35bc85f57"$''',
+    '''^GatewayEngineeringAccessCoordinatorTest\.kt":\s*"959afe594d7882735fd90c3a86c5560860d0f9e8ab16c740de49f937add041de"$''',
+    '''^GatewayEngineeringAccessCoordinatorTest\.kt":\s*"9abee8192cd34e295744e6fbb99ce7a213d094a452a3b0ca883e10c7d683a7fc"$''',
+    '''^GatewayEngineeringAccessCoordinator\.kt":\s*"1ad96d3aa32e2abffd3dad811842b201fa70b9adc64020dc3cb560608eb5c99c"$''',
+    '''^GatewayEngineeringAccessCoordinator\.kt":\s*"dc0f83485172245d33dfac6eec84084d42294e2ecc4acf68dd03a96ba5c2d744"$''',
+    '''^GitHubApiContract\.kt":\s*"2405ba618084fa9e86f3184c947922c4057fc9d39e32d305f77f69b6513a7dc9"$''',
+    '''^GitHubApiOrigins\.kt":\s*"09760bcd5b6949fd3623ec7b98a96ba58b82628ae8c75f87e7c1c1aa359565fe"$''',
+    '''^GitHubApiOrigins\.kt":\s*"1ce22ba0e18820c43a44f28b0229429d0403e1216dd35ee5b76e532b7f301c0d"$''',
+    '''^ModelCredentialProjectionTest\.kt":\s*"84ba2559713ba96374ee9285cbab161d2466fba2549d2435c7992240b38a5b40"$''',
+    '''^ModelCredentialProjection\.kt":\s*"47d2e28363abd52648b5e6fb8900ad20f3323858a6c5c4e482624e969114ffe3"$''',
+    '''^SecretVault\.kt":\s*"ce5692a56e43fdf80f92e3a25d379ef981bf32f4aa28152a17055a1b44b5ca63"$''',
+    '''^engineering_secret_scan\.py":\s*"28995e81919428f5327fda08fc62532bb4ab29ba37ff82d8056fa9ea75a3765f"$''',
+    '''^engineering_secret_scan\.py":\s*"41eada0f239ff1d889f725e9f2816d2bac9e898705e5bb7b07a1b9270824d664"$''',
+    '''^engineering_secret_scan\.py":\s*"5706426d60b9b91c5c5a9bac928e767016a0e3821bb02fa337e5afaf350ca932"$''',
+    '''^engineering_secret_scan\.py":\s*"7f1c99d04936b4cb3d2b8f589ad6ad0ec9885e1fa93a29045a685738a1180852"$''',
+    '''^engineering_secret_scan\.py":\s*"960ac48c0f1ff297dc0db527c520f045c40067924636a31d8b12ba2c734dd32d"$''',
+    '''^github_api_governor\.py":\s*"e32e9275046655589307b6febf1a6f9a557f54bafa774d4ee14060cf4363e497"$''',
+    '''^github_api_governor\.py":\s*"f9fa737ecf4fee8bac8c6e5353cc5ff8b4b0244d59b3eb7c4c38bd671bc023b1"$''',
+    '''^github_credential_use\.py":\s*"52ec46f4aed6a3e432f99431c994bd73743e181714ad2381687133626dd2be37"$''',
+    '''^github_credential_use\.py":\s*"bed67a15c3b8ef537616720e5e8029fdcb1a7921a1dd75bff1b11e879c3bc193"$''',
+    '''^github_credential_use\.py":\s*"bf203f1d318be7f160c25c10f3c28e8dbf9367831d85591bc2ed176a2969d5e2"$''',
+    '''^github_credential_use\.py":\s*"c9e2d9d36a49bb6ab3554ae9f8af6e4325b8e27156e99ae6caa493398b9db371"$''',
+    '''^github_credentials\.py":\s*"1552765cf176341f2acd32b64c67498f67891e9394491ce1f56b0a2fe732fe83"$''',
+    '''^repository_provider_access\.py":\s*"3eca66adde54e6a397bbed6fca0382146a091c51eece579ee8c89b3c3c601470"$''',
+    '''^scan_secrets\.py":\s*"8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6"$''',
+    '''^setup_release_keystore\.sh":\s*"fd24d64e15239908f8d0d59d336472d46cf41813c9cd81ded46e5725e069c184"$''',
+    '''^test_gateway_desktop_record_keys\.py":\s*"2515b5c9c73a06f3f3f3af24a84169f40503ee75c317f701e9d1c7253940aff1"$''',
+    '''^test_gateway_generated_secret_scan\.py":\s*"7bc1a72832cdfb5b874681751a8503366dde61c66a729aca871ce6df268e5090"$''',
+    '''^test_gateway_generated_secret_scan\.py":\s*"fa726437deb780c83359ce122fb55b9fa5e501ac7ac807c6e3b72a45b88468b2"$''',
+    '''^test_gateway_github_api_governor\.py":\s*"f49a2924410ee87a4712b5465d9dd482d237ada9dbaac6b137636779387c35d6"$''',
+    '''^test_gateway_github_credential_suspension\.py":\s*"7422b3a85a60ef257aaf452e9c8514e371a664ef8204b49a5b76ed2e4dc456ca"$''',
+    '''^test_gateway_github_credential_suspension\.py":\s*"b563fa2f112b5588ff0d0be33218fe87eae62b6a61bb49129af8b6f0adfe419d"$''',
+    '''^test_gateway_managed_credentials\.py":\s*"6dce6fb85c36a59aca1f8e6a44d8c006d04d325edafd4fbc7c4de001022ce1a0"$''',
+    '''^test_gateway_tool_credential_projection\.py":\s*"31556294415a0255a96eec42abcc535bf4b62df08b88de3b88f8f3e779024b0e"$''',
+    '''^test_gateway_worker_credential_isolation\.py":\s*"e17b077d42a269205ad93e2fe803045d1f63dc49d583b9f8db0809cbd625b5f7"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-2026\-12\-11/acceptance\-wire\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^kotlin\-build\-tools\-api\-2\.4\.20\.jar":\s*"47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-2026\-12\-11/gateway\-validation\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-android\-signing\-3005db0/signing\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^setup_release_keystore\.sh":\s*"fd24d64e15239908f8d0d59d336472d46cf41813c9cd81ded46e5725e069c184"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-bottom\-up\-2026\-12\-12/connections/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-completion\-2026\-12\-11/desktop\-quota\-followup\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-completion\-2026\-12\-11/gateway\-credentials\-validation\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-completion\-2026\-12\-11/gateway\-graph\-integration\-validation\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-completion\-2026\-12\-11/gateway\-suspension\-validation\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-completion\-2026\-12\-11/gateway\-validation\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-completion\-2026\-12\-11/suspension\-boundary\-rerun\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-connections\-integration\-2026\-12\-12/connections/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-final\-integration\-2026\-12\-12/paired\-authority/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-partials\-android\-2026\-12\-12/connections/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-publication\-journal\-dafcccb/journal\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^setup_release_keystore\.sh":\s*"fd24d64e15239908f8d0d59d336472d46cf41813c9cd81ded46e5725e069c184"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-read\-route\-handoff\-2026\-12\-12/connections/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-recovery\-composition\-2026\-12\-12/issue\-mutation/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway20\-service\-integration\-2026\-12\-12/republish\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^setup_release_keystore\.sh":\s*"fd24d64e15239908f8d0d59d336472d46cf41813c9cd81ded46e5725e069c184"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/github\-status\-progress\-2026\-12\-12/raw\-api\-receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/fast\-candidate\-48112/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^api\-contract\.json":\s*"adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"$''',
+    '''^api\-contract\.junit\.log":\s*"f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"$''',
+    '''^authentication\.log":\s*"b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d"$''',
+    '''^authentication\.log":\s*"d2f04e7770ce418700fdfb7009695f784df73857f4c64e855f464489ac7f33e6"$''',
+    '''^benchmark\-api\-and\-store\.json":\s*"32252461f47abe05b1781697b747c705ca040fcb420d86daf85213b26e636f5e"$''',
+    '''^changed\-source\-secret\-scan\.json":\s*"7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"$''',
+    '''^credential\-scan\-followup\.json":\s*"6aa42b0716d6f7d2c30b0729e28d4bc882e82af168eb32d6379ccb748b538d08"$''',
+    '''^follow\-up\-authentication\.log":\s*"157530f4ba6605aef370f46f836c7d71b8ffb6f1088d8f56151cd38099c77ea5"$''',
+    '''^follow\-up\-oauth\.log":\s*"ff95cb0613745c72664cb01d33148b5ea05231418ed2c3a413c20a6a0b833b3f"$''',
+    '''^followup\-secret\-scan\.json":\s*"d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"$''',
+    '''^free\-provider\-contract\-auth\-2026\-10\-22\.md":\s*"85df8d6b01f7e005e22ef0fa2c26d56109edc061880e5d9582e5071b201fa2ec"$''',
+    '''^gateway\-credentials\-validation\.json":\s*"b3097916f6e17d3ef1c28dfa52be7e3b805e256beb3669dabeaac575ed178a95"$''',
+    '''^gateway\-credentials\.log":\s*"a052310847b739472015b551aa2c42814471b86f91f03c7b469ed6ad9a2fc793"$''',
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^ledger\-refresh\-credentials\.json":\s*"14cd4399c166588190cf8886e4c881dd0b33692bd70fc081d7129cade2ffd025"$''',
+    '''^mediapipe_face\.info\.json":\s*"e469c16130db6f247658e8042cef6749d10f9d1a9b804371b38399eccf29496c"$''',
+    '''^mediapipe_face\.json":\s*"eccdb759ef01b3c19db2d52d4d0b796568fade58e38bd9c68d66fbd6e81913b8"$''',
+    '''^mediapipe_hand\.info\.json":\s*"c3ed45e3fd8db0d3b5269a6dbb14584855669c69d20aeb44f38726609fb2da47"$''',
+    '''^mediapipe_hand\.json":\s*"327fe370244e508aed57f6435a98d2330f98be1c1e45079a0e74c855f027502d"$''',
+    '''^mediapipe_hand_gesture\.json":\s*"f02263ed77ba69eaf85dd29677a554067af5f541ee4551d8f61104f72da2d7ca"$''',
+    '''^mediapipe_pose\.info\.json":\s*"80655580be0ef93cea705cd36612cafeff08864c156be8f4e58b75ccb3758690"$''',
+    '''^mediapipe_pose\.json":\s*"d7bc915c7e637e75b63dc3ea57ac2a7749458f6916a440b86eded0e6256d583c"$''',
+    '''^mediapipe_selfie\.info\.json":\s*"47f2c601b10032f7002af54f2d83d2da85951e6975b154be8e718f9031d3da86"$''',
+    '''^mediapipe_selfie\.json":\s*"4c35451db719bf38d2d1ca760831bd595631cbed1f0920aac321b7a8e9917c32"$''',
+    '''^offline\-auth\.compile\.log":\s*"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"$''',
+    '''^offline\-auth\.json":\s*"60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"$''',
+    '''^offline\-auth\.junit\.log":\s*"d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^research\-recovery\-github\-oauth\-2026\-10\-25\.md":\s*"b68ac616328ece604c9e3e46039788af017a0daa7790e771355cfb31e6c1d174"$''',
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^scoped\-secret\-classification\.json":\s*"9557f8276011dd6dabddfa60a6142e85681ea5c5fb892998703c55df72f5cd8f"$''',
+    '''^setup_release_keystore\.sh":\s*"b93b97a1ff0268c3b6fdc24d03ceb3a40cb45dc248c7c10df3ad4f3f4bed4db1"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+    '''^web\-search\-authentication\.md":\s*"7bc6677601af9428fdfef048251c6cd0123a548bd3f10dc30c8ea7b8d04406bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/fast\-candidate\-cd560/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^api\-contract\.json":\s*"adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"$''',
+    '''^api\-contract\.junit\.log":\s*"f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"$''',
+    '''^authentication\.log":\s*"b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d"$''',
+    '''^authentication\.log":\s*"d2f04e7770ce418700fdfb7009695f784df73857f4c64e855f464489ac7f33e6"$''',
+    '''^benchmark\-api\-and\-store\.json":\s*"32252461f47abe05b1781697b747c705ca040fcb420d86daf85213b26e636f5e"$''',
+    '''^changed\-source\-secret\-scan\.json":\s*"7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"$''',
+    '''^credential\-scan\-followup\.json":\s*"6aa42b0716d6f7d2c30b0729e28d4bc882e82af168eb32d6379ccb748b538d08"$''',
+    '''^follow\-up\-authentication\.log":\s*"157530f4ba6605aef370f46f836c7d71b8ffb6f1088d8f56151cd38099c77ea5"$''',
+    '''^follow\-up\-oauth\.log":\s*"ff95cb0613745c72664cb01d33148b5ea05231418ed2c3a413c20a6a0b833b3f"$''',
+    '''^followup\-secret\-scan\.json":\s*"d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"$''',
+    '''^free\-provider\-contract\-auth\-2026\-10\-22\.md":\s*"85df8d6b01f7e005e22ef0fa2c26d56109edc061880e5d9582e5071b201fa2ec"$''',
+    '''^gateway\-credentials\-validation\.json":\s*"b3097916f6e17d3ef1c28dfa52be7e3b805e256beb3669dabeaac575ed178a95"$''',
+    '''^gateway\-credentials\.log":\s*"a052310847b739472015b551aa2c42814471b86f91f03c7b469ed6ad9a2fc793"$''',
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^ledger\-refresh\-credentials\.json":\s*"14cd4399c166588190cf8886e4c881dd0b33692bd70fc081d7129cade2ffd025"$''',
+    '''^mediapipe_face\.info\.json":\s*"e469c16130db6f247658e8042cef6749d10f9d1a9b804371b38399eccf29496c"$''',
+    '''^mediapipe_face\.json":\s*"eccdb759ef01b3c19db2d52d4d0b796568fade58e38bd9c68d66fbd6e81913b8"$''',
+    '''^mediapipe_hand\.info\.json":\s*"c3ed45e3fd8db0d3b5269a6dbb14584855669c69d20aeb44f38726609fb2da47"$''',
+    '''^mediapipe_hand\.json":\s*"327fe370244e508aed57f6435a98d2330f98be1c1e45079a0e74c855f027502d"$''',
+    '''^mediapipe_hand_gesture\.json":\s*"f02263ed77ba69eaf85dd29677a554067af5f541ee4551d8f61104f72da2d7ca"$''',
+    '''^mediapipe_pose\.info\.json":\s*"80655580be0ef93cea705cd36612cafeff08864c156be8f4e58b75ccb3758690"$''',
+    '''^mediapipe_pose\.json":\s*"d7bc915c7e637e75b63dc3ea57ac2a7749458f6916a440b86eded0e6256d583c"$''',
+    '''^mediapipe_selfie\.info\.json":\s*"47f2c601b10032f7002af54f2d83d2da85951e6975b154be8e718f9031d3da86"$''',
+    '''^mediapipe_selfie\.json":\s*"4c35451db719bf38d2d1ca760831bd595631cbed1f0920aac321b7a8e9917c32"$''',
+    '''^offline\-auth\.compile\.log":\s*"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"$''',
+    '''^offline\-auth\.json":\s*"60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"$''',
+    '''^offline\-auth\.junit\.log":\s*"d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^research\-recovery\-github\-oauth\-2026\-10\-25\.md":\s*"b68ac616328ece604c9e3e46039788af017a0daa7790e771355cfb31e6c1d174"$''',
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^scoped\-secret\-classification\.json":\s*"9557f8276011dd6dabddfa60a6142e85681ea5c5fb892998703c55df72f5cd8f"$''',
+    '''^setup_release_keystore\.sh":\s*"b93b97a1ff0268c3b6fdc24d03ceb3a40cb45dc248c7c10df3ad4f3f4bed4db1"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+    '''^web\-search\-authentication\.md":\s*"7bc6677601af9428fdfef048251c6cd0123a548bd3f10dc30c8ea7b8d04406bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/gateway\-full/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^api\-contract\.json":\s*"adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"$''',
+    '''^api\-contract\.junit\.log":\s*"f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"$''',
+    '''^authentication\.log":\s*"b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d"$''',
+    '''^authentication\.log":\s*"d2f04e7770ce418700fdfb7009695f784df73857f4c64e855f464489ac7f33e6"$''',
+    '''^benchmark\-api\-and\-store\.json":\s*"32252461f47abe05b1781697b747c705ca040fcb420d86daf85213b26e636f5e"$''',
+    '''^changed\-source\-secret\-scan\.json":\s*"7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"$''',
+    '''^credential\-scan\-followup\.json":\s*"6aa42b0716d6f7d2c30b0729e28d4bc882e82af168eb32d6379ccb748b538d08"$''',
+    '''^follow\-up\-authentication\.log":\s*"157530f4ba6605aef370f46f836c7d71b8ffb6f1088d8f56151cd38099c77ea5"$''',
+    '''^follow\-up\-oauth\.log":\s*"ff95cb0613745c72664cb01d33148b5ea05231418ed2c3a413c20a6a0b833b3f"$''',
+    '''^followup\-secret\-scan\.json":\s*"d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"$''',
+    '''^free\-provider\-contract\-auth\-2026\-10\-22\.md":\s*"85df8d6b01f7e005e22ef0fa2c26d56109edc061880e5d9582e5071b201fa2ec"$''',
+    '''^gateway\-credentials\-validation\.json":\s*"b3097916f6e17d3ef1c28dfa52be7e3b805e256beb3669dabeaac575ed178a95"$''',
+    '''^gateway\-credentials\.log":\s*"a052310847b739472015b551aa2c42814471b86f91f03c7b469ed6ad9a2fc793"$''',
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^ledger\-refresh\-credentials\.json":\s*"14cd4399c166588190cf8886e4c881dd0b33692bd70fc081d7129cade2ffd025"$''',
+    '''^mediapipe_face\.info\.json":\s*"e469c16130db6f247658e8042cef6749d10f9d1a9b804371b38399eccf29496c"$''',
+    '''^mediapipe_face\.json":\s*"eccdb759ef01b3c19db2d52d4d0b796568fade58e38bd9c68d66fbd6e81913b8"$''',
+    '''^mediapipe_hand\.info\.json":\s*"c3ed45e3fd8db0d3b5269a6dbb14584855669c69d20aeb44f38726609fb2da47"$''',
+    '''^mediapipe_hand\.json":\s*"327fe370244e508aed57f6435a98d2330f98be1c1e45079a0e74c855f027502d"$''',
+    '''^mediapipe_hand_gesture\.json":\s*"f02263ed77ba69eaf85dd29677a554067af5f541ee4551d8f61104f72da2d7ca"$''',
+    '''^mediapipe_pose\.info\.json":\s*"80655580be0ef93cea705cd36612cafeff08864c156be8f4e58b75ccb3758690"$''',
+    '''^mediapipe_pose\.json":\s*"d7bc915c7e637e75b63dc3ea57ac2a7749458f6916a440b86eded0e6256d583c"$''',
+    '''^mediapipe_selfie\.info\.json":\s*"47f2c601b10032f7002af54f2d83d2da85951e6975b154be8e718f9031d3da86"$''',
+    '''^mediapipe_selfie\.json":\s*"4c35451db719bf38d2d1ca760831bd595631cbed1f0920aac321b7a8e9917c32"$''',
+    '''^offline\-auth\.compile\.log":\s*"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"$''',
+    '''^offline\-auth\.json":\s*"60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"$''',
+    '''^offline\-auth\.junit\.log":\s*"d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^research\-recovery\-github\-oauth\-2026\-10\-25\.md":\s*"b68ac616328ece604c9e3e46039788af017a0daa7790e771355cfb31e6c1d174"$''',
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^scoped\-secret\-classification\.json":\s*"9557f8276011dd6dabddfa60a6142e85681ea5c5fb892998703c55df72f5cd8f"$''',
+    '''^setup_release_keystore\.sh":\s*"b93b97a1ff0268c3b6fdc24d03ceb3a40cb45dc248c7c10df3ad4f3f4bed4db1"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+    '''^web\-search\-authentication\.md":\s*"7bc6677601af9428fdfef048251c6cd0123a548bd3f10dc30c8ea7b8d04406bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/gateway\-full/verified\-summary\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^api\-contract\.json":\s*"adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"$''',
+    '''^api\-contract\.junit\.log":\s*"f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"$''',
+    '''^authentication\.log":\s*"b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d"$''',
+    '''^authentication\.log":\s*"d2f04e7770ce418700fdfb7009695f784df73857f4c64e855f464489ac7f33e6"$''',
+    '''^benchmark\-api\-and\-store\.json":\s*"32252461f47abe05b1781697b747c705ca040fcb420d86daf85213b26e636f5e"$''',
+    '''^changed\-source\-secret\-scan\.json":\s*"7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"$''',
+    '''^credential\-scan\-followup\.json":\s*"6aa42b0716d6f7d2c30b0729e28d4bc882e82af168eb32d6379ccb748b538d08"$''',
+    '''^follow\-up\-authentication\.log":\s*"157530f4ba6605aef370f46f836c7d71b8ffb6f1088d8f56151cd38099c77ea5"$''',
+    '''^follow\-up\-oauth\.log":\s*"ff95cb0613745c72664cb01d33148b5ea05231418ed2c3a413c20a6a0b833b3f"$''',
+    '''^followup\-secret\-scan\.json":\s*"d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"$''',
+    '''^free\-provider\-contract\-auth\-2026\-10\-22\.md":\s*"85df8d6b01f7e005e22ef0fa2c26d56109edc061880e5d9582e5071b201fa2ec"$''',
+    '''^gateway\-credentials\-validation\.json":\s*"b3097916f6e17d3ef1c28dfa52be7e3b805e256beb3669dabeaac575ed178a95"$''',
+    '''^gateway\-credentials\.log":\s*"a052310847b739472015b551aa2c42814471b86f91f03c7b469ed6ad9a2fc793"$''',
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^ledger\-refresh\-credentials\.json":\s*"14cd4399c166588190cf8886e4c881dd0b33692bd70fc081d7129cade2ffd025"$''',
+    '''^mediapipe_face\.info\.json":\s*"e469c16130db6f247658e8042cef6749d10f9d1a9b804371b38399eccf29496c"$''',
+    '''^mediapipe_face\.json":\s*"eccdb759ef01b3c19db2d52d4d0b796568fade58e38bd9c68d66fbd6e81913b8"$''',
+    '''^mediapipe_hand\.info\.json":\s*"c3ed45e3fd8db0d3b5269a6dbb14584855669c69d20aeb44f38726609fb2da47"$''',
+    '''^mediapipe_hand\.json":\s*"327fe370244e508aed57f6435a98d2330f98be1c1e45079a0e74c855f027502d"$''',
+    '''^mediapipe_hand_gesture\.json":\s*"f02263ed77ba69eaf85dd29677a554067af5f541ee4551d8f61104f72da2d7ca"$''',
+    '''^mediapipe_pose\.info\.json":\s*"80655580be0ef93cea705cd36612cafeff08864c156be8f4e58b75ccb3758690"$''',
+    '''^mediapipe_pose\.json":\s*"d7bc915c7e637e75b63dc3ea57ac2a7749458f6916a440b86eded0e6256d583c"$''',
+    '''^mediapipe_selfie\.info\.json":\s*"47f2c601b10032f7002af54f2d83d2da85951e6975b154be8e718f9031d3da86"$''',
+    '''^mediapipe_selfie\.json":\s*"4c35451db719bf38d2d1ca760831bd595631cbed1f0920aac321b7a8e9917c32"$''',
+    '''^offline\-auth\.compile\.log":\s*"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"$''',
+    '''^offline\-auth\.json":\s*"60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"$''',
+    '''^offline\-auth\.junit\.log":\s*"d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^research\-recovery\-github\-oauth\-2026\-10\-25\.md":\s*"b68ac616328ece604c9e3e46039788af017a0daa7790e771355cfb31e6c1d174"$''',
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^scoped\-secret\-classification\.json":\s*"9557f8276011dd6dabddfa60a6142e85681ea5c5fb892998703c55df72f5cd8f"$''',
+    '''^setup_release_keystore\.sh":\s*"b93b97a1ff0268c3b6fdc24d03ceb3a40cb45dc248c7c10df3ad4f3f4bed4db1"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+    '''^web\-search\-authentication\.md":\s*"7bc6677601af9428fdfef048251c6cd0123a548bd3f10dc30c8ea7b8d04406bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/gateway\-incoming\-cd560/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^api\-contract\.json":\s*"adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"$''',
+    '''^api\-contract\.junit\.log":\s*"f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"$''',
+    '''^authentication\.log":\s*"b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d"$''',
+    '''^authentication\.log":\s*"d2f04e7770ce418700fdfb7009695f784df73857f4c64e855f464489ac7f33e6"$''',
+    '''^benchmark\-api\-and\-store\.json":\s*"32252461f47abe05b1781697b747c705ca040fcb420d86daf85213b26e636f5e"$''',
+    '''^changed\-source\-secret\-scan\.json":\s*"7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"$''',
+    '''^credential\-scan\-followup\.json":\s*"6aa42b0716d6f7d2c30b0729e28d4bc882e82af168eb32d6379ccb748b538d08"$''',
+    '''^follow\-up\-authentication\.log":\s*"157530f4ba6605aef370f46f836c7d71b8ffb6f1088d8f56151cd38099c77ea5"$''',
+    '''^follow\-up\-oauth\.log":\s*"ff95cb0613745c72664cb01d33148b5ea05231418ed2c3a413c20a6a0b833b3f"$''',
+    '''^followup\-secret\-scan\.json":\s*"d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"$''',
+    '''^free\-provider\-contract\-auth\-2026\-10\-22\.md":\s*"85df8d6b01f7e005e22ef0fa2c26d56109edc061880e5d9582e5071b201fa2ec"$''',
+    '''^gateway\-credentials\-validation\.json":\s*"b3097916f6e17d3ef1c28dfa52be7e3b805e256beb3669dabeaac575ed178a95"$''',
+    '''^gateway\-credentials\.log":\s*"a052310847b739472015b551aa2c42814471b86f91f03c7b469ed6ad9a2fc793"$''',
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^ledger\-refresh\-credentials\.json":\s*"14cd4399c166588190cf8886e4c881dd0b33692bd70fc081d7129cade2ffd025"$''',
+    '''^mediapipe_face\.info\.json":\s*"e469c16130db6f247658e8042cef6749d10f9d1a9b804371b38399eccf29496c"$''',
+    '''^mediapipe_face\.json":\s*"eccdb759ef01b3c19db2d52d4d0b796568fade58e38bd9c68d66fbd6e81913b8"$''',
+    '''^mediapipe_hand\.info\.json":\s*"c3ed45e3fd8db0d3b5269a6dbb14584855669c69d20aeb44f38726609fb2da47"$''',
+    '''^mediapipe_hand\.json":\s*"327fe370244e508aed57f6435a98d2330f98be1c1e45079a0e74c855f027502d"$''',
+    '''^mediapipe_hand_gesture\.json":\s*"f02263ed77ba69eaf85dd29677a554067af5f541ee4551d8f61104f72da2d7ca"$''',
+    '''^mediapipe_pose\.info\.json":\s*"80655580be0ef93cea705cd36612cafeff08864c156be8f4e58b75ccb3758690"$''',
+    '''^mediapipe_pose\.json":\s*"d7bc915c7e637e75b63dc3ea57ac2a7749458f6916a440b86eded0e6256d583c"$''',
+    '''^mediapipe_selfie\.info\.json":\s*"47f2c601b10032f7002af54f2d83d2da85951e6975b154be8e718f9031d3da86"$''',
+    '''^mediapipe_selfie\.json":\s*"4c35451db719bf38d2d1ca760831bd595631cbed1f0920aac321b7a8e9917c32"$''',
+    '''^offline\-auth\.compile\.log":\s*"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"$''',
+    '''^offline\-auth\.json":\s*"60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"$''',
+    '''^offline\-auth\.junit\.log":\s*"d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^research\-recovery\-github\-oauth\-2026\-10\-25\.md":\s*"b68ac616328ece604c9e3e46039788af017a0daa7790e771355cfb31e6c1d174"$''',
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^scoped\-secret\-classification\.json":\s*"9557f8276011dd6dabddfa60a6142e85681ea5c5fb892998703c55df72f5cd8f"$''',
+    '''^setup_release_keystore\.sh":\s*"b93b97a1ff0268c3b6fdc24d03ceb3a40cb45dc248c7c10df3ad4f3f4bed4db1"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+    '''^web\-search\-authentication\.md":\s*"7bc6677601af9428fdfef048251c6cd0123a548bd3f10dc30c8ea7b8d04406bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/objective\-ranking\-87755/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^api\-contract\.json":\s*"adc01f90ab0c2eadeb9bbfe3bd5608e382fb964bf7ab468c337a5dd242f6ed57"$''',
+    '''^api\-contract\.junit\.log":\s*"f3600133f1698423fb8e3166e00e9e073dcd0185cf4b5f349797612f7b7b6a21"$''',
+    '''^authentication\.log":\s*"b0fad1d99fbc713fb6a270fd6e42e96cb22d9bd80096d124821b641ff6e36a3d"$''',
+    '''^authentication\.log":\s*"d2f04e7770ce418700fdfb7009695f784df73857f4c64e855f464489ac7f33e6"$''',
+    '''^benchmark\-api\-and\-store\.json":\s*"32252461f47abe05b1781697b747c705ca040fcb420d86daf85213b26e636f5e"$''',
+    '''^changed\-source\-secret\-scan\.json":\s*"7a396cf1a52caa76a71e758295d4cf4cd40ee1e3fe3a92474761c7e80d02c21b"$''',
+    '''^credential\-scan\-followup\.json":\s*"6aa42b0716d6f7d2c30b0729e28d4bc882e82af168eb32d6379ccb748b538d08"$''',
+    '''^follow\-up\-authentication\.log":\s*"157530f4ba6605aef370f46f836c7d71b8ffb6f1088d8f56151cd38099c77ea5"$''',
+    '''^follow\-up\-oauth\.log":\s*"ff95cb0613745c72664cb01d33148b5ea05231418ed2c3a413c20a6a0b833b3f"$''',
+    '''^followup\-secret\-scan\.json":\s*"d7498be848be77ed35a93199bc15b873380d848a11700f5ddc1e4b4397fbd032"$''',
+    '''^free\-provider\-contract\-auth\-2026\-10\-22\.md":\s*"85df8d6b01f7e005e22ef0fa2c26d56109edc061880e5d9582e5071b201fa2ec"$''',
+    '''^gateway\-credentials\-validation\.json":\s*"b3097916f6e17d3ef1c28dfa52be7e3b805e256beb3669dabeaac575ed178a95"$''',
+    '''^gateway\-credentials\.log":\s*"a052310847b739472015b551aa2c42814471b86f91f03c7b469ed6ad9a2fc793"$''',
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^ledger\-refresh\-credentials\.json":\s*"14cd4399c166588190cf8886e4c881dd0b33692bd70fc081d7129cade2ffd025"$''',
+    '''^mediapipe_face\.info\.json":\s*"e469c16130db6f247658e8042cef6749d10f9d1a9b804371b38399eccf29496c"$''',
+    '''^mediapipe_face\.json":\s*"eccdb759ef01b3c19db2d52d4d0b796568fade58e38bd9c68d66fbd6e81913b8"$''',
+    '''^mediapipe_hand\.info\.json":\s*"c3ed45e3fd8db0d3b5269a6dbb14584855669c69d20aeb44f38726609fb2da47"$''',
+    '''^mediapipe_hand\.json":\s*"327fe370244e508aed57f6435a98d2330f98be1c1e45079a0e74c855f027502d"$''',
+    '''^mediapipe_hand_gesture\.json":\s*"f02263ed77ba69eaf85dd29677a554067af5f541ee4551d8f61104f72da2d7ca"$''',
+    '''^mediapipe_pose\.info\.json":\s*"80655580be0ef93cea705cd36612cafeff08864c156be8f4e58b75ccb3758690"$''',
+    '''^mediapipe_pose\.json":\s*"d7bc915c7e637e75b63dc3ea57ac2a7749458f6916a440b86eded0e6256d583c"$''',
+    '''^mediapipe_selfie\.info\.json":\s*"47f2c601b10032f7002af54f2d83d2da85951e6975b154be8e718f9031d3da86"$''',
+    '''^mediapipe_selfie\.json":\s*"4c35451db719bf38d2d1ca760831bd595631cbed1f0920aac321b7a8e9917c32"$''',
+    '''^offline\-auth\.compile\.log":\s*"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"$''',
+    '''^offline\-auth\.json":\s*"60fa5ee5b0ef7fecfc7708a3910fb33c5d4af5f74b38f60217dc1a3dc2387166"$''',
+    '''^offline\-auth\.junit\.log":\s*"d68be450ecebbfe122e515bb1fc59691335a3c5cc34c9671f946603b0ec3ca35"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^research\-recovery\-github\-oauth\-2026\-10\-25\.md":\s*"b68ac616328ece604c9e3e46039788af017a0daa7790e771355cfb31e6c1d174"$''',
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^scoped\-secret\-classification\.json":\s*"9557f8276011dd6dabddfa60a6142e85681ea5c5fb892998703c55df72f5cd8f"$''',
+    '''^setup_release_keystore\.sh":\s*"b93b97a1ff0268c3b6fdc24d03ceb3a40cb45dc248c7c10df3ad4f3f4bed4db1"$''',
+    '''^stateless\-installation\-tokens\-2026\-12\-12\.md":\s*"c6cafeae1667413820bb60c76184991738844671f1aa02c9b6d5b8bec5185f71"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+    '''^web\-search\-authentication\.md":\s*"7bc6677601af9428fdfef048251c6cd0123a548bd3f10dc30c8ea7b8d04406bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-feb68\-2026\-12\-12/followup\-search\-dispatch\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-feb68\-2026\-12\-12/followup\-search\-negative\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-gateway\-answer\-2026\-12\-13/gateway\-answer\-receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-gateway\-answer\-2026\-12\-13/gateway\-schema3\-receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/diagnostics\-integrated/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/diagnostics\-native\-integrated/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/gateway\-integrated/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/gateway\-schema3\-integrated/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/voice\-capture\-integrated/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/voice\-capture/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-delivery\-2026\-12\-13/voice\-session/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-diagnostics\-2026\-12\-13/processing\-host/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-recovery\-diagnostics\-2026\-12\-13/processing\-peer\-host/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-2026\-12\-13/completion/permission\-integrated/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-2026\-12\-13/completion/permission\-validation\-final/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3739\-3754\-2026\-12\-13/gateway\-baseline\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3739\-3754\-2026\-12\-13/gateway\-host\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\s*"9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242"$''',
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-followup\-2026\-12\-12/engineering\-baseline/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-followup\-2026\-12\-12/engineering/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^slf4j\-api\-2\.0\.19\.jar":\s*"e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/portuguese\-voices\-caption\-clock\-2026\-12\-11/portuguese\-adapter\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^tokenSha256":\s*"05ab7b49fc7ddfbfb0067e52510addce2e4a4da48545882fcddf17360a4ac926"$''',
+    '''^tokenSha256":\s*"13b3243b86e6b257ef728d01bed2217cf09f5d57eab16b4cc5d3cbcaa73e2a95"$''',
+    '''^tokenSha256":\s*"2f3769b92d25efc6e1ddb9a759df3fe3b70124c2232c820a0e692bea0f2b0706"$''',
+    '''^tokenSha256":\s*"32b0f92441f06446cfce0429ec38f3ca9df2fa58090ab9f0601f8f5199e6d61b"$''',
+    '''^tokenSha256":\s*"3c96045caa779c401024994efa9f1db3c9c15b81989871d6b0699eae64151ddb"$''',
+    '''^tokenSha256":\s*"9202aca32a941e74ee0be51156f3dde5773b19299a48e25cd6cdad37c713fc94"$''',
+    '''^tokenSha256":\s*"a58a0ac821e516130d86d7d5b5c38bb24510a81b7f980ed5ece6fc48f18b5f5a"$''',
+    '''^tokenSha256":\s*"a8dc0fa8f6134fac54a9efed18c1dab6c0367531b7f1528c396f35a13429b818"$''',
+    '''^tokenSha256":\s*"ce9a810d3604c685faa013637cebbd0d07aec59934ebba2e011a8a03f21f67ef"$''',
+    '''^tokenSha256":\s*"f02b74b9b210af3054e1247809ac71f075b524ebb5394149b30b08b0a0103e50"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/release\-qualification\-2026\-12\-12/adaptive\-followthrough/canonical\-host\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^ic_key\.xml":\s*"4a8a816c01e2c72e41fc08af7e41b65939309bbb34996c44b2c3d36df2256e3b"$''',
+    '''^requirements\-sopro\-tokenizer\-ci\.txt":\s*"5eb7ad0d1a809f8cac48262212f7428b9b1a68b04fb14fbab4c872fe5d2a2015"$''',
+    '''^requirements\-voice\-mediapipe\-smoke\.txt":\s*"11ff8736c9580e3f7e09212f285fd218d211d2656da4921906299ffa982fc66b"$''',
+    '''^tokenizer\.model":\s*"d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"$''',
+    '''^voice\-frontend\-tokens\.json":\s*"aa03d1ec839b2c179d0a974ffe5b62dde6008a58bd515120c104f4efb09986f4"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/release\-qualification\-2026\-12\-12/canonical\-host\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^run_mediapipe_android_smoke\.sh":\s*"83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"$''',
+    '''^scan_secret_history\.sh":\s*"d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"$''',
+    '''^setup_release_keystore\.sh":\s*"fd24d64e15239908f8d0d59d336472d46cf41813c9cd81ded46e5725e069c184"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/release\-qualification\-2026\-12\-12/native/build\-receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^onnxruntime_c_api\.h":\s*"43d584f596ef66820421317df32a79a95fc1d39ee46cb3971a870c08d8ba4baa"$''',
+    '''^onnxruntime_cxx_api\.h":\s*"1e80d494c47091b07d84de60ad570326f82ed841c6de66e5b3eb7dce17bfc467"$''',
+    '''^onnxruntime_ep_c_api\.h":\s*"b64036772115dbc6f06a900487ce22d34e862100db03e2ad62210758e27a19b2"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/tests/fixtures/github\-engineering\-failure\-replay\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^key":\s*"6a6bd68782278399629870a5ae6b2cf801330b549f28ea897502996308a9a18c"$''',
+    '''^key":\s*"c9038b866084f5176635e2d8868d5025fc07659b06edc1dd76b81af4d3dd7e16"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/validation/gateway_answer_delivery_host\.py$''']
+regexTarget = "line"
+regexes = [
+    '''^\s*names\ =\ \['kotlin\-compiler\-embeddable\-2\.4\.20\.jar',\ 'kotlin\-stdlib\-2\.4\.20\.jar',\ 'kotlin\-reflect\-2\.4\.10\.jar',\ 'kotlin\-script\-runtime\-2\.4\.20\.jar',\ 'annotations\-23\.0\.0\.jar',\ 'kotlinx\-coroutines\-core\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-serialization\-core\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-serialization\-json\-jvm\-1\.11\.0\.jar',\ 'junit\-4\.13\.2\.jar',\ 'hamcrest\-core\-1\.3\.jar',\ 'mockk\-jvm\-1\.14\.11\.jar',\ 'mockk\-core\-jvm\-1\.14\.11\.jar',\ 'mockk\-dsl\-jvm\-1\.14\.11\.jar',\ 'mockk\-agent\-jvm\-1\.14\.11\.jar',\ 'mockk\-agent\-api\-jvm\-1\.14\.11\.jar',\ 'byte\-buddy\-1\.18\.2\.jar',\ 'byte\-buddy\-agent\-1\.18\.2\.jar',\ 'objenesis\-3\.4\.jar'\]\s*$''',
+]
+
+[[rules]]
+id = "sentry-access-token"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/fast\-candidate\-48112/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/fast\-candidate\-cd560/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/gateway\-full/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/gateway\-full/verified\-summary\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/gateway\-incoming\-cd560/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/intelligence\-design\-28\-2026\-12\-11/objective\-ranking\-87755/receipt\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/release\-qualification\-2026\-12\-12/adaptive\-followthrough/canonical\-host\.json$''']
+regexTarget = "match"
+regexes = [
+    '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
+]
+# END VERIFIED RECOVERY PUBLIC DECLARATIONS

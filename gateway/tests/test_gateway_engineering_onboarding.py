@@ -1,17 +1,56 @@
 """Headless opt-in and isolation regressions; no real system commands."""
 import json
+import time
 from types import SimpleNamespace
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
+import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop import engineering_setup as setup
 from desktop import github_setup
 
 
 class OnboardingTests(unittest.TestCase):
+    def test_desktop_setup_shares_durable_verified_account_quota_across_tokens(self):
+        calls = []
+
+        def request(url, **kwargs):
+            path = urlsplit(url).path
+            token = kwargs['headers']['Authorization'].removeprefix('Bearer ')
+            calls.append((token, path))
+            values = {
+                '/user': {'id': 17, 'login': 'fixture-user'},
+                '/repos/owner/repo': {'full_name': 'owner/repo', 'private': True, 'default_branch': 'main'},
+                '/repos/owner/repo/git/ref/heads/main': {'object': {'sha': 'a' * 40}},
+            }
+            response = requests.Response()
+            response.status_code = 200
+            response._content = json.dumps(values[path]).encode()
+            response._content_consumed = True
+            if token == 'first-account-token' and path == '/repos/owner/repo':
+                response.headers.update({'X-RateLimit-Resource': 'core', 'X-RateLimit-Remaining': '1',
+                                         'X-RateLimit-Reset': str(int(time.time() + 3600))})
+            return response
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(github_setup.requests, 'get', side_effect=request):
+            first = github_setup.durable_github_governor(temp)
+            self.assertEqual('fixture-user can read owner/repo.', github_setup.test_connection(
+                'first-account-token', 'owner/repo', governor=first))
+            restarted = github_setup.durable_github_governor(temp)
+            with self.assertRaisesRegex(ValueError, 'limited'):
+                github_setup.test_connection('rotated-account-token', 'owner/repo', governor=restarted)
+
+        self.assertEqual([
+            ('first-account-token', '/user'),
+            ('first-account-token', '/repos/owner/repo'),
+            ('first-account-token', '/repos/owner/repo/git/ref/heads/main'),
+            ('rotated-account-token', '/user'),
+        ], calls)
+
     def test_no_install_without_approval(self):
         with self.assertRaisesRegex(ValueError, 'Confirm'):
             setup.install_prerequisite('docker')

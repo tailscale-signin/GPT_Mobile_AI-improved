@@ -1,0 +1,31 @@
+{
+  "scope": "Host installer smoke control and desktop regression modules; native Windows installation remains required",
+  "runner": "gateway.check_gateway.run_suite with unchanged per-file suite_timeout",
+  "suites": {
+    "test_gateway_windows_setup_smoke.py": true,
+    "test_gateway_desktop.py": true
+  },
+  "elapsed_seconds": 3.555,
+  "tests_run": 66,
+  "reported_skips": 2,
+  "before_sha256": {
+    "gateway/desktop/windows/setup_smoke.py": "ae01aa775129a0e0da570ac3c6213a00c5fc9001b978dd34714c45ece2c168b9",
+    "gateway/desktop/smoke_windows.py": "432eb5b60ca9e8ebc48d914892d9d01a0a792be58c9231b8187fd0de83b5479e",
+    "gateway/desktop/manager.py": "955becfa81cd9c443b9e5a78af7f5d8d9cea5f3c7e9d66ca7e408790c857a998",
+    "gateway/tests/test_gateway_windows_setup_smoke.py": "6c876e0fe5f25b2630e75a581900c71a14462b77eb0e6fb8c26a54212b388f8b",
+    "gateway/tests/test_gateway_desktop.py": "a2368723e2dfac7180a4d74a8c60dd25b210dad3f6792a77b05ea5de96221b45",
+    "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+    "gateway/manifest-v14.json": "2bb70a2fc8792d0322b697cb429b2b11635667ec01c06ed9499b85954f27df4a"
+  },
+  "after_sha256": {
+    "gateway/desktop/windows/setup_smoke.py": "ae01aa775129a0e0da570ac3c6213a00c5fc9001b978dd34714c45ece2c168b9",
+    "gateway/desktop/smoke_windows.py": "432eb5b60ca9e8ebc48d914892d9d01a0a792be58c9231b8187fd0de83b5479e",
+    "gateway/desktop/manager.py": "955becfa81cd9c443b9e5a78af7f5d8d9cea5f3c7e9d66ca7e408790c857a998",
+    "gateway/tests/test_gateway_windows_setup_smoke.py": "6c876e0fe5f25b2630e75a581900c71a14462b77eb0e6fb8c26a54212b388f8b",
+    "gateway/tests/test_gateway_desktop.py": "a2368723e2dfac7180a4d74a8c60dd25b210dad3f6792a77b05ea5de96221b45",
+    "gateway/check_gateway.py": "9f7e3708c2ec3b2a4f2a966e197ff6693c455a6f59b78aa5676cc5b7253e72e8",
+    "gateway/manifest-v14.json": "2bb70a2fc8792d0322b697cb429b2b11635667ec01c06ed9499b85954f27df4a"
+  },
+  "source_mismatches": [],
+  "generated_manifest_note": "Regenerated locally for the changed source bytes; final integration regenerates shared outputs"
+}

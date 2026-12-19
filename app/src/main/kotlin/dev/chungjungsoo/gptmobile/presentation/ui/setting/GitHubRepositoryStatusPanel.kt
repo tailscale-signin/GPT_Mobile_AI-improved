@@ -46,6 +46,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.github.GitHubDraftRepair
 import dev.chungjungsoo.gptmobile.data.github.GitHubLiveProcess
+import dev.chungjungsoo.gptmobile.data.github.GitHubProgressLinks
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import dev.chungjungsoo.gptmobile.data.github.githubElapsedTime
 import kotlinx.coroutines.delay
@@ -81,13 +82,20 @@ internal fun rememberGitHubStatusActions(model: GitHubLiveStatusViewModel, conne
 }
 
 @Composable
-internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: GitHubRepositoryContext, pulls: List<JsonObject>, refreshPulls: () -> Unit, chatId: Int? = null, profile: PlatformV2? = null, graphContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, model: GitHubLiveStatusViewModel = hiltViewModel(), graphProfile: PlatformV2? = null, onConfigureGateway: (() -> Unit)? = null, actions: GitHubStatusActions? = null, allowGatewayInventory: Boolean = true) {
-    val state by model.state.collectAsStateWithLifecycle()
+internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: GitHubRepositoryContext, pulls: List<JsonObject>, refreshPulls: () -> Unit, chatId: Int? = null, profile: PlatformV2? = null, graphContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, model: GitHubLiveStatusViewModel = hiltViewModel(), graphProfile: PlatformV2? = null, onConfigureGateway: (() -> Unit)? = null, actions: GitHubStatusActions? = null, allowGatewayInventory: Boolean = true, progressModel: GitHubProgressViewModel = hiltViewModel(), observeLiveStatus: Boolean = true) {
+    val observedState by model.state.collectAsStateWithLifecycle()
+    val state = model.statusFor(connection, selection, observedState)
+    val progress by progressModel.state.collectAsStateWithLifecycle()
+    val progressScope = GitHubProgressViewModel.scopeKey(connection, selection)
+    val history = progress.history.takeIf { progress.scopeKey == progressScope }
     val currentPulls by androidx.compose.runtime.rememberUpdatedState(pulls)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(connection, selection, lifecycle, observeLiveStatus) {
+        if (observeLiveStatus) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe(connection, selection, refreshPulls) { currentPulls.mapNotNull { (it["head"] as? JsonObject)?.text("sha") }.filter { it.matches(Regex("[a-fA-F0-9]{40}")) }.toSet() } }
+    }
     LaunchedEffect(connection, selection, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe(connection, selection, refreshPulls) { currentPulls.mapNotNull { (it["head"] as? JsonObject)?.text("sha") }.filter { it.matches(Regex("[a-fA-F0-9]{40}")) }.toSet() } }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { progressModel.observe(connection, selection) }
     }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -98,13 +106,22 @@ internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: 
         }
     }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val sourceRepository = history?.latest?.pullRequest?.headRepository ?: selection.fullName
+    val reportLinks = remember(connection.endpointUrl, sourceRepository) {
+        runCatching { GitHubProgressLinks(connection.endpointUrl, sourceRepository) }.getOrNull()
+    }
     var selectedRun by remember(selection) { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var query by remember(selection) { androidx.compose.runtime.mutableStateOf("") }
     var details by remember(selection) { mutableStateOf(false) }
     var searching by remember(selection) { mutableStateOf(false) }
     var confirmation by remember(selection) { androidx.compose.runtime.mutableStateOf<Pair<GitHubLiveProcess, String>?>(null) }
     fun open(url: String) {
-        if (url.startsWith("https://github.com/")) uri.openUri(url)
+        if (reportLinks?.accepts(url) == true) runCatching { uri.openUri(url) }
+    }
+    fun refreshStatus() {
+        model.refresh()
+        progressModel.refresh()
+        refreshPulls()
     }
     confirmation?.let { (row, action) ->
         dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(
@@ -122,7 +139,22 @@ internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: 
     }
     val summary = gitHubStatusSummary(state, now)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GitHubRepositoryStatusSummary(selection, summary, pulls.size, profile?.name, model::refresh) { open("https://github.com/${selection.fullName}/actions") }
+        GitHubProgressDashboard(
+            history = history,
+            refreshing = progress.scopeKey != progressScope || progress.refreshing,
+            error = progress.error.takeIf { progress.scopeKey == progressScope },
+            scopeKey = "$progressScope:${history?.latest?.pullRequest?.number ?: "branch"}",
+            onRefresh = ::refreshStatus,
+            open = ::open,
+            sourceUrl = { path, revision -> reportLinks?.source(path, revision) },
+            compareUrl = { before, after -> reportLinks?.compare(before, after) },
+            now = now
+        )
+        Text("Repository tools and live checks", style = MaterialTheme.typography.titleMedium)
+        GitHubRepositoryStatusSummary(selection, summary, pulls.size, profile?.name, ::refreshStatus) {
+            val origin = runCatching { dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(connection.endpointUrl).authorization }.getOrNull()
+            if (origin != null) open("$origin/${selection.fullName}/actions")
+        }
         if (graphContext != null) {
             dev.chungjungsoo.gptmobile.presentation.ui.chat.RepositoryGraphStatusMap(graphContext, graphProfile, onConfigureGateway = onConfigureGateway)
         } else {

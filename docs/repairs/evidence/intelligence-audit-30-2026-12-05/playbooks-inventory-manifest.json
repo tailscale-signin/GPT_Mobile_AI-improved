@@ -1,0 +1,22 @@
+{
+  "scope": "Actual complete listed production/test files; portable boundaries implement SHA256 digest, AUTHORITY constant and unused AgentToolDefinition DTO. No full EngineeringMemory, Room, ChatRepository or physical provider execution.",
+  "tests_passed": 18,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchEvidence.kt": "4dc2906dd0d7341e22237546d76c3a4b202d1b830342d5f1e8c51f6418b06d04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitDetail.kt": "35bac11f3b94e6baa75e72af8a50df9eaefa1bee104a2134882cc067030de989",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventory.kt": "64f29cf52198d7420a2e772da04bdc164de04f4d8786744eaebae1dba09967ce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt": "0e8b74a6b6d43de40a7ce4f9f06adf62ae94b5492a406c66719ffe30858c0dbe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventory.kt": "bf7475cbbd3f1ba7bfb82d4b1fb862ed234128907d5a6c3e42e29a3ebfbf6631",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt": "8b5917ba74aefbc0f59d810332d8c54de3c535d443605a7cccd5af35a872fd05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPatchEvidenceTest.kt": "6d2029d22fa2f029adc04eb882f098bb2c6c549db03b0259d1dea74bf49815c9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitDetailTest.kt": "c6af6093d9e6abd528cb99e282dde30ed402a314a2750dfa7ff7b8c239e10f2e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt": "3496a68e4985469583624cf67c01476beec74914d5a81ed2825604baaae0d181"
+  },
+  "support_sha256": {
+    "Support.kt": "c529ecc96bd61dd72217b6712718702e9ef1ace6058dad9c02b3dd99a0ab2672",
+    "AgentContractSupport.kt": "88efdd9b80cab5871a4381d3c16308edf7d2f1ad1efbe2f1f3f3c607e6dcebc7"
+  },
+  "compiler_heap_mib": 768,
+  "junit_heap_mib": 384
+}

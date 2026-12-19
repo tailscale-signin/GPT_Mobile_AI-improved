@@ -26,7 +26,7 @@ internal fun gatewayRunDiagnosticInventory(rows: List<GatewayRunDiagnosticState>
                 buildJsonObject {
                     fields["run_id"]?.let { put("run_id", it) }
                     fields["job_id"]?.let { put("job_id", it) }
-                    val active = row.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_REMOTE_JOB")
+                    val active = row.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "WAITING_REMOTE_JOB")
                     val known = active || row.status in GatewayDiagnosticSchema.enumAttributes.getValue("terminal_status")
                     put("status", row.status.takeIf { known } ?: "UNKNOWN")
                     put("active", active)

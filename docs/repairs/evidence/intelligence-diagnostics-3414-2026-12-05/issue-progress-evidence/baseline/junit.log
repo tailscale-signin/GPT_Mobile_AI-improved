@@ -1,0 +1,42 @@
+JUnit version 4.13.2
+.E.E.E..E..E.
+Time: 0.143
+There were 5 failures:
+1) identicalEmptyIssueInventoriesCannotRenewProgressThroughCaptureMetadata(dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest.identicalEmptyIssueInventoriesCannotRenewProgressThroughCaptureMetadata(GitHubIssueInventoryProgressTest.kt:16)
+2) checklistProgressCannotRenewTheSameCompletedIssuePage(dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest.checklistProgressCannotRenewTheSameCompletedIssuePage(GitHubIssueInventoryProgressTest.kt:22)
+3) everyObservedIssueFieldStillCountsWithoutDependingOnUpdatedAt(dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest.everyObservedIssueFieldStillCountsWithoutDependingOnUpdatedAt(GitHubIssueInventoryProgressTest.kt:51)
+4) restartDoesNotRenewIdenticalIssueInventoryProgress(dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest.restartDoesNotRenewIdenticalIssueInventoryProgress(GitHubIssueInventoryProgressTest.kt:82)
+5) identicalNonEmptyIssueInventoriesCannotRenewProgressThroughDisplayOrFieldOrder(dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at org.junit.Assert.assertNotNull(Assert.java:723)
+	at dev.chungjungsoo.gptmobile.data.agent.GitHubIssueInventoryProgressTest.identicalNonEmptyIssueInventoriesCannotRenewProgressThroughDisplayOrFieldOrder(GitHubIssueInventoryProgressTest.kt:32)
+
+FAILURES!!!
+Tests run: 8,  Failures: 5

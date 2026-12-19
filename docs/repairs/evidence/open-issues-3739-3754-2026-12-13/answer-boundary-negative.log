@@ -1,0 +1,57 @@
+JUnit version 4.13.2
+.E..E.E.
+Time: 0.119
+There were 3 failures:
+1) trailingProgressAfterAnswerStillEndsAtRoundBoundary(dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest)
+org.junit.ComparisonFailure: expected:<First result.[Second result.]> but was:<First result.[]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest$trailingProgressAfterAnswerStillEndsAtRoundBoundary$1.invokeSuspend(RoundBoundaryHostTest.kt:132)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest.trailingProgressAfterAnswerStillEndsAtRoundBoundary(RoundBoundaryHostTest.kt:128)
+2) unclosedFirstRoundCannotAbsorbFinalAnswer(dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest$unclosedFirstRoundCannotAbsorbFinalAnswer$1.invokeSuspend(RoundBoundaryHostTest.kt:122)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest.unclosedFirstRoundCannotAbsorbFinalAnswer(RoundBoundaryHostTest.kt:119)
+3) partialOpeningMarkerCannotCrossProviderInvocations(dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest)
+org.junit.ComparisonFailure: expected:<[<progress_update>Literal remainder]> but was:<[]>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest$partialOpeningMarkerCannotCrossProviderInvocations$1.invokeSuspend(RoundBoundaryHostTest.kt:139)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.agent.RoundBoundaryHostTest.partialOpeningMarkerCannotCrossProviderInvocations(RoundBoundaryHostTest.kt:138)
+
+FAILURES!!!
+Tests run: 5,  Failures: 3

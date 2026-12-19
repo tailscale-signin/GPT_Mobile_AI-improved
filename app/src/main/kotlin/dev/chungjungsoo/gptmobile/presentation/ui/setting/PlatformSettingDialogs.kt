@@ -1638,14 +1638,18 @@ private fun OpenRouterAdvancedSettingsDialog(
     var allowFallbacks by remember {
         mutableStateOf(initialParsed.provider?.allowFallbacks ?: OpenRouterOptions.DEFAULT_PROVIDER_ALLOW_FALLBACKS)
     }
-    var sortStrategy by remember {
-        mutableStateOf(initialParsed.provider?.sort ?: OpenRouterOptions.DEFAULT_PROVIDER_SORT)
-    }
+    val initialSort = initialParsed.provider?.normalized()?.sort
+    var sortStrategy by remember(initialSort) { mutableStateOf(initialSort) }
     var fallbackModels by remember { mutableStateOf(initialParsed.fallbackModels.orEmpty().joinToString(", ")) }
 
     var sortExpanded by remember { mutableStateOf(false) }
 
-    val sortOptions = listOf("price-asc", "price", "throughput", "latency")
+    val sortOptions = linkedMapOf(
+        null to stringResource(R.string.orw_inherit_strategy),
+        "price" to stringResource(R.string.orw_lowest),
+        "latency" to stringResource(R.string.orw_fast),
+        "throughput" to stringResource(R.string.orw_throughput)
+    )
 
     val configuration = LocalWindowInfo.current
     val screenWidth = with(LocalDensity.current) { configuration.containerSize.width.toDp() }
@@ -1778,6 +1782,7 @@ private fun OpenRouterAdvancedSettingsDialog(
                     label = { Text(stringResource(R.string.openrouter_fallback_models)) },
                     supportingText = { Text(stringResource(R.string.openrouter_fallback_models_help)) }
                 )
+                Text(stringResource(R.string.orw_effort_help), style = MaterialTheme.typography.bodySmall)
                 ExposedDropdownMenuBox(
                     expanded = sortExpanded,
                     onExpandedChange = { sortExpanded = it }
@@ -1786,7 +1791,7 @@ private fun OpenRouterAdvancedSettingsDialog(
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                             .fillMaxWidth(),
-                        value = sortStrategy,
+                        value = sortOptions[sortStrategy] ?: sortStrategy.orEmpty(),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.openrouter_sort_strategy)) },
@@ -1798,9 +1803,9 @@ private fun OpenRouterAdvancedSettingsDialog(
                         expanded = sortExpanded,
                         onDismissRequest = { sortExpanded = false }
                     ) {
-                        sortOptions.forEach { option ->
+                        sortOptions.forEach { (option, label) ->
                             DropdownMenuItem(
-                                text = { Text(option) },
+                                text = { Text(label) },
                                 onClick = {
                                     sortStrategy = option
                                     sortExpanded = false
@@ -1841,8 +1846,15 @@ private fun OpenRouterAdvancedSettingsDialog(
                         if (streamOverride != initialParsed.stream) fields["stream"] = streamOverride?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull
                         val routing = ((fields["provider"] as? kotlinx.serialization.json.JsonObject)?.toMap().orEmpty()).toMutableMap()
                         if (allowFallbacks != (initialParsed.provider?.allowFallbacks ?: OpenRouterOptions.DEFAULT_PROVIDER_ALLOW_FALLBACKS)) routing["allow_fallbacks"] = kotlinx.serialization.json.JsonPrimitive(allowFallbacks)
-                        if (sortStrategy != (initialParsed.provider?.sort ?: OpenRouterOptions.DEFAULT_PROVIDER_SORT)) routing["sort"] = kotlinx.serialization.json.JsonPrimitive(sortStrategy)
-                        if (routing.isNotEmpty()) fields["provider"] = kotlinx.serialization.json.JsonObject(routing)
+                        if (sortStrategy != initialSort) {
+                            val selected = sortStrategy
+                            if (selected == null) routing.remove("sort") else routing["sort"] = kotlinx.serialization.json.JsonPrimitive(selected)
+                        }
+                        if (routing.isNotEmpty()) {
+                            fields["provider"] = kotlinx.serialization.json.JsonObject(routing)
+                        } else if (sortStrategy != initialSort) {
+                            fields.remove("provider")
+                        }
                         val resultJson = kotlinx.serialization.json.JsonObject(fields).toString()
                         dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.decodeProfile(resultJson)
                         resultJson

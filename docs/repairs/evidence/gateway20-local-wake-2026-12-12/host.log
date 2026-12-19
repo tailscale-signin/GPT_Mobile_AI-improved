@@ -1,0 +1,15 @@
+test_shared_head_only_resumes_associated_pr_after_fresh_inspection (test_gateway_ci_wake.CheckWakeTests.test_shared_head_only_resumes_associated_pr_after_fresh_inspection) ... ok
+test_completion_racing_pending_read_survives_checkpoint_and_coalesces (test_gateway_ci_wake.CheckWakeTests.test_completion_racing_pending_read_survives_checkpoint_and_coalesces) ... ok
+test_interrupted_inspection_reopens_and_keeps_one_due_observation (test_gateway_ci_wake.CheckWakeTests.test_interrupted_inspection_reopens_and_keeps_one_due_observation) ... ok
+test_wake_cannot_shorten_existing_or_racing_quota_wait_or_pause (test_gateway_ci_wake.CheckWakeTests.test_wake_cannot_shorten_existing_or_racing_quota_wait_or_pause) ... ok
+test_malformed_scope_cannot_become_a_broadcast_or_consume_delivery (test_gateway_ci_wake.CheckWakeTests.test_malformed_scope_cannot_become_a_broadcast_or_consume_delivery) ... ok
+test_operator_cli_reviews_real_local_git_renames_without_a_checkout_or_network (test_gateway_local_repository.LocalRepositoryTests.test_operator_cli_reviews_real_local_git_renames_without_a_checkout_or_network) ... ok
+test_expired_or_rebound_mirror_policy_and_incomplete_history_are_blocked (test_gateway_local_repository.LocalRepositoryTests.test_expired_or_rebound_mirror_policy_and_incomplete_history_are_blocked) ... ok
+test_validation_requires_complete_pinned_observations_and_post_run_authority (test_gateway_local_repository.LocalRepositoryTests.test_validation_requires_complete_pinned_observations_and_post_run_authority) ... ok
+test_cancelled_operator_workflow_never_starts_validation (test_gateway_local_repository.LocalRepositoryTests.test_cancelled_operator_workflow_never_starts_validation) ... ok
+test_partial_mirrors_and_packed_replacements_are_rejected_before_reading_head (test_gateway_local_repository.LocalRepositoryTests.test_partial_mirrors_and_packed_replacements_are_rejected_before_reading_head) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 4.703s
+
+OK

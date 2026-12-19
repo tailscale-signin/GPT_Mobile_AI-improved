@@ -1,0 +1,8 @@
+{
+  "scope": "Exact comparison of all663Gateway input files against the frozen canonical Gateway run; does not assert whole Android/current-head CI execution.",
+  "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-full/receipt.json",
+  "receipt_sha256": "f626180280bb0c0f0121ec6212cd80fbc5d6db99562e55321467b336de545653",
+  "gateway_inputs": 663,
+  "changed_gateway_inputs": [],
+  "outcome": "MATCHED"
+}

@@ -32,6 +32,18 @@ class ReleaseEvidenceTest(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
+    def test_each_apk_must_have_one_verified_signer_matching_the_release_identity(self):
+        expected = 'ab' * 32
+        first = f'Signer #1 certificate SHA-256 digest: {expected}\n'
+        with patch.object(evidence.subprocess, 'check_output', return_value=first) as run:
+            evidence.verify_apk_signer('apksigner', 'release.apk', expected)
+            run.return_value = first + first.replace('Signer #1', 'V3.0 Signer:')
+            evidence.verify_apk_signer('apksigner', 'release.apk', expected)
+            for output in ('', first.replace(expected, 'cc' * 32), first + first.replace('#1', '#2')):
+                run.return_value = output
+                with self.assertRaises(ValueError):
+                    evidence.verify_apk_signer('apksigner', 'release.apk', expected)
+
     def test_joint_release_waits_for_other_main_ci_without_waiting_for_itself(self):
         def run(name, **fields):
             return dict(dict(name=name, head_sha=SHA, event="push", head_branch="main", status="in_progress"), **fields)
@@ -112,6 +124,30 @@ class WorkflowPaginationTest(unittest.TestCase):
         for link in ["", '<https://untrusted.invalid/page>; rel="next"']:
             with self.subTest(link=link), self.assertRaises(ValueError):
                 checks.fetch_runs("o/r", SHA, "fixture", opener=lambda *a, **k: self.Response({"total_count": 2, "workflow_runs": [{"id": 1}]}, link))
+
+    def test_numeric_continuation_keeps_the_original_repository_and_query(self):
+        query = f"head_sha={SHA}&per_page=100"
+        numeric = f"https://api.github.com/repositories/1355915242/actions/runs?{query}"
+        for suffix in ("&page=2", "&page=3", "&page=2&event=push", "&page=2&head_sha=other"):
+            with self.subTest(suffix=suffix):
+                urls = []
+                pages = [
+                    self.Response({"total_count": 2, "workflow_runs": [{"id": 1}]},
+                                  f'<{numeric}{suffix}>; rel="next"'),
+                    self.Response({"total_count": 2, "workflow_runs": [{"id": 2}]}),
+                ]
+
+                def open_page(request, timeout):
+                    urls.append(request.full_url)
+                    return pages.pop(0)
+
+                if suffix == "&page=2":
+                    self.assertEqual([{"id": 1}, {"id": 2}], checks.fetch_runs("o/r", SHA, "fixture", opener=open_page))
+                    self.assertEqual(f"https://api.github.com/repos/o/r/actions/runs?{query}&page=2", urls[1])
+                else:
+                    with self.assertRaisesRegex(ValueError, "Untrusted or incomplete"):
+                        checks.fetch_runs("o/r", SHA, "fixture", opener=open_page)
+                    self.assertEqual(1, len(urls))
 
     def test_overlapping_pages_cannot_hide_an_unseen_workflow(self):
         next_url = f"https://api.github.com/repos/o/r/actions/runs?head_sha={SHA}&per_page=100&page=2"

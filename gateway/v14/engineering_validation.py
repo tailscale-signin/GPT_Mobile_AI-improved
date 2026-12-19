@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -14,12 +15,28 @@ import tarfile
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from v14 import build_reports
+from v14.workspace_resources import GIB, WorkspaceCapacityError, host_pool, lane as resource_lane
 
 
 _validation_cancel = ContextVar('validation_cancel', default=None)
 _validation_deadline = ContextVar('validation_deadline', default=None)
+MAX_SOURCE_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_SOURCE_EXPANDED_BYTES = 256 * 1024 * 1024
+MAX_SOURCE_MEMBERS = 100000
+
+# Windows attaches this trusted, blocked supervisor to its Job object before
+# releasing the gate. Git cannot create children in the Popen/AssignProcess gap.
+NATIVE_CHILD_GATE = (
+    'import os,subprocess,sys,time\n'
+    'gate=sys.argv[1]; deadline=time.monotonic()+15\n'
+    'while not os.path.isfile(gate):\n'
+    ' if time.monotonic()>=deadline: raise SystemExit(125)\n'
+    ' time.sleep(.01)\n'
+    'raise SystemExit(subprocess.call(sys.argv[2:]))\n'
+)
 
 
 @contextmanager
@@ -33,14 +50,31 @@ def cancellation_scope(cancel, deadline=None):
         _validation_deadline.reset(deadline_token)
 
 
+def _checkout_relative_parts(relative, *, allow_trailing_separator=False):
+    """Parse a portable repository-relative path before joining it to a checkout."""
+    separator = chr(92)
+    if (not isinstance(relative, str) or not relative or chr(0) in relative
+            or relative.startswith(('/', separator)) or separator in relative or ':' in relative):
+        return None
+    candidate = relative[:-1] if allow_trailing_separator and relative.endswith('/') else relative
+    parts = candidate.split('/')
+    if not candidate or any(part in {'', '.', '..'} for part in parts):
+        return None
+    for part in parts:
+        normalized = part.rstrip(' .')
+        if (not normalized or normalized != part or normalized in {'.', '..'}
+                or normalized.casefold() == '.git'):
+            return None
+    return parts
+
 def _report_path(checkout, relative):
     """A report names one file in the disposable checkout, never a linked target."""
     root = Path(checkout).resolve()
-    if (not isinstance(relative, str) or not relative or Path(relative).is_absolute() or '\\' in relative
-            or any(part in {'', '.', '..', '.git'} for part in relative.split('/'))):
+    parts = _checkout_relative_parts(relative)
+    if parts is None:
         raise ValueError('Unsafe acceptance report path')
     path = root
-    for part in relative.split('/'):
+    for part in parts:
         path /= part
         # Reject symlink ancestors even when they point back inside the checkout:
         # removing the declared output must never remove another named file.
@@ -49,7 +83,6 @@ def _report_path(checkout, relative):
     if not path.resolve().is_relative_to(root):
         raise ValueError('Acceptance report escaped the isolated checkout')
     return path
-
 
 def prepare_behavior_reports(coverage, checkout):
     """Invalidate declared outputs before their command, including tracked reports."""
@@ -74,22 +107,13 @@ def capture_behavior_reports(coverage, checkout):
     for relative, names in wanted.items():
         try:
             path = _report_path(checkout, relative)
-            if not path.is_file() or path.stat().st_size > 1024 * 1024:
+            if not path.is_file() or path.stat().st_size > build_reports.ACCEPTANCE_BYTES:
                 raise ValueError('Report unavailable')
             with path.open('rb') as stream:
-                raw = stream.read(1024 * 1024 + 1)
-            if len(raw) > 1024 * 1024 or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
-                raise ValueError('Unsafe report')
-            document = ET.fromstring(raw)
-            cases = {}
-            for node in document.iter('testcase'):
-                name = '.'.join(part for part in (node.get('classname', ''), node.get('name', '')) if part)
-                if name not in names:
-                    continue
-                status = 'FAILED' if node.find('failure') is not None or node.find('error') is not None else 'SKIPPED' if node.find('skipped') is not None else 'PASSED'
-                cases[name] = 'UNAVAILABLE' if name in cases else status
-            reports[relative] = {'cases': cases, 'sha256': hashlib.sha256(raw).hexdigest()}
-        except (OSError, ValueError, ET.ParseError):
+                reports[relative] = build_reports.snapshot(stream, names, check_cancellation)
+        except (InterruptedError, TimeoutError):
+            raise
+        except (OSError, ValueError):
             reports[relative] = {'cases': {}, 'sha256': None}
     return reports
 
@@ -132,34 +156,143 @@ def patch_identity(head, changes):
     return hashlib.sha256(json.dumps([head, changes], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+class CheckoutBudget:
+    """Observe the entire disposable bind mount, including files not retained as outputs.
+
+    Sampling stops oversized commands through normal container cleanup. This
+    is a watchdog, not a filesystem quota against instantaneous writes.
+    """
+    def __init__(self, path, limit):
+        self.path = path
+        self.limit = limit
+        self.next_sample = 0
+        self.peak = 0
+        self.samples = 0
+
+    def check(self, *, force=False):
+        if not force and time.monotonic() < self.next_sample:
+            return
+        pending, total, entries = [self.path], 0, 0
+        try:
+            if shutil.disk_usage(self.path).free < 256 * 1024 * 1024:
+                raise WorkspaceCapacityError('VALIDATION_VOLUME_LOW')
+            while pending:
+                directory = pending.pop()
+                if directory.is_symlink() or getattr(directory, 'is_junction', lambda: False)():
+                    continue
+                try:
+                    with os.scandir(directory) as children:
+                        for item in children:
+                            entries += 1
+                            if entries > 500000:
+                                raise WorkspaceCapacityError('VALIDATION_CHECKOUT_ENTRIES', retryable=False)
+                            try:
+                                info = item.stat(follow_symlinks=False)
+                            except FileNotFoundError:
+                                continue
+                            total += max(info.st_size, getattr(info, 'st_blocks', 0) * 512)
+                            if total > self.limit:
+                                raise WorkspaceCapacityError('VALIDATION_CHECKOUT_BYTES', retryable=False)
+                            if item.is_dir(follow_symlinks=False):
+                                pending.append(Path(item.path))
+                except FileNotFoundError:
+                    if directory == self.path:
+                        raise
+            self.peak = max(total, self.peak)
+            self.samples += 1
+            self.next_sample = time.monotonic() + 2
+        except OSError:
+            raise WorkspaceCapacityError('VALIDATION_VOLUME_UNOBSERVED') from None
+
+    @contextmanager
+    def monitor(self):
+        self.check(force=True)
+        token = _checkout_budget.set(self)
+        try:
+            yield
+            self.check(force=True)
+        finally:
+            _checkout_budget.reset(token)
+
+
+_checkout_budget = ContextVar('validation_checkout_budget', default=None)
+
+
 def check_cancellation():
     cancel, deadline = _validation_cancel.get(), _validation_deadline.get()
     if cancel is not None and cancel.is_set():
         raise InterruptedError('Approved validation command cancelled')
     if deadline is not None and time.time() >= deadline:
         raise TimeoutError('Engineering job deadline exhausted before validation launch')
+    if budget := _checkout_budget.get():
+        budget.check()
 
 
-def run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL):
+def run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL,
+                isolate_git_config=False):
     check_cancellation()
     from v14.validation_host import command
     with command(argv) as approved:
-        return _run_bounded(approved, cwd, timeout, maximum, destination, stdin=stdin)
+        return _run_bounded(approved, cwd, timeout, maximum, destination, stdin=stdin,
+                            isolate_git_config=isolate_git_config)
 
 
-def _run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL):
+def _run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, *, stdin=subprocess.DEVNULL,
+                 isolate_git_config=False):
     started = time.monotonic()
     output = bytearray()
     total = 0
     digest = hashlib.sha256()
     environment = {'PATH': os.defpath, 'HOME': str(cwd), 'LANG': 'C.UTF-8'}
+    if isolate_git_config:
+        # A source checkout can contain .gitconfig. It must not become a global
+        # configuration just because this credential-free child uses it as HOME.
+        # Only this fixed environment is available, never caller-supplied values.
+        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                           GIT_ATTR_NOSYSTEM='1', GIT_NO_REPLACE_OBJECTS='1',
+                           GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
     # Windows needs SystemRoot to initialize runtime DLLs, including Winsock.
     # Keep the environment otherwise isolated from host credentials and hooks.
     if os.name == 'nt' and os.environ.get('SystemRoot'):
         environment['SystemRoot'] = os.environ['SystemRoot']
     check_cancellation()
-    process = subprocess.Popen(argv, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               env=environment)
+    from desktop import windows_job
+    from v14.workspace_git_retention import current_owner
+    physical_owner = current_owner() if isolate_git_config else None
+    physical_receipt = physical_owner.process_started() if physical_owner else None
+    process_job = None
+    process = None
+    gate_directory = None
+    try:
+        process_job = windows_job.create() if isolate_git_config else None
+        command = argv
+        if isolate_git_config and os.name == 'nt':
+            gate_directory = tempfile.TemporaryDirectory(prefix='gateway-native-child-')
+            gate = Path(gate_directory.name) / 'attached'
+            command = [sys.executable, '-I', '-c', NATIVE_CHILD_GATE, str(gate), *argv]
+        process = subprocess.Popen(command, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   env=environment, start_new_session=isolate_git_config and os.name != 'nt',
+                                   creationflags=subprocess.CREATE_NO_WINDOW if isolate_git_config and os.name == 'nt' else 0)
+        if isolate_git_config:
+            windows_job.attach(process_job, process)
+            if gate_directory is not None:
+                gate.write_bytes(b'ATTACHED')
+    except BaseException:
+        windows_job.close(process_job)
+        if process is not None:
+            if isolate_git_config and os.name != 'nt':
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            elif process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+        if gate_directory is not None:
+            gate_directory.cleanup()
+        if physical_owner:
+            physical_owner.process_retired(physical_receipt)
+        raise
     # Windows selectors accept sockets, not subprocess pipes. A bounded reader
     # also lets the deadline run while the child is silent or emits no newline.
     blocks = queue.Queue(maxsize=2)
@@ -226,12 +359,27 @@ def _run_bounded(argv, cwd, timeout, maximum=4 * 1024 * 1024, destination=None, 
                 'output_tail': output[-16000:].decode('utf-8', 'replace')}
     finally:
         stopped.set()
+        if isolate_git_config:
+            # Git can spawn a merge or rebase child. Its physical workspace
+            # owner outlives every descendant, not just the initiating process.
+            windows_job.close(process_job)
+            if os.name != 'nt':
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
         if process.poll() is None:
             process.kill()
             process.wait(timeout=10)
         # The reader owns the pipe. Do not close it under a blocked read: an
         # inherited pipe may stay open until container cleanup kills descendants.
-        reader.join(timeout=.25)
+        reader.join(timeout=10 if isolate_git_config else .25)
+        if gate_directory is not None:
+            gate_directory.cleanup()
+        if isolate_git_config and reader.is_alive():
+            raise RuntimeError('The native Git process tree did not retire its output owner')
+        if physical_owner:
+            physical_owner.process_retired(physical_receipt)
 
 
 class ValidationPolicyError(ValueError):
@@ -260,6 +408,10 @@ def load_policy(repository, *, policy_path=None):
 
 
 def validate_policy_entry(policy, *, allow_unprepared_image=False):
+    from v14.github_origins import GitHubOrigins
+    GitHubOrigins.from_endpoint(policy.get('github_host'))
+    if type(policy.get('compound_acceptance', False)) is not bool:
+        raise ValueError('Compound acceptance requires an explicit boolean host setting')
     if type(policy.get('remote_profile_checks', False)) is not bool:
         raise ValueError('The host must explicitly enable checks requested by paired profiles')
     mirror = Path(policy['mirror']).resolve()
@@ -281,16 +433,20 @@ def validate_policy_entry(policy, *, allow_unprepared_image=False):
                 group != list(range(group[0], group[0] + len(group))) or occupied.intersection(group)):
             raise ValueError('Parallel validation groups must contain distinct contiguous command indexes')
         occupied.update(group)
+    from v14.dependency_update_policy import settings as dependency_settings
+    dependency_settings(policy, commands)
     coverage = policy.get('acceptance_map', [])
     if not isinstance(coverage, list) or len(coverage) > 256:
         raise ValueError('Host acceptance coverage exceeds its bound')
     for item in coverage:
         if not isinstance(item, dict) or set(item) != {'requirement_id', 'case_id', 'command_index', 'scope', 'report_path'} or item['scope'] != 'behavior' or type(item['command_index']) is not int or not 0 <= item['command_index'] < len(commands) or any(not isinstance(item[key], str) or not 1 <= len(item[key]) <= 200 for key in ('requirement_id', 'case_id', 'report_path')):
             raise ValueError('Host acceptance coverage must identify an exact behavior case and approved command')
-        if Path(item['report_path']).is_absolute() or any(part in {'', '.', '..', '.git'} for part in item['report_path'].split('/')) or '\\' in item['report_path']:
+        if _checkout_relative_parts(item['report_path']) is None:
             raise ValueError('Acceptance report must be a bounded checkout-relative path')
     from v14.engineering_release_checks import contract
     contract(policy.get('post_merge'), len(commands))
+    from v14.engineering_acceptance import producers
+    producers(policy)
     from v14 import workspace_environment
     setup_commands, public_env, _ = workspace_environment.read(policy)
     prepared = policy.get('prepared_environment')
@@ -326,29 +482,50 @@ def checkout_container_user():
 
 
 def materialize_checkout(job, mirror, changes, root, cancel):
-    # Archive is bounded while streaming, before extraction. No network fetch or credentials.
+    """Materialize a pinned Git archive with deterministic Linux EOL defaults.
+
+    Explicit versioned .gitattributes export/EOL rules remain honored. Host or
+    mirror defaults must not rewrite ordinary source or explicit raw/binary bytes.
+    """
+    # Compression reduces tar header/padding overhead within the transport allowance without
+    # excluding tracked source or increasing any transport/expanded-content bound.
+    # Pin Git's internal compressor: a mirror's tar filter must not select a shell command.
     head = job['data']['head_sha']
-    archive = root / 'source.tar'
+    archive = root / 'source.tar.gz'
     with archive.open('wb') as output, cancellation_scope(cancel, job.get('deadline')):
-        archive_result = run_bounded(['git', '--git-dir=' + str(mirror), 'archive', '--format=tar', head], root, 60, 128 * 1024 * 1024, output)
+        archive_result = run_bounded(['git', '-c', 'tar.tar.gz.command=git archive gzip',
+                                     '-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
+                                     '--git-dir=' + str(mirror), 'archive', '--format=tar.gz', head],
+                                    root, 60, MAX_SOURCE_ARCHIVE_BYTES, output)
     if archive_result['exit_code'] != 0:
         raise ValueError('Pinned revision is not available in the approved repository mirror')
     checkout = root / 'checkout'
     checkout.mkdir()
-    with tarfile.open(archive) as source:
-        members = source.getmembers()
-        if len(members) > 100000 or sum(member.size for member in members) > 256 * 1024 * 1024:
-            raise ValueError('Expanded repository exceeds the validation budget')
-        for member in members:
-            path = Path(member.name)
-            if path.is_absolute() or '..' in path.parts or '.git' in path.parts or not (member.isfile() or member.isdir()):
+    with cancellation_scope(cancel, job.get('deadline')), tarfile.open(archive, mode='r:gz') as source:
+        members = []
+        expanded_bytes = 0
+        for member in source:
+            check_cancellation()
+            expanded_bytes += member.size
+            # Check each header before decoding the next payload. A small compressed
+            # archive cannot defer expansion/member admission until getmembers ends.
+            if len(members) >= MAX_SOURCE_MEMBERS or expanded_bytes > MAX_SOURCE_EXPANDED_BYTES:
+                raise ValueError('Expanded repository exceeds the validation budget')
+            is_directory = member.isdir()
+            parts = _checkout_relative_parts(member.name, allow_trailing_separator=is_directory)
+            if parts is None or not (member.isfile() or is_directory):
                 raise ValueError('Validation archive contains an unsafe path or link')
-        source.extractall(checkout, members=members, filter='data')
+            members.append(member)
+        def admitted_members():
+            for member in members:
+                check_cancellation()
+                yield member
+        source.extractall(checkout, members=admitted_members(), filter='data')
     for change in changes:
-        path = Path(change['path'])
-        if path.is_absolute() or '..' in path.parts or '.git' in path.parts:
+        parts = _checkout_relative_parts(change['path'])
+        if parts is None:
             raise ValueError('Unsafe patch path')
-        target = checkout / path
+        target = checkout.joinpath(*parts)
         if change['content'] is None:
             target.unlink()
         else:
@@ -359,10 +536,66 @@ def materialize_checkout(job, mirror, changes, root, cancel):
     return checkout
 
 
-def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None):
+def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None,
+             dependency_update_id=None):
+    from v14.engineering_validation_resources import current_owner
+    resource_owner = job.get('_validation_resource_owner') or current_owner()
+    if resource_owner is not None and callable(getattr(resource_owner, 'for_validation', None)):
+        resource_owner = resource_owner.for_validation(job)
+    if resource_owner is not None:
+        job = dict(job, _validation_resource_owner=resource_owner)
+    try:
+        return _validate(job, changes, cancel, command_index=command_index, artifacts=artifacts,
+                         retain_output=retain_output, retain_build_output=retain_build_output,
+                         dependency_update_id=dependency_update_id)
+    except WorkspaceCapacityError as error:
+        return {'status': 'BLOCKED', 'patch_identity': patch_identity(job['data']['head_sha'], changes),
+                'source_sha': job['data']['head_sha'], 'reason': str(error),
+                'resource_admission': {'reason_code': error.reason, 'retryable': error.retryable,
+                                       'resource_ids': resource_owner.resource_ids() if callable(getattr(resource_owner, 'resource_ids', None)) else []},
+                'complete_validation': False}
+
+
+def remove_validation_container(name, identity):
+    """Retire only the private container labeled for this physical lease.
+
+    A zero-byte successful inventory proves absence even when a previous create
+    or remove reply was lost. Missing cidfiles and transport errors never do.
+    """
+    from v14.validation_host import command as host_command, environment as host_environment
+    if name != 'gpt-validation-' + identity or not re.fullmatch('[0-9a-f]{32}', identity):
+        return False
+    try:
+        with tempfile.TemporaryDirectory(prefix='validation-retirement-') as root:
+            def execute(argv):
+                with host_command(['docker', *argv]) as approved:
+                    return subprocess.run(approved, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, timeout=10, check=False, env=host_environment(root))
+            # Names are generated locally and matched exactly. Labels protect
+            # against accidental name reuse; cleanup cannot adopt another job.
+            rows = execute(['ps', '-aq', '--no-trunc', '--filter', 'name=^/' + name + '$'])
+            if rows.returncode != 0 or len(rows.stdout) > 4096:
+                return False
+            value = rows.stdout.strip().decode('ascii')
+            if not value:
+                return True
+            if not re.fullmatch('[a-f0-9]{64}', value):
+                return False
+            label = execute(['inspect', '--format', '{{index .Config.Labels "gpt.validation"}}', value])
+            if label.returncode != 0 or label.stdout.strip().decode('ascii') != identity:
+                return False
+            return execute(['rm', '-f', value]).returncode == 0
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
+def _validate(job, changes, cancel=None, *, command_index=None, artifacts=None, retain_output=None, retain_build_output=None,
+              dependency_update_id=None):
     identity = patch_identity(job['data']['head_sha'], changes)
     try:
         policy, mirror, image, commands, coverage = load_policy(job['request']['repository'])
+        from v14.github_origins import require_policy_origin
+        require_policy_origin(policy, job['request'])
     except (OSError, ValueError, KeyError, TypeError):
         return {'status': 'BLOCKED', 'patch_identity': identity, 'reason': 'Repository validation policy is unavailable or invalid; repair the host policy before continuing'}
     admitted_policy = job['data'].get('admission', {}).get('policy_sha256')
@@ -370,6 +603,13 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
         return {'status': 'BLOCKED', 'patch_identity': identity, 'reason': 'The host validation contract changed after admission; review the new policy before a new job'}
     if command_index is not None and (type(command_index) is not int or not 0 <= command_index < len(commands)):
         raise ValueError('Select an existing approved validation command')
+    from v14 import dependency_update_policy
+    dependency_recipes = dependency_update_policy.settings(policy, commands)
+    if dependency_update_id is not None and (dependency_update_id not in dependency_recipes or
+            command_index != dependency_recipes[dependency_update_id]['resolver_index']):
+        raise ValueError('Dependency generation requires one exact host-approved resolver')
+    dependency_by_index = {recipe['resolver_index']: recipe for recipe in dependency_recipes.values()}
+    generated_dependencies = []
     selected = list(range(len(commands))) if command_index is None else [command_index]
     selected_coverage = [item for item in coverage if item['command_index'] in selected]
     head = job['data']['head_sha']
@@ -380,9 +620,18 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
     workers = _validation_workers(job)
     parallel_groups = policy.get('parallel_command_groups', []) if workers > 1 and command_index is None else []
     groups_by_start = {group[0]: group for group in parallel_groups}
+    resource_owner = job.get('_validation_resource_owner')
+    if resource_owner is not None and (not callable(getattr(resource_owner, 'container_started', None)) or
+                                       not callable(getattr(resource_owner, 'container_finished', None))):
+        raise ValueError('Validation needs the original host resource owner.')
+    if resource_owner is None and '_execution_lease' in job:
+        raise WorkspaceCapacityError('VALIDATION_RESOURCE_OWNER_UNAVAILABLE', retryable=False)
     with tempfile.TemporaryDirectory(prefix='engineering-validation-') as directory:
         root = Path(directory)
         checkout = materialize_checkout(job, mirror, changes, root, cancel)
+        dependency_baseline = {name: dependency_update_policy.snapshot(checkout, recipe)
+                               for name, recipe in dependency_recipes.items()}
+        generated_lockfiles = dependency_recipes[dependency_update_id]['lockfiles'] if dependency_update_id else ()
         if artifacts:
             if (not isinstance(artifacts, dict) or len(artifacts) > 8
                     or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,103}', name)
@@ -400,20 +649,42 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
         from v14.workspace_environment import read as read_environment
         _, public_env, limits = read_environment(policy)
         def run_command(index, command, command_checkout):
+            budget = CheckoutBudget(command_checkout, limits['checkout_gib'] * GIB)
             command_coverage = [item for item in coverage if item['command_index'] == index]
             from v14 import workspace_outputs
             output_patterns = workspace_outputs.patterns(policy) if retain_build_output else ()
             baseline = workspace_outputs.files(command_checkout, output_patterns)
+            dependency_recipe = dependency_by_index.get(index)
+            dependency_before = dependency_update_policy.snapshot(command_checkout, dependency_recipe) if dependency_recipe else None
             prepare_behavior_reports(command_coverage, command_checkout)
+            with cancellation_scope(cancel, job.get('deadline')):
+                check_cancellation()
+            memory_gib = limits['memory_gib'] if policy.get('workspace_environment') or policy.get('prepared_environment') else 2
+            reservation = host_pool.acquire(memory_bytes=memory_gib * GIB, cpus=limits['cpus'], lane=resource_lane(job),
+                                            timeout=min(30, max(.001, job.get('deadline', time.time() + timeout) - time.time())),
+                                            cancelled=lambda: cancel is not None and cancel.is_set())
+            container_name = 'gpt-validation-' + reservation.id
             cidfile = root / ('container-' + str(index))
-            argv = ['docker', 'run', '--rm', '--pull=never', '--cidfile=' + str(cidfile), '--network=none', '--cap-drop=ALL',
+            argv = ['docker', 'run', '--rm', '--pull=never', '--cidfile=' + str(cidfile),
+                    '--name=' + container_name, '--label=gpt.validation=' + reservation.id, '--network=none', '--cap-drop=ALL',
                     '--security-opt=no-new-privileges', '--read-only', '--pids-limit=256' if policy.get('prepared_environment') else '--pids-limit=128',
-                    '--memory=' + str(limits['memory_gib'] if policy.get('workspace_environment') or policy.get('prepared_environment') else 2) + 'g', '--cpus=' + str(limits['cpus']), '--user=' + checkout_container_user(),
+                    '--memory=' + str(memory_gib) + 'g', '--cpus=' + format(reservation.cpu_millis / 1000, '.3f'),
+                    '--cpu-shares=' + str(256 if reservation.lane == 'background' else 1024), '--user=' + checkout_container_user(),
                     '--tmpfs=/tmp:rw,nosuid,nodev,size=2g' if policy.get('prepared_environment') else '--tmpfs=/tmp:rw,nosuid,nodev,size=512m', '--mount=type=bind,source=' + str(command_checkout) + ',target=/workspace',
                     '--workdir=/workspace', '--env=HOME=/tmp', *['--env=' + k + '=' + v for k, v in (public_env | {'GITHUB_SHA': head}).items()], image, *command]
+            registered, dispatched = False, False
             try:
-                with cancellation_scope(cancel, job.get('deadline')):
+                budget.check(force=True)
+                budget.limit = host_pool.reserve_checkout(reservation, command_checkout, budget.peak, budget.limit)
+                if resource_owner is not None:
+                    # The shared host callback records the exact identity before
+                    # Docker may see it; schedules and leased jobs use one hook.
+                    resource_owner.container_started(reservation.id, container_name)
+                    registered = True
+                with cancellation_scope(cancel, job.get('deadline')), budget.monitor():
+                    check_cancellation()
                     seconds = min(timeout, max(1, job.get('deadline', time.time() + timeout) - time.time()))
+                    dispatched = True
                     if retain_output is None:
                         result = run_bounded(argv, root, seconds)
                     else:
@@ -422,16 +693,37 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
                             log.seek(0)
                             result['output_ref'] = retain_output(log)
             finally:
-                if cidfile.exists():
-                    container = cidfile.read_text().strip()
-                    if re.fullmatch('[a-f0-9]{64}', container):
-                        from v14.validation_host import command as host_command, environment as host_environment
-                        with host_command(['docker', 'rm', '-f', container]) as cleanup:
-                            subprocess.run(cleanup, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                           stderr=subprocess.DEVNULL, timeout=15, check=False, env=host_environment(root))
-            if output_patterns:
-                result['build_outputs'] = workspace_outputs.capture(command_checkout, output_patterns, baseline, retain_build_output)
-            return dict(result, command=command, command_index=index, report_snapshots=capture_behavior_reports(command_coverage, command_checkout))
+                retired = remove_validation_container(container_name, reservation.id) if dispatched else True
+                if retired:
+                    host_pool.release(reservation)
+                else:
+                    host_pool.defer_release(reservation, lambda: remove_validation_container(container_name, reservation.id))
+                if registered:
+                    resource_owner.container_finished(reservation.id, container_name, retired=retired, dispatched=dispatched)
+            if not retired:
+                raise WorkspaceCapacityError('VALIDATION_CLEANUP_UNCONFIRMED')
+            result['resource_admission'] = dict(reservation.receipt(), checkout_requested_bytes=limits['checkout_gib'] * GIB,
+                checkout_limit_bytes=budget.limit, checkout_enforcement='SAMPLED',
+                checkout_peak_observed_bytes=budget.peak, checkout_samples=budget.samples)
+            with cancellation_scope(cancel, job.get('deadline')):
+                check_cancellation()
+                if output_patterns:
+                    result['build_outputs'] = workspace_outputs.capture(
+                        command_checkout, output_patterns, baseline, retain_build_output, check=check_cancellation)
+                if dependency_recipe and result['exit_code'] == 0:
+                    dependency_after = dependency_update_policy.snapshot(command_checkout, dependency_recipe, require_locks=True)
+                    resolution, generated = dependency_update_policy.observe(job, dependency_recipe, dependency_before,
+                        dependency_after, generate=dependency_update_id == dependency_recipe['id'])
+                    result['dependency_resolution'] = dict(resolution, patch_identity=identity)
+                    generated_dependencies.extend(generated)
+                if dependency_recipes:
+                    result['dependency_candidate_integrity'] = [dependency_update_policy.candidate_integrity(
+                        recipe, dependency_baseline[name], dependency_update_policy.snapshot(command_checkout, recipe),
+                        source_sha=head, patch_identity=identity, allowed_lockfiles=generated_lockfiles)
+                        for name, recipe in dependency_recipes.items()]
+                snapshots = capture_behavior_reports(command_coverage, command_checkout)
+                check_cancellation()
+            return dict(result, command=command, command_index=index, report_snapshots=snapshots)
 
         index = 0
         while index < len(commands):
@@ -441,18 +733,18 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
             group = groups_by_start.get(index)
             if group and workers > 1:
                 sandboxes = {}
-                for command_index in group:
-                    sandbox = root / ('parallel-checkout-' + str(command_index))
+                for group_index in group:
+                    sandbox = root / ('parallel-checkout-' + str(group_index))
                     shutil.copytree(checkout, sandbox)
-                    sandboxes[command_index] = sandbox
+                    sandboxes[group_index] = sandbox
                 group_results = {}
                 with ThreadPoolExecutor(max_workers=min(workers, len(group)), thread_name_prefix='validation-suite') as pool:
-                    pending = {pool.submit(run_command, command_index, commands[command_index], sandboxes[command_index]): command_index
-                               for command_index in group}
+                    pending = {pool.submit(run_command, group_index, commands[group_index], sandboxes[group_index]): group_index
+                               for group_index in group}
                     for future in as_completed(pending):
-                        command_index = pending[future]
-                        group_results[command_index] = future.result()
-                results.extend(group_results[command_index] for command_index in group)
+                        group_index = pending[future]
+                        group_results[group_index] = future.result()
+                results.extend(group_results[group_index] for group_index in group)
                 index += len(group)
                 if any(item['exit_code'] != 0 for item in group_results.values()):
                     break
@@ -464,8 +756,66 @@ def validate(job, changes, cancel=None, *, command_index=None, artifacts=None, r
                 break
         evidence = behavior_receipts(selected_coverage, results, head, image)
     passed = (len(results) == len(selected) and all(item['exit_code'] == 0 for item in results)
+              and all(item.get('dependency_resolution', {}).get('status') != 'LOCKFILE_DRIFT' for item in results)
+              and all(record['status'] != 'DEPENDENCY_INPUT_DRIFT' for item in results
+                      for record in item.get('dependency_candidate_integrity', []))
               and len(evidence) == len(selected_coverage) and all(item['status'] == 'PASSED' for item in evidence))
-    return {'status': 'PASSED' if passed else 'FAILED',
+    outcome = {'status': 'PASSED' if passed else 'FAILED',
             'scope': 'complete' if command_index is None else 'exploratory', 'complete_validation': command_index is None,
             'patch_identity': identity, 'source_sha': head, 'image': image, 'commands': results, 'network': 'disabled', 'device_tested': False,
             'validation_workers': workers, 'requirement_evidence': evidence}
+    if dependency_update_id is not None:
+        outcome['generated_dependency_changes'] = generated_dependencies if passed else []
+    return outcome
+
+
+def verify_full_validation(job, changes, result):
+    """Recheck admitted commands and exact behavior case snapshots independently of the reviewer."""
+    admitted = job['data'].get('admission', {}).get('policy_sha256')
+    if not admitted:
+        # No host contract exists on pre-admission records. Never manufacture
+        # a qualification receipt for those records.
+        if job['data'].get('admission', {}).get('ready'):
+            raise ValueError('The admitted validation policy is missing')
+        return None
+    policy, _, image, commands, coverage = load_policy(job['request']['repository'])
+    from v14.github_origins import require_policy_origin
+    require_policy_origin(policy, job['request'])
+    digest = hashlib.sha256(json.dumps(policy, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    head = job['data']['head_sha']
+    if (admitted != digest or result.get('source_sha') != head or result.get('image') != image
+            or result.get('network') != 'disabled' or result.get('scope') != 'complete'
+            or result.get('status') != 'PASSED' or result.get('complete_validation') is not True
+            or result.get('patch_identity') != patch_identity(head, changes)):
+        raise ValueError('Complete validation does not match the admitted policy and exact candidate')
+    rows = result.get('commands')
+    if not isinstance(rows, list) or len(rows) != len(commands):
+        raise ValueError('Incomplete approved validation command inventory')
+    for index, row in enumerate(rows):
+        if (not isinstance(row, dict) or type(row.get('command_index')) is not int or row['command_index'] != index
+                or row.get('command') != commands[index] or type(row.get('exit_code')) is not int or row['exit_code'] != 0
+                or not re.fullmatch('[a-f0-9]{64}', str(row.get('output_sha256')))):
+            raise ValueError('Approved command completion evidence changed')
+    from v14.dependency_update_policy import verify_result as verify_dependencies
+    verify_dependencies(policy, commands, rows, source_sha=head, patch_identity=result['patch_identity'])
+    observed = behavior_receipts(coverage, rows, head, image)
+    claimed = result.get('requirement_evidence')
+    if not isinstance(claimed, list) or len(claimed) != len(observed):
+        raise ValueError('Incomplete validation case inventory')
+    verified = set()
+    for actual, saved in zip(observed, claimed):
+        if (actual['status'] != 'PASSED' or not re.fullmatch('[a-f0-9]{64}', str(actual['report_sha256']))
+                or not isinstance(saved, dict)
+                or any(saved.get(key) != value for key, value in actual.items() if key != 'observed_at_ms')):
+            raise ValueError('Named test did not pass against its approved report snapshot')
+        verified.add((actual['requirement_id'], actual['name']))
+    for requirement in job['request'].get('acceptance', []):
+        if requirement.get('type', 'SOURCE_CHANGE') in ('SOURCE_CHANGE', 'BEHAVIOR_VERIFICATION'):
+            expected = requirement.get('evidence') or [{'kind': 'behavior_test', 'name': requirement['id']}]
+            if any(item.get('kind') != 'behavior_test' or (requirement['id'], item.get('name')) not in verified for item in expected):
+                raise ValueError('Original acceptance test is missing from the approved validation results')
+    return {'schema': 'gateway.full-validation.v1', 'policy_sha256': digest, 'source_sha': head,
+            'patch_identity': result['patch_identity'], 'command_count': len(rows), 'case_count': len(observed),
+            'command_outputs_sha256': hashlib.sha256(json.dumps([r['output_sha256'] for r in rows]).encode()).hexdigest(),
+            'report_sha256': hashlib.sha256(json.dumps([r['report_sha256'] for r in observed]).encode()).hexdigest(),
+            'producer': 'HOST_VALIDATION', 'completion_authority': False}

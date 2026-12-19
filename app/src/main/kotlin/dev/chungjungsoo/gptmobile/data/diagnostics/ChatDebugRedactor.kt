@@ -45,7 +45,8 @@ internal class ChatDebugRedactor(credentials: List<String> = emptyList()) {
             val text = value.content
             val embedded = if (text.trimStart().startsWith("{") || text.trimStart().startsWith("[")) runCatching { Json.parseToJsonElement(text) }.getOrNull() else null
             if (embedded is JsonObject || embedded is JsonArray) {
-                JsonPrimitive(clean(embedded).toString())
+                val safe = clean(embedded)
+                if (safe === embedded) value else JsonPrimitive(safe.toString())
             } else {
                 var safe = text
                 knownCredentials.forEach { safe = safe.replace(it, "[redacted]") }
@@ -62,7 +63,7 @@ internal class ChatDebugRedactor(credentials: List<String> = emptyList()) {
 
 private val sensitive = Regex("(?i)^(?:token|secretRef|protectedReference|password|secret|authorization|proxy.authorization|cookie|set.cookie|(?:x[-_])?(?:goog[-_])?api.?key|access.?token|refresh.?token|client.?secret|credential|credentials|lastShareToken)$")
 private val bearer = Regex("(?i)\\b(bearer|basic)\\s+[a-z0-9._~+/=-]+")
-private val knownKey = Regex("\\b(?:sk-|hf_|ghp_|github_pat_)[A-Za-z0-9_-]{8,}")
+private val knownKey = Regex("\\b(?:ghs_[A-Za-z0-9._-]{36,}|(?:sk-|hf_|ghp_|github_pat_)[A-Za-z0-9_-]{8,})")
 private val assignment = Regex("(?i)((?:api.?key|access.?token|refresh.?token|password|client.?secret|authorization)\\s*[:=]\\s*[\"']?)[^\"'\\s,};&]+")
 private val urlSecret = Regex("(?i)([?&](?:api.?key|token|access.?token|auth|secret|signature|sig|key)=)[^&#\\s]+")
 private val urlCredentials = Regex("(?i)(https?://)[^/\\s@]+@")

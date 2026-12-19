@@ -4,7 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -29,14 +29,9 @@ internal object GitHubCommitDetail {
                         buildJsonObject {
                             item.filterKeys { it in setOf("filename", "status", "additions", "deletions", "changes", "sha", "previous_filename") }.forEach { (key, value) -> put(key, value) }
                             if (includePatches) {
-                                val patch = item["patch"]?.jsonPrimitive?.contentOrNull
-                                val excerpt = patch?.let { GitHubRepositorySession.utf8Prefix(it, minOf(2000, patchBudget)) }
-                                val returnedBytes = excerpt?.toByteArray()?.size ?: 0
-                                patchBudget -= returnedBytes
-                                excerpt?.let { put("patch", it) }
-                                put("patch_truncated", patch != null && excerpt != patch)
-                                put("patch_unavailable", patch == null)
-                                put("patch_returned_bytes", returnedBytes)
+                                val evidence = GitHubPatchEvidence.present(item["patch"], minOf(2000, patchBudget))
+                                patchBudget -= evidence.getValue("patch_returned_bytes").jsonPrimitive.int
+                                evidence.forEach { (key, value) -> put(key, value) }
                             }
                         }
                     }

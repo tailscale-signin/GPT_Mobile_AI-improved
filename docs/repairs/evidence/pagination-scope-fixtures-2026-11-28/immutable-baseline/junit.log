@@ -1,0 +1,167 @@
+JUnit version 4.13.2
+.E.E..................E............E..E....E....E.E..E.E..E.E.E.E.E..E.E.E..E..E.E.E.E.E..E...E.
+Time: 0.642
+There were 26 failures:
+1) interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget(dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest.interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget(GitHubCommitPaginationRecoveryTest.kt:196)
+2) commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal(dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest)
+java.lang.AssertionError: expected:<"BOUNDED_SMOKE_SAMPLE"> but was:<"COMPLETE_INVENTORY_REQUESTED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCommitPaginationRecoveryTest.commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal(GitHubCommitPaginationRecoveryTest.kt:124)
+3) exhaustiveScopeIncludesCommitsAndWorkflowHistoryInPlannerAndCompletion(dev.chungjungsoo.gptmobile.data.github.GitHubMergedBranchAuditTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubMergedBranchAuditTest.exhaustiveScopeIncludesCommitsAndWorkflowHistoryInPlannerAndCompletion(GitHubMergedBranchAuditTest.kt:137)
+4) missingIssueDependencyDoesNotForceUnboundedRemotePagination(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"list","page":2}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.missingIssueDependencyDoesNotForceUnboundedRemotePagination(GitHubChecklistPaginationTest.kt:158)
+5) consumedLocalFragmentsDoNotSpendTheRemoteSamplingAllowance(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"branches","page":2}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.consumedLocalFragmentsDoNotSpendTheRemoteSamplingAllowance(GitHubChecklistPaginationTest.kt:217)
+6) requiredLocalFragmentsContinueAfterUnrelatedSamplingBudget(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"view_cursor":"saved:1"}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.requiredLocalFragmentsContinueAfterUnrelatedSamplingBudget(GitHubChecklistPaginationTest.kt:113)
+7) logOffsetContinuationConsumesTheSameBoundedRemoteAllowance(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"logs","job_id":7,"start_offset":40}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.logOffsetContinuationConsumesTheSameBoundedRemoteAllowance(GitHubChecklistPaginationTest.kt:371)
+8) terminalReadbackAllowsOnlyOneBoundedWatchQualificationInsteadOfHistoricalPendingWait(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.terminalReadbackAllowsOnlyOneBoundedWatchQualificationInsteadOfHistoricalPendingWait(GitHubChecklistPaginationTest.kt:403)
+9) incompletePullListFollowsItsExactGapOnceAndKeepsItsFilters(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"list","owner":"owner","repo":"project","state":"closed","sort":"created","direction":"desc","page":2,"per_page":100}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.incompletePullListFollowsItsExactGapOnceAndKeepsItsFilters(GitHubChecklistPaginationTest.kt:33)
+10) negatedPaginationRequestDoesNotExpandSampling(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: test all tools; do not complete pending pagination
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.negatedPaginationRequestDoesNotExpandSampling(GitHubChecklistPaginationTest.kt:423)
+11) skippedWorkflowInventoryFollowsItsExactRevisionDependencyAfterOrdinarySamplesAreSpent(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"runs","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","page":2}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.skippedWorkflowInventoryFollowsItsExactRevisionDependencyAfterOrdinarySamplesAreSpent(GitHubChecklistPaginationTest.kt:332)
+12) issuedDefinitionContinuationSurvivesUnrelatedHistoryBudget(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"definitions","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","index_cursor":4}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.issuedDefinitionContinuationSurvivesUnrelatedHistoryBudget(GitHubChecklistPaginationTest.kt:312)
+13) issueHistoryAndTagContinuationsAreNotSilentlyStranded(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"history","page":2,"issue_number":7}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.issueHistoryAndTagContinuationsAreNotSilentlyStranded(GitHubChecklistPaginationTest.kt:362)
+14) missingExecutedJobCanReadAnIssuedExactHeadRunPageAfterOrdinarySamples(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"runs","commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","per_page":30,"page":2}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.missingExecutedJobCanReadAnIssuedExactHeadRunPageAfterOrdinarySamples(GitHubChecklistPaginationTest.kt:166)
+15) failedPageRemainsPendingAndReopensExactIssuedSourceOnce(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.failedPageRemainsPendingAndReopensExactIssuedSourceOnce(GitHubChecklistPaginationTest.kt:84)
+16) localFragmentsFinishBeforePendingCheckWatch(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"view_cursor":"saved:1"}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.localFragmentsFinishBeforePendingCheckWatch(GitHubChecklistPaginationTest.kt:353)
+17) sampleBudgetIsBoundedAndExplicitInventoryCanContinue(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError: expected:<{"action":"branches","page":2}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.sampleBudgetIsBoundedAndExplicitInventoryCanContinue(GitHubChecklistPaginationTest.kt:145)
+18) unreadLocalPageRunsBeforeAnotherInventoryCanEvictIt(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.unreadLocalPageRunsBeforeAnotherInventoryCanEvictIt(GitHubChecklistPaginationTest.kt:77)
+19) targetedDependencyPagesPrecedeBroadHistoryWithoutChangingIssuedSelectors(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.targetedDependencyPagesPrecedeBroadHistoryWithoutChangingIssuedSelectors(GitHubChecklistPaginationTest.kt:285)
+20) workflowDependencyPagesNeedCurrentAuthorityRevisionAndAnUnresolvedExecutableJob(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.workflowDependencyPagesNeedCurrentAuthorityRevisionAndAnUnresolvedExecutableJob(GitHubChecklistPaginationTest.kt:182)
+21) integrationPresetPreservesRemoteContinuationAndRespectsTheOrdinarySampleCap(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.integrationPresetPreservesRemoteContinuationAndRespectsTheOrdinarySampleCap(GitHubChecklistPaginationTest.kt:129)
+22) defaultRunInventoryIsPinnedAndWorkflowInventoryUsesFullPage(dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubChecklistPaginationTest.defaultRunInventoryIsPinnedAndWorkflowInventoryUsesFullPage(GitHubChecklistPaginationTest.kt:296)
+23) successfulSampledAcceptanceKeepsOptionalRecipesWithoutRequiringFullInventory(dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest.successfulSampledAcceptanceKeepsOptionalRecipesWithoutRequiringFullInventory(GitHubIntegrationStopReasonTest.kt:111)
+24) explicitFullInventoryAndBudgetStopsKeepTheirOwnAuthority(dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest)
+java.lang.AssertionError: expected:<{"action":"branches","page":4}> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest.explicitFullInventoryAndBudgetStopsKeepTheirOwnAuthority(GitHubIntegrationStopReasonTest.kt:123)
+25) optionalInventoryCannotHideRequiredFixtureApprovalPrerequisites(dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest)
+java.lang.AssertionError: expected:<"CAPABILITY_PREREQUISITES_MISSING"> but was:<"INVENTORY_CONTINUATION_BLOCKED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest.optionalInventoryCannotHideRequiredFixtureApprovalPrerequisites(GitHubIntegrationStopReasonTest.kt:70)
+26) optionalPagesDoNotReplaceMissingIndependentBuildAcceptance(dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest)
+java.lang.AssertionError: expected:<"ACCEPTANCE_EVIDENCE_MISSING"> but was:<"INVENTORY_CONTINUATION_BLOCKED">
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationStopReasonTest.optionalPagesDoNotReplaceMissingIndependentBuildAcceptance(GitHubIntegrationStopReasonTest.kt:102)
+
+FAILURES!!!
+Tests run: 70,  Failures: 26

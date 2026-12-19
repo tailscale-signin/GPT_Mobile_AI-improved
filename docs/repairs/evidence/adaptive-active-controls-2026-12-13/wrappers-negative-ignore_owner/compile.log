@@ -1,0 +1,7 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/61 because it is locked by another process (errno = 11)
+melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt:237:25: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.Failed'.
+                (failure?.progressDeadline == null || answer.isNotBlank() || evidence.isNotEmpty()) &&
+                        ^^
+melo-adaptive-controls/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt:240:88: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.Failed'.
+                (isRecoverableStreamFailure(requireNotNull(failure).message) || failure?.progressDeadline?.deadline == "GENERATION_STALLED") &&
+                                                                                       ^^

@@ -1,0 +1,15 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "exitCode": 0,
+  "implementationCommit": "f0352a5d37dac8cc12778e0883e44b2566789e70",
+  "stagedTreeBeforeResultRecord": "67dca5c6ca409c679f9f5726db75d7ab09deaae4",
+  "testsRun": 1238,
+  "skipped": 7,
+  "regexLiteralPatterns": 2638,
+  "regexDynamicPatternsSkipped": 171,
+  "regexErrors": 0,
+  "xmlResourcesChecked": 38,
+  "log": "canonical-fast.log",
+  "logSha256": "45b61145939731ad5cdd982c0e0ce16f0c9e1efc09d3e6e6055ea8cb1bd01298",
+  "qualification": "Complete canonical host gate on integrated source and staged metadata after concurrent fixes; not full Android compilation, device execution or hosted qualification. The result record and exact release path declaration are added afterward and checked separately."
+}

@@ -1,0 +1,56 @@
+{
+  "started_at_utc": "2026-12-13T00:40:48.747748+00:00",
+  "finished_at_utc": "2026-12-13T00:41:21.764703+00:00",
+  "repository_head": "8ecfec57e06cb5fe5927c696f85186f2876c4f2c",
+  "whole_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt": "3dde1ef5df0aa6c28032f5b8d6288ac81e0feabc0b60b3e6d93c28119d823845",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt": "50ead6d2f251eb8d2cf9d0d6342838c775fd0f707372b6adf5319c68f4c3ac63",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderQuotaClassificationTest.kt": "6b3a199492731ab71b0754baa873ea17061afbedd8ca96954788e57e8e0d6eae"
+  },
+  "source_mismatches": [],
+  "harness_sha256": "1ad9b39e6de062f54a3539891ff40a871774d27d9a33768ae02e6c7a1dfe03c9",
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "dependency_sha256": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "compile_command": [
+    "java",
+    "-Xmx384m",
+    "-cp",
+    "/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar",
+    "-d",
+    "/workspace/scratch/bcfb85f89b28/provider-quota/tests.jar",
+    "/workspace/scratch/bcfb85f89b28/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+    "/workspace/scratch/bcfb85f89b28/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderBudgetEvidence.kt",
+    "/workspace/scratch/bcfb85f89b28/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderQuotaClassificationTest.kt"
+  ],
+  "test_command": [
+    "java",
+    "-ea",
+    "-Xmx128m",
+    "-cp",
+    "/workspace/scratch/bcfb85f89b28/provider-quota/tests.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/511ebbc5a602/dependencies/annotations-23.0.0.jar:/workspace/scratch/511ebbc5a602/dependencies/junit-4.13.2.jar:/workspace/scratch/511ebbc5a602/dependencies/hamcrest-core-1.3.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.network.error.ProviderQuotaClassificationTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "passed_test_count": 2,
+  "scope": "Complete ProviderFailure and ProviderBudgetEvidence owners and complete two-test quota fixture. No slices or substituted production ports. HTTP200/429 quota code/type classification, nonretryability, redacted guidance and unknown-metadata preservation execute. Android, provider transport, stream assembly, ProfileFailureRecord replay policy, live account state and actual billing are not exercised."
+}

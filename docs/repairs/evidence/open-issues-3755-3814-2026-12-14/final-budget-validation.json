@@ -1,0 +1,35 @@
+{
+  "schema": "gptmobile.budget-effort-integration.v1",
+  "remote_revision": "53fcc82ee69ff3f38eef27a654defcf797af9c40",
+  "head_at_postcheck": "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+  "source_binding": "Receipt hashes bind final merged working bytes, independently of any rebase commit identifier.",
+  "checks": [
+    {
+      "suite": "integration-53fcc82-intelligence",
+      "tests_passed": 145,
+      "receipt": "/workspace/scratch/2afac79dda80/budget-validation/integration-53fcc82-intelligence/receipt.json",
+      "receipt_sha256": "09eeb5be376416f836f7c55702e35fcedcba0acd2c7e2b6b6595b73bff61af15",
+      "current_input_mismatches": []
+    },
+    {
+      "suite": "integration-53fcc82-context",
+      "tests_passed": 13,
+      "receipt": "/workspace/scratch/2afac79dda80/budget-validation/integration-53fcc82-context/receipt.json",
+      "receipt_sha256": "525f2b4b25a050716b17d7ee6b20b0c7477d6fefee5973c3132e860230c03f09",
+      "current_input_mismatches": []
+    }
+  ],
+  "source_edits": false,
+  "findings": [],
+  "review": [
+    "Effort changes use fresh ordinary-chat soft targets capped by admitted context/output limits; existing conservative ContextBudgetService and mandatory-input/prompt-floor owners remain unchanged.",
+    "App-only search reservation can use a larger share of spare input but still subtracts accepted output, preserves the fixed and estimated safety requirements, and remains bounded by admitted capacity.",
+    "Intelligence policy now reviews High/BALANCED research and reasoning requests, while whole literal-copy tasks retain the direct path. The corrected document-review fixture remains valid.",
+    "The terminal-only provider failure fallback is unchanged and remains after protocol, output-limit and connection recovery. Explicit producer/wait/progress evidence keeps its owner.",
+    "Profile reasoning selection preserves explicit user OFF and frozen selections; the upstream forSlider adaptation applies to legacy saved OFF only when a fresh slider effort is supplied."
+  ],
+  "limitations": [
+    "These are host JVM tests with documented ports and source/declaration bindings, not full Android or physical-provider/device qualification.",
+    "The new ChatRepositoryImpl orchestration and live slider/provider controls are source-reviewed here; this host suite does not execute that Android repository."
+  ]
+}

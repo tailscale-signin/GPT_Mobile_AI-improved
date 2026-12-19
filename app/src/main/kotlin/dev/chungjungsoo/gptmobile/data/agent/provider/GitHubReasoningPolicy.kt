@@ -12,7 +12,8 @@ import kotlinx.serialization.json.JsonPrimitive
 internal object GitHubReasoningPolicy {
     fun requestedOpenAiEffort(model: String, constraints: RequestConstraints): String {
         val ceiling = openAiEffort(model)
-        val effort = constraints.gitHubEffort
+        // Native engineering effort takes precedence; the universal slider is a soft fallback.
+        val effort = constraints.gitHubEffort ?: constraints.preferredIntelligenceEffort()?.takeIf { supportsOpenAiMechanicalEffort(model) }
         return when {
             ceiling != null && effort == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> ceiling
             effort != null && supportsOpenAiMechanicalEffort(model) -> effort.wire
@@ -76,7 +77,7 @@ internal object GitHubReasoningPolicy {
         return when {
             "-chat" in name -> null
             Regex("^gpt-5\\.[2-9](?:[.-]|$)").containsMatchIn(name) || name.startsWith("gpt-5.1-codex-max") -> "xhigh"
-            name.startsWith("gpt-5") || Regex("^o[134](?:-|$)").containsMatchIn(name) || name.startsWith("gpt-oss") -> "high"
+            name.startsWith("gpt-6") || name.startsWith("gpt-5") || Regex("^o[134](?:-|$)").containsMatchIn(name) || name.startsWith("gpt-oss") -> "high"
             else -> null
         }
     }
@@ -87,9 +88,30 @@ internal object GitHubReasoningPolicy {
     fun automaticVisibleDelivery(constraints: RequestConstraints): Boolean =
         constraints.allowReasoning &&
             constraints.reasoningModeOverride in setOf(null, ReasoningMode.AUTO) &&
-            constraints.gitHubIntelligenceLevel !in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING, dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE) &&
-            constraints.gitHubEffort != dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM &&
-            constraints.requestRole in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE, "github-final-summary")
+            // AUTO allows a softer advertised effort for visible recovery at
+            // every level. Explicit ON/OFF preferences remain authoritative.
+            constraints.requestRole in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE, "github-final-summary", "github-claim-extraction")
+
+    /**
+     * Optional slider controls require a fresh, exact-model catalog hint. A fallback
+     * candidate can use a different dialect; omit the soft override for that request.
+     * No unsupported value or stronger effort is substituted for a missing choice.
+     */
+    fun adaptiveRouterEffort(
+        constraints: RequestConstraints,
+        advertised: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?,
+        hasFallbackCandidates: Boolean
+    ): String? {
+        if (hasFallbackCandidates || advertised?.reasoningControlAdvertised != true) return null
+        val wanted = constraints.preferredIntelligenceEffort() ?: return null
+        val choices = when (wanted) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("max", "xhigh", "high")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT) listOf("minimal", "low") else listOf("low", "minimal")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH -> listOf("high")
+            else -> listOf(wanted.wire)
+        }
+        return choices.firstOrNull { it in advertised.reasoningEfforts }
+    }
 
     /** Reserve the most room for visible text that this route explicitly supports. */
     fun visibleOutputEffort(constraints: RequestConstraints, advertised: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?): String? {

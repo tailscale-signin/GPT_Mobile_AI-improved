@@ -31,7 +31,8 @@ data class ResearchDocumentResult(
     val lastPage: Int? = null,
     val totalPages: Int? = null,
     val nextReadArguments: JsonObject? = null,
-    val extractionWarnings: List<String> = emptyList()
+    val extractionWarnings: List<String> = emptyList(),
+    val httpCache: JsonObject? = null
 ) {
     fun toJson(): JsonObject = codec.encodeToJsonElement(serializer(), this) as JsonObject
 

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "63d8e7312bc5ff8c14c513546b1a7098c91671ee",
+  "sourceTree": "f3c5a1686dbe3ae99f43b7f3d19b67196b0ad37d",
+  "scope": "Five packaged drawable resources only; no full Android APK build or new-head size pass is claimed.",
+  "encoding": {
+    "tool": "Pillow",
+    "version": "13.0.0",
+    "webpVersion": "1.6.0",
+    "lossless": true,
+    "exact": true,
+    "quality": 100,
+    "method": 6
+  },
+  "androidPackaging": {
+    "tool": "aapt2",
+    "version": "Android Asset Packaging Tool (aapt) 2.20-15978811",
+    "jarSha256": "f5bebd466ecf14d341fd465f2756a16d86052f29eb4532003d5ff7bcffd08de5",
+    "sourceBytes": 1522471,
+    "candidateBytes": 1169260,
+    "savedBytes": 353211,
+    "resourceIdsAndNamesUnchanged": true,
+    "beforeArchiveSha256": "c199efa997a640b5e69e3baaa5c5d99c516f46b180d34b2c0b68889701f8ecf8",
+    "afterArchiveSha256": "32db24ef742b3634e7b41550c15ef0cb2acee3829b74b6c89e1226e41c8a7239"
+  },
+  "resources": [
+    {
+      "resource": "R.drawable.mcp_brand_houtini_lm",
+      "densityDirectory": "drawable",
+      "source": "app/src/main/res/drawable/mcp_brand_houtini_lm.png",
+      "destination": "app/src/main/res/drawable/mcp_brand_houtini_lm.webp",
+      "sourceSha256": "7e988381f8288ee44fd92e4e69e83feffb8b5ba557c463177a3ddf721b6fa84f",
+      "destinationSha256": "daa50441e73c515b9aae92c55b2ce4bf23c7872018c00547f679d20c39026a4f",
+      "originalSourceBytes": 130986,
+      "webpBytes": 90712,
+      "compiledPngBytes": 124999,
+      "width": 512,
+      "height": 512,
+      "decodedRgbaSha256": "2387347c55373d0ae91193094bb747620eb5aed5264fb36a92ae9924d72f62fa",
+      "sameDimensions": true,
+      "pixelIdentical": true
+    },
+    {
+      "resource": "R.drawable.mcp_brand_mcp_client_for_ollama",
+      "densityDirectory": "drawable",
+      "source": "app/src/main/res/drawable/mcp_brand_mcp_client_for_ollama.png",
+      "destination": "app/src/main/res/drawable/mcp_brand_mcp_client_for_ollama.webp",
+      "sourceSha256": "6ce973136b6e791d3fe10cc1056d8342c1a8f47f368808bde49b09f0c18f574c",
+      "destinationSha256": "4d4da1628f7eb98733448ca0a54ca62f9bb3bc32d08ecd2397782be9762897b6",
+      "originalSourceBytes": 44425,
+      "webpBytes": 14740,
+      "compiledPngBytes": 19538,
+      "width": 512,
+      "height": 512,
+      "decodedRgbaSha256": "b3acb9f17d8409c6d15a3fc40e10a92c5c6a99f1fcf2b064f3494b4673ff9ee0",
+      "sameDimensions": true,
+      "pixelIdentical": true
+    },
+    {
+      "resource": "R.drawable.mcp_brand_flyenv",
+      "densityDirectory": "drawable",
+      "source": "app/src/main/res/drawable/mcp_brand_flyenv.png",
+      "destination": "app/src/main/res/drawable/mcp_brand_flyenv.webp",
+      "sourceSha256": "bb379c90a11ef5ee55513cc2b58e47bada44551e0a9933421d80aafd917d38c4",
+      "destinationSha256": "e967b2c0ab7b3f2942206d8196e878d2758fae0c8790fe53029dbfb5985008aa",
+      "originalSourceBytes": 48834,
+      "webpBytes": 30638,
+      "compiledPngBytes": 45744,
+      "width": 256,
+      "height": 256,
+      "decodedRgbaSha256": "e517250252816066003963f57c62f83ed860b5f7f3421c6039aa48443a65dcf8",
+      "sameDimensions": true,
+      "pixelIdentical": true
+    },
+    {
+      "resource": "R.drawable.mcp_brand_code_memory",
+      "densityDirectory": "drawable",
+      "source": "app/src/main/res/drawable/mcp_brand_code_memory.png",
+      "destination": "app/src/main/res/drawable/mcp_brand_code_memory.webp",
+      "sourceSha256": "4dd96ea94cbe2c9f86c08532e2e8a9cefdbc47c3b89ed9035d33da516e9c0cb6",
+      "destinationSha256": "129256cac8ba55bcc78012e9415c4e36b45f92b183bcc73bfb5c020992056d21",
+      "originalSourceBytes": 192467,
+      "webpBytes": 127414,
+      "compiledPngBytes": 164880,
+      "width": 1017,
+      "height": 391,
+      "decodedRgbaSha256": "da28c14ba9dc8233780661a3a8ea9347312c282eb34d6a6a2a39c31356d04973",
+      "sameDimensions": true,
+      "pixelIdentical": true
+    },
+    {
+      "resource": "R.drawable.mcp_brand_marm_memory",
+      "densityDirectory": "drawable",
+      "source": "app/src/main/res/drawable/mcp_brand_marm_memory.png",
+      "destination": "app/src/main/res/drawable/mcp_brand_marm_memory.webp",
+      "sourceSha256": "78f545d62ff5cda0eb275bd1726466c922eae916fec2817b00eb904725383702",
+      "destinationSha256": "22ce0d0c591f52a9a520e4a1fb28f119edaa182dd6361dbb5f7a1bd6e65bb124",
+      "originalSourceBytes": 1463122,
+      "webpBytes": 903542,
+      "compiledPngBytes": 1165111,
+      "width": 2172,
+      "height": 724,
+      "decodedRgbaSha256": "e8fbe5f1a4597740417ea37655e17cc2776e0c5d34ed7d7c5680f647c7153071",
+      "sameDimensions": true,
+      "pixelIdentical": true
+    }
+  ],
+  "historicalFailure": {
+    "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49284230850/job/151694424767",
+    "apkBytes": 241312211,
+    "budgetBytes": 241172480,
+    "overBudgetBytes": 139731,
+    "qualification": "Historical failure; the exact combined candidate still requires a full APK build and unchanged budget gate."
+  },
+  "rejectedAlternatives": [
+    {
+      "change": "advzip --shrink-extra for the largest pinned native library",
+      "librarySha256": "6197d31a0ae498d88e9ee70e922662c408f5b0c517cf0e475ed70e503e36c239",
+      "tool": "Ubuntu advancecomp 2.5-1build1, matching CI",
+      "normalBytes": 35733980,
+      "extraBytes": 35733980,
+      "normalSeconds": 10.662890142999913,
+      "extraSeconds": 62.61841453400007,
+      "reason": "No byte savings and increased compression time."
+    }
+  ]
+}

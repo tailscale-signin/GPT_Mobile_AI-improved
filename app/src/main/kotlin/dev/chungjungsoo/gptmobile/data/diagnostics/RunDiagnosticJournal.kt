@@ -15,7 +15,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-enum class RunDiagnosticKind { INTENT_CONVERSATIONAL, INTENT_SUBSTANTIVE, TOOL_ADMITTED, TOOL_RESULT, TOOL_RESULTS_RESTORED, CONTINUATION_SELECTED, VERIFICATION_REJECTED, ANSWER_REWRITE, CACHE_OBSERVATION, INPUT_PERSISTED, DISPATCH_ELIGIBLE, PREPARATION_DIRECT, PREPARATION_CONTEXTUAL, PREPARATION_REQUIRED, HTTP_CALL_START, REQUEST_BODY_END, RESPONSE_HEADERS, FIRST_TEXT, FIRST_REASONING, FIRST_TOOL, FIRST_VISIBLE_TEXT, FIRST_PROGRESS, FIRST_VISIBLE_ANSWER, FIRST_SYSTEM_ERROR, FIRST_APPLICATION_REPORT, FIRST_RETAINED_CONTENT, FIRST_UNATTRIBUTED_OUTPUT, PROVIDER_COOLDOWN, PREPARATION_PHASE, REQUEST_SERIALIZED, INVOCATION_STARTED, INVOCATION_FINISHED, ASSIST_DECISION, REDUCER_CHECKPOINT, SEGMENT_COMMITTED, OUTPUT_CHECKPOINT, PROGRESS_STAGE, PROGRESS_DEADLINE, FAILURE_RECEIPT, RUN_TERMINAL, CAPTURE_GAP }
+enum class RunDiagnosticKind { INTENT_CONVERSATIONAL, INTENT_SUBSTANTIVE, TOOL_ADMITTED, TOOL_RESULT, TOOL_RESULTS_RESTORED, CONTINUATION_SELECTED, VERIFICATION_REJECTED, ANSWER_REWRITE, CACHE_OBSERVATION, INPUT_PERSISTED, DISPATCH_ELIGIBLE, PREPARATION_DIRECT, PREPARATION_CONTEXTUAL, PREPARATION_REQUIRED, HTTP_CALL_START, REQUEST_BODY_END, RESPONSE_HEADERS, FIRST_TEXT, FIRST_REASONING, FIRST_TOOL, FIRST_VISIBLE_TEXT, FIRST_PROGRESS, FIRST_VISIBLE_ANSWER, FIRST_SYSTEM_ERROR, FIRST_APPLICATION_REPORT, FIRST_RETAINED_CONTENT, FIRST_UNATTRIBUTED_OUTPUT, USEFUL_FINDING, CRITERION_PROGRESS, PROVIDER_COOLDOWN, PREPARATION_PHASE, REQUEST_SERIALIZED, REQUEST_ADMISSION_REJECTED, INVOCATION_STARTED, INVOCATION_FINISHED, ASSIST_DECISION, REDUCER_CHECKPOINT, SEGMENT_COMMITTED, OUTPUT_CHECKPOINT, PROGRESS_STAGE, PROGRESS_DEADLINE, FAILURE_RECEIPT, RUN_TERMINAL, CAPTURE_GAP }
 
 @Serializable
 enum class ProgressDeadlineCode { RUN_DEADLINE_EXCEEDED, GENERATION_STALLED, QUEUE_DEADLINE_EXCEEDED, LOAD_DEADLINE_EXCEEDED, MODEL_PROGRESS_TIMEOUT }
@@ -44,7 +44,7 @@ enum class RunDiagnosticRole {
 /** Deliberately has no prompt, URL, header, exception text, model label or arbitrary field map. */
 @Serializable
 data class RunDiagnosticEvent(
-    val schema: Int = 8,
+    val schema: Int = 10,
     val eventId: String,
     val processSession: String,
     val runId: String,
@@ -79,10 +79,15 @@ data class RunDiagnosticEvent(
     val outputPartId: String? = null,
     val outputOrigin: OutputOrigin = OutputOrigin.UNKNOWN,
     val localAdmissionReceipt: dev.chungjungsoo.gptmobile.data.localruntime.LocalAdmissionReceipt? = null,
-    val providerFailure: ProviderFailureReceipt? = null
+    val providerFailure: ProviderFailureReceipt? = null,
+    val rejectedRequest: dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceipt? = null,
+    /** Captured by this event's running build; absent on historical events remains unknown. */
+    val appSourceCommit: String? = null,
+    val taskProgress: TaskProgressObservation? = null,
+    val searchEffort: SearchEffortReceipt? = null
 )
 
-const val RUN_EVENT_SCHEMA = 8
+const val RUN_EVENT_SCHEMA = 10
 
 @Serializable
 data class RunJournalSnapshot(
@@ -112,7 +117,8 @@ internal class RunDiagnosticJournal(
     private val maxStoredBytes: Long = 128L * 1024 * 1024,
     private val maxSnapshotBytes: Long = 4L * 1024 * 1024,
     private val maxSnapshotEvents: Int = 4096,
-    private val coalesceMillis: Long = 250
+    private val coalesceMillis: Long = 250,
+    private val sourceCommit: () -> String? = { dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT }
 ) {
     private val json = Json {
         encodeDefaults = true
@@ -131,6 +137,10 @@ internal class RunDiagnosticJournal(
     private val compactedVersions = mutableMapOf<String, Long>()
     private val compaction = RunJournalCompaction(vault, now)
     private val lastObservedStages = mutableMapOf<String, dev.chungjungsoo.gptmobile.data.agent.ObservedProgressStage>()
+
+    @Volatile private var lastDurableCrashBoundary: DurableCrashBoundary? = null
+
+    fun durableCrashBoundary(): DurableCrashBoundary? = lastDurableCrashBoundary.takeUnless { privateSession }
     private data class FirstVisibleKey(val runId: String, val fence: Long?, val origin: OutputOrigin, val invocationId: String?)
     private val firstVisible = mutableSetOf<FirstVisibleKey>()
     private val outputLineage = OutputLineageRegistry()
@@ -158,6 +168,7 @@ internal class RunDiagnosticJournal(
                 outputLineage.clear()
                 outputCheckpoints.clear()
                 lastObservedStages.clear()
+                lastDurableCrashBoundary = null
             }
             field = value
         }
@@ -205,6 +216,7 @@ internal class RunDiagnosticJournal(
                         // exceed a 64 KiB vault record even when a fixed batch contains only 32 events.
                         var encoded = mutableListOf<String>()
                         var encodedBytes = 2
+                        var lastEncoded: RunDiagnosticEvent? = null
                         suspend fun flush() {
                             if (encoded.isEmpty()) return
                             val reference = "journal-${identity(run)}-${now()}-${UUID.randomUUID()}"
@@ -213,13 +225,23 @@ internal class RunDiagnosticJournal(
                                 writes.withLock {
                                     if (synchronized(lock) { epoch != captureEpoch || run !in permittedRuns }) return@withLock
                                     vault.put(reference, bytes)
-                                    if (synchronized(lock) { run !in permittedRuns }) vault.delete(reference)
+                                    if (synchronized(lock) { run !in permittedRuns }) {
+                                        vault.delete(reference)
+                                    } else {
+                                        val boundary = lastEncoded?.let { event ->
+                                            DurableCrashBoundary(crashIdentityHash("event", event.eventId), crashIdentityHash("run", event.runId), event.invocationId?.let { crashIdentityHash("invocation", it) }, crashIdentityHash("journal_session", event.processSession), event.sequence, event.capturedAtMillis, event.kind.name, event.progressStage?.name ?: event.phase?.name)
+                                        }
+                                        synchronized(lock) {
+                                            if (epoch == captureEpoch && run in permittedRuns && !privateSession) lastDurableCrashBoundary = boundary
+                                        }
+                                    }
                                 }
                             } finally {
                                 bytes.fill(0)
                             }
                             encoded = mutableListOf()
                             encodedBytes = 2
+                            lastEncoded = null
                         }
                         for (event in events) {
                             val value = json.encodeToString(event)
@@ -233,6 +255,7 @@ internal class RunDiagnosticJournal(
                             if (encoded.size >= 32 || encodedBytes + length + 1 > 60 * 1024) flush()
                             encoded += value
                             encodedBytes += length + 1
+                            lastEncoded = event
                         }
                         flush()
                     }
@@ -322,6 +345,7 @@ internal class RunDiagnosticJournal(
             compactedVersions.remove(runId)
             firstVisible.removeAll { it.runId == runId }
             lastObservedStages.remove(runId)
+            if (lastDurableCrashBoundary?.runIdHash == crashIdentityHash("run", runId)) lastDurableCrashBoundary = null
         } else if (runId !in privateRuns && permittedRuns.size < 10_000) {
             permittedRuns += runId
         }
@@ -374,9 +398,12 @@ internal class RunDiagnosticJournal(
         outputPartId: String? = null,
         localAdmissionReceipt: dev.chungjungsoo.gptmobile.data.localruntime.LocalAdmissionReceipt? = null,
         providerFailure: ProviderFailureReceipt? = null,
-        outputOrigin: OutputOrigin = OutputOrigin.UNKNOWN
+        rejectedRequest: dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceipt? = null,
+        outputOrigin: OutputOrigin = OutputOrigin.UNKNOWN,
+        taskProgress: TaskProgressObservation? = null,
+        searchEffort: SearchEffortReceipt? = null
     ): RunDiagnosticEvent? {
-        if (!enabled && kind !in minimalKinds) {
+        if (!enabled && kind !in minimalKinds && searchEffort == null) {
             disabledSuppressed.incrementAndGet()
             return null
         }
@@ -384,7 +411,12 @@ internal class RunDiagnosticJournal(
             privacySuppressed.incrementAndGet()
             return null
         }
-        if (providerFailure?.valid() == false) {
+        if (providerFailure?.valid() == false || rejectedRequest?.valid() == false) {
+            dropped.incrementAndGet()
+            rejected.incrementAndGet()
+            return null
+        }
+        if ((kind in setOf(RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS)) != (taskProgress != null) || taskProgress?.matches(kind) == false) {
             dropped.incrementAndGet()
             rejected.incrementAndGet()
             return null
@@ -411,7 +443,7 @@ internal class RunDiagnosticJournal(
             return null
         }
         val event = synchronized(lock) {
-            if ((!enabled && kind !in minimalKinds) || privateSession || runId !in permittedRuns || runId in terminals && kind in setOf(RunDiagnosticKind.RUN_TERMINAL, RunDiagnosticKind.REDUCER_CHECKPOINT, RunDiagnosticKind.SEGMENT_COMMITTED)) return null
+            if ((!enabled && kind !in minimalKinds && searchEffort == null) || privateSession || runId !in permittedRuns || runId in terminals && kind in setOf(RunDiagnosticKind.RUN_TERMINAL, RunDiagnosticKind.REDUCER_CHECKPOINT, RunDiagnosticKind.SEGMENT_COMMITTED)) return null
             val explicitOrigin = outputOrigin
             val lineage = if (outputFingerprint != null && outputBoundary != OutputTraceBoundary.RENDER_TRANSFORM) {
                 outputLineage.resolve(runId, outputFingerprint, OutputLineage(explicitOrigin, invocationId))
@@ -433,7 +465,7 @@ internal class RunDiagnosticJournal(
             // Activity is observed even if bounded telemetry admission drops this row.
             // Such a gap cannot make a running invocation eligible for maintenance.
             observeInvocationActivity(runId, kind, invocationId)
-            val event = RunDiagnosticEvent(eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = System.nanoTime(), kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure)
+            val event = RunDiagnosticEvent(eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = System.nanoTime(), kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort)
             val critical = kind in criticalKinds
             if (!critical && pending.size >= 480) {
                 dropped.incrementAndGet()
@@ -830,6 +862,7 @@ internal class RunDiagnosticJournal(
             activeInvocations.clear()
             compactedVersions.clear()
             lastObservedStages.clear()
+            lastDurableCrashBoundary = null
             firstVisible.clear()
             outputLineage.clear()
             outputCheckpoints.clear()
@@ -895,8 +928,8 @@ internal class RunDiagnosticJournal(
         }
     }
 
-    private val minimalKinds = setOf(RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INVOCATION_STARTED, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_REASONING, RunDiagnosticKind.FIRST_TOOL, RunDiagnosticKind.FIRST_PROGRESS, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_SYSTEM_ERROR, RunDiagnosticKind.FIRST_APPLICATION_REPORT, RunDiagnosticKind.FIRST_RETAINED_CONTENT, RunDiagnosticKind.FIRST_UNATTRIBUTED_OUTPUT, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT, RunDiagnosticKind.TOOL_RESULTS_RESTORED, RunDiagnosticKind.CONTINUATION_SELECTED, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE, RunDiagnosticKind.RUN_TERMINAL)
-    private val criticalKinds = setOf(RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE) + setOf(RunDiagnosticKind.RUN_TERMINAL, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.SEGMENT_COMMITTED, RunDiagnosticKind.PROGRESS_DEADLINE, RunDiagnosticKind.CAPTURE_GAP)
+    private val minimalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INPUT_PERSISTED, RunDiagnosticKind.DISPATCH_ELIGIBLE, RunDiagnosticKind.INVOCATION_STARTED, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.FIRST_TEXT, RunDiagnosticKind.FIRST_REASONING, RunDiagnosticKind.FIRST_TOOL, RunDiagnosticKind.FIRST_PROGRESS, RunDiagnosticKind.FIRST_VISIBLE_ANSWER, RunDiagnosticKind.FIRST_SYSTEM_ERROR, RunDiagnosticKind.FIRST_APPLICATION_REPORT, RunDiagnosticKind.FIRST_RETAINED_CONTENT, RunDiagnosticKind.FIRST_UNATTRIBUTED_OUTPUT, RunDiagnosticKind.USEFUL_FINDING, RunDiagnosticKind.CRITERION_PROGRESS, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT, RunDiagnosticKind.TOOL_RESULTS_RESTORED, RunDiagnosticKind.CONTINUATION_SELECTED, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE, RunDiagnosticKind.RUN_TERMINAL)
+    private val criticalKinds = setOf(RunDiagnosticKind.REQUEST_ADMISSION_REJECTED, RunDiagnosticKind.FAILURE_RECEIPT, RunDiagnosticKind.INTENT_CONVERSATIONAL, RunDiagnosticKind.INTENT_SUBSTANTIVE, RunDiagnosticKind.VERIFICATION_REJECTED, RunDiagnosticKind.ANSWER_REWRITE) + setOf(RunDiagnosticKind.RUN_TERMINAL, RunDiagnosticKind.INVOCATION_FINISHED, RunDiagnosticKind.SEGMENT_COMMITTED, RunDiagnosticKind.PROGRESS_DEADLINE, RunDiagnosticKind.CAPTURE_GAP)
 
     private fun identity(value: String) = DiagnosticRecordChunks.sha256(value).take(24)
     private fun safeId(value: String) = value.length in 1..192 && value.all { it.isLetterOrDigit() || it in "_.:-" }

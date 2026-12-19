@@ -1,0 +1,3 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt:135:63: warning: condition is always 'false'.
+            if (precision != CaptionPrecision.WORD_ALIGNED || timing == null || !timing.allowsWordHighlight()) return empty
+                                                              ^^^^^^^^^^^^^^

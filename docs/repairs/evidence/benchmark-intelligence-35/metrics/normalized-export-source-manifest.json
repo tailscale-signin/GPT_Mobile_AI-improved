@@ -1,0 +1,38 @@
+[
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt",
+    "sha256": "4e3c3c8c6e1efdf11aeaf1a735b5a3d2cf055921efbed2e5b168c9068eb630b7"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStreamingExport.kt",
+    "sha256": "5fa5198ad887d7fee161f934c47cfca07858daf6db1d49c2f53d43124387a992"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPricingExport.kt",
+    "sha256": "3d24300d4f20891cd4ea1178da35d6b4591e4d9331f88605966b75d0429d24f1"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt",
+    "sha256": "fc83ec0094968843a954d7306a9b3992b2d0d81b0e353a37ee9769b7ee63a114"
+  },
+  {
+    "path": "/tmp/benchmark35-metrics/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt",
+    "sha256": "5218e499e89dbcf1e8c8acaeba59bbc5956cf7ec3160f97f93c507210b78f946"
+  },
+  {
+    "path": "/tmp/benchmark35-normalized-validation/PriceSource.kt",
+    "sha256": "fcf538331efbc26e031f8b1e7ac40d5383cbb593151712470c9beca0449685eb"
+  },
+  {
+    "path": "/tmp/benchmark35-normalized-validation/BenchmarkHash.kt",
+    "sha256": "3e912219b832903bbdc757f585485587cd6d105636a1ed3c62b2c5ae25444d32"
+  },
+  {
+    "path": "/tmp/benchmark35-normalized-validation/DiagnosticRedactor.kt",
+    "sha256": "9c53c98a3e1c3254f436825b4c5df34fe8c16afd2f13ce9fd54969925d30a2e9"
+  },
+  {
+    "path": "/tmp/benchmark35-normalized-validation/ExportDeclarations.kt",
+    "sha256": "e93d326df691275cb67ca25015427366fc94b6c298811336c6bac778651b120a"
+  }
+]

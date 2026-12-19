@@ -643,34 +643,28 @@ fun PlatformSettingScreen(
                                 }
                             )
                         }
-                        if (!isLocalPlatform && !isFreePlatform) {
-                            if (platformData.compatibleType == ClientType.LLAMA) {
-                                val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platformData.reasoning, features.llamaReasoningModes[platformData.uid])
-                                SettingItem(
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    title = "Reasoning: ${mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                                    description = "Tap to cycle Auto, On, Off. Auto uses server defaults. On and Off require a verified template control; unsupported requests stop before inference.",
-                                    enabled = platformData.enabled,
-                                    onItemClick = settingViewModel::cycleLlamaReasoning,
-                                    showLeadingIcon = false,
-                                    showTrailingIcon = true
-                                )
-                                ReasoningCapabilityContent(
-                                    mode,
-                                    reasoningCapability,
-                                    onRecheck = { settingViewModel.checkReasoningCapability(forceRefresh = true) },
-                                    onSwitchToAuto = settingViewModel::switchLlamaReasoningToAuto,
-                                    enabled = platformData.enabled
-                                )
-                            } else {
-                                ExtendedThinkingSwitch(
-                                    modifier = Modifier.heightIn(min = 64.dp),
-                                    enabled = platformData.enabled,
-                                    isChecked = platformData.reasoning,
-                                    onCheckedChange = { settingViewModel.toggleReasoning() }
-                                )
-                            }
+                        val reasoningPreference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                            platformData.reasoning,
+                            features.profileReasoningPreferences[platformData.uid],
+                            features.llamaReasoningModes[platformData.uid].takeIf { platformData.compatibleType == ClientType.LLAMA }
+                        )
+                        ProfileReasoningPreferenceControl(reasoningPreference, platformData.enabled, settingViewModel::setProfileReasoningMode)
+                        EffectiveProfileSettingsPanel(
+                            effectiveProfileSettings(platformData, reasoningPreference),
+                            platformData.enabled,
+                            (settingViewModel::openOpenRouterSettingsDialog).takeIf { platformData.compatibleType == ClientType.OPENROUTER }
+                        )
+                        if (platformData.compatibleType == ClientType.LLAMA) {
+                            ReasoningCapabilityContent(
+                                reasoningPreference.mode,
+                                reasoningCapability,
+                                onRecheck = { settingViewModel.checkReasoningCapability(forceRefresh = true) },
+                                onSwitchToAuto = settingViewModel::switchLlamaReasoningToAuto,
+                                enabled = platformData.enabled
+                            )
+                        }
 
+                        if (!isLocalPlatform && !isFreePlatform) {
                             // Provider-specific OpenRouter batching lives exclusively in
                             // OpenRouter Provider Settings. Keep these legacy per-profile controls
                             // only for providers whose batch configuration is still profile-scoped.
@@ -904,6 +898,11 @@ private fun SearchBackendDialog(
         var crawlerEnabled by remember(behavior.crawlersEnabled) { mutableStateOf(behavior.crawlersEnabled) }
         var crawlPages by remember(behavior.maxCrawlPages) { mutableStateOf(behavior.maxCrawlPages.toFloat()) }
         var crawlerIds by remember(behavior.crawlerToolIds) { mutableStateOf(behavior.crawlerToolIds) }
+        var crawlerSelectionInitialized by remember(behavior.crawlerSelectionInitialized) { mutableStateOf(behavior.crawlerSelectionInitialized) }
+        var crawlerIntelligence by remember(behavior.crawlerIntelligence) { mutableStateOf(behavior.crawlerIntelligence) }
+        var validCrawlerBudget by remember { mutableStateOf(true) }
+        val crawlerService = features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()
+        val crawlerDefaults = crawlerService.crawlerIntelligence.copy(maxPages = minOf(crawlerService.crawlerMaxPages, crawlerService.crawlerIntelligence.maxPages)).normalized()
 
         val discoveredSearchTools = toolBindingState.mcpToolOptions.filter {
             dev.chungjungsoo.gptmobile.data.agent.tool.isNamedWebSearch(it.toolName, it.description.orEmpty())
@@ -933,7 +932,7 @@ private fun SearchBackendDialog(
                     PreferenceListSwitch(
                         title = "Built-In Web Search",
                         icon = dev.chungjungsoo.gptmobile.presentation.ui.chat.toolActivityIcon("web_search"),
-                        description = "Default · Always Available",
+                        description = "Built in · availability depends on network and provider health",
                         enabled = true,
                         isChecked = true,
                         onCheckedChange = {}
@@ -995,16 +994,46 @@ private fun SearchBackendDialog(
                     androidx.compose.material3.HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ui_v2_crawlers), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(crawlerEnabled, { crawlerEnabled = it })
+                        Switch(crawlerEnabled, { enabled ->
+                            val allowed = crawlerService.crawlerNative && features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS) && features.isToolPluginEnabledForProfile(settingViewModel.platformUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.READ_URL)
+                            val changed = behavior.copy(crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized).withCrawlersEnabled(enabled, allowed)
+                            crawlerEnabled = changed.crawlersEnabled
+                            crawlerIds = changed.crawlerToolIds
+                            crawlerSelectionInitialized = changed.crawlerSelectionInitialized
+                        })
                     }
                     if (crawlerEnabled) {
-                        Text("Pages To Read · ${crawlPages.toInt()}", style = MaterialTheme.typography.labelLarge)
-                        androidx.compose.material3.Slider(crawlPages, { crawlPages = it }, valueRange = 1f..20f, steps = 18)
+                        val retrievalPageLimit = if (crawlerService.retrievalIntelligence.enabled) crawlerService.crawlerRetrievalIntelligence().maxPages else crawlerService.crawlerMaxPages
+                        val crawlerPolicy = dev.chungjungsoo.gptmobile.data.model.effectiveCrawlerIntelligence(crawlerDefaults, crawlerIntelligence)
+                        val effectivePageLimit = minOf(crawlPages.toInt(), if (crawlerPolicy.enabled) crawlerPolicy.maxPages else retrievalPageLimit)
+                        Text("Maximum pages for this profile · ${crawlPages.toInt()}", style = MaterialTheme.typography.labelLarge)
+                        androidx.compose.material3.Slider(crawlPages.coerceIn(1f, 100f), { crawlPages = it }, valueRange = 1f..100f, steps = 98)
+                        Text("Current managed-crawl ceiling · $effectivePageLimit pages. The service settings, research depth and remaining task budgets can reduce this limit.", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Customize crawler AI for this profile", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(crawlerIntelligence != null, { custom ->
+                                crawlerIntelligence = if (custom) crawlerDefaults.copy(maxPages = minOf(crawlerDefaults.maxPages, crawlPages.toInt())) else null
+                            })
+                        }
+                        crawlerIntelligence?.let { custom ->
+                            CrawlerIntelligenceSettingsPanel(
+                                settings = custom,
+                                features = features,
+                                onChange = { crawlerIntelligence = it },
+                                primaryUid = settingViewModel.platformUid,
+                                limits = crawlerDefaults.copy(maxPages = minOf(crawlerDefaults.maxPages, crawlPages.toInt())),
+                                onValidityChanged = { validCrawlerBudget = it }
+                            )
+                        } ?: Text("Uses the Crawler Intelligence profile and strategy from Plugins & Tools. Your page permission above still applies.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.ui_v2_built_in_page_reader), Modifier.weight(1f))
-                            Switch(":read_url" in crawlerIds, { checked -> crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url" })
+                            Switch(":read_url" in crawlerIds, { checked ->
+                                crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url"
+                                crawlerSelectionInitialized = true
+                            })
                         }
-                        Text("Enable the Crawlers service in Plugins & Tools. Selected readers are shared by search enrichment and managed crawl jobs.", style = MaterialTheme.typography.bodySmall)
+                        Text("Native reading is tried first when selected. Other readers require their own selection and permissions. Existing empty selections stay unchanged.", style = MaterialTheme.typography.bodySmall)
+                        if (crawlerIds.isEmpty()) Text("Choose a reader to acquire pages. Search snippets can still be returned without page reading.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         if (features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS]?.crawlerJina == true) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Jina Reader · shares selected public URLs", Modifier.weight(1f))
@@ -1045,8 +1074,8 @@ private fun SearchBackendDialog(
             },
             onDismissRequest = settingViewModel::closeSearchBackendDialog,
             confirmButton = {
-                TextButton(onClick = {
-                    settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, maxCrawlPages = crawlPages.toInt()) }
+                TextButton(enabled = crawlerIntelligence == null || validCrawlerBudget, onClick = {
+                    settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized, maxCrawlPages = crawlPages.toInt(), crawlerSettingsVersion = 1, crawlerIntelligence = crawlerIntelligence) }
                     if (":read_url" in crawlerIds && crawlerEnabled) settingViewModel.toggleReadUrl(true)
                     settingViewModel.selectSearchBackends(selected, selectedTools)
                 }) { Text(stringResource(R.string.ui_v2_save_engines)) }

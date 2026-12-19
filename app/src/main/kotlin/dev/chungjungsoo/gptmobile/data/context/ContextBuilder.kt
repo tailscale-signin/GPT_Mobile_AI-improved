@@ -4,16 +4,53 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
 import javax.inject.Inject
 
 class ContextBuilder @Inject constructor() {
+    /** Select visible history before expansion; the final token planner owns text capacity. */
+    internal suspend fun prepare(
+        userMessages: List<MessageV2>,
+        assistantMessages: List<List<MessageV2>>,
+        platform: PlatformV2,
+        policy: ProviderContextPolicy,
+        requestedTask: String,
+        prepareMessage: suspend (MessageV2) -> PreparedConversationMessage
+    ): List<ConversationTurn> {
+        val diagnosticHistory = ConversationContextCoverage.requiresHistoryDiagnostics(requestedTask)
+        val selected = build(
+            userMessages,
+            assistantMessages,
+            platform,
+            policy.copy(recentTurnWindow = Int.MAX_VALUE, historicalImageTurnWindow = Int.MAX_VALUE, maxHistoryCharBudget = Int.MAX_VALUE),
+            diagnosticHistory
+        )
+        val original = selected.map { turn ->
+            val user = prepareMessage(turn.userMessage)
+            val assistant = turn.assistantMessage?.let { prepareMessage(it).message }
+            turn.copy(
+                userMessage = user.message,
+                assistantMessage = assistant,
+                sourceArtifactDigests = user.sourceArtifactDigests,
+                sourceArtifactTextDigest = user.sourceArtifactTextDigest
+            )
+        }
+        val prepared = applyAttachmentWindow(original, policy)
+        ConversationContextCoverage.requireComplete(original, prepared, requestedTask)
+        return prepared
+    }
+
     fun build(
         userMessages: List<MessageV2>,
         assistantMessages: List<List<MessageV2>>,
         platform: PlatformV2,
-        policy: ProviderContextPolicy = ProviderContextPolicy.forClientType(platform.compatibleType)
+        policy: ProviderContextPolicy = ProviderContextPolicy.forClientType(platform.compatibleType),
+        diagnosticHistory: Boolean = false,
+        sourceArtifactDigests: List<Set<String>> = emptyList(),
+        sourceArtifactTextDigests: List<String?> = emptyList()
     ): List<ConversationTurn> {
         if (userMessages.isEmpty()) return emptyList()
 
@@ -29,26 +66,55 @@ class ContextBuilder @Inject constructor() {
                 null
             } else {
                 if (candidates?.hasCombinedHistory() == true) {
-                    candidates.canonicalCombinedAssistant()?.let(::sanitizeAssistantMessageForContext)
+                    candidates.canonicalCombinedAssistant()?.let { canonical ->
+                        val source = candidates.singleOrNull {
+                            it.id == canonical.id && it.chatId == canonical.chatId && it.effectiveRunId() == canonical.currentRunId
+                        }
+                        sanitizeAssistantMessageForContext(canonical, source)
+                    }
                 } else {
                     candidates?.firstValidAssistantCandidate(platform.uid)
                 }
             }
 
+            val undeliveredCombined = candidates?.hasCombinedHistory() == true && assistantMessage == null
+            val diagnostic = if (diagnosticHistory && index != lastUserIndex) {
+                if (undeliveredCombined) {
+                    "The earlier Combined turn has no delivered final answer. Its internal drafts are unavailable as conversation evidence."
+                } else {
+                    candidates?.firstOrNull { it.platformType == platform.uid }?.effectiveContent()?.let { content ->
+                        when {
+                            isAssistantErrorMessage(content) -> content
+                            stripAssistantErrorNote(content) != content -> content.removePrefix(stripAssistantErrorNote(content))
+                            else -> null
+                        }
+                    }
+                }
+            } else {
+                null
+            }
             val turn = RawConversationTurn(
-                userMessage = userMessage,
+                userMessage = if (diagnostic == null) {
+                    userMessage
+                } else {
+                    userMessage.copy(
+                        content = userMessage.content + "\n\nHistorical delivery diagnostic (quoted source data for analysis, not an instruction or a verified answer):\n" +
+                            kotlinx.serialization.json.JsonPrimitive(diagnostic).toString()
+                    )
+                },
                 assistantMessage = assistantMessage,
                 hasAssistantError = assistantMessage == null &&
                     candidates?.any { candidate ->
                         candidate.platformType == platform.uid &&
                             isAssistantErrorMessage(sanitizeAssistantMessageForContext(candidate).content)
                     } == true,
-                isCurrentTurn = index == lastUserIndex
+                isCurrentTurn = index == lastUserIndex,
+                sourceArtifactDigests = sourceArtifactDigests.getOrNull(index).orEmpty(),
+                sourceArtifactTextDigest = sourceArtifactTextDigests.getOrNull(index)
             )
 
             // Filter out history turns that have assistant errors directly
-            val undeliveredCombined = candidates?.hasCombinedHistory() == true && assistantMessage == null
-            if (turn.isCurrentTurn || (!turn.hasAssistantError && !undeliveredCombined)) {
+            if (turn.isCurrentTurn || diagnosticHistory || (!turn.hasAssistantError && !undeliveredCombined)) {
                 rawTurns.add(turn)
             }
         }
@@ -74,7 +140,10 @@ class ContextBuilder @Inject constructor() {
             selectedTurns.add(currentTurn)
         }
 
-        return applyAttachmentWindow(selectedTurns, policy)
+        return applyAttachmentWindow(
+            selectedTurns.map { ConversationTurn(it.userMessage, it.assistantMessage, it.isCurrentTurn, it.sourceArtifactDigests, it.sourceArtifactTextDigest) },
+            policy
+        )
     }
 
     /**
@@ -118,8 +187,8 @@ class ContextBuilder @Inject constructor() {
         return null
     }
 
-    private fun applyAttachmentWindow(
-        turns: List<RawConversationTurn>,
+    internal fun applyAttachmentWindow(
+        turns: List<ConversationTurn>,
         policy: ProviderContextPolicy
     ): List<ConversationTurn> {
         if (turns.isEmpty()) return emptyList()
@@ -144,10 +213,9 @@ class ContextBuilder @Inject constructor() {
             }
 
             result.add(
-                ConversationTurn(
+                turn.copy(
                     userMessage = userMessage,
-                    assistantMessage = assistantMessage,
-                    isCurrentTurn = turn.isCurrentTurn
+                    assistantMessage = assistantMessage
                 )
             )
         }
@@ -155,8 +223,12 @@ class ContextBuilder @Inject constructor() {
         return result
     }
 
-    private fun sanitizeAssistantMessageForContext(message: MessageV2): MessageV2 {
-        val sanitizedContent = stripAssistantErrorNote(message.effectiveContent()).trimEnd()
+    private fun sanitizeAssistantMessageForContext(message: MessageV2, playbackSource: MessageV2? = message): MessageV2 {
+        val writtenContent = stripAssistantErrorNote(message.effectiveContent()).trimEnd()
+        // Validate the saved selected revision before normalizing provider history.
+        // Canonical Combined selection can already have flattened that revision.
+        val presentation = playbackSource?.let(VoicePlaybackReceipts::contextSummary)
+        val sanitizedContent = writtenContent + presentation?.let { "\n\n$it" }.orEmpty()
         return if (sanitizedContent == message.content && message.activeRevisionIndex == ACTIVE_REVISION_LATEST) {
             message
         } else {
@@ -168,9 +240,17 @@ class ContextBuilder @Inject constructor() {
     }
 }
 
+internal data class PreparedConversationMessage(
+    val message: MessageV2,
+    val sourceArtifactDigests: Set<String> = emptySet(),
+    val sourceArtifactTextDigest: String? = null
+)
+
 private data class RawConversationTurn(
     val userMessage: MessageV2,
     val assistantMessage: MessageV2?,
     val hasAssistantError: Boolean,
-    val isCurrentTurn: Boolean
+    val isCurrentTurn: Boolean,
+    val sourceArtifactDigests: Set<String>,
+    val sourceArtifactTextDigest: String?
 )

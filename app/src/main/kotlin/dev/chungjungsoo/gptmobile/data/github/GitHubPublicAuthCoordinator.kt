@@ -38,7 +38,7 @@ class GitHubPublicAuthCoordinator internal constructor(
         connections,
         vault,
         GitHubPublicAuthConfiguration.project(),
-        activateWithRevokedGrants = { uid, activate -> dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(trust, consent, uid).activate(activate) }
+        activateWithRevokedGrants = { uid, activate -> dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareCredentialActivation(trust, consent, uid).activate(activate) }
     )
 
     @Serializable
@@ -294,6 +294,24 @@ class GitHubPublicAuthCoordinator internal constructor(
         // Browser, resumed and device-code sign-in share this complete activation fence.
         // The same-account automatic refresh above preserves existing grants.
         if (newAuthorization) activateWithRevokedGrants(connection.connectionUid, activate) else activate()
+    }
+
+    /** No refresh or network fallback: local indexing waits for a normal live admission. */
+    internal suspend fun cachedPreparationToken(connection: ToolConnection): String? = credentialMutex(connection.connectionUid).withLock {
+        val current = connections.getConnection(connection.connectionUid) ?: return@withLock null
+        if (!current.matchesAuthorizationSnapshot(connection)) return@withLock null
+        val reference = current.secretRef ?: return@withLock ""
+        val verified = session(current.connectionUid) ?: return@withLock null
+        if (verified.verifyAfterRestore || verified.refreshState != "READY" || verified.expiresAt?.let { clock() + 60_000 >= it } == true) return@withLock null
+        if (current.authType == "OAUTH" && current.oauthClientId != verified.clientId) return@withLock null
+        val bytes = vault.read(reference) ?: return@withLock null
+        val retained = try {
+            bytes.decodeToString().trim()
+        } finally {
+            bytes.fill(0)
+        }
+        if (verified.fingerprint != fingerprint(retained) || GitHubSessionCaches.authenticationForCredential(retained, GitHubApiOrigins.fromEndpoint(current.endpointUrl).hostIdentity).get()) return@withLock null
+        retained
     }
 
     internal suspend fun durableIdentity(connectionUid: String): String {

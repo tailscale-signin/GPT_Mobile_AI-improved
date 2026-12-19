@@ -1,0 +1,21 @@
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/BenchmarkValidation.kt:119:74: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'IntRange'.
+            if (length == false) add("WORD_RANGE_UNMET:$wordCount/${range!!.first}-${range.last}")
+                                                                         ^^
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/GitHubFinalOutput.kt:49:29: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    accepted?.get("request_digest")?.let { put("accepted_request_sha256", it) }
+                            ^^
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/GitHubFinalOutput.kt:50:29: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    accepted?.get("binding")?.let { put("binding", it) }
+                            ^^
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/GitHubFinalOutput.kt:51:29: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    accepted?.get("current_head_sha")?.let { put("source_head_sha", it) }
+                            ^^
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/GitHubFinalOutput.kt:62:31: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val binding = accepted?.get("binding") ?: return result(null, "FINAL_OUTPUT_TASK_IDENTITY_MISSING")
+                              ^^
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/QuestionEvidence.kt:82:26: warning: condition is always 'true'.
+    if (typedQuantity && typedContract != null) {
+                         ^^^^^^^^^^^^^^^^^^^^^
+/workspace/scratch/1c5a67bcb746/validation/integrated-contracts/source/QuestionEvidence.kt:154:9: warning: 'when' is exhaustive so 'else' is redundant here.
+        else -> null
+        ^^^^

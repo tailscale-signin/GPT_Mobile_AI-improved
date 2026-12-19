@@ -63,182 +63,233 @@ class ResearchExaminationWorker @AssistedInject constructor(
         Result.retry()
     }
 
+    private data class OutboxPass(
+        val queuedAtStart: Int,
+        var processedItems: Int = 0,
+        var pending: Boolean = false,
+        var policyBlock: String = "NONE",
+        var admitted: Int = 0,
+        val configurationWaits: MutableMap<String, Int> = mutableMapOf()
+    ) {
+        fun waitForConfiguration(reason: String) {
+            configurationWaits[reason] = (configurationWaits[reason] ?: 0) + 1
+        }
+    }
+
     private suspend fun drainOutbox(): Result {
-        var processedItems = 0
-        val queuedAtStart = archive.dao.pendingExaminations("").size
-        var policyBlock = "NONE"
-        AppLogRecorder.record("ResearchExamine", "WORKER_DEQUEUED · work=$id · attempt=$runAttemptCount · queuedAtStart=$queuedAtStart · queueObservation=BOUNDED_PAGE · durableOutbox=true")
-        suspend fun finish(pending: Boolean): Result {
-            val remaining = archive.dao.pendingExaminations("").size
-            val waitingJobs = archive.dao.allJobs().count { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting }
-            val outcome = examinationWorkerOutcome(pending, processedItems, queuedAtStart, remaining)
-            val delivery = if (processedItems == 0) "NOT_APPLICABLE" else "NOT_EVALUATED"
-            val receipt = androidx.work.workDataOf("scope" to "app_wide_examination_outbox", "processedItems" to processedItems, "outcome" to outcome, "reportDeliveryStatus" to delivery, "queuedAtStart" to queuedAtStart, "queuedAfter" to remaining, "waitingJobs" to waitingJobs, "queueObservation" to "BOUNDED_PAGE", "policyBlock" to policyBlock)
-            setProgress(receipt)
-            AppLogRecorder.record("ResearchExamine", "WORKER_OUTCOME · scope=app_wide_examination_outbox · processedItems=$processedItems · outcome=$outcome · queuedAtStart=$queuedAtStart · queuedAfter=$remaining · waitingJobs=$waitingJobs · queueObservation=BOUNDED_PAGE · policyBlock=$policyBlock · reportDeliveryStatus=$delivery · deliveryScope=individual_job_receipts · pendingWorkRetained=${remaining > 0 || waitingJobs > 0}")
-            return if (pending) Result.retry() else Result.success(receipt)
-        }
+        val pass = OutboxPass(archive.dao.pendingExaminations("").size)
+        AppLogRecorder.record("ResearchExamine", "WORKER_DEQUEUED · work=$id · attempt=$runAttemptCount · queuedAtStart=${pass.queuedAtStart} · queueObservation=BOUNDED_PAGE · durableOutbox=true")
         coordinator.recover()
-        var pending = !sessions.retryPendingDiscovery()
+        pass.pending = !sessions.retryPendingDiscovery()
         val features = settings.getFeatureSettings()
-        if (features.researchFeature.enabled && (features.researchFeature.backgroundExamination || withContext(Dispatchers.Main) { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) })) {
-            for (job in archive.dao.allJobs().filter { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting }) {
-                val checkpoint = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson) }.getOrNull() ?: continue
-                if (checkpoint.failure?.retryable != true) continue
-                if ((checkpoint.failure.retryAtMs ?: Long.MAX_VALUE) > System.currentTimeMillis()) {
-                    pending = true
-                    continue
-                }
-                try {
-                    val resumed = coordinator.resumeWaiting(job.jobId)
-                    if (resumed != null) {
-                        processedItems++
-                        AppLogRecorder.record("ResearchExamine", "EXAMINATION_RESUMED · jobId=$resumed · chatId=${job.chatId} · scope=examination_job")
-                        coordinator.awaitExecution(resumed)
-                        val after = archive.dao.job(resumed)?.checkpointJson?.let { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(it) }
-                        if (after?.failure?.retryable == true) pending = true
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    pending = true
-                }
-            }
-        }
+        if (features.researchFeature.enabled && automaticExecutionAllowed(features)) resumeWaitingJobs(pass)
         if (!features.researchFeature.enabled || features.researchFeature.autoExamination == AutoExamination.OFF) {
-            policyBlock = "AUTO_EXAMINATION_DISABLED"
+            pass.policyBlock = "AUTO_EXAMINATION_DISABLED"
             archive.dao.trimUnexamined(features.researchFeature.unexaminedStudyLimit, System.currentTimeMillis())
-            return finish(pending)
+            return finishPass(pass)
         }
-        if (!features.researchFeature.backgroundExamination && !withContext(Dispatchers.Main) { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }) {
-            policyBlock = "FOREGROUND_REQUIRED"
-            return finish(true)
+        if (!automaticExecutionAllowed(features)) {
+            pass.policyBlock = "FOREGROUND_REQUIRED"
+            pass.pending = true
+            return finishPass(pass)
         }
         val profiles = settings.fetchPlatformV2s()
-        // Only process-loss recovery is automatic; user Pause/Stop always requires user action.
-        archive.dao.allJobs().filter { it.origin != dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOrigin.USER_EXAMINE && it.stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED && (it.terminalReason == "Process interrupted; explicit resume required" || it.cancellationOrigin == "WAITING_FOR_CONFIGURATION") }.forEach { job ->
-            val checkpoint = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson) }.getOrNull()
-            val tools = checkpoint?.acceptedTools?.copy(combined = checkpoint.combined)
-            val jobRevision = examinationConfigurationRevision(features, profiles, job.chatId, job.profileUid, tools ?: ChatMcpToolConfig())
-            if (checkpoint?.waitingConfigurationRevision == jobRevision) return@forEach
-            val combined = checkpoint?.combined
-            if (combined != null) {
-                val budget = dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.installedOrNull()?.open(combined)?.snapshot()
-                if (budget == null || budget.cancelled || budget.closed) {
-                    archive.dao.interruptJob(job.jobId, job.lease, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED, "The accepted Combined turn is closed or unavailable. Use Examine / Resume to authorize a new attempt; saved evidence is retained.", "PARENT_TURN_CLOSED", System.currentTimeMillis())
-                    return@forEach
-                }
-            }
-            if (tools != null && System.currentTimeMillis() - job.updatedAt < 24 * 60 * 60_000L) {
-                try {
-                    val id = coordinator.automaticExamine(ExaminationRequest(job.workId, job.profileUid, job.chatId, job.requestedVersionId, job.authority, job.origin, checkpoint.rootWorkId, checkpoint.parentRunId)) { tools }
-                    processedItems++
-                    if (coordinator.awaitExecution(id) !in setOf(dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.COMPLETE_FULL, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.COMPLETE_PARTIAL, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.ABSTRACT_ONLY, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.CANCELED)) pending = true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    if (examinationConfigurationBlocked(failure)) {
-                        archive.database.withTransaction {
-                            val live = archive.dao.job(job.jobId)
-                            if (live?.lease == job.lease) archive.dao.job(live.copy(checkpointJson = Json.encodeToString(requireNotNull(checkpoint).copy(waitingConfigurationRevision = jobRevision)), cancellationOrigin = "WAITING_FOR_CONFIGURATION", terminalReason = "Examination is waiting for configuration. Review the selected examiner, reader and paper permissions."))
-                        }
-                    } else {
-                        pending = true
-                    }
-                }
-            }
-        }
-        var cursor = ""
-        var admitted = 0
-        val configurationWaits = mutableMapOf<String, Int>()
-        while (admitted < 100) {
-            val batch = archive.dao.pendingExaminations(cursor)
-            if (batch.isEmpty()) break
-            for (row in batch) {
-                AppLogRecorder.record("ResearchExamine", "OUTBOX_DEQUEUED · work=$id · row=${row.id} · pendingWorkRetained=true")
-                try {
-                    val scheduled = Json.decodeFromString<ScheduledExamination>(row.operation)
-                    val rowRevision = examinationConfigurationRevision(features, profiles, scheduled.request.chatId, scheduled.request.profileUid, scheduled.tools)
-                    if (scheduled.waitingReason in setOf("USER_PAUSED", "EXECUTION_PAUSED", "OUTPUT_INVALID", "SOURCE_BLOCKED", "CAPACITY_EXHAUSTED") || scheduled.waitingReason != null && scheduled.waitingRevision == rowRevision) continue
-                    val policy = settings.getFeatureSettings().researchFeature
-                    if (!policy.enabled || policy.autoExamination == AutoExamination.OFF || policy.autoExamination == AutoExamination.WHEN_NEEDED && !scheduled.needed) continue
-                    if (archive.dao.deleted("archive:${scheduled.request.workId}") != null || archive.dao.deleted("chat:${scheduled.request.chatId}") != null) {
-                        archive.dao.acknowledge(row.id, row.createdAt)
-                        continue
-                    }
-                    val examiner = dev.chungjungsoo.gptmobile.data.research.feature.ResearchProfileResolver.examinerSelection(features, profiles, scheduled.request.chatId, scheduled.tools, scheduled.request.profileUid)
-                    val examinerProfile = examiner.profile
-                    if (examinerProfile == null) {
-                        archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = "WAITING_FOR_CONFIGURATION", waitingRevision = rowRevision))))
-                        val reason = "EXAMINER_${examiner.status.name}"
-                        configurationWaits[reason] = (configurationWaits[reason] ?: 0) + 1
-                        continue
-                    }
-                    val existingJobs = archive.dao.jobsForWork(scheduled.request.workId).filter { job ->
-                        job.chatId == scheduled.request.chatId &&
-                            job.origin == scheduled.request.origin &&
-                            job.authority == scheduled.request.authority &&
-                            job.profileUid == examinerProfile.uid &&
-                            (scheduled.request.versionId == null || job.requestedVersionId == scheduled.request.versionId) &&
-                            runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson).let { it.rootWorkId == scheduled.request.rootWorkId && it.parentRunId == scheduled.request.parentRunId } }.getOrDefault(false)
-                    }.sortedByDescending { it.updatedAt }
-                    val paused = existingJobs.firstOrNull()?.takeIf { it.stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED }
-                    val waitReason = paused?.let(::examinationAutomaticWaitReason)
-                    if (waitReason != null) {
-                        archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = waitReason, waitingRevision = rowRevision))))
-                        continue
-                    }
-                    val waiting = existingJobs.firstOrNull { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting }
-                    if (waiting != null) {
-                        val saved = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(waiting.checkpointJson) }.getOrNull()
-                        if (saved?.failure?.retryable == true) pending = true
-                        continue
-                    }
-                    val id = coordinator.automaticExamine(scheduled.request) { scheduled.tools }
-                    admitted++
-                    processedItems++
-                    AppLogRecorder.record("ResearchExamine", "AUTO_ADMITTED · actionId=${row.id} · jobId=$id · workId=${scheduled.request.workId} · chatId=${scheduled.request.chatId}")
-                    val stage = coordinator.awaitExecution(id)
-                    if (stage in setOf(dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.COMPLETE_FULL, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.COMPLETE_PARTIAL, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.ABSTRACT_ONLY, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.CANCELED)) {
-                        archive.dao.acknowledge(row.id, row.createdAt)
-                    } else if (stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED) {
-                        val reason = archive.dao.job(id)?.let(::examinationAutomaticWaitReason)
-                        if (reason == null) pending = true else archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = reason, waitingRevision = rowRevision))))
-                    } else if (stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.FAILED && archive.dao.job(id)?.checkpointJson?.let { saved -> runCatching { dev.chungjungsoo.gptmobile.data.research.feature.blocksUnchangedExaminationRetry(Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(saved).failure) }.getOrDefault(false) } == true) {
-                        archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = "DETERMINISTIC_FAILURE", waitingRevision = rowRevision))))
-                    } else if (stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting) {
-                        val retained = archive.dao.job(id)?.checkpointJson?.let { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(it) }
-                        if (retained?.failure?.retryable == true) {
-                            pending = true
-                        } else {
-                            archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = if (stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.BLOCKED_SOURCE) "SOURCE_BLOCKED" else "CAPACITY_EXHAUSTED"))))
-                        }
-                    } else {
-                        pending = true
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    if (examinationConfigurationBlocked(failure)) {
-                        val scheduled = Json.decodeFromString<ScheduledExamination>(row.operation)
-                        archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = "WAITING_FOR_CONFIGURATION", waitingRevision = examinationConfigurationRevision(features, profiles, scheduled.request.chatId, scheduled.request.profileUid, scheduled.tools)))))
-                    } else {
-                        pending = true
-                    }
-                    AppLogRecorder.record("ResearchExamine", "AUTO_BLOCKED · actionId=${row.id} · reason=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(failure.message.orEmpty()).take(300)}", "W")
-                }
-            }
-            cursor = batch.last().id
-            if (admitted >= 100) pending = true
-        }
-        configurationWaits.forEach { (reason, count) ->
+        resumeInterruptedJobs(pass, features, profiles)
+        drainScheduledRows(pass, features, profiles)
+        pass.configurationWaits.forEach { (reason, count) ->
             AppLogRecorder.record("ResearchExamine", "AUTO_WAITING_CONFIGURATION · reason=$reason · queuedStudies=$count · action=choose_examiner · dispatched=false")
         }
         archive.dao.trimUnexamined(settings.getFeatureSettings().researchFeature.unexaminedStudyLimit, System.currentTimeMillis())
-        return finish(pending)
+        return finishPass(pass)
+    }
+
+    private suspend fun automaticExecutionAllowed(features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings): Boolean =
+        features.researchFeature.backgroundExamination || withContext(Dispatchers.Main) { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+
+    private suspend fun finishPass(pass: OutboxPass): Result {
+        val remaining = archive.dao.pendingExaminations("").size
+        val waitingJobs = archive.dao.allJobs().count { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting }
+        val outcome = examinationWorkerOutcome(pass.pending, pass.processedItems, pass.queuedAtStart, remaining)
+        val delivery = if (pass.processedItems == 0) "NOT_APPLICABLE" else "NOT_EVALUATED"
+        val receipt = androidx.work.workDataOf("scope" to "app_wide_examination_outbox", "processedItems" to pass.processedItems, "outcome" to outcome, "reportDeliveryStatus" to delivery, "queuedAtStart" to pass.queuedAtStart, "queuedAfter" to remaining, "waitingJobs" to waitingJobs, "queueObservation" to "BOUNDED_PAGE", "policyBlock" to pass.policyBlock)
+        setProgress(receipt)
+        AppLogRecorder.record("ResearchExamine", "WORKER_OUTCOME · scope=app_wide_examination_outbox · processedItems=${pass.processedItems} · outcome=$outcome · queuedAtStart=${pass.queuedAtStart} · queuedAfter=$remaining · waitingJobs=$waitingJobs · queueObservation=BOUNDED_PAGE · policyBlock=${pass.policyBlock} · reportDeliveryStatus=$delivery · deliveryScope=individual_job_receipts · pendingWorkRetained=${remaining > 0 || waitingJobs > 0}")
+        return if (pass.pending) Result.retry() else Result.success(receipt)
+    }
+
+    private suspend fun resumeWaitingJobs(pass: OutboxPass) {
+        for (job in archive.dao.allJobs().filter { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting }) {
+            val checkpoint = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson) }.getOrNull() ?: continue
+            if (checkpoint.failure?.retryable != true) continue
+            if ((checkpoint.failure.retryAtMs ?: Long.MAX_VALUE) > System.currentTimeMillis()) {
+                pass.pending = true
+                continue
+            }
+            try {
+                val resumed = coordinator.resumeWaiting(job.jobId) ?: continue
+                pass.processedItems++
+                AppLogRecorder.record("ResearchExamine", "EXAMINATION_RESUMED · jobId=$resumed · chatId=${job.chatId} · scope=examination_job")
+                coordinator.awaitExecution(resumed)
+                val after = archive.dao.job(resumed)?.checkpointJson?.let { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(it) }
+                if (after?.failure?.retryable == true) pass.pending = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                pass.pending = true
+            }
+        }
+    }
+
+    private suspend fun resumeInterruptedJobs(pass: OutboxPass, features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>) {
+        // Only process-loss/configuration recovery is automatic. User Pause/Stop is retained.
+        for (job in archive.dao.allJobs().filter { it.origin != dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOrigin.USER_EXAMINE && it.stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED && (it.terminalReason == "Process interrupted; explicit resume required" || it.cancellationOrigin == "WAITING_FOR_CONFIGURATION") }) {
+            val checkpoint = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson) }.getOrNull() ?: continue
+            val tools = checkpoint.acceptedTools?.copy(combined = checkpoint.combined) ?: continue
+            val request = ExaminationRequest(job.workId, job.profileUid, job.chatId, job.requestedVersionId, job.authority, job.origin, checkpoint.rootWorkId, checkpoint.parentRunId)
+            val revision = examinationConfigurationRevision(features, profiles, job.chatId, job.profileUid, tools, coordinator.acceptedConfigurationPolicyJson(request))
+            if (checkpoint.waitingConfigurationRevision == revision) continue
+            if (!parentTurnAvailable(job, checkpoint)) continue
+            if (System.currentTimeMillis() - job.updatedAt >= 24 * 60 * 60_000L) continue
+            try {
+                val resumed = coordinator.automaticExamine(request) { tools }
+                pass.processedItems++
+                if (coordinator.awaitExecution(resumed) !in terminalStages) pass.pending = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (examinationConfigurationBlocked(failure)) {
+                    archive.database.withTransaction {
+                        val live = archive.dao.job(job.jobId)
+                        if (live?.lease == job.lease) archive.dao.job(live.copy(checkpointJson = Json.encodeToString(checkpoint.copy(waitingConfigurationRevision = revision)), cancellationOrigin = "WAITING_FOR_CONFIGURATION", terminalReason = "Examination is waiting for configuration. Review the selected examiner, reader and paper permissions."))
+                    }
+                } else {
+                    pass.pending = true
+                }
+            }
+        }
+    }
+
+    private suspend fun parentTurnAvailable(job: dev.chungjungsoo.gptmobile.data.research.feature.ExaminationJob, checkpoint: dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint): Boolean {
+        val combined = checkpoint.combined ?: return true
+        val budget = dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.installedOrNull()?.open(combined)?.snapshot()
+        if (budget != null && !budget.cancelled && !budget.closed) return true
+        archive.dao.interruptJob(job.jobId, job.lease, dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED, "The accepted Combined turn is closed or unavailable. Use Examine / Resume to authorize a new attempt; saved evidence is retained.", "PARENT_TURN_CLOSED", System.currentTimeMillis())
+        return false
+    }
+
+    private suspend fun drainScheduledRows(pass: OutboxPass, features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>) {
+        var cursor = ""
+        while (pass.admitted < 100) {
+            val batch = archive.dao.pendingExaminations(cursor)
+            if (batch.isEmpty()) return
+            for (row in batch) {
+                if (pass.admitted >= 100) {
+                    pass.pending = true
+                    return
+                }
+                processScheduledRow(pass, row, features, profiles)
+                cursor = row.id
+            }
+        }
+        pass.pending = true
+    }
+
+    private suspend fun processScheduledRow(pass: OutboxPass, row: dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutbox, features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>) {
+        try {
+            val scheduled = Json.decodeFromString<ScheduledExamination>(row.operation)
+            val revision = examinationConfigurationRevision(features, profiles, scheduled.request.chatId, scheduled.request.profileUid, scheduled.tools, coordinator.acceptedConfigurationPolicyJson(scheduled.request))
+            if (examinationOutboxDecision(scheduled.waitingReason, scheduled.waitingRevision, revision) != ExaminationOutboxDecision.RECONSIDER) return
+            val policy = settings.getFeatureSettings().researchFeature
+            if (!policy.enabled || policy.autoExamination == AutoExamination.OFF || policy.autoExamination == AutoExamination.WHEN_NEEDED && !scheduled.needed) return
+            if (archive.dao.deleted("archive:${scheduled.request.workId}") != null || archive.dao.deleted("chat:${scheduled.request.chatId}") != null) {
+                archive.dao.acknowledge(row.id, row.createdAt)
+                return
+            }
+            AppLogRecorder.record("ResearchExamine", "OUTBOX_DEQUEUED · work=$id · row=${row.id} · pendingWorkRetained=true")
+            val acceptedExaminer = coordinator.acceptedExaminerProfile(scheduled.request, profiles)
+            val examiner = if (acceptedExaminer == null) dev.chungjungsoo.gptmobile.data.research.feature.ResearchProfileResolver.examinerSelection(features, profiles, scheduled.request.chatId, scheduled.tools, scheduled.request.profileUid) else null
+            val examinerProfile = acceptedExaminer ?: examiner?.profile
+            if (examinerProfile == null) {
+                retainWaitingRow(row, scheduled, "WAITING_FOR_CONFIGURATION", revision)
+                pass.waitForConfiguration("EXAMINER_${examiner?.status?.name ?: "ACCEPTED_ROUTE_UNAVAILABLE"}")
+                return
+            }
+            if (existingExecutionBlocks(pass, row, scheduled, revision, examinerProfile.uid)) return
+            val admittedJob = coordinator.automaticExamine(scheduled.request) { scheduled.tools }
+            pass.admitted++
+            pass.processedItems++
+            AppLogRecorder.record("ResearchExamine", "AUTO_ADMITTED · actionId=${row.id} · jobId=$admittedJob · workId=${scheduled.request.workId} · chatId=${scheduled.request.chatId}")
+            recordScheduledOutcome(pass, row, scheduled, revision, admittedJob, coordinator.awaitExecution(admittedJob))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (examinationConfigurationBlocked(failure)) {
+                val scheduled = Json.decodeFromString<ScheduledExamination>(row.operation)
+                retainWaitingRow(row, scheduled, "WAITING_FOR_CONFIGURATION", examinationConfigurationRevision(features, profiles, scheduled.request.chatId, scheduled.request.profileUid, scheduled.tools, coordinator.acceptedConfigurationPolicyJson(scheduled.request)))
+                pass.waitForConfiguration("EXAMINATION_CONFIGURATION_REQUIRED")
+            } else {
+                pass.pending = true
+                AppLogRecorder.record("ResearchExamine", "AUTO_BLOCKED · actionId=${row.id} · reason=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(failure.message.orEmpty()).take(300)}", "W")
+            }
+        }
+    }
+
+    private suspend fun existingExecutionBlocks(pass: OutboxPass, row: dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutbox, scheduled: ScheduledExamination, revision: String, examinerUid: String): Boolean {
+        val existing = archive.dao.jobsForWork(scheduled.request.workId).filter { job ->
+            job.chatId == scheduled.request.chatId &&
+                job.origin == scheduled.request.origin &&
+                job.authority == scheduled.request.authority &&
+                job.profileUid == examinerUid &&
+                (scheduled.request.versionId == null || job.requestedVersionId == scheduled.request.versionId) &&
+                runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson).let { it.rootWorkId == scheduled.request.rootWorkId && it.parentRunId == scheduled.request.parentRunId } }.getOrDefault(false)
+        }.sortedByDescending { it.updatedAt }
+        val waitReason = existing.firstOrNull()?.takeIf { it.stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED }?.let(::examinationAutomaticWaitReason)
+        if (waitReason != null) {
+            retainWaitingRow(row, scheduled, waitReason, revision)
+            return true
+        }
+        val waiting = existing.firstOrNull { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting } ?: return false
+        val checkpoint = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(waiting.checkpointJson) }.getOrNull()
+        if (checkpoint?.failure?.retryable == true) pass.pending = true
+        return true
+    }
+
+    private suspend fun recordScheduledOutcome(pass: OutboxPass, row: dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutbox, scheduled: ScheduledExamination, revision: String, jobId: String, stage: dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage?) {
+        if (stage in terminalStages) {
+            archive.dao.acknowledge(row.id, row.createdAt)
+            return
+        }
+        val job = archive.dao.job(jobId)
+        val checkpoint = job?.checkpointJson?.let { runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(it) }.getOrNull() }
+        when {
+            stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.PAUSED -> {
+                val reason = job?.let(::examinationAutomaticWaitReason)
+                if (reason == null) pass.pending = true else retainWaitingRow(row, scheduled, reason, revision)
+            }
+            stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.FAILED && dev.chungjungsoo.gptmobile.data.research.feature.blocksUnchangedExaminationRetry(checkpoint?.failure) ->
+                retainWaitingRow(row, scheduled, "DETERMINISTIC_FAILURE", revision)
+            stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting -> {
+                if (checkpoint?.failure?.retryable == true) {
+                    pass.pending = true
+                } else {
+                    retainWaitingRow(row, scheduled, if (stage == dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.BLOCKED_SOURCE) "SOURCE_BLOCKED" else "CAPACITY_EXHAUSTED", scheduled.waitingRevision)
+                }
+            }
+            else -> pass.pending = true
+        }
+    }
+
+    private suspend fun retainWaitingRow(row: dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutbox, scheduled: ScheduledExamination, reason: String, revision: String?) {
+        archive.dao.outbox(row.copy(operation = Json.encodeToString(scheduled.copy(waitingReason = reason, waitingRevision = revision))))
     }
 
     companion object {
+        private val terminalStages = setOf(
+            dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.COMPLETE_FULL,
+            dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.COMPLETE_PARTIAL,
+            dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.ABSTRACT_ONLY,
+            dev.chungjungsoo.gptmobile.data.research.feature.ExaminationStage.CANCELED
+        )
         private val lastReconciliation = java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE)
         private const val WORK_NAME = "research-examination-outbox"
         private val schedulingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

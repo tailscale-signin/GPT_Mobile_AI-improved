@@ -19,6 +19,24 @@ class GitHubTaskAcceptanceScopeTest {
     private val target = GitHubPlanningContext("connection", "", repository, "a".repeat(40))
     private val workspace = GitHubConversationContext("connection", "owner", "project", "main", "a".repeat(40), "profile")
 
+    @Test fun implementationOnTheLatestPrNeverFreezesTheSavedMainHeadAsItsSource() {
+        val request = "Examine the bugs based on the latest PR branch and update the intelligence system"
+        val scope = GitHubTaskScope.select(request, workspace, listOf(target), true)
+        assertTrue(scope.requiresAcceptance)
+        assertEquals(repository, scope.repository)
+        assertEquals("connection", scope.connectionUid)
+        assertNull(scope.observedCommitSha)
+        assertEquals("main", workspace.ref)
+        assertEquals(target.observedCommitSha, workspace.commitSha)
+    }
+
+    @Test fun conversationalLatestPrAnalysisStillRequiresRepositoryAcceptance() {
+        val request = "Do a very deep analysis Of this current interaction with GitHub and see what can be improved, especially compared to the repo's latest PR branch."
+        assertTrue(GitHubTaskScope.select(request, workspace, listOf(target), true).requiresAcceptance)
+        assertTrue(dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion.informational(request))
+        assertTrue(dev.chungjungsoo.gptmobile.data.github.GitHubRequestCompletion.requiresLiveSessionReviewRefresh(request))
+    }
+
     @Test fun selectedPluginAndDedicatedChatUseTheSameRequestPolicy() {
         val saved = GitHubChatProfileOverride(intelligenceLevel = GitHubIntelligenceLevel.DEEP_ENGINEERING)
         for (request in listOf("List open issues", "Show PR #12", "Fix the bug in app.kt", "Diagnose CI failures", "Investigate workflow errors on the selected revision")) {
@@ -44,6 +62,29 @@ class GitHubTaskAcceptanceScopeTest {
         assertTrue(ambiguous.requiresAcceptance)
         assertFalse(ambiguous.usesRepositoryIntelligence)
         assertTrue(runCatching { requireNativeGitHubTarget(ambiguous.requiresAcceptance, ambiguous.targetCount) }.isFailure)
+    }
+
+    @Test fun aSavedGitHubWorkspaceDoesNotRequireSourceRetrievalForGeneralOrResearchQuestions() {
+        for (request in listOf("Hello", "What is photosynthesis?", "Explain why CI pipelines are useful", "Search the web for Android indexing libraries", "Research the latest GitHub pricing", "List my GitHub repositories", "Please show me all my repositories.", "Show available GitHub repos", "List accessible repositories", "Find the repositories I can access on GitHub")) {
+            val scope = GitHubTaskScope.select(request, workspace, listOf(target), true)
+            assertFalse(request, scope.usesRepositoryIntelligence)
+            assertFalse(request, scope.requiresAcceptance)
+            assertNull(scope.observedCommitSha)
+        }
+    }
+
+    @Test fun accountDiscoveryDoesNotHideExplicitRepositoryWorkInTheSameRequest() {
+        for (request in listOf(
+            "Inspect the selected repository",
+            "List my GitHub repositories, then fix app.kt in this repository",
+            "List accessible GitHub repositories, then update app.kt in the selected repository",
+            "Create hello.py in Google Drive and commit its reference in our repository"
+        )) {
+            val scope = GitHubTaskScope.select(request, workspace, listOf(target), true)
+            assertTrue(request, scope.usesRepositoryIntelligence)
+            assertTrue(request, scope.requiresAcceptance)
+            assertEquals(target.observedCommitSha, scope.observedCommitSha)
+        }
     }
 
     private fun mcpRead(name: String, connection: String = "official", trusted: Boolean = true, scoped: Boolean = true): ResolvedAgentTool {
@@ -108,6 +149,19 @@ class GitHubTaskAcceptanceScopeTest {
         assertTrue(nativeScope.requiresAcceptance)
         assertEquals(repository, nativeScope.repository)
         assertNull(nativeScope.officialReadTarget(read))
+    }
+
+    @Test fun suppliedEvidenceCannotCreateNativeOrOfficialMcpAcceptanceScope() {
+        val request = "Analyze GitHub evidence offline:\nInspect the GitHub repository owner/project"
+        val native = mcpRead("get_repository").copy(nativeGitHub = true, gitHubPlanningContext = target)
+        val read = mcpRead("get_repository")
+        val scope = GitHubTaskScope.fromTools(request, workspace, listOf(native, read))
+        assertFalse(scope.requiresAcceptance)
+        assertFalse(scope.usesRepositoryIntelligence)
+        assertNull(scope.observedCommitSha)
+        assertNull(scope.officialReadTarget(read))
+        assertEquals(0, scope.targetCount)
+        assertEquals(scope, GitHubTaskScope.select(request, workspace, listOf(target), true))
     }
 
     @Test fun differentObservationsOfOneTargetKeepItsBindingAndLeaveTheHeadUnresolved() {

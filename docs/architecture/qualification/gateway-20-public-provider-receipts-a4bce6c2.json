@@ -1,0 +1,38 @@
+{
+  "schema": "gateway20.host-qualification.v1",
+  "source_revision": "a4bce6c2353fe4ade74cb8bf4e57ed985c490bac",
+  "qualified_at": "2026-12-12",
+  "environment": "Linux host, CPython 3.12 and persistent SQLite engineering store",
+  "scope": "Public GitHub, GitLab and Bitbucket source/tree entry points require a caller-supplied UUID, bind the exact principal/provider/repository/commit/action/selector to an encrypted durable owner, and retain one start/finish receipt for every physical provider attempt without inventing an engineering job identity.",
+  "observed_outcomes": {
+    "focused_cases": {
+      "passed": 58,
+      "failed": 0
+    },
+    "complete_gateway_cases": {
+      "executed": 3118,
+      "failed": 0,
+      "environment_skips": 40
+    },
+    "materialized_sparse_regression_cases": {
+      "passed": 52,
+      "failed": 0
+    }
+  },
+  "source_sha256": {
+    "gateway/v14/code_graph/service.py": "0b160c76a1a24d9a8e1f5940df2a1d6a6b39743b5ed348085c515c2b5f9b2c27",
+    "gateway/v14/code_graph/sync_receipts.py": "c16fd3e650631aca01532b2dc3aa33664bc755612e55b5cd51e3a26be0130940",
+    "gateway/v14/repository_providers.py": "b34cf08f027e21c1d4147199669d74124ef24a13b5499fbfcc8dfd40c5980d6e",
+    "gateway/tests/test_gateway_public_tree.py": "1b6d1650fc7007a1ff64f76a9e2928a32c9db4ca49faef92f3ae9993675e4d24",
+    "gateway/tests/test_gateway_graph_index_jobs.py": "af05c31d2b5db2d0ebcf6dd13967d70fa0b35167a5c8d2591268e24f82f86eaa",
+    "gateway/tests/test_gateway_v14_engineering_http.py": "9e69866764408254ad8d2e6c7cd9abd07c857efdf718dcad5cc9b12d26e7d2d8",
+    "scripts/validation/qualify_gateway_output_paging.py": "bd936c805c8389160800fbd6381cfe2d37aeb087e5ba5c314803545cb1238204",
+    "gateway/manifest-v14.json": "ffacc062e711390be5622b63fce11d5d31bb59bbdbc7faf0e56b03f20fd1919c"
+  },
+  "limitations": [
+    "The provider responses were bounded host fixtures; no live GitHub, GitLab or Bitbucket request was dispatched for this receipt.",
+    "Desktop catalog/setup probes and any other non-job adapters not named in this scope remain outside complete accounting.",
+    "The retained receipts grant no task, mutation, completion, merge or publication authority."
+  ],
+  "status": "PASSED"
+}

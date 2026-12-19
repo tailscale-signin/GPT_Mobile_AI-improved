@@ -5,6 +5,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ResearchProfileStatisticsTest {
+    @Test fun currentTraceSchemaAndCachedStagesKeepPhysicalGenerationAndDurationDeduplicated() {
+        val root = "1:1"
+        val generation = ResearchTransportObservation("physical", "GENERATION", "TRANSMITTED", "request", elapsedMillis = 10)
+        val original = ResearchModelEvent("first", "EXTRACT", "a", "model", false, "SUCCESS", 1, invocationId = "request", stageAccepted = true, metrics = ResearchStageMetrics(rootWorkId = root, logicalStageId = "logical-1", stageAttemptId = "first", invocationIds = listOf("request"), transports = listOf(generation)))
+        val reused = original.copy(id = "reused", startedAt = 20, cacheHit = true, producedAtMillis = 1, metrics = ResearchStageMetrics(rootWorkId = root, logicalStageId = "logical-2", stageAttemptId = "reused"))
+        val session = ResearchSession("run", 1, ResearchSnapshot("Task", modelEvents = listOf(original, reused)), root)
+        val request = ModelInvocation("request", "run", root, "FREE", "model", "research-extract", 20, 30, status = "COMPLETED", durationMs = 700, profileUid = "a")
+        val stats = researchProfileStatistics(root, setOf("a"), listOf(session, session), listOf(request, request), emptyList()).single()
+        assertEquals(1, stats.physicalGenerations)
+        assertEquals(1, stats.cachedStages)
+        assertEquals(2, stats.logicalStages)
+        assertEquals(1, stats.modelRequests)
+        assertEquals(700L, stats.modelDurationMs)
+        assertEquals(50L, stats.inputTokens + stats.outputTokens)
+        assertEquals(0, stats.uncorrelatedStageRecords)
+    }
+
     @Test fun failedAndSkippedStagesStaySeparateFromTransportCompletionAndDuplicateSessions() {
         val root = "1:1"
         val failed = ResearchModelEvent("stage-failed", "EXTRACT", "a", "model", false, "FAILED", 1, invocationId = "request", failureCategory = "TRANSPORT")

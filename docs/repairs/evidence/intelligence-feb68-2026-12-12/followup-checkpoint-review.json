@@ -1,0 +1,86 @@
+{
+  "schema": "feb68.checkpoint-reuse-assessment.v1",
+  "base_revision": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "working_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0fac9b7c1095d8d254342af6c53f5238f97ac1de3690406cafae1f952855c74e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckpointCompactionTest.kt": "b44cd93e83825fe72627b8e2f60b7385e443a579b6a0241789a6847d998a92cf"
+  },
+  "source_derived_work_reduction": {
+    "integration_requirement_evaluations_per_retainProgress": {
+      "before": 2,
+      "after": 1,
+      "qualification": "Same immutable receipt snapshot, task, tools and fixture preflight. The checkpoint evaluation passes its already evaluated capability rows; the removed second evaluation did not."
+    },
+    "direct_authorized_catalog_evaluations_per_integration_checkpoint": {
+      "before": 2,
+      "after": 1,
+      "qualification": "Only the two direct calls in checkpoint; requirements and other nested consumers may evaluate catalogs independently. No cross-call caching."
+    }
+  },
+  "original_tool_timing": {
+    "run_id": "94f79e1e-dc6e-41bd-a95f-b17e53d875fe",
+    "record_count": 100,
+    "source_file": "tool-receipts.jsonl",
+    "chunked_records_reassembled": 6,
+    "window_start_utc": "2026-12-13T03:13:49Z",
+    "window_end_utc": "2026-12-13T03:35:56Z",
+    "window_seconds": 1327,
+    "sum_rounded_tool_seconds": 212,
+    "between_tool_gap_count": 99,
+    "sum_between_tool_gap_seconds": 1115,
+    "gap_min_seconds": 6,
+    "gap_median_seconds": 10,
+    "gap_max_seconds": 19,
+    "gap_quartiles_by_sequence": [
+      {
+        "after_sequences": "0-24",
+        "mean_seconds": 8.52,
+        "median_seconds": 9
+      },
+      {
+        "after_sequences": "25-49",
+        "mean_seconds": 10.08,
+        "median_seconds": 10
+      },
+      {
+        "after_sequences": "50-74",
+        "mean_seconds": 11.48,
+        "median_seconds": 11
+      },
+      {
+        "after_sequences": "75-98",
+        "mean_seconds": 15.125,
+        "median_seconds": 15.5
+      }
+    ],
+    "causation": "Not established. Rounded event boundaries measure time between tools, not its CPU, I/O, memory, model or scheduler owner."
+  },
+  "later_log_coverage": {
+    "recent_app_first_utc": "2026-12-13T03:36:34.754Z",
+    "critical_app_first_utc": "2026-12-13T03:36:18.424Z",
+    "checkpoint_transaction_record_count": 340,
+    "sum_transaction_seconds": 6.236,
+    "max_transaction_seconds": 0.122635625,
+    "qualification": "These retained transaction observations are later than the original tool window and cannot apportion its gap."
+  },
+  "validation": {
+    "diff_check": "PASSED",
+    "new_full_android_jvm_test_methods": [
+      "integrationProgressEvaluatesRequirementsOnlyOnceForItsReceiptSnapshot",
+      "checkpointDoesNotRebuildItsCatalogForTheConformanceProjection",
+      "integrationProgressReevaluatesRequirementIdentityAndStateAfterReceiptAndAuthorizationChanges"
+    ],
+    "local_execution": "NOT_RUN: complete EvidenceBook/checklist Android unit runtime is unavailable; root schedules the ordinary full suite. No fake-checklist host harness added.",
+    "ktlint_1_3_1": "PASSED: test file formatted with publisher-pinned jar; root separately checked production owners.",
+    "signature_and_restore_review": "Checked actual 6-argument requirements signature, 2-argument catalog snapshot, EvidenceBook constructor, restore\u2192revalidate, successful discovery eligibility, catalog authorization-set mismatch and criterion-continuity invalidation. Existing GitHubCatalogRecoveryTest establishes changed-grant catalog invalidation behavior.",
+    "independent_review": "PASS: diagnostic_forensics independently reviewed production purity, exact snapshot equivalence, three test signatures, MockK real-call behavior and cleanup, catalog restore/authorization states, stable criterion identity and qualification metadata handling. No blocking finding. Tests remain pending canonical execution."
+  },
+  "limits": [
+    "No device speedup measured",
+    "No original-gap latency attribution",
+    "No cross-turn cache",
+    "Receipt epoch/digest commit guard unchanged",
+    "No scheduler, authorization or acceptance gates changed"
+  ]
+}

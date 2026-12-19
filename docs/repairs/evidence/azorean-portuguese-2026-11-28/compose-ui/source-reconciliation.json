@@ -1,0 +1,38 @@
+{
+  "tests_passed": 56,
+  "whole_ui_source_changes": [],
+  "core_source_changes": [],
+  "extractions": [
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "name": "VoiceChoice",
+      "declaration_matches": true,
+      "declaration_sha256": "8c5a1730e62884c1288ea7eed54af46552407c1463b4cf3fb20f2c76fe0fe859",
+      "parent_matches": false
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "name": "private data class VoiceSettingsUiState(",
+      "declaration_matches": true,
+      "declaration_sha256": "3a151c2af0842570ff7f5d6feff41f3f2f0a2db1bf8d136b2c6af8f64113ed75",
+      "parent_matches": false
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "name": "VoiceSettingsPage + VoiceSettingsSection",
+      "declaration_matches": true,
+      "declaration_sha256": "16756d820857bb59606c64c50f608c6021b521b159d6cb563cc4045c3f956560",
+      "parent_matches": false
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "name": "VoiceSettingSwitch",
+      "declaration_matches": true,
+      "declaration_sha256": "03b81933a4072bdb8f7b6103ab15a1f18423a988c6fc65697e9bce6fed4cd728",
+      "parent_matches": false
+    }
+  ],
+  "support_jar_matches": true,
+  "core_manifest_matches": true,
+  "scope": "Whole listed UI sources and exact listed VoiceChatScreen declarations only; core has its separately declared native/reporting ports. No full VoiceChatScreen, navigation host, Android APK, native speech or accent/hardware qualification."
+}

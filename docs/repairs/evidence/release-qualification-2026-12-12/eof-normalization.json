@@ -1,0 +1,62 @@
+{
+  "scope": "Formatting-only EOF normalization; substantive test output and structured execution receipts unchanged. This is not a new test execution.",
+  "observed_diagnostic_job": 150930787440,
+  "observed_diagnostic_head": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "whole_pr_base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "files": [
+    {
+      "path": "docs/repairs/evidence/adaptive-effort-restore-2026-12-12/baseline-test.log",
+      "before_sha256": "0102dbc301b91087f8c1b262b792b3cb13623e1409258afd4eebeefe9c8f01c5",
+      "after_sha256": "144a00f3d9fe390d7085dc48da4618e402e75be1b4c562140f56bb4494d2fed6",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/adaptive-effort-restore-2026-12-12/passing-test.log",
+      "before_sha256": "017fd9cd96e9bcda5ae3dd3bb7673f7dcdc09311babb452306928d52a07d1af2",
+      "after_sha256": "0180c6cec4d5dd19f58f66ee598b18b05bff8090df2e959f23ef05a193e344ac",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/adaptive-research-allocation-2026-12-13/negative-junit.log",
+      "before_sha256": "585af786cdce57651fa57b1f8dc3bed0f6257ec6e72857bf8ed4e3bbe3c55133",
+      "after_sha256": "634af4d1a4de2dc471971ee884b6dbff4595c7df1fa01751763a33548bf3e0f6",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/adaptive-research-allocation-2026-12-13/positive-junit.log",
+      "before_sha256": "af59086c103aaa9c9c97a675daa383b5058747f5f52d76f680dd42979ebbc131",
+      "after_sha256": "6f5f87ad7bac5f38294e8687da3b05cd66de2c3222fb13bef211f1ed7efca6bd",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/app-search-reservation.log",
+      "before_sha256": "092684c1119d3ebf2acb986691ec682bd541393055cd3e8c90385efcc6d70291",
+      "after_sha256": "fa320e08cd1bf4ea0cf25b114cd7a2f7886b5993e89f572bd8d261eaefd0dd2b",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/diagnostic-capture.log",
+      "before_sha256": "31f0199c33f3fc87b2889e1d6459210126c1171c5b5d4cc6e63861acd96f4867",
+      "after_sha256": "2c367f7507a2c207655afa399d4ad0a893ca3f0f6a35bc2966753a4af62ed436",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/memory-and-incidents.log",
+      "before_sha256": "f7487369213887c01ac07008d997f58808f17ce0e63c8e3ec2d74af33dc9dba8",
+      "after_sha256": "e915d11a5d57a2766d9be945c5870c510e8c689686ccaa2456743610511d0a38",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/pagination-restart.log",
+      "before_sha256": "c96df8cfcc304801c618f8dace1f6a454d986f487eb2bc970c9dd50b8c16f419",
+      "after_sha256": "85df763b35d3bcebc7751f022ba7f41ab9b0739b9f3a24201cd71660f3b0a67d",
+      "removed_trailing_newlines": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-feb68-2026-12-12/terminal-and-checkpoints.log",
+      "before_sha256": "dae021530dfc25930be5522afa7fb9870fe9f21120939718e99c052ba17c3d3f",
+      "after_sha256": "0375498b309cb41d2ce58c7c67a87697966519923f84720472661cbf6ee50f24",
+      "removed_trailing_newlines": 1
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "schema": "gateway.host-evidence.v1",
+  "source_revision": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "ending_source_revision": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "environment": "Linux x86_64 JUnit 4.13.2",
+  "scope": "Execute exact portable workspace history owners and the complete production store.\n\nThe checkpoint, settings, profile and binding lookups are declared host ports.\nProduction immutable request/job/binding DTO declarations are exact slices.\nAES-GCM disk recreation exercises the journal port, not Android Room/Keystore.\nExact repository workspace and polling slices execute with declared HTTP ports;\nlive HTTP, ViewModel/Compose, Hilt and physical Android restart remain unrun.\n",
+  "outcome": "PASSED",
+  "source_hashes": {
+    "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+    "scripts/validation/gateway_workspace_observation_host.py": "01f74873f678ebfdb263972c7c9d2e3b211aa7d4778ae6669005e99a7a538e5f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspace.kt": "a4fa992941278fc1b38c931ecc784f67a25d5b3e1661ebc20d8c06badf6ca78d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservation.kt": "a2d5fb5582ea31cf0f6ceb8aec05ee585d98a9796cd75eff9df0c759aed41888",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationStore.kt": "9ed6b15500574828863aaba3b9b32ce79b50144971f77b9a22cf491271a908ee",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallback.kt": "a81a276c15d9887bbcbe535be242851f95400e017361e8a29d8f26160de05663",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAdmissionException.kt": "a950ea8355816f913a19a7f15a22afb1933d859fdf3c8da67f4c66b69bc2609a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringAccessCoordinator.kt": "1ad96d3aa32e2abffd3dad811842b201fa70b9adc64020dc3cb560608eb5c99c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlPolicy.kt": "adee2f3dcc397e29fd398c8b816847e7d092d8130edab0ab955ec39e9166f0c0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt": "8a169364818f71c2189a9ed93574cbe4c7afa05171c40bc2c0d1236cca2ecc62",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDecisions.kt": "b98c3b5fd8d6433f7c92dd1e9649db5f338ecc090fb31e9bafd9bc8e4dfa97f0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicy.kt": "6bad09f9efd7c26d50b6d86c9028755e90f7431ec72a9451a1ca1f13dbc95362",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPages.kt": "848a08746ae306afe221c34ddd16598a8049287d7ce61b07dcc74af8be2104a0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringReadHandoff.kt": "c7ee29f6ff74fa6649d4b990ccc8cf5c03850fbcef4718461b514c5cf4391b20",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayGitHubHostPolicy.kt": "52a50b815662ac845db076de5ad9a93065e74571035ceddcdb06f8e9fdd34076",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiOrigins.kt": "1ce22ba0e18820c43a44f28b0229429d0403e1216dd35ee5b76e532b7f301c0d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationTest.kt": "9b54ee690a9f028755d870f7ca137e17eaf18d1201a496a5ae816f658dcda187",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallbackTest.kt": "7d1a7f16b854142ef8f105651d030308d1a7ea346312646d90646aa26fb04b98",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspaceTest.kt": "f40b83c9cbb1087f9fb7acc801133179d095fff86f408aba57878665979f4773",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/DeviceHardwareState.kt": "14ec89810ff5886bbf3af22a024b3a1a9f9a68e9d2e459038733e83b46263719",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoff.kt": "65986206bfd5e758b94cadb714a24d9c47557cdabeffa5f41ccfd41f94db9e15",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/GatewayEngineeringBindingRecord.kt": "b3db5ef4b79b332ee17532ec80bc39e2c5c93dc7f818f671e95dd6b317ce859c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/GatewayEngineeringEventRecord.kt": "14b79dd2b020d8efd3b07859bd87ac1e9189f0a67a858272d3f5607a200dcaef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayJobModels.kt": "bcb21ff9b141d354f09077cf79c2f1212366104fb7997f8041a33e8606d77bf9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringModels.kt": "4de22682fadfaf1b4181fe979b733888a4b04c5d9f7f74b9c99eeb3cfc25652c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt": "56f6ddc35dcf6a283696495fdb873dc49539469ea1bce5e5ae8560e92cf37165",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt": "3c9f9f7c46d3f4f47e9134edd3365f61966bfd835c56f2d3a65163379d8de63e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringStore.kt": "20fc2b3aa6517cb244f23c98408a5602fe795684c53bcb527595f3f6436abba8",
+    "scripts/validation/fixtures/gateway_workspace_observation/DiagnosticsBoundary.kt": "93c687986ffa714a37d5689d9fa3d029583888e004834709f852750ffe9e95a5",
+    "scripts/validation/fixtures/gateway_workspace_observation/EngineeringStoreBoundary.kt.in": "536dedd74ace0fa55617f57e615ab6d170cefe1d6ef24d830a225a7124bd8939",
+    "scripts/validation/fixtures/gateway_workspace_observation/GatewayBoundaries.kt": "fe2cee2cb474f8a6fd553566f0a174f2f0fb7f12991d41bdef865249407dfba8",
+    "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt": "d80d02d31b1f61c3d4a9e4e2bfc34f15e0c0fb4a533e9bf44e68b7fbe35c1276",
+    "scripts/validation/fixtures/gateway_workspace_observation/GatewayWorkspaceObservationRoutesHostTest.kt": "0ad813a1829b70ce2f3aa547cc7a99c2c37586ca50dbc4a16a00bef4e8b50191",
+    "scripts/validation/fixtures/gateway_workspace_observation/GatewayWorkspaceObservationStoreHostTest.kt": "def58fa64996c11e7f262b9dd3b0e4bf0c4a5063c91aea52e8b7587c3eb0eeb3",
+    "scripts/validation/fixtures/gateway_workspace_observation/Injection.kt": "ac671e879e60d84527c9bd5538425ba9fc9c10465a63f2fecf473daff1ae3a6a",
+    "scripts/validation/fixtures/gateway_workspace_observation/LocalServiceHealth.kt": "9351439f8bf649087e659065b4077e91d923088be83fa072777f732172bf04b1",
+    "scripts/validation/fixtures/gateway_workspace_observation/RepositoryBoundary.kt.in": "2f9dab5a0be0f049ba0809c29eb6b16c64f1be7d4fc2f2293a57b9a891e48691",
+    "scripts/validation/fixtures/gateway_workspace_observation/RoomBoundary.kt": "0b7cf79cef4f36cb070af4b769296499efa7d5426491617bc03d4a4240bbb40f",
+    "scripts/validation/fixtures/gateway_workspace_observation/SettingsBoundary.kt": "a934b99b2f4b522c06b9fec802a86bc7b1d59268f4c7da6f1264dbb633ecb10e",
+    "scripts/validation/fixtures/gateway_workspace_observation/WorkspaceRepository.kt": "e048b0f4261e4b4e5b3f0392bc6d8e8504754dc44180e56bd83e33152cf9864f"
+  },
+  "runner": {
+    "path": "scripts/validation/GatewayLedgerCases.java",
+    "sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b"
+  },
+  "log": {
+    "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/exact-workspace_observation.log",
+    "sha256": "d51e6273ba74ca4d2c32060adaece985257368d06561e882f52de8585dec820e"
+  },
+  "tests_run": 21,
+  "cases": {
+    "offline-encrypted-task-graph": {
+      "case": "restartRestoresEncryptedGraphWithoutCurrentProgressOrActions",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationTest.restartRestoresEncryptedGraphWithoutCurrentProgressOrActions",
+      "outcome": "PASSED"
+    },
+    "offline-original-owner": {
+      "case": "everyOwnerIdentityAndAcceptedDefinitionMustStillMatch",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationTest.everyOwnerIdentityAndAcceptedDefinitionMustStillMatch",
+      "outcome": "PASSED"
+    },
+    "offline-topology-bounds": {
+      "case": "maximumTopologyAndAcceptanceIdentitySurviveTheDetailBudget",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationTest.maximumTopologyAndAcceptanceIdentitySurviveTheDetailBudget",
+      "outcome": "PASSED"
+    },
+    "offline-nontransport-rejection": {
+      "case": "httpIdentityPrivacyTlsAndCancellationFailuresNeverFallBack",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallbackTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceTransportFallbackTest.httpIdentityPrivacyTlsAndCancellationFailuresNeverFallBack",
+      "outcome": "PASSED"
+    },
+    "offline-passive-deferral": {
+      "case": "passiveNetworkDeferralDowngradesWithoutInventingARequestOrOverridingRejection",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceTransportFallbackTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceTransportFallbackTest.passiveNetworkDeferralDowngradesWithoutInventingARequestOrOverridingRejection",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-a913d1632557dcdd": {
+      "case": "handoffIsRetainedBeforeFirstGetAndObservedWithTheOriginalCursorAndIdentity",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.handoffIsRetainedBeforeFirstGetAndObservedWithTheOriginalCursorAndIdentity",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-c86ef10ba8c452be": {
+      "case": "interruptedReadRestoresTheSamePreparedReceiptAndResumesWithoutRecreatingWork",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.interruptedReadRestoresTheSamePreparedReceiptAndResumesWithoutRecreatingWork",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-16a9a8f5d9f9cf3d": {
+      "case": "checkpointFailurePreventsEveryTaskReadAndLeavesNoHandoff",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.checkpointFailurePreventsEveryTaskReadAndLeavesNoHandoff",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-7ed5a7bc2ad8fd54": {
+      "case": "staleTapPrivacyOrChangedConnectionCannotCreateAHandoff",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.staleTapPrivacyOrChangedConnectionCannotCreateAHandoff",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-139607e2519fdd51": {
+      "case": "responseRevocationDoesNotAdvanceCursorOrMarkPreparedReceiptObserved",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.responseRevocationDoesNotAdvanceCursorOrMarkPreparedReceiptObserved",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-b9d1e930523499b6": {
+      "case": "foreignExecutionTaskOrConversationResponseCannotCloseAReadHandoff",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.foreignExecutionTaskOrConversationResponseCannotCloseAReadHandoff",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-406e1b53ead75ba9": {
+      "case": "terminalTaskStillRequiresReadbackBeforeHandoffIsObserved",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.terminalTaskStillRequiresReadbackBeforeHandoffIsObserved",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-e8ac0c39de64a23a": {
+      "case": "originalStoreTransactionRejectsReceiptDroppingAndIdentityRewrite",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.originalStoreTransactionRejectsReceiptDroppingAndIdentityRewrite",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-155e008b485031e5": {
+      "case": "legacyJobWithoutOriginalExecutionAdmissionCannotBorrowARoute",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.legacyJobWithoutOriginalExecutionAdmissionCannotBorrowARoute",
+      "outcome": "PASSED"
+    },
+    "bottom-up-kotlin-2e4fd8aa69d74a59": {
+      "case": "failedSecondCheckpointKeepsPreparedReceiptAndPriorCursor",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.failedSecondCheckpointKeepsPreparedReceiptAndPriorCursor",
+      "outcome": "PASSED"
+    },
+    "handoff-save-before-get": {
+      "case": "anObservedReceiptCannotBeInsertedWithoutItsPreparedCheckpoint",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.anObservedReceiptCannotBeInsertedWithoutItsPreparedCheckpoint",
+      "outcome": "PASSED"
+    },
+    "handoff-saved-cursor-fence": {
+      "case": "concurrentProgressCannotBeRewoundByTheFirstHandoff",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.concurrentProgressCannotBeRewoundByTheFirstHandoff",
+      "outcome": "PASSED"
+    },
+    "handoff-saved-identity-fence": {
+      "case": "firstReadSelectionCannotReplaceThePreviouslyStoredExecutionOrJob",
+      "test": "scripts/validation/fixtures/gateway_workspace_observation/GatewayReadRouteRepositoryHostTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayReadRouteRepositoryHostTest.firstReadSelectionCannotReplaceThePreviouslyStoredExecutionOrJob",
+      "outcome": "PASSED"
+    },
+    "native-git-ui-52ef9c7ade401021": {
+      "case": "unresolvedNativeGitCommandsAllowOnlyRetainedReadbackAndAbort",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspaceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspaceTest.unresolvedNativeGitCommandsAllowOnlyRetainedReadbackAndAbort",
+      "outcome": "PASSED"
+    },
+    "trace-android-ownership": {
+      "case": "traceCorrelatesTheOriginalRequestAndShowsOnlyRetainedProviderIdentifiers",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspaceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspaceTest.traceCorrelatesTheOriginalRequestAndShowsOnlyRetainedProviderIdentifiers",
+      "outcome": "PASSED"
+    },
+    "trace-android-malformed": {
+      "case": "traceRejectsMalformedOrReplayedEventsWithoutChangingWorkspaceControls",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAgentWorkspaceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GatewayAgentWorkspaceTest.traceRejectsMalformedOrReplayedEventsWithoutChangingWorkspaceControls",
+      "outcome": "PASSED"
+    }
+  },
+  "changed_inputs": [],
+  "discovery_error": null,
+  "host_suite": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/workspace_observation.json",
+  "host_suite_receipt_sha256": "0aa95e4fb9f4cd7167932fd9852e1245ae7e564ef496e852397c19c233be7698"
+}

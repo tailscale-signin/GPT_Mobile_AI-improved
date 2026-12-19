@@ -20,6 +20,51 @@ class GatewayAgentWorkspaceTest {
     private val board = GatewayAgentWorkspace(1, jobId, "owner", "desktop", "owner/repo", "work", sha, 5, "IMPLEMENT", availableActions = listOf("worker_wave", "review_draft"))
     private val command = GatewayWorkspacePendingCommand("command-1", jobId, sha, 5, "worker_wave")
 
+    private fun traceHistory() = Json.parseToJsonElement(
+        """{"observations":4,"evicted":7,"github_requests":1,"github_unresolved_intents":1,"model_unresolved":1,
+            "correlation":{"schema":"gateway.workspace-trace.v1","revision":5,"completion_authority":false,
+            "task_sha256":"df1652b0e7eb21bc0b00efabf795ae8977ca3a390ac71b0bb421f61b53ec482c",
+            "latest":[{"kind":"GITHUB","revision":4,"sequence":8,"request":"ghr_11111111111111111111111111111111","outcome":"RECEIVED","url":"private-url"},
+            {"kind":"PLANNING","revision":4,"sequence":9,"call":"call_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","attempt":"attempt_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","outcome":"COMPLETED"},
+            {"kind":"INFERENCE","revision":5,"sequence":11,"call":"call_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","attempt":"attempt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","outcome":"DISPATCHED"}]}}"""
+    ) as JsonObject
+
+    @Test fun traceCorrelatesTheOriginalRequestAndShowsOnlyRetainedProviderIdentifiers() {
+        val observed = board.copy(performanceHistory = traceHistory())
+        val rendered = requireNotNull(observed.executionTrace(binding))
+        assertTrue(rendered.contains("Task df1652b0e7eb"))
+        assertTrue(rendered.contains("7 earlier events"))
+        assertTrue(rendered.contains("Unconfirmed GitHub requests 1"))
+        assertTrue(rendered.contains("Unresolved model attempts 1"))
+        assertTrue(rendered.contains("ghr_11111111111111111111111111111111"))
+        assertTrue(rendered.contains("call_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+        assertTrue(rendered.contains("attempt_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
+        assertFalse(rendered.contains("private-url"))
+        assertFalse(rendered.contains("original"))
+        assertTrue(observed.copy(state = "HISTORICAL").executionTrace(binding) == null)
+        assertTrue(observed.executionTrace(binding.copy(request = request.copy(requestId = "other"))) == null)
+        assertTrue(observed.executionTrace(binding.copy(principalId = "other")) == null)
+        assertTrue(observed.copy(revision = 6).executionTrace(binding) == null)
+        assertTrue(board.executionTrace(binding) == null)
+    }
+
+    @Test fun traceRejectsMalformedOrReplayedEventsWithoutChangingWorkspaceControls() {
+        val source = traceHistory().toString()
+        for (invalid in listOf(
+            source.replace("ghr_111", "arbitrary"),
+            source.replace("DISPATCHED", "SUCCESS"),
+            source.replace("false", "true"),
+            source.replace("\"sequence\":11", "\"sequence\":8"),
+            source.replace("\"sequence\":11", "\"sequence\":12"),
+            source.replace("PLANNING", "INFERENCE"),
+            source.replace("\"observations\":4", "\"observations\":1025")
+        )) {
+            val observed = board.copy(performanceHistory = Json.parseToJsonElement(invalid) as JsonObject)
+            assertTrue(observed.executionTrace(binding) == null)
+            assertEquals(board.availableActions, observed.availableActions)
+        }
+    }
+
     @Test fun currentWorkspaceRequiresTheEntireOriginalIdentity() {
         board.requireBinding(binding)
         listOf(
@@ -46,6 +91,8 @@ class GatewayAgentWorkspaceTest {
         assertTrue(runCatching { board.copy(requirements = List(257) { row }).requireBinding(binding) }.isFailure)
         assertTrue(runCatching { board.copy(workers = List(9) { row }).requireBinding(binding) }.isFailure)
         assertTrue(runCatching { board.copy(terminals = List(4) { row }).requireBinding(binding) }.isFailure)
+        board.copy(nativeGitOperations = List(8) { row }).requireBinding(binding)
+        assertTrue(runCatching { board.copy(nativeGitOperations = List(9) { row }).requireBinding(binding) }.isFailure)
     }
 
     @Test fun unadvertisedOrNewServerActionsCannotBeInvoked() {
@@ -153,6 +200,18 @@ class GatewayAgentWorkspaceTest {
         val restored = Json.decodeFromString<GatewayEngineeringBinding>(Json.encodeToString(retained))
         assertEquals(unknown, restored.workspaceUnresolvedCommands.single())
         assertFalse(restored.workspaceUnresolvedCommands.single().settled)
+    }
+
+    @Test fun unresolvedNativeGitCommandsAllowOnlyRetainedReadbackAndAbort() {
+        val unknown = command.copy(action = "git_rebase", receipt = GatewayWorkspaceCommandReceipt(1, jobId, command.commandId, sha, "UNKNOWN"))
+        val retained = binding.copy(workspaceUnresolvedCommands = listOf(unknown))
+        val nativeActions = listOf("git_merge", "git_rebase", "git_status", "git_conflict", "git_resolve", "git_continue", "git_abort", "git_import")
+        val paused = board.copy(state = "NEEDS_INPUT", availableActions = nativeActions)
+        nativeActions.forEach { action ->
+            assertEquals(action in setOf("git_status", "git_conflict", "git_abort"), paused.canRunWithUnresolvedCommands(retained, action))
+            assertFalse(board.canRun(action))
+            assertFalse(paused.copy(state = "HISTORICAL").canRun(action))
+        }
     }
 
     @Test fun fixedReasonAndPrivateArtifactReferenceSurviveMetadataRetention() {

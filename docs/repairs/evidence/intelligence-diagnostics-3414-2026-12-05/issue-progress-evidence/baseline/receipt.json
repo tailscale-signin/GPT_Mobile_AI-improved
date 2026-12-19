@@ -1,0 +1,144 @@
+{
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt": "b3bc3702782437f8307f6fa409ab2101061a1ee77b711d6b93ccc07faba13653",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistReadProgress.kt": "f4df276f39fca4d9045c0a06f9166989dc346d9bb8e050d16a297ba55b9ee0e2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistDiscoveryProgress.kt": "282881399e3afd329913f400688f0ac2906d76e656473f1ab3a20ff7fe8055e0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgress.kt": "671b55053de65ca23c167620ec8e7660ca39faae30354f19dbf048bff6a593b3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgress.kt": "d787daa34edaadb30624fc357bdc5553cb4ee36bf5053a53e5b457557f014a81",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt": "f94e0892d56a840337d6da117661ba2ad247c15b2e4bb838efd019922b1d3cd8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubGraphReadProgress.kt": "b381495a3393aaa6b26d628fe14bc52affe6417ee341e188448c64fcaaf92d25",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiReadProgress.kt": "6b5faddc80c8b16cf926f3ed5ccd130fb1b5ee78be59c890915a73ea71000e46",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt": "ae81779703bc0957d64f5e3423bb863835f731e7aaafd341d65726c7e31e8e8b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestQuery.kt": "4a4fd64245e3b1b4e7abdd84b7a82c919a65446da408b48effcf173208cad947",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventory.kt": "bf7475cbbd3f1ba7bfb82d4b1fb862ed234128907d5a6c3e42e29a3ebfbf6631",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt": "7dee9b17b60be8a0b0f08cfc10f71af3173b4f3805f4cdd33f2ac206adde2c08",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIntegrationIntent.kt": "c0d9b5aea93bced0f9abde5782092389817fffeb89489c89ec1b9165887761f4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt": "c8064b057871acaf9c0d5b9dd3e577d94a681eb5c9e3dd3fb1860ba51813769d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssueInventoryProgressTest.kt": "e374eb2cadd9774b3e695146fa7acc7a4942b955d4bf100cc9619a62795ba9e4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "3420cdecfb2b011d42196dfd37511081b7fc4535e77697b2f924d8915c35a89e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubContinuationMemory.kt": "24643e7cf7f3302c142d160ce1edfa20a7893d6e802434501bd5fe3495aa960d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "cbd96a07c6109363dea740692aece7ca0fdb11e7c2ba84b1fabbb8d5af8aa9e3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "a666c17d16613323f3e9ede627ed078ac89ac0d85e69492e8d6edfeba61cfa82",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt": "eaef486c6d26c92f8d736d571f133cec22cdb351b8b52d5d4546616530fa0b1d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "95d95e5fe0acfc511856411ea0b2d6a6f641d94b51fe85024d04e4febc27f053",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "be2d32ca4fda86d4545011c1a55fe3db5fd6ed0c65295bc13757605c8e4f7fc2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt": "db8504e58987efee155f53060cef45ffe059df157751c33b3f88ebf5edd810a7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "87b3ac13116f4b2113ec663fe7af150e38810fca1af649dbbfe5f21a914d0aa0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "c15d01d8122ac7a52249447e51fa31ff93d4671565d46352650ab20a1d11d349"
+  },
+  "whole_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistReadProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubChecklistDiscoveryProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReadPrerequisiteProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPartialReadProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubGraphReadProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiReadProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestQuery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullFileInventory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayIntegrationIntent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchIntent.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssueInventoryProgressTest.kt"
+  ],
+  "declaration_slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "25f18ab5be9420bfd89e267feab0a2c59fcb1c5ca44fdda575306c67dade18fa",
+      "scope": "Exact ToolCall, complete definition/result/content/exchange DTO declarations; provider/service interfaces omitted."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled_file": "AgentContractVersion.kt",
+      "compiled_sha256": "2cd6a8868ad7bcb8581e05726f50f7317bf7ddd892b3722861abab8651b90c23",
+      "scope": "Exact contract version DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubContinuationMemory.kt",
+      "compiled_file": "GitHubContinuationMemory.kt",
+      "compiled_sha256": "69ca83be18b5fc987ad472716d1fa8deb512bbd73dd976708484b30f0d165955",
+      "scope": "Exact retained-content payload selection."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt",
+      "compiled_file": "GitHubSemanticSummary.kt",
+      "compiled_sha256": "ec25d8b1bb82375133fe9cb4eb07cad1c8f1ccc8cd4159ab45395179ff1111d8",
+      "scope": "Exact wrapper-aware data projection. Non-issue summary uses a throwing port and is never exercised."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+      "compiled_file": "GitHubEvidenceBook.kt",
+      "compiled_sha256": "22fe3c4fd99f9a059318f03681ba7bd80d03b5d1b69ad90900632d81b83d41e3",
+      "scope": "Exact SHA256 digest helper; persistence/evidence acceptance excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt",
+      "compiled_file": "ToolRepeatKey.kt",
+      "compiled_sha256": "09818d5159488df292d6240ad431684d4b90180b1be74dddefb32048a2de2316",
+      "scope": "Exact repeated-call identity helper."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+      "compiled_file": "ToolResultEnvelope.kt",
+      "compiled_sha256": "02e26e78771cc5da7be3ea63b1541a9dd302b6618225ce2424eede351ad3745b",
+      "scope": "Exact result-content element projection; error/receipt wrapper excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt",
+      "compiled_file": "GitHubTestChecklist.kt",
+      "compiled_sha256": "66115aae6c862e5c488f59f22c4463ff161fa253e0bb7e091e3f04a00aed6330",
+      "scope": "Exact integration-task classifier; checklist scheduling excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskCoverage.kt",
+      "compiled_file": "GitHubTaskCoverage.kt",
+      "compiled_sha256": "79eb042b568106ec51c2c13ac64b8cdd8f7a302bb8a354b8f0fa34ebae2c2854",
+      "scope": "Exact test-request classifiers used for checklist progress admission."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+      "compiled_file": "ResearchHash.kt",
+      "compiled_sha256": "34565eda84cda1354f604f8543ecc6e1d09cebcd0f5f9d42ad3d2efd40d081d1",
+      "scope": "Exact accepted-request digest."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+      "compiled_file": "ProgressiveToolCatalog.kt",
+      "compiled_sha256": "9b70f6905d5795106799f1c09e1a69bd5e376e0da1b88e97b7c1fb498e00b98d",
+      "scope": "Exact progressive-catalog tool name; no discovery or authorization performed."
+    }
+  ],
+  "environment_ports": {
+    "UnusedDtoFields.kt": {
+      "sha256": "29158c338113fcce53e5b0424c54ec68a947a4ba2e293c6b02962c7f7d688494",
+      "scope": "Unused nullable telemetry types; answer-formatting DTO retained but not examined by task classifiers."
+    },
+    "UnusedPersonalProvenance.kt": {
+      "sha256": "4f6d9e25b1b5c4d520c41130a8016e77ec20d4dbfbe66725f5ce684b4372932e",
+      "scope": "Unused empty personal-data field."
+    },
+    "UnusedReplanning.kt": {
+      "sha256": "24f810057851cb20101bc22f2fc78484f5f777289203e6db43f4da159000eac0",
+      "scope": "Throwing operation-schema replanning ports; tested path only observes already-executed issue results."
+    },
+    "UnusedSearch.kt": {
+      "sha256": "367e22031acfda8796af9f5645ab2eb8a329efcb71c023a5537b13341a39ef4c",
+      "scope": "Throwing search and authorization classification ports; no search or dispatch scope is qualified."
+    },
+    "UnusedReplay.kt": {
+      "sha256": "2aac5b3cd129e6c0022b5cbcd5bb019de52e82b71778d5ec4732b3330a5e64cb",
+      "scope": "Throwing unrelated CI reuse port; issue inventory tests cannot enter it."
+    }
+  },
+  "harness_sha256": "0fbea45fa0f095dc156022d18d5a168171f751c4cbea82eab9715618a58b98fb",
+  "baseline_progress": "8be2fb0298c038efd6ac506fda2bc6568310f4fe",
+  "scope": "Actual full investigation progress owner and issue inventory normalization with complete progress collaborators and query identity. Exact DTO/payload/digest/task-classification declarations. No network, Android lifecycle, source acceptance or live provider qualification.",
+  "compile_exit": 0,
+  "junit_exit": 1
+}

@@ -1,0 +1,250 @@
+{
+  "schema": "release-qualification-continuation.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "local_branch": "adaptive-qualification-final-20261213",
+  "pull_request": 2651,
+  "initial_head": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "intent": "Continue the remaining Gateway 20 / Intelligence Engine 10 qualification and publication work, repair observed CI defects without weakening acceptance gates, preserve concurrent work, and require current source-bound verification before publication.",
+  "status": "repairs_validated_awaiting_hosted_qualification",
+  "findings": [
+    "Historical PR Validation failed when the JVM call index reached 284650296 bytes against its 134217728-byte limit.",
+    "Historical repository contract tests imported requests before that dependency was installed.",
+    "Historical UI Review reported prepareGitHubTaskEvidence at 16724 DEX code units against its 16383-unit limit.",
+    "Historical speech smoke failed to produce a stable open prefix for generated French Pocket audio.",
+    "Current-head Windows Python 3.12 Gateway job 150897672790 failed nine modules: platform-specific fixture bytes/paths/CPU branch, three unclosed inspection connections, a Linux-only process fixture, native Git source-byte mismatch and native Git module timeout/cleanup errors.",
+    "Windows native Git read-only object cleanup reproduced under controlled deletion semantics and repaired; original detailed CI cleanup tracebacks remain unavailable after the 39-case module exceeded its 120-second harness budget."
+  ],
+  "qualification": {
+    "historical_scenarios_passed": 11,
+    "unqualified_scenarios": 7,
+    "current_candidate_scenarios": "pending",
+    "current_head_hosted_checks": "Await final combined source submission; prior cancelled and stale runs cannot qualify the new candidate.",
+    "adaptive_intelligence_acceptance": "All fifteen full acceptance items and shared signed-publication holds remain open."
+  },
+  "publication": {
+    "merged": false,
+    "published": false,
+    "disposition": "Retain the pre-existing scoped Android 0.9.66.19/build 153 and Gateway 18.1.6 request. Full Gateway 20/Engine 10 qualification remains incomplete. Exact-source required workflows, branch policy, merged-main checks and signed asset provenance remain required.",
+    "latest_observed_pr": "Open, draft and unmerged at63595b7ff4e9294dadd70be9a7bee2afaf8b98ba; required current-source checks and all acceptance holds remain unsatisfied."
+  },
+  "implementation": {
+    "jvm_index": "Lossless schema 3 shared symbol tables with unchanged bounds and dependency-free readers; committed 8c0f67086.",
+    "android_dex": "Four non-inline evidence metadata helpers preserve original dispatch semantics; committed c2788d6e5.",
+    "pocket_capture": "Drain retained eligible retry after busy work retires, use one 20 ms encoder frame, preserve cancellation and original ownership; committed 8dc89cb47.",
+    "package": "Require both new runtime modules in the package integrity manifest.",
+    "windows_cleanup": "Atomic same-handle readonly Git object deletion with full native identity, root/journal/lock fences and no attribute writes; commit 313b96654."
+  },
+  "validation": {
+    "native": {
+      "baseline": "Reproduced generated French open-prefix failure",
+      "fixed": "28 of 28 recordings pass,62 prefix observations; source-bound host JNI and cached generated PCM only"
+    },
+    "pocket_host": {
+      "passed": 82,
+      "negative_control_expected_failures": 3,
+      "source_mismatches": []
+    },
+    "android_metadata": {
+      "compiled_helpers_passed": 5,
+      "existing_dex_scanner_tests_passed": 29,
+      "full_android_and_packaged_dex": "pending hosted verification",
+      "merged_source": {
+        "metadata_passed": 5,
+        "policy_passed": 10,
+        "dex_scanner_passed": 30,
+        "policy_negative_expected_failures": 1,
+        "scanner_negative_expected_subtest_failures": 6,
+        "ktlint_exit": 0,
+        "complete_android_or_packaged_dex_qualified": false
+      }
+    },
+    "jvm": "25 of 26 compiler tests passed with 1 JaCoCo prerequisite skip; final 8 wire and 50 Gateway cases pass; overlapping populations",
+    "continuity": "12 of 12 packaged HTTP assertions pass against pinned initial runtime and fixture GitHub/model; no live scenario promotion",
+    "canonical_host": {
+      "run": 1549,
+      "passed": 1542,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0
+    },
+    "independent_review": "No blocking compact-index or Pocket cancellation/privacy/lock-order findings",
+    "windows_fixture_repairs": {
+      "portable_platform_tests_passed": 29,
+      "sqlite_scheduled_tests_passed": 56,
+      "native_provider_git_tests_passed": 10,
+      "posix_process_observation_passed": 7,
+      "declared_windows_process_observation": {
+        "passed": 6,
+        "conditional_posix_skip": 1
+      },
+      "native_windows_execution": "pending hosted rerun"
+    },
+    "integrated_gateway": {
+      "run": 270,
+      "passed": 269,
+      "skipped": 1,
+      "failures": 0,
+      "errors": 0,
+      "final_source_reconciliation": {
+        "inputs": 615,
+        "source_mismatches": [],
+        "new_execution": false
+      }
+    },
+    "source_mismatches": [],
+    "release_scope": "Strict staged scoped-release verification passed; final commit must match the reviewed tree.",
+    "remaining_execution": "Hosted current-candidate required workflows, full Android/packaged DEX/index measurement, native Windows, physical-device, live GitHub/provider and existing shared qualification holds.",
+    "android_memory_admission": {
+      "status": "UNKNOWN",
+      "required_bytes": 9395240960,
+      "verified_cgroup_headroom": false,
+      "compilation_started": false
+    },
+    "canonical_host_after_concurrent_android": {
+      "run": 1550,
+      "passed": 1543,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0,
+      "elapsed_seconds": 189.963,
+      "source_inputs": 7156,
+      "source_mismatches": [],
+      "receipt": "docs/repairs/evidence/release-qualification-2026-12-12/concurrent-android/canonical-host.json"
+    }
+  },
+  "reconciliation": {
+    "remote_head": "124313d34166f34986b551b5c84bfe904957978f",
+    "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "preserved_remote_commits": [
+      "52ec427b9",
+      "08ece0c96",
+      "c3abd997e",
+      "124313d34"
+    ],
+    "method": "Merge without force push; preserve both Android helper groups byte-for-byte and validate the combined caller. Prepared GitHub objects preserve the original complete validated tree after host restart.",
+    "merged_caller_sha256": "ff9c246cfeeebbc8a0cecffd95089a4d90a09b13aec9d1f2b8ff7eb99e11eb7a"
+  },
+  "followthrough": {
+    "schema": "adaptive-acceptance-followthrough.v1",
+    "first_batch_published_head": "2ea5869e93bef085a0e321c9971ed03ab6f1f36d",
+    "preserved_remote_head": "63595b7ff4e9294dadd70be9a7bee2afaf8b98ba",
+    "prepared_merge_source": "64bab791e1f4e7b7c90b683459f814b0d1e1d8df",
+    "implementation": {
+      "preference_restore": "Stable-identity deferred effort survives settings-first and partial imports, legacy remaps, deletion and ID reuse; explicit unknown future values stay dormant.",
+      "research_allocation": "Frozen accepted-root effort, durable optional gap admissions and bounded reader lanes preserve required source targets, verification and hard limits.",
+      "active_controls": "Exact single-profile STANDARD revisions through UI, encrypted CAS, runner boundary and bounded original provider/wrappers. One physical tools-off attempt; declined reviews preserve original validated answers and unresolved work.",
+      "installer_stop": "Only a definite busy refusal uses the existing bounded idle-stop operation; unknown outcomes and unrelated errors remain non-retryable.",
+      "publication_import": "Read-only review avoids optional server import; actual diagnostic dependency is checked before the save transaction.",
+      "jvm_bound_diagnostics": "Exact failing table/count/bound metadata and source identity retained under unchanged limits. Actual full index capacity is unresolved.",
+      "evidence_eof": "Normalize nine surplus final blank lines, preserving substantive output and before/after hashes."
+    },
+    "focused_validation": {
+      "preference_restore": {
+        "passed": 37,
+        "same_tests_baseline_expected_failures": 11,
+        "full_android_backup_qualified": false
+      },
+      "research_policy_ledger_queue": {
+        "passed": 19,
+        "same_tests_enforcement_negative_expected_failures": 6,
+        "full_android_workflow_qualified": false
+      },
+      "active_control_wrappers_prompt": {
+        "passed": 22,
+        "negative_expected_failures": [
+          1,
+          1
+        ]
+      },
+      "extracted_runner_boundaries": {
+        "passed": 12,
+        "independent_repeated_same_cases": 12,
+        "negative_expected_failures": [
+          2,
+          9
+        ],
+        "full_runner_android_qualified": false
+      },
+      "active_control_android_integration": {
+        "committed_cases": 15,
+        "executed_in_host_harness": false
+      },
+      "installer_modules": {
+        "run": 66,
+        "passed": 64,
+        "native_windows_skipped": 2
+      },
+      "lean_publication_review": {
+        "passed": 4,
+        "environment": "fresh Python3.12 venv without pip"
+      },
+      "publication_phone_modules": {
+        "passed": 12
+      },
+      "runtime_diagnostic_context": {
+        "passed": 5
+      },
+      "jvm_compiler_wire": {
+        "run": 33,
+        "passed": 32,
+        "jacoco_prerequisite_skipped": 1
+      },
+      "population_rule": "Overlapping focused suites and historical runs are not additive unique coverage.",
+      "merged_latency_owner": {
+        "passed": 29,
+        "removed_guard_expected_failures": 1,
+        "other_tests_passing_in_negative_control": 28,
+        "full_android_qualified": false
+      }
+    },
+    "integrated_canonical_host": {
+      "status": "passed",
+      "receipt": "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/canonical-host.json",
+      "source_commit": "2cafcf22a3ca8d8975a893c4b7c47cea8f99581b",
+      "staged_input_tree": "05cd226df39d6429902bb8ef9b53540b328d2172",
+      "elapsed_seconds": 164.888,
+      "source_inputs": 7862,
+      "source_mismatches": [],
+      "run": 1565,
+      "passed": 1558,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0
+    },
+    "observed_predecessor_android": {
+      "source_head": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+      "merge_checkout": "7032f41a25ee1919a8b62521a2a02d748ace6402",
+      "ui_review_run": 49066731968,
+      "job": 150931651301,
+      "method_size_artifact": 16657389612,
+      "apk_and_scoped_method_size_gate": "passed",
+      "qualifies_followthrough_candidate": false,
+      "scope": "Stale diagnostic evidence confirms earlier DEX repair only; active controls and concurrent source need exact-candidate gates."
+    },
+    "remaining": [
+      "Exact-candidate Android compile, complete Runner/Room/Compose integration and packaged DEX checks.",
+      "Real full JVM index diagnostic count and capacity repair, without loosening admission limits.",
+      "Native Windows installer/runtime and live GitHub/provider/physical-device acceptance where required.",
+      "All fifteen full Adaptive acceptance items and candidate-specific qualification of all eighteen Gateway scenarios.",
+      "Current-source required verification, branch policy, merge, independent main checks and signed source-bound assets."
+    ],
+    "report": "docs/repairs/adaptive-acceptance-followthrough-2026-12-12.md",
+    "merged": false,
+    "published": false,
+    "additional_preserved_commits": [
+      "f76179071e1c468f6c098ea27acc5ed11283cfb0",
+      "63595b7ff4e9294dadd70be9a7bee2afaf8b98ba"
+    ],
+    "prepared_source_commit": "2cafcf22a3ca8d8975a893c4b7c47cea8f99581b",
+    "final_validation_receipt": "docs/repairs/evidence/release-qualification-2026-12-12/adaptive-followthrough/final-validation.json",
+    "kotlin_format": {
+      "files": 73,
+      "passed": true,
+      "source_mismatches": []
+    },
+    "final_source_input_reconciliation": "All 7,861 non-scope inputs identical to the passed canonical run; scope metadata adds one exact unchanged compiler-input text artifact. Final strict staged scope passes."
+  }
+}

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.put
 /** Local pre-commit feedback. Compiler, lint, tests and CodeQL still require actual CI evidence. */
 internal object GitHubPatchValidation {
     private val marker = Regex("^(?:<{7}(?: .*)?|={7}|>{7}(?: .*)?)$")
-    private val credential = Regex("(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)")
+    private val credential = Regex("(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)")
 
     fun inspect(path: String, before: String, after: String, treePaths: List<String> = emptyList()) = buildJsonObject {
         val existing = before.lineSequence().groupingBy { it }.eachCount().toMutableMap()

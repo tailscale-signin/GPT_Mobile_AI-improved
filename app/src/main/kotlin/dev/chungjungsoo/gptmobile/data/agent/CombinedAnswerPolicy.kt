@@ -25,7 +25,9 @@ data class CombinedAnswerPolicy(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val task: CombinedTaskContract? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val requiresOfficialPrices: Boolean = false
+    val requiresOfficialPrices: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val responseDetail: ResponseDetail = ResponseDetail.NORMAL
 ) {
     companion object {
         private val words = Regex("(?i)(?:(at least|minimum(?: of)?|more than|over|under|fewer than|less than|at most|no more than|up to|maximum(?: of)?|max[.:]?)\\s+)?([1-9][0-9,]{0,6})\\s*[-–]?\\s*words?\\b")
@@ -53,7 +55,8 @@ data class CombinedAnswerPolicy(
             // Only explicit topic clauses are compiled. Guessing a topic from every noun would impose new work.
             val topicClause = Regex("(?i)\\b(?:cover|include|address)\\s+(?:these|the following)\\s+topics?\\s*:\\s*([^\\n.!?]+)").find(request)?.groupValues?.get(1)
             return CombinedAnswerPolicy(
-                version = 4,
+                version = 5,
+                responseDetail = ResponseDetail.from(request),
                 requiresOfficialPrices = pricing,
                 task = CombinedTaskContract.from(request, previousRequest),
                 maximumWords = if (count == null) {

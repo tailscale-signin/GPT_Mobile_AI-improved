@@ -4,9 +4,14 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBatch
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkFailure
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueItem
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkQueueState
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessCheck
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessReceipt
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkReadinessStatus
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,6 +19,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BenchmarkResultPresentationTest {
+    @Test fun legacyReadinessFailureWinsOverPendingToolMessageAndSkippedCase() {
+        val profile = PlatformV2(uid = "p", name = "Profile", model = "model")
+        val root = BenchmarkFailure("HTTP_400", "provider_request", "Invalid schema: object schema missing properties.", eventId = "readiness-failure")
+        val probe = BenchmarkSample("readiness-json", "JSON readiness", "json", BenchmarkOutcome.ERROR, failure = root, failureCategory = root.code, requestDispatched = true, providerHttpStatus = 400)
+        val skipped = BenchmarkSample("json", "JSON", "json", BenchmarkOutcome.SKIPPED, failure = BenchmarkFailure("RUN_STOPPED_BY_FAILURE", "not_started", "Not run."), requestDispatched = false, dispositionOnly = true)
+        val run = BenchmarkRun(
+            "failed", "p", profile.name, "OPENROUTER", profile.model, "config", false, BenchmarkMode.STANDARD, 1000,
+            samples = listOf(skipped), state = "FAILED", stoppedReason = "Awaiting the authorized offline fixture tool workflow",
+            readiness = BenchmarkReadinessReceipt(
+                1000,
+                2000,
+                listOf(
+                    BenchmarkReadinessCheck("tools", BenchmarkReadinessStatus.UNKNOWN, "Awaiting the authorized offline fixture tool workflow"),
+                    BenchmarkReadinessCheck("json:schema", BenchmarkReadinessStatus.FAILED, "Three probes were not established.", sample = probe)
+                ),
+                setOf("tools", "json:schema")
+            )
+        )
+        val result = benchmarkResultPresentations(listOf(profile), listOf(run), emptyList(), emptyList()).single { it.mode == BenchmarkMode.STANDARD }
+        assertEquals(root, result.failure)
+        assertEquals(root, result.setupFailure)
+        assertNull(result.attemptScore?.overall)
+        assertTrue(result.intelligence?.accuracyPercent == null)
+        val batch = BenchmarkBatch("batch", BenchmarkMode.STANDARD, 1000, listOf(BenchmarkQueueItem(0, profile, run.id, "config", BenchmarkQueueState.FAILED, failure = skipped.failure)))
+        assertEquals(root, benchmarkBatchResults(batch, listOf(run)).single().failure)
+    }
+
     @Test fun openingSavedAuditUsesItsOriginalProfileAndRunDespiteNewerEvidence() {
         val profile = PlatformV2(uid = "p", name = "Original profile", model = "original-model")
         val policy = BenchmarkExecutionPolicy.PROFILE_SETTINGS_V1

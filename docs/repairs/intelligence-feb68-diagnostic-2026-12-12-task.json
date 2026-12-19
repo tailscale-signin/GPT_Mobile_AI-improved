@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "parent_pr": 2651,
+  "starting_head": "124313d34166f34986b551b5c84bfe904957978f",
+  "intent": "Investigate the supplied partial diagnostic capture, repair source-proven intelligence and capture defects on the current PR branch, and provide a complete issue/solution report with qualification limits.",
+  "state": "PATCH_VALIDATED",
+  "input": {
+    "archive_sha256": "ca763a2f9bdba210f637133417414962ac080336936e564e16d0c363416118cc",
+    "app_commit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+    "app_version": "0.9.66.19",
+    "app_build": 153,
+    "capture_complete": false,
+    "capture_completion_percent": 90,
+    "source_scope": "Retained partial records; stage intervals and repeated projections are not a transaction snapshot or independent failures. Raw private diagnostic content is excluded from this repository."
+  },
+  "work_packages": [
+    "Preserve exact graph action schemas and PR revision selectors",
+    "Complete issue-management and same-connection PR read prerequisites",
+    "Schedule acquired graph preparation without making index operations replayable",
+    "Correct single-profile memory-wait ownership and causal incident attribution",
+    "Preserve archive disk budgets and committed capture prefixes during low-memory recovery",
+    "Distinguish source-limit review from actionable capture retry with legacy compatibility",
+    "Reserve initial app-assisted search results within retained finite context after a cache miss"
+  ],
+  "qualification": {
+    "host_regressions": "PASS: 184 focused JVM tests; source-bound receipts retained",
+    "canonical_fast": "PASS: 1540 Python tests run, 9 skipped; full fast gate exit 0",
+    "hosted_android": "NOT_EXECUTED: unchanged memory guard refused unknown verified headroom",
+    "physical_device": "NOT_EXECUTED",
+    "live_private_gateway": "NOT_EXECUTED",
+    "publication": "NOT_REQUESTED_BY_THIS_PATCH_TASK",
+    "ktlint": "PASS: 32 changed Kotlin files, version 1.3.1"
+  },
+  "integrated_parent": "17cf8a4acb94cf2bacd31db069490fd68070a18e",
+  "evidence": "docs/repairs/evidence/intelligence-feb68-2026-12-12/qualification.json",
+  "concurrent_integration_history": [
+    "f4bf9f8937e3ac3b06e342fb984895645916b7aa",
+    "17cf8a4acb94cf2bacd31db069490fd68070a18e"
+  ],
+  "followup": {
+    "parent_revision": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+    "state": "SCOPED_HOST_PASS_WITH_FULL_CHECKPOINT_EXECUTION_PENDING",
+    "evidence": "docs/repairs/evidence/intelligence-feb68-2026-12-12/followup-qualification.json",
+    "positive_host_test_executions": 42,
+    "original_test_executions_not_rerun": 184,
+    "canonical_fast": "PASS:1540 run,9 skipped,0 failed",
+    "new_full_checkpoint_tests": "3 methods added; hosted execution pending",
+    "architecture_acceptance_promotions": 0,
+    "delivery": "Ready for expected-head non-force update; exact final source requires hosted checks"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "sourceHashes": {
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt": "34ad6ea49b56e11319838f9d96567c87ea7abda702c7c177005e654c3ea7c056",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt": "cbd1447e30bb4d0816401a38111a3298193ce04c707ab8023138da00546d7d00",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionTranscript.kt": "090339b833b47cc25fe9a0bacc7d16ed100dba17b8fe912404f7cbe38f3cbae5",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceListeningPolicy.kt": "4021997d470f894b14ad6efdf257e519aee8bb3b27393cc3eed73f1c3c683b8d",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "f21ec198ed98ff3e72b85eb162f905a8f19c2c1d91e598c3b0a59c1992ee75e4",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "3cdab80c8b85f7171d68b24b35150edace4b1b6bcdbdccc6a7cb6b27658b1a3a",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionRetirement.kt": "8d8aa73b317728264d20e121dfa821699539d8babcdb6a9507484f73439b2ca8",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceNativeEngineGate.kt": "4f6ef2602255bc9dbdf39662d943ebf3e6a4da5e9e596bf771d281e4984b95c1",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionMonitor.kt": "db051501203537646b1d70524aed82c65c0b979fc2f75ea80506d7aee2d30df1",
+    "<audit-workspace>/runtime-work/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFeedback.kt": "444d13dc8b5fbb190a27b8c0eb70af178fe81c46b4fcc1f52a7acd3ac15acb42",
+    "<audit-workspace>/runtime-work/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizerTest.kt": "701f79cc9cce1dbeae65733e9e5601e57ac46ab5f12a39df99c051d2e138740d",
+    "<audit-workspace>/runtime-validation/voice/ports/DiagnosticPorts.kt": "d8727e438e45a5f5e6fa7a41bd9de43dba7e0c5004e2234162b29d09f659776f",
+    "<audit-workspace>/runtime-validation/voice/ports/LoggingPorts.kt": "3e05dcb1aa4b0acd910f2ed25516a0b7bfa474acea2a264f79dada406f7e916b",
+    "<audit-workspace>/runtime-validation/voice/ports/PlatformPorts.kt": "e10eca30f043959dbaef96ea618240e1a6767733e092a5f593e2525be78dbda8",
+    "<audit-workspace>/runtime-validation/voice/ports/RunSelected.kt": "1f5474cc078b5677c932ffbf0bf20783f1478f4283c6b526e0284a8422074775",
+    "<audit-workspace>/runtime-validation/voice/ports/VoiceListener.kt": "c3cf392d6b6fce13508cec9edcc1503cf6ac940f0055710b462c659942473f18"
+  },
+  "scope": "Whole actual MoonshineVoiceRecognizer and capture/lease/retirement/PCM queue/input policy/typed transcript production sources with exact selected repository methods. Injected fake capture/native decoder exercise worker lifecycle and callbacks. Listener is exact production interface excerpt. Android model store/JNI defaults and diagnostic sinks are explicit unqualified ports. No physical microphone, native inference, model warmup latency, or full Android compilation."
+}

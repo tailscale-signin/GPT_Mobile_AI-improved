@@ -8,7 +8,9 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.mockk.every
 import io.mockk.mockk
+import java.net.SocketTimeoutException
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -82,16 +84,159 @@ class GatewayControlNegotiationTest {
         val config = ProviderRequestConfig("https://failed-negotiation.example/v1", "selected-account", providerType = "LLAMA")
         val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet(), "run", "invocation")
         kotlinx.coroutines.withContext(dispatch) {
-            repeat(3) { assertSame(failure, runCatching { negotiation.prepare(config) }.exceptionOrNull()) }
+            repeat(3) { assertProbeFailure(failure, runCatching { negotiation.prepare(config) }.exceptionOrNull()) }
         }
         assertEquals(1, api.probes)
         assertTrue(dispatch.provenEntirelyUnsent())
         assertEquals(dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.GATEWAY_CAPABILITY_UNAVAILABLE, dispatch.preflightRejection?.reason)
         now = 15_000
-        assertSame(failure, runCatching { negotiation.prepare(config) }.exceptionOrNull())
+        assertProbeFailure(failure, runCatching { negotiation.prepare(config) }.exceptionOrNull())
         assertEquals(2, api.probes)
-        assertSame(failure, runCatching { negotiation.prepare(config.copy(token = "different-account")) }.exceptionOrNull())
+        assertProbeFailure(failure, runCatching { negotiation.prepare(config.copy(token = "different-account")) }.exceptionOrNull())
         assertEquals(3, api.probes)
+    }
+
+    @Test fun explicitSuccessfulRecheckSupersedesCachedTimeoutWithoutWaitingForItsTtl() = runBlocking {
+        for (separateClient in listOf(false, true)) {
+            val config = ProviderRequestConfig("https://rechecked-capability-$separateClient.invalid/v1", "selected-account", providerType = "LLAMA")
+            val instance = "9".repeat(32)
+            GatewayClientDiagnostics.observeInstance(config, instance)
+            var reachable = false
+            var requests = 0
+            HttpClient(
+                MockEngine { request ->
+                    requests++
+                    assertEquals("GET", request.method.value)
+                    assertEquals("/v1/gateway/capabilities", request.url.encodedPath)
+                    assertEquals("Bearer selected-account", request.headers["Authorization"])
+                    if (!reachable) throw SocketTimeoutException("connect timed out")
+                    respond("""{"gatewayVersion":"20.0.0","instanceId":"$instance"}""")
+                }
+            ).use { http ->
+                val network = mockk<NetworkClient>()
+                every { network() } returns http
+                every { network.gatewayReadClient() } returns http
+                val inferenceApi = GatewayAPIImpl(network)
+                val explicitApi = if (separateClient) GatewayAPIImpl(network) else inferenceApi
+                val negotiation = GatewayControlNegotiation(inferenceApi, diagnostic = {}, now = { 0L })
+                repeat(2) { assertTrue(runCatching { negotiation.prepare(config) }.exceptionOrNull() is GatewayCapabilityDiscoveryException) }
+                assertEquals(2, requests)
+                reachable = true
+                assertEquals(instance, explicitApi.getCapabilities(config, forceRefresh = true)?.instanceId)
+                repeat(3) { assertEquals(config, negotiation.prepare(config)) }
+                // A distinct client revalidates its own stale API cache once. Neither
+                // case waits out the old failure or opens an inference request.
+                assertEquals(if (separateClient) 4 else 3, requests)
+            }
+        }
+    }
+
+    @Test fun explicitRecheckOfAnotherAccountCannotInvalidateTheSelectedRoutesFailure() = runBlocking {
+        val config = ProviderRequestConfig("https://account-scoped-capability.invalid/v1", "selected-account", providerType = "LLAMA")
+        var requests = 0
+        HttpClient(
+            MockEngine { request ->
+                requests++
+                if (request.headers["Authorization"] == "Bearer selected-account") throw SocketTimeoutException("connect timed out")
+                assertEquals("Bearer another-account", request.headers["Authorization"])
+                respond("""{"gatewayVersion":"20.0.0"}""")
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network() } returns http
+            every { network.gatewayReadClient() } returns http
+            val api = GatewayAPIImpl(network)
+            val negotiation = GatewayControlNegotiation(api, diagnostic = {}, now = { 0L })
+            val failure = runCatching { negotiation.prepare(config) }.exceptionOrNull()
+            assertTrue(failure is GatewayCapabilityDiscoveryException)
+            val probe = (failure as GatewayCapabilityDiscoveryException).cause as GatewayCapabilityDiscoveryException
+            // Settle the negotiation's cache at the completed read revision.
+            assertProbeFailure(probe, runCatching { negotiation.prepare(config) }.exceptionOrNull())
+            assertEquals(2, requests)
+            api.getCapabilities(config.copy(token = "another-account"), forceRefresh = true)
+            assertProbeFailure(probe, runCatching { negotiation.prepare(config) }.exceptionOrNull())
+            assertEquals(3, requests)
+        }
+    }
+
+    @Test fun refreshedSameInstanceCannotRetainWithdrawnIsolationControls() = runBlocking {
+        val header = "X-Gateway-Allow-Local-Tools"
+        val config = ProviderRequestConfig("https://withdrawn-capability.invalid/v1", "selected-account", providerType = "LLAMA", extraHeaders = mapOf(header to "false"))
+        val instance = "8".repeat(32)
+        GatewayClientDiagnostics.observeInstance(config, instance)
+        var isolationAvailable = true
+        var requests = 0
+        HttpClient(
+            MockEngine {
+                requests++
+                val headers = if (isolationAvailable) "\"$header\"" else ""
+                respond("""{"gatewayVersion":"20.0.0","instanceId":"$instance","accepted_request_headers":[$headers]}""")
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network() } returns http
+            every { network.gatewayReadClient() } returns http
+            val api = GatewayAPIImpl(network)
+            val negotiation = GatewayControlNegotiation(api, diagnostic = {}, now = { 0L })
+            repeat(2) { assertEquals(config, negotiation.prepare(config)) }
+            isolationAvailable = false
+            api.getCapabilities(config, forceRefresh = true)
+            val failure = runCatching { negotiation.prepare(config) }.exceptionOrNull() as GatewayCapabilityDiscoveryException
+            assertEquals("GATEWAY_ISOLATION_UNAVAILABLE", failure.code)
+            assertEquals(2, requests)
+        }
+    }
+
+    @Test fun failedRecheckCannotReuseEarlierSuccessfulNegotiation() = runBlocking {
+        val config = ProviderRequestConfig("https://failed-recheck-capability.invalid/v1", "selected-account", providerType = "LLAMA")
+        var reachable = true
+        var requests = 0
+        HttpClient(
+            MockEngine {
+                requests++
+                if (!reachable) throw SocketTimeoutException("connect timed out")
+                respond("""{"gatewayVersion":"20.0.0"}""")
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network() } returns http
+            every { network.gatewayReadClient() } returns http
+            val api = GatewayAPIImpl(network)
+            val negotiation = GatewayControlNegotiation(api, diagnostic = {}, now = { 0L })
+            repeat(2) { assertEquals(config, negotiation.prepare(config)) }
+            reachable = false
+            val refreshedFailure = runCatching { api.getCapabilities(config, forceRefresh = true) }.exceptionOrNull()
+            assertTrue(refreshedFailure is GatewayCapabilityDiscoveryException)
+            assertProbeFailure(refreshedFailure as GatewayCapabilityDiscoveryException, runCatching { negotiation.prepare(config) }.exceptionOrNull())
+            assertEquals(3, requests)
+        }
+    }
+
+    @Test fun cancelledRecheckDoesNotPublishANewCapabilityObservation() = runBlocking {
+        val config = ProviderRequestConfig("https://cancelled-recheck-capability.invalid/v1", "selected-account", providerType = "LLAMA")
+        var cancelled = false
+        var requests = 0
+        HttpClient(
+            MockEngine {
+                requests++
+                if (cancelled) throw CancellationException("check cancelled")
+                respond("""{"gatewayVersion":"20.0.0"}""")
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network() } returns http
+            every { network.gatewayReadClient() } returns http
+            val api = GatewayAPIImpl(network)
+            val negotiation = GatewayControlNegotiation(api, diagnostic = {}, now = { 0L })
+            repeat(2) { assertEquals(config, negotiation.prepare(config)) }
+            val route = GatewayClientDiagnostics.routeIdentity(config)
+            val revision = GatewayCapabilityReadRevisions.current(route)
+            cancelled = true
+            assertTrue(runCatching { api.getCapabilities(config, forceRefresh = true) }.exceptionOrNull() is CancellationException)
+            assertEquals(revision, GatewayCapabilityReadRevisions.current(route))
+            assertEquals(config, negotiation.prepare(config))
+            assertEquals(2, requests)
+        }
     }
 
     @Test fun canonicalPayloadAndNegotiatedRetentionAgreeForVisibleAndPrivateTurns() = runBlocking {
@@ -218,9 +363,20 @@ class GatewayControlNegotiationTest {
             assertTrue(failure is GatewayCapabilityDiscoveryException)
             assertEquals("EXPECTED_INTEGER", (failure as GatewayCapabilityDiscoveryException).decodeReason)
             assertEquals("$.contractVersion", failure.fieldPath)
-            assertEquals(null, failure.cause)
+            val probe = failure.cause as GatewayCapabilityDiscoveryException
+            assertEquals(failure.decodeReason, probe.decodeReason)
+            assertEquals(failure.fieldPath, probe.fieldPath)
+            assertEquals(null, probe.cause)
             assertEquals(1, calls)
         }
+    }
+
+    private fun assertProbeFailure(expected: GatewayCapabilityDiscoveryException, actual: Throwable?) {
+        val rejection = actual as GatewayCapabilityDiscoveryException
+        assertSame(expected, rejection.cause)
+        assertEquals(expected.code, rejection.code)
+        assertEquals(expected.httpStatus, rejection.httpStatus)
+        assertEquals(expected.message, rejection.message)
     }
 
     private class Fake(var capability: GatewayCapabilities? = null) : GatewayAPI {
@@ -274,7 +430,7 @@ class GatewayControlNegotiationTest {
         val failure = GatewayCapabilityDiscoveryException("connection lost")
         val api = Fake().apply { this.failure = failure }
         val config = ProviderRequestConfig("http://private-ollama.local:8090/v1", null, providerType = "OLLAMA", queuePersistent = false)
-        assertSame(failure, runCatching { GatewayControlNegotiation(api).prepare(config) }.exceptionOrNull())
+        assertProbeFailure(failure, runCatching { GatewayControlNegotiation(api).prepare(config) }.exceptionOrNull())
         assertEquals(1, api.probes)
     }
 
@@ -404,7 +560,7 @@ class GatewayControlNegotiationTest {
         val api = Fake().apply { this.failure = failure }
         val config = ProviderRequestConfig("https://headerless-discovery-failure.example/v1", null, providerType = "OLLAMA")
         GatewayClientDiagnostics.observeInstance(config, "c".repeat(32))
-        assertSame(failure, runCatching { GatewayControlNegotiation(api).prepare(config) }.exceptionOrNull())
+        assertProbeFailure(failure, runCatching { GatewayControlNegotiation(api).prepare(config) }.exceptionOrNull())
         assertEquals(1, api.probes)
     }
 
@@ -458,7 +614,7 @@ class GatewayControlNegotiationTest {
                 this.failure = failure
             }
             val config = GatewayClientDiagnostics.withHeaders(ProviderRequestConfig("https://first-gateway-discovery-failure.example/v1", null, providerType = "LLAMA"), "selected-model")
-            assertSame(failure, runCatching { GatewayControlNegotiation(api).prepare(config) }.exceptionOrNull())
+            assertProbeFailure(failure, runCatching { GatewayControlNegotiation(api).prepare(config) }.exceptionOrNull())
             assertEquals(1, api.probes)
         } finally {
             LocalDiagnosticsPolicy.setEnabled(enabled)

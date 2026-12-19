@@ -4,3 +4,16 @@
 -keep class dev.melo.kokoro.TimedKokoro$Evidence { *; }
 -keep class dev.melo.kokoro.KokoroFrontend { *; }
 -keep class dev.melo.kokoro.KokoroFrontend$EncodedPhrase { *; }
+-keep class dev.melo.kokoro.StreamingAsr { *; }
+-keep class dev.melo.kokoro.StreamingAsr$Result { *; }
+-keep class dev.melo.kokoro.StreamingAsr$Evidence { *; }
+-keep class dev.melo.kokoro.StreamingAsr$Failure { *; }
+-keep class dev.melo.kokoro.PocketForcedAlignment { *; }
+-keep class dev.melo.kokoro.PocketForcedAlignment$Result { *; }
+-keep class dev.melo.kokoro.PocketForcedAlignment$Failure { *; }
+-keep class dev.melo.kokoro.TinyVocaPortuguese { *; }
+-keep class dev.melo.kokoro.TinyVocaPortuguese$Audio { *; }
+-keep class dev.melo.kokoro.TinyVocaPortuguese$Failure { *; }
+-keep class dev.melo.kokoro.PocketPortugalSpeech { *; }
+-keep interface dev.melo.kokoro.PocketPortugalSpeech$Sink { *; }
+-keepclassmembers class * implements dev.melo.kokoro.PocketPortugalSpeech$Sink { public boolean accept(float[]); }

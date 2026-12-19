@@ -39,7 +39,7 @@ class BenchmarkAuditQualificationEvidenceTest {
         val item = BenchmarkQueueItem(0, fixture.profile, "model-run", "config", state = BenchmarkQueueState.COMPLETED, auditModelBinding = fixture.binding)
         val batch = BenchmarkBatch("benchmark", BenchmarkMode.QUICK, 10, listOf(item))
         val sample = passed(test, fixture.binding.configurationRevision)
-        val run = BenchmarkRun(item.runId, item.profile.uid, item.profile.name, item.profile.compatibleType.name, item.profile.model, item.configKey, false, batch.mode, 10, listOf(sample), plannedTrials = 1, appCommit = fixture.run.sourceCommit, batchId = batch.id, queueOrdinal = 0, caseManifest = listOf(test))
+        val run = BenchmarkRun(item.runId, item.profile.uid, item.profile.name, item.profile.compatibleType.name, item.profile.model, item.configKey, false, batch.mode, 10, listOf(sample), plannedTrials = 1, appCommit = fixture.run.sourceCommit, batchId = batch.id, queueOrdinal = 0, endedAt = 101, caseManifest = listOf(test))
         listOf(
             sample.copy(requestDispatched = null), sample.copy(terminalReceived = false), sample.copy(finishReason = null),
             sample.copy(validation = null), sample.copy(auditModelConfiguration = null),
@@ -57,6 +57,43 @@ class BenchmarkAuditQualificationEvidenceTest {
         val localReport = checkNotNull(benchmarkAuditQualificationEvidence(local, batch, item, fixture.run))
         assertTrue(localReport.toString().contains("NOT_CONFIRMED"))
         assertEquals(JsonPrimitive("BINDING_MISMATCH_OR_UNAVAILABLE"), localReport["functionalStatus"])
+    }
+
+    @Test fun qualificationRejectsForeignQueueOwnersAndContradictoryCompletionEvidence() = runBlocking {
+        val fixture = appAuditModelFixture()
+        val test = BenchmarkCase("ready", "Ready", "task", "Reply READY", "READY")
+        val item = BenchmarkQueueItem(0, fixture.profile, "model-run", "config", state = BenchmarkQueueState.COMPLETED, auditModelBinding = fixture.binding)
+        val batch = BenchmarkBatch("benchmark", BenchmarkMode.QUICK, 10, listOf(item))
+        val sample = passed(test, fixture.binding.configurationRevision)
+        val run = BenchmarkRun(item.runId, item.profile.uid, item.profile.name, item.profile.compatibleType.name, item.profile.model, item.configKey, false, batch.mode, 10, listOf(sample), plannedTrials = 1, appCommit = fixture.run.sourceCommit, batchId = batch.id, queueOrdinal = 0, endedAt = 101, caseManifest = listOf(test))
+        fun status(candidate: BenchmarkRun = run, owner: BenchmarkQueueItem = item, containingBatch: BenchmarkBatch = batch) =
+            benchmarkAuditQualificationEvidence(candidate, containingBatch, owner, fixture.run)!!["functionalStatus"]
+
+        assertEquals(JsonPrimitive("FUNCTIONAL_ASSERTIONS_PASSED"), status())
+        for (invalid in listOf(
+            batch.copy(items = emptyList()),
+            batch.copy(items = listOf(item, item)),
+            batch.copy(items = listOf(item, item.copy(ordinal = 1))),
+            batch.copy(items = listOf(item, item.copy(runId = "foreign"))),
+            batch.copy(items = listOf(item.copy(state = BenchmarkQueueState.RUNNING)))
+        )) {
+            assertEquals(JsonPrimitive("BINDING_MISMATCH_OR_UNAVAILABLE"), status(containingBatch = invalid))
+        }
+        val failure = item.copy(failure = BenchmarkFailure("FAILED", "test", "fixture"))
+        assertEquals(JsonPrimitive("EXECUTION_INCOMPLETE_OR_BLOCKED"), status(owner = failure, containingBatch = batch.copy(items = listOf(failure))))
+        for (invalid in listOf(
+            run.copy(canceled = true),
+            run.copy(stoppedReason = "stopped"),
+            run.copy(endedAt = null),
+            run.copy(endedAt = 9),
+            run.copy(startedAt = -1)
+        )) {
+            assertEquals(JsonPrimitive("EXECUTION_INCOMPLETE_OR_BLOCKED"), status(candidate = invalid))
+        }
+        val futureReceipt = sample.copy(auditModelConfiguration = sample.auditModelConfiguration!!.copy(observedAtEpochMs = 102))
+        assertEquals(JsonPrimitive("FUNCTIONAL_ASSERTIONS_NOT_SATISFIED"), status(candidate = run.copy(samples = listOf(futureReceipt))))
+        val blank = test.copy(id = "")
+        assertEquals(JsonPrimitive("FIXTURE_MANIFEST_UNAVAILABLE_OR_INVALID"), status(candidate = run.copy(caseManifest = listOf(blank))))
     }
 
     private fun passed(test: BenchmarkCase, revision: String) = BenchmarkSample(

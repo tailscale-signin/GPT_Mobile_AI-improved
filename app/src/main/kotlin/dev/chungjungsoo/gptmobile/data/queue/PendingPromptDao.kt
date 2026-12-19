@@ -51,6 +51,28 @@ interface PendingPromptDao {
         return true
     }
 
+    /** The original handoff must precede instructions already waiting for that same job. */
+    @Transaction
+    suspend fun enqueueHandoffRecovery(prompt: PendingPrompt, resumePaused: Boolean = false): Boolean {
+        val payload = prompt.details()
+        require(payload.gatewayHandoff?.matchesRecovery(prompt.text, payload.recovery) == true)
+        val existing = get(prompt.id)
+        if (existing != null) {
+            require(existing.chatId == prompt.chatId && existing.text == prompt.text) { "The saved Gateway recovery belongs to a different task." }
+            if (existing.userMessageId != null) return false
+            // Retain the first accepted payload. Explicit Continue may wake its
+            // local pause, but does not change the original execution authority.
+            if (resumePaused && existing.paused) pauseUnconsumed(existing.id, false)
+            if (firstPending(prompt.chatId)?.id != existing.id) reposition(existing.id, firstPendingPosition(prompt.chatId) - 1)
+            return false
+        }
+        insert(prompt.copy(position = firstPendingPosition(prompt.chatId) - 1))
+        return true
+    }
+
+    @Query("SELECT COALESCE(MIN(position), 0) FROM pending_prompts WHERE chatId=:chatId AND userMessageId IS NULL")
+    suspend fun firstPendingPosition(chatId: Int): Long
+
     @Query("SELECT * FROM pending_prompts WHERE userMessageId IS NULL ORDER BY position, id")
     fun observePending(): Flow<List<PendingPrompt>>
 
@@ -120,7 +142,9 @@ interface PendingPromptDao {
         if (activeRunCount(pending.chatId) != 1 || isRunningTurn(runId, messageId) != 1) return false
         if (pending.paused || pending.text.isBlank() || pending.text.length > maxCharacters.coerceIn(0, 8000)) return false
         val payload = pending.details()
+        if (payload.tools.voiceResponsePolicy != null || tools.voiceResponsePolicy != null) return false
         return payload.gateway == null &&
+            payload.gatewayHandoff == null &&
             payload.recovery == null &&
             payload.tools == tools &&
             payload.attachments.isEmpty() &&

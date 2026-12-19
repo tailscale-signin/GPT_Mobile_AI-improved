@@ -46,6 +46,7 @@ data class AppFeatureSettings(
     val deviceLocationTool: Boolean = true,
     val providerModelDiscovery: Boolean = true,
     val diagnosticsCollection: Boolean = false,
+    val diagnosticNetworkHeaders: Boolean = false,
     val profileAttributionColors: Map<String, ProfileColorIdentity> = emptyMap(),
     val debugShowToolCalls: Boolean = true,
     val debugShowTotalTokens: Boolean = true,
@@ -86,9 +87,14 @@ data class AppFeatureSettings(
     val profileBehavior: Map<String, ProfileBehaviorSettings> = emptyMap(),
     val conversationResearch: Map<Int, MultiSearchResearchSelection> = emptyMap(),
     val conversationGitHub: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext> = emptyMap(),
-    /** Conversation opt-in is identity and workspace bound, not inherited by new chats. */
+    /** Explicit preferences are identity and workspace bound; missing preferences use the current default. */
     val githubCopilotConversations: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubCopilotConversationPreference> = emptyMap(),
+    val githubCopilotDefaultsVersion: Int = 0,
     val conversationGateway: Map<Int, dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection> = emptyMap(),
+    /** Opt-in exclusive execution, scoped to the saved Gateway connection. */
+    val gatewayExclusiveConnections: Set<String> = emptySet(),
+    /** A saved exclusive conversation retains its original connection after settings change. */
+    val gatewayExclusiveChats: Map<Int, String> = emptyMap(),
     val githubMainProfiles: Map<String, String> = emptyMap(),
     val githubDefaultProfileUid: String? = null,
     val githubProfileOverrides: Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride> = emptyMap(),
@@ -101,14 +107,27 @@ data class AppFeatureSettings(
     val engineeringProfiles: Map<String, dev.chungjungsoo.gptmobile.data.context.EngineeringProfileSettings> = emptyMap(),
     val llamaReasoningModes: Map<String, dev.chungjungsoo.gptmobile.data.context.ReasoningMode> = emptyMap(),
     val llamaReasoningMigrationVersion: Int = 0,
+    /** Explicit reasoning permission; absent entries preserve their legacy saved value. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference> = emptyMap(),
     val conversationDelegation: Map<Int, ConversationDelegationSettings> = emptyMap(),
     val conversationCombined: Map<Int, ConversationCombinedSettings> = emptyMap(),
     val conversationIdentities: Map<Int, String> = emptyMap(),
     val deferredConversationCombined: Map<String, ConversationCombinedSettings> = emptyMap(),
+    /** Settings imported before their conversation; future effort names remain dormant. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val deferredConversationIntelligenceEffort: Map<String, String> = emptyMap(),
+    /** Answer detail imported before its conversation; unknown names remain dormant. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val deferredConversationAnswerDetail: Map<String, String> = emptyMap(),
     val combinedSettingsJournal: Map<Int, CombinedSettingsSaveOperation> = emptyMap(),
     val combinedSettingsDeletions: Map<Int, String> = emptyMap(),
     val spendBudget: dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings = dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings(),
-    val tokenBudget: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings = dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings()
+    val tokenBudget: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings = dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val conversationIntelligenceEffort: Map<Int, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort> = emptyMap(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val conversationAnswerDetail: Map<Int, dev.chungjungsoo.gptmobile.data.agent.ResponseDetail> = emptyMap()
 ) {
     fun withFeature(feature: AppFeature, enabled: Boolean): AppFeatureSettings = when (feature) {
         AppFeature.NEW_CHAT_SCORES -> copy(newChatScores = enabled)
@@ -158,7 +177,11 @@ data class AppFeatureSettings(
 
     fun withProfileToolPluginEnabled(profileUid: String, pluginId: String, enabled: Boolean): AppFeatureSettings {
         val previous = profileBehavior[profileUid] ?: ProfileBehaviorSettings()
-        val behavior = if (pluginId == ToolPluginId.CRAWLERS) previous.copy(crawlersEnabled = enabled, crawlerToolIds = if (enabled && previous.crawlerToolIds.isEmpty()) setOf(":read_url") else previous.crawlerToolIds) else previous
+        val behavior = if (pluginId == ToolPluginId.CRAWLERS) {
+            previous.withCrawlersEnabled(enabled, (pluginExecution[ToolPluginId.CRAWLERS]?.crawlerNative != false) && isToolPluginEnabled(ToolPluginId.CRAWLERS) && isToolPluginEnabledForProfile(profileUid, ToolPluginId.READ_URL))
+        } else {
+            previous
+        }
         return copy(profileBehavior = profileBehavior + (profileUid to behavior.copy(toolPluginStates = behavior.toolPluginStates + (pluginId to enabled))))
     }
 
@@ -266,8 +289,8 @@ enum class AppFeature(
         "Index models from supported remote providers for searchable profile model pickers."
     ),
     DIAGNOSTICS(
-        "Detailed Diagnostics",
-        "Collect detailed local performance, token, runtime and tool metrics for Debug Mode. Saved chats retain a small history of task steps even when this is off. Temporary chats do not retain that history."
+        "Network Diagnostics",
+        "Record compact network timing and status for debugging. Detailed headers are optional in Debug → Logs; message bodies are excluded. Saved chats retain a small history of task steps even when this is off. Temporary chats do not retain that history."
     ),
     OPENROUTER_BATCH(
         "OpenRouter Batch Processing",

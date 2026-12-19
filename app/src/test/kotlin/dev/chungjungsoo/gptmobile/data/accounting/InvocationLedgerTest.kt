@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -23,6 +24,156 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InvocationLedgerTest {
+    @Test fun selectedExplanationCompletesAccountingBeforeParticipationReadsItsReceipt() = runTest {
+        val saved = mutableListOf<ModelInvocation>()
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        coEvery { dao.save(any()) } answers { saved += firstArg<ModelInvocation>() }
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val config = dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig("http://100.64.0.2:8090/v1", "secret", profileUid = "selected", providerType = "LLAMA", selectedModel = "", requestRole = "github-final-explanation")
+        val native = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]).observePreparedRoute(config)
+                emit(ProviderEvent.TextDelta("analysis", dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, reportedModelId = "server/default")))
+                emit(ProviderEvent.Usage(actualRuntime = "llama.cpp", finishReason = "stop"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val metered = InvocationLedger(database).wrap(native, "run", "turn", "LLAMA", "", "github-final-explanation", 16, 256, 4096, profileUid = "selected", forceAccounting = true)
+        val result = dev.chungjungsoo.gptmobile.data.github.GitHubExplanationGeneration.collect(metered, 6144)
+        assertTrue(result.completed)
+        val terminal = saved.last()
+        assertEquals("COMPLETED", terminal.status)
+        assertEquals(result.lineage.invocationId, terminal.id)
+        val proof = requireNotNull(InvocationExecutionEvidence.receipt(terminal))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("server/default"), proof["reportedModelId"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(true), proof["generationCompleted"])
+        assertTrue(InvocationExecutionEvidence.participation(terminal, "run", "selected", "") != null)
+    }
+
+    @Test fun onDeviceExplanationHasSelectedIdentityWithoutAnHttpSerializer() = runTest {
+        val saved = mutableListOf<ModelInvocation>()
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        coEvery { dao.save(any()) } answers { saved += firstArg<ModelInvocation>() }
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val native = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.TextDelta("analysis", dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)),
+                ProviderEvent.Completed
+            )
+        }
+        val metered = InvocationLedger(database).wrap(native, "run", "turn", "LITERT_LM", "local", "github-final-explanation", 16, 256, 4096, profileUid = "selected", forceAccounting = true)
+        dev.chungjungsoo.gptmobile.data.github.GitHubExplanationGeneration.collect(metered, 6144)
+        assertTrue(InvocationExecutionEvidence.participation(saved.last(), "run", "selected", "local") != null)
+        assertTrue(InvocationExecutionEvidence.receipt(saved.last())?.get("httpRequestDispatched") != kotlinx.serialization.json.JsonPrimitive(true))
+    }
+
+    @Test fun accountingPreservesSessionProtocolAndItsReceiptRecovery() = runTest {
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val native = object : AgentProviderSession {
+            override val allowsControlJsonText = true
+            override val hasPreparedSearchEvidence = true
+            override val isSourceTranslation = true
+            override val handlesToolsInternally = true
+            override val handlesToolResultRecovery = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = error("Receipt recovery must not dispatch")
+            override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>) = flowOf(ProviderEvent.TextDelta("retained receipt"), ProviderEvent.Completed)
+            override fun restoredLoopRounds() = 7
+        }
+        val wrapped = InvocationLedger(database).wrap(native, "run", "turn", "CUSTOM", "selected", "primary", 10, 100, 1_000)
+        assertTrue(wrapped.allowsControlJsonText && wrapped.hasPreparedSearchEvidence && wrapped.isSourceTranslation)
+        assertTrue(wrapped.handlesToolsInternally && wrapped.handlesToolResultRecovery)
+        assertEquals(7, wrapped.restoredLoopRounds())
+        assertEquals(listOf(ProviderEvent.TextDelta("retained receipt"), ProviderEvent.Completed), requireNotNull(wrapped.completeFromReceipts(emptyList())).toList())
+    }
+
+    @Test fun activeReviewReservesItsRetainedPromptAndOutputUnderTheOriginalOwner() = runTest {
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        var reserved: ModelInvocation? = null
+        coEvery { dao.reserve(any(), any(), any()) } answers { reserved = firstArg() }
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val session = object : AgentProviderSession {
+            override val supportsIntelligenceRunControl = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(ProviderEvent.TextDelta("Reviewed"), ProviderEvent.Completed)
+        }
+        val request = dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope("original-run", 1, dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction.THINK_DEEPER, "Retained answer ".repeat(40))
+        val metered = InvocationLedger(database).wrap(session, "original-run", "original-turn", "OPENAI", "model", "primary", 10, 100, 4096)
+        assertTrue(metered.supportsIntelligenceRunControl)
+        withContext(request) { metered.streamRound(emptyList(), emptyList()).toList() }
+        val record = requireNotNull(reserved)
+        assertEquals("original-run", record.parentRunId)
+        assertEquals("original-turn", record.turnKey)
+        assertEquals(100, record.outputTokens)
+        assertTrue(record.inputTokens > 10)
+        coVerify(exactly = 1) { dao.reserve(any(), 4096, any()) }
+    }
+
+    @Test fun exhaustedActiveReviewBudgetNeverDispatchesOrManufacturesCompleted() = runTest {
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        coEvery { dao.reserve(any(), any(), any()) } throws TokenAllowanceReached()
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        var dispatched = 0
+        val session = object : AgentProviderSession {
+            override val supportsIntelligenceRunControl = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                dispatched++
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val request = dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope("run", 1, dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction.THINK_DEEPER, "Retained answer")
+        val events = withContext(request) { InvocationLedger(database).wrap(session, "run", "turn", "OPENAI", "model", "primary", 10, 100, 100).streamRound(emptyList(), emptyList()).toList() }
+        assertEquals(0, dispatched)
+        assertEquals("POLICY_BLOCKED", (events.single() as ProviderEvent.Failed).errorCode)
+    }
+
+    @Test fun gatewayHttpRejectionKeepsStageScopedDispatchThroughAccountingAndFailureSummary() = runTest {
+        val saved = mutableListOf<ModelInvocation>()
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        coEvery { dao.save(any()) } answers { saved += firstArg<ModelInvocation>() }
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val ledger = InvocationLedger(database)
+        val details = dev.chungjungsoo.gptmobile.data.network.structuredProviderFailure(
+            """{"error":{"code":"CONVERSATION_CONFLICT","failed_stage":"conversation_admission","dispatch_state":"not_dispatched","retryable":false,"request_replay_allowed":false}}""",
+            409
+        )
+        val error = dev.chungjungsoo.gptmobile.data.network.error.ProviderStreamFailure.event("CONVERSATION_CONFLICT", "Review the saved conversation", details = details, httpStatus = 409)
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.Failed(error.message, errorCode = error.code, failureDetails = error.failureDetails)
+            )
+        }
+        ledger.wrap(session, "run", "turn", "LLAMA", "model", "primary", 10, 100, 1000).streamRound(emptyList(), emptyList()).toList()
+        val record = saved.last { it.status == "FAILED" }
+        val json = kotlinx.serialization.json.Json
+        val failure = json.parseToJsonElement(requireNotNull(record.usageEvidenceJson)).jsonObject.getValue("failure").jsonObject
+        assertEquals("false", failure.getValue("dispatched").jsonPrimitive.content)
+        assertEquals("true", failure.getValue("httpRequestDispatched").jsonPrimitive.content)
+        assertEquals("false", failure.getValue("upstreamInferenceDispatched").jsonPrimitive.content)
+        val timeline = kotlinx.serialization.json.JsonArray(
+            listOf(kotlinx.serialization.json.JsonObject(mapOf("type" to kotlinx.serialization.json.JsonPrimitive("NOTICE"), "profileFailure" to failure)))
+        )
+        val evidence = requireNotNull(dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticMessageFailureEvidence(17, timeline))
+        val summary = dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticFailureSummary("run", "FAILED", null, "test", 1, "build", listOf(evidence))
+        assertEquals("false", summary.getValue("dispatched").jsonPrimitive.content)
+        assertEquals("true", summary.getValue("http_request_dispatched").jsonPrimitive.content)
+        assertEquals("false", summary.getValue("upstream_inference_dispatched").jsonPrimitive.content)
+        assertEquals("UPSTREAM_INFERENCE", summary.getValue("dispatch_scope").jsonPrimitive.content)
+        assertEquals("NOT_DISPATCHED", summary.getValue("dispatch_state").jsonPrimitive.content)
+        assertEquals("NO", summary.getValue("remote_acceptance").jsonPrimitive.content)
+    }
+
     @Test fun nativeTransportFailurePersistsEachAdmittedProfileWithoutNeedingAProviderUsageEvent() = runTest {
         val saved = mutableListOf<ModelInvocation>()
         val dao = mockk<InvocationDao>(relaxed = true)
@@ -325,7 +476,7 @@ class InvocationLedgerTest {
             var reserved: ModelInvocation? = null
             val dao = mockk<InvocationDao>()
             every { dao.recent() } returns flowOf(emptyList())
-            coEvery { dao.reserve(any(), any()) } answers { reserved = firstArg() }
+            coEvery { dao.reserve(any(), any(), any()) } answers { reserved = firstArg() }
             coEvery { dao.save(any()) } answers {
                 saved.add(firstArg())
                 Unit
@@ -401,6 +552,37 @@ class InvocationLedgerTest {
         ledger.recover()
         coVerify(exactly = 1) { dao.recover() }
         coVerify(exactly = 0) { dao.clear() }
+    }
+
+    @Test fun ordinaryUnbudgetedRequestsExposeOnlyAdmissionDetailsWithoutEnablingAccounting() = runTest {
+        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(false)
+        val dao = mockk<InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        val database = mockk<ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        val ledger = InvocationLedger(database)
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                val dispatch = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext])
+                assertEquals(null, dispatch.diagnosticRunId)
+                val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint("connection", "route", "credential", "model", "model", "epoch", "template", "allocation")
+                val admission = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare("private payload", "primary", dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 8192), dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(100, 15, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE), 256, "permissions").receipt
+                dispatch.serialized("private payload", admission)
+                emit(ProviderEvent.RequestConfigured(configuredProfileOutputTokens = 16384, actualRuntime = "LITERT_LM"))
+                emit(ProviderEvent.TextDelta("Response"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = ledger.wrap(session, "private-run", "turn", "LITERT_LM", "model", "primary", 10, 100, Int.MAX_VALUE).streamRound(emptyList(), emptyList()).toList()
+        val details = requireNotNull(events.filterIsInstance<ProviderEvent.Notice>().single().executionRequest)
+        assertEquals(8192L, details.contextTokens)
+        assertEquals(256L, details.outputTokens)
+        assertTrue(details.invocationId.startsWith("execution-observation:"))
+        assertTrue(!details.toString().contains("private"))
+        assertTrue(events.filterIsInstance<ProviderEvent.Usage>().isEmpty())
+        assertTrue(ledger.active.value.isEmpty())
+        coVerify(exactly = 0) { dao.reserve(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.save(any()) }
     }
 
     @Test fun `debug mode persists unlimited requests and retains history when turned off`() = runTest {

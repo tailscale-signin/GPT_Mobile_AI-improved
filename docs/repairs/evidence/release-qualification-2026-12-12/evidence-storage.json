@@ -1,0 +1,20 @@
+{
+  "schema": "retained-evidence-text.v1",
+  "log_normalization": {
+    "android-metadata/tests.log": {
+      "original_sha256": "f0796e634a7e4627bce892b933cbad01f936d53f27412a449ef2bbcc7eca52fb",
+      "retained_sha256": "56b429043e50af4483378c316d378d70c8c1617bf50d0a67326af1e97a969bdd",
+      "change": "Normalize trailing whitespace and terminal blank lines only; original logs remain in local execution directory."
+    },
+    "pocket-capture/negative-control/tests.log": {
+      "original_sha256": "d1a5422094d58f61bbf2e94acf7f8de173706ab6eb7b9bb9cc2f322b6054c041",
+      "retained_sha256": "6770587d703adb69bcbd809290fe825f0c8969871f32f3c088f31b2c65911bd3",
+      "change": "Normalize trailing whitespace and terminal blank lines only; original logs remain in local execution directory."
+    },
+    "pocket-capture/tests.log": {
+      "original_sha256": "dd83c3b4abc74d2bfbb7e33946e6efd20bb5bccf48a4c3d81428bee528ff17bd",
+      "retained_sha256": "72a9389a539cc51002aef9746597029783a040a02558f096df6b97493acc7ba2",
+      "change": "Normalize trailing whitespace and terminal blank lines only; original logs remain in local execution directory."
+    }
+  }
+}

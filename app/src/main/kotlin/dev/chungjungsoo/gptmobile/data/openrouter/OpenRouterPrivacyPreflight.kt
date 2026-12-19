@@ -42,7 +42,14 @@ class OpenRouterPrivacyPreflight @Inject constructor(private val client: OpenRou
         val identity = OpenRouterIdentity.digest("$base|$credential")
         val catalog = locks[(identity.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
             val now = System.nanoTime() / 1_000_000
-            cache[identity]?.takeIf { it.until > now }?.let { return@withLock it }
+            val cached = cache[identity]?.takeIf { it.until > now }
+            // A cached negative can outlive a newly eligible endpoint. Refresh it
+            // under the same identity lock, with a minimum interval to bound
+            // requests from concurrent profiles. The outgoing policy stays intact.
+            val cachedObservation = cached?.rows?.let { PrivacyEndpointObservation.evaluate(it, selectedModel, policy) }
+            if (cached != null && !shouldRefreshNegative(cachedObservation?.compatible, now - cached.observedAt)) {
+                return@withLock cached
+            }
             val result = try {
                 val root = client.objectResource(base, credential, "endpoints/zdr")
                 root["data"] as? JsonArray
@@ -52,7 +59,7 @@ class OpenRouterPrivacyPreflight @Inject constructor(private val client: OpenRou
                 null
             }
             if (cache.size >= 64) cache.keys.firstOrNull { it != identity }?.let(cache::remove)
-            Cached(now + if (result == null) 30_000 else 300_000, result, now).also { cache[identity] = it }
+            Cached(now + if (result == null || result.isEmpty()) 30_000 else 300_000, result, now).also { cache[identity] = it }
         }
         val observation = catalog.rows?.let { PrivacyEndpointObservation.evaluate(it, selectedModel, policy) }
         val compatible = observation?.compatible
@@ -69,6 +76,9 @@ class OpenRouterPrivacyPreflight @Inject constructor(private val client: OpenRou
     }
 
     companion object {
+        internal fun shouldRefreshNegative(compatible: Boolean?, ageMillis: Long): Boolean =
+            compatible == false && ageMillis >= 30_000
+
         // These routes select a concrete model server-side; absence of the alias in
         // an endpoint inventory is not evidence of policy incompatibility.
         private fun dynamicModel(model: String): Boolean = model.startsWith("~") || model in setOf("openrouter/auto", "openrouter/free")

@@ -67,8 +67,8 @@ class ChatReadinessCoordinator @Inject constructor(
         ReadinessInvalidation.advance()
         trim()
     }
-    private fun idle(): Boolean = AppForegroundTracker.visibility.value && uiReady.value && ReadinessWorkloadSignals.active.value == 0 && !InferenceAdmission.isExclusiveBusy && !runtime.getHardwareState().isModeratePressure && !runtime.getHardwareState().isThrottlingRequired
-    private fun networkAllowed(metered: Boolean): Boolean = metered || (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered == false
+    private fun idle(): Boolean = AppForegroundTracker.visibility.value && uiReady.value && ReadinessWorkloadSignals.active.value == 0 && !InferenceAdmission.isExclusiveBusy && runtime.getHardwareState().allowsOptionalWork
+    internal fun networkAllowed(metered: Boolean): Boolean = metered || (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered == false
 
     /** Called from the visible voice room's coroutine; leaving or switching profile cancels this work. */
     internal suspend fun prepareVoiceProfile(
@@ -79,7 +79,7 @@ class ChatReadinessCoordinator @Inject constructor(
         if (!readiness.enabled || !profile.enabled || privacy.chatId == null || ReadinessWorkloadSignals.active.value != 0 || InferenceAdmission.isExclusiveBusy) return@withContext
         try {
             val hardware = runtime.getHardwareState()
-            if (hardware.isModeratePressure || hardware.isThrottlingRequired) return@withContext
+            if (!hardware.allowsOptionalWork) return@withContext
             when (profile.compatibleType) {
                 ClientType.LITERT_LM -> if (readiness.prepareSelectedLocalModel) helper.preparePrimary(profile)
                 // The room's GatewayModelSelectionController owns exact-model reconciliation for llama.cpp.
@@ -105,8 +105,26 @@ class ChatReadinessCoordinator @Inject constructor(
                 }
                 while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                     val hardware = runtime.getHardwareState()
-                    hardwareAllowed.value = !hardware.isModeratePressure && !hardware.isThrottlingRequired
+                    hardwareAllowed.value = hardware.allowsOptionalWork
                     delay(1_000)
+                }
+            }
+        }
+        scope.launchReadinessObserver("profile-inventory") {
+            StartupRecoveryGate.await()
+            combine(settings.observeFeatureSettings(), settings.observePlatformV2s(), ReadinessInvalidation.changes, AppForegroundTracker.visibility) { features, _, _, visible ->
+                visible && features.readiness.enabled
+            }.collectLatest { enabled ->
+                if (!enabled) return@collectLatest
+                while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                    val policy = settings.getFeatureSettings().readiness
+                    val eligible = { idle() && networkAllowed(policy.warmMeteredNetworks) && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() }
+                    if (eligible()) {
+                        tools.initializeGitHubInventories(eligible)
+                        delay(15 * 60_000L)
+                    } else {
+                        delay(5_000L)
+                    }
                 }
             }
         }
@@ -146,6 +164,9 @@ class ChatReadinessCoordinator @Inject constructor(
                         profiles.firstOrNull { it.uid == uid && it.enabled }
                     }.take(count)
                     scheduler.requestFor("memory-metadata", ::idle, ReadinessResource.LOCAL) { memory.warmMetadata() }
+                    targets.forEach { profile ->
+                        scheduler.requestFor("tool-index:${profile.uid}", ::idle, ReadinessResource.LOCAL) { tools.warmLocalCatalogues(profile.uid) }
+                    }
                     if (networkAllowed(features.readiness.warmMeteredNetworks)) {
                         // Prime the shared inference transport first. Never send a draft, API credential or token.
                         if (composerEngaged) {

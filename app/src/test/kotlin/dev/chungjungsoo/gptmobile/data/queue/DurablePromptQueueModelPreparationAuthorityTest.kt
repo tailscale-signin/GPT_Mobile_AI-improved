@@ -79,7 +79,7 @@ class DurablePromptQueueModelPreparationAuthorityTest {
         val fixture = Fixture(pauseFinalOwnership = true)
         try {
             fixture.initialize()
-            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, fixture.admit().state)
+            assertEquals(GatewayQueuedState.PREPARING, fixture.admit().state)
             withTimeout(5_000) { fixture.metadataEntered.await() }
             fixture.resumeMetadata.complete(Unit)
             // The operation is durably identified, but no load has dispatched.
@@ -100,7 +100,7 @@ class DurablePromptQueueModelPreparationAuthorityTest {
         val fixture = Fixture()
         try {
             fixture.initialize()
-            assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, fixture.admit().state)
+            assertEquals(GatewayQueuedState.PREPARING, fixture.admit().state)
             withTimeout(5_000) { fixture.metadataEntered.await() }
             assertEquals(0, fixture.loads.get())
             if (revokePermission) fixture.permission.value = "revoked"
@@ -111,7 +111,7 @@ class DurablePromptQueueModelPreparationAuthorityTest {
                 assertEquals(1, fixture.reads.get())
                 assertEquals(0, fixture.loads.get())
             } else {
-                assertEquals(GatewayQueuedState.QUEUED, settled.state)
+                assertEquals(GatewayQueuedState.SENDING, settled.state)
                 assertEquals(2, fixture.reads.get())
                 assertEquals(1, fixture.loads.get())
             }
@@ -219,7 +219,7 @@ class DurablePromptQueueModelPreparationAuthorityTest {
 
         suspend fun settled(): GatewayQueuedChatState = withTimeout(5_000) {
             var state = admit()
-            while (state.state == GatewayQueuedState.WAITING_FOR_GATEWAY) {
+            while (state.state == GatewayQueuedState.PREPARING) {
                 delay(1)
                 state = admit()
             }

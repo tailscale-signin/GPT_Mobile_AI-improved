@@ -1,0 +1,124 @@
+{
+  "schema": "melo.dispatch-policy-size-gate.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_commit": "ecab54e669ad89a403efeb121bc014c76f928709",
+  "working_branch": "repair/guard-restored-task-policy",
+  "python": "3.12.16",
+  "status": "PASS",
+  "scope": "Real dispatch scanner main parses synthetic executable DEX code_item bodies inside APK ZIP files. No Android build, ART execution, Kotlin behavior or production method-size qualification is claimed.",
+  "exclusive_code_unit_limit": 16383,
+  "positive": {
+    "tests_run": 30,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "elapsed_seconds": 0.567454,
+    "boundary_cases": [
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "restoreGitHubTaskExecutionPolicy",
+        "code_units": 16382,
+        "outcome": "PASS"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "restoreGitHubTaskExecutionPolicy",
+        "code_units": 16383,
+        "outcome": "PASS"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "access$restoreGitHubTaskExecutionPolicy",
+        "code_units": 16382,
+        "outcome": "PASS"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "access$restoreGitHubTaskExecutionPolicy",
+        "code_units": 16383,
+        "outcome": "PASS"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;",
+        "method": "invokeSuspend",
+        "code_units": 16382,
+        "outcome": "PASS"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;",
+        "method": "invokeSuspend",
+        "code_units": 16383,
+        "outcome": "PASS"
+      }
+    ]
+  },
+  "negative_control": {
+    "mutation": "Remove only restoreGitHubTaskExecutionPolicy from DISPATCH_STAGES in memory; restore automatically afterward",
+    "tests_run": 1,
+    "expected_subtest_failures": 6,
+    "observed_failures": 6,
+    "errors": 0,
+    "boundary_cases": [
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "restoreGitHubTaskExecutionPolicy",
+        "code_units": 16382,
+        "outcome": "FAIL"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "restoreGitHubTaskExecutionPolicy",
+        "code_units": 16383,
+        "outcome": "FAIL"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "access$restoreGitHubTaskExecutionPolicy",
+        "code_units": 16382,
+        "outcome": "FAIL"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "access$restoreGitHubTaskExecutionPolicy",
+        "code_units": 16383,
+        "outcome": "FAIL"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;",
+        "method": "invokeSuspend",
+        "code_units": 16382,
+        "outcome": "FAIL"
+      },
+      {
+        "owner": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$restoreGitHubTaskExecutionPolicy$1;",
+        "method": "invokeSuspend",
+        "code_units": 16383,
+        "outcome": "FAIL"
+      }
+    ]
+  },
+  "source_sha256": {
+    "scripts/check_research_dispatch_size.py": "ef3b6ee1893ea15843e967d2f9ddda3c4f8d1e24bb97d9d67495d86d217f365e",
+    "scripts/tests/test_combined_dispatch_size.py": "c773274175197df4dd385c64b3340e191227180e5c756abe4aa96f6c5df6bac1",
+    "scripts/tests/test_chat_method_size.py": "98b5379af0283efdc3992dd5093a1f90222dbc85eaf5b3cd6b74dba9c2298d8f",
+    "scripts/tests/test_mediapipe_jni.py": "0e783f4ec0b1945e97e62b193417dca43fb09865cbc372b0f22d2fba2a1efd07",
+    "scripts/check_chat_method_size.py": "79495338b94676793cd2f0bc6fbe40af9fac33fb0db56e6110dadebd688f0604",
+    "scripts/check_mediapipe_jni.py": "e5d34484b7e99a195c18af810c37ffa4eb4602fac874179a4b07c2eb4d15a4a4"
+  },
+  "source_mismatches": [],
+  "commit_sha": "ee5dcfff5d4c8be8c73479dea3a3dc918abab776",
+  "parent_sha": "ecab54e669ad89a403efeb121bc014c76f928709",
+  "committed_paths": [
+    "scripts/check_research_dispatch_size.py",
+    "scripts/tests/test_combined_dispatch_size.py"
+  ],
+  "committed_blobs": {
+    "scripts/check_research_dispatch_size.py": "aa88329d31e5325dfadb632efe60e4d1455d97f9",
+    "scripts/tests/test_combined_dispatch_size.py": "c45835865cd5974cf506944acd81e3e9c53626c3"
+  },
+  "worktree_clean": true,
+  "whitespace_check": "PASS",
+  "remote_head_before_commit": "124313d34166f34986b551b5c84bfe904957978f",
+  "remote_base_before_commit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "pushed": false
+}

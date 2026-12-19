@@ -9,6 +9,7 @@ import android.util.AtomicFile
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.data.voice.VoiceDiagnosticTrace
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,13 +25,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** Reporting may lose evidence, but must never replace an operation's outcome. */
-internal inline fun <T> captureIssueReport(capture: () -> T): T? = try {
-    capture()
+internal fun <T> captureIssueReport(capture: () -> T): T? = try {
+    DiagnosticProcessingBudget.optional { allowance -> if (allowance.constrained) null else capture() }
 } catch (failure: Throwable) {
     if (failure is CancellationException || failure !is Exception && failure !is LinkageError) throw failure
-    AppLogRecorder.operationCaptureEpoch()?.let { epoch ->
-        AppLogRecorder.recordCaptured(epoch, "Diagnostics", "ISSUE_REPORT_CAPTURE_UNAVAILABLE", "W")
-    }
+    // Reporting must not re-enter its own failing formatter, storage or exception projection.
     null
 }
 
@@ -52,14 +51,16 @@ internal object IssueReportIncidents {
         val jobId: String?,
         val activeJobId: String?,
         val stage: String?,
-        val exceptionFingerprint: String?
+        val exceptionFingerprint: String?,
+        val observedAttempt: String?
     )
+    private data class ObservedEmitter(val cause: IssueReportIncidentCapsule.CausalIdentity, val attempt: String)
     private data class PendingPrecheck(val identity: ToolReportDiagnostics.PrecheckIdentity, val calls: MutableSet<String>)
 
     private val pendingPrechecks = mutableMapOf<String, PendingPrecheck>()
     private val pendingProviderOccurrences = mutableMapOf<String, MutableSet<String>>()
     private val lastFailures = mutableMapOf<FailureKey, Long>()
-    private val lastCauses = mutableMapOf<IssueReportIncidentCapsule.CausalIdentity, Long>()
+    private val lastCauses = mutableMapOf<ObservedEmitter, Long>()
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingCorrelations = Channel<IssueReport>(PENDING_LIMIT)
     private val mutablePending = MutableStateFlow<List<IssueReport>>(emptyList())
@@ -105,14 +106,21 @@ internal object IssueReportIncidents {
 
     /** Approved Send waits for this join before delivery; retries retain the same public UUID. */
     suspend fun retainCorrelation(report: IssueReport) {
-        correlationIndex().retain(report)
+        correlationIndex().retain(report, crashCausalEvidence(report))
     }
 
     suspend fun correlationSnapshot(): List<JsonObject> {
         if (isPrivate) return emptyList()
         val index = correlationIndex()
-        pending.value.forEach { index.retain(it) }
-        return index.snapshot().takeUnless { isPrivate }.orEmpty()
+        pending.value.forEach { index.retain(it, crashCausalEvidence(it)) }
+        val batches = context?.let { owner ->
+            withContext(Dispatchers.IO) {
+                IssueReportOutbox.forContext(owner).entries().mapNotNull { it.batchSnapshot }.map { snapshot ->
+                    JsonObject(mapOf("kind" to JsonPrimitive("issue_report_batch"), "snapshot" to IssueReport.json.encodeToJsonElement(IssueReportBatchSnapshot.serializer(), snapshot)))
+                }
+            }
+        }.orEmpty()
+        return (index.snapshot() + batches).takeUnless { isPrivate }.orEmpty()
     }
 
     fun privacyChanged(active: Boolean) = synchronized(lock) {
@@ -176,6 +184,11 @@ internal object IssueReportIncidents {
     fun log(tag: String, level: String, tracking: Boolean) = log(tag, level, tracking, null)
 
     fun log(tag: String, level: String, tracking: Boolean, code: String?, error: Throwable? = null, fields: Map<String, Any?> = emptyMap(), source: String? = null) {
+        if (fatalDiagnosticInput(error)) return
+        captureIssueReport { logAdmitted(tag, level, tracking, code, error, fields, source) }
+    }
+
+    private fun logAdmitted(tag: String, level: String, tracking: Boolean, code: String?, error: Throwable?, fields: Map<String, Any?>, source: String?) {
         if (!LocalDiagnosticsPolicy.enabled && !tracking || isPrivate) return
         val severity = level.firstOrNull()?.takeIf { it in "DIWEF" } ?: return
         // Only application-owned tags with known meaning. Ignore raw logcat and the reporting pipeline.
@@ -251,6 +264,11 @@ internal object IssueReportIncidents {
 
     /** Recheck asynchronous producer authority under the same lock as privacy and publication. */
     internal fun failureFromOrigin(feature: ReportFeature, code: String, error: Throwable?, fields: Map<String, Any?>, source: String?, originAllowed: () -> Boolean) {
+        if (fatalDiagnosticInput(error)) return
+        captureIssueReport { failureFromOriginAdmitted(feature, code, error, fields, source, originAllowed) }
+    }
+
+    private fun failureFromOriginAdmitted(feature: ReportFeature, code: String, error: Throwable?, fields: Map<String, Any?>, source: String?, originAllowed: () -> Boolean) {
         if (!LocalDiagnosticsPolicy.enabled || isPrivate || context == null) return
         synchronized(lock) {
             if (!LocalDiagnosticsPolicy.enabled || isPrivate || !originAllowed()) return
@@ -300,7 +318,27 @@ internal object IssueReportIncidents {
             // Retain observed stage and a sanitized exception fingerprint in the private key;
             // neither raw exception text nor stack details are stored in this index.
             val fingerprint = evidence.exceptionFingerprint ?: error?.let(IssueReportContext::exceptionFingerprint)
-            val key = FailureKey(feature, publicCode, evidence.runIdHash, evidence.invocationIdHash, evidence.callIdHash, evidence.jobIdHash, evidence.activeJobIdHash, evidence.stage, fingerprint)
+            val cause = IssueReportIncidentCapsule.identity(evidence, publicCode)
+            // Only a concrete current emitter can suppress another report. An original
+            // operation identity is not the identity of every subsequent retry/refusal.
+            val checkpointAttempt = if (fields["observed_outcome"] is JsonObject) {
+                (evidence.diagnostics?.values?.get("incident_attempt_hash") as? JsonPrimitive)?.contentOrNull
+            } else {
+                null
+            }
+            val propagatedCall = if (cause?.provenance == "TOOL_CALL") {
+                (fields["causal_id"] as? String)?.takeIf { it.length in 1..256 && it.none(Char::isISOControl) }
+                    ?.let { IssueReportContext.identifierHash("call", it) }
+            } else {
+                null
+            }
+            val currentCall = evidence.callIdHash ?: propagatedCall
+            val strongEmitter = IncidentEpisodeDiagnostics.duplicateEmitterEligible(evidence.runIdHash, currentCall, evidence.invocationIdHash) ||
+                evidence.runIdHash != null &&
+                checkpointAttempt != null
+            val currentAttempt = checkpointAttempt ?: currentCall ?: evidence.invocationIdHash
+            val emitter = if (strongEmitter && currentAttempt != null && cause != null) ObservedEmitter(cause, currentAttempt) else null
+            val key = FailureKey(feature, publicCode, evidence.runIdHash, evidence.invocationIdHash, currentCall, evidence.jobIdHash, evidence.activeJobIdHash, evidence.stage, fingerprint, checkpointAttempt)
             val precheck = if (feature == ReportFeature.TOOLS && reportSource == "TOOL_RESULT" && evidence.dispatched == false && evidence.requiresReconciliation != true) {
                 fields["local_precheck_identity"] as? ToolReportDiagnostics.PrecheckIdentity
             } else {
@@ -309,16 +347,15 @@ internal object IssueReportIncidents {
             if (feature == ReportFeature.TOOLS && mergePrecheck(evidence, publicCode, precheck)) return
             evidence.diagnostics?.let(ReportDiagnosticSnapshots::retain)
             addEvent('E', feature, publicCode)
-            val cause = IssueReportIncidentCapsule.identity(evidence, publicCode)
-            if (cause == null && (lastFailures[key] ?: Long.MIN_VALUE / 2) + DUPLICATE_MILLIS > now) return
-            if (cause != null && (lastCauses[cause] ?: Long.MIN_VALUE / 2) + DUPLICATE_MILLIS > now) return
+            if (strongEmitter && cause == null && (lastFailures[key] ?: Long.MIN_VALUE / 2) + DUPLICATE_MILLIS > now) return
+            if (emitter != null && (lastCauses[emitter] ?: Long.MIN_VALUE / 2) + DUPLICATE_MILLIS > now) return
             lastFailures.entries.removeAll { it.value < now - DUPLICATE_MILLIS }
             lastCauses.entries.removeAll { it.value < now - DUPLICATE_MILLIS }
             if (lastFailures.size >= 128) lastFailures.remove(lastFailures.minBy { it.value }.key)
-            if (cause == null) lastFailures[key] = now
-            if (cause != null) {
+            if (strongEmitter && cause == null) lastFailures[key] = now
+            if (emitter != null) {
                 if (lastCauses.size >= 128) lastCauses.remove(lastCauses.minBy { it.value }.key)
-                lastCauses[cause] = now
+                lastCauses[emitter] = now
             }
             val report = IssueReport.debug(feature, publicCode, recentEvents(), error, evidence)
             addPending(if (error == null) report.withCapturedException(fields) else report, precheck)
@@ -328,6 +365,13 @@ internal object IssueReportIncidents {
     fun chatFailure(code: String?, rateLimited: Boolean) = chatFailure(code, rateLimited, null)
 
     fun chatFailure(code: String?, rateLimited: Boolean, error: Throwable?, fields: Map<String, Any?> = emptyMap(), invocationId: String? = null) {
+        if (fatalDiagnosticInput(error)) return
+        captureIssueReport { chatFailureAdmitted(code, rateLimited, error, fields, invocationId) }
+    }
+
+    private fun chatFailureAdmitted(code: String?, rateLimited: Boolean, error: Throwable?, fields: Map<String, Any?>, invocationId: String?) {
+        // A durable user choice is an ordinary paused workflow, not an error popup.
+        if (code == "GITHUB_CHOICE_PENDING") return
         val input = IssueReportContext.fromFields("CHAT_FAILURE", fields)
         if (code == "REVIEW_INPUT_REQUIRED" &&
             input.stage == "review_comparison" &&
@@ -346,12 +390,21 @@ internal object IssueReportIncidents {
             input.requiresReconciliation != true &&
             input.remoteAcceptance !in setOf("YES", "UNKNOWN") &&
             !rateLimited
+        val appendCompletionUnknown = code == "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN" &&
+            input.stage == "final_synthesis" &&
+            input.requiresReconciliation == true &&
+            input.retryable == false &&
+            input.resumeAllowed == false &&
+            input.recoveryAction == "REVIEW_SAVED_RECOVERY" &&
+            fields["failure_origin"] in setOf("APPLICATION", JsonPrimitive("APPLICATION")) &&
+            fields["request_replay_allowed"] in setOf(false, JsonPrimitive(false))
         val rejection = when (val category = fields["provider_rejection_category"]) {
             is String -> category
             is kotlinx.serialization.json.JsonPrimitive -> category.takeIf { it.isString }?.content
             else -> null
         }
         val specificCode = when {
+            appendCompletionUnknown -> "REMOTE_OUTCOME_UNKNOWN"
             verificationReserveReached || code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE -> "GITHUB_TASK_INCOMPLETE"
             code == "BILLING_UNAVAILABLE" || rejection == "BILLING_UNAVAILABLE" && input.httpStatus in setOf(400, 402) -> "SOURCE_PAYMENT_REQUIRED"
             code == "OUTPUT_CONTINUATION_PENDING_TOOLS" && input.stage == "tool_reconciliation" && input.dispatched == false -> "RECONCILIATION_REQUIRED"
@@ -359,12 +412,13 @@ internal object IssueReportIncidents {
             code == "413" && input.httpStatus == 413 && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
             code == "TOOL_PROTOCOL_INVALID_FRAME" -> "TOOL_PROTOCOL_INVALID_FRAME"
             code == "GITHUB_REQUIRED_TOOL_CONTEXT_BUDGET" -> "GITHUB_TOOL_CONTEXT_BUDGET"
+            code == "GITHUB_REVIEW_CAPACITY" -> "REVIEW_INPUT_REQUIRED"
             code in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes -> code
             code == "tool_use_failed" && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
             else -> IssueReportCodes.known(code)?.takeUnless { it == "CHAT_FAILED" }
         } ?: "SOURCE_UNAVAILABLE".takeIf { input.provider != null && input.httpStatus == 410 }
             ?: "GITHUB_TASK_INCOMPLETE".takeIf {
-                code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")
+                code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")
             }
         // A confirmed provider-side 403 is not a transient transport retry.
         // Keep the provider's observed rejection category and HTTP status, but
@@ -430,8 +484,22 @@ internal object IssueReportIncidents {
                 else -> "CHAT_FAILED"
             }
         }
-        val diagnosticFields = if (verificationReserveReached && publicCode == "GITHUB_TASK_INCOMPLETE") {
+        val diagnosticFields = if (appendCompletionUnknown) {
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "causal_failure_code" to code,
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
+            )
+        } else if (verificationReserveReached && publicCode == "GITHUB_TASK_INCOMPLETE") {
             fields + ("reason_code" to "VERIFICATION_RESERVE_REACHED")
+        } else if (code == "GITHUB_REVIEW_CAPACITY" && publicCode == "REVIEW_INPUT_REQUIRED") {
+            // Retain the owned review cause without publishing arbitrary provider
+            // text or inferring whether its request reached the model.
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "diagnostic_capture_mode" to "INCIDENT",
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
+            )
         } else if (publicCode == "GITHUB_TASK_INCOMPLETE" && code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE) {
             fields + ("original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code))
         } else if (publicCode in dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringPrerequisites.codes) {
@@ -520,7 +588,18 @@ internal object IssueReportIncidents {
     }
 
     /** Called by the existing uncaught exception handler before it delegates to Android. */
-    fun crash(error: Throwable) {
+    fun crash(error: Throwable, episodeId: String? = null) {
+        if (fatalDiagnosticInput(error)) return
+        captureIssueReport { crashAdmitted(error, episodeId) }
+    }
+
+    private fun fatalDiagnosticInput(error: Throwable?): Boolean {
+        if (error == null || !DiagnosticFatalFailureHandler.isFatal(error)) return false
+        IntelligenceMemoryPressure.enterDiagnosticEmergency()
+        return true
+    }
+
+    private fun crashAdmitted(error: Throwable, episodeId: String?) {
         if (!LocalDiagnosticsPolicy.enabled || isPrivate) return
         val crashEvidence = buildMap<String, Any?> {
             putAll(appDiagnosticFields("JVM_CRASH"))
@@ -532,7 +611,11 @@ internal object IssueReportIncidents {
         }
         val evidence = IssueReportContext.fromFields("EXCEPTION", crashEvidence)
         evidence.diagnostics?.let(ReportDiagnosticSnapshots::retain)
-        persist(IssueReport.debug(ReportFeature.APP, "JVM_CRASH", recentEvents(), error, evidence))
+        val report = IssueReport.debug(ReportFeature.APP, "JVM_CRASH", recentEvents(), error, evidence)
+        persist(
+            report.copy(reportId = episodeId?.takeIf { it.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")) } ?: report.reportId),
+            JvmCrashCausalEvidence.capture(error, Process.myPid(), diagnosticProcessSessionId, System.currentTimeMillis())
+        )
     }
 
     private fun appDiagnosticFields(code: String): Map<String, Any?> = mapOf(
@@ -552,6 +635,7 @@ internal object IssueReportIncidents {
             processState = saved
         }
         if (!enabled) {
+            AppLogRecorder.clearCausalCrashEnvelopes()
             synchronized(lock) {
                 mutablePending.value = emptyList()
                 pendingPrechecks.clear()
@@ -564,16 +648,41 @@ internal object IssueReportIncidents {
         val previousStart = current.getLong("debugSince", 0L)
         val since = if (enabled && current.getInt("pid", -1) == Process.myPid() && previousStart > 0) previousStart else System.currentTimeMillis()
         current.edit().putInt("pid", Process.myPid()).putLong("debugSince", if (enabled) since else 0L)
-            .putBoolean("private", mutablePrivate.value).apply()
+            .putBoolean("private", mutablePrivate.value).putString("processSession", diagnosticProcessSessionId).apply()
     }
 
     suspend fun dismiss(reportId: String) {
+        // Retain approved causal evidence before removing its crash spool, including explicit dismissal.
+        pending.value.firstOrNull { it.reportId == reportId }?.let { report ->
+            try {
+                retainCorrelation(report)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { /* Dismissal remains available if diagnostics cannot be retained. */ }
+        }
         synchronized(lock) {
             mutablePending.value = mutablePending.value.filterNot { it.reportId == reportId }
             pendingPrechecks.remove(reportId)
             pendingProviderOccurrences.remove(reportId)
         }
         withContext(Dispatchers.IO) { crashFile(reportId)?.delete() }
+    }
+
+    suspend fun dismissExact(report: IssueReport) {
+        try {
+            retainCorrelation(report)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { /* Dismissal remains available if diagnostics cannot be retained. */ }
+        // A frozen approval must not discard a later grouped revision under the same ID.
+        val removed = synchronized(lock) {
+            if (mutablePending.value.none { it == report }) return@synchronized false
+            mutablePending.value = mutablePending.value.filterNot { it == report }
+            pendingPrechecks.remove(report.reportId)
+            pendingProviderOccurrences.remove(report.reportId)
+            true
+        }
+        if (removed) withContext(Dispatchers.IO) { crashFile(report.reportId)?.delete() }
     }
 
     private fun addEvent(level: Char, feature: ReportFeature, code: String? = null) {
@@ -639,7 +748,8 @@ internal object IssueReportIncidents {
             diagnostic.copy(values = latest + (sampleField to JsonArray(prior.take(kept) + JsonPrimitive(call)))).validated()
         } ?: return false
         seen?.add(call)
-        val updated = first.copy(context = context.copy(diagnostics = updatedDiagnostic))
+        val updated = first.copy(reportId = UUID.randomUUID().toString(), context = context.copy(diagnostics = updatedDiagnostic))
+        pendingPrechecks.remove(first.reportId)?.let { pendingPrechecks[updated.reportId] = it }
         mutablePending.value = queued.toMutableList().also { it[index] = updated }
         ReportDiagnosticSnapshots.retain(updatedDiagnostic)
         pendingCorrelations.trySend(updated)
@@ -677,9 +787,15 @@ internal object IssueReportIncidents {
     private fun crashDirectory() = context?.let { File(it.noBackupFilesDir, "pending_issue_crashes") }
     private fun crashFile(id: String) = crashDirectory()?.let { AtomicFile(File(it, "$id.json")) }
 
-    private fun persist(report: IssueReport) {
+    private fun persist(report: IssueReport, causal: JsonObject? = null) {
         val file = crashFile(report.reportId) ?: return
-        val bytes = IssueReport.json.encodeToString(IssueReport.serializer(), report).encodeToByteArray()
+        val base = IssueReport.json.encodeToJsonElement(IssueReport.serializer(), report) as JsonObject
+        val admitted = JvmCrashCausalEvidence.validate(causal)
+        val extended = admitted?.let { JsonObject(base + ("localCrashEvidence" to it)) }
+        // Preserve the existing crash-spool limit. Local enrichment never expands a public report payload.
+        val payload = extended?.takeIf { it.toString().encodeToByteArray().size <= 8192 } ?: base
+        val bytes = payload.toString().encodeToByteArray()
+        check(bytes.size <= 8192) { "Crash report exceeds its bounded spool." }
         val output = file.startWrite()
         try {
             output.write(bytes)
@@ -688,6 +804,20 @@ internal object IssueReportIncidents {
             file.failWrite(output)
             throw error
         }
+    }
+
+    private fun crashCausalEvidence(report: IssueReport): JsonObject? {
+        if (isPrivate || report.errorCode != "JVM_CRASH") return null
+        return runCatching {
+            val file = crashFile(report.reportId) ?: return@runCatching null
+            file.openRead().use { input ->
+                if (input.available() > 8192) return@use null
+                val envelope = IssueReport.json.parseToJsonElement(input.bufferedReader().readText()) as? JsonObject ?: return@use null
+                val stored = IssueReport.json.decodeFromJsonElement(IssueReport.serializer(), envelope)
+                if (stored != report) return@use null
+                JvmCrashCausalEvidence.validate(envelope["localCrashEvidence"] as? JsonObject)
+            }
+        }.getOrNull()
     }
 
     private fun restoreFiles(): List<IssueReport> {
@@ -711,6 +841,14 @@ internal object IssueReportIncidents {
         val exit = manager.getHistoricalProcessExitReasons(owner.packageName, oldPid, 4).firstOrNull {
             it.pid == oldPid && it.timestamp >= since && it.processName == owner.packageName
         } ?: return
+        if (exit.reason == ApplicationExitInfo.REASON_CRASH) {
+            // A PID alone can be reused. Join only the saved process session and a bounded crash window.
+            val session = saved.getString("processSession", null)
+            restoreFiles().filter { it.errorCode == "JVM_CRASH" }.forEach { report ->
+                JvmCrashCausalEvidence.joinExit(crashCausalEvidence(report), oldPid, session, exit.timestamp)?.let { joined -> persist(report, joined) }
+            }
+            return
+        }
         val code = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
             ApplicationExitInfo.REASON_ANR -> "APP_NOT_RESPONDING"

@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.PreparableAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -40,7 +41,7 @@ internal class GitHubMcpRepositoryTool(
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = try {
         val bounded = bound(arguments)
         requireCopilotConsent(bounded)
-        receipt(delegate.execute(callId, bounded), arguments, bounded)
+        withReadScope(bounded) { receipt(delegate.execute(callId, bounded), arguments, bounded) }
     } catch (rejected: Rejected) {
         rejected.result(callId)
     }
@@ -51,17 +52,23 @@ internal class GitHubMcpRepositoryTool(
         } catch (rejected: Rejected) {
             return { rejected.result(callId) }
         }
-        val prepared = (delegate as? PreparableAgentTool)?.prepareExecution(callId, bounded) ?: { delegate.execute(callId, bounded) }
+        val prepared = withReadScope(bounded) {
+            (delegate as? PreparableAgentTool)?.prepareExecution(callId, bounded) ?: { delegate.execute(callId, bounded) }
+        }
         return {
             try {
                 // Consent can be revoked while the existing exact approval is open.
                 requireCopilotConsent(bounded)
-                receipt(prepared(), arguments, bounded)
+                withReadScope(bounded) { receipt(prepared(), arguments, bounded) }
             } catch (rejected: Rejected) {
                 rejected.result(callId)
             }
         }
     }
+
+    private suspend fun <T> withReadScope(arguments: JsonObject, block: suspend () -> T): T = withContext(
+        GitHubRepositoryReadScope(repository, readSources, operation, definition.inputSchema, arguments, native = false, approvedReadOnly = approvedReadOnly)
+    ) { block() }
 
     private suspend fun requireCopilotConsent(arguments: JsonObject) {
         if (!requiresCopilotConsent(operation, arguments)) return
@@ -111,12 +118,54 @@ internal class GitHubMcpRepositoryTool(
         return JsonObject(arguments + mapOf("owner" to JsonPrimitive(owner), "repo" to JsonPrimitive(repo)))
     }
 
-    private fun receipt(result: AgentToolResult, original: JsonObject, bounded: JsonObject): AgentToolResult =
-        if (original == bounded) {
+    private fun receipt(result: AgentToolResult, original: JsonObject, bounded: JsonObject): AgentToolResult {
+        val normalized = if (original == bounded) {
             result
         } else {
             dev.chungjungsoo.gptmobile.data.agent.ToolArgumentNormalization.retain(result, bounded, dev.chungjungsoo.gptmobile.data.agent.ToolArgumentNormalization.Kind.REPOSITORY_BINDING)
         }
+        if (result.isError || !result.dispatched || result.sharedResult || GitHubCopilotProgress.mcpActivity(operation, bounded) == null) return normalized
+        // This receipt proves a response to an admitted named request, not the
+        // meaning of an opaque remote body or any successful cloud execution.
+        val observed = buildJsonObject {
+            put("schema", "github.copilot-mcp-request.v1")
+            put("tool", definition.name)
+            put("operation", operation)
+            put("call_id", result.callId)
+            put("owner", bounded["owner"] ?: JsonPrimitive(repository.owner))
+            put("repo", bounded["repo"] ?: JsonPrimitive(repository.repo))
+            put("dispatch_observed", true)
+            put("response_observed", true)
+            put(
+                "kind",
+                when (operation) {
+                    "request_copilot_review" -> "REVIEW"
+                    "get_copilot_job_status" -> "STATUS"
+                    else -> "WORK"
+                }
+            )
+        }
+        val digest = GitHubEvidenceBook.digest(observed.toString())
+        return normalized.copy(
+            executionReceipt = JsonObject(
+                normalized.executionReceipt.orEmpty() + buildJsonObject {
+                    put("github_copilot_request", observed)
+                    put("saved_view_source_call_id", result.callId)
+                    put("saved_view_source_sha256", digest)
+                    put(
+                        "semantic_summary",
+                        buildJsonObject {
+                            put("schema", "github.semantic-summary.v1")
+                            put("operation", definition.name.substringBefore("__"))
+                            put("hash_scope", "IMMUTABLE_OPERATION_RECEIPT")
+                            put("source_result_sha256", digest)
+                            put("copilot_request", observed)
+                        }
+                    )
+                }
+            )
+        )
+    }
 
     private class Rejected(val code: String, message: String) : IllegalArgumentException(message) {
         fun result(callId: String) = AgentToolResult(
@@ -151,6 +200,8 @@ internal class GitHubMcpRepositoryTool(
                         GitHubCopilotAgentMergePolicy.requiresConsent("update_issue", arguments)
                     else -> false
                 }
+
+        internal fun isKnownOperation(operation: String): Boolean = operation in READS || operation in WRITES || operation in COPILOT_WRITES
 
         /** A saved read grant cannot make a known remote mutation replayable or source-only. */
         fun isReadOnlyOperation(operation: String, approvedReadOnly: Boolean = false): Boolean =

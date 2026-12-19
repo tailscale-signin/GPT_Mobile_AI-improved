@@ -1,0 +1,48 @@
+{
+  "intake_head": "a55cedeaccaecaee49dff6c6c5951d7543e5c845",
+  "comparison_base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "scope": "Final integrated worktree checks; publication identity is verified separately on PR #2651.",
+  "canonical_host": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exit": 0,
+    "tests_run": 1276,
+    "skipped": 7,
+    "failures": 0,
+    "raw_log_sha256": "974075139ed69c82742eab0e2788f680f4851a9619091594b4170d7d66e97150",
+    "regex_literal_patterns": 2685,
+    "dynamic_patterns_not_statically_checked": 174,
+    "xml_resources": 38
+  },
+  "kotlin_formatting": {
+    "version": "1.3.1",
+    "style": "android_studio",
+    "changed_since_intake": 15,
+    "ci_base_comparison_files": 1862,
+    "exit": 0,
+    "selected_paths_sha256": "d4eb5a9f9db83d79f0044f223d521eb8fab2056603be6a8c0634fa7d77914296"
+  },
+  "source_audit": {
+    "recorded_file_identities": 207,
+    "unique_paths": 191,
+    "source_mismatches": 0,
+    "compiled_boundary_mismatches": 0,
+    "receipt": "enhancement-source-audit.json",
+    "qualification_notes_retained": true
+  },
+  "secret_scanning": {
+    "scanner_version": "8.30.1",
+    "declaration_controls_passed": 472,
+    "declaration_controls_failed": 0,
+    "full_history_commits": 10393,
+    "full_history_findings": 0,
+    "review_file_export_count": 90,
+    "review_file_export_findings": 0,
+    "policy_sha256": "eabf9bbfcf3908d297b02f26cc56648c220a5d2d14171be1a28a40a897a736bd",
+    "full_history_admission": "complete fetched history; no shallow or missing-object bypass"
+  },
+  "limits": [
+    "No full local Android build: required cgroup memory observation remains UNKNOWN.",
+    "Host fixtures do not qualify physical device playback, native acoustic quality, live GitHub/provider execution, or full persistent integration.",
+    "Existing nonfatal compiler warnings remain. New hosted checks must qualify the published revision."
+  ]
+}

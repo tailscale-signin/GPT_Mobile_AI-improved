@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -72,11 +73,20 @@ internal fun GitHubWorkflowExecutionContent(
                 Text("Send a request in Chat to track its execution and acceptance evidence.", style = MaterialTheme.typography.bodyMedium)
             } else {
                 Text(snapshot.phase, style = MaterialTheme.typography.titleSmall)
+                val recoveryStatus = run?.let { GitHubTaskRecoveryStatus.project(it, snapshot, evidence.providerWaits[it.runId], evidence.providerWaitOwners[it.runId]) }
+                recoveryStatus?.let { recovery ->
+                    Column(Modifier.testTag("github-task-recovery-status"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(recovery.title, style = MaterialTheme.typography.titleSmall)
+                        Text(recovery.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Text("Acceptance: ${snapshot.acceptance.label}", style = MaterialTheme.typography.bodyMedium, color = acceptanceColor(snapshot.acceptance))
-                Text(
-                    GitHubAcceptanceStatus.entries.joinToString(" · ") { status -> "${snapshot.criteria.count { it.status == status }} ${status.label.lowercase()}" },
-                    style = MaterialTheme.typography.bodySmall
-                )
+                GitHubRequirementMeter(snapshot)
+                if (!snapshot.reconciliationRequired && !snapshot.approvalRequired && !snapshot.inconsistentRequirements) {
+                    snapshot.criteria.firstOrNull { it.status != GitHubAcceptanceStatus.PASS }?.guidance?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 snapshot.lastFreshObservationMillis?.let { observedAt ->
                     val time = remember(observedAt) { java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(observedAt)) }
                     Text("Last fresh observation: $time", style = MaterialTheme.typography.bodySmall)
@@ -111,7 +121,7 @@ internal fun GitHubWorkflowExecutionContent(
                     val prerequisitePending = evidence.prerequisiteRunId == run?.runId && evidence.prerequisiteFence == run?.ownershipFence
                     val prerequisiteEnabled = run != null && state.chatId == run.chatId && !approvalPending && state.approvals.isEmpty() && !state.submitting && state.pending.isEmpty() && !prerequisitePending
                     if (snapshot.providerRetrySchedulable) {
-                        OutlinedButton(onClick = { run?.let(onRetryProvider) }, enabled = prerequisiteEnabled) { Text("Retry after the provider deadline") }
+                        OutlinedButton(onClick = { run?.let(onRetryProvider) }, enabled = prerequisiteEnabled) { Text(if (recoveryStatus?.automaticResume == true) "Confirm resume schedule" else "Schedule resume") }
                     }
                     if (snapshot.authorityReviewAvailable) {
                         OutlinedButton(onClick = { run?.let(onRefreshAuthority) }, enabled = prerequisiteEnabled) { Text("Refresh changed authority") }
@@ -160,8 +170,10 @@ internal fun GitHubWorkflowExecutionContent(
                         }}"
                     )
                     if (evidence.limited) Text("The evidence index is bounded to its most recent entries. Export the incident for retained history.")
+                    if (snapshot.excludedRequirements > 0) Text("Outside the requested scope · ${snapshot.excludedRequirements}")
                     snapshot.criteria.forEach { criterion ->
                         Text("${criterion.status.label}: ${criterion.requirement}\n${criterion.detail}")
+                        criterion.evidenceSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
                     Text("Observed operations: ${snapshot.observedOperations}${if (snapshot.eventWindowComplete) "" else " in the current activity window"}")
                     snapshot.operations.forEach { group ->
@@ -200,4 +212,28 @@ private fun acceptanceColor(status: GitHubAcceptanceStatus) = when (status) {
     GitHubAcceptanceStatus.FAIL -> MaterialTheme.colorScheme.error
     GitHubAcceptanceStatus.BLOCKED -> MaterialTheme.colorScheme.tertiary
     GitHubAcceptanceStatus.NOT_TESTED -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable
+internal fun GitHubRequirementMeter(snapshot: GitHubWorkflowSnapshot) {
+    if (snapshot.criteria.isNotEmpty() && !snapshot.inconsistentRequirements) {
+        val verified = snapshot.criteria.count { it.status == GitHubAcceptanceStatus.PASS }
+        Column(Modifier.fillMaxWidth().testTag("github-requirement-progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("$verified of ${snapshot.criteria.size} requirements verified", style = MaterialTheme.typography.titleSmall)
+            LinearProgressIndicator(
+                progress = { verified.toFloat() / snapshot.criteria.size },
+                modifier = Modifier.fillMaxWidth(),
+                color = acceptanceColor(snapshot.acceptance)
+            )
+            val breakdown = GitHubAcceptanceStatus.entries.filter { it != GitHubAcceptanceStatus.PASS }.mapNotNull { status ->
+                snapshot.criteria.count { it.status == status }.takeIf { it > 0 }?.let { "$it ${status.label.lowercase()}" }
+            }
+            if (breakdown.isNotEmpty()) Text(breakdown.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            snapshot.criteria.firstOrNull { it.status != GitHubAcceptanceStatus.PASS }?.evidenceSummary?.let {
+                Text("First unfinished check · $it", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    } else if (!snapshot.inconsistentRequirements) {
+        Text("No required checks recorded yet.", style = MaterialTheme.typography.bodySmall)
+    }
 }

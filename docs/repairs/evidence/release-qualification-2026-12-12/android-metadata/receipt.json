@@ -1,0 +1,22 @@
+{
+  "scope": "Exact four private production metadata helper stages; actual ResolvedAgentTool declaration and GitHubPlanningContext constructor, with AgentTool and unrelated data-boundary ports.",
+  "full_android_qualified": false,
+  "apk_dex_measured": false,
+  "production_source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+  "source_sha256": "acd3ab002fcc9f405dd6b36add3d54baccb361d8bc160b5989ff4307a54c65fd",
+  "extracted_helpers_sha256": "1b180192d4d06ddb5f870f1e95a005b8c8068e6b11180282a30614942c85a232",
+  "resolved_declaration_sha256": "a427d2562151803a69f5d760e854e99b2af1c366e44d500b3c6f42f996f68cad",
+  "planning_constructor_sha256": "28fc8c88eea59963e947f6531ffddbf749acbd0157d95fdc44e0e8857bf7e25c",
+  "original_metadata_expressions_match": true,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "output": "JUnit version 4.13.2\n.....\nTime: 0.233\n\nOK (5 tests)\n\n",
+  "exclusions": [
+    "Complete ChatRepositoryImpl coroutine",
+    "Repository selection and live authorization",
+    "Evidence book restore and persistence",
+    "Android DEX packaging and physical-device behavior"
+  ],
+  "post_format_caller_sha256": "b44fdb87c6a40004f965ff3c7223f783671293158adab3f55b799c127af86806",
+  "post_format_helper_bytes_unchanged": true
+}

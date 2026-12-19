@@ -35,4 +35,13 @@ class ResponseSourceAppearanceTest {
             }
         }
     }
+
+    @Test fun gatewayColorRequiresModelAuthorshipIndependentlyOfTransport() {
+        val source = ResponseSource(ResponseTransport.GATEWAY, gatewayVerified = true)
+        for (origin in dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.entries) {
+            org.junit.Assert.assertEquals(origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, ResponseSourceAppearance.isGatewayModel(source, origin))
+        }
+        assertFalse(ResponseSourceAppearance.isGatewayModel(source, null))
+        assertFalse(ResponseSourceAppearance.isGatewayModel(ResponseSource(ResponseTransport.DIRECT), dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT))
+    }
 }

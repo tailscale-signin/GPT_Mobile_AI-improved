@@ -39,8 +39,9 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.github.GitHubCopilotExecutionOwner
 import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
-import dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel
 import dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode
+import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
+import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -54,26 +55,28 @@ internal fun GitHubProfilePicker(profiles: List<PlatformV2>, selectedUid: String
     Column {
         Text(if (global) "Default GitHub AI profile" else "Engineering AI profile", style = MaterialTheme.typography.titleSmall)
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.testTag("github_main_profile")) {
-            Text(selected?.name?.take(120) ?: if (selectedUid == null) "Choose an AI profile" else "Selected profile unavailable", maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(selected?.name?.let(::aiProfileDisplayName) ?: if (selectedUid == null) "Choose an AI profile" else "Selected profile unavailable", maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             profiles.filter { it.enabled }.forEach { profile ->
-                DropdownMenuItem(text = { Text(profile.name.take(120), maxLines = 2, overflow = TextOverflow.Ellipsis) }, onClick = {
+                DropdownMenuItem(text = { Text(aiProfileDisplayName(profile.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }, onClick = {
                     expanded = false
                     onSelect(profile.uid)
                 })
             }
         }
         selected?.let { profile ->
-            Text("Requested model: ${profile.model.ifBlank { "Not configured" }}", style = MaterialTheme.typography.bodySmall)
-            val location = if (profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) "On this device" else "Observed when the selected endpoint responds"
-            Text("Execution location: $location", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DetailsSection("Profile details") {
+                Text("Requested model: ${profile.model.ifBlank { "Not configured" }}", style = MaterialTheme.typography.bodySmall)
+                val location = if (profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) "On this device" else "Observed when the selected endpoint responds"
+                Text("Execution location: $location", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
-internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: GitHubProgrammerState, onProfile: (String?) -> Unit, onIndex: (Boolean) -> Unit, onPrepare: () -> Unit, onSettings: (GitHubChatProfileOverride) -> Unit = {}, onExport: () -> Unit = {}, onOpenRepositoryMap: (() -> Unit)? = null, onDecisionMode: (GitHubDecisionMode) -> Unit = {}, onCopilotEnabled: (Boolean) -> Unit = {}, onBatchModes: suspend (String, String) -> Set<String> = { _, _ -> emptySet() }, onAdmissionSetting: (suspend (String, String, GatewayAdmissionSetting?) -> GatewayAdmissionSetting)? = null, onOpenInventory: (() -> Unit)? = null) {
+internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: GitHubProgrammerState, onProfile: (String?) -> Unit, onIndex: (Boolean) -> Unit, onPrepare: () -> Unit, onSettings: (GitHubChatProfileOverride) -> Unit = {}, onExport: () -> Unit = {}, onOpenRepositoryMap: (() -> Unit)? = null, onDecisionMode: (GitHubDecisionMode) -> Unit = {}, onCopilotEnabled: (Boolean) -> Unit = {}, onBatchModes: suspend (String, String) -> Set<String> = { _, _ -> emptySet() }, onAdmissionSetting: (suspend (String, String, GatewayAdmissionSetting?) -> GatewayAdmissionSetting)? = null, onOpenInventory: (() -> Unit)? = null, onManageConnections: (() -> Unit)? = null) {
     var inspection by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var controlGateway by remember { mutableStateOf<String?>(null) }
     controlGateway?.let { uid -> GatewayControlSettingsDialog(onDismiss = { controlGateway = null }, initialProfileUid = uid) }
@@ -81,8 +84,15 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
         ConnectionDoctorDialog(onDismiss = { inspection = null }, initialProfileUid = profileUid, engineeringGateway = engineering)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Connection & workspace", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(workspace.connection?.name ?: "Connect a GitHub account", style = MaterialTheme.typography.bodyMedium)
+        workspace.selection?.let { Text("${it.fullName} · ${it.ref}", style = MaterialTheme.typography.bodySmall) }
+        onManageConnections?.let { manage -> TextButton(onClick = manage) { Text("Manage connections") } }
         GitHubProfilePicker(state.profiles, state.selectedProfileUid ?: state.profileUid ?: state.profileOverrideUid, onProfile)
         OutlinedButton(onClick = { state.profileUid?.let { inspection = it to false } }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_test_connection")) { Text("Test AI connection") }
+        state.profileUid?.takeIf { state.privacyModeLocked == false }?.let {
+            DetailsSection("Advanced tool configuration") { ProfileToolIntelligencePanel(it, state.profileSettings, state.context, onSettings, onManageConnections) }
+        }
         onOpenInventory?.let { open ->
             OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag("github_tools_features")) { Text("Tools and features") }
         }
@@ -97,7 +107,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Cache source files", style = MaterialTheme.typography.titleSmall)
-                Text("Cache file contents for on-demand reads and progressive Repository map analysis on this phone. Gateway is optional.", style = MaterialTheme.typography.bodySmall)
+                Text("Automatically prepare source search and Repository map data for the selected revision in small background batches on this phone. Preparation pauses during active work. Gateway is optional.", style = MaterialTheme.typography.bodySmall)
             }
             Switch(state.prepareIndex, onIndex, modifier = Modifier.testTag("github_index_option"))
         }
@@ -117,7 +127,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 onSettings(state.profileSettings.copy(sampling = it))
             }
             GitHubRecoveryConsultSetting(state, onSettings)
-            if (state.profileSettings.intelligenceLevel in dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview.levels) {
+            run {
                 val key = state.patchReviewerKey
                 GitHubOverrideSwitch(
                     "Independent patch review",
@@ -127,7 +137,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = key.takeIf { enabled })) }
             }
-            if (state.profileSettings.intelligenceLevel == GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE) {
+            run {
                 val key = state.engineeringTeamKey
                 GitHubOverrideSwitch(
                     "Engineering team",
@@ -138,10 +148,17 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 ) { enabled -> onSettings(state.profileSettings.copy(engineeringTeamConsent = key.takeIf { enabled })) }
             }
         }
-        GitHubSettingsSection("Desktop Gateway", state.profiles.firstOrNull { it.uid == state.profileSettings.engineeringGatewayProfileUid }?.name ?: "Automatic for connected gateways") {
+        val gatewayUid = state.profileSettings.engineeringGatewayProfileUid
+        val gateway = dev.chungjungsoo.gptmobile.data.github.engineeringGatewayProfile(state.profiles, gatewayUid)
+        val gatewayLabel = when {
+            gatewayUid == null -> "Automatic gateway"
+            gateway != null -> gateway.name
+            else -> "Selected Gateway unavailable"
+        }
+        GitHubSettingsSection("Desktop Gateway", if (gatewayUid == null) "Automatic for connected gateways" else gatewayLabel) {
             var gatewayMenu by remember { mutableStateOf(false) }
-            OutlinedButton(onClick = { gatewayMenu = true }, enabled = state.profileUid != null) {
-                Text(state.profiles.firstOrNull { it.uid == state.profileSettings.engineeringGatewayProfileUid }?.name ?: "Automatic gateway")
+            OutlinedButton(onClick = { gatewayMenu = true }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_gateway_selection")) {
+                Text(gatewayLabel)
             }
             DropdownMenu(gatewayMenu, { gatewayMenu = false }) {
                 DropdownMenuItem(text = { Text("Automatic gateway") }, onClick = {
@@ -155,13 +172,55 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                     })
                 }
             }
-            Text("GitHub uses the selected profile’s verified local gateway automatically. Choose a different connection here if needed.", style = MaterialTheme.typography.bodySmall)
-            val gateway = dev.chungjungsoo.gptmobile.data.github.engineeringGatewayProfile(state.profiles, state.profileSettings.engineeringGatewayProfileUid)
+            Text(
+                when {
+                    gatewayUid == null -> "GitHub uses the selected profile’s verified local gateway automatically. Choose a different connection here if needed."
+                    gateway == null -> "The saved Gateway is disabled or unavailable. Choose a connection or Automatic gateway to continue."
+                    else -> "Gateway jobs use ${gateway.name}. Choose a different connection here if needed."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+            var routeMenu by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { routeMenu = true }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_gateway_execution_policy")) {
+                Text(state.profileSettings.gatewayExecutionPolicy.title)
+            }
+            DropdownMenu(routeMenu, { routeMenu = false }) {
+                dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.entries.forEach { policy ->
+                    DropdownMenuItem(text = { Text(policy.title) }, onClick = {
+                        routeMenu = false
+                        onSettings(state.profileSettings.copy(gatewayExecutionPolicy = policy))
+                    })
+                }
+            }
+            Text(state.profileSettings.gatewayExecutionPolicy.description, style = MaterialTheme.typography.bodySmall)
+            var answerMenu by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { answerMenu = true }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_final_answer_policy")) {
+                Text(state.profileSettings.finalAnswerPolicy.title)
+            }
+            DropdownMenu(answerMenu, { answerMenu = false }) {
+                dev.chungjungsoo.gptmobile.data.github.FinalGitHubAnswerPolicy.entries.forEach { policy ->
+                    DropdownMenuItem(text = { Text(policy.title) }, onClick = {
+                        answerMenu = false
+                        onSettings(state.profileSettings.copy(finalAnswerPolicy = policy))
+                    })
+                }
+            }
+            Text(state.profileSettings.finalAnswerPolicy.description, style = MaterialTheme.typography.bodySmall)
             val inference = state.profiles.singleOrNull { it.enabled && it.uid == state.profileUid }
             val account = workspace.connection?.connectionUid
             val repository = workspace.selection?.fullName
             if (inference != null && gateway != null && account != null && repository != null && !dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.supportsSavedJobs(inference)) {
                 val consentKey = dev.chungjungsoo.gptmobile.data.github.GatewayGraphSharing.key(inference, account, repository, gateway.uid)
+                Text(
+                    when {
+                        state.privacyModeLocked != false -> "AI source sharing is unavailable under the current Privacy Mode policy."
+                        state.profileSettings.graphSharingConsent == consentKey -> "Repository map sharing allowed for the selected destination. Live source access still requires verification."
+                        else -> "Repository map sharing disabled for the selected destination. AI source inspection on this Gateway is blocked until you review and enable sharing."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("github_map_sharing_readiness")
+                )
+                Text("Destination: ${inference.model} through ${gateway.name} · $repository. Map sharing does not grant repository writes or CI execution.", style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Share repository map results from $repository with ${inference.model}", Modifier.weight(1f))
                     Switch(
@@ -238,7 +297,14 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 }
             }
         }
-        GitHubSettingsSection("GitHub Copilot", if (state.copilotEnabled) "Allowed for this conversation" else "Cloud tasks and reviews · Off") {
+        GitHubSettingsSection(
+            "GitHub Copilot",
+            when {
+                state.copilotEnabled -> "Enabled for this conversation"
+                state.copilotPluginEnabled && state.chatId == null -> "On by default for GitHub chats"
+                else -> "Cloud tasks and reviews · Off"
+            }
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Allow Copilot for this chat", Modifier.weight(1f))
                 Switch(
@@ -252,9 +318,9 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 if (!state.copilotPluginEnabled) {
                     "Enable Copilot in GitHub plugin settings to use it here."
                 } else if (state.chatId == null) {
-                    "Start or open a GitHub conversation to configure its consent."
+                    "Copilot is on by default when you start a saved GitHub conversation. Its account and repository permissions are checked before any work starts."
                 } else {
-                    "Turning this off blocks new calls. Accepted cloud tasks continue on GitHub."
+                    "Progress shows what is being delegated to Copilot and the state GitHub reports. Turning this off blocks new Copilot work. Accepted cloud tasks continue on GitHub."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -281,7 +347,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
             }
             Text(
                 if (state.profileSettings.copilotExecutionOwner == GitHubCopilotExecutionOwner.GATEWAY) {
-                    "The selected engineering gateway saves and monitors cloud tasks while this app is closed. Enable Copilot in the Gateway's GitHub settings and connect its own GitHub account. An unavailable Gateway pauses this route."
+                    "The selected engineering gateway saves and monitors cloud tasks while this app is closed. Copilot is on by default in the Gateway; connect its own eligible GitHub account. An unavailable Gateway pauses this route."
                 } else {
                     "No Gateway is required. The app submits directly to GitHub and saves the task ID. GitHub continues accepted tasks while the app is closed; reopen this chat to check progress."
                 },
@@ -348,7 +414,6 @@ private fun GitHubRecoveryConsultSetting(state: GitHubProgrammerState, onChange:
     val adviceConsent = state.profileSettings.recoveryConsultConsent
     val executionConsent = state.profileSettings.recoveryExecutionConsent
     val consent = executionConsent ?: adviceConsent
-    if (state.profileSettings.intelligenceLevel != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && consent == null) return
     val executionUnavailableReason = state.profiles.singleOrNull { it.uid == state.profileUid }
         ?.let(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult::executionUnavailableReason)
     val candidates = if (state.privacyModeLocked == false) state.recoveryAdvisors else emptyMap()
@@ -393,35 +458,20 @@ private fun GitHubRecoveryConsultSetting(state: GitHubProgrammerState, onChange:
 @Composable
 private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Boolean, configuredCallLimit: Int?, onChange: (GitHubChatProfileOverride) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    var intelligenceMenu by remember { mutableStateOf(false) }
     var nextActionMenu by remember { mutableStateOf(false) }
     var workflowMenu by remember { mutableStateOf(false) }
     var contextMenu by remember { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("GitHub chat preferences", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Behavior", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text("Saved for this AI profile · ${engineeringLabel(value.engineeringMode)} budget", style = MaterialTheme.typography.bodySmall)
-            Column {
-                Text("Intelligence level", style = MaterialTheme.typography.titleSmall)
-                OutlinedButton(onClick = { intelligenceMenu = true }, enabled = enabled, modifier = Modifier.testTag("github_intelligence_level")) {
-                    Text(value.intelligenceLevel.title)
-                }
-                DropdownMenu(expanded = intelligenceMenu, onDismissRequest = { intelligenceMenu = false }) {
-                    GitHubIntelligenceLevel.entries.forEach { level ->
-                        DropdownMenuItem(text = { Text(level.title) }, onClick = {
-                            intelligenceMenu = false
-                            onChange(value.copy(intelligenceLevel = level))
-                        })
-                    }
-                }
-                Text(value.intelligenceLevel.description, style = MaterialTheme.typography.bodySmall)
-            }
+            Text("Intelligence follows the chat's Instant to PRO setting. Profile defaults retain the saved GitHub strategy.", style = MaterialTheme.typography.bodySmall)
             GitHubOverrideSwitch("Web search", "Search the web and read source pages.", value.webSearch, enabled) { onChange(value.copy(webSearch = it)) }
-            GitHubOverrideSwitch("GitHub tools", "Use the connected repository and review changes before committing.", value.githubTools, enabled) { onChange(value.copy(githubTools = it)) }
+            GitHubProfileToolAccess(value, enabled, onChange)
             Column {
                 Text("Repository context", style = MaterialTheme.typography.titleSmall)
-                OutlinedButton(onClick = { contextMenu = true }, enabled = enabled && value.githubTools, modifier = Modifier.testTag("github_context_variant")) {
+                OutlinedButton(onClick = { contextMenu = true }, enabled = enabled, modifier = Modifier.testTag("github_context_variant")) {
                     Text(repositoryContextLabel(value.contextVariant))
                 }
                 DropdownMenu(expanded = contextMenu, onDismissRequest = { contextMenu = false }) {
@@ -432,7 +482,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
                         })
                     }
                 }
-                Text("Task context selects source ranges, repository guidance and test candidates for your request. Semantic context adds local similarity ranking. All choices keep the selected model, permissions and source revision.", style = MaterialTheme.typography.bodySmall)
+                Text("Recommended · Task context prepares relevant source, guidance and tests for your request.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             GitHubOverrideSwitch("Evidence-based progress summaries", "Show what changed and why it matters as verified findings arrive.", value.evidenceElaboration, enabled) { onChange(value.copy(evidenceElaboration = it)) }
             TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced settings" else "Advanced settings") }
@@ -517,7 +567,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
 }
 
 @Composable
-private fun GitHubSettingsSection(title: String, summary: String, content: @Composable () -> Unit) {
+internal fun GitHubSettingsSection(title: String, summary: String, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -542,11 +592,12 @@ private fun engineeringLabel(mode: EngineeringMode): String = when (mode) {
     EngineeringMode.QUICK -> "Fast"
     EngineeringMode.STANDARD -> "Balanced"
     EngineeringMode.DEEP -> "Thorough"
+    EngineeringMode.OFF -> "Use AI profile limits"
     else -> mode.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
 @Composable
-private fun GitHubOverrideSwitch(title: String, description: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun GitHubOverrideSwitch(title: String, description: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -557,18 +608,18 @@ private fun GitHubOverrideSwitch(title: String, description: String, checked: Bo
 }
 
 @Composable
-private fun GatewayAdmissionControl(loadOrToggle: suspend (GatewayAdmissionSetting?) -> GatewayAdmissionSetting) {
+internal fun GatewayAdmissionControl(loadReadiness: suspend (GatewayAdmissionSetting?) -> GatewayAdmissionSetting) {
     val scope = rememberCoroutineScope()
     var observed by remember { mutableStateOf<GatewayAdmissionSetting?>(null) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    fun request(previous: GatewayAdmissionSetting?) {
+    fun request() {
         if (busy) return
         busy = true
         failed = false
         scope.launch {
             try {
-                observed = loadOrToggle(previous)
+                observed = loadReadiness(null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -581,23 +632,29 @@ private fun GatewayAdmissionControl(loadOrToggle: suspend (GatewayAdmissionSetti
     }
     val current = observed
     if (current != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Allow new saved engineering jobs")
-                Text(
-                    if (current.principalId == "network:shared") "Read-only on a shared network. Change admission in Windows Gateway Settings." else "Applies to your account on this Gateway.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+        Text(if (current.enabled && current.principalId != "network:shared") "Ready for engineering jobs" else "Gateway setup needed")
+        Text(
+            when {
+                current.principalId == "network:shared" -> "Connect this phone to the PC’s owner account in Gateway settings."
+                !current.enabled -> "Update Gateway or complete setup on the PC, then refresh readiness."
+                else -> "Engineering runs automatically for this account. You can stop individual jobs from their task controls."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+    OutlinedButton(onClick = { request() }, enabled = !busy) {
+        Text(
+            if (busy) {
+                "Checking readiness…"
+            } else if (current == null) {
+                "Check engineering readiness"
+            } else {
+                "Refresh readiness"
             }
-            Switch(checked = current.enabled, enabled = !busy && current.principalId != "network:shared", onCheckedChange = { request(current) })
-        }
-    } else {
-        OutlinedButton(onClick = { request(null) }, enabled = !busy) {
-            Text(if (busy) "Reading Gateway setting…" else "Check saved-job setting")
-        }
-        if (failed) {
-            Text("Current setting unknown. Check the connection, host version and engineering access, then read it again.", style = MaterialTheme.typography.bodySmall)
-        }
+        )
+    }
+    if (failed) {
+        Text("Readiness is unknown. Check the connection, host version and engineering access, then try again.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -1,0 +1,33 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "exit_code": 0,
+  "python_tests_run": 1276,
+  "python_tests_skipped": 7,
+  "python_tests_passed": 1269,
+  "stdout_stderr_sha256": "41ef4b1bb87f882f3985fdb016905b1164a0a20eacaf90a70a011c80ff5b6508",
+  "other_checks": [
+    "CI policy",
+    "architecture and agent metadata",
+    "source-bound feature map",
+    "diagnostic schema",
+    "app audit inventory",
+    "dependency catalog",
+    "Gateway package contract",
+    "secret scan",
+    "Android regex:2685 literals,174 dynamic patterns skipped,0 errors",
+    "resources:38 XML files,icons and QNN provenance",
+    "git diff --check"
+  ],
+  "kotlin_formatting": {
+    "command": "ktlint1.3.1 on all34 changed Kotlin files",
+    "exit_code": 0
+  },
+  "host_positive_cases": 347,
+  "receipt_source_identities_checked": 264,
+  "receipt_source_mismatches": 0,
+  "limitations": [
+    "Host success does not execute Android APK, physical device timing, actual CTC/Nemotron models or live service workflows.",
+    "Seven Python cases skipped by existing suite guards.",
+    "Full Android compilation admission returned UNKNOWN and was not bypassed."
+  ]
+}

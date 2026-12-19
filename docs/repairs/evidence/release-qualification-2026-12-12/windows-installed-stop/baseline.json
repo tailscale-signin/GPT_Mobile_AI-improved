@@ -1,0 +1,14 @@
+{
+  "base_commit": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+  "scope": "Controlled host Windows UI adapter and original installed-launch stop call; not native Windows qualification",
+  "original_signature_adapter": "Ignores the new callback argument and invokes the unchanged original three-argument function",
+  "tests_run": 1,
+  "failures": 0,
+  "errors": 1,
+  "expected_error": "desktop.manager.ManagerRequestError: Active work must finish before restarting",
+  "sources": {
+    "gateway/desktop/windows/setup_smoke.py": "f8db6d00a49cfae1cd3f28d1ed6459cff9b82755a7ccf30304c0d3ea363135d4",
+    "gateway/desktop/smoke_windows.py": "e04a0297b08d0ba6b18472ef69c4cee55b2bc5c53e814aac74362076a726de0a",
+    "gateway/tests/test_gateway_windows_setup_smoke.py": "6c876e0fe5f25b2630e75a581900c71a14462b77eb0e6fb8c26a54212b388f8b"
+  }
+}

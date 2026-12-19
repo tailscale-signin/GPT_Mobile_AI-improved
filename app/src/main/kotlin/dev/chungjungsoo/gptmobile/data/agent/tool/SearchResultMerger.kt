@@ -88,7 +88,7 @@ internal object SearchResultMerger {
         fun payload(group: Group, retain: Boolean): JsonObject = buildJsonObject {
             val representative = group.representative.source.toMutableMap()
             // Fill only absent metadata; never invent or combine conflicting snippets.
-            for (field in listOf("title", "snippet", "publishedDate", "publisher", "language")) {
+            for (field in listOf("title", "snippet", "publishedDate", "publisher", "language", "originalUrl", "syndicatedFrom", "canonicalUrl")) {
                 val value = (representative[field] as? JsonPrimitive)?.content.orEmpty()
                 if (value.isBlank() || (field == "title" && value == group.representative.url.navigationUrl)) {
                     group.aliases.firstNotNullOfOrNull { (it[field] as? JsonPrimitive)?.takeIf { item -> item.isString && item.content.isNotBlank() } }?.let { representative[field] = it }

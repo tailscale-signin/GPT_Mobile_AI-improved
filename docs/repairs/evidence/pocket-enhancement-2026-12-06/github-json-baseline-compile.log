@@ -1,0 +1,6 @@
+/workspace/scratch/d1221bc206ab/validation/enhance-json-baseline/GitHubJsonResultHostTest.kt:28:32: error: unresolved reference 'getValue' on receiver of type 'JsonElement'.
+            val items = result.getValue("items").jsonArray
+                               ^^^^^^^^
+/workspace/scratch/d1221bc206ab/validation/enhance-json-baseline/GitHubJsonResultHostTest.kt:31:54: error: no 'get' operator method providing array access.
+            assertEquals(JsonPrimitive(false), result["has_more"])
+                                                     ^^^^^^^^^^^^

@@ -32,19 +32,22 @@ class ToolTrustStore @Inject constructor(@ApplicationContext context: Context) {
             write()
         }
     }
+    internal fun explicitlyRevoked(connection: ToolConnection, tool: String, scope: ScopedToolGrant? = null): Boolean =
+        (listOf(connectionKey(connection.connectionUid), key(connection, tool), providerKey(connection)) + listOfNotNull(scope?.let { scopedKey(connection, tool, it) })).any { preferences.getBoolean("revoked:$it", false) }
+
     fun allows(connection: ToolConnection, tool: String): Boolean =
         allowed(connection, providerKey(connection)) { preferences.getBoolean(providerKey(connection), false) } ||
             allowed(connection, key(connection, tool)) { preferences.getBoolean(key(connection, tool), false) }
     fun allow(connection: ToolConnection, tool: String) = allow(connection, tool, null)
     internal fun allow(connection: ToolConnection, tool: String, approval: Approval?) {
         grant(connection, key(connection, tool), approval) {
-            check(preferences.edit().putBoolean(key(connection, tool), true).putString("label:" + key(connection, tool), "${connection.name} · $tool · all models · permanent").commit())
+            check(preferences.edit().remove("revoked:" + key(connection, tool)).putBoolean(key(connection, tool), true).putString("label:" + key(connection, tool), "${connection.name} · $tool · all models · permanent").commit())
         }
     }
     fun allowProvider(connection: ToolConnection) = allowProvider(connection, null)
     internal fun allowProvider(connection: ToolConnection, approval: Approval?) {
         grant(connection, providerKey(connection), approval) {
-            check(preferences.edit().putBoolean(providerKey(connection), true).putString("label:" + providerKey(connection), "${connection.name} · all tools · all models · permanent").commit())
+            check(preferences.edit().remove("revoked:" + providerKey(connection)).putBoolean(providerKey(connection), true).putString("label:" + providerKey(connection), "${connection.name} · all tools · all models · permanent").commit())
         }
     }
     fun allowScoped(connection: ToolConnection, tool: String, scope: ScopedToolGrant, now: Long = System.currentTimeMillis()) = allowScoped(connection, tool, scope, null, now)
@@ -52,7 +55,7 @@ class ToolTrustStore @Inject constructor(@ApplicationContext context: Context) {
         require(scope.chatId > 0 && scope.schemaHash.isNotBlank())
         // Resource arguments can include signed URLs or private paths. Persist only their digest.
         grant(connection, scopedKey(connection, tool, scope), approval) {
-            check(preferences.edit().putLong(scopedKey(connection, tool, scope), now + 3_600_000L).putString("label:" + scopedKey(connection, tool, scope), "${connection.name} · $tool · chat ${scope.chatId} · scope ${scope.key().take(12)}").commit())
+            check(preferences.edit().remove("revoked:" + scopedKey(connection, tool, scope)).putLong(scopedKey(connection, tool, scope), now + 3_600_000L).putString("label:" + scopedKey(connection, tool, scope), "${connection.name} · $tool · chat ${scope.chatId} · scope ${scope.key().take(12)}").commit())
         }
     }
     fun allowsScoped(connection: ToolConnection, tool: String, scope: ScopedToolGrant, now: Long = System.currentTimeMillis()): Boolean =
@@ -67,27 +70,46 @@ class ToolTrustStore @Inject constructor(@ApplicationContext context: Context) {
         check(preferences.edit().putString(key, fingerprint).commit())
         return changed
     }
-    fun grants(): List<Pair<String, String>> = preferences.all.entries.filter { !it.key.startsWith("label:") && !it.key.startsWith("catalog:") && (it.value == true || (it.value is Long && (it.value as Long) > System.currentTimeMillis())) }.map { (key, value) ->
+    fun grants(): List<Pair<String, String>> = preferences.all.entries.filter { !it.key.startsWith("label:") && !it.key.startsWith("catalog:") && !it.key.startsWith("revoked:") && !it.key.startsWith("revoked-label:") && (it.value == true || (it.value is Long && (it.value as Long) > System.currentTimeMillis())) }.map { (key, value) ->
         key to ((preferences.getString("label:$key", null) ?: "Saved grant · ${key.substringBefore(':')}") + if (value is Long) " · expires ${java.util.Date(value)}" else "")
     }
+    fun revokedModeAccess(): List<Pair<String, String>> = preferences.all.entries.filter { it.key.startsWith("revoked:") && it.value == true }.map {
+        val key = it.key.removePrefix("revoked:")
+        key to (preferences.getString("revoked-label:$key", null) ?: "Saved permission")
+    }
+
+    /** An explicit Settings action restores mode defaults, never a global remembered grant. */
+    fun restoreModeAccess(key: String) = synchronized(mutationLock) {
+        check(revocations.snapshot(listOf("grant:$key", "connection:${key.substringBefore(':')}")) != null) { "Permission revocation is still being saved." }
+        check(preferences.edit().remove("revoked:$key").remove("revoked-label:$key").commit())
+    }
+
     internal fun denyGrant(key: String) = revocations.begin("grant:$key")
     internal fun denyConnection(connectionUid: String) = revocations.begin("connection:$connectionUid")
     fun revokeGrant(key: String) = revokeGrant(key, denyGrant(key))
     internal fun revokeGrant(key: String, denial: ToolGrantRevocations.Ticket, release: Boolean = true) = synchronized(mutationLock) {
         require(denial.scope == "grant:$key")
-        check(preferences.edit().remove(key).remove("label:$key").commit())
+        check(preferences.edit().putString("revoked-label:$key", preferences.getString("label:$key", null)).remove(key).remove("label:$key").putBoolean("revoked:$key", true).commit())
         if (release) revocations.complete(denial)
     }
     fun revoke(connectionUid: String) = revoke(connectionUid, denyConnection(connectionUid))
-    internal fun revoke(connectionUid: String, denial: ToolGrantRevocations.Ticket, release: Boolean = true) = synchronized(mutationLock) {
+    internal fun revoke(connectionUid: String, denial: ToolGrantRevocations.Ticket, release: Boolean = true, revokeAutomatic: Boolean = true) = synchronized(mutationLock) {
         require(denial.scope == "connection:$connectionUid")
         val prefix = "$connectionUid:"
         val editor = preferences.edit()
         preferences.all.keys.filter { it.startsWith(prefix) || it.startsWith("label:$prefix") }.forEach(editor::remove)
+        // User revocation survives process death and blocks future mode requests.
+        // Credential replacement only invalidates old grants and generations; it
+        // never creates or clears this explicit user decision.
+        if (revokeAutomatic) {
+            editor.putBoolean("revoked:${connectionKey(connectionUid)}", true)
+                .putString("revoked-label:${connectionKey(connectionUid)}", "Connection · all tools")
+        }
         check(editor.commit())
         if (release) revocations.complete(denial)
     }
     internal fun finishRevocation(denial: ToolGrantRevocations.Ticket) = revocations.complete(denial)
+    private fun connectionKey(connectionUid: String) = "$connectionUid:connection"
     private fun providerKey(connection: ToolConnection): String {
         val identity = "${connection.endpointUrl}|${connection.authType}|${connection.oauthClientId}|*"
         return "${connection.connectionUid}:" + MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it) }

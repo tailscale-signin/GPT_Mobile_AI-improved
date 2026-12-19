@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityReadContext
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySignedRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewaySurfacePolicy
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -10,7 +13,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +30,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayEngineeringClientTest {
+    @Test fun cachedCapabilitiesCannotCrossAnAuthorityChangeDuringAnInFlightRead() = runTest {
+        var authority = "original-session"
+        var calls = 0
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val paired = object : GatewayPairedRequestSource {
+            override suspend fun identity(config: ProviderRequestConfig) = authority
+            override suspend fun prepare(config: ProviderRequestConfig, method: String, path: String, body: String): GatewaySignedRequest? = null
+        }
+        http(
+            MockEngine {
+                calls++
+                if (calls == 1) {
+                    entered.complete(Unit)
+                    release.await()
+                }
+                respond("""{"service":"engineering-gateway","protocol_version":1,"enabled":true,"principal_id":"owner"}""")
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http, pairedRequests = paired)
+            val first = async { runCatching { client.capabilities(config) } }
+            entered.await()
+            authority = "replacement-session"
+            release.complete(Unit)
+            assertEquals(GatewayAdmissionReason.IDENTITY_MISMATCH, (first.await().exceptionOrNull() as GatewayAdmissionException).reason)
+            assertEquals("owner", client.capabilities(config).principalId)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun passiveCapabilityReuseNeverSatisfiesOwnedAuditsOrExplicitMutationAdmission() = runTest {
+        var calls = 0
+        http(
+            MockEngine { request ->
+                assertEquals("GET", request.method.value)
+                calls++
+                respond("""{"service":"engineering-gateway","protocol_version":1,"enabled":true,"principal_id":"owner"}""")
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http)
+            repeat(3) { client.capabilities(config) }
+            assertEquals(1, calls)
+            withContext(GatewayCapabilityReadContext()) { client.capabilities(config) }
+            assertEquals(2, calls)
+            client.principal(config, forceRefresh = true)
+            assertEquals(3, calls)
+            client.capabilities(config.copy(profileRevision = "changed-profile"))
+            assertEquals(4, calls)
+        }
+    }
+
     @Test fun changingSavedJobAdmissionBindsTheInstallationAccountAndObservedRevision() = runTest {
         var calls = 0
         http(
@@ -61,6 +118,40 @@ class GatewayEngineeringClientTest {
             val setting = client.admissionSetting(config, null)
             assertTrue(runCatching { client.admissionSetting(config, setting) }.exceptionOrNull() is IllegalArgumentException)
             assertEquals(1, calls)
+        }
+    }
+
+    @Test fun repeatedPreviewRevalidatesAndCannotReuseAfterAccessIsDenied() = runTest {
+        val job = "eng_" + "a".repeat(32)
+        val receipt = "ev_" + "b".repeat(24)
+        val body = """{"preview":"móvel"}"""
+        val tag = GatewayResultPages.entityTag(body)
+        var calls = 0
+        http(
+            MockEngine { request ->
+                val header = request.headers["If-None-Match"]
+                when (++calls) {
+                    1, 4 -> {
+                        assertNull(header)
+                        respond(body, headers = headersOf("ETag", tag))
+                    }
+                    2 -> {
+                        assertEquals(tag, header)
+                        respond("", HttpStatusCode.NotModified, headersOf("ETag", tag))
+                    }
+                    else -> {
+                        assertEquals(tag, header)
+                        respond("{}", HttpStatusCode.Forbidden)
+                    }
+                }
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http)
+            assertEquals(body, client.evidence(config, job, receipt))
+            assertEquals(body, client.evidence(config, job, receipt))
+            assertTrue(runCatching { client.evidence(config, job, receipt) }.isFailure)
+            assertEquals(body, client.evidence(config, job, receipt))
+            assertEquals(4, calls)
         }
     }
 
@@ -580,6 +671,75 @@ class GatewayEngineeringClientTest {
             }
         }
     }
+
+    @Test fun pauseSendsExplicitUserIntentAndExactCheckpointWithoutMergeApproval() = runTest {
+        val observed = job.copy(state = "IMPLEMENT", mergeReady = false, acceptedAt = 1.0, serverNow = 2.0, detachSafe = true, commandId = "saved-request", taskScope = "implement", pauseSupported = true, controlObservation = freshControlObservation())
+        val pending = GatewayEngineeringPause(
+            schema = "gateway.engineering-pause.v1", status = "REQUESTED", pauseId = "pause_" + "c".repeat(32), jobId = job.id,
+            requestId = "saved-request", repository = job.repository, branch = job.branch, taskScope = "implement",
+            checkpointRevision = job.revision, requestRevision = job.revision, requestedAt = 2.0
+        )
+        var calls = 0
+        http(
+            MockEngine { request ->
+                calls++
+                assertEquals("pause-engineering-task", request.headers["X-Gateway-User-Action"])
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                assertEquals(job.headSha, body.getValue("head_sha").jsonPrimitive.content)
+                assertEquals(job.revision.toString(), body.getValue("revision").jsonPrimitive.content)
+                assertFalse("pr" in body)
+                respond(Json.encodeToString(observed.copy(pause = pending)))
+            }
+        ).use { http ->
+            val client = GatewayEngineeringClient(http)
+            val result = client.control(config, observed, "pause")
+            assertEquals("REQUESTED", result.pause?.status)
+            assertTrue(runCatching { client.control(config, result, "pause") }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(runCatching { client.control(config, result.copy(mergeReady = true), "approve") }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun resumeAndKeepRunningSendOriginalPauseIdentityWithoutCreatingAnotherJob() = runTest {
+        val observed = job.copy(state = "IMPLEMENT", mergeReady = false, acceptedAt = 1.0, serverNow = 2.0, detachSafe = true, commandId = "saved-request", taskScope = "implement", pauseSupported = true, controlObservation = freshControlObservation())
+        val pending = GatewayEngineeringPause(
+            schema = "gateway.engineering-pause.v1", status = "REQUESTED", pauseId = "pause_" + "c".repeat(32), jobId = job.id,
+            requestId = "saved-request", repository = job.repository, branch = job.branch, taskScope = "implement",
+            checkpointRevision = job.revision, requestRevision = job.revision, requestedAt = 1.0
+        )
+        for (pause in listOf(pending, pending.copy(status = "PAUSED", confirmedRevision = job.revision, confirmedAt = 1.5, phase = "IMPLEMENT", headSha = job.headSha))) {
+            http(
+                MockEngine { request ->
+                    assertTrue(request.url.encodedPath.endsWith("jobs/${job.id}/resume"))
+                    assertEquals("resume-engineering-task", request.headers["X-Gateway-User-Action"])
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals(pause.pauseId, body.getValue("pause_id").jsonPrimitive.content)
+                    assertEquals(job.headSha, body.getValue("head_sha").jsonPrimitive.content)
+                    assertFalse("pr" in body)
+                    val revision = job.revision + if (pause.status == "PAUSED") 1 else 0
+                    respond(Json.encodeToString(observed.copy(revision = revision, pause = pause.copy(status = if (pause.status == "PAUSED") "RESUMED" else "WITHDRAWN", checkpointRevision = revision, resumedRevision = revision, resumedAt = 2.0))))
+                }
+            ).use { http ->
+                val result = GatewayEngineeringClient(http).control(config, observed.copy(pause = pause), "resume")
+                assertEquals(job.id, result.id)
+                assertEquals(job.deadline, result.deadline, 0.0)
+                assertEquals(if (pause.status == "PAUSED") "RESUMED" else "WITHDRAWN", result.pause?.status)
+                assertFalse(result.mergeReady)
+            }
+        }
+    }
+
+    @Test fun savedJobSerializationCannotRestoreLiveControlAuthority() {
+        val current = job.copy(state = "IMPLEMENT", mergeReady = false, acceptedAt = 1.0, serverNow = 2.0, detachSafe = true, commandId = "saved-request", taskScope = "implement", pauseSupported = true, controlObservation = freshControlObservation())
+        assertTrue(current.controls.canPause)
+        val encoded = Json.encodeToString(current)
+        assertFalse(encoded.contains("controlObservation"))
+        val restored = Json.decodeFromString<GatewayEngineeringJob>(encoded)
+        assertNull(restored.controlObservation)
+        assertFalse(restored.controls.canPause)
+    }
+
+    private fun freshControlObservation() = GatewayEngineeringControlObservation(System.nanoTime() / 1_000_000, dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch)
 
     @Test fun rejectedRequestsExposeNoServerBodyOrCredentials() = runTest {
         http(MockEngine { respond("private source and credentials", HttpStatusCode.Conflict) }).use { http ->

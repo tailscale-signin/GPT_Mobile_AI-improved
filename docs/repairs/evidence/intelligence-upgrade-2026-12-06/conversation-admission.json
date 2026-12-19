@@ -1,0 +1,22 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Portable host: whole production ConversationContextCoverage, ContextBudgetService, MemoryTokenWindow.forQuestion and request-material classifier; schema-only MessageV2/ChatAttachment ports and unexercised Android/combined/lib memory boundaries. Does not qualify Android/provider dispatch, serialization/device integration or semantic summary correctness.",
+  "limitations": "Portable host compilation/test execution only; declared boundary ports and source slices remain outside full Android, Room, device, live-provider and release qualification. Portable host: whole production ConversationContextCoverage, ContextBudgetService, MemoryTokenWindow.forQuestion and request-material classifier; schema-only MessageV2/ChatAttachment ports and unexercised Android/combined/lib memory boundaries. Does not qualify Android/provider dispatch, serialization/device integration or semantic summary correctness.",
+  "tests_passed": 19,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "568622004e0e74be9b010aa5b04b5bc37bfa1a676037399f6a7eab84b62e5d2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "bdb3eb61e898a1308de8ac5de1fc3e02a9bc6c51423501a2c9de618c700f7e9b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/MemoryTokenWindow.kt": "b815c95c03247c438462e6212a5973a69fe16f1b4843a2c01c18202a53b7b35c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt": "0777a997061b01fd09f1128fba85c85a2d3272ed4b60297e8170896a070eeaba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "2c3a8ee0ecf3eeaa5af6de1665d0fc72ba4c90a4c63225d092515304830f9a67",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverageTest.kt": "2fc3f4744c6d08e26948350efb8aa7de82cd5e46e01309bca726e8b6d4b004c5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextAdmissionTest.kt": "94a0868bcd34e2c7cb23cd85b022f2ad6f9201994e0f87b22136de6918b0ebba"
+  },
+  "producer_receipt_sha256": "bcead3ee1eeb7202c3634fc4e244e5916730c7639fdb7f26aaf6b47796f5fb3e",
+  "source_review_base": "bd24de08157b4b75c20be42eb48c01465e0023f6"
+}

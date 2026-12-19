@@ -25,12 +25,15 @@ internal object GitHubSelfTestReads {
     fun next(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): ProviderEvent.ToolCall? = available(tools, receipts).firstOrNull()
 
     /** Compute dependency recipes once per checklist, rather than once per capability row. */
-    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
+    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, task: String = ""): List<ProviderEvent.ToolCall> {
         val ready = mutableListOf<ProviderEvent.ToolCall>()
         val retiredRead = GitHubSelfTestFixtures.retiredReadPredicate(receipts.mapIndexed { index, receipt -> index.toString() to receipt }.toMap())
+        val selected = GitHubSelfTestPrerequisites.selected(receipts)
         // Supplemental source repositories cannot supply identifiers or completed
-        // reads for smoke tests executed in the selected workspace.
-        val observations = receipts.filter {
+        // reads for smoke tests executed in the selected workspace. The same
+        // boundary applies to every dependency and to prior-action suppression;
+        // a foreign successful read cannot consume this task's unexecuted read.
+        val observations = (selected?.receipts ?: receipts).filter {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
@@ -57,6 +60,7 @@ internal object GitHubSelfTestReads {
         fun roots(tool: String, action: String? = null) = observations.filter {
             it["success"] == JsonPrimitive(true) &&
                 it.text("tool").githubOperationFamily() == tool &&
+                (tool != "github_issue" || tools.any { candidate -> candidate.modelVisible && candidate.name == it.text("tool") }) &&
                 (action == null || (it["arguments"] as? JsonObject)?.text("action") == action)
         }.mapNotNull(GitHubInventoryObservation::planningRoot).asReversed()
         fun records(tool: String, action: String, vararg fields: String) = roots(tool, action).flatMap { root ->
@@ -80,6 +84,9 @@ internal object GitHubSelfTestReads {
         val pr = pull?.row
         ready += GitHubSelfTestPullReads.recover(tools, observations, pull)
         val issue = records("github_issue", "list", "items", "issues").firstOrNull { "pull_request" !in it }
+        val milestone = records("github_issue", "milestones", "items", "milestones").firstOrNull {
+            (it["number"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.longOrNull?.let { number -> number > 0 } == true
+        }
         val release = records("github_release", "list", "items", "releases").firstOrNull()
             ?: roots("github_release", "status").firstNotNullOfOrNull { root ->
                 (root["release"] as? JsonObject)?.takeIf { it["tag_name"] is JsonPrimitive }
@@ -93,7 +100,13 @@ internal object GitHubSelfTestReads {
                 add(
                     tool to buildJsonObject {
                         put("action", action)
-                        if (tool in setOf("github_issue", "github_release") && action in setOf("list", "tags") && tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true }) put("per_page", 100)
+                        if (tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("per_page") == true }) {
+                            if (GitHubChecklistScope.boundedConformance(task) && GitHubPaginationConformance.collection(tool, buildJsonObject { put("action", action) })) {
+                                put("per_page", 10)
+                            } else if (tool in setOf("github_issue", "github_release") && action in setOf("list", "tags")) {
+                                put("per_page", 100)
+                            }
+                        }
                         if (tool == "github_issue" && action == "list" && tools.any { it.name.githubOperationFamily() == tool && (it.inputSchema["properties"] as? JsonObject)?.containsKey("direction") == true }) {
                             put("sort", "created")
                             put("direction", "desc")
@@ -133,6 +146,10 @@ internal object GitHubSelfTestReads {
                 listOf("search_repository", "search_code").forEach { recipe("github_search", it, "query" to path, "mode" to JsonPrimitive("paths"), "path_suffix" to path, "commit_sha" to sha) }
             }
             recipe("github_issue", "list", "state" to JsonPrimitive("all"))
+            // Milestone discovery is repository-scoped. Its detail selector must
+            // come from that inventory, never from an issue or pull request ID.
+            recipe("github_issue", "milestones", "state" to JsonPrimitive("all"))
+            milestone?.get("number")?.let { recipe("github_issue", "milestone", "milestone_number" to it) }
             listOf("tags", "list").forEach { recipe("github_release", it) }
             (release?.get("tag_name") ?: tag?.get("name"))?.let { recipe("github_release", "status", "tag_name" to it) }
             tag?.get("name")?.let { recipe("github_release", "tag", "tag_name" to it) }
@@ -181,12 +198,19 @@ internal object GitHubSelfTestReads {
                 val key = listOf("gateway_job_id", "request_id", "id").firstOrNull { observed[it] is JsonPrimitive && observed.text(it).isNotBlank() }
                 if (key != null) recipe("github_pr", "copilot_task_status", (if (key == "id") "task_id" else key) to observed[key])
             }
-            issue?.get("number")?.let { id -> listOf("headers", "context", "comments", "history").forEach { recipe("github_issue", it, "issue_number" to id) } }
+            issue?.get("number")?.let { id ->
+                listOf("headers", "context", "comments", "history", "dependencies", "dependents").forEach { recipe("github_issue", it, "issue_number" to id) }
+            }
         }
         for ((name, recipe) in recipes) {
             if (name == "github_pr" && ready.any { it.name.githubOperationFamily() == name && it.arguments["action"] == recipe["action"] && it.arguments["pull_number"] == recipe["pull_number"] }) continue
             val pullRead = name == "github_pr" && recipe.text("action") in setOf("headers", "context", "comments", "reviews", "threads")
-            val tool = githubFamilyTools(tools, name).firstOrNull { valid(it, recipe) && (!pullRead || it.name == pull?.receipt?.text("tool")) } ?: continue
+            // The compact inspection facade deliberately omits comments, reviews
+            // and threads. The full facade may use its observed PR selector only
+            // on the same connection; an exact tool-name match strands those reads.
+            val tool = githubFamilyTools(tools, name).firstOrNull {
+                valid(it, recipe) && (!pullRead || pull?.receipt?.text("tool")?.githubReadFacadeMatches(it.name) == true)
+            } ?: continue
             // A live-required capability should make its first admissible read
             // live. Re-reading every cached inventory page wastes the fixture
             // and verification budget without increasing capability coverage.

@@ -42,24 +42,38 @@ internal class IssueReportSubmission(
             ?: return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
         if (parsed["reportId"] != JsonPrimitive(reportId)) return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
         if (!IssueReportContext.validDiagnosticsIn(parsed["context"])) return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
-        val context = parsed["context"] as? JsonObject
-        val requiredVersions = if (context != null) {
-            val version = (context["schemaVersion"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return Failure("INVALID_REPORT", retryable = false)
-            val stage = (context["stage"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val action = (context["recoveryAction"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            IssueReportContext.requiredServiceVersions(version, stage, action)
-        } else {
-            emptySet()
+        val decoded = runCatching { IssueReport.json.decodeFromJsonElement(IssueReport.serializer(), parsed).also { it.approvedPayload() } }.getOrNull()
+            ?: return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
+        val records = listOf(parsed) + decoded.batch?.incidents.orEmpty().map { member ->
+            IssueReport.json.encodeToJsonElement(IssueReport.serializer(), IssueReportBatch.reconstruct(decoded, member)) as JsonObject
         }
-        val diagnostics = IssueReportDiagnostics.fromJson(context?.get("diagnostics"))
-        val diagnosticFeatures = diagnostics?.requiredServiceFeatures().orEmpty()
-        val extendedFrames = (parsed["frames"] as? JsonArray).orEmpty().any { value ->
-            (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(IssueReport::requiresExtendedFrameSupport) == true
+        val requiredVersions = mutableSetOf<Int>()
+        val requiredFeatures = mutableSetOf<String>()
+        var minimumReporterVersion = 0
+        if (decoded.batch != null) {
+            contextSupport(emptySet(), setOf(IssueReportBatch.FEATURE), 2)?.let { return it }
+            minimumReporterVersion = 2
         }
-        val requiredFeatures = diagnosticFeatures + requiredCodeFeatures(parsed, context, diagnostics) +
-            if (extendedFrames) setOf(IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE) else emptySet()
-        if (context != null || requiredFeatures.isNotEmpty()) {
-            val minimumReporterVersion = maxOf(diagnostics?.requiredReporterVersion() ?: 0, if (extendedFrames) 2 else 0)
+        for (record in records) {
+            val childContext = record["context"] as? JsonObject
+            if (childContext != null) {
+                val version = (childContext["schemaVersion"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return Failure("INVALID_REPORT", retryable = false)
+                val stage = (childContext["stage"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val action = (childContext["recoveryAction"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                requiredVersions += IssueReportContext.requiredServiceVersions(version, stage, action)
+            }
+            val diagnostics = IssueReportDiagnostics.fromJson(childContext?.get("diagnostics"))
+            requiredFeatures += diagnostics?.requiredServiceFeatures().orEmpty() + requiredCodeFeatures(record, childContext, diagnostics)
+            minimumReporterVersion = maxOf(minimumReporterVersion, diagnostics?.requiredReporterVersion() ?: 0)
+            val extendedFrames = (record["frames"] as? JsonArray).orEmpty().any { value ->
+                (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(IssueReport::requiresExtendedFrameSupport) == true
+            }
+            if (extendedFrames) {
+                requiredFeatures += IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE
+                minimumReporterVersion = maxOf(2, minimumReporterVersion)
+            }
+        }
+        if (requiredVersions.isNotEmpty() || requiredFeatures.isNotEmpty()) {
             contextSupport(requiredVersions, requiredFeatures, minimumReporterVersion)?.let { return it }
         }
         val request = Request.Builder().url("${origin.trimEnd('/')}/v1/issue-reports")
@@ -82,7 +96,7 @@ internal class IssueReportSubmission(
                 val receipt = IssueReport.json.parseToJsonElement(text) as? JsonObject ?: return@use Failure("REPORT_RECEIPT_INVALID", retryable = true, httpStatus = response.code)
                 val identity = receipt["reportId"] as? JsonPrimitive
                 val number = (receipt["number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
-                val requiresBoundReceipt = context != null || "reportId" in receipt
+                val requiresBoundReceipt = records.any { "context" in it } || decoded.batch != null || "reportId" in receipt
                 when {
                     requiresBoundReceipt && (identity?.isString != true || identity.content != reportId) -> Failure("REPORT_RECEIPT_MISMATCH", retryable = true, httpStatus = response.code)
                     number == null || number <= 0 -> Failure("REPORT_RECEIPT_INVALID", retryable = true, httpStatus = response.code)
@@ -99,7 +113,13 @@ internal class IssueReportSubmission(
     private fun contextSupport(requiredVersions: Set<Int>, requiredFeatures: Set<String>, minimumReporterVersion: Int): Failure? = try {
         val extended = requiredFeatures.any { it in EXTENDED_READINESS_FEATURES }
         val readinessLimit = if (extended) MAX_READINESS_BYTES else MAX_LEGACY_READINESS_BYTES
-        val readinessQuery = if (extended) "?capabilities=extended" else ""
+        val readinessQuery = if (requiredFeatures == setOf(IssueReportBatch.FEATURE)) {
+            "?capabilities=incident-batch"
+        } else if (extended) {
+            "?capabilities=extended"
+        } else {
+            ""
+        }
         client.newCall(Request.Builder().url("${origin.trimEnd('/')}/health/ready$readinessQuery").get().build()).execute().use { response ->
             if (!response.isSuccessful) {
                 val retry = response.code in 500..599 || response.code in setOf(408, 425, 429)
@@ -128,9 +148,21 @@ internal class IssueReportSubmission(
         private const val PROVIDER_TERMINAL_CAUSES_FEATURE = "PROVIDER_TERMINAL_CAUSES_V1"
         private const val TERMINAL_DELIVERY_CODES_FEATURE = "TERMINAL_DELIVERY_CODES_V1"
         private val EXTENDED_READINESS_FEATURES = setOf(
+            IssueReportBatch.FEATURE,
+            IssueReportCodes.CAUSAL_IDENTITY_FEATURE,
+            IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE,
+            "ACCEPTANCE_SCOPE_EVIDENCE_V2",
+            IssueReportIncidentCapsule.ARGUMENT_VALIDATOR_TYPE_FEATURE,
+            IssueReportIncidentCapsule.PROVENANCE_FEATURE,
+            IssueReportDiagnostics.GITHUB_VALIDATION_CONTEXT_FEATURE,
+            IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE,
+            IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE,
+            IssueReportCodes.ANSWER_VALIDATION_CAUSES_FEATURE,
             RepositoryOperationReportContract.FEATURE,
+            RepositoryOperationReportContract.TASK_SOURCE_FEATURE,
             IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE,
             ExecutionCompletionDiagnostics.FEATURE,
+            GitHubRunActivity.FEATURE,
             ExecutionCompletionDiagnostics.PROVIDER_LIMIT_CAUSE_FEATURE,
             IssueReportDiagnostics.SAVED_PAGE_REPLAY_FEATURE,
             "REPLAY_BUDGET_EVIDENCE_V1",
@@ -141,16 +173,26 @@ internal class IssueReportSubmission(
             ExecutionCompletionDiagnostics.VISIBLE_OUTPUT_RECOVERY_FEATURE,
             IssueReportDiagnostics.COMBINED_SINGLE_PASS_FEATURE,
             VoiceExecutionDiagnostics.FEATURE,
+            VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE,
+            VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE,
+            VoiceExecutionDiagnostics.CAPTURE_RECOVERY_FEATURE,
+            IncidentEpisodeDiagnostics.FEATURE,
+            VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE,
+            DispatchStageDiagnostics.FEATURE,
             VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE,
             VoiceExecutionDiagnostics.STREAMING_NPU_FEATURE,
             VoiceExecutionDiagnostics.STREAMING_PACK_FEATURE,
             IssueReportDiagnostics.VOICE_STREAMING_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_LARGE_MODEL_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_ALIGNMENT_INSTALL_FEATURE,
+            IssueReportDiagnostics.VOICE_INSTALL_WORKER_FEATURE,
             IssueReportIncidentCapsule.CONVERSATION_RECOVERY_FEATURE,
             IssueReportIncidentCapsule.TLS_TRANSPORT_PHASE_FEATURE,
             IssueReportDiagnostics.GITHUB_READ_REVISION_FEATURE,
             RequestByteBudget.FEATURE,
             IssueReportDiagnostics.SELECTED_MODEL_ADMISSION_FEATURE, IssueReportDiagnostics.REVIEW_CATALOG_FEATURE, IssueReportDiagnostics.ACTION_ONLY_FEATURE,
             IssueReportDiagnostics.REPEAT_PRIOR_CAUSE_FEATURE, IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE,
+            IssueReportDiagnostics.REPEAT_DNS_CAUSE_FEATURE, IssueReportDiagnostics.LOCAL_MODEL_SELECTION_FEATURE,
             IssueReportDiagnostics.SEARCH_READINESS_FEATURE, IssueReportDiagnostics.SILENCED_INPUT_FEATURE,
             IssueReportDiagnostics.INCIDENT_DETAIL_FEATURE,
             IssueReportDiagnostics.RECOVERY_REPORT_FEATURE,
@@ -158,13 +200,16 @@ internal class IssueReportSubmission(
             IssueReportDiagnostics.PRECHECK_GROUP_FEATURE,
             IssueReportDiagnostics.POLICY_SELECTION_FEATURE,
             IssueReportDiagnostics.DEVICE_PRIVACY_POLICY_FEATURE,
+            IssueReportDiagnostics.CRAWLER_POLICY_FEATURE,
             "AUDIO_FOCUS_MODE_V1",
             IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE,
+            IssueReportDiagnostics.VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE,
             IssueReportIncidentCapsule.FAILED_EVENT_OUTPUT_FEATURE,
             "CLAIM_EXTRACTION_SCHEMA_HASH_V1",
             GitHubAcceptancePublicationEvidence.FEATURE,
             dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceExplanation.FEATURE,
             GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE,
+            GitHubAcceptancePublicationEvidence.ISSUE_INTAKE_FEATURE,
             IssueReportIncidentCapsule.REPEAT_ADMISSION_FEATURE,
             IssueReportIncidentCapsule.REPEAT_HISTORY_FEATURE,
             IssueReportIncidentCapsule.GITHUB_CI_SEMANTIC_FEATURE,
@@ -183,7 +228,8 @@ internal class IssueReportSubmission(
             "TOOL_PROTOCOL_FRAME_DIAGNOSTICS_V1",
             PrivacyFailureEvidence.FEATURE,
             PrivacyFinalRequestFailureEvidence.FEATURE,
-            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.FEATURE
+            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.FEATURE,
+            IssueReportCodes.TYPED_ACCEPTANCE_FEATURE
         )
         private val REVIEW_CODES = setOf("REVIEW_INPUT_REQUIRED", "GITHUB_REVIEW_COMPARISON_REQUIRED")
         private val RECOVERY_CODES = setOf(
@@ -209,9 +255,22 @@ internal class IssueReportSubmission(
                     code(event)?.let(REPORT_EVENT::matchEntire)?.groupValues?.get(1)
                 }
             return buildSet {
+                if (VoiceExecutionDiagnostics.RELEASE_UNCONFIRMED_CODE in codes) add(VoiceExecutionDiagnostics.CAPTURE_RECOVERY_FEATURE)
+                if (code(context?.get("reasonCode")) in IssueReportIncidentCapsule.claimRepairCodes ||
+                    code(context?.get("recoveryAction")) in IssueReportIncidentCapsule.claimRepairActions
+                ) {
+                    add(IssueReportIncidentCapsule.CLAIM_REPAIR_FEATURE)
+                }
+                if (codes.any { it in IssueReportCodes.applicationFailureCauses } ||
+                    code(diagnostics?.values?.get("provider_failure_code")) in ProviderFailureReceipt.REQUIRED_TOOL_CODES
+                ) {
+                    add(IssueReportCodes.APPLICATION_FAILURE_CAUSES_FEATURE)
+                }
+                if (codes.any { it in IssueReportCodes.answerValidationCauses }) add(IssueReportCodes.ANSWER_VALIDATION_CAUSES_FEATURE)
                 // READ_DEADLINE already belongs to the top-level, context and event contract.
                 // Its new tool diagnostic projection still negotiates through requiredServiceFeatures().
                 if (codes.any { it != "READ_DEADLINE" && it in RepositoryOperationReportContract.errorCodes }) add(RepositoryOperationReportContract.FEATURE)
+                if (codes.any { it in RepositoryOperationReportContract.taskSourceErrorCodes }) add(RepositoryOperationReportContract.TASK_SOURCE_FEATURE)
                 if (codes.any { it in ExecutionCompletionDiagnostics.codes } ||
                     code(context?.get("recoveryAction")) in ExecutionCompletionDiagnostics.actions ||
                     code(context?.get("reasonCode")) == "GITHUB_SEARCH_FUZZY_QUERY_INVALID" ||
@@ -241,6 +300,8 @@ internal class IssueReportSubmission(
                 if ("attachment" in report) add("REPORT_TEXT_ATTACHMENT_V1")
                 if (codes.any { it in REVIEW_CODES }) add("REVIEW_COMPARISON_V1")
                 if (codes.any { it in RECOVERY_CODES }) add("ISSUE_RECOVERY_CODES_V1")
+                if (codes.any { it in IssueReportCodes.typedAcceptanceCodes }) add(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE)
+                if (codes.any { it in IssueReportCodes.silencedCaptureCodes }) add(IssueReportCodes.CAUSAL_IDENTITY_FEATURE)
                 if ("REPLAY_EVIDENCE_REQUIRED" in codes) add("REPLAY_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_TOOL_CONTEXT_BUDGET" in codes) add("GITHUB_SCHEMA_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_PROFILE_LOCKED" in codes) add("PROFILE_SELECTION_EVIDENCE_V1")

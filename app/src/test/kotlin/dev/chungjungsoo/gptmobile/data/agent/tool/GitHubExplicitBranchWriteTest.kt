@@ -23,8 +23,9 @@ import org.junit.Test
 class GitHubExplicitBranchWriteTest {
     @Test fun explicitWorkingBranchIsIndependentOfSelectionAndStillRequiresItsExactLease() = runTest {
         val head = "a".repeat(40)
-        val branch = "codex-self-test/" + "d".repeat(20)
-        for (mode in listOf("valid", "missing-branch", "missing-lease", "wrong-lease", "unobserved-head", "default-branch")) {
+        val unownedFixture = "codex-self-test/" + "d".repeat(20)
+        for (mode in listOf("valid", "missing-branch", "missing-lease", "wrong-lease", "unobserved-head", "default-branch", "unowned-fixture")) {
+            val branch = if (mode == "unowned-fixture") unownedFixture else "work/explicit"
             var mutations = 0
             var refUpdates = 0
             val client = HttpClient(
@@ -44,7 +45,7 @@ class GitHubExplicitBranchWriteTest {
                         }
                         request.method == HttpMethod.Patch && path.contains("/git/refs/heads/") -> {
                             refUpdates++
-                            assertTrue(path.endsWith("codex-self-test%2F${"d".repeat(20)}") || path.endsWith(branch))
+                            assertTrue(path.endsWith("work%2Fexplicit") || path.endsWith(branch))
                             assertEquals(JsonPrimitive(false), body?.get("force"))
                             "{}"
                         }
@@ -82,6 +83,10 @@ class GitHubExplicitBranchWriteTest {
                     assertTrue(mode, result.isError)
                     assertEquals(mode, 0, mutations)
                     assertEquals(mode, 0, refUpdates)
+                    if (mode == "unowned-fixture") {
+                        assertFalse(result.dispatched)
+                        assertTrue(ToolResultEnvelope.element(result.content).toString().contains("FIXTURE_OWNERSHIP_UNAVAILABLE"))
+                    }
                     if (mode in setOf("wrong-lease", "unobserved-head")) {
                         assertEquals("GITHUB_HEAD_CONFLICT", result.errorCode)
                         assertFalse(result.dispatched)

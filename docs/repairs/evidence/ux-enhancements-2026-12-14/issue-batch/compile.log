@@ -1,0 +1,9 @@
+/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportSubmission.kt:85:31: warning: condition is always 'true'.
+                val bounded = body != null && !body.source().request(MAX_RECEIPT_BYTES + 1)
+                              ^^^^^^^^^^^^
+/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportSubmission.kt:86:45: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'ResponseBody'.
+                val text = if (bounded) body!!.string() else null
+                                            ^^
+/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportSubmission.kt:127:17: warning: condition is always 'false'.
+            if (body == null || body.source().request(readinessLimit + 1)) return@use Failure("REPORT_SERVICE_UNAVAILABLE", retryable = true)
+                ^^^^^^^^^^^^

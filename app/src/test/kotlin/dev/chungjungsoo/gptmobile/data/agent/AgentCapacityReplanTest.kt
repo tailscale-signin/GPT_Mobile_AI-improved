@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -58,7 +59,7 @@ class AgentCapacityReplanTest {
         var executions = 0
         var requests = 0
         val writer = object : AgentTool {
-            override val definition = AgentToolDefinition(original.name, "Owned write", original.arguments)
+            override val definition = AgentToolDefinition(original.name, "Owned write", operationSchema)
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                 executions++
                 return AgentToolResult(callId, ToolResultContent.Text(body), true, errorCode = "TOOL_OUTCOME_UNKNOWN")
@@ -101,7 +102,7 @@ class AgentCapacityReplanTest {
         val next = ProviderEvent.ToolCall("after-replan", original.name, buildJsonObject { put("operation_id", "next") })
         var executions = 0
         val tool = object : AgentTool {
-            override val definition = AgentToolDefinition(original.name, "Owned write", original.arguments)
+            override val definition = AgentToolDefinition(original.name, "Owned write", operationSchema)
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                 executions++
                 assertEquals(next.arguments, arguments)
@@ -150,7 +151,7 @@ class AgentCapacityReplanTest {
         var requests = 0
         var executions = 0
         val tool = object : AgentTool {
-            override val definition = AgentToolDefinition(original.name, "Owned write", original.arguments)
+            override val definition = AgentToolDefinition(original.name, "Owned write", operationSchema)
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                 executions++
                 assertEquals(next.arguments, arguments)
@@ -187,7 +188,7 @@ class AgentCapacityReplanTest {
         val requests = mutableListOf<List<AgentToolExchange>>()
         var executions = 0
         val tool = object : AgentTool {
-            override val definition = AgentToolDefinition(original.name, "Owned write", original.arguments)
+            override val definition = AgentToolDefinition(original.name, "Owned write", operationSchema)
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                 executions++
                 assertEquals(original.arguments, arguments)
@@ -221,8 +222,21 @@ class AgentCapacityReplanTest {
         return checkpoint
     }
 
+    private val operationSchema = buildJsonObject {
+        put("type", "object")
+        put(
+            "properties",
+            buildJsonObject {
+                put("operation_id", buildJsonObject { put("type", "string") })
+                put("exact_anchor", buildJsonObject { put("type", "string") })
+            }
+        )
+        put("required", JsonArray(listOf(JsonPrimitive("operation_id"))))
+        put("additionalProperties", false)
+    }
+
     private fun originalTool() = object : AgentTool {
-        override val definition = AgentToolDefinition(original.name, "Owned write", original.arguments)
+        override val definition = AgentToolDefinition(original.name, "Owned write", operationSchema)
         override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Retained work must never be repeated")
     }
 

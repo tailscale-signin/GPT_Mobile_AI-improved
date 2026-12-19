@@ -38,6 +38,24 @@ internal data class RepositoryToolHint(val features: List<String>, val symbols: 
             )
         }
 
+        /** Normalize repeated discovery identifiers without discarding distinct selectors. */
+        fun normalize(value: JsonObject): JsonObject? {
+            if (value.keys.any { it !in setOf("feature_ids", "symbols", "paths") }) return null
+            val fields = linkedMapOf<String, JsonArray>()
+            for ((key, field) in value) {
+                val rows = field as? JsonArray ?: return null
+                if (rows.size > 48) return null
+                val identifiers = rows.map { item ->
+                    val text = (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                    if (text.isBlank() || text.length > 256) return null
+                    JsonPrimitive(text.trim())
+                }.distinct()
+                if (identifiers.size > 12) return null
+                fields[key] = JsonArray(identifiers)
+            }
+            return JsonObject(fields)
+        }
+
         fun parse(arguments: JsonObject): RepositoryToolHint? {
             val value = arguments["repository_hint"] as? JsonObject ?: return null
             if (value.keys.any { it !in setOf("feature_ids", "symbols", "paths") }) return null

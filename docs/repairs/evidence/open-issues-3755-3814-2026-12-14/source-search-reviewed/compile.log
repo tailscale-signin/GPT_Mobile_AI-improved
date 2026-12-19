@@ -1,0 +1,6 @@
+/workspace/scratch/2afac79dda80/source-search-reviewed/source/MultiEngineSearchTool.kt:447:42: warning: condition is always 'true'.
+                val allowanceExhausted = effort != null && effort.usedSearches >= effort.dispatches
+                                         ^^^^^^^^^^^^^^
+/workspace/scratch/2afac79dda80/source-search-reviewed/source/MultiEngineSearchTool.kt:457:61: warning: unnecessary safe call on a non-null receiver of type 'AdaptiveWebSearch'.
+                val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
+                                                            ^^

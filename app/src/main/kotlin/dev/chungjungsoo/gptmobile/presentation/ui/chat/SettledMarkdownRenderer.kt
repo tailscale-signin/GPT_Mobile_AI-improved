@@ -16,6 +16,17 @@ internal class SettledMarkdownRenderer internal constructor(success: State.Succe
     override suspend fun parse(): State = state.value
 }
 
+/** The background preparation queue owns both live and settled syntax; live text stays local. */
+internal fun prepareChatMarkdownRenderer(
+    content: String,
+    streaming: Boolean,
+    sharedCacheAllowed: Boolean,
+    cache: SettledMarkdownRendererCache = settledMarkdownRendererCache,
+    checkpoint: () -> Unit = {}
+): SettledMarkdownRenderer = checkNotNull(cache.prepare(content, cacheable = !streaming && sharedCacheAllowed, checkpoint = checkpoint)) {
+    "Markdown renderer preparation failed."
+}
+
 /** Bounded process-local syntax reuse. Private/streaming content never reads or writes this cache. */
 internal class SettledMarkdownRendererCache(private val maximumBytes: Int = 2 * 1024 * 1024, private val maximumEntries: Int = 24, private val retentionAllowed: () -> Boolean = { true }) {
     private data class Entry(val renderer: SettledMarkdownRenderer, val charge: Int)

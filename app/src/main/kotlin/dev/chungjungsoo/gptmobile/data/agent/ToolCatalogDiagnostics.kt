@@ -23,13 +23,13 @@ internal object ToolCatalogDiagnostics {
         admissions.observe(snapshot)
     }
 
-    fun recordOmissions(stage: String, omissions: Map<String, String>, schemaAllowance: Long? = null, inventoryNames: Collection<String>? = null) {
+    fun recordOmissions(stage: String, omissions: Map<String, String>, schemaAllowance: Long? = null, inventoryNames: Collection<String>? = null, schemaBudget: ToolSchemaBudgetObservation? = null) {
         synchronized(window) {
             if (!AppLogRecorder.enabled.value || AppLogRecorder.privateSessionActive) {
                 window.clear()
                 return
             }
-            window.observe(stage, omissions, schemaAllowance, inventoryNames)?.let { AppLogRecorder.record("ToolCatalog", it) }
+            window.observe(stage, omissions, schemaAllowance, inventoryNames, schemaBudget)?.let { AppLogRecorder.record("ToolCatalog", it) }
         }
     }
 
@@ -88,6 +88,7 @@ internal object ToolCatalogDiagnostics {
             val inventory: List<String>?,
             val inventoryCount: Int?,
             val schemaAllowance: Long?,
+            val schemaBudget: JsonObject?,
             val observedAtMillis: Long,
             val repetitions: Long,
             val bounded: Boolean
@@ -100,13 +101,14 @@ internal object ToolCatalogDiagnostics {
         }
 
         @Synchronized
-        fun observe(stage: String, omissions: Map<String, String>, schemaAllowance: Long? = null, inventoryNames: Collection<String>? = null): String? {
+        fun observe(stage: String, omissions: Map<String, String>, schemaAllowance: Long? = null, inventoryNames: Collection<String>? = null, schemaBudget: ToolSchemaBudgetObservation? = null): String? {
             val key = stage.replace('\n', ' ').replace('\r', ' ').take(96)
             val ordered = omissions.toSortedMap()
             val inventory = inventoryNames?.toSortedSet()
             val fingerprint = researchHash(ordered.entries.joinToString("\n") { "${it.key}:${it.value}" } + "\nINVENTORY\n" + inventory?.joinToString("\n"))
             val prior = seen[key]
             if (prior == null && ordered.isEmpty() && inventory == null) return null
+            val measuredAllowance = schemaBudget?.schemaAllowanceTokens ?: schemaAllowance
             val repetitions = if (prior?.fingerprint == fingerprint) (prior.repetitions + 1).coerceAtLeast(prior.repetitions) else 0
             val details = ordered.entries.asSequence().filter { it.key.length <= 256 && it.value.length <= 128 }.take(maxTools).associate { it.toPair() }
             val inventoryDetails = inventory?.asSequence()?.filter { it.length <= 256 }?.take(maxTools)?.toList()
@@ -118,13 +120,14 @@ internal object ToolCatalogDiagnostics {
                 evictions++
             }
             seen.remove(key)
-            seen[key] = Seen(fingerprint, details, ordered.size, reasonDetails, reasons.size, inventoryDetails, inventory?.size, schemaAllowance, now(), repetitions, bounded)
+            seen[key] = Seen(fingerprint, details, ordered.size, reasonDetails, reasons.size, inventoryDetails, inventory?.size, measuredAllowance, schemaBudget?.receipt(), now(), repetitions, bounded)
             if (repetitions != 0L && repetitions % 32 != 0L) return null
             val added = details.keys - prior?.omissions.orEmpty().keys
             val removed = prior?.omissions.orEmpty().keys - details.keys
             val changed = details.keys.count { it in prior?.omissions.orEmpty() && prior?.omissions?.get(it) != details[it] }
             val digest = prior?.fingerprint ?: "none"
-            return summarizeOmissions(key, omissions, schemaAllowance) +
+            val budgetSummary = schemaBudget?.let { " · schemaMeasurement=UTF8_ESTIMATE · requiredSchemaTokens=${it.requiredSchemaTokens} · admittedSchemaTokens=${it.admittedSchemaTokens} · remainingSchemaTokens=${it.remainingSchemaTokens} · requiredSchemasFit=${it.requiredSchemasFit}" }.orEmpty()
+            return summarizeOmissions(key, omissions, measuredAllowance) + budgetSummary +
                 " · inventoryDigest=$fingerprint · priorDigest=$digest · detailAdded=${added.size} · detailRemoved=${removed.size} · detailReasonChanged=$changed · diffCoverage=${if (bounded || prior?.bounded == true) "BOUNDED_DETAIL" else "FULL_STAGE"} · repeatedRounds=$repetitions"
         }
 
@@ -143,6 +146,7 @@ internal object ToolCatalogDiagnostics {
                 put("omissionReasons", JsonObject(row.reasons.mapValues { JsonPrimitive(it.value) }))
                 put("omissionReasonCount", row.reasonCount)
                 put("schemaAllowance", row.schemaAllowance)
+                put("schemaBudget", row.schemaBudget ?: JsonNull)
                 put("repeatedRounds", row.repetitions)
                 put("detailsTruncated", row.bounded)
                 put("stagesEvicted", evictions)

@@ -137,6 +137,40 @@ class GatewayDashboardMonitorTest {
         assertEquals(2, reads)
     }
 
+    @Test fun resourceHistoryRetainsMeasuredZeroAndBreaksMissingIntervals() {
+        val snapshot = parseGatewayDashboard(dashboardFixture())
+        fun observation(at: Long, percent: Double?, id: String = snapshot.instanceId) = GatewayDashboardObservation(
+            snapshot.copy(instanceId = id, resources = GatewayDashboardResources(percent, null, 0)),
+            at
+        )
+        val metric = GatewayResourceMetric.PROCESS_CPU
+        var history = GatewayResourceHistory().append(observation(5_000, 0.0))
+        history = history.append(observation(10_000, 150.0)).append(observation(10_000, 150.0))
+        assertEquals(listOf(0.0, 150.0), history.series.getValue(metric).map { it.percent })
+        history = history.append(observation(15_000, null)).append(observation(20_000, 80.0))
+        assertEquals(1, gatewayResourceSegments(history.series.getValue(metric)).size)
+        history = history.append(observation(40_000, 50.0))
+        assertEquals(1, gatewayResourceSegments(history.series.getValue(metric)).size)
+        history = history.append(observation(45_000, 20.0, "b".repeat(32)))
+        assertEquals(1, history.series.getValue(metric).size)
+        assertTrue(history.append(GatewayDashboardObservation(snapshot, 50_000)).series.isEmpty())
+    }
+
+    @Test fun resourceHistoryHasBoundedRetentionAndSkipsCachedSamples() {
+        val snapshot = parseGatewayDashboard(dashboardFixture())
+        var history = GatewayResourceHistory()
+        for (index in 1..300) {
+            val at = index * 5_000L
+            val resources = GatewayDashboardResources(10.0, null, 0)
+            history = history.append(GatewayDashboardObservation(snapshot.copy(resources = resources), at))
+            history = history.append(GatewayDashboardObservation(snapshot.copy(resources = resources.copy(sampleAgeMs = 1_000)), at + 1_000))
+        }
+        val points = history.series.getValue(GatewayResourceMetric.PROCESS_CPU)
+        assertTrue(points.size in 1..181)
+        assertTrue(points.first().atMillis >= 1_501_000L - 900_000L)
+        assertTrue(points.zipWithNext().all { (a, b) -> b.atMillis - a.atMillis >= 3_000 })
+    }
+
     @Test fun unavailableSelectionNeverFallsBackToAnotherEnabledProfile() {
         val other = selected.copy(uid = "other")
         assertNull(gatewayDashboardTarget(selected.uid, listOf(selected.copy(enabled = false), other), null))

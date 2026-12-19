@@ -57,6 +57,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
@@ -119,6 +120,9 @@ internal fun NewChatProfileScreen(
     val firstMessage by viewModel.firstMessage.collectAsStateWithLifecycle()
     val suggestedMode = remember(firstMessage) { routeForFirstMessage(firstMessage) }
     var showFirstMessage by rememberSaveable { mutableStateOf(false) }
+    var proposedProfile by remember { mutableStateOf<PlatformV2?>(null) }
+    var proposedChoice by remember { mutableStateOf<ChatRouteChoice?>(null) }
+    var proposedResearch by remember { mutableStateOf(false) }
     val approvingResearch by viewModel.approvingResearch.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val insights by insightViewModel.insights.collectAsStateWithLifecycle()
@@ -224,7 +228,7 @@ internal fun NewChatProfileScreen(
     val blockers = viewModel.researchBlockers()
     val combined = kind.executionMode(currentSelection.size) == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.COMBINED
     val canStart = kind.isCountValid(currentSelection.size) && !creating && (kind != NewChatType.RESEARCH || blockers.isEmpty())
-    val selectedNames = currentSelection.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid }?.name }
+    val selectedNames = currentSelection.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid }?.name?.let(::aiProfileDisplayName) }
     val selectedModeLabel = when {
         combined -> "Combined"
         kind == NewChatType.MULTI_CHAT -> "Independent"
@@ -414,17 +418,55 @@ internal fun NewChatProfileScreen(
                             ChatRouteChoice.entries.forEach { choice ->
                                 val rank = if (choice == ChatRouteChoice.AUTO && kind == NewChatType.SINGLE) suggestedMode else choice
                                 val research = kind == NewChatType.RESEARCH || rank == ChatRouteChoice.RESEARCH
-                                val target = remember(rank, research, visible, availableUids, insights, gatewayAvailability, features, researchPolicy) {
-                                    recommendedChatProfile(rank, visible.filter { it.uid in availableUids }, insights, gatewayAvailability, research) { profile ->
+                                val target = remember(rank, research, visible, availableUids, insights, gatewayAvailability, features, researchPolicy, privacySelected, privacyDecisions) {
+                                    recommendedChatProfile(rank, visible.filter { it.uid in availableUids }, insights, gatewayAvailability, research, profileAllowed = { !privacySelected || privacyDecisions[it.uid]?.eligible == true }) { profile ->
                                         features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) &&
                                             researchStartBlockReason(researchPolicy, features, profile.uid, !profile.disableAllTools && !profile.disableRemoteTools) == null
                                     }
                                 }
                                 TextButton(onClick = {
-                                    target?.let { viewModel.chooseSuggestedProfile(it.uid, research) }
+                                    proposedProfile = target
+                                    proposedChoice = rank
+                                    proposedResearch = research
                                 }, enabled = target != null && !creating) {
-                                    Text(if (choice == ChatRouteChoice.AUTO && rank != choice) "Auto · " + rank.label else choice.label)
+                                    Text(
+                                        if (choice == ChatRouteChoice.AUTO && rank != choice) {
+                                            "Auto · " + rank.label
+                                        } else if (choice == ChatRouteChoice.QUALITY && target == null) {
+                                            "Quality · no comparable score"
+                                        } else {
+                                            choice.label
+                                        }
+                                    )
                                 }
+                            }
+                        }
+                        Text("Quality uses comparable benchmark scores recorded within 30 days. Your selected profile stays in place until you choose Use.", style = MaterialTheme.typography.bodySmall)
+                        proposedProfile?.let { proposal ->
+                            val stillConfigured = profiles.firstOrNull { it.uid == proposal.uid } == proposal
+                            val evidence = qualityRouteEvidence(proposal, insights[proposal.uid])
+                            val permitted = stillConfigured &&
+                                proposal.enabled &&
+                                (!privacySelected || privacyDecisions[proposal.uid]?.eligible == true) &&
+                                (proposedChoice != ChatRouteChoice.QUALITY || evidence != null)
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${proposedChoice?.label.orEmpty()} suggestion: ${aiProfileDisplayName(proposal.name)}", style = MaterialTheme.typography.titleSmall)
+                                if (evidence != null) {
+                                    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                                    val score = java.lang.String.format(locale, "%.1f", evidence.score)
+                                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.DEFAULT, locale).format(java.util.Date(evidence.benchmarkAt))
+                                    Text("Recorded score $score/100 · ${evidence.plan} suite ${evidence.suiteVersion} · ${if (evidence.community) "Community" else "Your benchmark"} · $date. ${evidence.successfulTrials}/${evidence.observedTrials} trials passed.", style = MaterialTheme.typography.bodySmall)
+                                } else {
+                                    Text("This suggestion uses the profile's available capability and timing information. No current comparable quality score is available.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Button(
+                                    onClick = {
+                                        viewModel.chooseSuggestedProfile(proposal.uid, proposedResearch, expectedProfile = proposal)
+                                        proposedProfile = null
+                                    },
+                                    enabled = permitted && !creating,
+                                    modifier = Modifier.testTag("use_profile_suggestion")
+                                ) { Text("Use ${aiProfileDisplayName(proposal.name)}") }
                             }
                         }
                     }
@@ -567,13 +609,13 @@ internal fun NewChatProfileScreen(
                 if (combined && currentSelection.size >= 2) {
                     Column {
                         TextButton(onClick = { primaryOpen = true }) {
-                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_final_writer) + ": " + (profiles.firstOrNull { it.uid == primary }?.name ?: selectedNames.firstOrNull().orEmpty()))
+                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_final_writer) + ": " + (profiles.firstOrNull { it.uid == primary }?.name?.let(::aiProfileDisplayName) ?: selectedNames.firstOrNull().orEmpty()))
                         }
                         DropdownMenu(expanded = primaryOpen, onDismissRequest = { primaryOpen = false }) {
                             currentSelection.forEach { uid ->
-                                val name = profiles.firstOrNull { it.uid == uid }?.name ?: uid
+                                val name = profiles.firstOrNull { it.uid == uid }?.name?.let(::aiProfileDisplayName) ?: "Unavailable profile"
                                 DropdownMenuItem(
-                                    text = { Text(name) },
+                                    text = { Text(name, color = if (uid == primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
                                         viewModel.setPrimary(uid)
                                         primaryOpen = false

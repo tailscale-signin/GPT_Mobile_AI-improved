@@ -28,6 +28,8 @@ class GitHubRichSummaryPresentationTest {
         assertFalse(output.startsWith("#"))
         assertFalse(output.contains("**Observed:**"))
         assertTrue(output.contains("Reader.kt"))
+        assertTrue(output.contains("response"))
+        assertFalse(output.contains("I have source") || output.contains("reviewed"))
         assertFalse(output.contains("**Next:**") || output.contains("- I’ll "))
         assertFalse(output.contains("fixed", ignoreCase = true))
         assertFalse(output.contains("All tests passed"))
@@ -53,8 +55,8 @@ class GitHubRichSummaryPresentationTest {
                 "The source read for Latest.kt returned a result for inspection."
             )
         )
-        assertTrue(output.startsWith("### Failure.kt needs attention"))
-        assertTrue(output.contains("Reading Failure.kt failed"))
+        assertTrue(output.startsWith("I couldn’t read Failure.kt."))
+        assertFalse(output.contains("needs attention") || output.contains("- I’ll "))
         assertTrue(output.contains("Latest.kt"))
     }
 
@@ -86,7 +88,7 @@ class GitHubRichSummaryPresentationTest {
             updated,
             GitHubRichSummaryPresentation.factKeys(prior).toSet()
         )
-        assertTrue(report.contains("Failure.kt failed"))
+        assertTrue(report.contains("couldn’t read Failure.kt"))
         assertTrue(report.contains("Latest.kt"))
         assertFalse(report.contains("Old.kt"))
     }
@@ -210,9 +212,9 @@ class GitHubRichSummaryPresentationTest {
                 "The source read for Latest.kt returned a result for inspection."
             )
         )
-        assertTrue(output.contains("Failure.kt failed"))
+        assertTrue(output.contains("couldn’t read Failure.kt"))
         assertTrue(output.contains("Latest.kt"))
-        assertTrue(output.contains("needs attention"))
+        assertFalse(output.startsWith("#") || output.contains("needs attention"))
         assertFalse(output.contains("successfully fixed"))
     }
 
@@ -295,7 +297,97 @@ class GitHubRichSummaryPresentationTest {
         read("src/Alpha.kt", "alpha-3", failed = true)
         now = 450_000L
         val newest = progress.tick().filterIsInstance<ApiState.ActivitySummary>().single()
-        assertTrue(newest.text.contains("failed"))
+        assertTrue(newest.text.contains("couldn’t read src/Alpha.kt"))
+        assertFalse(newest.text.contains("fixed") || newest.text.contains("tests passed"))
+    }
+
+    @Test fun failedResourcePreviewsKeepTheTargetWithoutInventingACauseOrNextAction() {
+        listOf(
+            "The issue inspection for Issue #3203 failed." to "issue #3203",
+            "The pull request inspection for PR #2651 failed." to "PR #2651"
+        ).forEach { (observation, target) ->
+            val output = GitHubRichSummaryPresentation.render(sample(observation))
+            assertTrue(output.contains("couldn’t load $target"))
+            assertFalse(output.contains("inspection") || output.startsWith("#") || output.contains("\n- "))
+            assertFalse(output.contains("Inspect the failed step") || output.contains("timeout") || output.contains("retry"))
+            assertFalse(output.contains("fixed") || output.contains("completed") || output.contains("passed"))
+        }
+    }
+
+    @Test fun transitionWordingAcceptsCompleteApplicationSentencesAndPreservesOtherScope() {
+        assertEquals(
+            "I couldn’t load issue #3203.",
+            GitHubRichSummaryPresentation.observationText("The issue inspection for Issue #3203 failed.")
+        )
+        listOf(
+            "From saved results: the issue inspection for Issue #3203 failed. Current state still needs verification.",
+            "The issue inspection for Issue #3203 failed. Current state still needs verification.",
+            "Issue #3203 is closed: “The source read for Reader.kt failed”.",
+            "The issue inspection for Issue #3203 did not fail.",
+            "Updated finding. The issue inspection for Issue #3203 failed.",
+            "The issue inspection for Issue #3203 failed…"
+        ).forEach { observation ->
+            assertEquals(observation, GitHubRichSummaryPresentation.observationText(observation))
+        }
+    }
+
+    @Test fun unavailableRequiredPolicyExplainsTheLimitWithoutAReportHeading() {
+        val output = GitHubRichSummaryPresentation.render(
+            sample("Required-check policy for branch Main is unavailable; merge readiness cannot be established.")
+        )
+        assertTrue(output.contains("can’t confirm merge readiness for branch Main"))
+        assertTrue(output.contains("required-check rules aren’t available"))
+        assertFalse(output.startsWith("#") || output.contains("needs attention") || output.contains("- I’ll "))
+        assertEquals(
+            output,
+            GitHubRichSummaryPresentation.render(
+                sample("Required-check policy for branch Main is unavailable; merge readiness cannot be established.")
+                    .copy(next = "Continue working on the request")
+            )
+        )
+        val available = GitHubRichSummaryPresentation.render(
+            sample("Required-check policy for branch Main is available for the next readiness assessment.")
+        )
+        assertTrue(available.contains("is available for the next readiness assessment"))
+        assertFalse(available.contains("can’t confirm"))
+    }
+
+    @Test fun nonTableBlockerIncludesOnlyTheNewestSupportingObservation() {
+        val output = GitHubRichSummaryPresentation.render(
+            sample(
+                "The issue inspection for Issue #3203 failed.",
+                "The source read for Earlier.kt returned a result for inspection.",
+                "The source read for Latest.kt returned a result for inspection."
+            )
+        )
+        assertTrue(output.startsWith("I couldn’t load issue #3203."))
+        assertTrue(output.contains("Latest.kt"))
+        assertFalse(output.contains("Earlier.kt") || output.contains("Inspect the failed step"))
+    }
+
+    @Test fun savedAndQuotedFailuresKeepTheirOriginalScope() {
+        val observations = listOf(
+            "From saved results: the issue inspection for Issue #3203 failed. Current state still needs verification.",
+            "Issue #3203 is closed: “The source read for Reader.kt failed”.",
+            "The issue inspection for Issue #3203 did not fail."
+        )
+        observations.forEach { observation ->
+            val output = GitHubRichSummaryPresentation.render(sample(observation))
+            assertEquals(observation, output)
+            assertFalse(output.contains("I couldn’t") || output.startsWith("#"))
+        }
+    }
+
+    @Test fun plainUpdatesPreserveChangedCountsAndNegationWithoutCreatingCharts() {
+        val original = sample("The captured job list contains 1 failed job; the remaining results are unknown.")
+        val changed = sample("The captured job list contains 2 failed jobs; the remaining results are unknown.")
+        assertFalse(GitHubRichSummaryPresentation.evidenceKey(original) == GitHubRichSummaryPresentation.evidenceKey(changed))
+        assertTrue(GitHubRichSummaryPresentation.render(original).contains("1 failed job; the remaining results are unknown"))
+        val changedOutput = GitHubRichSummaryPresentation.render(changed)
+        assertTrue(changedOutput.contains("2 failed jobs; the remaining results are unknown"))
+        assertNull(GitHubRichSummaryPresentation.checkTable(changedOutput))
+        val negative = "Job 7 did not fail; its tests have not been verified."
+        assertEquals(negative, GitHubRichSummaryPresentation.render(sample(negative)))
     }
 
     @Test fun selectedNarrationDoesNotSuppressNewFactualEvidenceWhenNarratorIsUnavailable() {

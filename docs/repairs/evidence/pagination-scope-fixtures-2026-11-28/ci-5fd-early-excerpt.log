@@ -1,0 +1,27 @@
+2026-11-28T22:19:59.0616355Z GatewayConversationRepositoryTest > dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone PASSED
+2026-11-28T22:19:59.3605472Z
+2026-11-28T22:19:59.3646569Z GitHubCommitPaginationRecoveryTest > interruptedGapChainResumesOnlyItsUnreadTailWithinTheExistingScopeAndBudget FAILED
+2026-11-28T22:19:59.3667170Z     java.lang.AssertionError at GitHubCommitPaginationRecoveryTest.kt:196
+2026-11-28T22:19:59.3674865Z
+2026-11-28T22:19:59.3695923Z GitHubCommitPaginationRecoveryTest > commitGapIsRetainedWithoutTurningASmokeTestIntoAFullHistoryTraversal FAILED
+2026-11-28T22:19:59.3725867Z     java.lang.AssertionError at GitHubCommitPaginationRecoveryTest.kt:124
+2026-11-28T22:19:59.3747795Z
+2026-11-28T22:19:59.3748983Z GitHubCommitPaginationRecoveryTest > immutableShaCaseIsValidatedWithoutRewritingTheIssuedRecipe PASSED
+2026-11-28T22:19:59.3754988Z
+2026-11-28T22:19:59.3756843Z GitHubCommitPaginationRecoveryTest > correctionChainsCannotBorrowSuccessFromAnotherTaskRepositoryConnectionOrRevision PASSED
+2026-11-28T22:19:59.3757539Z
+2026-11-28T22:19:59.3758219Z GitHubCommitPaginationRecoveryTest > terminalPage68WithOnlyThreeObservedPagesStillFailsCoverage PASSED
+2026-11-28T22:19:59.3758789Z
+2026-11-28T22:19:59.3759466Z GitHubCommitPaginationRecoveryTest > commitGapCannotChangeConnectionQueryOrAnAlreadyPinnedRevision PASSED
+2026-11-28T22:19:59.3760047Z
+2026-11-28T22:19:59.3760611Z GitHubCommitPaginationRecoveryTest > largeCommitRowsCannotEraseThePinnedGapRecipe PASSED
+2026-11-28T22:19:59.3761301Z
+2026-11-28T22:19:59.3761971Z GitHubCommitPaginationRecoveryTest > completingSeveralTerminalPageGapsRetiresTheWholeCorrectionChain PASSED
+2026-11-28T22:19:59.6606722Z
+2026-11-28T22:20:30.4603877Z VoicePreferenceStoreTest > retryWhileWorkManagerCancellationIsPendingCannotReadoptTheCancelledOwner PASSED
+2026-11-28T22:20:30.9784949Z
+2026-11-28T22:20:30.9812168Z 526 tests completed, 2 failed
+2026-11-28T22:20:31.0609465Z
+2026-11-28T22:20:31.0626315Z > Task :app:testDebugUnitTest FAILED
+2026-11-28T22:20:31.1627026Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/early_regressions-1795904325764.json
+2026-11-28T22:20:31.1627719Z

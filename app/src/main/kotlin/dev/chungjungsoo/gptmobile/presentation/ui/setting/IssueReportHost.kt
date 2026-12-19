@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,13 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -29,10 +31,11 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,14 +45,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,14 +64,13 @@ import dev.chungjungsoo.gptmobile.BuildConfig
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBatch
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportManualCapture
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportOutbox
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportRoute
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmission
-import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,15 +80,27 @@ import kotlinx.serialization.json.jsonObject
 
 private const val ISSUE_TRACKER = "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boolean, onOpenGitHubSettings: () -> Unit = {}, content: @Composable (openReport: () -> Unit) -> Unit) {
+    DisposableEffect(viewModel, showPrompts) {
+        viewModel.setPromptsVisible(showPrompts)
+        onDispose { viewModel.setPromptsVisible(false) }
+    }
     val manual by viewModel.manual.collectAsStateWithLifecycle()
     val manualPreview by viewModel.manualPreview.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val incident by viewModel.currentIncident.collectAsStateWithLifecycle(initialValue = null)
+    var exportReportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportSnapshotDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportBatch = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        viewModel.exportIncident(exportReportId, exportSnapshotDigest, uri)
+        exportReportId = null
+        exportSnapshotDigest = null
+    }
     val error by viewModel.error.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
-    val submission by viewModel.submission.collectAsStateWithLifecycle()
+    val presentation by viewModel.submissionPresentation.collectAsStateWithLifecycle()
     val routes by viewModel.routes.collectAsStateWithLifecycle()
     // Capture the route rendered by this composition. A later StateFlow update
     // must not turn this frame's Save for later click into a delivery approval.
@@ -97,11 +114,7 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.refreshAvailability()
             viewModel.receipts.map { it.firstOrNull() }.distinctUntilChanged().filterNotNull().collect { receipt ->
-                val number = receipt.issueNumber
-                if (receipt.state == IssueReportOutbox.State.SENT && number != null) {
-                    val action = snackbar.showSnackbar(resources.getString(R.string.issue_report_posted, number), resources.getString(R.string.issue_report_view), duration = SnackbarDuration.Long)
-                    if (action == SnackbarResult.ActionPerformed) runCatching { uriHandler.openUri("$ISSUE_TRACKER/$number") }
-                } else {
+                if (receipt.state == IssueReportOutbox.State.FAILED) {
                     val action = snackbar.showSnackbar(resources.getString(reportFailureText(receipt)), resources.getString(R.string.issue_report_review_saved), withDismissAction = true, duration = SnackbarDuration.Long)
                     if (action == SnackbarResult.ActionPerformed) viewModel.selectReport(receipt.reportId)
                 }
@@ -118,41 +131,73 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     when {
+        presentation?.showSuccess == true -> presentation?.report?.let { receipt -> IssueReportSuccess(receipt.reportId, viewModel::finishSuccess) }
         manual -> ManualIssueDialog(saving, error, manualPreview, reports, routes, route, draft, viewModel::updateDraft, viewModel::selectManualAttachment, viewModel::selectRoute, openGitHub, viewModel::closeManual, viewModel::submitManual, viewModel::previewManualDiagnostics, viewModel::selectReport)
-        submission != null -> submission?.let { report ->
+        presentation != null -> presentation?.report?.let { report ->
             IssueSubmissionDialog(report, saving, error, routes, route, viewModel::selectRoute, openGitHub, viewModel::closeSubmission, { approvedRoute -> viewModel.retrySubmission(report.reportId, approvedRoute) }, { viewModel.removeFailed(report.reportId) }, { viewModel.followUpReport(report) }) {
                 report.issueNumber?.let { number -> runCatching { uriHandler.openUri("$ISSUE_TRACKER/$number") } }
             }
         }
-        showPrompts -> incident?.let { report ->
-            FadingAlertDialog(
-                onDismissRequest = { viewModel.dismissIncident(report) },
-                title = { Text(stringResource(R.string.issue_report_debug_question)) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.issue_report_debug_public))
-                        ReportDestination(routes, route, saving, viewModel::selectRoute, openGitHub)
-                        ReportPreview(report)
-                        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        SubmissionError(error)
-                    }
-                },
-                dismissButton = { TextButton(onClick = { viewModel.dismissIncident(report) }, enabled = !saving) { Text(stringResource(R.string.issue_report_no)) } },
-                confirmButton = {
-                    Button(onClick = { viewModel.submitIncident(report, route) }, enabled = !saving) {
-                        Text(
-                            stringResource(
-                                if (saving) {
-                                    R.string.issue_report_saving
-                                } else if (route == null) {
-                                    R.string.issue_report_save_later
-                                } else {
-                                    R.string.issue_report_submit
-                                }
-                            )
-                        )
+        showPrompts -> incident?.let { snapshot ->
+            Dialog(
+                onDismissRequest = { if (!saving) viewModel.dismissIncident(snapshot) },
+                properties = DialogProperties(dismissOnBackPress = !saving, dismissOnClickOutside = !saving)
+            ) {
+                Surface(shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).padding(24.dp)) {
+                        Text(stringResource(R.string.issue_report_batch_review), style = MaterialTheme.typography.titleLarge)
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.issue_report_debug_public))
+                            ReportDestination(routes, route, saving, viewModel::selectRoute, openGitHub)
+                            ReportPreview(snapshot.report)
+                            TextButton(onClick = {
+                                exportReportId = snapshot.report.reportId
+                                exportSnapshotDigest = IssueReportBatch.sha256(snapshot.exportPayload())
+                                exportBatch.launch("incident-batch-${snapshot.report.reportId}.json")
+                            }, enabled = !saving) {
+                                Text(stringResource(R.string.issue_report_batch_export))
+                            }
+                            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            SubmissionError(error)
+                        }
+                        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                            TextButton(onClick = { viewModel.dismissIncident(snapshot) }, enabled = !saving) { Text(stringResource(R.string.issue_report_no)) }
+                            Button(onClick = { viewModel.submitIncident(snapshot, route) }, enabled = !saving) {
+                                Text(
+                                    stringResource(
+                                        if (saving) {
+                                            R.string.issue_report_saving
+                                        } else if (route == null) {
+                                            R.string.issue_report_save_later
+                                        } else {
+                                            R.string.issue_report_submit
+                                        }
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IssueReportSuccess(reportId: String, onFinished: (String) -> Unit) {
+    val opacity = remember(reportId) { Animatable(1f) }
+    val finish by rememberUpdatedState(onFinished)
+    LaunchedEffect(reportId) {
+        opacity.animateTo(0f, animationSpec = tween(durationMillis = 1000))
+        finish(reportId)
+    }
+    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "✓",
+                modifier = Modifier.alpha(opacity.value).semantics { contentDescription = "Report sent" },
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.displayLarge
             )
         }
     }
@@ -308,7 +353,7 @@ private fun ManualIssueDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = { if (reviewing) reviewed = null else onDismiss() }, enabled = !saving) {
+            TextButton(onClick = { if (reviewing && !saving) reviewed = null else onDismiss() }) {
                 Text(if (reviewing) "Edit" else stringResource(R.string.issue_report_cancel))
             }
             if (reviewing && route != null) {
@@ -349,24 +394,7 @@ private fun AdaptiveIssueReportSurface(
     dismissButton: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    if (configuration.screenWidthDp >= 600 || configuration.screenWidthDp > configuration.screenHeightDp) {
-        FadingAlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, dismissButton = dismissButton, confirmButton = confirmButton)
-    } else {
-        FadingModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = (configuration.screenHeightDp * 0.88f).dp).imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                title()
-                Box(Modifier.weight(1f, fill = false).fillMaxWidth()) { text() }
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                    confirmButton()
-                    dismissButton()
-                }
-            }
-        }
-    }
+    AlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, dismissButton = dismissButton, confirmButton = confirmButton)
 }
 
 @Composable
@@ -416,7 +444,7 @@ private fun IssueSubmissionDialog(
     val approved = remember(report.payload) { runCatching { IssueReport.json.decodeFromString(IssueReport.serializer(), report.payload) }.getOrNull() }
     val reconcilingGitHub = report.route?.kind == IssueReportRoute.Kind.GITHUB && report.mayHaveBeenSubmitted
     val retryDestinationAvailable = issueReportRetryDestinationAvailable(report, route)
-    FadingAlertDialog(
+    AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(if (reconcilingGitHub && report.state == IssueReportOutbox.State.SENDING) R.string.issue_report_check_confirmation else reportStateText(report.state))) },
         text = {
@@ -462,7 +490,7 @@ private fun IssueSubmissionDialog(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onClose, enabled = !saving) { Text(stringResource(R.string.close)) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
         confirmButton = {
             when {
                 report.state == IssueReportOutbox.State.SENT -> TextButton(onClick = onView) { Text(stringResource(R.string.issue_report_view)) }
@@ -517,6 +545,26 @@ private fun routeLabel(route: IssueReportRoute): String = when (route.kind) {
 
 @Composable
 private fun ReportPreview(report: IssueReport) {
+    report.batch?.let { batch ->
+        Text(stringResource(R.string.issue_report_batch_summary, batch.incidents.size, batch.occurrenceCount), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.issue_report_batch_frozen), style = MaterialTheme.typography.bodySmall)
+        batch.incidents.groupBy { it.feature to it.errorCode }.forEach { (cause, members) ->
+            var groupExpanded by rememberSaveable(report.reportId, cause.first, cause.second) { mutableStateOf(false) }
+            TextButton(onClick = { groupExpanded = !groupExpanded }) {
+                Text("${cause.first} · ${cause.second} · ${members.sumOf { it.occurrences }}", style = MaterialTheme.typography.labelLarge)
+            }
+            if (groupExpanded) {
+                members.forEach { member ->
+                    Text(stringResource(R.string.issue_report_id, member.reportId), style = MaterialTheme.typography.bodySmall)
+                    Text("${DateFormat.getDateTimeInstance().format(Date(member.firstObservedMillis))} – ${DateFormat.getDateTimeInstance().format(Date(member.lastObservedMillis))}", style = MaterialTheme.typography.bodySmall)
+                    Text("SHA-256: ${member.payloadSha256}", style = MaterialTheme.typography.bodySmall)
+                    member.correlations.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) }
+                    member.detail?.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) }
+                    if (!member.complete) Text(stringResource(R.string.issue_report_batch_local_evidence), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
     var expanded by rememberSaveable(report.reportId) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) { Text(stringResource(if (expanded) R.string.issue_report_hide_details else R.string.issue_report_review_details)) }
     if (expanded) {
@@ -531,7 +579,7 @@ private fun ReportPreview(report: IssueReport) {
         report.context?.let { context ->
             if (context.source == "MANUAL_REPORT") Text(stringResource(R.string.issue_report_manual_time), style = MaterialTheme.typography.bodySmall)
             IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context).jsonObject.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) }
-        } ?: Text(stringResource(R.string.issue_report_context_unavailable), style = MaterialTheme.typography.bodySmall)
+        } ?: run { if (report.batch == null) Text(stringResource(R.string.issue_report_context_unavailable), style = MaterialTheme.typography.bodySmall) }
         report.frames.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         report.events.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         report.attachment?.let { attachment ->

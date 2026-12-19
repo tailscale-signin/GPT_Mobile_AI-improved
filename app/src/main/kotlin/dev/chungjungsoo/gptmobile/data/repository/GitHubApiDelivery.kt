@@ -35,6 +35,7 @@ internal fun Flow<ApiState>.withGitHubApiDelivery(enabled: Boolean, runId: Strin
             visible = true
         }
         upstream.catch { error ->
+            if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(error) != null) throw error
             if (error is CancellationException || error !is Exception || error is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred) throw error
             val classified = ErrorClassification.classify(error)
             val detail = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = visible)

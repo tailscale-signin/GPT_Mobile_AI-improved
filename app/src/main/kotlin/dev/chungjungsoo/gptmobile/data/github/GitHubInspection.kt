@@ -10,10 +10,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Bounded, explicit follow-ups. A failed policy read is unknown, never permission. */
-internal class GitHubInspection(private val get: suspend (String) -> JsonElement) {
+internal class GitHubInspection(
+    private val pageMetadata: (JsonElement, Int, Int) -> JsonObject? = { _, _, _ -> null },
+    private val get: suspend (String) -> JsonElement
+) {
     class InvalidIssueContinuation(val state: State) :
         IllegalArgumentException(
             "Follow the exact issue continuation with the original repository, filters and page size."
@@ -73,8 +77,12 @@ internal class GitHubInspection(private val get: suspend (String) -> JsonElement
                 if (args.s("after").isNotBlank()) throw InvalidIssueContinuation(InvalidIssueContinuation.State.AUTHENTICATED_CONNECTION_REQUIRED)
                 val raw = get("$root/issues?state=$state&sort=$sort&direction=$direction&per_page=$perPage&page=$page").jsonArray
                 val issues = raw.filter { "pull_request" !in it.jsonObject }
+                val link = pageMetadata(raw, page, perPage)
+                val more = link?.get("has_more") == JsonPrimitive(true) || link == null && raw.size == perPage
                 buildJsonObject {
                     put("items", JsonArray(issues))
+                    put("potential_duplicates", GitHubIssueTriage.duplicateCandidates(issues))
+                    put("triage_queue", GitHubIssueIntelligence.inventory(issues, root.removePrefix("/repos/")))
                     put("page", page)
                     put("per_page", perPage)
                     put("returned", issues.size)
@@ -82,10 +90,20 @@ internal class GitHubInspection(private val get: suspend (String) -> JsonElement
                     put("upstream_record_ids", JsonArray(raw.mapNotNull { (it as? JsonObject)?.get("id") }))
                     put("resource_type", "issue")
                     put("pull_requests_excluded", raw.size - issues.size)
-                    put("has_more", raw.size == perPage)
-                    put("traversal_state", if (raw.size == perPage) "MORE" else "COMPLETE")
+                    put("has_more", more)
+                    put(
+                        "traversal_state",
+                        if (more) {
+                            "MORE"
+                        } else if (link?.get("complete") == JsonPrimitive(false)) {
+                            "INCOMPLETE"
+                        } else {
+                            "COMPLETE"
+                        }
+                    )
+                    link?.forEach { (key, field) -> put(key, field) }
                     put("empty", issues.isEmpty())
-                    if (raw.size == perPage) put("continuation", JsonObject(args + mapOf("action" to JsonPrimitive(action), "page" to JsonPrimitive(page + 1), "per_page" to JsonPrimitive(perPage), "sort" to JsonPrimitive(sort), "direction" to JsonPrimitive(direction))))
+                    if (more) put("continuation", JsonObject(args + mapOf("action" to JsonPrimitive(action), "page" to JsonPrimitive(page + 1), "per_page" to JsonPrimitive(perPage), "sort" to JsonPrimitive(sort), "direction" to JsonPrimitive(direction))))
                 }
             }
             "search_issues" -> {
@@ -158,7 +176,12 @@ internal class GitHubInspection(private val get: suspend (String) -> JsonElement
             }
             "issue_context" -> buildJsonObject {
                 val id = number("issue_number")
-                put("issue", get("$root/issues/$id"))
+                val issue = get("$root/issues/$id").jsonObject
+                put("issue", issue)
+                if ("pull_request" !in issue) {
+                    put("triage", GitHubIssueTriage.detail(issue))
+                    put("issue_intelligence", GitHubIssueIntelligence.detail(issue, root.removePrefix("/repos/")))
+                }
                 put("comments_continuation", JsonObject(args + ("action" to JsonPrimitive("issue_comments"))))
                 put("history_continuation", JsonObject(args + ("action" to JsonPrimitive("issue_events"))))
                 put("history_scope", "GitHub timeline events; not a complete revision history of edited issue bodies.")
@@ -247,7 +270,7 @@ internal class GitHubInspection(private val get: suspend (String) -> JsonElement
         if (rejection != null) throw InvalidIssueContinuation(rejection)
         val after = parts?.get(2)
         val response = graphQl(
-            "query(\$owner:String!,\$repo:String!,\$first:Int!,\$after:String,\$states:[IssueState!],\$order:IssueOrder!){repository(owner:\$owner,name:\$repo){issues(first:\$first,after:\$after,states:\$states,orderBy:\$order){totalCount pageInfo{hasNextPage endCursor} nodes{id number title state url createdAt updatedAt}}}}",
+            "query(\$owner:String!,\$repo:String!,\$first:Int!,\$after:String,\$states:[IssueState!],\$order:IssueOrder!){repository(owner:\$owner,name:\$repo){issues(first:\$first,after:\$after,states:\$states,orderBy:\$order){totalCount pageInfo{hasNextPage endCursor} nodes{id databaseId number title state url createdAt updatedAt labels(first:32){nodes{name} pageInfo{hasNextPage}}}}}}",
             buildJsonObject {
                 val repository = root.removePrefix("/repos/")
                 put("owner", repository.substringBefore('/'))
@@ -272,24 +295,52 @@ internal class GitHubInspection(private val get: suspend (String) -> JsonElement
             }
         )
         check((response["errors"] as? JsonArray).isNullOrEmpty()) { "GitHub issue discovery could not verify the selected repository or cursor." }
-        val result = requireNotNull((response["data"] as? JsonObject)?.get("repository") as? JsonObject).getValue("issues").jsonObject
-        val info = result.getValue("pageInfo").jsonObject
+        fun contractFailure(): Nothing = throw GitHubApiContractFailure(
+            buildJsonObject {
+                put("schema", "github.api-contract.v1")
+                put("status", "FAILED")
+                put("scope", "GRAPHQL_ISSUE_CONNECTION")
+                put("breaking_change_cause", "UNDETERMINED")
+                put("missing_or_invalid_fields", JsonArray(listOf(JsonPrimitive("issues.pageInfo_or_nodes_or_totalCount"))))
+            }
+        )
+        val repository = (response["data"] as? JsonObject)?.get("repository") as? JsonObject ?: contractFailure()
+        val result = repository["issues"] as? JsonObject ?: contractFailure()
+        val info = result["pageInfo"] as? JsonObject ?: contractFailure()
+        val rawNodes = result["nodes"] as? JsonArray
+        val valid = info["hasNextPage"] in setOf(JsonPrimitive(true), JsonPrimitive(false)) &&
+            rawNodes != null &&
+            rawNodes.all { node ->
+                val row = node as? JsonObject
+                (row?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true &&
+                    (row?.get("number") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.let { it > 0 } == true
+            } &&
+            (result["totalCount"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.let { it >= 0 } == true
+        if (!valid) contractFailure()
         val more = info["hasNextPage"] == JsonPrimitive(true)
         val end = info.s("endCursor")
-        val nodes = result.getValue("nodes").jsonArray.filterIsInstance<JsonObject>()
+        val nodes = requireNotNull(rawNodes).filterIsInstance<JsonObject>()
         require(!more || nodes.isNotEmpty() && end.length in 1..512 && end != after) { "GitHub issue discovery did not advance its cursor." }
         val issues = nodes.map { node ->
             buildJsonObject {
-                listOf("id", "number", "title").forEach { key -> node[key]?.let { put(key, it) } }
+                listOf("number", "title").forEach { key -> node[key]?.let { put(key, it) } }
+                put("id", node["databaseId"] ?: node.getValue("id"))
+                put("node_id", node.getValue("id"))
                 put("state", node.s("state").lowercase())
                 put("html_url", node["url"] ?: JsonNull)
                 put("updated_at", node["updatedAt"] ?: JsonNull)
                 put("created_at", node["createdAt"] ?: JsonNull)
                 put("resource_type", "issue")
+                (node["labels"] as? JsonObject)?.let { labels ->
+                    (labels["nodes"] as? JsonArray)?.let { put("labels", it) }
+                    put("labels_truncated", (labels["pageInfo"] as? JsonObject)?.get("hasNextPage") != JsonPrimitive(false))
+                }
             }
         }
         return buildJsonObject {
             put("items", JsonArray(issues))
+            put("potential_duplicates", GitHubIssueTriage.duplicateCandidates(issues))
+            put("triage_queue", GitHubIssueIntelligence.inventory(issues, root.removePrefix("/repos/")))
             put("upstream_record_ids", JsonArray(nodes.mapNotNull { it["id"] }))
             put("upstream_returned", issues.size)
             put("returned", issues.size)
@@ -407,8 +458,11 @@ internal class GitHubInspection(private val get: suspend (String) -> JsonElement
         put("items", items)
         put("page", page)
         put("returned", items.size)
-        put("has_more", items.size == 30)
-        put("complete", items.size < 30)
-        if (items.size == 30) put("continuation", JsonObject(args + mapOf("action" to JsonPrimitive(action), "page" to JsonPrimitive(page + 1))))
+        val link = pageMetadata(value, page, 30)
+        val more = link?.get("has_more") == JsonPrimitive(true) || link == null && items.size == 30
+        put("has_more", more)
+        put("complete", !more && link?.get("complete") != JsonPrimitive(false))
+        link?.forEach { (key, field) -> put(key, field) }
+        if (more) put("continuation", JsonObject(args + mapOf("action" to JsonPrimitive(action), "page" to JsonPrimitive(page + 1))))
     }
 }

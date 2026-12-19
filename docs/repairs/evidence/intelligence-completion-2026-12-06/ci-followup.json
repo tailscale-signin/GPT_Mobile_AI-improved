@@ -1,0 +1,30 @@
+{
+  "first_pushed_head": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+  "hosted_findings": [
+    {
+      "workflow": "Kotlin Lint Check",
+      "run": 47709425237,
+      "job": 146271396905,
+      "finding": "420 formatting/filename diagnostics in26 archived host-port Kotlin files. No production paths in those diagnostic rows.",
+      "fix": "Store all31 exact boundary source inputs as filename/content/SHA256 records; the materializer reconstructs every original byte outside the repository evidence tree. No lint rule or workflow filter was relaxed."
+    },
+    {
+      "workflow": "Build Android APK",
+      "run": 47709425112,
+      "job": 146271396517,
+      "finding": "One production compilation error: DAO called private CombinedDocuments.resolveRevision.",
+      "fix": "Canonical reader exposes resolveArchivedRevisions for its own existing revisions; DAO uses that bounded read without restoring the chosen current answer."
+    }
+  ],
+  "review_finding": {
+    "finding": "Historical version4 frozen Combined answer contracts were compared with newly compiled version5 policies.",
+    "proof": "Identical comparison probe fails1 of10 on pushed head and passes10 of10 after fix. Saved policy and frozen bytes/digest remain unchanged. Full Android regressions are required."
+  },
+  "source_binding": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt": "20d1b67f3b8ea629d74b8e2c31aa20881122b1f4f75cec248e63822e26645234",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt": "1b7bdb68824f62926b009ffb22987091cd26f23898910537207831e4435cfe3f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt": "486e636284ef7fe63e81b087a3abb58cbfccaa7cb4ebd3cdef091742ab0e27bb"
+  },
+  "android_status": "First-head Room/KSP and KAPT succeeded; production compilation failed as recorded. Follow-up head must compile and run the selected tests independently."
+}

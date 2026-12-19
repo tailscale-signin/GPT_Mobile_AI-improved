@@ -88,7 +88,8 @@ internal class IncrementalAppLogGroups {
 
     private fun append(entry: AppLogEntry) {
         val association = incidents.accept(entry.line().lineSequence().first(), entry.eventId, null)
-        val actionable = classifyDiagnostic(entry.level, entry.tag, entry.message).actionable
+        val classification = classifyDiagnostic(entry.level, entry.tag, entry.message)
+        val actionable = classification.actionable
         val member = LogGroupMember(entry, association.id, actionable)
         val event = when {
             entry.message.startsWith("Tool-result byte budget blocked execution") -> "SEARCH_ENGINE_BLOCKED"
@@ -98,14 +99,23 @@ internal class IncrementalAppLogGroups {
             entry.tag == "Android" && "TransportRuntime.CctTransportBackend" in entry.message -> "BACKGROUND_TELEMETRY"
             else -> null
         }
-        val eventKey = event?.let { "${entry.tag}|${entry.level}|$it" }
+        // Repeated native warnings can come from more than one producer. Group
+        // only the identical semantic payload in one process/session and time
+        // window. Distinct operation IDs, warning details and severities remain
+        // separate; raw records and independent causal issue counts are retained.
+        val nativeRepeat = classification.category.takeIf {
+            it in setOf("native_warning", "native_optional_logging", "native_driver_cleanup", "voice_preparation_failed", "voice_preparation_retirement_unconfirmed")
+        }?.let { category ->
+            "NATIVE_REPEAT|${entry.processSessionId}|${entry.processId}|${entry.level}|$category|${DiagnosticRecordChunks.sha256(diagnosticEventMessage(entry.message))}"
+        }
+        val eventKey = nativeRepeat ?: event?.let { "${entry.tag}|${entry.level}|$it" }
         val causal = causalGroups[association.id]?.takeIf { association.id != entry.eventId }
         val prior = causal ?: if (eventKey != null) repeatedEvents[eventKey] else groups.lastOrNull()
         val canGroup = causal != null ||
             (
                 prior != null &&
                     entry.level == prior.representative.level &&
-                    entry.tag == prior.representative.tag &&
+                    (nativeRepeat != null || entry.tag == prior.representative.tag) &&
                     (if (eventKey != null) entry.time - prior.lastTime in 0..60_000 else !actionable && entry.time - prior.lastTime in 0..2000 && entry.message == prior.representative.message)
                 )
         val group = if (canGroup && prior != null) {

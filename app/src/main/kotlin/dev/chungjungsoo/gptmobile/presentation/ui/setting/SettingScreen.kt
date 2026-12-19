@@ -228,15 +228,12 @@ fun SettingScreen(
                     item(key = "settings_home") { SettingsHomePanel(homePoints, onClick = { showHome = true }, onCategoryClick = { selectedHomeCategory = it }) }
                     if (query.isBlank()) {
                         item {
-                            SettingsCategory("AI", "Profiles and models") {
+                            SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profiles", onNavigateToAiPlatforms)
                                 SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Windows Gateways", { showGateway = true })
-                            }
-                        }
-                        item {
-                            SettingsCategory("Gateway", "Paired PC controls and saved engineering work") {
-                                SettingsDestination(Icons.Rounded.Storage, "Gateway settings", { showGateway = true })
+                                GatewayExclusiveModeSettings()
+                                if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
                             }
                         }
                         item {
@@ -245,7 +242,7 @@ fun SettingScreen(
                             }
                         }
                         item {
-                            SettingsCategory("Plugins", "Tools, memory, research and connected work") {
+                            SettingsCategory("Behavior", "Tools, memory and recommended service options") {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
                                 SettingsDestination(Icons.Rounded.Psychology, "Model Delegation", { showDelegation = true })
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
@@ -255,13 +252,13 @@ fun SettingScreen(
                             }
                         }
                         item {
-                            SettingsCategory("Appearance & Behavior", "Themes, display and advanced preferences") {
+                            SettingsCategory("Chat & appearance", "Themes, colors and text") {
                                 SettingsDestination(Icons.Rounded.Palette, "Themes", onNavigateToAppearance)
-                                SettingsDestination(Icons.Rounded.Tune, "Advanced Settings", onNavigateToAdvancedSettings)
                             }
                         }
                         item {
-                            SettingsCategory("Activity & Performance", "Usage, benchmarks and diagnostics") {
+                            SettingsCategory("Advanced", "Limits, performance and diagnostics") {
+                                SettingsDestination(Icons.Rounded.Tune, "Advanced Settings", onNavigateToAdvancedSettings)
                                 SettingsDestination(Icons.Rounded.Storage, "Usage Statistics", { onSearchDestination(SettingsSearchDestination.STATISTICS.name, "") })
                                 SettingsDestination(Icons.Rounded.Tune, "Benchmarks", { onSearchDestination(SettingsSearchDestination.BENCHMARKS.name, "") })
                                 SettingsDestination(Icons.Rounded.BugReport, if (debugMode) "Debug & Diagnostics" else "Activity", onNavigateToDebugDiagnostics)
@@ -270,7 +267,7 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Data & About", "Backup, recovery and app information") {
                                 SettingsDestination(Icons.Rounded.Backup, "Backup & Restore", settingViewModel::openBackupRestoreDialog)
-                                SettingsDestination(Icons.Rounded.Info, "About", onNavigateToAboutPage)
+                                SettingsDestination(Icons.Rounded.Info, "Help & About", onNavigateToAboutPage)
                             }
                         }
                         item { Spacer(Modifier.height(24.dp)) }
@@ -295,8 +292,8 @@ fun SettingScreen(
 }
 
 @Composable
-private fun SettingsCategory(title: String, detail: String, content: @Composable () -> Unit) {
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+private fun SettingsCategory(title: String, detail: String, initiallyExpanded: Boolean = false, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
     androidx.compose.material3.Card(
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.large

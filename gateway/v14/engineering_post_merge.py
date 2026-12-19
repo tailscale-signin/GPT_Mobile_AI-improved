@@ -45,9 +45,17 @@ def inspect(backend, job):
     # Require a stable second observation so the first fast workflow cannot hide
     # slower workflow creation. Never reuse PR/test-merge receipts.
     previous = data.get('post_merge', {})
-    signature = sorted((row['workflow_id'], row['id'], row['attempt']) for row in result['workflows'])
-    prior_signature = sorted((row['workflow_id'], row['id'], row['attempt']) for row in previous.get('workflows', []))
-    if previous.get('merge_sha') != sha or signature != prior_signature or result['observed_at'] - previous.get('observed_at', result['observed_at']) < 20:
+    def run_signature(rows):
+        return sorted((row['path'], row['workflow_id'], row['id'], row['attempt']) for row in rows)
+
+    now = result['observed_at']
+    since = previous.get('green_since')
+    if (type(since) not in (float, int) or not 0 <= since <= now or previous.get('merge_sha') != sha
+            or previous.get('contract') != contract
+            or run_signature(previous.get('workflows', [])) != run_signature(result['workflows'])):
+        since = now
+    result['green_since'] = since
+    if now - since < 20:
         return dict(result, reason='MERGE_WORKFLOW_INVENTORY_SETTLING')
     from v14.engineering_release_checks import verify
     release = verify(backend, job, latest)

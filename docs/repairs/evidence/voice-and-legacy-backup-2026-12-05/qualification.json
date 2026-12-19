@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "intakeCommit": "f2a539c58cb7334b20e4b689cdc0b764155a1975",
+  "qualification": "Focused production-source regressions; source identities may bind exact declaration slices as described by each boundary, not a full Android binary.",
+  "scopes": [
+    {
+      "scope": "backup",
+      "testInvocationsPassed": 13,
+      "exitCode": 0,
+      "qualificationBoundary": "Whole unchanged production backup database/selection and search schema classes plus full JUnit tests. Android SQL APIs mapped to real SQLite JDBC 3.50.2.0 with foreign keys and transactions. JUnit host runner replaces Robolectric; Room callback interface and empty canonical policy/document validation boundary are ports that reject populated policy/document tables. No Android Room/Hilt/full manager/device qualification claimed.",
+      "sourceIdentitiesSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabase.kt": "b184c1cc6c7f88086d28875c28d4bb9ddd5d8a05f5e5c336974259fee995076c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelection.kt": "8e66dd74e5c59c2445515a62baf2da1f61892273e58503da0dc8f2a4a1f55fe9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat/search/ConversationSearchDatabase.kt": "411eb325fdee68db9a6258bce1d27bae1e4e7992516c085a221bb91f7afeed77",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabaseTest.kt": "3dc262bc966b32ac930b1bb4c5f9f4ef5aa385cdadfd600d85d26d80e4eafbd0",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSearchCompatibilityTest.kt": "4c1242937a3b9649f78036793aa83ee397b60e1a6eca80005a699b2c9b4c8205"
+      },
+      "hostInputIdentitiesSha256": {
+        "Android.kt": "614116d6cd60377acb855350af675ab26ba6fc5d755ecaedab45c2ab7572680b",
+        "AndroidSQLite.kt": "9655d0a50a1b81964fd5c331b4998777c4817947fe62a464c8d07ac5423a7060",
+        "Application.kt": "6b84e66b4cbf970278dd4357209abf3bb06902b585c0d9c1f78223472d466b4a",
+        "Config.kt": "06f2579ab84da5e6d91a1d25de3b5f1ff21964de8c1e7c39a1c758efa3dc7624",
+        "Database.kt": "ca781751f46ba97a11e6f4d1a63ce2d3e77bd24dd26e3a264b89cca4adae075e",
+        "Framework.kt": "630d3ed1f1262a5dfd491d289cbe1de9691db3cfafc4f65ca88bf7bc4d1e6921",
+        "Research.kt": "16278297552462e07c064642e62dbb7e77e7508c13eaaeb5da43324f3005488e",
+        "Robolectric.kt": "be220301c6051e93e931b6b445a085d2af0a39fc873b84ec36a7fe9346cafdd5",
+        "Room.kt": "0eda37611495f56cc4472bd158eee5a800533a2afda3421ccb92a3ee21ef8e52",
+        "SQLite.kt": "2e5893d2eecf80e6a8f154d50541a231d6f428cd66950ed2579d1a4213405e00",
+        "Validators.kt": "5f90cf7d0e6f46b865ac96267482dd45c8d5d0131f9aefad63aab15cbeca7b88"
+      },
+      "passingLog": "backup-passing.log",
+      "negativeControl": {
+        "expectedFailures": 4,
+        "log": "backup-negative-control.log"
+      }
+    },
+    {
+      "scope": "route-handoff",
+      "testInvocationsPassed": 44,
+      "exitCode": 0,
+      "qualificationBoundary": "Whole current VoicePluginAudio, VoiceSession, recognition handoff and relevant text/lifecycle support classes; complete repository VoicePluginAudioTest and VoiceInterruptionRoutingTest. Entire DeferredKokoroOutput and interruption interface declarations extracted unchanged. Reporting/diagnostic sinks, persistence/ProfileFailure DTOs and unused native engine marker factories/caption evidence DTOs are explicit ports. No mocked handoff or lifecycle logic. No Compose, Android AudioRecord, physical capture, native ASR or full Android app qualification.",
+      "sourceIdentitiesSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt": "eac69dbfa7eb2c0d24c9f218857b96e526b1a2e54a18478b640c0f221ae506b1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt": "3eed4d9175d2bb1b6d39b9b5a4f33b41740a41201c1b12f25c4719b327f6fa27",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt": "2f37985efd921db7640ee3acc12009b0d697bdd83f4656dbf3bc94108324a18a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/ReasoningTagScanner.kt": "c4e398159fbe183935089dc7b82ac3ded7db1c71c72cd9a92147f94de47f8c12",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpokenLead.kt": "7152bd7516382ca313488316e273c08b8daa33abe5744e70a58408fdf47eddea",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseBoundaries.kt": "7a3fd7fcf7ff96ce62c225351c4093677ef894a1bd93a2d49bb0a12a5fa52e6e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt": "780e1a223e9c22a68241681c4a58480ef5f1debe21e3cc3cc234e0115deb75d8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt": "fcbe22be51e2b260d8df714015b6d0a67a119fcc6a4cf85b20db88b4b2cb543d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt": "ca0f2409c6b2258c6f07baa6453058c78532c6e38cd5686636e003baf85ef319",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt": "4070b6e04bb723a8e2d8949767cfc3c117c8055d96663e0d280ba23a509cf60f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePresentationSignals.kt": "07452e838d73ca758348da9600d6d209c5aa889241de4c148527addcdac3d274",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePlaybackFailure.kt": "bcbd80161e71eed583f4a692c5baaadc00cf69ddc2e8495bf6e7992463868269",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "f21ec198ed98ff3e72b85eb162f905a8f19c2c1d91e598c3b0a59c1992ee75e4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidRecognitionFailure.kt": "52924de75dd3b350c3e00528fa32e3fcacf164e70bdcc9a86bcf2497bd758192",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTurnAdmission.kt": "852adfd400641c428c817e5ad6be2cae40782d1a2e2bdd88141915268e9661f9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt": "040b699117d7cd1ac645628c29dda2d09c502560f3d7f71c3732b2a613b44e51",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamDeliveryCadence.kt": "61cc04567e272b28bf5cd315245fe92b02e22bbc51dd9389cf93bc39d97792e4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPcmBatches.kt": "061aaead6be479548530bed39b53a352ab1de644dc52029ad7faf14985fded12",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuSchedulingPolicy.kt": "3d772e084f5200f1de730a57a82798095a0b606c14e1d1c145f9429b57d34927",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePerformanceHistory.kt": "7e1e144c4c2ba9a44414f00783bca0387052b5317a13a40c901d8b50659b63ca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceReplyFailureDiagnostics.kt": "c65b464e2ae4d867f900149fd28c58e9513b6d49498c4307733607b20f9f308f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceAdmissionFailureDiagnostics.kt": "e668e17938ae70cfd5a58f10cedd550f5033f71faae9d4de4c17290d814d680c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechJoinTracker.kt": "6ee7193efa048a2b8ffd71f16e81821cca1328a96b9342d826176af1d0ec43d0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt": "cde845f070247b8aec6604837a9cd4f0d5a019e8fec497c97a2621ab9831fdf9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionInput.kt": "cbd1447e30bb4d0816401a38111a3298193ce04c707ab8023138da00546d7d00",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionBackend.kt": "6ada878d7fee9614157dc0a78eea2e20f854a90694bb322c6934917d591d4f88",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoice.kt": "5beef69fc7913b0478cbb174098dba3ff2abb133cd095312e896a48a22ba9989",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceListeningPolicy.kt": "4021997d470f894b14ad6efdf257e519aee8bb3b27393cc3eed73f1c3c683b8d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFeedback.kt": "444d13dc8b5fbb190a27b8c0eb70af178fe81c46b4fcc1f52a7acd3ac15acb42",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPair.kt": "32bc0dbf29a1d7341dcdefe9022ad50018ce81e92ad34f5eac9a8c407e4c421c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt": "562383c560da155ebde79795e6ed125c3c342cf193d93567264247fb8bbc6977",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationSource.kt": "cc91ba1f89b5da1fd9a915e38ce9d46d2ae0e4076651979994cb6796da526563",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/SpeechLanguages.kt": "9bc6cab17657b6158e13ac83268a7192dde8ef9f26c15828e39f3a2fc89f0fb6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechVoices.kt": "67daac74c5f730c68b6ff79b0e62c6343436a513b16a55d105f755fbe5f19ea6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechCatalog.kt": "767be5bf9a4ec057012b5870adbb340c1a154fe3522988684aadbacd9b5b92e4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMessagePlayback.kt": "7c884dd6b44e4076a602c7e73cfb816fc6167ff2532b2a0e51fb38788f9a4825",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceTranslationPlaybackPolicy.kt": "203af5fce9ebbdbe0b9ea0300bc3684687c634b716c63cf9ac4e2f724fc6edc8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionTranscript.kt": "090339b833b47cc25fe9a0bacc7d16ed100dba17b8fe912404f7cbe38f3cbae5",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroSpeechText.kt": "262848c1940fcb2293dee8ff4536147d57cb3e2c36e2d5f7dadfe5bd178b4565",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroPhrasePlan.kt": "08b272945968280428b2c731ac36f55259dcff9fb14342e96c6c4a49c7e7efff",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechVolume.kt": "e23439b00bb0f8c00750cb649a1bc5a6bc7ac1d03d90f37d2b50654fbca776bb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "3cdab80c8b85f7171d68b24b35150edace4b1b6bcdbdccc6a7cb6b27658b1a3a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt": "c145e8dda6416f64bc156771a80b5a6f9816a24054f4a20b9d552cc2ea1f5163",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortuguesePlayback.kt": "0c1166f2213bc6c761151b8328ce2f3e9f913913f6a6de2bc04c781dcf3b51c4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechCatalog.kt": "587d05dce4620602b74db514c866495a867685c788b423706786687b0ec5433c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketPortugal.kt": "3144f22a6a27f92d2a81634af3e06c7c6af37b69bf1f61e33125dc6fafa839ce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModel.kt": "87387743f77a663e3885e7a301d3ef49ec63ec61923f35a387178b762170c2a6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt": "79de72c7d77eb87ad41f1e29e5020a2444a96febb2be93c6257884fe39f268f6",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudioTest.kt": "bced4643288e30d477ebab6f60a654feaa5863d9dadd79310797acb9227bf32b",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceInterruptionRoutingTest.kt": "04a0d100a06389c4d9d27286d51583e6fac92fb694cecbb1d05911881f1a413f"
+      },
+      "hostInputIdentitiesSha256": {},
+      "passingLog": "route-handoff-passing.log",
+      "negativeControl": {
+        "expectedFailures": 5,
+        "log": "route-handoff-negative-control.log"
+      }
+    },
+    {
+      "scope": "capture-and-route-ownership",
+      "testInvocationsPassed": 40,
+      "exitCode": 0,
+      "qualificationBoundary": "Complete actual AndroidVoiceCapture and LocalVoiceCapture interface extracted unchanged from production; full communication-route owner, buffer pool/listening policy, capture failure and microphone lease sources. Exact repository tests run through real Android API34 and API36 Robolectric with injected AudioRecord/AudioManager via MockK. Diagnostic/log sinks are explicit no-op ports, not qualified by this harness. Before control removes privacySensitive request and permits no communication-mode route wait while preserving new constructor seam. No physical platform arbitration or JNI proof.",
+      "sourceIdentitiesSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceListeningPolicy.kt": "4021997d470f894b14ad6efdf257e519aee8bb3b27393cc3eed73f1c3c683b8d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureFailure.kt": "f21ec198ed98ff3e72b85eb162f905a8f19c2c1d91e598c3b0a59c1992ee75e4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceMicrophoneLease.kt": "3cdab80c8b85f7171d68b24b35150edace4b1b6bcdbdccc6a7cb6b27658b1a3a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt": "8a9270056fceb17e9222d50022b0a02bf908754a2b4dac7491c74cd0de2e2765",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceRecorderPolicyTest.kt": "194a9352c785f2f94367159162428e0966d7c8408ce597c943f3313a2ea176bc",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceCaptureRouteTest.kt": "2ca5d06fff4c2c2a523753f79b7362c32b2fff98d55ed020b381de836d4041fe",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRouteTest.kt": "b56a91db46c6c21eb2060e050a464bc2f8ca1de1a5d7d0ebdb14ea94d0faf1ec",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt": "c2fe68ec00c2184d2452d6be16c99dacb9083481d55505d73078263e6dd4075d"
+      },
+      "hostInputIdentitiesSha256": {
+        "capture-after-AndroidVoiceCapture.kt": "0cd1d84979ef63b6db9fa893cfac58cc3ebb22f4b22114c527c02f2edfb3bb27",
+        "CaptureDiagnosticPorts.kt": "e4bf6a3e2f210f4f008b24222a65fcadcf43a1968940b192da785c6529f00e3b",
+        "CaptureLogPort.kt": "f33b8e06c13471672ab03668c8b0078e7782513f72d7ad8d900a945ee32f3ad0"
+      },
+      "passingLog": "capture-and-route-ownership-passing.log",
+      "negativeControl": {
+        "expectedFailures": 8,
+        "log": "capture-and-route-ownership-negative-control.log"
+      },
+      "androidFrameworkSdks": [
+        34,
+        36
+      ]
+    },
+    {
+      "scope": "pagination",
+      "testInvocationsPassed": 19,
+      "exitCode": 0,
+      "qualificationBoundary": "Exact current capabilitiesComplete, catalog, readOnly, pagination, query recovery and workflowExecutions declarations; entire IntegrationRunContext and WorkflowJobEvidence. Tests supply evaluatedCapabilities through production method parameter. Catalog discovery, implicit rows assembly and fixture complete branches throw if called. Inherits explicitly recorded unrelated ports from pagination harness. No full app/HTTP qualification.",
+      "sourceIdentitiesSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "70ba41b44f94cbd90f7a5c71c54f0eb5c62b22efde87a2dafbe81f307a58adc8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizedCatalog.kt": "2fc85e981ee5f6e02d2acc160f4f0be5932ef39cc6abc1bb6df33474edf4ef68",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestFixtures.kt": "aed75d54588820da79688ece50cf9a64978bf90bffde44aaa7c41bc78778269b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationRunContext.kt": "883a572314c1aa14b6d92fc0a0c039c27bfe15491dfa41fdbb8356cd36e9ed09",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowJobEvidence.kt": "8b5280a6245657f660d906a9e5fdb31dbf6f32067cdfdc460ad5cbc3c38a302e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyReadRecovery.kt": "45c0ead801cd7da36fe3a3df3614f0786f804575e9639020339dbdedce368bca",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckCompletionTest.kt": "7d40aac57b428a14891857c36fe43476ba1b87eb106701c4d9183903194215b9"
+      },
+      "hostInputIdentitiesSha256": {},
+      "passingLog": "pagination-passing.log",
+      "negativeControl": {
+        "expectedFailures": 1,
+        "log": "pagination-negative-control.log"
+      }
+    },
+    {
+      "scope": "output-limit-evidence",
+      "testInvocationsPassed": 5,
+      "exitCode": 0,
+      "qualificationBoundary": "Exact complete production chatStreamFailureDetails declaration and whole ChatOutputLimitEvidenceTest, real kotlinx JSON and JUnit. No mocks or ports. Does not compile the entire provider adapter, Android app, execute live provider requests, or certify continuation completion.",
+      "sourceIdentitiesSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ChatCompletionsEventAssembler.kt": "0c192bd6030e6214d26e730b1a988b7daf97f2f74157f0ac64649ea5a3e541b2",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ChatOutputLimitEvidenceTest.kt": "7f71c4512e1334441dc702cad5724ff71afddda42a30432be4bd8faeb7cd2109"
+      },
+      "hostInputIdentitiesSha256": {},
+      "passingLog": "output-limit-evidence-passing.log",
+      "negativeControl": {
+        "expectedFailures": 2,
+        "log": "output-limit-evidence-negative-control.log"
+      }
+    }
+  ],
+  "additionalControl": {
+    "description": "Omitting final ownership identity recheck",
+    "executedInvocations": 40,
+    "expectedFailures": 2,
+    "log": "capture-stale-ownership-negative-control.log"
+  },
+  "hostedOnly": [
+    "CompleteBackupManagerTest with production search callback",
+    "ProviderAdaptersTest terminal-length fixture including OPENROUTER",
+    "Complete Android compilation, application tests, coverage and required aggregate checks"
+  ],
+  "physicalDeviceQualified": false,
+  "canonicalHostGate": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1238,
+    "testsSkipped": 7,
+    "testsFailed": 0,
+    "productionSourceChangedAfterGate": false
+  },
+  "formatting": {
+    "changedKotlinFiles": 24,
+    "status": "passed"
+  }
+}

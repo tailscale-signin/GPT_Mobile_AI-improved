@@ -1,0 +1,89 @@
+{
+  "schema": "issue-publication-recovery-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "pull_request": 2651,
+  "initial_head": "2c7e6b904d495413145e8114bb2a818f089603cd",
+  "previous_followup": "91f5637dccf4371553deaa5e5fdabe30306c45ff",
+  "intent": "Continue the issue repair on the latest PR branch, fix newly confirmed publication recovery defects, preserve concurrent implementations and complete source-bound host validation.",
+  "open_issues_at_start": 0,
+  "status": "implemented_and_host_validated",
+  "findings": [
+    "A definitively rejected engineering admission without a job is incorrectly treated as unresolved by the Android publication gate.",
+    "Same-repository owner-qualified pull-request heads require branch normalization for the local publication conflict decision."
+  ],
+  "qualification": "Nine portable JVM cases and 142 focused Gateway host tests passed. The integrated canonical host run completed with 1525 tests run, 1516 passed and nine skipped. Full Android compilation, physical integration, current-head hosted checks and the existing signed-publication hold remain separate requirements.",
+  "reconciled_head": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+  "concurrent_commits_preserved": [
+    "954f39ade13a3637483d513fa5731aea8eefb671",
+    "e490fa01f62b49bce8898e4c2f2c50dbfaa3d052",
+    "9cb32d86dfb5aab635e5a7921bd780cbeeebf5b7",
+    "c3f40260a6fb2c4a47f8010b3bc5b67952c704fe",
+    "045bcae8cd574adb60d8b8c26b16e596f48f823a",
+    "37c21142bb2b89f84678eb7cbe75fd949676cb87"
+  ],
+  "validation": {
+    "android_jvm_passed": 9,
+    "historical_gate_negative_control": {
+      "tested": 4,
+      "expected_failures": 2,
+      "passing_controls": 2
+    },
+    "gateway_passed": 142,
+    "gateway_source_parent": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+    "baseline_canonical": {
+      "source_commit": "2c7e6b904d495413145e8114bb2a818f089603cd",
+      "tests_run": 1523,
+      "passed": 1514,
+      "skipped": 9,
+      "exit_code": 0
+    },
+    "candidate_canonical": {
+      "status": "passed",
+      "exit_code": 0,
+      "tests_run": 1525,
+      "passed": 1516,
+      "skipped": 9,
+      "source_parent": "37c21142bb2b89f84678eb7cbe75fd949676cb87",
+      "candidate_tree": "598777427686916cebebbbb6f0ccd5ab22efb401",
+      "receipt": "candidate/canonical-fast.json",
+      "changed_bound_inputs": [],
+      "scope": "Canonical host checks on the isolated staged repair candidate. Final execution-receipt metadata is recorded after this run; hosted Android and release qualification remain separate."
+    },
+    "android_formatting": "passed",
+    "secret_scan": "passed",
+    "whitespace": "passed"
+  },
+  "publication": {
+    "target_branch": "feature/windows-native-benchmark-kit",
+    "pull_request": 2651,
+    "disposition": "Retain draft pending current-head hosted checks and existing publication requirements."
+  },
+  "release_scope": {
+    "new_exact_paths": [
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline-compile.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline.json",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/baseline.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/final.json",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/android/final.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/baseline/canonical-fast.json",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/baseline/canonical-fast.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/candidate/canonical-fast.json",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/candidate/canonical-fast.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/at-9cb32d.json",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/at-9cb32d.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/latest.json",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/gateway/latest.log",
+      "docs/repairs/evidence/open-issues-publication-recovery-2026-12-12/validation.json",
+      "docs/repairs/open-issues-publication-recovery-2026-12-12-task.json",
+      "docs/repairs/open-issues-publication-recovery-2026-12-12.md"
+    ],
+    "new_exact_path_count": 16,
+    "base_and_required_workflows_preserved": true,
+    "prior_limitations_preserved": 91,
+    "additional_limitations": 1,
+    "directory_or_wildcard_allowances_added": false
+  }
+}

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,12 +14,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceContractTest {
+    @Test fun legacyAcceptanceAddsExactIntentWithoutRenewingLimitsAndNeverReplacesAnAlteredContract() {
+        val request = "Inspect source and plan the fix. Do not commit or push."
+        val requirements = GitHubRequestCompletion.requirements(request)
+        val current = GitHubAcceptanceContract.json(request, requirements)
+        val legacy = buildJsonObject {
+            put("requested_actions", request)
+            put("request_digest", GitHubEvidenceBook.digest(request))
+            put("acceptance_criteria", JsonArray(requirements.map(::JsonPrimitive)))
+            put("acceptance_contract", JsonObject(current - "intent_contract"))
+            put("accepted_at_ms", 1000)
+            put("deadline_at_ms", 61000)
+            put("tool_call_limit", 48)
+        }
+        val restored = GitHubAcceptanceContract.refineRetained(legacy)
+        assertEquals(JsonObject(legacy - "acceptance_contract"), JsonObject(restored - "acceptance_contract"))
+        assertEquals(current, restored["acceptance_contract"])
+        val changed = JsonObject(current + ("intent_contract" to GitHubTaskIntent.compile("Commit and push the fix.")))
+        val corrupted = JsonObject(legacy + ("acceptance_contract" to changed))
+        assertEquals(corrupted, GitHubAcceptanceContract.refineRetained(corrupted))
+    }
+
     @Test fun headingsWithOrWithoutMarkdownNeverBecomeObligationsIncludingAfterRestore() {
         for (heading in listOf("Acceptance criteria", "Acceptance criteria:", "## Acceptance Criteria", "**Acceptance criteria:**")) {
             val prompt = "Inspect the repository instructions\n$heading\n- Fix all issues"
-            val expected = listOf("Inspect the repository instructions", "Fix all issues")
+            // Bulk repair still requires a complete, independently observed issue inventory.
+            // Removing presentation headings must not discard that derived proof obligation.
+            val expected = listOf(
+                "Inspect the repository instructions",
+                "Fix all issues",
+                GitHubIssueRemediation.INVENTORY_REQUIREMENT
+            )
             assertEquals(expected, GitHubRequestCompletion.requirements(prompt))
-            val old = listOf(expected.first(), heading, expected.last())
+            val old = listOf(expected.first(), heading) + expected.drop(1)
             val contract = buildJsonObject {
                 put("requested_actions", prompt)
                 put("request_digest", GitHubEvidenceBook.digest(prompt))
@@ -127,6 +155,29 @@ class GitHubAcceptanceContractTest {
             assertEquals(listOf(text), GitHubAcceptanceContract.split(text))
             assertEquals(GitHubAcceptanceContract.Producer.REQUEST_SPECIFIC, GitHubAcceptanceContract.producer(text))
         }
+    }
+
+    @Test fun compiledProofRoutesKeepUnknownClausesUnmappedAndCarryNoAuthority() {
+        val text = "Inspect the source and, only if approved, publish the release"
+        val unknown = GitHubAcceptanceContract.criteria(text, listOf(text)).single()
+        val route = unknown.json().getValue("proof_route").jsonObject
+        assertEquals("NEEDS_INTERPRETATION", route.getValue("mapping").jsonPrimitive.content)
+        assertFalse("predicate" in route)
+        assertTrue(route.getValue("observation_types").jsonArray.isEmpty())
+        val row = buildJsonObject {
+            put("id", unknown.id)
+            put("acceptance_evaluator_branch", "ACCEPTANCE_MAPPING_REQUIRED")
+            put("criterion_contract", unknown.json())
+        }
+        assertTrue(requireNotNull(GitHubAcceptanceWork.step(row)).tools.isEmpty())
+        val handled = JsonObject(row + ("acceptance_evaluator_branch" to JsonPrimitive("OPERATION_ACCEPTANCE")))
+        assertEquals(null, GitHubAcceptanceWork.step(handled))
+        val clause = "Run validation tests"
+        val validation = GitHubAcceptanceContract.criteria(clause, listOf(clause)).single()
+        val compiled = validation.json().getValue("proof_route").jsonObject
+        assertEquals("EXECUTED_VALIDATION_AT_REVISION", compiled.getValue("predicate").jsonPrimitive.content)
+        assertEquals(listOf(JsonPrimitive("TEST_EXECUTION")), compiled.getValue("observation_types").jsonArray.toList())
+        assertEquals(GitHubRequestCompletion.id(clause), validation.id)
     }
 
     @Test fun legacyContractRefinementPreservesOriginalAuthorityBudgetAndDeadline() {

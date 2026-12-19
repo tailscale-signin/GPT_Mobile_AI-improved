@@ -32,11 +32,15 @@ internal data class ProviderCallReceipt(
     val reasoningTokens: Int? = null,
     val usageObservations: JsonObject? = null,
     val dispatchEvidence: String = "UNKNOWN",
+    val httpRequestDispatched: Boolean? = null,
+    val upstreamInferenceDispatched: Boolean? = null,
+    val dispatchScope: String? = null,
     val failurePhase: String? = null,
     val reasonCode: String? = null,
     val remoteAcceptance: String = "UNKNOWN",
     val generationCompleted: Boolean? = null,
-    val requestReplayAllowed: Boolean? = null
+    val requestReplayAllowed: Boolean? = null,
+    val reportedModelId: String? = null
 ) {
     fun json(): JsonObject {
         val serverId = serverRequestId?.takeIf { it.matches(Regex("[A-Za-z0-9_.:-]{1,160}")) }
@@ -59,6 +63,9 @@ internal data class ProviderCallReceipt(
             put("finishReason", finishReason?.let(::JsonPrimitive) ?: JsonNull)
             put("roundOutcome", roundOutcome)
             put("dispatchEvidence", dispatchEvidence)
+            put("httpRequestDispatched", httpRequestDispatched?.let(::JsonPrimitive) ?: JsonNull)
+            put("upstreamInferenceDispatched", upstreamInferenceDispatched?.let(::JsonPrimitive) ?: JsonNull)
+            put("dispatchScope", dispatchScope?.takeIf { it in setOf("HTTP_REQUEST", "UPSTREAM_INFERENCE") }?.let(::JsonPrimitive) ?: JsonNull)
             put("failurePhase", failurePhase?.let(::JsonPrimitive) ?: JsonNull)
             put("reasonCode", reasonCode?.let(::JsonPrimitive) ?: JsonNull)
             put("remoteAcceptance", remoteAcceptance.takeIf { it in setOf("YES", "NO", "UNKNOWN") } ?: "UNKNOWN")
@@ -83,6 +90,7 @@ internal data class ProviderCallReceipt(
             put("reasoningState", reasoningState?.let(::JsonPrimitive) ?: JsonNull)
             put("settingsConfirmed", settingsConfirmed)
             put("runtime", runtime?.let(::JsonPrimitive) ?: JsonNull)
+            put("reportedModelId", dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(reportedModelId)?.let(::JsonPrimitive) ?: JsonNull)
             put("accelerator", accelerator?.let(::JsonPrimitive) ?: JsonNull)
             put("receiptStatus", if (missing.isEmpty()) "COMPLETE" else "PARTIAL")
             put("unverifiedFields", JsonArray(missing.map(::JsonPrimitive)))

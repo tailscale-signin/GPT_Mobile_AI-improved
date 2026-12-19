@@ -1,0 +1,42 @@
+{
+  "scope": "Real pinned model and cached source-bound generated PCM through rebuilt production JNI; no current synthesis capture, physical Android, human-annotated boundary accuracy or full CMake package claim",
+  "baseline_source": "5e75b3f74368722941472de0f176931098d7a0b9",
+  "baseline": {
+    "status": "FAILED",
+    "failed_case": "fr_fr-1.wav:open_prefix",
+    "reason": "No stable complete word before the final known word or six-second limit"
+  },
+  "fixed": {
+    "status": "PASSED",
+    "reference_count": 28,
+    "publisher_references": 14,
+    "pocket_generated_references": 14,
+    "open_prefix": {
+      "first_window_aligned": 15,
+      "aligned_after_more_pcm": 13,
+      "observations": 62
+    },
+    "native_source_changed": false,
+    "thresholds_changed": false,
+    "source_mismatches": []
+  },
+  "network": {
+    "initial_attempt": "Stopped by automatic approval review after unexpected Microsoft telemetry traffic; not counted as a completed test",
+    "rerun": "Kernel-enforced seccomp network-denial filter inherited through child processes; inherited descriptors closed",
+    "verified_denials": [
+      "IPv4 socket",
+      "IPv6 socket",
+      "UNIX socket",
+      "descendant socket"
+    ],
+    "denied_errno": "EPERM",
+    "filter_sha256": "e6eca189c9954494cb1d529e18307c686921ac5796232d1c111aaabd8bd43091"
+  },
+  "inputs_retained": {
+    "model_manifest": "scripts/testdata/pocket-forced-alignment-inputs.json",
+    "generated_manifest_sha256": "c32c91d04ab6d5c5e35fcc0569e5b219fe024c87aab05f2d66d486c98d93535a"
+  },
+  "python_receipt_validation": {
+    "passed": 23
+  }
+}

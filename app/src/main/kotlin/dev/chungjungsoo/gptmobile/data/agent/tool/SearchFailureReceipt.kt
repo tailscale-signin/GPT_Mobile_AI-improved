@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.network.ConnectionHealth
 import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import kotlinx.serialization.json.JsonObject
@@ -41,7 +42,8 @@ internal fun searchOperationReceipt(
     bodyReceived: Boolean,
     code: String? = null,
     status: Int? = null,
-    requestId: String? = null
+    requestId: String? = null,
+    effect: ToolOperationEffect = ToolOperationEffect.UNKNOWN
 ): JsonObject = buildJsonObject {
     put("schema", "gptmobile.search-operation.v1")
     put("callId", callId)
@@ -49,12 +51,18 @@ internal fun searchOperationReceipt(
     put("phase", phase)
     put("requestSent", requestSent)
     put("bodyReceived", bodyReceived)
+    // Transport uncertainty remains visible even when the executor knows
+    // that no mutation could have occurred. Never infer this from a label.
+    if (effect == ToolOperationEffect.READ_ONLY) {
+        put("mutation_state", "NOT_APPLICABLE_READ_ONLY")
+        if (requestSent == null && !bodyReceived) put("transport_state", "UNKNOWN_OUTCOME")
+    }
     put(
         "state",
         when {
             code == null -> "COMPLETED"
             requestSent == false -> "PRECHECK_REJECTED"
-            requestSent == null && !bodyReceived -> "UNKNOWN_OUTCOME"
+            requestSent == null && !bodyReceived && effect != ToolOperationEffect.READ_ONLY -> "UNKNOWN_OUTCOME"
             else -> "FAILED"
         }
     )

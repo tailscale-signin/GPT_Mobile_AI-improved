@@ -186,10 +186,11 @@ class GitHubSchedulerAndPaginationTest {
         }
     }
 
-    @Test fun prFilesAreRejectedWhenHeadOrBaseChangesDuringTheMutableRead() = runTest {
-        for (changedSide in listOf("head", "base")) {
+    @Test fun prFilesOnMovingHeadOrBaseRespectPinnedAndUnpinnedRequests() = runTest {
+        for ((changedSide, pinned) in listOf("head" to true, "base" to true, "head" to false, "base" to false)) {
             var metadataReads = 0
             var checkReads = 0
+            var fileReads = 0
             val base = "b".repeat(40)
             val http = HttpClient(
                 MockEngine { request ->
@@ -200,7 +201,10 @@ class GitHubSchedulerAndPaginationTest {
                             val observedBase = if (changedSide == "base" && metadataReads > 1) "d".repeat(40) else base
                             respond("""{"number":7,"changed_files":1,"head":{"sha":"$observedHead"},"base":{"sha":"$observedBase"}}""")
                         }
-                        request.url.encodedPath.endsWith("/files") -> respond("""[{"filename":"changed.kt","sha":"$head"}]""")
+                        request.url.encodedPath.endsWith("/files") -> {
+                            fileReads++
+                            respond("""[{"filename":"generation-$fileReads.kt","status":"modified","sha":"$head"}]""")
+                        }
                         request.url.encodedPath.endsWith("/check-runs") -> {
                             checkReads++
                             respond("""{"check_runs":[],"total_count":0}""")
@@ -210,10 +214,30 @@ class GitHubSchedulerAndPaginationTest {
                 }
             )
             try {
-                val failure = runCatching { GitHubWorkspaceClient("moving-pr-$changedSide", http).execute("pr_context", args { put("pull_number", 7) }) }.exceptionOrNull()
-                assertTrue(failure?.message.orEmpty().contains("while files were loading"))
-                assertEquals(2, metadataReads)
-                assertEquals(0, checkReads)
+                val client = GitHubWorkspaceClient("moving-pr-$changedSide-$pinned", http)
+                val request = args {
+                    put("pull_number", 7)
+                    if (pinned) {
+                        put("expected_head_sha", head)
+                        put("expected_base_sha", base)
+                    }
+                }
+                if (pinned) {
+                    val failure = runCatching { client.execute("pr_context", request) }.exceptionOrNull()
+                    assertEquals(GitHubPrReadFailure.Reason.FILES_CHANGED, (failure as? GitHubPrReadFailure)?.reason)
+                    assertEquals(2, metadataReads)
+                    assertEquals(1, fileReads)
+                    assertEquals(0, checkReads)
+                } else {
+                    val fresh = client.execute("pr_context", request).jsonObject
+                    assertEquals("HEAD_CHANGED_DURING_FILES", fresh.getValue("pr_context_refresh_reason").jsonPrimitive.content)
+                    assertEquals(if (changedSide == "head") "c".repeat(40) else head, fresh.getValue("head_sha").jsonPrimitive.content)
+                    assertEquals(if (changedSide == "base") "d".repeat(40) else base, fresh.getValue("base_sha").jsonPrimitive.content)
+                    assertEquals("generation-2.kt", fresh.getValue("files").jsonArray.single().jsonObject.getValue("filename").jsonPrimitive.content)
+                    assertEquals(4, metadataReads)
+                    assertEquals(2, fileReads)
+                    assertEquals(1, checkReads)
+                }
             } finally {
                 http.close()
             }

@@ -1,0 +1,16 @@
+{
+  "source_commit": "7395ca29839b3daae0d66b326e1854754ea514ac",
+  "scope": "Original unmodified JUnit log text before display whitespace normalization; not a new execution receipt.",
+  "logs": [
+    {
+      "path": "docs/repairs/evidence/issue-deadline-recovery-2026-12-12/after-junit.log",
+      "original_git_blob": "2b662bab9cbb188774cb3163a148227138595029",
+      "original_text": "JUnit version 4.13.2\n...............\nTime: 0.116\n\nOK (15 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/issue-deadline-recovery-2026-12-12/negative-junit.log",
+      "original_git_blob": "d68fa6afb3c9543da3e857444618fdcc9c0f53b4",
+      "original_text": "JUnit version 4.13.2\n..............E.\nTime: 0.122\nThere was 1 failure:\n1) currentDeadlineStopOverridesAnOlderIncompleteTaskContinuation(dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest)\njava.lang.AssertionError: expected:<INSPECT_FAILURE> but was:<CONTINUE_WORK>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat dev.chungjungsoo.gptmobile.data.github.GitHubDeadlineRecoveryTest.currentDeadlineStopOverridesAnOlderIncompleteTaskContinuation(GitHubDeadlineRecoveryTest.kt:16)\n\nFAILURES!!!\nTests run: 15,  Failures: 1\n\n"
+    }
+  ]
+}

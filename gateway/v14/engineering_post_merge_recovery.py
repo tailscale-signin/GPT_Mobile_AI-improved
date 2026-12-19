@@ -4,6 +4,8 @@ The merged job and its approval are immutable. A recovery has a new branch/PR,
 shares the remaining deadline/budget, and requires its own exact-head approval.
 """
 from copy import deepcopy
+from v14.github_origins import job_token
+
 import re
 from urllib.parse import quote
 
@@ -31,11 +33,10 @@ def enqueue(service, job, failed):
     request = deepcopy(job['request'])
     for key in ('conversation_id', 'client_conversation_id', 'command_id', 'expected_revision', 'draft_repair'):
         request.pop(key, None)
-    original = job.get('recovery_objective', request['objective'])
+    # The accepted objective remains byte-for-byte user authority. Recovery
+    # purpose and CI observations are separate owner context, never new intent.
     request.update(branch='codex/recovery-' + identity, source_branch=request['base'], source_sha=head,
-                   request_id='post-merge-' + identity,
-                   objective=('Repair the observed failed main workflows after merge ' + job['data']['merge_sha']
-                              + '. Preserve the original objective: ' + original)[:16000])
+                   request_id='post-merge-' + identity)
     accepted = effective_execution_budget(job['request'])
     calls, tokens = service.store.tx(lambda db: db.execute(
         'SELECT COUNT(*),COALESCE(SUM(reserved_tokens),0) FROM engineering_model_attempts WHERE job_id=? AND dispatched=1',
@@ -46,7 +47,7 @@ def enqueue(service, job, failed):
     request['execution_budget'] = budget
     source = dict(job, data=dict(job['data'], head_sha=head))
     parent = service.backend.api(service.backend.root(job) + '/git/commits/' + head, job=job)
-    prepare_source(source, service.backend.token(), parent['tree']['sha'], service.backend.cancellation(job))
+    prepare_source(source, job_token(service.backend, job), parent['tree']['sha'], service.backend.cancellation(job))
     admission = service.preflight_submission(job['principal'], request)
     if not admission.get('ready'):
         raise ExecutionBindingError('POST_MERGE_RECOVERY_ADMISSION_REQUIRED', 'The recovery needs the current approved validation environment.')

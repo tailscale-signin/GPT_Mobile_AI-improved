@@ -1,0 +1,11 @@
+{
+  "source_commit": "2c7e6b904d495413145e8114bb2a818f089603cd",
+  "source_tree": "cfd037f9903cd31b6b5d9caa38a7a47845771360",
+  "command": "bash scripts/validate-local.sh fast",
+  "start_utc": "2026-12-13T02:09:45.785318+00:00",
+  "end_utc": "2026-12-13T02:14:46.731621+00:00",
+  "duration_seconds": 300.946,
+  "exit_code": 0,
+  "worktree_status": "",
+  "log_sha256": "b246d26c6b7337629e3579a650b8f9ae5b7f6bf44d891942b7ed365fc09923c9"
+}

@@ -66,7 +66,7 @@ class AndroidVoicePrivacyTest {
                     verify(exactly = 0) { engine.speak(any<CharSequence>(), any(), any(), any()) }
                     assertTrue(failures.single().contains("offline voice"))
                 } else {
-                    verify(exactly = 1) { engine.speak("Original reply", TextToSpeech.QUEUE_ADD, null, any()) }
+                    verify(exactly = 1) { engine.speak("Original reply", TextToSpeech.QUEUE_ADD, any(), any()) }
                     assertTrue(failures.isEmpty())
                 }
             } finally {

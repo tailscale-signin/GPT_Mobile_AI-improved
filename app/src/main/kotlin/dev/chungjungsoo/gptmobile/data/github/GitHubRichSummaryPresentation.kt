@@ -18,9 +18,12 @@ internal object GitHubRichSummaryPresentation {
     )
     private val chartRow = Regex("""^\| (Successful|Skipped|In progress|Failed|Other completed) \| (\d{1,9}) \|$""")
     private val failure = Regex("""(?i)\b(?:failed|failure|blocked|needs attention)\b|policy.*unavailable""")
-    private val checkWords = Regex("""(?i)\b(?:check|workflow|test|CI|build)\b""")
     private val zeroFailure = Regex("""(?i)\b0\s+(?:failed|blocked)\b""")
     private val sourceRead = Regex("""(?i)^The source read for (.+?) returned a result(?: for inspection)?$""")
+    private val failedSourceRead = Regex("""(?i)^The source read for (.+?) failed$""")
+    private val failedIssueRead = Regex("""(?i)^The issue inspection for Issue #(\d+) failed$""")
+    private val failedPullRead = Regex("""(?i)^The pull request inspection for PR #(\d+) failed$""")
+    private val unavailablePolicy = Regex("""(?i)^Required-check policy(?: for (.+?))? is unavailable; merge readiness cannot be established$""")
     private val resourceObservation = Regex("""(?i)^(?:From saved results: )?(?:Issue|PR) #\d+(?: reports | is (?:open|closed|merged)\b|: “)""")
     private val sourceRange = Regex("""(?i)^I have (?:lines? \d+(?:–\d+)? of |part of the requested range in )""")
 
@@ -73,45 +76,18 @@ internal object GitHubRichSummaryPresentation {
         val counts = seen.asReversed().firstNotNullOfOrNull(::parseChecks)
         val specific = seen.filterNot { counts != null && parseChecks(it) != null }
         val problem = specific.lastOrNull(::isProblem)
-        if (problem == null && counts == null) {
-            val latest = specific.takeLast(2)
-            val files = latest.mapNotNull { sourceRead.matchEntire(it)?.groupValues?.get(1) }
-            if (files.isNotEmpty() && files.size == latest.size) {
-                return if (files.size == 1) {
-                    "The source read for ${files.single()} is ready to inspect."
-                } else {
-                    "The source reads for ${files.joinToString(" and ")} are ready to inspect."
-                }
-            }
-            return latest.joinToString(" ") { step ->
-                sourceRead.matchEntire(step)?.let { "I have a source result for ${it.groupValues[1]}." }
-                    ?: (step.trimEnd('.') + ".")
-            }
-        }
-        val latest = specific.lastOrNull()
-        val focus = (problem ?: latest)?.let(::observationFocus)
+        if (counts == null) return prose(specific, problem)
         // Check-table titles remain stable because chart and export parsers verify provenance.
-        val headline = when {
-            counts != null -> if (counts.complete) "Recorded check results" else "Partial recorded check results"
-            problem != null && focus != null -> "$focus needs attention"
-            problem != null && checkWords.containsMatchIn(problem) -> "Investigating a check failure"
-            else -> "Trouble with ${GitHubProgressPresentation.taskFocus(snapshot.task)}"
-        }
+        val headline = if (counts.complete) "Recorded check results" else "Partial recorded check results"
         val facts = buildList {
-            if (problem != null) add(if (counts == null) describe(problem, focus) else "**Attention:** ${escape(problem)}")
-            if (counts != null) {
-                counts.scope?.let { add("**Source:** ${escape(it)}") }
-                if (!counts.complete) add("**Coverage:** The captured check list is incomplete; missing checks are not measured.")
-                val counted = counts.counts.joinToString(", ") { "${it.count} ${it.label.lowercase(java.util.Locale.ROOT)}" }
-                add("**Evidence:** These are recorded check results, not a new test execution. $counted (${if (counts.complete) "complete" else "incomplete"} captured list).")
-                if (problem == null) specific.lastOrNull()?.let { add(describe(it)) }
-            } else {
-                specific.takeLast(2).forEach { step ->
-                    if (step != problem) add(describe(step, focus))
-                }
-            }
+            if (problem != null) add("**Attention:** ${escape(problem)}")
+            counts.scope?.let { add("**Source:** ${escape(it)}") }
+            if (!counts.complete) add("**Coverage:** The captured check list is incomplete; missing checks are not measured.")
+            val counted = counts.counts.joinToString(", ") { "${it.count} ${it.label.lowercase(java.util.Locale.ROOT)}" }
+            add("**Evidence:** These are recorded check results, not a new test execution. $counted (${if (counts.complete) "complete" else "incomplete"} captured list).")
+            if (problem == null) specific.lastOrNull()?.let { add(describe(it)) }
         }
-        val nextAction = snapshot.next.trim().takeIf { (problem != null || counts != null || snapshot.completed == 0) && it.isNotBlank() && !GitHubProgressPresentation.isGenericProgress(it) }?.let {
+        val nextAction = snapshot.next.trim().takeIf { it.isNotBlank() && !GitHubProgressPresentation.isGenericProgress(it) }?.let {
             "I’ll ${escape(it.replaceFirstChar(Char::lowercase))}"
         }
         val statements = facts.take(4) + listOfNotNull(nextAction)
@@ -119,12 +95,47 @@ internal object GitHubRichSummaryPresentation {
         return buildString {
             append("### ").append(escape(headline)).append('\n')
             statements.forEach { append("- ").append(it).append('\n') }
-            counts?.let { observed ->
-                append('\n')
-                append("| Check state | Count |\n| --- | ---: |\n")
-                observed.counts.forEach { append("| ").append(it.label).append(" | ").append(it.count).append(" |\n") }
-            }
+            append('\n')
+            append("| Check state | Count |\n| --- | ---: |\n")
+            counts.counts.forEach { append("| ").append(it.label).append(" | ").append(it.count).append(" |\n") }
         }.trim().take(1600)
+    }
+
+    /** Routine updates explain the new observation without a compulsory report layout. */
+    private fun prose(observations: List<String>, problem: String?): String {
+        val selected = if (problem == null) {
+            observations.takeLast(2)
+        } else {
+            listOf(problem) + listOfNotNull(observations.lastOrNull { it != problem })
+        }
+        val files = selected.mapNotNull { sourceRead.matchEntire(it)?.groupValues?.get(1) }
+        if (files.isNotEmpty() && files.size == selected.size) {
+            return if (files.size == 1) {
+                "The read response for ${files.single()} is ready to inspect."
+            } else {
+                "The read responses for ${files.joinToString(" and ")} are ready to inspect."
+            }
+        }
+        return selected.joinToString(" ") { step -> observationText(step).trimEnd('.') + "." }
+    }
+
+    /** Display-only wording; callers retain the original observation for identity and evidence. */
+    fun observationText(raw: String): String {
+        val rewritten = conversationalObservation(raw.trim().removeSuffix(".")) ?: return raw
+        return "$rewritten."
+    }
+
+    /** Rewrite only complete application-owned forms; quoted titles and saved scope stay intact. */
+    private fun conversationalObservation(step: String): String? {
+        failedSourceRead.matchEntire(step)?.let { return "I couldn’t read ${it.groupValues[1]}" }
+        failedIssueRead.matchEntire(step)?.let { return "I couldn’t load issue #${it.groupValues[1]}" }
+        failedPullRead.matchEntire(step)?.let { return "I couldn’t load PR #${it.groupValues[1]}" }
+        unavailablePolicy.matchEntire(step)?.let { match ->
+            val target = match.groupValues[1].takeIf(String::isNotBlank)?.let { " for $it" }.orEmpty()
+            return "I can’t confirm merge readiness$target because the required-check rules aren’t available"
+        }
+        sourceRead.matchEntire(step)?.let { return "The read response for ${it.groupValues[1]} is ready to inspect" }
+        return null
     }
 
     private fun isProblem(step: String): Boolean {
@@ -136,27 +147,14 @@ internal object GitHubRichSummaryPresentation {
     }
 
     /** Shorten receipt boilerplate without upgrading a source read to a verified repair. */
-    private fun describe(step: String, currentHeadlineFocus: String? = null): String {
+    private fun describe(step: String): String {
         val read = sourceRead.matchEntire(step)
         if (read != null) {
-            return if (observationFocus(step) == currentHeadlineFocus) {
-                "The source read is available for inspection."
-            } else {
-                "Source read for ${escape(read.groupValues[1])} is available to inspect."
-            }
+            return "Source read for ${escape(read.groupValues[1])} is available to inspect."
         }
-        val failedRead = Regex("""(?i)^The source read for (.+?) failed$""").matchEntire(step)
+        val failedRead = failedSourceRead.matchEntire(step)
         if (failedRead != null) return "Reading ${escape(failedRead.groupValues[1])} failed; the source still needs recovery."
         return escape(step)
-    }
-
-    /** Extract identifiers from bounded approved progress, never from raw result bodies. */
-    private fun observationFocus(step: String): String? {
-        val forTarget = Regex("""(?i)\bfor (.{1,100}?)(?: returned| failed| started| was skipped| is blocked| is unavailable|;|$)""")
-            .find(step)?.groupValues?.get(1)
-        val identifier = forTarget ?: Regex("""(?i)\b(?:PR #\d+|Issue #\d+|Job \d+|Run \d+)\b""").find(step)?.value
-        return identifier?.let(GitHubProgressPresentation::taskLabel)
-            ?.trimEnd('.', ';', ':')?.take(64)?.takeIf(String::isNotBlank)
     }
 
     /** Only source-owned, complete five-field check observations can create rows. */

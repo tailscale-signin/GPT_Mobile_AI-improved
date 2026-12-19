@@ -1,0 +1,52 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_sha": "cd01e10b791844e94d66e092f46dc73291a98efa",
+  "source_sha256": {
+    ".github/workflows/pr-validation.yml": "5486330a7f333ba3941f8a053f69a2d84a1b53a499b407e4a0a49dd50aacf4b1",
+    "gateway/v14/code_graph/jvm_index_wire.py": "9e03fef752070dcbbb3f8c5de3a441da7d5b034d269e600c04434768eaea042e",
+    "gateway/v14/code_graph/jvm_index_limits.py": "afa3dcbbe9d1ae974c44565ece23bbbc6c99c16199aa4d0d11135d3e3a2bd34b",
+    "gateway/v14/code_graph/jvm_hierarchy.py": "07b7fe4079c5f19b0efa96ff9bf0df9f062099093899f92c12420860aa605914",
+    "scripts/build_jvm_call_index.py": "95d7f62e2f7bb8421a5c62fab75322ec57626d610b4674e6e5c4d1b94448e599",
+    "scripts/jvm/CompilerCalls.java": "d19a89adb5ab4e6f1bf7fdfa68f4d6dd9a18cf33b11a5548d078d1369f2300f6",
+    "scripts/tests/test_jvm_index_wire.py": "6f416cca397ce73e2c7aa2a970a29d27efe2ca66ca0443a715e0731b863e2bd0",
+    "scripts/tests/test_jvm_call_index.py": "6570e379fb68bd1df365f81b2699ec83440c636c009cfd5efd53673d6028eb7b",
+    "scripts/tests/test_jvm_provenance.py": "00335c9c3f35961874996eee1b9b0c0d4ca0b4315e55190f869a4b5e602f2c3a"
+  },
+  "commands": [
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "-S",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "scripts/tests",
+      "-p",
+      "test_jvm*.py",
+      "-v"
+    ],
+    [
+      "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+      "scripts/check_ci_policy.py"
+    ],
+    [
+      "git",
+      "diff",
+      "--check"
+    ]
+  ],
+  "environment": {
+    "JVM_GRAPH_ASM": "/tmp/melo-dex-merge-evidence/dependencies/asm-9.9.1.jar",
+    "JVM_GRAPH_KOTLIN_CLASSPATH": "/tmp/melo-dex-merge-evidence/dependencies"
+  },
+  "test_exit": 0,
+  "ci_policy_exit": 0,
+  "whitespace_exit": 0,
+  "production_android_index_qualification": "UNRESOLVED: actual failed table counts are absent from prior CI artifacts; no full Android index was rebuilt here.",
+  "test_scope": "Bounded real javac/kotlinc fixtures, wire admission, provenance, metadata diagnostics and canonical-output atomicity. Real JaCoCo execution remains conditional.",
+  "tests_run": 33,
+  "tests_passed": 32,
+  "tests_skipped": 1,
+  "skip_reason": "Real JaCoCo execution requires JVM_GRAPH_JACOCO_AGENT and JVM_GRAPH_JACOCO_CLI; neither was supplied.",
+  "log_normalization": "Only trailing blank lines removed; nonempty text ends with one LF. Observed test results unchanged."
+}

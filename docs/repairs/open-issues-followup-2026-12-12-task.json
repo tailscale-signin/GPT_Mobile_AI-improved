@@ -1,0 +1,325 @@
+{
+  "schema": "issue-remediation-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "pull_request": 2651,
+  "initial_head": "8ecfec57e06cb5fe5927c696f85186f2876c4f2c",
+  "request": "Examine all open issues, fix them on the latest PR branch, then close issues after action is taken.",
+  "closure_policy": "Action taken permits closure; closure notes must state exact work and unverified external/device outcomes.",
+  "issues": [
+    {
+      "number": 3657,
+      "title": "[Debug] tools · SOURCE_ACCESS_BLOCKED · precheck",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:19:58Z",
+      "resolution_comment_id": 7663523664,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3657#issuecomment-7663523664"
+    },
+    {
+      "number": 3658,
+      "title": "[Debug] chat · SOURCE_PAYMENT_REQUIRED · response_stream",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:19:59Z",
+      "resolution_comment_id": 7663524001,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3658#issuecomment-7663524001"
+    },
+    {
+      "number": 3659,
+      "title": "[Debug] chat · GITHUB_RUN_INTERRUPTED · unknown",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:01Z",
+      "resolution_comment_id": 7663524326,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3659#issuecomment-7663524326"
+    },
+    {
+      "number": 3660,
+      "title": "[Debug] voice · VOICE_PLAYBACK_FAILED · voice_playback",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:02Z",
+      "resolution_comment_id": 7663524652,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3660#issuecomment-7663524652"
+    },
+    {
+      "number": 3661,
+      "title": "[Debug] chat · CHAT_FAILED · unknown",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:04Z",
+      "resolution_comment_id": 7663525006,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3661#issuecomment-7663525006"
+    },
+    {
+      "number": 3662,
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:06Z",
+      "resolution_comment_id": 7663525379,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3662#issuecomment-7663525379"
+    },
+    {
+      "number": 3663,
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:08Z",
+      "resolution_comment_id": 7663525732,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3663#issuecomment-7663525732"
+    },
+    {
+      "number": 3664,
+      "title": "[Debug] tools · GITHUB_CIRCUIT_OPEN · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:09Z",
+      "resolution_comment_id": 7663526177,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3664#issuecomment-7663526177"
+    },
+    {
+      "number": 3665,
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_precheck",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:11Z",
+      "resolution_comment_id": 7663526573,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3665#issuecomment-7663526573"
+    },
+    {
+      "number": 3666,
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:13Z",
+      "resolution_comment_id": 7663526974,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3666#issuecomment-7663526974"
+    },
+    {
+      "number": 3667,
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:15Z",
+      "resolution_comment_id": 7663527350,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3667#issuecomment-7663527350"
+    },
+    {
+      "number": 3668,
+      "title": "[Debug] tools · GITHUB_TRANSIENT_NETWORK · tool_execution",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:16Z",
+      "resolution_comment_id": 7663527668,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3668#issuecomment-7663527668"
+    },
+    {
+      "number": 3669,
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE · final_synthesis",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:18Z",
+      "resolution_comment_id": 7663528056,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3669#issuecomment-7663528056"
+    },
+    {
+      "number": 3670,
+      "title": "[Debug] tools · GITHUB_PAGINATION_INCOMPLETE · tool_precheck",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:20Z",
+      "resolution_comment_id": 7663528401,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3670#issuecomment-7663528401"
+    },
+    {
+      "number": 3671,
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE · final_synthesis",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:21Z",
+      "resolution_comment_id": 7663528724,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3671#issuecomment-7663528724"
+    },
+    {
+      "number": 3672,
+      "title": "[Debug] chat · GITHUB_TASK_INCOMPLETE",
+      "observed_state": "open",
+      "final_state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-13T01:20:23Z",
+      "resolution_comment_id": 7663529084,
+      "resolution_comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3672#issuecomment-7663529084"
+    }
+  ],
+  "status": "completed",
+  "workstreams": [
+    "source access and provider quota handling",
+    "saved-page receipt retention",
+    "voice focus recovery and uncoded upstream failure",
+    "GitHub transport health domain isolation",
+    "pagination restart and integration completion"
+  ],
+  "validation": [
+    {
+      "scope": "URL-origin, reader fallback, saved-page capacity and retention",
+      "tests": 17,
+      "result": "passed",
+      "receipt": "evidence/open-issues-followup-2026-12-12/source-and-saved-pages/receipt.json"
+    },
+    {
+      "scope": "Voice session and related host policies",
+      "tests": 138,
+      "result": "passed",
+      "receipt": "evidence/open-issues-followup-2026-12-12/voice/receipt.json"
+    },
+    {
+      "scope": "Whole provider quota classification owners",
+      "tests": 2,
+      "result": "passed",
+      "receipt": "evidence/open-issues-followup-2026-12-12/provider-quota/receipt.json"
+    },
+    {
+      "scope": "Exact integration pagination restart validator and read classification",
+      "tests": 4,
+      "result": "passed",
+      "receipt": "evidence/open-issues-followup-2026-12-12/pagination/receipt.json"
+    },
+    {
+      "scope": "Actual scheduler, circuit, retry and native transport declarations; catalog and engineering admissions",
+      "tests": 31,
+      "result": "passed",
+      "receipt": "evidence/open-issues-followup-2026-12-12/network/receipt.json"
+    },
+    {
+      "scope": "Complete engineering API with actual HTTP/cache/quota owners and explicit platform boundaries",
+      "tests": 8,
+      "result": "passed",
+      "receipt": "evidence/open-issues-followup-2026-12-12/engineering/receipt.json"
+    }
+  ],
+  "publication": {
+    "state": "published",
+    "implementation_commit": "c734d55936f1f879953a39e7b241c3acfb8ca4ee",
+    "implementation_tree": "478f47b9a38f606baa5b8a229476fcb350d31159",
+    "target_branch": "feature/windows-native-benchmark-kit",
+    "pull_request": 2651,
+    "draft": true,
+    "remote_tree_verified_equal_to_local": true
+  },
+  "concurrent_head_observed": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "concurrent_changes": [
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt"
+  ],
+  "baseline_controls": [
+    {
+      "scope": "URL origin original key",
+      "result": "2 expected failures, 17 cases",
+      "receipt": "evidence/open-issues-followup-2026-12-12/source-origin-baseline/receipt.json"
+    },
+    {
+      "scope": "Expired issue cursor on initial HEAD",
+      "result": "1 expected failure, 4 cases",
+      "receipt": "evidence/open-issues-followup-2026-12-12/pagination-baseline/receipt.json"
+    },
+    {
+      "scope": "Previous request-key routing",
+      "result": "5 expected failures, 31 cases",
+      "receipt": "evidence/open-issues-followup-2026-12-12/network-baseline/receipt.json"
+    },
+    {
+      "scope": "Previous engineering API, exception and retry classes",
+      "result": "5 expected failures, 8 cases",
+      "receipt": "evidence/open-issues-followup-2026-12-12/engineering-baseline/receipt.json"
+    }
+  ],
+  "limits": [
+    "No physical Android audio-focus, Pocket playback or DNS restoration test.",
+    "No live provider account quota changed or verified.",
+    "Full Android HTTP, runner, checkpoint and integration qualification require their CI/device environment.",
+    "Issue closure uses user-authorized action-taken disposition, without claiming external conditions resolved."
+  ],
+  "focused_host_tests_passed": 200,
+  "reconciled_head": "49f247c89d2ecfb1af2713e4273ec35b34102ba8",
+  "preserved_concurrent_commits": [
+    "fb4a613bd106ee152ce486f899c1784f7df47840",
+    "ff61b0007812949e1e1dca94b048dd09f9bbdcde",
+    "31a141a348b5b7d7a7058704a4aef1c7dd292608",
+    "eca0126e7076755ecc4d684bbc9df22d82414ab4",
+    "df37aa58fa157142c15df9bf0fba6db3d72ccb5b",
+    "1559d5d58af1019b16eac3ac826338fc6b0a8094",
+    "98b00478da7c1fb0a73df908a561b8e80e05a785",
+    "d14cc4f7969d77976472f163b8f9737ba5cd353c",
+    "49f247c89d2ecfb1af2713e4273ec35b34102ba8"
+  ],
+  "preliminary_fast_validation": {
+    "tests": 1515,
+    "errors": 1,
+    "skipped": 9,
+    "cause": "Shallow checkout lacked immutable Git blobs required by the provenance fixture.",
+    "repair": "Fetched complete branch history without changing any pin or guard. Exact previously failing regression then passed."
+  },
+  "source_reconciliation": {
+    "checked_bindings": 131,
+    "unchanged_whole_bindings": 130,
+    "unchanged_compiled_declaration_binding": 1,
+    "unresolved_mismatches": 0,
+    "receipt": "evidence/open-issues-followup-2026-12-12/source-reconciliation.json"
+  },
+  "canonical_fast_validation": {
+    "command": "bash scripts/validate-local.sh fast",
+    "result": "passed",
+    "exit_code": 0,
+    "validated_parent": "31a141a348b5b7d7a7058704a4aef1c7dd292608",
+    "tests_run": 1515,
+    "passed": 1506,
+    "skipped": 9,
+    "errors": 0,
+    "failures": 0,
+    "log": "canonical-fast.log",
+    "log_sha256": "29131eb40b47696f69a169ce1d86fa285c496c6d39d545433eeac0b33dcf1cd4",
+    "limits": "Host validation through parent31a141a3; not full Android/device/release qualification. Later intent and Gateway key/restore changes are outside the focused source scopes."
+  },
+  "kotlin_formatting": {
+    "files": 21,
+    "result": "passed"
+  },
+  "final_reconciliation_note": "Latest benchmark cutoff updates through 49f247c89d2ecfb1af2713e4273ec35b34102ba8 preserve the focused compiled inputs. Prior full fast execution remains bound to parent31a141a3.",
+  "incoming_benchmark_validation": {
+    "command": "python3 -B -m unittest scripts.tests.test_benchmark_export_qualification -v",
+    "source_head": "d14cc4f7969d77976472f163b8f9737ba5cd353c",
+    "tests": 84,
+    "result": "passed",
+    "exit_code": 0
+  },
+  "completed_action": "Published repairs to the existing draft PR branch and closed all 16 reviewed issues under the user-authorized action-taken policy.",
+  "issue_queue_verification": {
+    "observed_at_utc": "2026-12-13 01:21:25 UTC",
+    "remaining_open_issues": 0,
+    "pull_requests_excluded": true
+  },
+  "hosted_validation_at_closure": {
+    "commit": "c734d55936f1f879953a39e7b241c3acfb8ca4ee",
+    "state": "in_progress_or_pending",
+    "full_android_and_device_qualification": "not_claimed",
+    "note": "Implementation and issue closure are complete. This does not mark the entire draft PR or release as qualified."
+  }
+}

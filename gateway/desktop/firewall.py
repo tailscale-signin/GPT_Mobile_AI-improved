@@ -15,6 +15,15 @@ def rule_name(root):
     return 'GPTMobileGateway-' + hashlib.sha256(os.path.abspath(os.fspath(root)).casefold().encode()).hexdigest()[:24]
 
 
+def rule_scope(host):
+    """Mirror Firewall.ps1's interface-specific overlay scope."""
+    address = ipaddress.ip_address(host)
+    for network in ('100.64.0.0/10', 'fd7a:115c:a1e0::/48'):
+        if address in ipaddress.ip_network(network):
+            return {'profile': 'Any', 'remote': network}
+    return {'profile': 'Private', 'remote': 'LocalSubnet'}
+
+
 def control_listener(root):
     path = Path(root) / 'data' / 'control-listener.json'
     if path.stat().st_size > 4096:
@@ -90,7 +99,7 @@ def apply(root, remove=False, *, phone=False, include_control=False):
         if not phone:
             (root / 'phone-firewall.json').unlink(missing_ok=True)
     else:
-        atomic_json(marker, {'name': name, 'port': cfg['port'], 'bind_host': cfg['bind_host'], 'profile': 'Private', 'remote': 'LocalSubnet'})
+        atomic_json(marker, {'name': name, 'port': cfg['port'], 'bind_host': cfg['bind_host'], **rule_scope(cfg['bind_host'])})
         if listener:
             atomic_json(root / 'phone-firewall.json', {'name': name + '-phone', 'port': listener['port'],
-                        'bind_host': listener['bind_host'], 'profile': 'Private', 'remote': 'LocalSubnet'})
+                        'bind_host': listener['bind_host'], **rule_scope(listener['bind_host'])})

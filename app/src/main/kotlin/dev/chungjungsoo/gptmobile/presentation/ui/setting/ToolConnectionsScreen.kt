@@ -488,7 +488,7 @@ fun ToolConnectionsScreen(
                             )
                         }
                         Text("Open Voice Chat beside New Chat and choose an AI profile. Microphone, speaker and interruption controls are available during the conversation.")
-                        Text("Voice Chat uses Moonshine and Kokoro on this phone. Download both models during setup. Audio stops when you leave the screen or background the app. Your selected AI profile processes the transcript.")
+                        Text("Choose English or multilingual speech. Setup shows the exact voice packs and download size before you continue. Audio stops when you leave the screen or background the app. Your selected AI profile receives the transcript.")
                     }
                 },
                 confirmButton = { TextButton(onClick = { pluginSettings = null }) { Text("Close") } }
@@ -501,9 +501,14 @@ fun ToolConnectionsScreen(
                 confirmButton = { TextButton(onClick = { pluginSettings = null }) { Text("Close") } }
             )
         } else {
+            val retrievalProfiles = if (plugin.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
+                viewModel.retrievalProfiles.collectAsStateWithLifecycle().value
+            } else {
+                emptyList()
+            }
             PluginConfigurationDialog(
                 plugin.id,
-                plugin.name,
+                plugin.displayName,
                 features,
                 viewModel::updateFeature,
                 onSave = { viewModel.configurePlugin(plugin.id, it) },
@@ -514,6 +519,7 @@ fun ToolConnectionsScreen(
                 },
                 onDismiss = { pluginSettings = null },
                 onRevokePermissions = { viewModel.revokePluginGrants(plugin.id) },
+                profiles = retrievalProfiles,
                 isAmazon = plugin.id == ToolPluginId.AMAZON_SEARCH || uiState.connections.any { ToolPluginId.connection(it.connectionUid) == plugin.id && it.type == ToolConnectionType.AMAZON_SERPAPI }
             )
         }
@@ -525,11 +531,11 @@ fun ToolConnectionsScreen(
         val packages = services.firstOrNull { it.id == plugin.id }?.packages.orEmpty()
         AlertDialog(
             onDismissRequest = { connectionManagerPlugin = null },
-            title = { Text("${plugin.name} connections") },
+            title = { Text("${plugin.displayName} connections") },
             text = {
                 Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (connections.isEmpty() && packages.isEmpty()) {
-                        Text("No connections configured for ${plugin.name}.")
+                        Text("No connections configured for ${plugin.displayName}.")
                     }
                     if (plugin.id == ToolPluginId.AIRBNB || plugin.id == ToolPluginId.NEWS) {
                         Text("The built-in plugin works without a connection. Remote MCP providers are optional.", style = MaterialTheme.typography.bodySmall)

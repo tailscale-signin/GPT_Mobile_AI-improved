@@ -55,21 +55,7 @@ fun CombinedSettingsControls(
             enabled = enabled && normalized.isSupported,
             onChange = { onChange(normalized.copy(collectionBias = it)) }
         )
-        CombinedPolicySlider(
-            title = "Response effort",
-            value = normalized.effort,
-            labels = listOf("Quick", "Efficient", "Balanced", "Thorough", "Full scale"),
-            helpers = listOf(
-                "Use compact drafts and only the checking needed for your request.",
-                "Use targeted checks and useful detail with little extra work.",
-                "Balance research, response detail, and resource use.",
-                "Allow deeper checks, broader research, and more explanation.",
-                "Continue useful research and detail until the task is complete or an actual limit is reached."
-            ).map { "$it Your requested limits still apply." },
-            tag = "combined_response_effort",
-            enabled = enabled && normalized.isSupported,
-            onChange = { onChange(normalized.copy(effort = it)) }
-        )
+        Text("Response effort follows the chat's Instant to PRO setting. Profile defaults retain the saved Combined effort.", style = MaterialTheme.typography.bodySmall)
         val preferences = dev.chungjungsoo.gptmobile.data.agent.CombinedSynthesisPreferences.from(normalized)
         Text("Synthesis preferences · your explicit instructions take precedence", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -103,6 +89,18 @@ fun CombinedSettingsControls(
             "combined_diversity",
             enabled && normalized.isSupported
         ) { onChange(preferences.copy(sourceDiversity = it).applyTo(normalized)) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Start with a majority", style = MaterialTheme.typography.titleSmall)
+                Text("For conversations with tools off. Start after a majority finish; later replies stay available. Requires a source diversity below Every contributor.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                preferences.quorumSynthesis,
+                { onChange(preferences.copy(quorumSynthesis = it).applyTo(normalized)) },
+                enabled = enabled && normalized.isSupported && preferences.sourceDiversity < 100,
+                modifier = Modifier.testTag("combined_quorum_synthesis").semantics { contentDescription = "Start with a majority" }
+            )
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Check retained evidence", style = MaterialTheme.typography.titleSmall)

@@ -23,25 +23,70 @@ import org.junit.Test
 class GitHubContinuityUpgradeTest {
     @Test fun completeAuthorizedApiCoverageCanFinishWithoutInventingDeviceAcceptance() {
         val tool = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("github_context", "Repository reads", Json.parseToJsonElement("""{"type":"object","properties":{"action":{"enum":["status","branches"]}}}""").jsonObject)
+        val head = "a".repeat(40)
         fun receipt(action: String) = buildJsonObject {
+            put("receipt_id", action)
+            put("binding", "integration-task")
+            put("repository", "owner/repo")
+            put("workspace_branch", "main")
+            put("observed_at_ms", 1000)
+            put("epoch", 0)
+            put("api_version", "2026-03-10")
+            put("tool_schema_sha256", "d".repeat(64))
+            put(GitHubPolicyReadRecovery.AUTHORITY, "e".repeat(64))
             put("trusted", true)
             put("success", true)
-            put("dispatched", action == "branches")
-            put("evidence_origin", if (action == "branches") "LIVE" else "LOCAL")
+            put("dispatched", true)
+            put("evidence_origin", "LIVE")
             put("tool", "github_context")
             put("arguments", buildJsonObject { put("action", action) })
-            put("result", JsonObject(emptyMap()))
+            put(
+                "result",
+                if (action == "status") {
+                    Json.parseToJsonElement("""{"branch":"main","commit_sha":"$head","repository":{"full_name":"owner/repo","default_branch":"main"}}""")
+                } else {
+                    Json.parseToJsonElement("""{"items":[{"name":"main","commit":{"sha":"$head"}}],"page":1,"total_count":1,"has_more":false}""")
+                }
+            )
         }
-        val records = mapOf("one" to receipt("status"), "two" to receipt("branches"))
+        val catalog = JsonObject(
+            receipt("status") + mapOf(
+                "receipt_id" to JsonPrimitive("catalog"),
+                "tool" to JsonPrimitive(GitHubAuthorizedCatalog.TOOL),
+                "arguments" to buildJsonObject {},
+                "result" to buildJsonObject {
+                    put("inventory_version", "catalog-v1")
+                    put("authorized_tool_count", 1)
+                    put("inventory_offset", 0)
+                    put("returned", 1)
+                    put("has_more", false)
+                    put(
+                        "authorized_inventory",
+                        JsonArray(
+                            listOf(
+                                buildJsonObject {
+                                    put("name", tool.name)
+                                    put("schema_fingerprint", GitHubEvidenceBook.digest(tool.contractSchema.toString()))
+                                }
+                            )
+                        )
+                    )
+                }
+            )
+        )
+        val records = mapOf("status" to receipt("status"), "branches" to receipt("branches"), "catalog" to catalog)
+        assertEquals(JsonPrimitive(true), GitHubIntegrationRunContext.snapshot(records)["qualification_eligible"])
         val (text, report) = GitHubEvidencePolicy.testing(records, 1000, 0, "Test all GitHub tools", listOf(tool))
         assertEquals(JsonPrimitive(true), report["completion_verified"])
         assertTrue(text.contains("Task outcome: acceptance verified"))
+        val withoutCatalog = GitHubEvidencePolicy.testing(records - "catalog", 1000, 0, "Test all GitHub tools", listOf(tool)).second
+        assertEquals(JsonPrimitive(false), withoutCatalog["completion_verified"])
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools and Android device behavior", records, listOf(tool)))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools and fix all failures", records, listOf(tool)))
-        assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", records - "two", listOf(tool)))
-        val withoutProvenance = records + ("two" to JsonObject(records.getValue("two") - "dispatched" - "evidence_origin"))
+        assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", records - "branches", listOf(tool)))
+        val withoutProvenance = records + ("branches" to JsonObject(records.getValue("branches") - "dispatched" - "evidence_origin"))
         assertFalse(GitHubTestChecklist.apiComplete("Test all GitHub tools", withoutProvenance, listOf(tool)))
-        val cached = records + ("two" to JsonObject(records.getValue("two") + ("evidence_origin" to JsonPrimitive("CACHED"))))
+        val cached = records + ("branches" to JsonObject(records.getValue("branches") + ("evidence_origin" to JsonPrimitive("CACHED"))))
         assertEquals(JsonPrimitive(false), GitHubEvidencePolicy.testing(cached, 1000, 0, "Test all GitHub tools", listOf(tool)).second["completion_verified"])
     }
 
@@ -83,7 +128,17 @@ class GitHubContinuityUpgradeTest {
         }
         val answer = buildJsonObject { put("acceptance", buildJsonObject { put(GitHubRequestCompletion.id(task), acceptance) }) }
         val claims = listOf(buildJsonObject { put("status", "VERIFIED") })
-        val records = linkedMapOf("commit" to receipt("github_commit", "commit", JsonObject(emptyMap())), "last" to receipt("github_ci", "jobs", page(2, "success")))
+        val records = linkedMapOf(
+            "commit" to receipt(
+                "github_write",
+                "commit",
+                buildJsonObject {
+                    put("sha", sha)
+                    put("committed", true)
+                }
+            ),
+            "last" to receipt("github_ci", "jobs", page(2, "success"))
+        )
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])
         records["first"] = receipt("github_ci", "jobs", page(1, "failure"))
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])

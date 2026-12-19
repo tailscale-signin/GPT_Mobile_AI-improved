@@ -44,7 +44,7 @@ def request_deadline(payload: object, *, default_seconds: float = 900.0,
     if gateway is not None and not isinstance(gateway, dict):
         raise ValueError("gateway control must be an object")
     if isinstance(gateway, dict):
-        if set(gateway) - {"schema", "budget", "client_conversation_id", "conversation_id", "command_id", "profile_id", "expected_revision", "store_conversation"}:
+        if set(gateway) - {"schema", "budget", "client_conversation_id", "conversation_id", "command_id", "profile_id", "expected_revision", "store_conversation", "exclusive_execution"}:
             raise ValueError("gateway control contains unsupported fields")
         for name in ("client_conversation_id", "conversation_id", "command_id", "profile_id"):
             value = gateway.get(name)

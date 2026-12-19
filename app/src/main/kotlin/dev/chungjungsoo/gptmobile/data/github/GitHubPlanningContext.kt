@@ -17,7 +17,7 @@ data class GitHubPlanningContext(
 ) {
     fun toolDescription(): String = repository?.let {
         " Selected repository: ${it.fullName}; ref: ${JsonPrimitive(it.ref)}. Omitted owner/repo/ref use this selection. Resolve it before dependent operations; never invent repository or fixture names."
-    } ?: " No repository selected. Use explicit owner/repo or authorized discovery; never invent repository or fixture names."
+    } ?: " No selected repo: discover or supply known owner/repo."
 
     private fun record() = buildJsonObject {
         put("connection_uid", connectionUid)
@@ -164,12 +164,13 @@ data class GitHubPlanningContext(
                     return@buildString
                 }
                 if (compact) {
-                    append("Use these selected defaults; newer successful resolve receipts supersede old heads. Ask only for missing or ambiguous targets. Copy exact continuation_call tool/arguments. Preserve approvals, unknown-write reconciliation and scoped receipt evidence. Discovery is not execution or verification. Act on established source when changes are authorized.")
+                    append("Use these selected defaults; newer successful resolve receipts supersede old heads. Ask only for missing or ambiguous targets. Copy exact continuation_call tool/arguments. Preserve approvals, unknown-write reconciliation and scoped receipt evidence. Discovery is not execution or verification. Attempt the admitted read before reporting inability; distinguish zero dispatch, rejection, HTTP failure, and missing evidence. For PR work resolve its exact base/head; for CI bind the observed run and attempt to that head. Act on established source when changes are authorized.")
                     return@buildString
                 }
                 append("Use the selected target for omitted owner/repo/ref. A newer successful resolve receipt supersedes the recorded head. Do not ask for a target already selected, invent owner/repo values, or reinterpret a workflow preset as a repository. If selection is missing or ambiguous, use authorized repository discovery or ask the user to select the exact target before dependent calls. Test fixtures are owned disposable branches/files inside the verified target, never guessed repositories.\n")
                 append("Copy each continuation_call's exact tool and arguments. Listing inventory, advertising schemas, executing operations and passing acceptance criteria are different counts. Use recorded coverage fields; never infer test success from discovery or an HTTP success. A 404 does not establish deletion or insufficient OAuth scopes; accepted OAuth scopes describe endpoint requirements, not missing grants.")
                 append(" Reuse retained branch observations and pinned source ranges. Once the requested edit's target source, repository instructions and acceptance criteria are established, make the next authorized working-branch or patch operation; only perform another discovery read for a specific missing prerequisite. A coding task is still unfinished when only reads and searches have completed.")
+                append(" Before reporting that a repository operation cannot be verified, attempt the appropriate admitted read unless authorization, target ambiguity, or the accepted budget blocks dispatch. Report the actual stage, typed error, HTTP status and sanitized attempted endpoint if recorded; distinguish no dispatch from a failed remote request and from successful capture not delivered to the model. For PR comparison obtain the exact base and head from the pull request context, then retain pinned diff pages. For CI select runs and attempts observed at that head; never fabricate a run ID. Continue independent authorized reads and retain completed evidence and unresolved actions across turns. Give the exact next admitted tool and required arguments rather than a generic pause.")
             }
         }
     }

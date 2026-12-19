@@ -1,0 +1,75 @@
+{
+  "scope": "Execute the whole production dispatch planner and native web-query regressions.\n\nToolCall, repeat-count operands and receipt capture are exact source declarations.\nOnly unused provider-wire and repeat-history DTOs are shape ports; no admission,\nfingerprint, quota or availability predicate is replaced. AgentRunner orchestration,\ntransport, durable history and receipt export require their ordinary integration\ntests. An optional immutable baseline planner must compile before its failures\ncount as negative controls.\n",
+  "source_revision": "ae8cddcb582ab8cd9d17234403a8404e27a418f9",
+  "baseline_planner_ref": "ae8cddcb582ab8cd9d17234403a8404e27a418f9",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt": "eaef486c6d26c92f8d736d571f133cec22cdb351b8b52d5d4546616530fa0b1d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/WebQueryRepeatAdmissionTest.kt": "33c6c6a8d724a88bc152e70554757d9761ba6ae46e4271be3b508a99e6f035ba"
+  },
+  "declaration_slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": {
+      "source_sha256": "1d85790f22a66822e1737697781d0dbad82be63d453e7359957d6431f35508fa",
+      "compiled_sha256": "fef27c1f93fb21a4da4dad0fe37566c9e1132b0595dcaba1ea43a7bde7f7c1f1"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolDependencyDiagnostics.kt": {
+      "source_sha256": "1fe438248f9436215c737f81ff2f2f902e6456bd530dc5e1b309b7b3aa3f020a",
+      "compiled_sha256": "431a79abd6adc01f2585658f0588dd70f589d7a793c11d174f037267af9a5ce8"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionEvidence.kt": {
+      "source_sha256": "fd5eef119fcb7970c16ba2512c4b1f59cbb2497d0500bb4078d368258e021ae9",
+      "compiled_sha256": "75571f33fd8021cca497524891209aeb79e93e55bcecdd44d8654c65f394580c"
+    }
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "runner_sha256": "fa04c357c25eea01a6ab9b056494b9ab0a834b18c03b8854e8a013504c560678",
+  "ports": {
+    "UnusedOwnershipDtoPorts.kt": {
+      "sha256": "eb3e2125d47b968b295b3fb3720be7d4f414d8c6f494a8c8b0751a5cd2de29d7",
+      "purpose": "Only nullable unused ownership DTO types; no dispatch/admission or capture function."
+    }
+  },
+  "compile_command": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/9177de7961b6/kotlin-deps/hamcrest-core-1.3.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/9177de7961b6/kotlin-deps/hamcrest-core-1.3.jar",
+    "-d",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/tests.jar",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/source/AgentContracts.kt",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/source/ToolBatchPlan.kt",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/source/ToolDependencyDiagnostics.kt",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/source/ToolRepeatAdmissionEvidence.kt",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/source/UnusedOwnershipDtoPorts.kt",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/source/WebQueryRepeatAdmissionTest.kt"
+  ],
+  "compile_exit": 0,
+  "test_command": [
+    "java",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/49559c8e4331/analysis/validation/query-repeat-baseline-1435/tests.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/9177de7961b6/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/9177de7961b6/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/9177de7961b6/kotlin-deps/hamcrest-core-1.3.jar",
+    "org.junit.runner.JUnitCore",
+    "dev.chungjungsoo.gptmobile.data.agent.WebQueryRepeatAdmissionTest"
+  ],
+  "test_exit": 1,
+  "tests_executed": null
+}

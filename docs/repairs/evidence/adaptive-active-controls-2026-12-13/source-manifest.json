@@ -1,0 +1,30 @@
+{
+  "returncode": 0,
+  "stdout_verbatim": "",
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt": "0087f9f24e679d4b38e5a568f2339e08441d051d20746a16ffbf107e5b1d92fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "f32069a984e259314294c38f2ee592a71febe974264e4d3f7a1d8ba32c42084c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt": "5f9e197551b3067bbc7f75bf577ce2946e396aea76abdb65806b0ec820123d39",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt": "c46fb21d7c8a896670856d7c29267652aed018e9b8dedb7878588bf3e264a604",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt": "f6e4fb04c411e6dc5877260afebf873cb2a6c52f0df31b41d6f4d6be2197d241",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt": "c4605e4ca36a8c95d97fe34ab921c2c3de1c54f69565be889ec4d68171b72c73",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt": "3c559a8bb55f937b1249b10d08c2f080bd90b9051892296d2f1670ff59036834",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ToolRoundInstructions.kt": "1fa5f6236a2cd9fa44c950ff78a73ab64e3e59171b9e6259f6085e045dfdfd2e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt": "a8a8714acd524c82100a02eb0dc4a5417c59ef2d3d55530fb43bc64e1d41f92f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "ed1963f00feeea43a86ef2a9f89e57ce5b0f3da3eadaccf88f2a5b34ad7d05d8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt": "43e3591dae9c457dc6d1b0c00ca9a10116bb74ca1e7d39d9ede00f0e629a0db0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "8be7d98524f2c1141cbf0fc726bfc772a0bd76163bfeaf9db0e2ef4287d1bc2b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": "1998871b9acf1e1efdf0ef6b171e441dcc74df6de2fbe0e9bf093fed7c783e7f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt": "00b27ad586c19f0c4eab1e96da3f9ad2cac3b22f1a67280d1f904d86e97531d0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedgerTest.kt": "51e56757480da5a31250bdf59915652cdc6b3a439abdaf2a588858e49c61b66b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938",
+    "app/src/main/res/values/active_run_controls.xml": "5f7726c1c33c63c8e36bc13870942a5fd1d52dc223235715338e6b6810406c10",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerIntelligenceControlTest.kt": "688b7d461ed06fc38e35d2848eba1b61a80f8dd2c979ae8ef57a9b64fee5c001",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt": "d1d32ca658b8f6ebb35985cec1fe9683585e062054b7fc2f7c4c71cd510861a0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunWrapperTest.kt": "9916ca5db495d27e13a6259db88088f154fc519c3f8e58d33be33add8c226065",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/IntelligenceRunPromptTest.kt": "fe183c15893221d914f766d35c7991268bed68a2bdc2b159f028ea19b863b57f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/IntelligenceRunRevisionPersistenceTest.kt": "961d51c2e4db1cda84a4f0deeb6afd2f02d58c1cb7b0915049cc42c49bc4ee83"
+  },
+  "ktlint_sha256": "ea7590217143ce897584f067826a2f75bd639f00547f7bd9d0eb8bf4498af061"
+}

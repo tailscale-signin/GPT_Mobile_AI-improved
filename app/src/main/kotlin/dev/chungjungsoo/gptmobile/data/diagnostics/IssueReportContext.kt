@@ -93,8 +93,8 @@ internal data class IssueReportContext(
         private val admissionStages = setOf("model_preparation")
         private val acceptanceStages = setOf("acceptance_verification")
         private val reviewStages = setOf("review_comparison", "approval")
-        private val reviewRecoveryActions = setOf("SELECT_REVIEW_BASELINE", "RESTORE_REVIEW_COMPARISON_EVIDENCE")
-        private val recoveryReasonCodes = ProviderRecoveryFailure.CODES + setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")
+        private val reviewRecoveryActions = setOf("SELECT_REVIEW_BASELINE", "SELECT_REVIEW_PULL_REQUEST", "RESTORE_REVIEW_COMPARISON_EVIDENCE")
+        private val recoveryReasonCodes = ProviderRecoveryFailure.CODES + setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT", "GITHUB_EXTRACTION_TIMEOUT", "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED")
         private val toolPrecheckReasonCodes = setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED", "TOOL_BATCH_OVERSIZE", "DUPLICATE_INVOCATION", "REPEATED_FAILURE", "BUDGET_CHECKPOINT_UNAVAILABLE", "TOOL_PRECHECK_FAILED", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED", "SAVED_VIEW_CURSOR_MALFORMED", "SAVED_VIEW_CONTEXT_MISMATCH", "TOOL_ARGUMENT_SCHEMA_REJECTED", "TOOL_ARGUMENT_CONSTRAINT_REJECTED", "GITHUB_REPOSITORY_INPUT_REJECTED", "GITHUB_CI_RUN_SELECTOR_REQUIRED", "GITHUB_REPOSITORY_SELECTOR_INCOMPLETE", "GITHUB_SEARCH_QUERY_EMPTY", "GITHUB_SEARCH_QUERY_TOO_LONG", "GITHUB_SEARCH_FUZZY_QUERY_INVALID", "GITHUB_ARGUMENT_PRECHECK_UNCLASSIFIED")
         private val lifecycleRecoveryActions = setOf(
             "REVIEW_SAVED_RECOVERY",
@@ -108,6 +108,9 @@ internal data class IssueReportContext(
             "RECONCILE_TOOL_RECEIPTS",
             "RESUME_THIS_BATCH_WITH_A_SMALLER_CLAIM_LIMIT",
             "RESUME_THIS_BATCH_WITH_STRICT_SCHEMA",
+            "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "INSPECT_SAVED_EXTRACTION_STATE",
+            "UPDATE_EXTRACTION_INPUT_CAPACITY",
             "RESUME_UNFINISHED_EXTRACTION_BATCHES",
             "INSPECT_THE_RECORDED_PROVIDER_FAILURE",
             "RETRY_CLAIM_EXTRACTION_FROM_SAVED_RECEIPTS"
@@ -275,19 +278,27 @@ internal data class IssueReportContext(
             // current incident's stage, HTTP status, invocation or retry facts.
             val original = value("original_interruption") as? Map<*, *>
             val originalDetails = original?.get("details") as? Map<*, *>
-            val originalCode = when (val code = original?.get("code")) {
+            val acceptanceHistory = source == "CHAT_FAILURE" &&
+                text("diagnostic_area") == "ACCEPTANCE" &&
+                flag("acceptance_original_failure_present") == true
+            val interruptionCode = when (val code = original?.get("code")) {
                 is String -> code.takeIf { it.length <= 96 }
                 is Int -> "429".takeIf { code == 429 }
                 is Long -> "429".takeIf { code == 429L }
                 is JsonPrimitive -> if (code.isString) code.contentOrNull?.takeIf { it.length <= 96 } else "429".takeIf { code.longOrNull == 429L }
                 else -> null
             }?.uppercase(Locale.ROOT)?.let { if (it == "429") "PROVIDER_RATE_LIMITED" else IssueReportCodes.known(it) }
-            val originalStatus = when (val status = originalDetails?.get("http_status")) {
+            val originalCode = interruptionCode ?: text("original_failure_code")
+                ?.takeIf { acceptanceHistory }
+                ?.uppercase(Locale.ROOT)?.let(IssueReportCodes::known)?.takeUnless { it == "CHAT_FAILED" }
+            val interruptionStatus = when (val status = originalDetails?.get("http_status")) {
                 is Int -> status.toLong()
                 is Long -> status
                 is JsonPrimitive -> status.takeUnless { it.isString }?.longOrNull
                 else -> null
             }?.takeIf { it in 100..599 }?.toInt()
+            val originalStatus = interruptionStatus ?: number("original_http_status")
+                ?.takeIf { acceptanceHistory && it in 100..599 }?.toInt()
             fun recoveryHash(key: String, kind: String, pattern: Regex): String? = text(key)?.lowercase(Locale.ROOT)
                 ?.takeIf { localRecovery != null && pattern.matches(it) }?.let { identifierHash(kind, it) }
             fun criterionCount(key: String): Int? = number(key)?.takeIf { it in 0..100_000 }?.toInt()

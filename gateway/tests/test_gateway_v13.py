@@ -110,6 +110,24 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(messages, original)
         self.assertLess(len(compacted), len(messages))
 
+    def test_compaction_retains_intervening_user_requirements_in_order_or_refuses(self):
+        messages = []
+        for index in range(14):
+            messages.extend([{'role': 'user', 'content': 'Constraint ' + str(index)},
+                             {'role': 'assistant', 'content': 'superseded response ' * 100}])
+        messages[8].update(name='reviewer', content=[{'type': 'text', 'text': 'Keep the previous signature.'}])
+        original = copy.deepcopy(messages)
+        for emergency in (False, True):
+            view = compact_history(messages, emergency=emergency)
+            self.assertEqual(original[::2], [row for row in view if row['role'] == 'user'])
+            roles = [row['role'] for row in view if row['role'] != 'system']
+            self.assertEqual(['user', 'assistant'] * 14, roles)
+            self.assertIn('Responses from', view[0]['content'])
+        body = {'messages': messages, 'max_tokens': 12}
+        with self.assertRaises(GatewayContractError):
+            fit_context(body, 512, lambda candidate: (900, 'SELECTED_TOKENIZER'))
+        self.assertEqual(original, body['messages'])
+
     def test_invalid_requests(self):
         for body in [[], {}, dict(request(), n=2), dict(request(), max_tokens=True),
                      dict(request(), tools=request()['tools'] * 2)]:
@@ -282,6 +300,38 @@ class V13IntegrationTests(_IntegrationBase):
         forwarded = dispatch.call_args.args[0]
         self.assertNotIn('tools', forwarded)
         self.assertEqual(forwarded['tool_choice'], 'none')
+
+    def test_retrieval_helpers_dispatch_in_background_and_review_in_verification(self):
+        for role, lane in (('retrieval-plan', 'retrieval'), ('retrieval-extract', 'retrieval'),
+                           ('retrieval-review', 'verification'), ('github-primary', 'interactive'),
+                           ('reviewer', 'delegate')):
+            with self.subTest(role=role):
+                body = request()
+                body['_gateway_performance'] = {'request_role': role, 'delegated_worker': True,
+                                                'allow_gateway_local_tools': False, 'client_tool_choice': 'none'}
+                upstream = Mock(status_code=200)
+                upstream.json.return_value = result()
+                with patch.object(self.gateway, 'post_llama_model_round', return_value=(upstream, 1)) as dispatch, \
+                     patch.object(self.gateway, 'apply_context_guard'), patch.object(self.gateway, 'observe_llama_prompt_cache'), \
+                     patch('v14.retrieval_local.verify_model'):
+                    status, _ = self.gateway.process_chat_payload(body)
+                self.assertEqual(200, status)
+                self.assertEqual(lane, dispatch.call_args.kwargs['job_mode'])
+                self.assertNotIn('tools', dispatch.call_args.args[0])
+                self.assertEqual(body['max_tokens'], dispatch.call_args.args[0]['max_tokens'])
+
+    def test_retrieval_local_guard_rejects_remote_backend_before_any_context_or_inference_work(self):
+        body = request()
+        body['_gateway_performance'] = {'request_role': 'retrieval-extract', 'delegated_worker': True,
+                                        'allow_gateway_local_tools': False, 'client_tool_choice': 'none'}
+        with patch.object(self.gateway, 'LLAMA_BASE', 'https://paid.example/v1'), \
+             patch.object(self.gateway, 'post_llama_model_round') as dispatch, \
+             patch.object(self.gateway, 'apply_context_guard') as context:
+            status, data = self.gateway.process_chat_payload(body)
+        self.assertEqual(409, status)
+        self.assertEqual('RETRIEVAL_LOCAL_ROUTE_UNAVAILABLE', data['error']['code'])
+        dispatch.assert_not_called()
+        context.assert_not_called()
 
     def test_synthesis_retains_all_unique_evidence_and_requested_budget(self):
         body = request()

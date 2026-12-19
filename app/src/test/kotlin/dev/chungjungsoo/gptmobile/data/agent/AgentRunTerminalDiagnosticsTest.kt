@@ -5,6 +5,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AgentRunTerminalDiagnosticsTest {
+    @Test fun memoryWaitRefusalRemainsVisibleWithoutGrantingRetryOrDispatch() {
+        val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"memory_wait_no_wait_reason":"RESEARCH_MEMORY_CHECKPOINT_REQUIRED","memory_wait_scheduler_state":"NOT_SCHEDULED","memory_wait_persisted":false,"message":"private failure text"}""") as kotlinx.serialization.json.JsonObject
+        val failure = ProfileFailureRecord("LOCAL_MEMORY_WAIT", false, phase = "tool_replay", recoveryDetails = details)
+        val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.BLOCKED, failure)
+        assertEquals("RESEARCH_MEMORY_CHECKPOINT_REQUIRED", terminal.memoryWaitFields["memory_wait_no_wait_reason"])
+        assertEquals("NOT_SCHEDULED", terminal.memoryWaitFields["memory_wait_scheduler_state"])
+        assertEquals(false, terminal.memoryWaitFields["memory_wait_persisted"])
+        assertEquals(3, terminal.memoryWaitFields.size)
+        assertEquals(false, terminal.retryable)
+        assertEquals(null, terminal.dispatched)
+        assertEquals(RemoteRequestAcceptance.UNKNOWN, terminal.remoteAcceptance)
+        assertEquals(emptyMap<String, Any>(), AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, failure).memoryWaitFields)
+    }
+
     @Test fun internalVerificationFailureKeepsItsOwnTerminalReasonAndInspectionAction() {
         val failure = ProfileFailureRecord.classify("GITHUB_VERIFICATION_INTERNAL_ERROR")
         val terminal = AgentRunTerminalDiagnostics.from(AgentRunStatus.PARTIAL, failure)
@@ -46,6 +60,48 @@ class AgentRunTerminalDiagnosticsTest {
         assertEquals("COMPLETED", result.executionState)
         assertEquals("NOT_MEASURED", result.taskVerification)
         assertEquals("none", result.stage)
+    }
+
+    @Test fun completedFlowWithIncompleteAcceptanceKeepsTheRecoveryAndStopCode() {
+        for (verification in listOf("PARTIAL", "PARTIAL_EVIDENCE", "BLOCKED", "FAILED")) {
+            val acceptance = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.Assessment(
+                verification = verification,
+                evidenceId = "receipt",
+                requiredCriteria = 4,
+                verifiedCriteria = 1,
+                unresolvedOutcomes = 0,
+                taskState = "PARTIAL",
+                stopCode = "GITHUB_TASK_INCOMPLETE",
+                taskOutcome = "PARTIAL"
+            )
+            val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)
+            assertEquals("COMPLETED", result.executionState)
+            assertEquals(verification, result.taskVerification)
+            assertEquals("task_acceptance", result.stage)
+            assertEquals("PARTIAL", result.taskOutcome)
+            assertEquals("GITHUB_TASK_INCOMPLETE", result.stopCode)
+            assertEquals("RESUME_UNFINISHED_WORK", result.recoveryAction)
+            assertEquals(null, result.dispatched)
+            assertEquals(RemoteRequestAcceptance.UNKNOWN, result.remoteAcceptance)
+        }
+    }
+
+    @Test fun completedFlowWithUnknownRemoteOutcomeRequiresReconciliation() {
+        val acceptance = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.Assessment(
+            verification = "UNKNOWN_OUTCOME",
+            evidenceId = "receipt",
+            requiredCriteria = 2,
+            verifiedCriteria = 1,
+            unresolvedOutcomes = 1,
+            stopCode = "RECONCILIATION_REQUIRED"
+        )
+        val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.COMPLETED, null, acceptance)
+        assertEquals("UNKNOWN_OUTCOME", result.executionState)
+        assertEquals("UNKNOWN_OUTCOME", result.taskVerification)
+        assertEquals("RECONCILIATION_REQUIRED", result.reason)
+        assertEquals("RECONCILIATION_REQUIRED", result.stopCode)
+        assertEquals("RECONCILE_TOOL_RECEIPTS", result.recoveryAction)
+        assertEquals(null, result.dispatched)
     }
 
     @Test fun rejectedDispatchIsDistinguishedFromFailedDispatch() {
@@ -102,6 +158,21 @@ class AgentRunTerminalDiagnosticsTest {
         assertEquals("claim_extraction", result.stage)
         assertEquals("extract-4", result.invocationId)
         assertEquals("RESUME_SAVED_BATCH_WITH_SMALLER_CLAIM_LIMIT", result.recoveryAction)
+    }
+
+    @Test fun stoppedClaimRepairRetainsItsSpecificRecoveryAction() {
+        val cases = mapOf(
+            "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED" to "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT",
+            "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" to "INSPECT_SAVED_EXTRACTION_STATE",
+            "GITHUB_EXTRACTION_INPUT_LIMIT" to "UPDATE_EXTRACTION_INPUT_CAPACITY"
+        )
+        for ((code, action) in cases) {
+            val failure = ProfileFailureRecord(code, false, phase = "claim_extraction")
+            val result = AgentRunTerminalDiagnostics.from(AgentRunStatus.PARTIAL, failure)
+            assertEquals(code, result.reason)
+            assertEquals(action, result.recoveryAction)
+            assertEquals("claim_extraction", result.stage)
+        }
     }
 
     @Test fun waitingApprovalRetainsIndependentApprovalStateAndRecoveryAction() {

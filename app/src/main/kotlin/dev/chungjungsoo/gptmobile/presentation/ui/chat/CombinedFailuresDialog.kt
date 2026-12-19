@@ -54,6 +54,7 @@ internal fun CombinedFailuresDialog(
     canContinue: Boolean,
     onExclude: (Int, String) -> Unit = { _, _ -> },
     onCheckQueuedJob: (String) -> Unit = {},
+    onInspectSavedTask: (String) -> Unit = {},
     recoveryStates: Map<String, ReasoningRecoveryUiState> = emptyMap(),
     billingProfiles: Set<String> = emptySet(),
     onChangeSettings: (String) -> Unit = {},
@@ -135,7 +136,10 @@ internal fun CombinedFailuresDialog(
                                 onRecheck = { onRecheckReasoning(failure.userMessageId, failure.profileUid) },
                                 onSwitchToAuto = { onSwitchToAuto(failure.profileUid) },
                                 onRetry = { onRetry(failure.userMessageId, failure.profileUid) },
-                                enabled = !failure.retrying
+                                enabled = !failure.retrying,
+                                failureDetail = failure.details,
+                                failureCategory = failure.category,
+                                onInspectCheckpoint = failure.attemptId?.let { id -> { onInspectSavedTask(id) } }
                             )
                         }
                         TextButton(

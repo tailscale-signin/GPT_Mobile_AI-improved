@@ -2,7 +2,14 @@
 from __future__ import annotations
 
 import os
+import asyncio
+import contextvars
+import functools
 from pathlib import Path
+import threading
+
+
+current_state_owner = contextvars.ContextVar('gateway_physical_state_owner', default=None)
 
 
 class StateDirectoryAlreadyOwned(RuntimeError):
@@ -61,3 +68,51 @@ class StateDirectoryLock:
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
         finally:
             stream.close()
+
+
+class PhysicalStateCall:
+    """A retained writer belongs to its physical callable, not its awaiter."""
+    def __init__(self, state, function, *args, **kwargs):
+        self.state = state if callable(getattr(state, '_track_state_call', None)) else None
+        self.function = functools.partial(function, *args, **kwargs)
+        self.lock = threading.Lock()
+        self.started = self.finished = False
+        if self.state is not None:
+            self.state._track_state_call(self)
+
+    def _finished(self):
+        if self.state is not None:
+            self.state._untrack_state_call(self)
+
+    def abandon(self):
+        # A cancelled queued observer can prevent execution. Once started,
+        # only the physical callable's finally may retire its journal owner.
+        with self.lock:
+            if self.started or self.finished:
+                return
+            self.finished, self.function = True, None
+        self._finished()
+
+    def __call__(self):
+        with self.lock:
+            if self.finished:
+                raise InterruptedError('State work was cancelled before execution')
+            if self.started:
+                raise RuntimeError('Physical state work already started')
+            self.started = True
+            function = self.function
+        try:
+            return function()
+        finally:
+            with self.lock:
+                self.finished, self.function = True, None
+            self._finished()
+
+
+async def state_to_thread(state, function, *args, **kwargs):
+    state = state if state is not None else current_state_owner.get()
+    work = PhysicalStateCall(state, function, *args, **kwargs)
+    try:
+        return await asyncio.to_thread(work)
+    finally:
+        work.abandon()

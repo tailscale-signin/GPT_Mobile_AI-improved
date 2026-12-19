@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "cases": [
+    "paid run-owned metadata erased and identity rotated",
+    "paid ordinary turn without agent_run retained only as daily cost",
+    "foreign-root child tied to deleted parent erased",
+    "unpaid ordinary row removed",
+    "similar chat prefix and unbound foreign root unchanged",
+    "second deletion idempotent"
+  ],
+  "sqlite_version": "3.53.1",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSql.kt": "18d9e8e8b54a96f664b3a7e18bd00cc9c981de7ec87fb79f5ed00c0a97721bab",
+    "app/schemas/dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2/54.json": "6363d1cf75c4464b7bdb0d58872a7200088d93e8da744a7717f60b1f5067ee36"
+  },
+  "scope": "Exact production SQL extracted from Kotlin and executed against actual Room v54 model_invocations CREATE TABLE using Python SQLite. Android/Robolectric ownership integration remains hosted CI."
+}

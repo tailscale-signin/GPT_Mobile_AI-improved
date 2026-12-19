@@ -1,0 +1,6 @@
+/workspace/scratch/2afac79dda80/source-merged-five-effort-search-final/source/MultiEngineSearchTool.kt:548:61: warning: unnecessary safe call on a non-null receiver of type 'AdaptiveWebSearch'.
+                val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
+                                                            ^^
+/workspace/scratch/2afac79dda80/source-merged-five-effort-search-final/source/MultiEngineSearchTool.kt:553:81: warning: condition is always 'true'.
+                    if (dispatched >= focusLimit || remainingMillis() <= 0L || (effort != null && effort.usedSearches >= effort.dispatches)) break
+                                                                                ^^^^^^^^^^^^^^

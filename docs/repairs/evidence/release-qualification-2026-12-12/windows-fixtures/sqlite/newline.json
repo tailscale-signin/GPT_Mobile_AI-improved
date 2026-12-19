@@ -1,0 +1,9 @@
+{
+  "scope": "Actual Python child bytes under explicit Windows-style TextIO newline translation; not native Windows execution",
+  "baseline_sha256": "729e394961d651405fdea9ec97e0e99915b7a43769f18cee174986a411952183",
+  "fixed_sha256": "3cf032949d485fb58687fdd1e90c502efe801ef96896b67eca4d10a29a51e959",
+  "expected_sha256": "3cf032949d485fb58687fdd1e90c502efe801ef96896b67eca4d10a29a51e959",
+  "baseline_output": "b'approved schedule fixture\\r\\n'",
+  "fixed_output": "b'approved schedule fixture\\n'",
+  "command": "import sys; sys.stdout.buffer.write(b\"approved schedule fixture\\n\")"
+}

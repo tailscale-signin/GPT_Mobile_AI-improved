@@ -7,6 +7,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechBufferTest {
+    @Test fun wordsArrivingDuringColdSynthesisKeepTheFastOpeningAndFormLongerFollowups() {
+        var clock = 0L
+        val buffer = VoiceSpeechBuffer { clock }
+        val feedback = VoiceSynthesisFeedback(bufferState = "preparing")
+        var text = "Soft "
+        fun append() = requireNotNull(buffer.append(text, false, earlyStart = true, feedback = feedback, adaptive = true))
+        assertTrue(append().isEmpty())
+        clock = 90
+        text += "light "
+        assertTrue(append().isEmpty())
+        clock = 120
+        assertEquals(listOf(text), append())
+        val opening = text
+        for ((i, word) in listOf("falls", "across", "the", "floor", "in", "the", "afternoon").withIndex()) {
+            clock = 180L + i * 90
+            text += "$word "
+            assertTrue(append().isEmpty())
+        }
+        clock = 780
+        assertEquals(listOf(text.removePrefix(opening)), append())
+        clock = 900
+        text += "and slowly "
+        assertTrue(append().isEmpty())
+        assertEquals(200L, buffer.nextFlushDelayMs(feedback))
+        clock += 200
+        assertEquals(listOf("and slowly "), append())
+        assertTrue(buffer.append(text.trimEnd(), true).orEmpty().isEmpty())
+    }
+
+    @Test fun productionTimeIsReservedBeforeThePlaybackHeadRunsOutOfWords() {
+        var clock = 0L
+        val buffer = VoiceSpeechBuffer { clock }
+        val feedback = VoiceSynthesisFeedback(bufferedAudioMs = 1200, predictedNextSynthesisMs = 900)
+        fun append(text: String) = buffer.append(text, false, earlyStart = true, feedback = feedback, adaptive = true)
+        assertEquals(listOf("Ready. "), append("Ready. "))
+        assertTrue(append("Ready. Follow the ").orEmpty().isEmpty())
+        assertEquals(300L, buffer.nextFlushDelayMs(feedback))
+        clock += 300
+        assertEquals(listOf("Follow the "), append("Ready. Follow the "))
+    }
+
     @Test fun balancedAndFastOpenOnStableWordsDuringAProviderPause() {
         var clock = 0L
         val buffer = VoiceSpeechBuffer { clock }
@@ -177,6 +218,53 @@ class VoiceSpeechBufferTest {
         val full = requireNotNull(VoiceSpeechBuffer(includeDetails = true).append(reply, true)).joinToString("")
         assertFalse(normal.contains("Extra detail"))
         assertTrue(full.contains("Extra detail"))
+    }
+
+    @Test fun plainSourceListsStaySilentAcrossEveryStreamingBoundaryAndPreserveQualifications() {
+        for (heading in listOf("Sources:", "References:", "Citations:", "**Sources:**", "**Sources**:", "**Sources**", "Source links:", "### Source links", "## References")) {
+            val reply = "Here is the answer.\n\n$heading\n\nManufacturer documentation.\nAnother reference.\n\nSafety: Follow the labeled instructions."
+            val expected = VoiceSpeechText.project(reply)
+            assertTrue(expected.contains("Here is the answer."))
+            assertFalse(expected.contains("Manufacturer documentation"))
+            assertTrue(expected.contains("Safety: Follow the labeled instructions."))
+            assertTrue(VoiceSpeechText.hasDetails(reply))
+            assertTrue(VoiceSpeechText.richDetails(reply).contains("Manufacturer documentation"))
+            assertTrue(VoiceSpeechText.project(reply, includeDetails = true).contains("Manufacturer documentation"))
+            val buffer = VoiceSpeechBuffer()
+            val spoken = mutableListOf<String>()
+            for (end in 1..reply.length) {
+                spoken += requireNotNull(buffer.append(reply.take(end), final = false, earlyStart = true))
+                assertTrue("Spoken prefix changed at $end", expected.startsWith(spoken.joinToString("")))
+            }
+            spoken += requireNotNull(buffer.append(reply, final = true, earlyStart = true))
+            assertEquals(expected, spoken.joinToString(""))
+        }
+    }
+
+    @Test fun mixedBibliographyAndSafetyHeadingStylesPreserveLaterQualifications() {
+        for (heading in listOf("## References", "**Sources**:", "### Source links")) {
+            for (safety in listOf("Safety:", "**Safety:**", "**Safety**:", "## Safety")) {
+                val reply = "The main answer.\n\n$heading\n\nPublisher documentation.\n\n$safety\nKeep the important qualification."
+                val projected = VoiceSpeechText.project(reply)
+                assertFalse(projected.contains("Publisher documentation"))
+                assertTrue(projected.contains("Keep the important qualification."))
+                assertTrue(VoiceSpeechText.hasDetails(reply))
+                val buffer = VoiceSpeechBuffer()
+                val spoken = mutableListOf<String>()
+                for (end in 1..reply.length) {
+                    spoken += requireNotNull(buffer.append(reply.take(end), final = false, earlyStart = true))
+                    assertTrue("Mixed heading prefix changed at $end", projected.startsWith(spoken.joinToString("")))
+                }
+                spoken += requireNotNull(buffer.append(reply, final = true, earlyStart = true))
+                assertEquals(projected, spoken.joinToString(""))
+            }
+        }
+    }
+
+    @Test fun ordinarySourceProseAndInlineAttributionRemainAudible() {
+        val reply = "Sources are incomplete.\nReferences can help.\nSources: the manufacturer recommends caution."
+        assertEquals(reply, VoiceSpeechText.project(reply))
+        assertFalse(VoiceSpeechText.hasDetails(reply))
     }
 
     @Test fun finalSizeNoticeIsProjectedOnceAndNeverAddedAsAnUnmappedExtraChunk() {

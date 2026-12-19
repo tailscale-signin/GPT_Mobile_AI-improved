@@ -14,6 +14,8 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubApkDownloadStatus
 import dev.chungjungsoo.gptmobile.data.github.GitHubBuildCatalog
 import dev.chungjungsoo.gptmobile.data.github.GitHubBuildSource
 import dev.chungjungsoo.gptmobile.data.github.GitHubDownloadedApk
+import dev.chungjungsoo.gptmobile.data.github.GitHubReleaseCandidate
+import dev.chungjungsoo.gptmobile.data.github.GitHubReleaseChannel
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import javax.inject.Inject
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 data class GitHubBuildListState(
     val builds: List<GitHubApkBuild> = emptyList(),
@@ -46,6 +49,10 @@ data class GitHubBuildsState(
     val source: GitHubBuildSource = GitHubBuildSource.RELEASE,
     val releases: GitHubBuildListState = GitHubBuildListState(),
     val workflows: GitHubBuildListState = GitHubBuildListState(),
+    val releaseChannel: GitHubReleaseChannel = GitHubReleaseChannel.STABLE,
+    val candidate: GitHubReleaseCandidate? = null,
+    val candidateLoading: Boolean = false,
+    val candidateError: String? = null,
     val actionError: String? = null,
     val savedFileName: String? = null,
     val savingFiles: Set<String> = emptySet(),
@@ -75,6 +82,7 @@ constructor(
     val state = mutableState.asStateFlow()
     val downloads = downloadManager.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val loads = mutableMapOf<GitHubBuildSource, Job>()
+    private var candidateJob: Job? = null
     private var generation = 0L
 
     fun bind(
@@ -89,12 +97,16 @@ constructor(
         generation++
         loads.values.forEach { it.cancel() }
         loads.clear()
+        candidateJob?.cancel()
         mutableState.value =
             if (sameRepository) {
                 previous.copy(
                     branch = branch,
                     releases = previous.releases.copy(loading = false),
                     workflows = GitHubBuildListState(),
+                    candidate = null,
+                    candidateLoading = false,
+                    candidateError = null,
                     actionError = null,
                     savedFileName = null
                 )
@@ -110,6 +122,42 @@ constructor(
     }
 
     fun refresh() = load(mutableState.value.source)
+
+    fun selectReleaseChannel(channel: GitHubReleaseChannel) {
+        mutableState.update { it.copy(releaseChannel = channel) }
+    }
+
+    fun inspectCandidate(useLatest: Boolean = false) {
+        val destination = mutableState.value
+        if (destination.candidateLoading || destination.connectionUid.isBlank() || destination.branch.isBlank()) return
+        val requestGeneration = generation
+        val pinned = destination.candidate?.commitSha?.takeUnless { useLatest }
+        mutableState.update { it.copy(candidateLoading = true, candidateError = null) }
+        candidateJob = viewModelScope.launch {
+            try {
+                val candidate = withTimeout(45_000) {
+                    withContext(Dispatchers.IO) {
+                        val connection = requireNotNull(connections.getConnection(destination.connectionUid))
+                        require(connection.type == ToolConnectionType.GITHUB)
+                        val token = dev.chungjungsoo.gptmobile.data.github.gitHubDownloadCredential(
+                            refresh = gitHubPublicAuth?.takeIf { connection.secretRef != null }?.let { auth -> { auth.accessToken(connection) } },
+                            readLegacy = { connection.secretRef?.let { vault.read(it) } }
+                        )
+                        require(token.isNotBlank())
+                        GitHubBuildCatalog(token).candidateReadiness(destination.owner, destination.repo, destination.branch, pinned)
+                    }
+                }
+                if (generation == requestGeneration) mutableState.update { it.copy(candidate = candidate) }
+            } catch (cancelled: CancellationException) {
+                if (generation == requestGeneration) mutableState.update { it.copy(candidateError = "The readiness check stopped. Refresh to verify the pinned revision.") }
+                throw cancelled
+            } catch (_: Exception) {
+                if (generation == requestGeneration) mutableState.update { it.copy(candidateError = "Could not verify this candidate. Check GitHub access and refresh. Previous observations remain dated below.") }
+            } finally {
+                if (generation == requestGeneration) mutableState.update { it.copy(candidateLoading = false) }
+            }
+        }
+    }
 
     fun loadMore() {
         val state = mutableState.value

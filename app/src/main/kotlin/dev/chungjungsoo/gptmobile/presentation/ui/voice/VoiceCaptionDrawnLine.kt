@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.Constraints
 
 /** Cached glyph geometry never changes when the spoken word becomes bold or changes colour. */
 @Composable
-internal fun VoiceCaptionDrawnLine(text: String, sourceStart: Int, style: TextStyle, width: Int, measurer: TextMeasurer, ink: Color, accent: Color, highlights: VoiceCaptionHighlights, nowNanos: () -> Long, modifier: Modifier) {
+internal fun VoiceCaptionDrawnLine(text: String, sourceStart: Int, style: TextStyle, width: Int, measurer: TextMeasurer, ink: Color, accent: Color, visibleHighlights: () -> List<VoiceCaptionHighlight>, modifier: Modifier) {
     Text(
         text,
         style = style,
@@ -44,7 +44,7 @@ internal fun VoiceCaptionDrawnLine(text: String, sourceStart: Int, style: TextSt
                 normalPaths.getOrPut(range) { normal.getPathForRange(range.first, range.last + 1) }
             }
             onDrawBehind {
-                val words = highlights.visible(nowNanos()).mapNotNull { word -> local(word.range)?.let { word to it } }
+                val words = visibleHighlights().mapNotNull { word -> local(word.range)?.let { word to it } }
                 val active = words.firstOrNull { it.first.active }?.second
                 if (active == null) {
                     drawText(normal, color = ink)

@@ -139,6 +139,41 @@ class GatewayUpgradeTests(unittest.TestCase):
             self.assertEqual([],runtime.get_all_mcp_tools());self.assertIn('github_get_file_contents',runtime.gateway_schema_rejections)
             rejected=runtime.gateway_schema_metrics['rejected'];runtime.get_all_mcp_tools();self.assertEqual(rejected,runtime.gateway_schema_metrics['rejected'])
 
+    def test_discovery_and_dispatch_reuse_contracts_and_refresh_only_changed_tools(self):
+        from v14.contracts import compile_schema
+        schemas = {'read': {'type': 'object'}, 'list': {'type': 'object'}}
+        config = {'service': {}}
+        def discover(*_, **kwargs):
+            return {'tools': [{'name': name, 'inputSchema': schema} for name, schema in schemas.items()]}
+        runtime = SimpleNamespace(load_mcp_config=lambda: config, mcp_call=discover,
+                                  mcp_tool_metadata={}, mcp_cache_lock=threading.RLock())
+        cache = CatalogCache(runtime, interactive=1, total=2)
+        runtime.gateway_catalogue, runtime.get_all_mcp_tools = cache, cache.get
+        install_exact_routing(runtime)
+        def refresh():
+            runtime.get_all_mcp_tools(True)
+            with cache.lock:
+                flight = cache.flights.get(cache.key('service', config['service']))
+            if flight:
+                self.assertTrue(flight[0].wait(2))
+            self.assertEqual(2, len(runtime.get_all_mcp_tools()))
+        with patch('v14.contracts.compile_schema', wraps=compile_schema) as compiler:
+            self.assertEqual(2, len(runtime.get_all_mcp_tools()))
+            self.assertEqual(1, compiler.call_count)
+            first = cache.execution_contract('service', {}, 'read')
+            cache.observe_execution('service', {}, 'read', True, contract=first)
+            schemas['list'] = {'type': 'object', 'maxProperties': 1}
+            refresh()
+            self.assertEqual(2, compiler.call_count)
+            self.assertIs(True, cache.readiness()['executionVerified'])
+            self.assertEqual(first, cache.execution_contract('service', {}, 'read'))
+            schemas['read'] = schemas['list']
+            refresh()
+            self.assertEqual(2, compiler.call_count)
+            self.assertIsNone(cache.readiness()['executionVerified'])
+            cache.observe_execution('service', {}, 'read', True, contract=first)
+            self.assertIsNone(cache.readiness()['executionVerified'])
+
     def test_large_catalog_shares_only_compilation_across_exact_bindings(self):
         schema = {'type': 'object', 'properties': {'path': {'type': 'string', 'maxLength': 10}}}
         config = {'left': {}, 'right': {}}

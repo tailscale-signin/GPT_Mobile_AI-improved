@@ -28,8 +28,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: development-candidate-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: false
+  # PR checks qualify the latest head; independent pushes and manual runs retain their own results.
+  group: ${{ github.event_name == 'pull_request' && format('development-pr-{0}', github.event.pull_request.number) || format('development-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   recipe:
     name: Identify development environment recipe
@@ -50,13 +51,10 @@ jobs:
           echo "digest=$RECIPE_DIGEST" >> "$GITHUB_OUTPUT"
   prepare:
     needs: recipe
-    concurrency:
-      # Finish each distinct preparation recipe, retaining only its newest waiting candidate.
-      group: development-environments-${{ github.event.pull_request.number || github.ref }}-${{ matrix.profile }}-${{ needs.recipe.outputs.digest }}
-      cancel-in-progress: false
     name: Offline development profile (${{ matrix.profile }})
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    # Allow the Android image export and the independent offline checkout checks to finish.
+    timeout-minutes: ${{ matrix.profile == 'android' && 180 || 110 }}
     strategy:
       fail-fast: false
       matrix:

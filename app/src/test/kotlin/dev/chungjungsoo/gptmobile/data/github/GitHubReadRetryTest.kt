@@ -20,6 +20,60 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReadRetryTest {
+    @Test fun shortRateLimitWaitIsBoundedAndNeverReplaysWrites() = runTest {
+        for ((read, wait, expected) in listOf(Triple(true, "2", 2), Triple(true, "31", 1), Triple(true, null, 1), Triple(false, "2", 1))) {
+            var attempts = 0
+            val failure = runCatching {
+                GitHubReadRetry.run<Unit>(read) {
+                    attempts++
+                    throw GitHubReadRetry.HttpFailure(429, wait)
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is GitHubReadRetry.HttpFailure)
+            assertEquals(expected, attempts)
+        }
+    }
+
+    @Test fun nativeCiDnsFailuresCannotBlockCoreReadsWithLiveOrSharedRequests() = runTest {
+        for (forceLive in listOf(false, true)) {
+            var coreRequests = 0
+            val http = HttpClient(
+                MockEngine { request ->
+                    if (request.url.encodedPath.startsWith("/repos/search/workflow/actions/")) {
+                        throw java.net.UnknownHostException("api.github.com")
+                    }
+                    assertEquals("/repos/search/workflow/issues/17", request.url.encodedPath)
+                    coreRequests++
+                    respond("""{"number":17,"title":"Retained issue","state":"open","body":""}""")
+                }
+            )
+            try {
+                val tool = GitHubTool("token", http, persistentState = false)
+                val runs = buildJsonObject {
+                    put("action", "list_workflow_runs")
+                    put("owner", "search")
+                    put("repo", "workflow")
+                    put("verify_live", forceLive)
+                }
+                repeat(3) { attempt -> assertTrue(tool.execute("failed-ci-$forceLive-$attempt", runs).isError) }
+                val issue = tool.execute(
+                    "core-after-ci-$forceLive",
+                    buildJsonObject {
+                        put("action", "get_issue")
+                        put("owner", "search")
+                        put("repo", "workflow")
+                        put("issue_number", 17)
+                        put("verify_live", forceLive)
+                    }
+                )
+                assertFalse("CI circuit must not block repository reads: ${issue.errorCode}", issue.isError)
+                assertEquals(1, coreRequests)
+            } finally {
+                http.close()
+            }
+        }
+    }
+
     @Test fun typedLocalPolicyDenialIsNotRetriedAsAnIOException() = runTest {
         var attempts = 0
         val denied = IOException("wrapper", dev.chungjungsoo.gptmobile.data.network.PrivateMetadataDenied())

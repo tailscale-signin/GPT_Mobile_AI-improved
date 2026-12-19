@@ -1,0 +1,3 @@
+/workspace/scratch/332f52a7820b/analysis/implementation/search-transport-final/source/MultiEngineSearchTool.kt:451:61: warning: unnecessary safe call on a non-null receiver of type 'AdaptiveWebSearch'.
+                val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
+                                                            ^^

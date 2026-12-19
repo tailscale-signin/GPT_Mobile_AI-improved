@@ -1,0 +1,7 @@
+/workspace/scratch/a172372ea80c/validation/gateway-python/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+...............................................................................
+----------------------------------------------------------------------
+Ran 79 tests in 1.660s
+
+OK

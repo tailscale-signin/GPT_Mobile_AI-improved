@@ -21,6 +21,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceDiagnosticPayloadTest {
+    @Test fun normalizedSharedBodyManifestsUseTheSameAuthorizationDigestAndRedactionBoundary() = runBlocking {
+        val text = """{"result":"retained","token":"secret value"}"""
+        val legacy = metadata(listOf("workspace-memory-7-body"), text)
+        val normalized = JsonObject(legacy - "protectedChunks" + mapOf("protectedBodyChunks" to legacy.getValue("protectedChunks"), "bodyFormat" to JsonPrimitive("CONTENT_ADDRESSED_SCOPED_V1")))
+        suspend fun decode(meta: JsonObject, allowed: Boolean = true) = readWorkspaceDiagnosticPayload(7, meta, 1024, {}, { allowed }, { text.length + 38L }, { text.toByteArray() }, {})
+        assertEquals(decode(legacy), decode(normalized))
+        assertFalse(decode(normalized).payload.toString().contains("secret value"))
+        assertEquals("PROTECTED_SOURCE_UNAVAILABLE", decode(normalized, false).omissionReason)
+        assertEquals("PROTECTED_REFERENCE_INVALID", decode(JsonObject(normalized - "bodyFormat")).omissionReason)
+        assertEquals("PROTECTED_REFERENCE_INVALID", decode(JsonObject(normalized + ("protectedChunks" to legacy.getValue("protectedChunks")))).omissionReason)
+    }
+
     @Test fun hydrationReportsChildPhasesWithoutCachingOrSkippingAuthorization() = runBlocking {
         var now = 0L
         var authorizations = 0
@@ -34,13 +46,13 @@ class WorkspaceDiagnosticPayloadTest {
             },
             { text.length + 38L }, { text.toByteArray() }, {}, timings = timings
         )
-        assertEquals(2, authorizations)
+        assertEquals(3, authorizations)
         assertFalse(result.payload.toString().contains("secret value"))
         val phases = timings.json().getValue("phases").jsonObject
         for (phase in listOf("PROTECTED_STORAGE_STAT", "PROTECTED_READ_DECRYPT", "PROTECTED_DIGEST", "PROTECTED_SHAPE", "PROTECTED_JSON_PARSE", "PROTECTED_PROJECTION", "PROTECTED_REDACTION")) {
             assertEquals(phase, JsonPrimitive(1L), phases.getValue(phase).jsonObject["calls"])
         }
-        assertEquals(JsonPrimitive(2L), phases.getValue("PROTECTED_AUTHORIZATION").jsonObject["calls"])
+        assertEquals(JsonPrimitive(3L), phases.getValue("PROTECTED_AUTHORIZATION").jsonObject["calls"])
     }
 
     @Test fun verifiedShapeReuseStillRechecksDigestAuthorizationAndRedactsEveryRow() = runBlocking {

@@ -19,6 +19,26 @@ class ResearchModelCoordinatorTest {
     private fun endpoint(id: String, key: String = id, available: suspend () -> Boolean = { true }, generate: suspend () -> String) =
         ResearchModelEndpoint(id, id, key, id == "local", available) { _, _, _ -> ResearchModelReply(generate(), key, "inv-$id") }
 
+    @Test fun extractionPrefersAcceptedExaminerAndFallsBackToWorker() = runTest {
+        var examinerCalls = 0
+        var workerCalls = 0
+        val examiner = endpoint("examiner") {
+            examinerCalls++
+            if (examinerCalls > 1) throw java.io.IOException("unavailable")
+            """{"claims":[]}"""
+        }
+        val worker = endpoint("worker") {
+            workerCalls++
+            """{"claims":[]}"""
+        }
+        val coordinator = ResearchModelCoordinator(listOf(worker), examiner = examiner)
+        assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "first", 512))
+        assertEquals(1, examinerCalls)
+        assertEquals(0, workerCalls)
+        assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "second", 512))
+        assertEquals(1, workerCalls)
+    }
+
     @Test fun wrappedLocalRejectionsAndCooldownsAreNotMisreportedAsTransportFailures() {
         fun wrapped(message: String) = dev.chungjungsoo.gptmobile.data.agent.tool.DelegateGenerationException(
             dev.chungjungsoo.gptmobile.data.agent.tool.DelegateFailureKind.TRANSPORT_FAILURE,
@@ -86,8 +106,9 @@ class ResearchModelCoordinatorTest {
             )
         )
         repeat(12) { assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "source-$it", 512)) }
-        assertEquals(2, attempts)
-        assertTrue(coordinator.events.any { it.profileUid == "broken" && it.reason == "MODEL_CIRCUIT_OPEN" })
+        assertEquals(1, attempts)
+        assertEquals(1, coordinator.events.count { it.profileUid == "broken" })
+        assertTrue(coordinator.events.filter { it.profileUid == "healthy" }.all { it.stageAccepted })
     }
 
     @Test fun outputLimitsDoNotOpenHealthCircuitsForTypedOrReturnedFailures() = runTest {
@@ -121,6 +142,29 @@ class ResearchModelCoordinatorTest {
             assertFalse(coordinator.events.any { it.reason == "MODEL_CIRCUIT_OPEN" })
             assertTrue(coordinator.events.last().stageAccepted)
         }
+    }
+
+    @Test fun unavailableLocalWorkerIsCheckedOnceAcrossStagesAndRemoteStillRuns() = runTest {
+        var checks = 0
+        var localGenerations = 0
+        val available = {
+            checks++
+            false
+        }
+        val local = endpoint("local", available = available) {
+            localGenerations++
+            plan
+        }
+        val remote = ResearchModelEndpoint("remote", "remote", "remote", false, { true }) { stage, _, _ ->
+            ResearchModelReply(if (stage == ResearchModelStage.PLAN) plan else """{"claims":[]}""", "remote")
+        }
+        val coordinator = ResearchModelCoordinator(listOf(local, remote))
+        for (stage in listOf(ResearchModelStage.PLAN, ResearchModelStage.EXTRACT, ResearchModelStage.EXTRACT)) {
+            assertNotNull(coordinator.generate(stage, "source", 256))
+        }
+        assertEquals(1, checks)
+        assertEquals(0, localGenerations)
+        assertEquals(1, coordinator.events.count { it.local })
     }
 
     @Test fun providerCooldownAdmissionNeverCreatesRunningGeneration() = runTest {
@@ -207,8 +251,9 @@ class ResearchModelCoordinatorTest {
             deadlineMillis = 10
         )
         repeat(3) { assertNotNull(worker.generate(ResearchModelStage.PLAN, "task", 128)) }
-        assertEquals(2, localAttempts)
-        assertTrue(worker.events.any { it.reason == "MODEL_CIRCUIT_OPEN" })
+        assertEquals(1, localAttempts)
+        assertEquals(1, worker.events.count { it.profileUid == "local" })
+        assertTrue(worker.events.drop(1).all { it.profileUid == "primary" && it.stageAccepted })
     }
 
     @Test fun unavailableAndMalformedResponsesAreNotSuccessfulReview() = runTest {
@@ -270,14 +315,16 @@ class ResearchModelCoordinatorTest {
                 retained += Triple(stage, profile, text)
                 "private-checkpoint"
             },
-            onEvent = { if (it.reason == "PERMISSION_REVOKED") assertEquals(plan, retained.single().third) }
+            onEvent = { if (it.reason == "PERMISSION_REVOKED") assertEquals(plan, retained.single { entry -> entry.first == "PLAN" }.third) }
         )
         assertNull(worker.generate(ResearchModelStage.PLAN, "task", 128))
         assertEquals(0, fallback)
-        assertEquals(Triple("PLAN", "local", plan), retained.single())
+        assertEquals(Triple("PLAN", "local", plan), retained.single { it.first == "PLAN" })
+        assertEquals(1, retained.count { it.first.startsWith("PLAN_REQUEST_") })
         val stopped = worker.events.last()
         assertEquals("PERMISSION_REVOKED", stopped.reason)
         assertEquals("private-checkpoint", stopped.checkpointId)
+        assertEquals("private-checkpoint", stopped.requestCheckpointId)
         assertTrue(stopped.partialRetained)
         assertTrue(stopped.transportComplete)
         assertFalse(stopped.stageAccepted)
@@ -483,6 +530,30 @@ class ResearchModelCoordinatorTest {
         assertNull(restored.generate(ResearchModelStage.PLAN, "different packet", 512))
         assertEquals(2, calls)
         assertNull(restored.generate(ResearchModelStage.PLAN, "original", 1024))
+        assertEquals(3, calls)
+    }
+
+    @Test fun invalidExaminerRequestIsNotRepeatedAfterCheckpointRestore() = runTest {
+        var calls = 0
+        val examiner = endpoint("examiner") {
+            calls++
+            throw java.io.IOException("HTTP 422 invalid request")
+        }
+        val first = ResearchModelCoordinator(emptyList(), healthScope = "examiner-restore-test", examiner = examiner)
+        assertNull(first.generate(ResearchModelStage.EXTRACT, "original", 512))
+        assertEquals("REQUEST_INVALID", first.events.single().failureCategory)
+
+        val restored = ResearchModelCoordinator(emptyList(), healthScope = "examiner-restore-test", examiner = examiner)
+        restored.restoreProviderFailures(first.events)
+        assertNull(restored.generate(ResearchModelStage.EXTRACT, "original", 512))
+        assertEquals(1, calls)
+        assertEquals("REQUEST_CONFIGURATION_REJECTED", restored.events.single().reason)
+        assertNull(restored.generate(ResearchModelStage.EXTRACT, "corrected", 512))
+        assertEquals(2, calls)
+
+        val other = ResearchModelCoordinator(emptyList(), healthScope = "examiner-other-turn", examiner = examiner)
+        other.restoreProviderFailures(first.events)
+        assertNull(other.generate(ResearchModelStage.EXTRACT, "original", 512))
         assertEquals(3, calls)
     }
 

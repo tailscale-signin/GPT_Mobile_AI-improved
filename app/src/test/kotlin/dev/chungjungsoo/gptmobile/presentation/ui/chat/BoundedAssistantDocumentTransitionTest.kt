@@ -7,8 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
@@ -26,6 +28,24 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 class BoundedAssistantDocumentTransitionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun longOrdinaryResponseUsesInlinePagesRatherThanNestedDocumentViewport() {
+        val answer = List(90) { "Paragraph ${it + 1}. " + "A useful explanation. ".repeat(4) }.joinToString("\n\n")
+        compose.setContent {
+            MaterialTheme {
+                BoundedInlineAssistantDocument(
+                    identity = "ordinary-long-answer",
+                    text = answer,
+                    wording = null,
+                    proseColor = null
+                )
+            }
+        }
+        compose.waitUntil(5_000) {
+            compose.onNodeWithTag("inline_assistant_document").isDisplayed()
+        }
+        compose.onNodeWithTag("combined_document").assertDoesNotExist()
+    }
 
     @Test fun changedRevisionHidesTheOldPageUntilTheNewBoundedReadCompletes() {
         var reference by mutableStateOf(CombinedManifestReference("document", "run", "old", 8, 1, researchHash("old page")))

@@ -1,0 +1,6 @@
+test_lost_replies_annotated_tag_public_download_and_immutable_retry (test_gateway_publication.WindowsPublicationTest.test_lost_replies_annotated_tag_public_download_and_immutable_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 16.485s
+
+OK

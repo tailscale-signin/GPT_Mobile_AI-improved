@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 
 /** Historical operation coverage; never upgrades an API observation into executed test coverage. */
 internal object GitHubTaskCoverage {
-    private val testing = Regex("(?i)^(?:please\\s+)?(?:test\\b|do\\s+testing\\b|run\\s+(?:all\\s+)?tests?\\b|(?:verify|validate)\\s+(?:all\\s+)?(?:tools|functionality|integrations)\\b)")
+    private val testing = Regex("(?i)^(?:please\\s+)?(?:test\\b|smoke[- ]test\\b|do\\s+testing\\b|run\\s+(?:all\\s+)?tests?\\b|(?:verify|validate)\\s+(?:all\\s+)?(?:tools|functionality|integrations)\\b)")
     private val stress = Regex("(?i)^(?:please\\s+)?(?:(?:do|run|perform|execute)\\s+(?:a\\s+|the\\s+)?)?(?:(?:massive|full|complete|comprehensive|integration|extended)\\s+)*(?:stress[- ]?test|benchmark|load[- ]?test)\\b")
     private val fullTest = Regex("(?i)^(?:please\\s+)?(?:do|run|perform|execute)\\s+(?:(?:a|the)\\s+)?(?:(?:full|complete|comprehensive|integration|smoke)\\s+)*tests?\\b")
     fun matches(task: String) = !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).conversational && (testing.containsMatchIn(task.trim()) || stress.containsMatchIn(task.trim()) || fullTest.containsMatchIn(task.trim()))
@@ -39,8 +39,24 @@ internal object GitHubTaskCoverage {
                 }
             }
             val root = (receipt["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it }
-            val resourceBranch = receipt.text("resource_branch").ifBlank { (root?.get("head_branch") as? JsonPrimitive)?.contentOrNull.orEmpty() }
-            val identifiedResource = tool == "github_ci" && (args?.containsKey("run_id") == true || args?.containsKey("job_id") == true)
+            val sourceBranch = if (tool in setOf("repository_graph", "github_context", "github_read", "github_search")) {
+                root?.text("branch").orEmpty().ifBlank { root?.text("ref").orEmpty() }.takeUnless { it.matches(Regex("[a-fA-F0-9]{40}")) }.orEmpty()
+            } else {
+                ""
+            }
+            val sourceShas = listOf("commit_sha", "source_sha").map { root?.text(it).orEmpty() }.filter(String::isNotBlank)
+            val sourceBranchBound = sourceBranch.isNotBlank() &&
+                sourceShas.isNotEmpty() &&
+                sourceShas.all {
+                    it.matches(Regex("[a-fA-F0-9]{40}")) && it.equals(receipt.text("source_head_sha"), ignoreCase = true)
+                }
+            val resourceBranch = receipt.text("resource_branch")
+                .ifBlank { root?.text("head_branch").orEmpty() }
+                .ifBlank { sourceBranch.takeIf { sourceBranchBound }.orEmpty() }
+            // A task-context bundle can return a PR branch while the saved UI
+            // selection is still main. Pair its branch with the same observed SHA,
+            // and never borrow a workspace label for conflicting source evidence.
+            val identifiedResource = sourceBranch.isNotBlank() || tool == "github_ci" && (args?.containsKey("run_id") == true || args?.containsKey("job_id") == true)
             listOf(tool, action, resourceBranch.ifBlank { if (identifiedResource) "Resource branch not recorded" else receipt.text("branch") }, receipt.text("source_head_sha"), args?.text("pull_number").orEmpty()) +
                 listOf("run_id", "job_id", "workflow_id", "issue_number", "artifact_id").map { args?.text(it).orEmpty() }
         }.map { (key, observations) ->
@@ -81,7 +97,7 @@ internal object GitHubTaskCoverage {
 
     fun render(receipts: Map<String, JsonObject>, task: String = "test all tools", tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, checklist: JsonObject? = null): String = buildString {
         if (GitHubTestChecklist.integration(task)) {
-            append(GitHubIntegrationReport.render(task, receipts, tools, remainingToolCalls, stageBudget, acceptedContract, checklist ?: GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, stageBudget = stageBudget, acceptedContract = acceptedContract)))
+            append(GitHubIntegrationReport.render(task, receipts, tools, remainingToolCalls, stageBudget, acceptedContract, checklist ?: GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, stageBudget = stageBudget, acceptedContract = acceptedContract), concise = GitHubIntegrationReport.preferCompact(task)))
             return@buildString
         }
         val complete = GitHubTestChecklist.apiComplete(task, receipts, tools)

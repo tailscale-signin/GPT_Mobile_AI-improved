@@ -1,0 +1,36 @@
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubCapabilityConformance.kt:38:76: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    (arguments?.text("action").isNullOrBlank() || arguments?.text("action") == action)
+                                                                           ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubChecklistBudget.kt:76:78: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        (budget?.get("used") as? JsonPrimitive)?.intOrNull != null && (budget?.get("limit") as? JsonPrimitive)?.intOrNull != null
+                                                                             ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubCollaborationFixture.kt:162:80: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            put("mutation_receipts", JsonArray(if (closed) listOfNotNull(create?.get("receipt_id"), close?.get("receipt_id")) else emptyList()))
+                                                                               ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubCollaborationFixture.kt:162:106: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            put("mutation_receipts", JsonArray(if (closed) listOfNotNull(create?.get("receipt_id"), close?.get("receipt_id")) else emptyList()))
+                                                                                                         ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubCollaborationFixture.kt:163:78: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            put("reconciled_mutation_receipts", JsonArray(if (closed && close?.let(::successful) == false) listOfNotNull(close["receipt_id"]) else emptyList()))
+                                                                             ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubExecutionLedger.kt:25:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubIntegrationAcceptance.kt:57:33: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                            plan?.text("request_digest") == GitHubEvidenceBook.digest(task) &&
+                                ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubIntegrationAcceptance.kt:59:78: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                        valid to if (valid) "Saved prerequisites for ${states?.size} in-scope actions before bulk execution." else "The pre-execution capability classification for this task and catalog is missing."
+                                                                             ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubInventoryObservation.kt:97:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubSelfTestGraph.kt:23:19: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            (state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) || state?.let { qualifiedSample(it, preparation) } == true)
+                  ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/GitHubSelfTestGraph.kt:23:114: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            (state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) || state?.let { qualifiedSample(it, preparation) } == true)
+                                                                                                                 ^^
+validation/conformance/proof-lifecycle-33f926-final/sources/HostProofBudget.kt:20:21: warning: unnecessary safe call on a non-null receiver of type 'ToolCallBudgetCheckpoint'.
+        durableCalls?.let { checkpoint ->
+                    ^^

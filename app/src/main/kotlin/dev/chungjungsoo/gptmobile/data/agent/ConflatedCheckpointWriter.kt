@@ -72,6 +72,17 @@ internal class ConflatedCheckpointWriter<T>(
         }
     }
 
+    init {
+        // Cancellation can happen before launch enters its try/catch. A terminal
+        // owner must not mistake joining that cancelled worker for a durable flush.
+        job.invokeOnCompletion { cause ->
+            if (cause != null) {
+                failure.compareAndSet(null, cause)
+                queue.close(cause)
+            }
+        }
+    }
+
     fun offer(value: T) {
         failure.get()?.let { throw it }
         check(queue.trySend(Pending(value, System.nanoTime())).isSuccess) { "Checkpoint writer is closed" }

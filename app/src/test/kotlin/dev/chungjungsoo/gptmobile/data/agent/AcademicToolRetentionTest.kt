@@ -78,13 +78,44 @@ class AcademicToolRetentionTest {
     @Test
     fun academicRetentionDoesNotReplenishTheSharedOutputAllowance() = runTest {
         val budget = ToolExecutionBudget(AgentRunLimits(maxToolOutputBytes = 1024))
-        val result = budget.bind(fixture("deep_research_search_papers", paperPage()))
+        val payload = paperPage()
+        val result = budget.bind(fixture("deep_research_search_papers", payload))
             .execute("limited", JsonObject(emptyMap()))
 
+        assertFalse(result.isError)
+        assertEquals(ToolResultContent.Json(payload), result.retainedContent)
+        val admittedBytes = contentBytes(result.content)
+        val remaining = budget.remainingOutputBytes()
+        assertTrue(admittedBytes in 1..1024)
+        assertEquals(admittedBytes, result.toolResultBudgetUsedBytes)
+        assertEquals(1024 - admittedBytes, remaining)
+        assertEquals(remaining == 0, result.outputBudgetExhausted)
+        assertEquals(remaining > 0, budget.canExecute())
+
+        // Structural projection refunds only unused reserved bytes. Retaining the
+        // complete academic page must neither refill spent bytes nor admit extra work.
+        var executions = 0
+        val probe = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("budget_probe", "Recorded allowance probe", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                executions++
+                return AgentToolResult(callId, ToolResultContent.Text("x".repeat(remaining)), false)
+            }
+        })
+        if (remaining > 0) {
+            val last = probe.execute("spend-remainder", JsonObject(emptyMap()))
+            assertFalse(last.isError)
+            assertEquals(remaining, contentBytes(last.content))
+            assertEquals(1024, last.toolResultBudgetUsedBytes)
+            assertTrue(last.outputBudgetExhausted)
+        }
+        val blocked = probe.execute("blocked-after-exhaustion", JsonObject(emptyMap()))
+        assertTrue(blocked.isError)
+        assertFalse(blocked.dispatched)
+        assertTrue(blocked.outputBudgetExhausted)
+        assertEquals(if (remaining > 0) 1 else 0, executions)
         assertEquals(0, budget.remainingOutputBytes())
-        assertTrue(result.outputBudgetExhausted)
         assertFalse(budget.canExecute())
-        assertTrue(contentBytes(result.content) <= 1024)
     }
 
     private fun paperPage(): JsonObject = buildJsonObject {

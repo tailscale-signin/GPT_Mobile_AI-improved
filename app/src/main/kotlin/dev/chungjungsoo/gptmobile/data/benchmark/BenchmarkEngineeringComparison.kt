@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 import kotlinx.serialization.Serializable
@@ -58,6 +59,7 @@ internal fun benchmarkEngineeringFailureDomain(sample: BenchmarkSample): Benchma
 }
 
 internal fun benchmarkEngineeringTaskResult(plan: BenchmarkEngineeringPlan, test: BenchmarkCase, sample: BenchmarkSample): Boolean? {
+    if (sample.warmup || sample.dispositionOnly) return null
     if (benchmarkEngineeringFailureDomain(sample) != BenchmarkEngineeringFailureDomain.MODEL) return null
     if (sample.evidenceScope != plan.lane.evidenceClass) return null
     return when (plan.lane) {
@@ -88,6 +90,26 @@ internal fun benchmarkEngineeringTaskResult(plan: BenchmarkEngineeringPlan, test
     }
 }
 
+/** A retained run must belong to the frozen experiment before its task observations can qualify. */
+internal fun benchmarkEngineeringRunBoundToPlan(run: BenchmarkRun, plan: BenchmarkEngineeringPlan): Boolean {
+    val cases = run.caseManifest.orEmpty()
+    val caseIds = cases.map { it.id }.toSet()
+    return run.id.isNotBlank() &&
+        run.mode == BenchmarkMode.GITHUB_INTEGRATION &&
+        run.batchId == plan.id &&
+        run.engineeringPlan?.valid() == true &&
+        run.engineeringPlan.identityDigest() == plan.identityDigest() &&
+        run.profileUid in plan.profileUids &&
+        run.configKey == plan.profileConfigKeys[run.profileUid] &&
+        run.appCommit == plan.sourceCommit &&
+        run.executionPolicy == plan.executionPolicy &&
+        run.engineeringRepeatIndex in 0 until plan.repeats &&
+        run.fixtureManifestHash == plan.fixtureManifestHash &&
+        plan.matches(cases, requireExternalReceipts = true) &&
+        run.samples.map { it.testId }.distinct().size == run.samples.size &&
+        run.samples.all { it.testId in caseIds }
+}
+
 internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): BenchmarkEngineeringComparison {
     val plan = requireNotNull(runs.first().engineeringPlan)
     val profiles = plan.profileUids
@@ -106,23 +128,19 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
     }
     val validPlan = plan.matches(manifest, requireExternalReceipts = true) &&
         runs.all {
-            it.engineeringPlan?.valid() == true &&
-                it.engineeringPlan.identityDigest() == plan.identityDigest() &&
-                it.configKey == plan.profileConfigKeys[it.profileUid] &&
-                it.engineeringRepeatIndex in 0 until plan.repeats &&
-                it.appCommit == plan.sourceCommit &&
+            benchmarkEngineeringRunBoundToPlan(it, plan) &&
                 it.caseManifest == manifest &&
-                it.executionPolicy == plan.executionPolicy
+                it.engineeringContextVariant == null
         }
     val buckets = runs.groupBy { it.profileUid to it.engineeringRepeatIndex }
-    val duplicateTrial = buckets.any { it.value.size != 1 }
+    val duplicateTrial = buckets.any { it.value.size != 1 } || runs.map { it.id }.distinct().size != runs.size
     val pairedDifferences = linkedMapOf<String, MutableList<Double>>()
     var matched = 0
     for (repeat in 0 until plan.repeats) {
         for (test in manifest) {
             val values = profiles.mapIndexed { index, uid ->
                 val run = buckets[uid to repeat]?.singleOrNull()
-                val sample = run?.samples?.singleOrNull { it.testId == test.id }
+                val sample = run?.samples?.singleOrNull { it.testId == test.id }.takeIf { validPlan && !duplicateTrial }
                 val value = sample?.let { benchmarkEngineeringTaskResult(plan, test, it) }
                 if (value != null) {
                     eligible[index]++
@@ -155,7 +173,9 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
     val familyMeans = pairedDifferences.values.map { it.average() }
     val mean = familyMeans.takeIf { it.isNotEmpty() }?.average()
     val interval = pairedFamilyInterval(familyMeans)
-    val settingsVerified = runs.flatMap { it.samples }.let { it.isNotEmpty() && it.all { sample -> sample.effectiveSettingsConfirmed } }
+    val settingsVerified = validPlan &&
+        !duplicateTrial &&
+        runs.flatMap { it.samples }.let { it.isNotEmpty() && it.all { sample -> sample.effectiveSettingsConfirmed } }
     val complete = profiles.size == 2 && buckets.size == 2 * plan.repeats && runs.all { it.finished && !it.canceled && it.stoppedReason == null } && matched == planned
     val positive = familyMeans.count { it > 0 }
     val negative = familyMeans.count { it < 0 }
@@ -192,7 +212,8 @@ internal fun benchmarkEngineeringComparison(runs: List<BenchmarkRun>): Benchmark
         reason, profiles, names, resolved, eligible, planned, matched, familyMeans.size,
         mean?.times(100), interval?.first?.times(100), interval?.second?.times(100),
         plan.practicalMarginPercentagePoints, winner.takeIf { state == BenchmarkEngineeringComparisonState.SUPERIOR_ON_SUITE },
-        exclusions, settingsVerified, first, final, falseCompletions, best
+        exclusions, settingsVerified, first, final, falseCompletions, best,
+        comparisonPolicy = "benchmark-engineering-comparison-v4"
     )
 }
 
@@ -210,14 +231,20 @@ internal fun pairedFamilyInterval(values: List<Double>): Pair<Double, Double>? {
 
 /** Exact two-sided binomial sign gate also requires a consistent direction across independent families. */
 internal fun exactPairedSignProbability(positive: Int, negative: Int): Double {
-    val n = positive + negative
-    if (n == 0) return 1.0
+    require(positive >= 0 && negative >= 0)
+    val n = positive.toLong() + negative.toLong()
+    if (positive == negative) return 1.0
     val k = minOf(positive, negative)
-    var probability = Math.pow(.5, n.toDouble())
-    var sum = probability
+    // Start at the largest mass in the lower tail, not at 2^-n (which underflows).
+    var logMass = -n.toDouble() * ln(2.0)
     for (i in 1..k) {
-        probability *= (n - i + 1).toDouble() / i
-        sum += probability
+        logMass += ln((n - i + 1).toDouble()) - ln(i.toDouble())
     }
-    return (2 * sum).coerceAtMost(1.0)
+    var relativeMass = 1.0
+    var relativeTail = relativeMass
+    for (i in k downTo 1) {
+        relativeMass *= i.toDouble() / (n - i + 1).toDouble()
+        relativeTail += relativeMass
+    }
+    return exp(logMass + ln(2.0 * relativeTail)).coerceIn(0.0, 1.0)
 }

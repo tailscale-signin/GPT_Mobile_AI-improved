@@ -1,0 +1,19 @@
+{
+  "requirement": "K10",
+  "status": "PASSED",
+  "source_revision": "f1572d7c48ae0b7bdd66e7d67073c6e2a1e38d42",
+  "environment": "Linux Gateway engineering adapter, encrypted SQLite, authenticated GitHub Actions",
+  "scope": "Historical Actions log API and signed storage download. No GitHub writes or actor-check authorization.",
+  "qualifier_sha256": "d5676b571b9a90a6555a0e8cd78aff811b11c3c299fc4828bbcfdc04565917fd",
+  "gateway_manifest_sha256": "8f347646279f0155d2ba69cbd69acf406c3923e5dc1802cb8014482eecdd86a4",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_sha": "646a92bfb4f73d3f3abd0027cbded269ea48c1c3",
+  "run_id": 48811817205,
+  "attempt": 1,
+  "actions_job_id": 150076963216,
+  "api_status": 302,
+  "api_response_headers_ms": 273,
+  "download_status": 200,
+  "download_transport_and_decode_ms": 73,
+  "verified_after_reopen": true
+}

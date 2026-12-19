@@ -21,23 +21,25 @@ internal object GitHubSelfTestFixtures {
         "github_commit" -> action in setOf("branch", "delete_branch", "delete_fixture_branch", "commit", "commit_staged_patch", "")
         "github_write" -> action in setOf("commit", "")
         "github_stage_patch" -> action in setOf("", "default")
+        "github_pr", "github_issue" -> action in setOf("create", "update")
+        "github_ci" -> action in setOf("dispatch", "cancel")
         else -> false
     }
 
     fun prerequisite(tool: String, action: String): String = when (tool.githubOperationFamily()) {
         "github_pr" -> when (action) {
             "comment", "reply", "review" -> "An owned disposable PR and an authorized deletion/dismissal operation for every created comment or review are required; the current client cannot clean these resources."
-            "create", "update" -> "An owned disposable PR with an exact head lease, verified close operation and dependency-free branch cleanup plan is required; the content fixture does not create PRs."
+            "create", "update" -> "Select the PR lifecycle in the exact fixture plan; it creates a draft on the owned branch, reads its head and updated_at leases, closes it, and verifies the retained audit record before branch cleanup."
             "merge" -> "An independently authorized disposable merge target and final-state verification are required; merging changes the base and is outside reversible content fixtures."
             else -> "A matching observed PR identifier and a separately authorized resource lifecycle are required."
         }
-        "github_issue" -> "An owned disposable issue, its current expected_updated_at lease, verified close operation and cleanup for any comments/reactions are required; the content fixture does not create issues."
+        "github_issue" -> if (action in setOf("create", "update")) "Select the issue lifecycle in the exact fixture plan; it creates one synthetic issue, closes it under its current expected_updated_at lease and verifies the retained audit record." else "An owned disposable issue and cleanup for each created comment/reaction or other side effect are required; those actions are outside the create/close fixture."
         "github_release" -> "An owned disposable release/tag with authorized deletion and remote absence verification is required; the current fixture has no release/tag cleanup lifecycle."
-        "github_ci", "github_watch_checks" -> "An explicitly authorized disposable workflow/ref, owned dispatch receipt, terminal run verification and cancellation/cleanup policy are required; existing workflow history is read evidence only."
+        "github_ci", "github_watch_checks" -> "DEDICATED_FIXTURE_WORKFLOW_REQUIRED: Select the observed registered integration-test.yml workflow only after its pinned definition matches the reviewed synthetic template; freeze its exact owned branch/SHA and returned run ID in the approved dispatch, bounded-wait and cleanup plan. Other workflow mutations require a separate lifecycle."
         else -> if (supports(tool, action)) "A verified task-owned fixture, exact origin/current head, authorized cleanup and enough remaining calls to finish the lifecycle are required." else "An authorized disposable resource with durable ownership, exact mutation leases and a supported verified cleanup operation is required."
     }
 
-    fun minimumCalls(tools: List<AgentToolDefinition>): Int = if (GitHubContentFixture.available(tools, "codex-self-test/" + "a".repeat(20), "main", "a".repeat(40))) 11 else 4
+    fun minimumCalls(tools: List<AgentToolDefinition>): Int = if (GitHubContentFixture.available(tools, "codex-self-test/" + "a".repeat(20), "main", "a".repeat(40))) 11 + 4 * GitHubCollaborationFixture.available(tools, "codex-self-test/" + "a".repeat(20), "main", "a".repeat(40)).size + if (GitHubCiFixture.available(tools)) GitHubCiFixture.MAX_CALLS else 0 else 4
 
     fun next(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, allowCreate: Boolean = true, cleanupOnly: Boolean = false, abortIncomplete: Boolean = false): ProviderEvent.ToolCall? {
         if (GitHubChecklistScope.readOnly(task) || !Regex("(?i)\\b(?:all|full|complete|writes|mutations|fixtures)\\b").containsMatchIn(task)) return null
@@ -50,6 +52,9 @@ internal object GitHubSelfTestFixtures {
         if (branch.isBlank() || !sha.matches(Regex("[a-fA-F0-9]{40}"))) return null
         val fixture = "codex-self-test/" + GitHubEvidenceBook.digest(source.text("binding") + source.text("receipt_id")).take(20)
         val creation = observed.lastOrNull { it.text("tool").githubOperationFamily() == "github_commit" && args(it)?.text("action") == "branch" && args(it)?.text("branch") == fixture }
+        // A full-test request never selects a production repository as its disposable sandbox.
+        // Retained lifecycles must still reconcile and clean up after this policy changes.
+        if (creation == null && GitHubFixtureRepositoryPolicy.snapshot(source)["allow_create"] != JsonPrimitive(true)) return null
         if (creation?.let(GitHubContentFixture::isCreation) == true || creation == null && GitHubContentFixture.available(tools, fixture, branch, sha)) {
             return GitHubContentFixture.next(source, creation, tools, receipts, allowCreate, cleanupOnly, abortIncomplete)
         }
@@ -225,15 +230,17 @@ internal object GitHubSelfTestFixtures {
         val fixtures = checkpoint(receipts).filterIsInstance<JsonObject>()
         if (fixtures.isEmpty() || fixtures.any { it.text("cleanup_status") != "CLEANED" }) return false
         if (fixtures.any { it.text("fixture_plan") == GitHubOwnedFixtures.PLAN && it["content_verified"] != JsonPrimitive(true) }) return false
+        if (fixtures.any { it["resource_coverage_complete"] == JsonPrimitive(false) }) return false
         val reconciledDeletions = fixtures.flatMap { (it["reconciled_deletion_receipts"] as? JsonArray).orEmpty() }.toSet()
+        val reconciledMutations = fixtures.flatMap { (it["reconciled_mutation_receipts"] as? JsonArray).orEmpty() }.toSet()
         val resolvedProposals = fixtures.flatMap { (it["approval_resolutions"] as? JsonArray).orEmpty() }.filterIsInstance<JsonObject>().mapNotNull { it["proposal_receipt"] }.toSet()
-        val proved = fixtures.flatMap { listOfNotNull(it["creation_receipt"], it["cleanup_receipt"]) + (it["mutation_receipts"] as? JsonArray).orEmpty() }.toSet() + reconciledDeletions + resolvedProposals
+        val proved = fixtures.flatMap { listOfNotNull(it["creation_receipt"], it["cleanup_receipt"]) + (it["mutation_receipts"] as? JsonArray).orEmpty() }.toSet() + reconciledDeletions + reconciledMutations + resolvedProposals
         return receipts.values.filter {
             it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 (it.text("tool").startsWith("github") || it.text("tool").githubOperationFamily() == "repository_graph") &&
                 requiresFixtureProof(it)
-        }.all { supports(it.text("tool"), args(it)?.text("action").orEmpty()) && (eligible(it) || it["receipt_id"] in reconciledDeletions) && it["receipt_id"] in proved }
+        }.all { supports(it.text("tool"), args(it)?.text("action").orEmpty()) && (eligible(it) || it["receipt_id"] in reconciledDeletions || it["receipt_id"] in reconciledMutations) && it["receipt_id"] in proved }
     }
 
     private fun requiresFixtureProof(receipt: JsonObject): Boolean {

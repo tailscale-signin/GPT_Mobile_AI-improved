@@ -10,6 +10,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -21,34 +22,46 @@ data class DocumentIndexResult(val indexed: Int, val skipped: Int)
 
 @Singleton
 class AttachmentLibraryRepository @Inject constructor(
-    database: ChatDatabaseV2,
+    private val database: ChatDatabaseV2,
     private val documents: MemoryDocumentRepository,
     @ApplicationContext private val context: Context
 ) {
-    val attachments = database.messageDao().observeAttachments().map { messages ->
-        messages.flatMap { message -> message.attachments.map { MemoryAttachment(message.chatId, message.id, it) } }
-            .distinctBy { it.chatId to it.attachment.filePathForDisplay }
-    }
+    fun page(query: String, cursor: dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor?) =
+        rows(query, cursor, 31).map { rows ->
+            val selected = rows.take(30)
+            val attachments = selected.flatMap { row ->
+                row.attachments.filter { it.resolvedDisplayName.contains(query, ignoreCase = true) }.map { MemoryAttachment(row.chatId, row.messageId, it.copy(extractedText = null)) }
+            }.distinctBy { it.chatId to it.attachment.filePathForDisplay }
+            AttachmentLibraryPage(attachments, selected.lastOrNull()?.takeIf { rows.size > 30 }?.let { dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor(it.createdAt, it.messageId) }, cursor, query)
+        }.flowOn(Dispatchers.IO)
+
+    private fun rows(query: String, cursor: dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor?, limit: Int) =
+        database.messageDao().observeAttachmentPage(cursor?.createdAt ?: Long.MAX_VALUE, cursor?.messageId ?: Int.MAX_VALUE, dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchText.literal(query), limit)
 
     suspend fun indexAll(): DocumentIndexResult = withContext(Dispatchers.IO) {
         var indexed = 0
         var skipped = 0
-        attachments.first().filterNot { it.attachment.mimeType.startsWith("image/") }.forEach { entry ->
-            val attachment = entry.attachment
-            try {
-                val text = attachment.extractedText ?: DocumentTextExtractor.extract(context, File(attachment.filePathForDisplay), attachment.mimeType).text
-                if (text.isNotBlank()) {
-                    documents.index(attachment.resolvedDisplayName, text.take(1_000_000), chatId = entry.chatId, sourceKey = File(attachment.filePathForDisplay).name, explicitlyRestore = true)
-                    indexed++
-                } else {
+        var cursor: dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor? = null
+        do {
+            val page = rows("", cursor, 30).first()
+            page.flatMap { row -> row.attachments.map { MemoryAttachment(row.chatId, row.messageId, it) } }.filterNot { it.attachment.mimeType.startsWith("image/") }.forEach { entry ->
+                val attachment = entry.attachment
+                try {
+                    val text = attachment.extractedText ?: DocumentTextExtractor.extract(context, File(attachment.filePathForDisplay), attachment.mimeType).text
+                    if (text.isNotBlank()) {
+                        documents.index(attachment.resolvedDisplayName, text.take(1_000_000), chatId = entry.chatId, sourceKey = File(attachment.filePathForDisplay).name, explicitlyRestore = true)
+                        indexed++
+                    } else {
+                        skipped++
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
                     skipped++
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                skipped++
             }
-        }
+            cursor = page.lastOrNull()?.let { dev.chungjungsoo.gptmobile.data.chat.search.ConversationCollectionCursor(it.createdAt, it.messageId) }
+        } while (cursor != null)
         DocumentIndexResult(indexed, skipped)
     }
 }

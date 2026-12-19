@@ -288,9 +288,7 @@ class CompleteBackupManager @Inject constructor(
                 }
             }
             if (selected.includes(CompleteBackupSection.CONVERSATIONS)) {
-                File(context.filesDir, "research-history").listFiles().orEmpty()
-                    .filter { it.isFile && it.name.matches(Regex("[a-f0-9]{64}\\.(json|source|budget|ledger|index|chunk|cursor|claim|fence|task|resume|checkpoint)")) && it.length() <= 512 * 1024 }
-                    .forEach { sources["internal/research-history/${it.name}"] = it }
+                sources.putAll(CompleteBackupResearchFiles.snapshot(File(context.filesDir, "research-history"), File(work, "research-recovery")))
             }
             // A recovery corpus can contain both tool history and captured Research evidence.
             // Omitted sections must not be reintroduced through a derived recovery reference.
@@ -428,6 +426,25 @@ class CompleteBackupManager @Inject constructor(
         selection: CompleteBackupSelection = CompleteBackupSelection.ALL,
         recoveryKeyUri: Uri? = null,
         onProgress: (RestoreProgress) -> Unit
+    ): BackupRestoreResult = restoreChecked(uri, legacyPassword, selection, recoveryKeyUri, null, onProgress)
+
+    /** The confirmation applies only to the archive that the user actually previewed. */
+    suspend fun restoreReviewedWithProgress(
+        uri: Uri,
+        legacyPassword: String?,
+        selection: CompleteBackupSelection,
+        recoveryKeyUri: Uri?,
+        preview: BackupRestorePreview,
+        onProgress: (RestoreProgress) -> Unit
+    ): BackupRestoreResult = restoreChecked(uri, legacyPassword, selection, recoveryKeyUri, preview.sourceSha256, onProgress)
+
+    private suspend fun restoreChecked(
+        uri: Uri,
+        legacyPassword: String?,
+        selection: CompleteBackupSelection,
+        recoveryKeyUri: Uri?,
+        expectedSourceSha256: String?,
+        onProgress: (RestoreProgress) -> Unit
     ): BackupRestoreResult = operation { work ->
         dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.advance()
         fun report(phase: RestorePhase, completedBytes: Long = 0L, totalBytes: Long = 0L) {
@@ -438,84 +455,13 @@ class CompleteBackupManager @Inject constructor(
         require(requested.sections.isNotEmpty()) { "Select at least one restore section." }
         ensureIdle(restoring = true)
 
-        val archive = File(work, "archive.zip")
-        var convertedLegacy = false
-        var encryptedArchive = false
-        context.contentResolver.openInputStream(uri)?.buffered()?.use { input ->
-            input.mark(64)
-            val header = ByteArray(9)
-            val headerBytes = input.read(header)
-            input.reset()
-
-            if (headerBytes >= 9 && header.copyOfRange(0, 7).decodeToString() == "GPTBKUP") {
-                report(RestorePhase.CONVERTING)
-                val migratedFile = File(work, "legacy-current.sqlite")
-                database.withTransaction { CompleteBackupDatabase.snapshot(database.openHelper.writableDatabase, migratedFile) }
-                val migrated = openSnapshot(migratedFile)
-                val metadata = try {
-                    LegacyBackupConverter.convert(input, header[8].toInt(), legacyPassword?.takeIf(String::isNotEmpty), migrated, preferences.read(), preferences.readShared(), readSecrets(CompleteBackupSelection(setOf(CompleteBackupSection.CREDENTIALS))))
-                } finally {
-                    migrated.close()
-                }
-                CompleteBackupArchive.write(archive, metadata.copy(files = mapOf("database.sqlite" to migratedFile.length())), mapOf("database.sqlite" to migratedFile))
-                convertedLegacy = true
-                return@use
-            }
-
-            val isLegacyComplete = headerBytes >= 8 &&
-                header.copyOfRange(0, 8).decodeToString() == "GPTFULL1"
-            val isPasswordlessComplete = headerBytes >= 8 &&
-                header.copyOfRange(0, 8).decodeToString() == "GPTFULL2"
-            val isZip = headerBytes >= 4 &&
-                header[0] == 0x50.toByte() &&
-                header[1] == 0x4B.toByte() &&
-                header[2] == 0x03.toByte() &&
-                header[3] == 0x04.toByte()
-
-            encryptedArchive = isLegacyComplete || isPasswordlessComplete || (headerBytes >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL3")
-            when {
-                headerBytes >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL3" -> {
-                    input.mark(64)
-                    val keyId = CompleteBackupCrypto.readPortableKeyId(input)
-                    input.reset()
-                    val key = if (recoveryKeyUri != null) {
-                        context.contentResolver.openInputStream(recoveryKeyUri)?.use(CompleteBackupCrypto::readRecoveryKey)
-                            ?: error("Could not open the recovery key.")
-                    } else {
-                        secretVault.read(recoveryKeyReference(keyId)) ?: error("Select the recovery key saved with this backup. No password is required.")
-                    }
-                    try {
-                        report(RestorePhase.DECRYPTING)
-                        CompleteBackupCrypto.decryptPortable(input, archive, key, work.usableSpace - RESERVE) { done, total ->
-                            report(RestorePhase.DECRYPTING, done, total)
-                        }
-                    } finally {
-                        key.fill(0)
-                    }
-                }
-                isPasswordlessComplete -> {
-                    val backupKey = requireExistingBackupKey()
-                    try {
-                        report(RestorePhase.DECRYPTING)
-                        CompleteBackupCrypto.decryptWithKey(input, archive, backupKey, work.usableSpace - RESERVE) { done, total ->
-                            report(RestorePhase.DECRYPTING, done, total)
-                        }
-                    } finally {
-                        backupKey.fill(0)
-                    }
-                }
-                isLegacyComplete -> {
-                    val password = legacyPassword?.takeIf(String::isNotBlank)
-                        ?: error("This backup is password protected. Enter its password.")
-                    report(RestorePhase.DECRYPTING)
-                    CompleteBackupCrypto.decrypt(input, archive, password, work.usableSpace - RESERVE) { done, total ->
-                        report(RestorePhase.DECRYPTING, done, total)
-                    }
-                }
-                isZip -> copyArchiveWithLimit(input, archive, work.usableSpace - RESERVE)
-                else -> error("Select a GPT Mobile backup file.")
-            }
-        } ?: error("Could not read the backup file.")
+        val prepared = prepareRestoreArchive(uri, legacyPassword, recoveryKeyUri, work, onProgress)
+        if (expectedSourceSha256 != null) {
+            require(prepared.sourceSha256 == expectedSourceSha256) { "The backup changed after its preview. Select it again before restoring." }
+        }
+        val archive = prepared.archive
+        val convertedLegacy = prepared.convertedLegacy
+        val encryptedArchive = prepared.encrypted
 
         val staging = File(work, "files").apply { mkdirs() }
         report(RestorePhase.EXTRACTING)
@@ -541,6 +487,13 @@ class CompleteBackupManager @Inject constructor(
         } else {
             null
         }
+        val conversationRecovery = if (effective.includes(CompleteBackupSection.CONVERSATIONS)) {
+            CompleteBackupResearchFiles.recovery(staging, manifest.files.keys).takeIf { it.tasks.isNotEmpty() }
+        } else {
+            null
+        }
+        if (conversationRecovery != null) requireNotNull(researchBackup) { "Research recovery is unavailable" }.validateConversationRecovery(conversationRecovery)
+        if (researchSnapshot != null && effective.includes(CompleteBackupSection.CHAT_RESEARCH)) requireNotNull(researchBackup).validateTaskRecovery(researchSnapshot)
         val statisticsSnapshot = if (CompleteBackupSection.STATISTICS in effective.sections && "tool-statistics.json" in manifest.files) {
             runCatching {
                 val snapshotFile = File(staging, "tool-statistics.json")
@@ -581,7 +534,7 @@ class CompleteBackupManager @Inject constructor(
         }
 
         val storage = files()
-        val selectedPaths = manifest.files.keys
+        val requestedPaths = manifest.files.keys
             .asSequence()
             .filterNot { it == "database.sqlite" || it == "tool-statistics.json" || it == "research-feature.json" || it == "research-statistics.ndjson" }
             .filter { path ->
@@ -603,6 +556,7 @@ class CompleteBackupManager @Inject constructor(
                 }
             }
             .toSet()
+        val selectedPaths = CompleteBackupResearchFiles.preservablePaths(staging, File(context.filesDir, "research-history"), requestedPaths)
         if (effective.includes(CompleteBackupSection.GITHUB_WORKSPACE)) {
             val draftKeys = selectedPaths.filter(CompleteBackupFiles::isGitHubDraftPath).associate { path ->
                 require(encryptedArchive) { "GitHub drafts require an encrypted backup." }
@@ -812,9 +766,10 @@ class CompleteBackupManager @Inject constructor(
             snapshot?.close()
         }
 
-        if (researchSnapshot != null || researchStatisticsSnapshot != null || statisticsSnapshot != null) {
+        if (conversationRecovery != null || researchSnapshot != null || researchStatisticsSnapshot != null || statisticsSnapshot != null) {
             report(RestorePhase.RESEARCH)
         }
+        if (conversationRecovery != null) requireNotNull(researchBackup).restoreConversationRecovery(conversationRecovery)
         if (researchSnapshot != null) {
             try {
                 requireNotNull(researchBackup).restore(researchSnapshot, effective, dev.chungjungsoo.gptmobile.data.research.researchHash(File(staging, "research-feature.json").readText()), staging)
@@ -849,6 +804,133 @@ class CompleteBackupManager @Inject constructor(
                 .sortedBy { it.ordinal }
                 .joinToString { section -> section.displayName() } + "." + statisticsNotice + benchmarkNotice
         )
+    }
+
+    /** Decrypts into disposable storage and checks compatibility without importing any data. */
+    suspend fun previewRestore(uri: Uri, legacyPassword: String? = null, recoveryKeyUri: Uri? = null): BackupRestorePreview = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val work = File(context.cacheDir, "complete-backup-preview-${UUID.randomUUID()}")
+            try {
+                check(work.mkdirs()) { "Could not create temporary backup storage." }
+                val prepared = prepareRestoreArchive(uri, legacyPassword, recoveryKeyUri, work) {}
+                val databasePreview = File(work, "preview.sqlite")
+                val manifest = CompleteBackupArchive.inspect(prepared.archive, work.usableSpace - RESERVE, databasePreview)
+                if (databasePreview.exists()) prepareSnapshot(databasePreview).close()
+                BackupRestorePreview(
+                    available = manifestSelection(manifest),
+                    fileCount = manifest.files.size,
+                    expandedBytes = manifest.files.values.sum(),
+                    convertedLegacy = prepared.convertedLegacy,
+                    encrypted = prepared.encrypted,
+                    sourceSha256 = prepared.sourceSha256
+                )
+            } catch (_: AEADBadTagException) {
+                error("The backup could not be unlocked. Check its password or recovery key.")
+            } finally {
+                work.deleteRecursively()
+            }
+        }
+    }
+
+    private data class PreparedRestoreArchive(
+        val archive: File,
+        val convertedLegacy: Boolean,
+        val encrypted: Boolean,
+        val sourceSha256: String
+    )
+
+    private suspend fun prepareRestoreArchive(
+        uri: Uri,
+        legacyPassword: String?,
+        recoveryKeyUri: Uri?,
+        work: File,
+        onProgress: (RestoreProgress) -> Unit
+    ): PreparedRestoreArchive {
+        fun report(phase: RestorePhase, completedBytes: Long = 0L, totalBytes: Long = 0L) {
+            onProgress(RestoreProgress(phase, completedBytes, totalBytes))
+        }
+        val archive = File(work, "archive.zip")
+        var convertedLegacy = false
+        var encryptedArchive = false
+        val sourceDigest = java.security.MessageDigest.getInstance("SHA-256")
+        context.contentResolver.openInputStream(uri)?.let { java.security.DigestInputStream(it, sourceDigest).buffered() }?.use { input ->
+            input.mark(64)
+            val header = ByteArray(9)
+            val headerBytes = input.read(header)
+            input.reset()
+
+            if (headerBytes >= 9 && header.copyOfRange(0, 7).decodeToString() == "GPTBKUP") {
+                report(RestorePhase.CONVERTING)
+                val migratedFile = File(work, "legacy-current.sqlite")
+                database.withTransaction { CompleteBackupDatabase.snapshot(database.openHelper.writableDatabase, migratedFile) }
+                val migrated = openSnapshot(migratedFile)
+                val metadata = try {
+                    LegacyBackupConverter.convert(input, header[8].toInt(), legacyPassword?.takeIf(String::isNotEmpty), migrated, preferences.read(), preferences.readShared(), readSecrets(CompleteBackupSelection(setOf(CompleteBackupSection.CREDENTIALS))))
+                } finally {
+                    migrated.close()
+                }
+                require(input.read() == -1) { "The backup contains unexpected trailing data." }
+                CompleteBackupArchive.write(archive, metadata.copy(files = mapOf("database.sqlite" to migratedFile.length())), mapOf("database.sqlite" to migratedFile))
+                convertedLegacy = true
+                return@use
+            }
+
+            val isLegacyComplete = headerBytes >= 8 &&
+                header.copyOfRange(0, 8).decodeToString() == "GPTFULL1"
+            val isPasswordlessComplete = headerBytes >= 8 &&
+                header.copyOfRange(0, 8).decodeToString() == "GPTFULL2"
+            val isZip = headerBytes >= 4 &&
+                header[0] == 0x50.toByte() &&
+                header[1] == 0x4B.toByte() &&
+                header[2] == 0x03.toByte() &&
+                header[3] == 0x04.toByte()
+
+            encryptedArchive = isLegacyComplete || isPasswordlessComplete || (headerBytes >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL3")
+            when {
+                headerBytes >= 8 && header.copyOfRange(0, 8).decodeToString() == "GPTFULL3" -> {
+                    input.mark(64)
+                    val keyId = CompleteBackupCrypto.readPortableKeyId(input)
+                    input.reset()
+                    val key = if (recoveryKeyUri != null) {
+                        context.contentResolver.openInputStream(recoveryKeyUri)?.use(CompleteBackupCrypto::readRecoveryKey)
+                            ?: error("Could not open the recovery key.")
+                    } else {
+                        secretVault.read(recoveryKeyReference(keyId)) ?: error("Select the recovery key saved with this backup. No password is required.")
+                    }
+                    try {
+                        report(RestorePhase.DECRYPTING)
+                        CompleteBackupCrypto.decryptPortable(input, archive, key, work.usableSpace - RESERVE) { done, total ->
+                            report(RestorePhase.DECRYPTING, done, total)
+                        }
+                    } finally {
+                        key.fill(0)
+                    }
+                }
+                isPasswordlessComplete -> {
+                    val backupKey = requireExistingBackupKey()
+                    try {
+                        report(RestorePhase.DECRYPTING)
+                        CompleteBackupCrypto.decryptWithKey(input, archive, backupKey, work.usableSpace - RESERVE) { done, total ->
+                            report(RestorePhase.DECRYPTING, done, total)
+                        }
+                    } finally {
+                        backupKey.fill(0)
+                    }
+                }
+                isLegacyComplete -> {
+                    val password = legacyPassword?.takeIf(String::isNotBlank)
+                        ?: error("This backup is password protected. Enter its password.")
+                    report(RestorePhase.DECRYPTING)
+                    CompleteBackupCrypto.decrypt(input, archive, password, work.usableSpace - RESERVE) { done, total ->
+                        report(RestorePhase.DECRYPTING, done, total)
+                    }
+                }
+                isZip -> copyArchiveWithLimit(input, archive, work.usableSpace - RESERVE)
+                else -> error("Select a GPT Mobile backup file.")
+            }
+        } ?: error("Could not read the backup file.")
+
+        return PreparedRestoreArchive(archive, convertedLegacy, encryptedArchive, sourceDigest.digest().joinToString("") { "%02x".format(it) })
     }
 
     suspend fun requiresPassword(uri: Uri): Boolean = withContext(Dispatchers.IO) {
@@ -1289,7 +1371,24 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private fun clearRestoreMarker() {
+        val committed = database.openHelper.readableDatabase.query("SELECT transaction_id FROM $RESTORE_MARKER_TABLE WHERE singleton = 1").use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        if (committed != null) {
+            // Publish only the database commit, including recovery after process death.
+            // Keep the marker until this tiny journal is durable, so recovery can retry it.
+            check(context.getSharedPreferences(BACKUP_UI_PREFS, Context.MODE_PRIVATE).edit().putString("last_committed_restore", committed).commit())
+        }
         database.openHelper.writableDatabase.execSQL("DELETE FROM $RESTORE_MARKER_TABLE")
+    }
+
+    internal suspend fun lastCommittedRestoreIdentity(): String? = withContext(Dispatchers.IO) {
+        context.getSharedPreferences(BACKUP_UI_PREFS, Context.MODE_PRIVATE).getString("last_committed_restore", null)
+    }
+
+    /** Welcome only offers export when it has actual settings to preserve, not just tour state. */
+    internal suspend fun hasSavedSettings(): Boolean = withContext(Dispatchers.IO) {
+        preferences.read().isNotEmpty() || preferences.readShared().values.any { it.isNotEmpty() }
     }
 
     private companion object {

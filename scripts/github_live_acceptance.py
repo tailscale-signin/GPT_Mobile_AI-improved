@@ -12,11 +12,16 @@ from pathlib import Path
 import subprocess
 import time
 import uuid
+import sys
 
 import requests
+from github_conformance_core import API_VERSION
 
 
 def main():
+    if '--capabilities' in sys.argv[1:]:
+        from github_capability_acceptance import main as capability_main
+        return capability_main([argument for argument in sys.argv[1:] if argument != '--capabilities'])
     parser = argparse.ArgumentParser()
     parser.add_argument('--repository', required=True, help='Dedicated private acceptance owner/repository')
     parser.add_argument('--source-sha', required=True)
@@ -42,7 +47,7 @@ def main():
         if not credential:
             raise ValueError('Required acceptance credential was not supplied')
         with requests.request(method, 'https://api.github.com' + path, headers={'Authorization': 'Bearer ' + credential,
-                              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
+                              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': API_VERSION},
                               json=body, timeout=30, allow_redirects=False, stream=True) as response:
             raw = bytearray()
             for block in response.iter_content(8192):
@@ -59,7 +64,7 @@ def main():
             account_verified = status == 200 and bool(account.get('id'))
             record('authenticated_account', 'PASSED' if status == 200 and account.get('id') else 'FAILED', http_status=status, account_id=account.get('id'))
             status, repository = request(root)
-            writable = status == 200 and repository.get('private') is True and repository.get('permissions', {}).get('push') is True
+            writable = status == 200 and repository.get('private') is True and repository.get('permissions', {}).get('push') is True and 'gpt-mobile-integration-fixtures' in repository.get('topics', [])
             record('private_repository', 'PASSED' if status == 200 and repository.get('private') is True else 'FAILED', http_status=status, repository=args.repository)
             if rotated:
                 status, next_account = request('/user', rotated)
@@ -107,7 +112,7 @@ def main():
                         except Exception as error:
                             record('owned_fixture_cleanup', 'BLOCKED', branch=branch, error_type=type(error).__name__, reason='Read reconciliation is required before any cleanup retry')
             else:
-                record('lost_response_rotation_reconciliation', 'BLOCKED', reason='Requires explicit fixture-write flag, private repository push access and a same-account rotated credential')
+                record('lost_response_rotation_reconciliation', 'BLOCKED', reason='Requires explicit fixture-write flag, dedicated private repository with gpt-mobile-integration-fixtures topic, push access and a same-account rotated credential')
         except Exception as error:
             record('live_api_execution', 'FAILED', error_type=type(error).__name__)
     else:
@@ -139,7 +144,7 @@ def main():
         record('android_instrumentation', 'BLOCKED', reason='No live device execution; host API checks do not validate the Android UI, process death or reboot')
     for name in ('android_sign_in', 'android_refresh', 'android_revoked_private_access', 'android_interrupted_mutation', 'android_process_death', 'android_reboot_recovery', 'real_app_installation_token'):
         record(name, 'BLOCKED', reason='Requires case-specific live acceptance evidence; generic instrumentation success and host API checks do not establish this behavior')
-    report = {'schema': 'github.live-acceptance.v1', 'scope': 'LIVE_EXTERNAL_AND_DEVICE', 'inspected_source_sha': args.source_sha, 'running_app_source_sha': None,
+    report = {'schema': 'github.live-acceptance.v1', 'scope': 'LIVE_EXTERNAL_AND_DEVICE', 'api_version': API_VERSION, 'inspected_source_sha': args.source_sha, 'running_app_source_sha': None,
               'running_apk_sha256': apk_digest, 'mocked_results_included': False, 'results': records,
               'complete': bool(records) and all(row['status'] == 'PASSED' for row in records)}
     args.output.parent.mkdir(parents=True, exist_ok=True)

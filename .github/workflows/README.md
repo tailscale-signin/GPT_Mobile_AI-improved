@@ -80,7 +80,11 @@ health 30 days). Check cancellation, timeout, first failure and current SHA befo
 Concurrency follows each workflow's declared policy. PR Validation, Android acceptance and
 UI Review APK preserve active PR runs; a newer pending run can replace an older pending run.
 Those workflows cancel superseded active non-PR runs, while most other PR workflows cancel
-superseded active runs. Development environment profiles also group work by recipe identity.
+superseded active runs. Development environments cancel superseded PR runs using the
+PR number as the concurrency group. Each surviving run still checks out its exact head
+and retains source-bound profile artifacts. Push and manual runs use independent groups.
+Historical PR heads may be cancelled before qualification. Re-run the desired revision
+when historical qualification is needed.
 Signed publication is serialized separately. Preserve the exact workflow, source SHA, run
 and attempt when evaluating results; an older green run cannot replace a newer applicable
 pending or failed run. PR Validation also runs on body edits and readiness changes, so

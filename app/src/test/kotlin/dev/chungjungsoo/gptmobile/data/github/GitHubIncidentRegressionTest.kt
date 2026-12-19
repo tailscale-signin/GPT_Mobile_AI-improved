@@ -34,10 +34,19 @@ class GitHubIncidentRegressionTest {
         put("receipt_id", call.callId)
         put("tool", call.name)
         put("arguments", call.arguments)
+        put("binding", "selected-task")
+        put("repository", "owner/repo")
         put("trusted", true)
         put("success", success)
+        put("dispatched", "view_cursor" !in call.arguments)
+        put("evidence_origin", if ("view_cursor" in call.arguments) "LOCAL" else "LIVE")
         put("result", result)
     }
+
+    private fun selectedStatus() = receipt(
+        ProviderEvent.ToolCall("selected-status", "github_context", json("""{"action":"status"}""")),
+        json("""{"branch":"main","commit_sha":"${"a".repeat(40)}"}""")
+    )
 
     @Test fun testAcknowledgementCannotDispatchOrRewriteEarlierIntegrationWork() = runTest {
         val forbidden = object : AgentProviderSession {
@@ -100,7 +109,7 @@ class GitHubIncidentRegressionTest {
         val records = linkedMapOf<String, JsonObject>()
         val first = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, records))
         assertEquals(JsonPrimitive("status"), first.arguments["action"])
-        records[first.callId] = receipt(first, json("""{"commit_sha":"${"a".repeat(40)}"}"""))
+        records[first.callId] = receipt(first, json("""{"branch":"main","commit_sha":"${"a".repeat(40)}"}"""))
         val next = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, records.toMap()))
         assertEquals(JsonPrimitive("checks"), next.arguments["action"])
         assertEquals(JsonPrimitive("a".repeat(40)), next.arguments["commit_sha"])
@@ -120,6 +129,7 @@ class GitHubIncidentRegressionTest {
         val page = json("""{"tool":"github_ci","arguments":{"view_cursor":"saved:1"}}""")
         val remote = json("""{"tool":"github_ci","arguments":{"action":"workflows","page":2,"per_page":30}}""")
         val records = linkedMapOf(
+            "selected-status" to selectedStatus(),
             "workflows" to receipt(
                 first,
                 buildJsonObject {
@@ -196,7 +206,7 @@ class GitHubIncidentRegressionTest {
         val head = "a".repeat(40)
         val status = ProviderEvent.ToolCall("status", "github_context", json("""{"action":"status"}"""))
         val runs = ProviderEvent.ToolCall("runs", "github_ci", json("""{"action":"runs"}"""))
-        val records = linkedMapOf("status" to receipt(status, json("""{"commit_sha":"$head"}""")), "runs" to receipt(runs, json("""{"workflow_runs":[{"id":7,"head_sha":"$head","status":"in_progress"},{"id":8,"head_sha":"${"b".repeat(40)}","status":"in_progress"}]}""")))
+        val records = linkedMapOf("status" to receipt(status, json("""{"branch":"main","commit_sha":"$head"}""")), "runs" to receipt(runs, json("""{"workflow_runs":[{"id":7,"head_sha":"$head","status":"in_progress"},{"id":8,"head_sha":"${"b".repeat(40)}","status":"in_progress"}]}""")))
         val catalog = tools + AgentToolDefinition("github_watch_checks", "Watch", JsonObject(emptyMap()))
         val call = requireNotNull(GitHubTestChecklist.nextCall("test all tools", catalog, records))
         assertEquals("github_watch_checks", call.name)
@@ -204,6 +214,15 @@ class GitHubIncidentRegressionTest {
         assertEquals(JsonPrimitive(head), call.arguments["commit_sha"])
         records[call.callId] = receipt(call)
         assertFalse(GitHubTestChecklist.nextCall("test all tools", catalog, records)?.name == "github_watch_checks")
+    }
+
+    @Test fun cachedStatusCannotSupplyTheLiveSelectedRevision() {
+        val cached = JsonObject(selectedStatus() + mapOf("evidence_origin" to JsonPrimitive("CACHED"), "dispatched" to JsonPrimitive(false)))
+        assertFalse(GitHubIntegrationRunContext.snapshot(mapOf("selected-status" to cached))["context"] is JsonObject)
+        assertEquals(null, GitHubTestChecklist.nextCall("test all tools", tools, mapOf("selected-status" to cached)))
+        val next = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, mapOf("selected-status" to selectedStatus())))
+        assertEquals(JsonPrimitive("checks"), next.arguments["action"])
+        assertEquals(JsonPrimitive("a".repeat(40)), next.arguments["commit_sha"])
     }
 
     @Test fun existingRunOrWrongHeadCannotBecomeNewTestExecution() {

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncPolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -267,7 +268,35 @@ internal fun RepositoryGraphStatusContent(
                 }
                 Text(listOfNotNull(jobMessage, jobError).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (jobState == "FAILED") colors.error else colors.onSurfaceVariant, modifier = Modifier.testTag("github_repository_map_job_state"))
             }
+            if (!state.onPhone) {
+                GatewayIndexSyncPolicy.deferralMessage(state.indexStatus?.get("phone_index_sync_conditions") as? JsonObject)?.let { message ->
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.testTag("github_repository_map_sync_conditions"))
+                }
+            }
             if (metadata != null) {
+                val maintenance = state.indexStatus?.get("maintenance") as? JsonObject
+                val synchronized = state.indexStatus?.get("phone_index_sync") as? JsonObject
+                if (!state.onPhone && maintenance?.get("enabled") == JsonPrimitive(true)) {
+                    Text(
+                        when (maintenance.graphText("state")) {
+                            "UP_TO_DATE" -> "Gateway repository map is up to date"
+                            "PARTIAL_INDEX" -> "Gateway repository map has partial source coverage"
+                            "OFFLINE_SNAPSHOT" -> "Gateway is retaining its last synchronized map"
+                            else -> "Gateway is maintaining this repository map automatically"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                synchronized?.let {
+                    val label = when (it.graphText("state")) {
+                        "UP_TO_DATE" -> "Phone map synchronized"
+                        "PARTIAL_INDEX" -> "Phone map has partial source coverage"
+                        "UPDATING" -> "Phone map is synchronizing"
+                        else -> "Phone retains an offline snapshot"
+                    }
+                    Text("$label · ${it.graphText("commit_sha").take(12)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
                 val categories = listOf("indexed" to "indexed", "partial" to "partial", "unsupported" to "unsupported", "failed" to "failed")
                 if (statuses != null) Text(categories.joinToString(" · ") { (key, label) -> "${statuses.graphCount(key) ?: 0} $label" }, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("github_repository_map_coverage"))
                 if (metadata["processing_complete"] == JsonPrimitive(true) && partial) Text("Processing finished with incomplete source coverage. Missing relationships remain unknown.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -286,6 +315,7 @@ internal fun RepositoryGraphStatusContent(
                     when (state.modelAccess) {
                         "PRIVATE_PROFILE_ELIGIBLE" -> "Your private AI profile can use this repository map."
                         "REMOTE_PROFILE_AUTHORIZED" -> "Your selected remote model can receive map results for this repository."
+                        "SHARING_DISABLED" -> "Map browsing is available, but AI source sharing is blocked. Review Share repository map results in GitHub settings for this repository, AI model and Gateway. Privacy Mode restrictions still apply."
                         "LOCAL_GITHUB_MAP" -> "Map browsing uses this phone’s GitHub connection."
                         "NATIVE_GITHUB_AUTHORIZED" -> "Your selected AI profile can use this phone’s repository map through its GitHub tools."
                         else -> "Map browsing is available. Check repository sharing and Privacy Mode in settings to enable model access."

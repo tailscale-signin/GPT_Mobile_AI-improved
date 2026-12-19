@@ -132,6 +132,8 @@ internal suspend fun writeChatDebugExport(
             put("coverageLimit", "Deterministic lexical coverage hints only; paraphrase matching does not establish factual accuracy or whether omitted details were in scope.")
         }
     }
+    val captureId = java.util.UUID.randomUUID().toString()
+    val capturedAt = java.time.Instant.now().toString()
     DebugJsonStream(destination, credentials).objectBody {
         put("schema", DebugExportSchema.CONVERSATION)
         put(
@@ -181,7 +183,8 @@ internal suspend fun writeChatDebugExport(
                 }
             )
         )
-        put("exportedAt", java.time.Instant.now().toString())
+        put("captureId", captureId)
+        put("exportedAt", capturedAt)
         put("version", BuildConfig.VERSION_NAME)
         put("build", BuildConfig.VERSION_CODE)
         put("package", BuildConfig.APPLICATION_ID)
@@ -239,7 +242,7 @@ internal suspend fun writeChatDebugExport(
         put("chatTools", json.encodeToJsonElement(tools))
         put("featureSettings", json.encodeToJsonElement(features))
         put("composerDraft", draft)
-        if (tools.github != null) put("githubIncidents", githubIncidentExport(records))
+        if (tools.github != null) put("githubIncidents", githubIncidentExport(records, captureId, capturedAt, BuildConfig.VERSION_CODE))
         records.forEach { (key, value) ->
             if (key == "invocations" && value is JsonArray) {
                 array(key, value.asSequence()) { row ->

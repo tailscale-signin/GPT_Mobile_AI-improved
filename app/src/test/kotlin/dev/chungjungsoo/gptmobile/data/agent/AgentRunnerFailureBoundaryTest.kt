@@ -19,16 +19,78 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerFailureBoundaryTest {
-    @Test fun titleOnlyCompletionRecoversOnceWithoutRepeatingTools() = runBlocking {
+    @Test fun legacyWaitAndProgressEvidenceKeepTheirOriginalOwner() {
+        val wait = dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision("TEST", "p", "model", 1000L, "scope", "PROVIDER_RATE_LIMITED", true)
+        val progress = ProgressDeadlineOutcome("GENERATION_STALLED", ObservedProgressStage.REASONING, 1000L, 900L, false, 0)
+        for (failure in listOf(
+            ProviderEvent.Failed("Wait for the original provider", providerLimit = wait),
+            ProviderEvent.Failed("The progress owner stopped this request", progressDeadline = progress)
+        )) {
+            assertSame(failure, failure.withObservedInvocationFailure())
+        }
+    }
+
+    @Test fun planningMemoryRefusalReachesTheWaitOwnerBeforeAnyProviderDispatch() = runBlocking {
+        val gate = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
+        val before = gate.reservedBytes
+        val observed = mutableListOf<AgentRunEvent>()
+        var observedRounds = 0
+        var requests = 0
+        val session = object : AgentProviderSession {
+            override fun observeLoopRound(rounds: Int) {
+                observedRounds = rounds
+                // Initialization already completed. Refuse only this admitted
+                // round's replay preparation inside collectRound's upstream flow.
+                gate.observeSystemHeadroom(0)
+            }
+
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                requests++
+                error("The provider must not run before replay memory is admitted")
+            }
+        }
+        gate.observeSystemHeadroom(Long.MAX_VALUE)
+        try {
+            val failure = runCatching { AgentRunner(AgentRunLimits(maxRounds = 1)).run(session, emptyList()).toList(observed) }.exceptionOrNull()
+            assertTrue(failure is dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred)
+            val deferred = failure as dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred
+            assertEquals("tool_replay", deferred.operation)
+            assertEquals(0L, deferred.observedHeadroomBytes)
+            assertEquals(1, observedRounds)
+            assertEquals(0, requests)
+            assertTrue(observed.providerEvents().isEmpty())
+            assertEquals(before, gate.reservedBytes)
+        } finally {
+            gate.observeSystemHeadroom(Long.MAX_VALUE)
+        }
+    }
+
+    @Test fun memoryExceptionAfterProviderInvocationDoesNotGrantLocalPreparationReplay() = runBlocking {
+        var requests = 0
+        val session = provider {
+            requests++
+            emit(ProviderEvent.TextDelta("Retained partial answer"))
+            throw dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "response_processing")
+        }
+        val events = AgentRunner(AgentRunLimits(maxRounds = 1)).run(session, emptyList()).toList().providerEvents()
+        assertEquals(1, requests)
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("Retained partial answer") })
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+    }
+
+    @Test fun titleOnlyCompletionWithoutSettledEvidenceStopsWithoutAnotherRequest() = runBlocking {
         var attempts = 0
         val session = provider {
             emit(ProviderEvent.TextDelta(if (attempts++ == 0) "<!-- chat_subject: Greeting -->" else "Hi! How can I help?"))
             emit(ProviderEvent.Completed)
         }
         val events = AgentRunner().run(session, listOf(unusedTool)).toList().providerEvents()
-        assertEquals(2, attempts)
-        assertEquals(1, events.count { it == ProviderEvent.Completed })
-        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("How can I help") })
+        assertEquals(1, attempts)
+        assertEquals(0, events.count { it == ProviderEvent.Completed })
+        assertEquals("FINAL_RESPONSE_REQUIRED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("How can I help") })
     }
 
     private fun provider(block: suspend FlowCollector<ProviderEvent>.(List<AgentToolDefinition>) -> Unit) = object : AgentProviderSession {
@@ -178,7 +240,14 @@ class AgentRunnerFailureBoundaryTest {
         }
         val events = AgentRunner().run(session, listOf(unusedTool)).toList().providerEvents()
         assertEquals(1, requests)
-        assertEquals(listOf(ProviderEvent.Failed("The provider rejected this request.")), events.filterIsInstance<ProviderEvent.Failed>())
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("The provider rejected this request.", failure.message)
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("model_invocation"), failure.failureDetails?.get("failed_stage"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals("PROVIDER_INVOCATION_FAILED", dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes.select(failure.errorCode, "CHAT_FAILED"))
+        assertEquals("model_invocation", ProfileFailureRecord.fromProvider(failure.message, failure.errorCode, failure.failureDetails).phase)
+        assertFalse(requireNotNull(failure.failureDetails).containsKey("dispatched"))
         assertEquals(12, events.filterIsInstance<ProviderEvent.Usage>().single().totalTokens)
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().isEmpty())
         assertTrue(events.filterIsInstance<ProviderEvent.ToolCall>().isEmpty())

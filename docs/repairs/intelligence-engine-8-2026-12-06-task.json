@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "localBranch": "work/intelligence-eight-visuals",
+  "intent": "Implement the requested Intelligence Engine 8.0 repairs and enhancements on the latest PR, reconcile all 150 requirements with existing production behavior, and add native visual data replies based on the supplied conversation screenshot. Preserve concurrent work and distinguish implementation from qualification.",
+  "status": "IMPLEMENTED_AWAITING_HOSTED_CI",
+  "validation": [
+    {
+      "name": "focused_host_suites",
+      "state": "SCOPED_PASS",
+      "report": "docs/repairs/intelligence-engine-8-2026-12-06.md"
+    },
+    {
+      "name": "canonical_fast",
+      "state": "PASS",
+      "pythonTests": 1329,
+      "skipped": 7,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-fast-receipt.json"
+    },
+    {
+      "name": "android_integrated",
+      "state": "PENDING_CURRENT_HEAD_CI"
+    },
+    {
+      "name": "device_accelerators",
+      "state": "NOT_RUN"
+    },
+    {
+      "name": "full_linux_gateway",
+      "state": "SCOPED_PASS",
+      "pythonCases": 2625,
+      "skipped": 44,
+      "browserBridgeTests": 7,
+      "receipt": "docs/repairs/evidence/intelligence-engine-8-2026-12-06/integration/merged-gateway-receipt.json"
+    },
+    {
+      "name": "hosted_feature_android_compile",
+      "state": "PASS",
+      "commit": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+      "workflowRun": 47714678110,
+      "job": 146288173321,
+      "steps": [
+        "Generate application sources",
+        "Generate application annotations",
+        "Compile application sources"
+      ],
+      "scope": "Hosted production KSP/KAPT and compileDebugKotlin/compileDebugJavaWithJavac succeeded. No unit execution, AndroidTest or benchmark compilation, Compose rendering, device, release or later-head qualification is implied."
+    }
+  ],
+  "publication": "Code update authorized on the existing PR branch; no release or merge requested in this turn.",
+  "integratedParent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "integratedCommits": [
+    "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+    "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1"
+  ],
+  "initialFindings": [
+    "Current-head required verification and Android unit tests failed",
+    "Generated diagnostic and architecture records triggered the credential scanner; classify with source provenance",
+    "Combined writer election does not consult persistent provider availability",
+    "Visual response components need richer native layouts and complete text projection"
+  ],
+  "publishedImplementation": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "ciFollowup": {
+    "parent": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+    "observedFailingRevision": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "repairs": [
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+        "problem": "Test DAO override omitted newly required nullable playback-revision insertion argument.",
+        "evidenceJob": 146278710233,
+        "verification": "Scoped Kotlin formatting passed; whole Android unit compilation awaits updated-head CI."
+      },
+      {
+        "path": "gateway/tests/test_gateway_schedule_recovery.py",
+        "problem": "Legacy migration fixture committed but did not close its SQLite connection, locking Windows temporary-directory cleanup.",
+        "evidenceJob": 146278710726,
+        "verification": "All 11 schedule-recovery tests passed on Linux; Windows lane awaits updated-head CI."
+      }
+    ]
+  },
+  "latestIntegratedExtension": "6bb82b86e1496f7947ed23767f67f30624557ba4",
+  "diagnosticFixtureFollowup": {
+    "parent": "6bb82b86e1496f7947ed23767f67f30624557ba4",
+    "run": 47717591172,
+    "job": 146297520870,
+    "productionCompilation": "PASS",
+    "unitCompilationBeforeFix": "FAIL",
+    "compilerErrors": 3,
+    "repair": "Explicit arrayOf<Any> for the three mixed String/Int SQLite bind arrays in DiagnosticDatabaseSourceTest; SQL, values and assertions retained.",
+    "unitExecution": "NOT_RUN_BEFORE_REPAIR",
+    "referenceCorrection": "Resolve the retained641-control scanner receipt to its actual existing path."
+  }
+}

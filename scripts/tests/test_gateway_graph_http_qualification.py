@@ -1,0 +1,27 @@
+"""Retry-delay controls for the packaged public graph qualifier."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'validation'))
+from qualify_gateway_graph_http import provider_wait_seconds
+
+
+class GraphQualificationWaitTests(unittest.TestCase):
+    def test_initial_wait_respects_provider_and_minimum(self):
+        self.assertEqual(1, provider_wait_seconds(99, 100, 0))
+        self.assertEqual(25, provider_wait_seconds(125, 100, 0))
+
+    def test_repeated_throttles_increase_local_delay_without_early_retry(self):
+        self.assertEqual([25, 60, 120, 240, 300, 300],
+                         [provider_wait_seconds(125, 100, n) for n in range(6)])
+        self.assertEqual(900, provider_wait_seconds(1000, 100, 20))
+
+    def test_rejects_malformed_or_nonfinite_deadlines(self):
+        for value in (True, None, '125', float('nan'), float('inf')):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                provider_wait_seconds(value, 100, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

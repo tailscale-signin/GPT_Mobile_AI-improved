@@ -1,0 +1,7 @@
+{
+  "result": "passed",
+  "bytes": 7892,
+  "incident_count": 12,
+  "causal_joins": 24,
+  "receiver_title": "[Debug] 12 incidents \u00b7 12 occurrences"
+}

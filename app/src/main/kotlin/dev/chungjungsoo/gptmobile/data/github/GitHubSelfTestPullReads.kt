@@ -37,7 +37,7 @@ internal object GitHubSelfTestPullReads {
         // Preserve the selected PR and connection. Only a newer observation of that
         // same resource can replace its head; an old list is not a revision lease.
         val latest = eligible.firstNotNullOfOrNull { (index, receipt) ->
-            if (index < initial.first || !sameScope(receipt, initial.second) || receipt.text("tool") != initial.second.text("tool")) return@firstNotNullOfOrNull null
+            if (index < initial.first || !sameScope(receipt, initial.second) || !receipt.text("tool").githubReadFacadeMatches(initial.second.text("tool"))) return@firstNotNullOfOrNull null
             val row = if ((receipt["arguments"] as? JsonObject)?.text("action") == "list") {
                 listed.firstOrNull { it.first == index && it.third["number"] == initial.third["number"] }?.third
             } else {
@@ -61,7 +61,7 @@ internal object GitHubSelfTestPullReads {
         } ?: return null
         val number = number((failed["arguments"] as? JsonObject)?.get("pull_number")) ?: return null
         val bound = receipts.filter { row ->
-            sameScope(failed, row) && row.text("tool") == failed.text("tool") && (row["arguments"] as? JsonObject)?.get("pull_number") == number
+            sameScope(failed, row) && row.text("tool").githubReadFacadeMatches(failed.text("tool")) && (row["arguments"] as? JsonObject)?.get("pull_number") == number
         }
         val selected = select(bound) ?: Selection(JsonObject(mapOf("number" to number)), failed)
         return recover(tools, bound, selected, refreshSelfTestPin = false).firstOrNull()
@@ -72,13 +72,14 @@ internal object GitHubSelfTestPullReads {
         val source = selected.receipt
         if (source.text("binding").isBlank() || source.text("repository").isBlank()) return emptyList()
         val number = selected.row["number"] ?: return emptyList()
-        val tool = tools.singleOrNull { it.modelVisible && it.name == source.text("tool") } ?: return emptyList()
+        val connectionTools = tools.filter { it.modelVisible && it.name.githubReadFacadeMatches(source.text("tool")) }
+        if (connectionTools.isEmpty()) return emptyList()
         val observations = receipts.filter { receipt ->
             receipt["trusted"] == JsonPrimitive(true) &&
                 receipt["verification_eligible"] != JsonPrimitive(false) &&
                 receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
                 sameScope(receipt, source) &&
-                receipt.text("tool") == tool.name
+                receipt.text("tool").githubReadFacadeMatches(source.text("tool"))
         }
         return reads.mapNotNull { action ->
             val attempts = observations.filter {
@@ -86,6 +87,10 @@ internal object GitHubSelfTestPullReads {
                 args?.text("action") == action && args["pull_number"] == number && !it.text("call_id").startsWith("pr-head-refresh-")
             }
             val failed = attempts.lastOrNull() ?: return@mapNotNull null
+            // Retry the original invocation identity under its current schema.
+            // A same-connection header can update its lease, but cannot grant a
+            // different connection or silently substitute a mutation contract.
+            val tool = connectionTools.singleOrNull { it.name == failed.text("tool") } ?: return@mapNotNull null
             if (failed["success"] != JsonPrimitive(false) ||
                 failed.text("error_code") != "GITHUB_PR_HEAD_CHANGED" ||
                 failed.text("call_id").startsWith("pr-head-retry-") ||
@@ -102,7 +107,13 @@ internal object GitHubSelfTestPullReads {
             val call = if (expected == null) {
                 recoverUnheadedContext(tool, observations, selected, failed, previous, "pr-head-retry-$key") ?: return@mapNotNull null
             } else if (current != null && !current.content.equals(expected.content, true)) {
-                ProviderEvent.ToolCall("pr-head-retry-$key", tool.name, JsonObject(previous + ("expected_head_sha" to current)))
+                // Offsets describe the old revision; cursor-bound reads cannot be repinned.
+                if (setOf("view_cursor", "after", "cursor", "next_cursor").any { it in previous }) return@mapNotNull null
+                val restarted = previous.toMutableMap()
+                for (field in listOf("page", "check_page")) {
+                    if (field in previous) restarted[field] = JsonPrimitive(1)
+                }
+                ProviderEvent.ToolCall("pr-head-retry-$key", tool.name, JsonObject(restarted + ("expected_head_sha" to current)))
             } else {
                 val id = "pr-head-refresh-" + GitHubEvidenceBook.digest("${source.text("binding")}|${source.text("repository")}|${tool.name}|$number").take(24)
                 if (observations.any { it.text("call_id") == id || it.text("call_id").startsWith("$id-") }) return@mapNotNull null

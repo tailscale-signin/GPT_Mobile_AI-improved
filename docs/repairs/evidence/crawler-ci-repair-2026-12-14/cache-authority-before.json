@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scope": "Scratch-only production cache/engine owner demonstration with synthetic reader account callbacks. Actual Android resolver is traced in source, not instantiated. Success reproduces stale evidence reuse; it is not a passing security regression.",
+  "head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "compileExit": 0,
+  "probeExit": 0,
+  "sourceBindings": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlStore.kt": "00af3239bf1129283e4814cb92f0fdbfb81050278a5172b2cf4257d37491515a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt": "0901718faa91d05b5e216f9d33a9e15a551b35e064cb6ce8422d5e33fb38eb18",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt": "f6b6064606c2ec861d8473b461cf86ef2f9ee728165d7b9d8517c70291c6eaf9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebToolClassification.kt": "ac16db6799740cc205b59c7a0c4a2ba6dd640780db9289b975c237e00845f1fe"
+  },
+  "probeSha256": "fc50d518df475fcfda85d9ea87039783f04c390ebf65c2bf12e831ca4a8c02c9",
+  "harnessReceiptSha256": "1305c262bd30a685bba1188359ac32c43e15d026b550034f283e377a26e27ed7",
+  "command": [
+    "java",
+    "-ea",
+    "-Xmx256m",
+    "-cp",
+    "/workspace/scratch/7c85990fc278/ci-audit/crawler-authority-scope/probe.jar:/workspace/scratch/7c85990fc278/ci-audit/search-crawl-envelope/managed-final/tests.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/annotations-23.0.0.jar:/workspace/scratch/b15f1110260e/kotlin-deps/junit-4.13.2.jar:/workspace/scratch/b15f1110260e/kotlin-deps/hamcrest-core-1.3.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/b15f1110260e/kotlin-deps/kotlinx-coroutines-test-jvm-1.11.0.jar",
+    "dev.chungjungsoo.gptmobile.data.crawl.CrawlerAuthorityScopeProbeKt"
+  ],
+  "observed": "STALE_REUSE_REPRODUCED oldReads=1 newReads=0 oldAuthorityAccepted=false newAuthorityAccepted=true staleAccountContent=true cacheHits=1"
+}

@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ModelCredentialProjection
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.providerInvocation
 import dev.chungjungsoo.gptmobile.data.dto.anthropic.common.MessageContent
@@ -101,37 +102,37 @@ internal fun restoredResponsesEvidence(exchanges: List<AgentToolExchange>): Resp
     return ResponseInputMessage("user", ResponseInputContent.text(evidence.toString()))
 }
 
-internal fun AgentToolResult.modelText(): String = if (assistMetadata.isNotEmpty() || savedPageReading != null) {
-    buildJsonObject {
-        put("data", dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.element(content))
-        if (assistMetadata.isNotEmpty()) put("assist", JsonArray(assistMetadata))
-        savedPageReading?.let { put("saved_page_reading", it) }
-    }.toString()
-} else {
-    when (val value = content) {
-        is ToolResultContent.Text -> value.text
-        is ToolResultContent.Json -> value.value.toString()
-        is ToolResultContent.ResourceLinks -> value.links.joinToString("\n") { link -> link.uri }
-    }.ifBlank { if (isError) "Tool failed without error details." else "Tool returned no content." }
-}
-
-private fun AgentToolResult.modelJson(): JsonObject = if (assistMetadata.isNotEmpty() || savedPageReading != null) {
+private fun AgentToolResult.withMetadata(): JsonObject = ModelCredentialProjection.document(
     buildJsonObject {
         put("data", dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.element(content))
         if (assistMetadata.isNotEmpty()) put("assist", JsonArray(assistMetadata))
         savedPageReading?.let { put("saved_page_reading", it) }
     }
+)
+
+internal fun AgentToolResult.modelText(): String = if (assistMetadata.isNotEmpty() || savedPageReading != null) {
+    withMetadata().toString()
 } else {
     when (val value = content) {
-        is ToolResultContent.Json -> value.value.asResponseObject()
+        is ToolResultContent.Text -> ModelCredentialProjection.text(value.text)
+        is ToolResultContent.Json -> ModelCredentialProjection.project(value.value).toString()
+        is ToolResultContent.ResourceLinks -> value.links.joinToString("\n") { link -> ModelCredentialProjection.text(link.uri) }
+    }.ifBlank { if (isError) "Tool failed without error details." else "Tool returned no content." }
+}
+
+private fun AgentToolResult.modelJson(): JsonObject = if (assistMetadata.isNotEmpty() || savedPageReading != null) {
+    withMetadata()
+} else {
+    when (val value = content) {
+        is ToolResultContent.Json -> ModelCredentialProjection.project(value.value).asResponseObject()
 
         is ToolResultContent.Text -> buildJsonObject {
-            put("result", value.text)
+            put("result", ModelCredentialProjection.text(value.text))
             if (isError) put("isError", true)
         }
 
         is ToolResultContent.ResourceLinks -> buildJsonObject {
-            put("resources", JsonArray(value.links.map { link -> JsonPrimitive(link.uri) }))
+            put("resources", JsonArray(value.links.map { link -> JsonPrimitive(ModelCredentialProjection.text(link.uri)) }))
             if (isError) put("isError", true)
         }
     }

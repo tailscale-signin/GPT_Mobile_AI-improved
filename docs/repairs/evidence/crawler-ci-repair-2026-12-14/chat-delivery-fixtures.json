@@ -1,0 +1,57 @@
+{
+  "scope": "Nine exact ApiState event-list fixtures aligned with the already implemented answer-delivery receipt. No ChatRepositoryImpl production change and no receipt event filtering.",
+  "source_head": "e0afdfab80a41865b0409fb5dcf061921ddc7ba3",
+  "changed_source": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt": "ed41fce3b5aa01baa515ffc4122db4553e5165e3af029ed53ac905bd40762860"
+  },
+  "expected_contract": "Success receipt follows emitted text and precedes Done; failure receipt precedes the classified Error. Run IDs and exact answer/reasoning byte counts are retained; provider completion, persistence and rendering remain unknown. Buffer flushed equals stream completion.",
+  "cases": [
+    {
+      "test": "google prompt safety block emits error",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "groq raw think fallback populates thinking state",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "complete chat propagates circuit breaker error as classified user message",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "litert lm path uses local runtime and streams thinking and text",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "groq token limit reports failure instead of completing with only thinking",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "litert lm tool capable run records engine owned tool calls on the timeline",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "failed historical turn is excluded from subsequent inline budget checks",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "groq path uses groq api and emits parsed reasoning",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    },
+    {
+      "test": "google safety finish reason emits error",
+      "observed_cause": "Exact expected event sequence omits the actual delivery-receipt notice; verify intended notice contract before fixture repair"
+    }
+  ],
+  "independent_review": "A second reviewer compared all nine exact tuples with the original CI observations and current streamAgentEvents / AnswerDeliveryObservation; no discrepancy found.",
+  "unchanged_production_slice": {
+    "bytes": 27485,
+    "sha256": "9dd4aba6e149abec574cbcd0e1abe41e402e6af4b7124b59e7aa78760831f75a",
+    "comparison": "Observed failing source42e65 versus current production delivery block; byte-identical."
+  },
+  "verification": {
+    "pinned_ktlint": "PASS",
+    "diff_check": "PASS",
+    "full_android_tests": "PENDING_HOSTED_EXACT_HEAD"
+  }
+}

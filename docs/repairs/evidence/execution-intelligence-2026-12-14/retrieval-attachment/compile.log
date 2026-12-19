@@ -1,0 +1,15 @@
+build/validation/execution-retrieval/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> payload
+            ^^^^
+build/validation/execution-retrieval/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
+            else -> emptyList()
+            ^^^^
+build/validation/execution-retrieval/sources/RetrievalRuntimeFactory.kt:170:43: warning: condition is always 'false'.
+                if (!completeAuthority || providerPermission == null) return@authority false
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+build/validation/execution-retrieval/sources/RetrievalRuntimeFactory.kt:295:21: warning: expression is unused.
+                    Unit
+                    ^^^^
+build/validation/execution-retrieval/sources/RetrievalRuntimeFactoryAttachmentTest.kt:209:46: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonObject'.
+        val receipt = result.executionReceipt!!["retrieval"]!!.jsonObject
+                                             ^^

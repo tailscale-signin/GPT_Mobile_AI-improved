@@ -1,0 +1,84 @@
+{
+  "schema": "diagnostics.merge-controls.v1",
+  "scope": "Concurrent seven regressions, three closed-prefix adversarial controls, and one source-exact recorder wrapper fatal boundary in isolated JVM. Android lifecycle is not run.",
+  "parent_host_receipt_sha256": "df5eed2a46d0a6439970002c68144ac47f7aa072e283a26f50862e6f1a20f75d",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordingBudget.kt": "45c8bcc1bb46b7ac85cd34fa97f45d7e4a92bec0e6da584e612725f1ce8e3232",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordingBudgetTest.kt": "c7103d7f2fc6c6e94f8f8b0f09d5ff2ccaf2fdfd0761c369ec83b6ce765fe517",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticResourcePressureTest.kt": "5a0297e9a9d286c3352a47f226d6ab3cfadaa979d359c21bc5803954d8d8942e"
+  },
+  "source_exact_declaration": {
+    "path": "/workspace/scratch/44a978eebf96/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+    "source_sha256": "a487e4d0a8170c63840a76f0463c3a612dacdaa215dfe42e9ca9fa0e9311d803",
+    "declaration_sha256": "c97345fc49bdbb4a7cd9068d3182306c21e3a52a6c074fdc16e5d581bd067c9c"
+  },
+  "fixtures": {
+    "DiagnosticRecordingBudgetTest.kt": "c7103d7f2fc6c6e94f8f8b0f09d5ff2ccaf2fdfd0761c369ec83b6ce765fe517",
+    "DiagnosticRecordingBudget.kt": "45c8bcc1bb46b7ac85cd34fa97f45d7e4a92bec0e6da584e612725f1ce8e3232",
+    "RecorderBudgetFixture.kt": "08e6f4b91c68fbbe3f410d34fb63a06f9281cca01170afadb117604a50a7ce7b",
+    "MergedRecorderFatalBoundaryTest.kt": "50b1503d68467745e239c27be4d6663e1bcf63e9dfd886864b94a3f82eed61d4",
+    "MergedDiagnosticSourceBoundaryTest.kt": "9a6d9a8601683698be9bea1234c887144ff227dc329efa2eab700237bc211a95",
+    "DiagnosticResourcePressureTest.kt": "5a0297e9a9d286c3352a47f226d6ab3cfadaa979d359c21bc5803954d8d8942e"
+  },
+  "commands": [
+    {
+      "label": "compile",
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-events-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-io-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-sse-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-tls-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/okhttp-jvm-5.5.0.jar:/workspace/scratch/e9534c374e48/http-deps/okio-jvm-3.18.2.jar:/workspace/scratch/e9534c374e48/http-deps/slf4j-api-2.0.19.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "21",
+        "-classpath",
+        "/workspace/scratch/44a978eebf96/diag-merged-host/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-events-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-io-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-sse-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-tls-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/okhttp-jvm-5.5.0.jar:/workspace/scratch/e9534c374e48/http-deps/okio-jvm-3.18.2.jar:/workspace/scratch/e9534c374e48/http-deps/slf4j-api-2.0.19.jar",
+        "-Xfriend-paths=/workspace/scratch/44a978eebf96/diag-merged-host/tests.jar",
+        "-d",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/tests.jar",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/source/DiagnosticRecordingBudgetTest.kt",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/source/DiagnosticRecordingBudget.kt",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/source/RecorderBudgetFixture.kt",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/source/MergedRecorderFatalBoundaryTest.kt",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/source/MergedDiagnosticSourceBoundaryTest.kt",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/source/DiagnosticResourcePressureTest.kt"
+      ],
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "concurrent-and-prefix-junit",
+      "command": [
+        "java",
+        "-ea",
+        "-Xmx256m",
+        "-cp",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/tests.jar:/workspace/scratch/44a978eebf96/diag-merged-host/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-events-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-io-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-sse-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-tls-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/okhttp-jvm-5.5.0.jar:/workspace/scratch/e9534c374e48/http-deps/okio-jvm-3.18.2.jar:/workspace/scratch/e9534c374e48/http-deps/slf4j-api-2.0.19.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticRecordingBudgetTest",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticResourcePressureTest",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.MergedDiagnosticSourceBoundaryTest"
+      ],
+      "exit_code": 0,
+      "log_sha256": "fc4027b66af8aea18802d65a8545fb0d07d7931bca6fea08348ee5299ef76daa"
+    },
+    {
+      "label": "isolated-fatal-junit",
+      "command": [
+        "java",
+        "-ea",
+        "-Xmx256m",
+        "-cp",
+        "/workspace/scratch/44a978eebf96/diag-merged-extra/tests.jar:/workspace/scratch/44a978eebf96/diag-merged-host/tests.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar:/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar:/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar:/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-core-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-okhttp-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-events-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-io-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-utils-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websockets-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-websocket-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-serialization-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-sse-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-client-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-http-cio-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/ktor-network-tls-jvm-3.6.0.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-core-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/kotlinx-io-bytestring-jvm-0.9.1.jar:/workspace/scratch/e9534c374e48/http-deps/okhttp-jvm-5.5.0.jar:/workspace/scratch/e9534c374e48/http-deps/okio-jvm-3.18.2.jar:/workspace/scratch/e9534c374e48/http-deps/slf4j-api-2.0.19.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.data.diagnostics.MergedRecorderFatalBoundaryTest"
+      ],
+      "exit_code": 0,
+      "log_sha256": "db8d7c6e08ec0bef9bb0bc568f32577e6868fc891f2125606440b49ff37dfc45"
+    }
+  ],
+  "inputs_unchanged": true,
+  "status": "PASSED"
+}

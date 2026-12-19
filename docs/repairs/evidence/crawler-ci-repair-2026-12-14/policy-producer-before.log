@@ -1,0 +1,13 @@
+F
+======================================================================
+FAIL: test_policy_field_vocabulary_matches_native_and_actual_production_producers (authentication.test_incident_report_contract.IncidentReportContractTest.test_policy_field_vocabulary_matches_native_and_actual_production_producers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/7c85990fc278/repo/authentication/test_incident_report_contract.py", line 3280, in test_policy_field_vocabulary_matches_native_and_actual_production_producers
+    self.assertEqual(9, len(behavior_keys))
+AssertionError: 9 != 11
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

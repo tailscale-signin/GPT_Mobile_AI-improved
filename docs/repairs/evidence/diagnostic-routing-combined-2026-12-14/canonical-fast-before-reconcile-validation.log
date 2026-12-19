@@ -1,0 +1,11 @@
+CI policy passed
+Authority boundaries: 8 canonical owners; 23 legacy imports and 30 legacy qualified references; 48 mandatory early Android test classes.
+Traceback (most recent call last):
+  File "/workspace/scratch/adc94690a791/repo/scripts/check_intelligence_architecture.py", line 199, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/workspace/scratch/adc94690a791/repo/scripts/check_intelligence_architecture.py", line 187, in main
+    validate(document)
+  File "/workspace/scratch/adc94690a791/repo/scripts/check_intelligence_architecture.py", line 64, in validate
+    raise ValueError(f'Stale source evidence: {identifier}: {path}')
+ValueError: Stale source evidence: criterion-incremental: app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt

@@ -1,0 +1,1 @@
+{"availableBytes": null, "cgroups": null, "heapMiB": 6144, "metaspaceMiB": 768, "ram": {"MemAvailable": 9697398784, "MemTotal": 10451402752, "SwapFree": 0, "SwapTotal": 0}, "requiredBytes": 9395240960, "reserveMiB": 2048, "schemaVersion": 1, "status": "UNKNOWN", "swapCountsAsHeadroom": false}

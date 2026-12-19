@@ -1,0 +1,1814 @@
+{
+  "requirements": 300,
+  "mapped": 300,
+  "missing": [],
+  "all_acceptance_satisfied": false,
+  "scope": "Complete numbered review coverage; a review row is not implementation or empirical acceptance. Current implementation and qualification remain in the canonical ledger.",
+  "overlap_policy": "Memory owner owns IE169; Gateway review supplies route context. Separate owners map IE225 and IE295.",
+  "reviews": {
+    "IE-001": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-002": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-003": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-004": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-005": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-006": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-007": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-008": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-009": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-010": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-011": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-012": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-013": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-014": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-015": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-016": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-017": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-018": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-019": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-020": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-021": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-022": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-023": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-024": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-025": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-026": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-027": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-028": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-029": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-030": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-031": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-032": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-033": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-034": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-035": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-036": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-037": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-038": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-039": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-040": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-041": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-042": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-043": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-044": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-045": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-046": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-047": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-048": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-049": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-050": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-051": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-052": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-053": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-054": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-055": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-056": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-057": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-058": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-059": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-060": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-061": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-062": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-063": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-064": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-065": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-066": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-067": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-068": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-069": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-070": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-071": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-072": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-073": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-074": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-075": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-076": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-077": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-078": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-079": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-080": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-081": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-082": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-083": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-084": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-085": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-086": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-087": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-088": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-089": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-090": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-091": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-092": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-093": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-094": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-095": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-096": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-097": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-098": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-099": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-100": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-101": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-102": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-103": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-104": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-105": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-106": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-107": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-108": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-109": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-110": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-111": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-112": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-113": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-114": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-115": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-116": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-117": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-118": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-119": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-120": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-121": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-122": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-123": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-124": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-125": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-126": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-127": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-128": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-129": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-130": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-131": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-132": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-133": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-134": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-135": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-136": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-137": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-138": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-139": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-140": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-141": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-142": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-143": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-144": [
+      {
+        "review": "task-context-residuals.json",
+        "owner": "task_context"
+      }
+    ],
+    "IE-145": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-146": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-147": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-148": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-149": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-150": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-151": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-152": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-153": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-154": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-155": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-156": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-157": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-158": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-159": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-160": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-161": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-162": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-163": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-164": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-165": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-166": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-167": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-168": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-169": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      },
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-193": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-194": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-195": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-196": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-197": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-198": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-199": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-200": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-201": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-202": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-203": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-204": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-295": [
+      {
+        "review": "memory-research-handoff.json",
+        "owner": "memory_research"
+      }
+    ],
+    "IE-170": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-171": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-172": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-173": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-174": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-175": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-176": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-177": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-178": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-179": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-180": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-181": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-182": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-183": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-184": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-185": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-186": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-187": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-188": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-189": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-190": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-191": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-192": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-225": [
+      {
+        "review": "gateway-collaboration-handoff.json",
+        "owner": "gateway_collaboration"
+      }
+    ],
+    "IE-205": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-206": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-207": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-208": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-209": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-210": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-211": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-212": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-213": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-214": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-215": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-216": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-217": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-218": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-219": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-220": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-221": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-222": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-223": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-224": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-226": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-227": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-228": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-229": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-230": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-231": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-232": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-233": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-234": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-235": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-236": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-237": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-238": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-239": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-240": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-241": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-242": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-243": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-244": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-245": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-246": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-247": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-248": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-249": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-250": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-251": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-252": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-253": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-254": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-255": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-256": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-257": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-258": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-259": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-260": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-261": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-262": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-263": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-264": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-265": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-266": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-267": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-268": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-269": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-270": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-271": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-272": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-273": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-274": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-275": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-276": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-277": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-278": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-279": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-280": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-281": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-282": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-283": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-284": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-285": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-286": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-287": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-288": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-289": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-290": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-291": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-292": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-293": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-294": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-296": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-297": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-298": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-299": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ],
+    "IE-300": [
+      {
+        "review": "user-surface-residuals.json",
+        "owner": "user_surfaces"
+      }
+    ]
+  }
+}

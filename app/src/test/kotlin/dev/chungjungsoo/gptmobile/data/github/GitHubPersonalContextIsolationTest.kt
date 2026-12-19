@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
+import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory
 import dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance
@@ -63,6 +65,48 @@ class GitHubPersonalContextIsolationTest {
         val local = GitHubPersonalContextIsolation.project(listOf(current), history(repository), "github-connection", emptyList(), privateDestination = true)
         assertFalse(local.fresh)
         assertTrue(local.assistants.isNotEmpty())
+    }
+
+    @Test fun archivedCombinedLocalOnlySourceRequiresCleanHistoryEvenWhenLatestAnswerIsPublic() {
+        val current = MessageV2(chatId = 7, content = "Current request", platformType = null)
+        val archived = CombinedModelResponse(
+            platformUid = "local",
+            platformName = "Local",
+            content = "Local source",
+            localOnly = true
+        )
+        val prior = MessageV2(
+            chatId = 7,
+            content = "Public latest answer",
+            platformType = "local",
+            revisions = listOf(AssistantRevision(content = "Archived answer", createdAt = 1, combinedSources = listOf(archived)))
+        )
+        for (destination in listOf(true, false)) {
+            val projected = GitHubPersonalContextIsolation.project(
+                listOf(current),
+                listOf(listOf(prior)),
+                "github-connection",
+                emptyList(),
+                privateDestination = destination
+            )
+            assertTrue(projected.fresh)
+            assertTrue(projected.assistants.isEmpty())
+            assertTrue(projected.users == listOf(current))
+        }
+        val publicRevision = prior.copy(revisions = listOf(prior.revisions.single().copy(combinedSources = listOf(archived.copy(localOnly = false)))))
+        assertFalse(GitHubPersonalContextIsolation.requiresFreshTurn(listOf(listOf(publicRevision)), "github-connection", 7))
+    }
+
+    @Test fun firstRestrictedTurnDoesNotMaterializeOrVisitLaterTurns() {
+        val first = history(repository.copy(sourceToolId = "memory")).single()
+        val turns = object : AbstractList<List<MessageV2>>() {
+            override val size = 100_000
+            override fun get(index: Int): List<MessageV2> {
+                check(index == 0) { "A known restriction must stop the history scan" }
+                return first
+            }
+        }
+        assertTrue(GitHubPersonalContextIsolation.requiresFreshTurn(turns, "github-connection", 7))
     }
 
     @Test fun ordinaryRepositoryHistoryRemainsAvailable() {

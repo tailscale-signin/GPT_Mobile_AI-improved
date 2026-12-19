@@ -9,14 +9,12 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
-
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from .github_broker import NoRedirect
 from .engineering_report_contract import ENGINEERING_FIELDS, ENGINEERING_REASONS, MODEL_PREPARATION_REASONS
@@ -29,13 +27,22 @@ REPOSITORY = "tailscale-signin/GPT_Mobile_AI-improved"
 REPORT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 FEATURES = {"app": "App", "chat": "Chat", "voice": "Voice Chat", "gateway": "Gateway", "local": "Local models", "tools": "Tools"}
 ERROR_CODES = {
+    "ANSWER_VALIDATION_CAPACITY",
+    "ANSWER_REVISION_OWNER_CHANGED",
+    "INTELLIGENCE_REVIEW_CAPACITY",
+    "STRUCTURED_PROVIDER_LIMITED",
+    "STRUCTURED_VERIFICATION_RECEIPT_UNAVAILABLE",
     "APP_ERROR",
     "CHAT_FAILED",
+    "ANSWER_REQUEST_UNSATISFIED",
+    "ANSWER_REWRITE_UNAVAILABLE",
+    "ANSWER_REWRITE_REQUESTED_TOOLS",
     "RESEARCH_PARTIAL",
     "FREE_PROFILE_UNAVAILABLE",
     "NO_AVAILABLE_PLATFORMS",
     "SUBMITTED_TURN_UNAVAILABLE",
     "COMBINED_REQUIREMENTS_UNMET",
+    "COMBINED_APPEND_REMOTE_COMPLETION_UNKNOWN",
     "REVIEW_INPUT_REQUIRED",
     "GITHUB_REVIEW_COMPARISON_REQUIRED",
     "PRIVACY_CONFIGURATION",
@@ -53,6 +60,7 @@ ERROR_CODES = {
     "VOICE_MICROPHONE_INVALID_OPERATION",
     "VOICE_MICROPHONE_READ_FAILED",
     "VOICE_MICROPHONE_CAPTURE_FAILED",
+    "VOICE_MICROPHONE_RELEASE_UNCONFIRMED",
     "SOURCE_PAYMENT_REQUIRED",
     "SOURCE_ACCESS_BLOCKED",
     "SOURCE_UNAVAILABLE",
@@ -77,6 +85,7 @@ ERROR_CODES = {
     "LOCAL_PREFILL_TIMEOUT",
     "LOCAL_SERVICE_UNREACHABLE",
     "GATEWAY_UNREACHABLE",
+    "GATEWAY_CONVERSATION_READ_ONLY",
     "MODEL_PREPARATION_INCOMPLETE",
     "MODEL_PREPARATION_REJECTED",
     "MODEL_PREPARATION_STORAGE_UNAVAILABLE",
@@ -106,6 +115,8 @@ ERROR_CODES = {
     "TOOL_FAILURE",
     "TOOL_PRECHECK_FAILED",
     "TOOL_PROTOCOL_INVALID_FRAME",
+    "TOOL_BATCH_REJECTED",
+    "TOOL_BATCH_OVERSIZE",
     "TOOL_BUDGET_EXHAUSTED",
     "COMBINED_BUDGET_EXHAUSTED",
     "OUTPUT_LIMIT",
@@ -135,6 +146,8 @@ ERROR_CODES = {
     "VALIDATION_CHECK_UNSUPPORTED",
     "ACCEPTANCE_CONTRACT_REQUIRED",
     "ACCEPTANCE_PRODUCER_REQUIRED",
+    "TYPED_ACCEPTANCE_PRODUCER_REQUIRED",
+    "VERIFICATION_PR_REQUIRED",
     "SOURCE_REVISION_REQUIRED",
     "SOURCE_REVISION_CHANGED",
     "VALIDATION_REVISION_UNAVAILABLE",
@@ -286,7 +299,7 @@ SAFE_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_$]{0,63}")
 SAFE_ATTACHMENT_NAME = re.compile(r"[^\x00-\x1f\x7f]{1,100}")
 SAFE_ATTACHMENT_HASH = re.compile(r"[a-f0-9]{64}")
 SECRET = re.compile(
-    r"(?i)\b(?:bearer\s+[^\s,;]+|(?:gh[pousr]_|github_pat_|sk-|hf_|xox[baprs]-)[a-z0-9_-]{8,}"
+    r"(?i)\b(?:bearer\s+[^\s,;]+|ghs_[a-z0-9._-]+|(?:gh[pousr]_|github_pat_|sk-|hf_|xox[baprs]-)[a-z0-9_-]{8,}"
     r"|(?:authorization|api[_ -]?key|password|(?:access|refresh)[_ -]?token|client[_ -]?secret)\s*[:=]\s*[^\s,;]+)"
 )
 RETRY_LEASE = 120
@@ -349,14 +362,16 @@ CONTEXT_RECOVERY_REASONS = {
     "PROVIDER_WAIT_PREFIX_CHANGED", "PROVIDER_WAIT_REVIEW_REQUIRED", "RESEARCH_RECOVERY_ACTION_CHANGED",
     "GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE", "GITHUB_EXTRACTION_TIMEOUT",
     "GITHUB_EXTRACTION_UNAVAILABLE", "GITHUB_EXTRACTION_FAILED",
+    "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", "GITHUB_EXTRACTION_REPAIR_STATE_INVALID", "GITHUB_EXTRACTION_INPUT_LIMIT",
 }
 CONTEXT_RECOVERY_ACTIONS = {
     "REVIEW_SAVED_RECOVERY", "REVIEW_APPLICATION_EVIDENCE", "UPDATE_OUTPUT_CAPACITY_OR_REMAINING_REQUEST", "INSPECT_SAVED_PROVIDER_ATTEMPT", "RECONCILE_TOOL_RECEIPTS", "RESUME_THIS_BATCH_WITH_A_SMALLER_CLAIM_LIMIT",
     "RESUME_THIS_BATCH_WITH_STRICT_SCHEMA", "RESUME_UNFINISHED_EXTRACTION_BATCHES",
     "INSPECT_THE_RECORDED_PROVIDER_FAILURE", "RETRY_CLAIM_EXTRACTION_FROM_SAVED_RECEIPTS",
+    "REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT", "INSPECT_SAVED_EXTRACTION_STATE", "UPDATE_EXTRACTION_INPUT_CAPACITY",
     "INSPECT_VERIFICATION_FAILURE", "INSPECT_CONTINUATION_FAILURE", "REPLAN_REQUEST_BUDGET", "SEND_ORIGINAL_REQUEST",
 }
-ERROR_CODES.update(capsule.CONVERSATION_RECOVERY_CODES | capsule.EXECUTION_COMPLETION_CODES | repository_operations.ERROR_CODES)
+ERROR_CODES.update(capsule.CONVERSATION_RECOVERY_CODES | capsule.EXECUTION_COMPLETION_CODES | capsule.SILENCED_CAPTURE_CODES | repository_operations.ERROR_CODES)
 CONTEXT_TOOL_PRECHECK_REASONS = {
     "BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED", "TOOL_BATCH_OVERSIZE", "DUPLICATE_INVOCATION", "REPEATED_FAILURE", "BUDGET_CHECKPOINT_UNAVAILABLE", "TOOL_PRECHECK_FAILED",
     "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "SAVED_VIEW_WRONG_OPERATION", "SAVED_VIEW_CURSOR_ALTERED",
@@ -552,9 +567,77 @@ def _context_body(context):
     return body
 
 
+BATCH_FEATURE = "ISSUE_REPORT_BATCH_V1"
+BATCH_COMMON = ("version", "build", "commit", "android", "sdk", "device")
+BATCH_DETAIL = set(BATCH_COMMON) | {"errorType", "frames", "events", "context"}
+
+
+def _batch_issue(values):
+    """One manifest and one issue; child IDs are evidence, never independent creates."""
+    if set(values) - ({"reportId", "source", "batch"} | set(BATCH_COMMON)):
+        raise ReportError(422, "INVALID_REPORT")
+    batch = values.get("batch")
+    if (not isinstance(batch, dict) or set(batch) - {"schemaVersion", "firstObservedMillis", "lastObservedMillis", "incidents"}
+            or type(batch.get("schemaVersion", 1)) is not int or batch.get("schemaVersion", 1) != 1):
+        raise ReportError(422, "INVALID_REPORT")
+    first, last = batch.get("firstObservedMillis"), batch.get("lastObservedMillis")
+    members = batch.get("incidents")
+    if (type(first) is not int or type(last) is not int or not 0 < first <= last <= 9_223_372_036_854_775_807
+            or not isinstance(members, list) or not 2 <= len(members) <= 24):
+        raise ReportError(422, "INVALID_REPORT")
+    ids, sections, total = set(), [], 0
+    for member in members:
+        if (not isinstance(member, dict) or set(member) - {"reportId", "payloadSha256", "feature", "errorCode", "firstObservedMillis", "lastObservedMillis", "occurrences", "correlations", "detail", "complete"}):
+            raise ReportError(422, "INVALID_REPORT")
+        identity = _field(member, "reportId", REPORT_ID)
+        digest = _field(member, "payloadSha256", re.compile(r"[0-9a-f]{64}"))
+        start, end = member.get("firstObservedMillis"), member.get("lastObservedMillis", member.get("firstObservedMillis"))
+        count, complete = member.get("occurrences", 1), member.get("complete", False)
+        detail = member.get("detail", {})
+        correlations = member.get("correlations", {})
+        if (identity in ids or identity == values["reportId"] or type(start) is not int or type(end) is not int
+                or not first <= start <= end <= last or type(count) is not int or not 1 <= count <= 100_000
+                or type(complete) is not bool or not isinstance(detail, dict) or set(detail) - BATCH_DETAIL
+                or not isinstance(correlations, dict) or set(correlations) - {"runIdHash", "jobIdHash", "invocationIdHash", "callIdHash", "activeJobIdHash"}
+                or any(not isinstance(value, str) or re.fullmatch(r"[a-f0-9]{64}", value) is None for value in correlations.values())):
+            raise ReportError(422, "INVALID_REPORT")
+        ids.add(identity)
+        # Reconstruct only a debug projection. Recursion cannot accept another batch or
+        # arbitrary user text because the detail key set is closed above.
+        child = {"reportId": identity, "source": "debug"}
+        child.update({key: detail.get(key, values[key]) for key in BATCH_COMMON})
+        child.update({"feature": member.get("feature"), "errorCode": member.get("errorCode")})
+        child.update({key: detail[key] for key in ("errorType", "frames", "events", "context") if key in detail})
+        _, issue = issue_from_report(child)
+        if complete:
+            payload = json.dumps(child, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if hashlib.sha256(payload).hexdigest() != digest:
+                raise ReportError(422, "INVALID_REPORT")
+        total += count
+        body = issue["body"].rsplit("\n\n" + marker(identity), 1)[0]
+        # Shared app/device metadata appears once in the enclosing report.
+        if not (set(detail) & set(BATCH_COMMON)):
+            body = re.sub(r"\n\n### App and device\n\n[^\n]*\n[^\n]*", "", body, count=1)
+        summary = (f"### Incident {len(ids)} · {count} occurrence(s)\n\n"
+                   f"- Report ID: `{identity}`\n- Original SHA-256: `{digest}`\n"
+                   f"- First / last observation (Unix milliseconds): {start} / {end}\n\n")
+        if not complete:
+            summary += "Full redacted evidence is retained in the app's local batch export; this public manifest is bounded.\n\n"
+        if correlations:
+            summary += "\n".join(f"- {key}: `{value}`" for key, value in correlations.items()) + "\n\n"
+        sections.append(summary + body)
+    metadata = (f"### App and device\n\n- App {values['version']} (build {values['build']}, commit `{values['commit']}`)"
+                f"\n- Android {values['android']} (API {values['sdk']}) · {values['device']}")
+    return values["reportId"], {
+        "title": f"[Debug] {len(members)} incidents · {total} occurrences",
+        "body": f"### Incident batch\n\n{len(members)} incidents · {total} occurrences. One reviewed snapshot.\n\n" +
+                "\n\n".join(sections) + "\n\n" + metadata + "\n\n" + marker(values["reportId"]),
+    }
+
+
 def issue_from_report(values):
     allowed = {"reportId", "source", "title", "description", "version", "build", "commit", "android", "sdk", "device",
-               "feature", "errorCode", "errorType", "frames", "events", "context", "attachment"}
+               "feature", "errorCode", "errorType", "frames", "events", "context", "attachment", "batch"}
     if not isinstance(values, dict) or set(values) - allowed:
         raise ReportError(422, "INVALID_REPORT")
     report_id = _field(values, "reportId", REPORT_ID)
@@ -570,6 +653,10 @@ def issue_from_report(values):
         raise ReportError(422, "INVALID_REPORT")
     context = _report_context(values["context"]) if "context" in values else None
     source = values.get("source")
+    if source == "batch":
+        return _batch_issue(values)
+    if "batch" in values:
+        raise ReportError(422, "INVALID_REPORT")
     if source == "manual" and not ({"feature", "errorCode", "errorType", "frames"} & values.keys()):
         title = " ".join(_text(values, "title", 120).split()).replace("@", "＠")
         description = _text(values, "description", 1200)
@@ -602,6 +689,52 @@ def issue_from_report(values):
     return report_id, {"title": title, "body": f"{body}\n\n{marker(report_id)}"}
 
 
+def report_group_key(values):
+    """Conservative, versioned topic identity; never retain raw titles in the group index."""
+    if values["source"] == "manual":
+        aliases = {"crashes": "crash", "crashed": "crash", "crashing": "crash",
+                   "fails": "fail", "failed": "fail", "failing": "fail", "failure": "fail",
+                   "stopped": "stop", "stops": "stop", "stopping": "stop",
+                   "requests": "request", "errors": "error"}
+        stop = {"a", "an", "the", "please", "my", "this", "some"}
+        def words(text):
+            return [aliases.get(word, word) for word in re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())
+                    if word not in stop]
+        title = words(values["title"])
+        if not title:
+            return None
+        informative = set(title) - {"app", "bug", "issue", "problem", "error", "fail", "crash", "request", "feature", "fix", "add"}
+        identity = ["manual", title]
+        # Generic or very short subjects are not enough to join unrelated reports.
+        if len(informative) < 3:
+            description = words(values["description"])
+            if len(description) < 3:
+                return None
+            identity.append(description)
+    elif values["source"] == "debug":
+        context = values.get("context") or {}
+        diagnostics = (context.get("diagnostics") or {}).get("values") or {}
+        discriminators = {key: diagnostics[key] for key in (
+            "gateway_capability_failure_kind", "read_handle_kind", "acceptance_mismatch",
+            "review_comparison_state", "pending_tool_receipt_state", "tool_budget_kind",
+            "tool_protocol_recovery_outcome", "catalog_selector_state", "tool_reason_code", "incident_phase"
+        ) if key in diagnostics}
+        cause = context.get("originalFailureCode")
+        frames = [frame.rsplit(":", 1)[0] for frame in values.get("frames", [])[:3]]
+        if values["errorCode"] in {"APP_ERROR", "CHAT_FAILED", "TOOL_PRECHECK_FAILED"} and not (cause or frames or discriminators or context.get("exceptionFingerprint")):
+            return None
+        identity = ["debug", values["feature"], values["errorCode"], cause,
+                    values.get("errorType"), context.get("exceptionFingerprint"), frames, discriminators]
+    else:
+        # A mixed reviewed batch is already grouped and must remain intact.
+        return None
+    return hashlib.sha256(json.dumps(["report-group-v1", identity], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+class GroupTargetUnavailable(Exception):
+    """The canonical issue is confirmed closed; no comment was dispatched."""
+
+
 class GitHubRequestError(Exception):
     def __init__(self, status=0, retry_after=0):
         self.status, self.retry_after = status, retry_after
@@ -609,6 +742,11 @@ class GitHubRequestError(Exception):
 
 class GitHubIssuePublisher:
     def __init__(self, app_id, installation_id, app_slug, private_key_file, clock=time.time):
+        # Parsing and rendering approved reports do not require a signing provider.
+        # Creating a publisher still requires the production cryptography package.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
         if not (app_id.isdecimal() and installation_id.isdecimal() and re.fullmatch(r"[a-z0-9-]{1,100}", app_slug)):
             raise ValueError("Configure the reporting App ID, installation ID and slug")
         self.app_id = app_id
@@ -649,6 +787,9 @@ class GitHubIssuePublisher:
             raise GitHubRequestError() from None
 
     def _installation_token(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+
         def encoded(value):
             return base64.urlsafe_b64encode(value).rstrip(b"=")
 
@@ -696,6 +837,57 @@ class GitHubIssuePublisher:
             raise GitHubRequestError()
         return number
 
+    def append(self, number, issue, owner_id):
+        token = self._installation_token()
+        try:
+            target = self._request(f"/repos/{REPOSITORY}/issues/{number}", token)
+        except GitHubRequestError as error:
+            # No comment dispatch was attempted; this read may safely be retried.
+            raise ReportError(503, "GITHUB_UNAVAILABLE", max(60, error.retry_after)) from None
+        if not isinstance(target, dict) or target.get("number") != number or "pull_request" in target:
+            raise GitHubRequestError()
+        author, body = target.get("user"), target.get("body")
+        if not isinstance(author, dict) or author.get("login") != self.bot_login or not isinstance(body, str) or not body.rstrip().endswith("\n" + marker(owner_id)):
+            raise GitHubRequestError()
+        if target.get("state") == "closed":
+            raise GroupTargetUnavailable()
+        if target.get("state") != "open":
+            raise GitHubRequestError()
+        comment_body = "### Reported title\n\n    " + issue["title"] + "\n\n" + issue["body"]
+        try:
+            result = self._request(f"/repos/{REPOSITORY}/issues/{number}/comments", token, {"body": comment_body})
+        except GitHubRequestError as error:
+            if error.status in (401, 403, 404, 410, 429):
+                raise ReportError(503, "GITHUB_UNAVAILABLE", max(60, error.retry_after)) from None
+            if error.status == 422:
+                raise ReportError(422, "GITHUB_REJECTED") from None
+            raise
+        if not isinstance(result, dict) or not self._comment_matches(result, number, comment_body):
+            raise GitHubRequestError()
+        return number
+
+    def _comment_matches(self, comment, number, body=None, report_id=None):
+        user = comment.get("user")
+        content = comment.get("body")
+        return (isinstance(user, dict) and user.get("login") == self.bot_login
+                and comment.get("issue_url") == f"https://api.github.com/repos/{REPOSITORY}/issues/{number}"
+                and isinstance(content, str)
+                and (content == body if body is not None else content.rstrip().endswith("\n" + marker(report_id))))
+
+    def find_comment(self, report_id, created, number):
+        token = self._installation_token()
+        since = datetime.fromtimestamp(created - 300, timezone.utc).isoformat()
+        for page in range(1, 4):
+            query = urllib.parse.urlencode({"since": since, "per_page": 100, "page": page})
+            comments = self._request(f"/repos/{REPOSITORY}/issues/{number}/comments?{query}", token)
+            if not isinstance(comments, list):
+                raise GitHubRequestError()
+            if any(isinstance(comment, dict) and self._comment_matches(comment, number, report_id=report_id) for comment in comments):
+                return number
+            if len(comments) < 100:
+                break
+        return None
+
     def find(self, report_id, created):
         since = datetime.fromtimestamp(created - 300, timezone.utc).isoformat()
         token = self._installation_token()
@@ -726,6 +918,8 @@ class IssueReporter:
             db.execute("CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, digest TEXT, phase TEXT, created INTEGER, retry_at INTEGER, number INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS report_admission (client TEXT, created INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS github_cooldown (id INTEGER PRIMARY KEY, retry_at INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS report_groups (group_key TEXT PRIMARY KEY, owner_id TEXT NOT NULL, number INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS report_group_targets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, number INTEGER NOT NULL)")
         path.chmod(0o600)
 
     @contextmanager
@@ -737,6 +931,7 @@ class IssueReporter:
         report_id, issue = issue_from_report(values)
         digest = hashlib.sha256(json.dumps(issue, sort_keys=True).encode()).hexdigest()
         now = int(self.clock())
+        group_key = report_group_key(values) if callable(getattr(self.publisher, "append", None)) and callable(getattr(self.publisher, "find_comment", None)) else None
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT digest, phase, created, retry_at, number FROM reports WHERE id = ?", (report_id,)).fetchone()
@@ -759,19 +954,46 @@ class IssueReporter:
             wait = max(retry_at, upstream[0] if upstream else 0) - now
             if wait > 0:
                 raise ReportError(503, "RETRY_LATER", wait)
+            target = db.execute("SELECT owner_id, number FROM report_group_targets WHERE id = ?", (report_id,)).fetchone()
+            if phase == "ready" and target is None and group_key:
+                group = db.execute("SELECT owner_id, number FROM report_groups WHERE group_key = ?", (group_key,)).fetchone()
+                if group is None:
+                    db.execute("INSERT INTO report_groups VALUES (?, ?, NULL)", (group_key, report_id))
+                elif group[0] != report_id:
+                    if group[1] is None:
+                        # Another report owns the first create. Do not race it.
+                        raise ReportError(503, "RETRY_LATER", RETRY_LEASE)
+                    target = group
+                    db.execute("INSERT INTO report_group_targets VALUES (?, ?, ?)", (report_id, *target))
             # Commit the dispatch lease before making a network call. Expired or
             # ambiguous leases can only reconcile the original write.
             lease = now + RETRY_LEASE
             db.execute("UPDATE reports SET phase = 'dispatching', retry_at = ? WHERE id = ?", (lease, report_id))
 
         try:
-            number = self.publisher.create(issue) if phase == "ready" else self.publisher.find(report_id, created)
+            if target is not None:
+                number = (self.publisher.append(target[1], issue, target[0]) if phase == "ready"
+                          else self.publisher.find_comment(report_id, created, target[1]))
+            else:
+                number = self.publisher.create(issue) if phase == "ready" else self.publisher.find(report_id, created)
+        except GroupTargetUnavailable:
+            # The GET established that the old issue is closed before a comment was
+            # sent. Rotate the group without reusing an uncertain write.
+            with self._db() as db:
+                changed = db.execute("UPDATE reports SET phase = 'ready', retry_at = 0 WHERE id = ? AND phase = 'dispatching' AND retry_at = ?",
+                                     (report_id, lease)).rowcount
+                if changed:
+                    db.execute("DELETE FROM report_group_targets WHERE id = ?", (report_id,))
+                    db.execute("DELETE FROM report_groups WHERE owner_id = ? AND number = ?", target)
+            raise ReportError(503, "RETRY_LATER", 1) from None
         except ReportError as error:
             retry = int(self.clock()) + error.retry_after
             with self._db() as db:
                 next_phase = phase if error.status != 422 else "rejected"
                 db.execute("UPDATE reports SET phase = ?, retry_at = ? WHERE id = ? AND phase = 'dispatching' AND retry_at = ?",
                            (next_phase, retry, report_id, lease))
+                if error.status == 422:
+                    db.execute("DELETE FROM report_groups WHERE owner_id = ? AND number IS NULL", (report_id,))
                 if error.retry_after:
                     self._cooldown(db, retry)
             raise
@@ -785,6 +1007,7 @@ class IssueReporter:
             raise ReportError(503, "AWAITING_GITHUB_RECEIPT", RETRY_LEASE)
         with self._db() as db:
             db.execute("UPDATE reports SET phase = 'done', number = ?, retry_at = 0 WHERE id = ? AND phase != 'done'", (number, report_id))
+            db.execute("UPDATE report_groups SET number = ? WHERE owner_id = ? AND number IS NULL", (number, report_id))
         return number
 
     @staticmethod

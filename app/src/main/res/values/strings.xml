@@ -15,6 +15,9 @@
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
     <string name="retry">Retry</string>
+    <string name="feature_preparation_waiting">%1$s are preparing. Other features are ready.</string>
+    <string name="feature_preparation_failed">%1$s need preparation. Retry to use this feature.</string>
+    <string name="feature_download_preparation">Model downloads</string>
     <string name="go_back">Go back</string>
     <string name="back">Back</string>
     <string name="next">Next</string>
@@ -346,6 +349,7 @@
     <string name="tool_trace_call_singular">tool call</string>
     <string name="tool_trace_call_plural">tool calls</string>
     <string name="tool_trace_status_running">Running</string>
+    <string name="tool_trace_status_waiting_for_choice">Waiting for your choice</string>
     <string name="tool_trace_status_failed">Failed</string>
     <string name="tool_trace_status_completed_with_errors">Completed with errors</string>
     <string name="tool_trace_status_canceled">Canceled</string>
@@ -1176,7 +1180,7 @@
     <string name="audit_remove_profile_effect">Profiles using this model remain saved and will need a model before running.</string>
     <string name="combined_profile_paused">Paused: provider limit</string>
     <string name="openrouter_fallback_models">Fallback models</string>
-    <string name="openrouter_fallback_models_help">Up to three exact model IDs, in order, separated by commas. Compatible models use this profile’s routing, privacy, and pricing settings.</string>
+    <string name="openrouter_fallback_models_help">Up to three exact model IDs, separated by commas. Instant and Pro skip these alternatives and keep the selected model. Provider restrictions still apply.</string>
     <string name="provider_wait_retry_at">Waiting for provider · work saved · retry after %1$s</string>
     <string name="provider_wait_saved">Paused: provider limit. Your work is saved and eligibility will be checked again after the cooldown.</string>
     <string name="github_approval_wait_saved">Waiting for your decision on the existing GitHub approval card. Use Approve &amp; Commit or Reject there; generic Continue is paused until you choose.</string>

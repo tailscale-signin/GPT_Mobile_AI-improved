@@ -1,0 +1,23 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "working_head_before_edit": "c8a41bf0b50f0af0c918fa6e0781181efa4db7e5",
+  "pr_number": 2651,
+  "pr_head_before_edit": "c8a41bf0b50f0af0c918fa6e0781181efa4db7e5",
+  "intent": "After a successful name-only GitHub schema discovery leaves an authorized read action unavailable, allow one exact action-scoped rediscovery. Preserve the terminal admission outcome after that bounded recovery and retain existing authorization and task budgets.",
+  "source_scope": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScheduleTest.kt",
+    "docs/architecture/feature-map.source.json",
+    "docs/architecture/feature-map.json"
+  ],
+  "evidence": {
+    "archive": "partial-diagnostics-98f83bcf-e036-4801-aa72-1b7a66609ce0",
+    "observed_blocker": "TOOL_NOT_ADVERTISED_AFTER_DISCOVERY",
+    "retained_reads": ["github_ci/runs", "github_ci/workflows page 2"],
+    "capture_completion_percent": 90
+  },
+  "qualification": "A focused scheduler regression is updated. No test suite, provider, hosted CI or installed-device qualification is claimed."
+}

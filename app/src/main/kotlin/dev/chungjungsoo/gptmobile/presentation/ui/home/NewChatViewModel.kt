@@ -217,9 +217,30 @@ class NewChatViewModel @Inject constructor(
         clearError()
     }
 
-    internal fun chooseSuggestedProfile(uid: String, research: Boolean) {
+    internal fun chooseSuggestedProfile(uid: String, research: Boolean, expectedProfile: PlatformV2? = null) {
+        if (_creating.value) return
         val destination = if (research) NewChatType.RESEARCH else NewChatType.SINGLE
         val profile = profiles.value.firstOrNull { it.uid == uid && it.enabled } ?: return
+        if (expectedProfile != null && profile != expectedProfile) {
+            _error.value = "This profile changed. Review its current settings before choosing it."
+            return
+        }
+        if (privacySelected.value && !privacyDecision(profile).eligible) {
+            _error.value = "This suggestion no longer meets the selected privacy requirements."
+            return
+        }
+        gatewayAvailability.value[uid]?.let { route ->
+            if (!route.isOnline && route.status != dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.NOT_GATEWAY) {
+                _error.value = "This suggested route is currently unavailable."
+                return
+            }
+        }
+        if (research) {
+            researchStartBlockReason(researchSelection(), features.value, uid, !profile.disableAllTools && !profile.disableRemoteTools)?.let {
+                _error.value = it
+                return
+            }
+        }
         dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)?.let {
             _error.value = it.message
             return

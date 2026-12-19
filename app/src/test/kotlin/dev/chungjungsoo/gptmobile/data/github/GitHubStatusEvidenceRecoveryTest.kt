@@ -201,6 +201,49 @@ class GitHubStatusEvidenceRecoveryTest {
         }
     }
 
+    @Test fun exactHeadPaginationDriftInvalidatesPreviouslyCompleteInventoryUntilRefreshed() {
+        val complete = receipt("checks", checks())
+        val drift = JsonObject(
+            receipt(
+                "checks",
+                buildJsonObject {
+                    put("commit_sha", sha)
+                    put(
+                        "pagination_progress",
+                        buildJsonObject {
+                            put("remote_page", 2)
+                            put("duplicate_records_on_page", 1)
+                            put("contiguous_from_first_page", true)
+                            put("upstream_changed_during_traversal", true)
+                        }
+                    )
+                }
+            ) + mapOf(
+                "success" to JsonPrimitive(false),
+                "error_code" to JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE")
+            )
+        )
+        val before = baseReceipts() + ("complete" to complete)
+        assertTrue(GitHubStatusEvidence.checks(before, sha, now, 0).complete)
+        val invalidated = before + ("drift" to drift)
+        assertFalse(GitHubStatusEvidence.checks(invalidated, sha, now, 0).complete)
+        assertEquals(JsonPrimitive(false), requireNotNull(GitHubEvidencePolicy.status(invalidated, now, 0)).second["completion_verified"])
+        val recovery = requireNotNull(GitHubStatusRequest.nextCall(tools, invalidated, now, 0))
+        assertEquals(JsonPrimitive(sha), recovery.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(true), recovery.arguments["verify_live"])
+        val recovered = invalidated + (recovery.callId to JsonObject(complete + ("arguments" to recovery.arguments)))
+        assertTrue(GitHubStatusEvidence.checks(recovered, sha, now, 0).complete)
+        assertEquals(JsonPrimitive(true), requireNotNull(GitHubEvidencePolicy.status(recovered, now, 0)).second["completion_verified"])
+        // A failed observation for another commit or without authority must not
+        // invalidate the selected commit's otherwise complete inventory.
+        val wrongHead = JsonObject(drift + ("result" to JsonObject(drift.getValue("result").jsonObject + ("commit_sha" to JsonPrimitive("b".repeat(40))))))
+        val untrusted = JsonObject(drift + ("trusted" to JsonPrimitive(false)))
+        val otherFailure = JsonObject(drift + ("error_code" to JsonPrimitive("NETWORK_ERROR")))
+        for (ignored in listOf(wrongHead, untrusted, otherFailure)) {
+            assertTrue(GitHubStatusEvidence.checks(before + ("ignored" to ignored), sha, now, 0).complete)
+        }
+    }
+
     private fun baseReceipts(): Map<String, JsonObject> = linkedMapOf(
         "status" to receipt(
             "status",
@@ -252,6 +295,7 @@ class GitHubStatusEvidenceRecoveryTest {
             "arguments",
             buildJsonObject {
                 put("action", action)
+                if (action == "list") put("state", "open")
                 if (action in setOf("checks", "commits")) put("commit_sha", sha)
             }
         )

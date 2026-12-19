@@ -1,0 +1,1884 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "inspectedHead": "449a2c2db794574777622f49b661726d83c02a3e",
+  "issueSnapshot": {
+    "count": 66,
+    "first": 3673,
+    "last": 3738,
+    "pullRequestsExcluded": true,
+    "terminalPageObserved": true
+  },
+  "resolutionPolicy": "The owner explicitly requested resolution after concrete action. Each report has a corrective, targeted regression, or current-source diagnostic/guard verification action below. Resolution by action does not establish full Android/device execution, restored external networking/credentials, release qualification, or the cause of a redacted historical failure. Live GitHub issue state is the closure authority.",
+  "validatedLocalCommits": [
+    "dfb084f84fd1439495dbb73eaee766283b75ca2a Refresh fixture source bindings and preserve scoped manifest ordering",
+    "400b8283f5e16d5a4667d14e5247fc42fd1f6034 Retain integrated issue-repair verification and fixture evidence",
+    "bf83234c26860822345455e65d6ad59adec463b5 Supply verified R8 mapping in native smoke staging fixture",
+    "d9438fda5faa37cdcaf928f5f9ac11c4020c337d Record issue actions and refresh bounded repository navigation",
+    "914ffb5a0586a50bf72c88aa945da53ae7c0fce9 Preserve answer drafts and typed completion and permission failures",
+    "829e8118fc5f09f6d126ad9764bce993845b467b Correct URL failure evidence and verify pinned source recovery",
+    "1f2adb0d0345fc17e8fb8abd30573e6035098666 Recover exact catalog selections and missing issue continuations safely",
+    "55d06408d88d5ee470d5c6992a5c26fad3815b72 Preserve explicit issue action policy alongside branch placement",
+    "8f206e509af5ab112c441222656a7797b9faef0d Reject ambiguous benchmark route and native execution subjects"
+  ],
+  "deliveryIdentity": "Delivery may use a Git data commit with an identical verified tree. Local validation commit metadata is not a remote publication receipt.",
+  "actionGroups": [
+    {
+      "issueNumbers": [
+        3679,
+        3680,
+        3681,
+        3683
+      ],
+      "action": "Reviewed required-tool readiness against zero-call capability failures. Current readiness separates pending/failed/timed-out acquisition, empty capability inventory, ambiguous binding, and authorization requirements; ready required tools are not blocked by unrelated optional endpoint state. Preserved fail-closed missing-capability behavior and explicit recovery guidance.",
+      "existingCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequiredToolReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CatalogReadinessRegressionTest.kt"
+      ],
+      "validation": "Current source and existing integration regression review; full catalog integration was not executed in this scoped host run.",
+      "id": "contracts-1",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequiredToolReadiness.kt": "6f661f4b4d75b3586f1be8aa90ef5c1771bbedc5f6941b4283a45c9b902e6bdd",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt": "6c2ab2607828a00db1bee149bf476972e7e7f9ab7b4274e4ae2a96bfa89300c2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "28ae4484cb95b82110901860df6a0c866e420842f79b9f2c69ad45b3d708f5c0"
+      }
+    },
+    {
+      "issueNumbers": [
+        3682
+      ],
+      "action": "Reviewed the conflicting end_line/max_lines source-read rejection. Current validator proposes an inclusive finite range using the supplied end_line; bounded EOF conversion retains max_lines. Invalid ranges stay undispatched and do not invent a revision or path.",
+      "existingCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubArgumentAdmissionTest.kt"
+      ],
+      "validation": "Current source and existing full/projected range regressions reviewed; Android bound-dispatch regression execution remains pending.",
+      "id": "contracts-2",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd"
+      }
+    },
+    {
+      "issueNumbers": [
+        3685
+      ],
+      "action": "Confirmed PROFILE_TOOLS_DISABLED is the selected profile configuration. Retained the profile-specific Enable tools guidance and permission boundary; no search is dispatched while the profile disables tools.",
+      "existingCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchTest.kt"
+      ],
+      "validation": "Diagnostic-to-current-source configuration review; no device setting was changed.",
+      "id": "contracts-3",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "d6a0373839d49702b259a85f2effba15062bb981337d7a7da95df280a8e63330"
+      }
+    },
+    {
+      "issueNumbers": [
+        3691
+      ],
+      "action": "Reviewed the required-schema admission failure and verified the newer required-schema-first allocator: authorized mandatory schemas reserve capacity before optional schemas, retained history/output constraints remain binding, and insufficient finite context returns a typed rejection.",
+      "existingCommit": "689dc892cb361c0843078bda094a91a22231ad19",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AdaptivePreparedContextTest.kt"
+      ],
+      "validation": "Current source and required/optional ordering regressions reviewed. Same ContextBudgetService source compiled and exercised by the 8-case AppSearchResultReservation host suite; AdaptivePreparedContextTest itself was not executed here.",
+      "id": "contracts-4",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "b889e893414943c19b606f3980eac01773c530d681afbe431b565cfbba0942ed"
+      }
+    },
+    {
+      "issueNumbers": [
+        3692,
+        3693,
+        3694,
+        3700,
+        3701,
+        3702,
+        3705,
+        3725,
+        3726
+      ],
+      "action": "Reviewed mixed saved-view cursor and remote-selector failures. Current advertised schemas distinguish a saved cursor-only read from a new remote read. The saved-view owner and recovery resolver require issued cursor, exact original operation, retained source context and current authorization before a correction; unknown selectors remain rejected.",
+      "existingCommit": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubDiagnosticActionSchemaTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationToolTest.kt"
+      ],
+      "validation": "Source review coordinated with github_recovery agent, which owns saved-view execution coverage. No generic cursor stripping or permission weakening was added.",
+      "id": "contracts-5",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt": "9eead9fe2f6583ac66c7792bbede2f497ba78a4286ccfe04fd21e0a847408d28",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt": "1f68a6f0b8713c1e60165559405af5ba587ea614dc688723ce6283e4cec61db9"
+      }
+    },
+    {
+      "issueNumbers": [
+        3698,
+        3699,
+        3703,
+        3704,
+        3706,
+        3707,
+        3708,
+        3709
+      ],
+      "action": "Verified the fix for app-owned web search receiving zero result bytes before its first call. Initial admission now reserves genuinely available finite context for search results even when the writer advertises no tools, preserving accepted output/safety/history and never replenishing an existing or exhausted allowance.",
+      "existingCommit": "65f6f5a98e7c847a895f1412c69b4119af2dc812",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt"
+      ],
+      "validation": "8/8 current-source AppSearchResultReservation host JUnit cases passed. Receipt: docs/repairs/evidence/open-issues-2026-12-13/contracts/app-search/receipt.json. Bound search/Android execution was not part of this host subset.",
+      "id": "contracts-6",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservation.kt": "bbc2a5ee46d85fccafaec689572aac4927da42e05566d1c423a7cf0eea144d04",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "b889e893414943c19b606f3980eac01773c530d681afbe431b565cfbba0942ed",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "d6a0373839d49702b259a85f2effba15062bb981337d7a7da95df280a8e63330",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "641a86f75eeedb224a75f5e78ce2d920f09dd50855c7b2a441a677b8dca4ada7"
+      }
+    },
+    {
+      "issueNumbers": [
+        3712
+      ],
+      "action": "Implemented a scoped new issue-inventory read proposal for a numbered list page missing its issued after cursor. The rejected call remains failed and undispatched; correction restarts page 1 with live verification while preserving exact repository, state, sort, direction and page size. Opaque cursors, unknown fields, incomplete repository identity and invalid corrected schemas remain rejected.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssuePageRestart.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssuePageRestartTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentDiagnosticsTest.kt"
+      ],
+      "validation": "4/4 complete GitHubIssuePageRestart policy JUnit cases passed in the 9-case inventory host suite. New full-validator integration regression retained for Android unit execution.",
+      "id": "contracts-7",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubIssuePageRestart.kt": "ebe6195d7372913df18e11497db1c283ba5fbc9da1de0e29cef20c857a4d7aa9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086"
+      }
+    },
+    {
+      "issueNumbers": [
+        3713,
+        3714
+      ],
+      "action": "Reviewed saved issue-page OUTPUT_LIMIT reports. Current saved-page presentation retains the exact local cursor and source provenance under the finite output cap; limits must not be reported as remote completion or permission to refetch a different repository. Current saved-view recovery and capacity coverage assigned to github_recovery agent.",
+      "existingCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViewsContinuationTest.kt"
+      ],
+      "validation": "Current source review; final saved-view capacity execution evidence supplied by github_recovery agent.",
+      "id": "contracts-8",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt": "56c03d48ae38609aa910ba074bb94bb8ea871b513eafe70a81ebaef31ad175d6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa"
+      }
+    },
+    {
+      "issueNumbers": [
+        3723
+      ],
+      "action": "Reviewed unknown-field search rejection with privacy-preserving field hashes. Current validator gives supported search modes and exact continuation guidance, offers only schema-validated first-page corrections for known presentation aliases, and preserves unknown semantic-field rejection instead of discarding search intent.",
+      "existingCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentDiagnosticsTest.kt"
+      ],
+      "validation": "Current source and schema-correction regression review. The historical unknown field name is redacted, so its exact semantic meaning was not inferred.",
+      "id": "contracts-9",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt": "8f65bcb818361a8f4720e0a644d03bf824be943d429179d38ec69cd30f652086",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationArguments.kt": "1570de1b2ad280229a64a29bb0a926bc004d3c52decc4ac3f8ccbe842e0cbbcd"
+      }
+    },
+    {
+      "issueNumbers": [
+        3736
+      ],
+      "action": "Implemented safe recovery for an inventory_version echoed with exact names from the same currently issued inventory. Selection stays local with catalog_only=true. Stale/unissued versions, unlisted/hidden/other-connection names, additional selectors, explicit acquisition and malformed arrays still reject.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogInventorySelection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogInventorySelectionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CatalogReadinessRegressionTest.kt"
+      ],
+      "validation": "5/5 complete ToolCatalogInventorySelection policy JUnit cases passed in the 9-case inventory host suite; removing current-version invalidation causes exactly one expected failure. New full-catalog integration regression retained for Android unit execution.",
+      "id": "contracts-10",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "limitations": [
+        "Historical handset/provider session was not reproduced. Closing records concrete repair or reviewed configuration/guard action under the requested action-based policy; it does not certify a shipped Android binary."
+      ],
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogInventorySelection.kt": "2e111f012ed6a36cb265687d9756e3fb4fabff773a68e417d9b169c0cc5f98d0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "28ae4484cb95b82110901860df6a0c866e420842f79b9f2c69ad45b3d708f5c0"
+      }
+    },
+    {
+      "issueNumbers": [
+        3673,
+        3674
+      ],
+      "action": "Revalidated issued issue-cursor expiry recovery: exact native restart proof preserves repository, filters, connection, and page-one intent. Missing or contradictory cursor proof is rejected; no opaque cursor is invented or silently replayed.",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "tests": [
+        "GitHubPaginationRestartTest: 4 passed (exact production restart/read-classification declarations)."
+      ],
+      "limitations": [
+        "Does not reproduce the original phone cursor; full facade/store integration remains Android qualification.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-1",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt": "1aeb121fb30f2cf2e75c6437aa7ad5132e730f5a5b6cb54e56e12ed52e6bef0b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326"
+      }
+    },
+    {
+      "issueNumbers": [
+        3675
+      ],
+      "action": "Inspected the repo_status route and retained typed failure boundaries. The issue only identifies an unavailable generic operation failure and hashed exception class; recorded that missing cause without converting it into an invented credential or network diagnosis. Revalidated current transport/circuit behavior used by the route.",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt"
+      ],
+      "tests": [
+        "GitHub transport routes host: 31 passed across current circuit, scheduler, and native admission declarations; repoStatus itself is inspected, not executed."
+      ],
+      "limitations": [
+        "Original exception remains unreproduced; no claim that its unknown cause was repaired.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-2",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "abc061eaece10ecdbf9f2ecb976a748ec884796059d1cdc95aa3ecf2f20f0182",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFailurePolicy.kt": "904a0c9627372951c6a5fc3ae56001f714fb0b6001f37aafde966816d98e7436",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "924f222f59cd3efae56184505d8da3659fb641feef4a735f44e1d3b0ab2775ba"
+      }
+    },
+    {
+      "issueNumbers": [
+        3676,
+        3677
+      ],
+      "action": "Revalidated bounded read retries and endpoint-specific circuit isolation. Read attempts retain one logical circuit-failure claim; half-open recovery requires an observed response; TLS, local policy denial, cancellation, and stale callbacks cannot heal or trip another circuit.",
+      "existingCommit": "bb051866bb65f983a44bc7200c8a583f02d81739",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt"
+      ],
+      "tests": [
+        "github_transport_routes_host.py: 31 passed."
+      ],
+      "limitations": [
+        "The original DNS outage was not reproduced and live connectivity restoration is not claimed.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-3",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCircuit.kt": "3866d0734b97c62945718f845a857bbb033c2bcd3b602af5702dbd1709ad7fce",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt": "924f222f59cd3efae56184505d8da3659fb641feef4a735f44e1d3b0ab2775ba",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestScheduler.kt": "b8d69b5948fad18066aa35cc62d40f4b8781df53733557156b6ed2692fedb43a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt": "fd2f718eb0d16f322ce0b7ffc38b58d451459d3c5fc8531d3d1ab0f110825b1a"
+      }
+    },
+    {
+      "issueNumbers": [
+        3684,
+        3686,
+        3687
+      ],
+      "action": "Added five pinned-path resolver regressions and revalidated six source-correction regressions. Missing-file repair requires one observed regular-file candidate in a complete pinned tree; exact repository, revision, range, offset and existing blob expectations remain intact. Ambiguous/incomplete inventories and evidence handles are not silently rewritten.",
+      "existingCommit": "389a368475c8dab26495c702166c4ec483620167",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedPathResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadRecovery.kt"
+      ],
+      "tests": [
+        "GitHubPinnedPathResolverTest: 5 passed.",
+        "GitHubSourceReadRecoveryTest: 6 passed."
+      ],
+      "limitations": [
+        "Redacted reports do not retain requested paths, so the original missing file cannot be independently reconstructed.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-4",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedPathResolver.kt": "3af9479f891ecea4c77181be68de7be2ac5834c2bb7e8bb7707f550ecf182fe6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadRecovery.kt": "d8c8462c0355f2b1aaba801b7dedf929dd81525081f940a7990aab233456fe53"
+      }
+    },
+    {
+      "issueNumbers": [
+        3688
+      ],
+      "action": "Inspected current check/status pagination isolation and same-commit coverage guards. Existing code retains incomplete/stalled traversal rather than reporting a false complete inventory, and supports deliberate exact scoped refresh. Revalidated the shared native restart-proof contract.",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt"
+      ],
+      "tests": [
+        "GitHubPaginationRestartTest: 4 passed.",
+        "GitHubPaginationBoundaryTest checkContinuationPreservesCoverageWhenItAddsAnExplicitRef / checksAndCommitStatusesNeedSeparateCoverageEvenWhenIdsCoincide / duplicateTerminalCheckPageRequiresFreshCoverageAtTheSameCommit: reviewed, not executed in this host scope."
+      ],
+      "limitations": [
+        "Actual GitHub check traversal and the three complete-boundary integration tests remain unexecuted in this host scope.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-5",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt": "1aeb121fb30f2cf2e75c6437aa7ad5132e730f5a5b6cb54e56e12ed52e6bef0b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt": "ebce5265b65f278bf4f55d4f4864542a4b9dea5ce2e308760f937661c9beda5a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt": "0e43e888cf5260eb68935420e807c68933becaa661d187a0c44d774bb8c7e326"
+      }
+    },
+    {
+      "issueNumbers": [
+        3695,
+        3696,
+        3697
+      ],
+      "action": "Revalidated source recovery refusal to reinterpret evidence_id, view_cursor, or execution_id as interchangeable source selectors; current source handles remain scoped to original account/connection/conversation and retained source. Recorded the invalid/noncanonical/digest-shaped inputs as caller-handle failures, without treating a digest as source evidence.",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt"
+      ],
+      "tests": [
+        "GitHubSourceReadRecoveryTest: 6 passed, including correctionRequiresTheSameRepositoryCommitRefAndSinglePath handle refusal."
+      ],
+      "limitations": [
+        "Original handles are intentionally not available in diagnostics; no recovery of an unissued handle is claimed.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-6",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSourceReadRecovery.kt": "d8c8462c0355f2b1aaba801b7dedf929dd81525081f940a7990aab233456fe53",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt": "9686d684ea3da6565a9f6702920b0bcd7befc1cf2a9671ec01d35fd79556e9c4",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa"
+      }
+    },
+    {
+      "issueNumbers": [
+        3710
+      ],
+      "action": "Added current-source regressions verifying a directory returns GITHUB_PATH_IS_DIRECTORY plus discovery under the exact pinned path_prefix/commit, while symlinks and submodules remain excluded from ordinary source reads.",
+      "existingCommit": "8fd1454d3065ce27049c2a57056633ea921677fd",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedPathResolver.kt"
+      ],
+      "tests": [
+        "GitHubPinnedPathResolverTest: 5 passed, including directoryReadOffersPinnedPathDiscoveryWithoutFollowingItAsAFile and symlinksAndSubmodulesNeverBecomeSourceReads."
+      ],
+      "limitations": [
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-7",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedPathResolver.kt": "3af9479f891ecea4c77181be68de7be2ac5834c2bb7e8bb7707f550ecf182fe6"
+      }
+    },
+    {
+      "issueNumbers": [
+        3716,
+        3718
+      ],
+      "action": "Fixed a concrete read_url receipt defect: a retryability Boolean was incorrectly supplied as bodyReceived. Reader failure receipts now keep body observation false independently of retry policy, retain unknown transmission for timeouts, and correctly permit bounded retry after DNS/capacity recovery. Explicit observed-body success/parse-failure evidence remains unchanged.",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt"
+      ],
+      "tests": [
+        "ReadUrlFailureReceiptTest: 6 passed.",
+        "Negative control using exact original ReadUrlTool receipt expression: 17 run, 1 expected failure at deferredCapacityAndConnectivityNeverInventAResponseBody.",
+        "Combined issue_source_recovery_host.py: 17 passed."
+      ],
+      "limitations": [
+        "This repairs recovery/diagnostic evidence; it does not claim the original external website timeout is eliminated.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior."
+      ],
+      "id": "github-8",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt": "a56c61764cf6024ea73d73e4260e94f22562d0ad1bacf0e23b426ab30c4066f7",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt": "777e77fb9192378492aae682c19fa55122a3d853fb0147a48b42350456df7cf7"
+      }
+    },
+    {
+      "issueNumbers": [
+        3719
+      ],
+      "action": "Revalidated exact issued-cursor owner correction: a github_ci saved cursor submitted to another operation returns the original tool correction, while foreign scope, expired and altered cursors retain rejection. Current saved-view diagnostic identity, restart, and bounded larger-page continuations all pass.",
+      "existingCommit": "34500ad4d520d255c05493f2325a8f54dd1faec7",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt"
+      ],
+      "tests": [
+        "GitHubSavedViewDiagnosticsTest: 2 passed.",
+        "GitHubResultViewsContinuationTest: 3 passed."
+      ],
+      "limitations": [
+        "The underlying cursor guard remains intentionally enforced; no cross-tool authorization is granted.",
+        "Scoped JVM tests do not establish Android lifecycle, live GitHub/provider/network recovery, or physical-device behavior.",
+        "Saved-view tests execute whole current view/page/query helpers with an unrelated semantic-summary port returning null and unused remote continuation ports that throw; no full facade dispatch is qualified."
+      ],
+      "id": "github-9",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt": "56c03d48ae38609aa910ba074bb94bb8ea871b513eafe70a81ebaef31ad175d6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt": "1f68a6f0b8713c1e60165559405af5ba587ea614dc688723ce6283e4cec61db9"
+      }
+    },
+    {
+      "issueNumbers": [
+        3690,
+        3737,
+        3738
+      ],
+      "disposition": "implemented_and_regression_verified",
+      "action": "Replaced untyped answer-validation failures with bounded ANSWER_REQUEST_UNSATISFIED, ANSWER_REWRITE_UNAVAILABLE and ANSWER_REWRITE_REQUESTED_TOOLS causes and answer_review stage. Private failed, incomplete, invalid-completed and cancelled rewrites preserve the original visible/saved draft; only a validated completion can replace it. Synchronous stream construction and later stream exceptions now retain safe typed failure/known lineage without exposing exception text or inventing dispatch. Existing typed failure wins over a later thrown exception. Persisted classification refuses automatic retry/replay and cannot borrow quoted HTTP/timeout text. Ordinary answer receipts remain TEXT/APPLICATION_VERIFICATION. Added separate ANSWER_VALIDATION_CAUSES_V1 client/server capability so an old receiver cannot discard approved new enum values; six public/nested locations retain exact approved payload bytes.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt",
+        "authentication/issue_reports.py",
+        "authentication/issue_report_diagnostics.py",
+        "authentication/issue_report_app.py"
+      ],
+      "tests": [
+        {
+          "name": "intelligence_execution_host",
+          "status": "PASSED",
+          "testCount": 55,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/completion-validation-delivery/receipt.json",
+          "scope": "Whole current answer/output wrappers and execution-policy owners, exact DTO declarations, controlled provider/storage callbacks; not live provider or Android qualification."
+        },
+        {
+          "name": "python -m unittest authentication.test_incident_report_contract authentication.test_app",
+          "status": "PASSED",
+          "testCount": 232,
+          "scope": "Complete Python issue-report receiver modules, advertised capability, public-code parity, nested closed vocabularies, approved JSON immutability and malformed/private value rejection."
+        },
+        {
+          "name": "ProfileFailureRecordTest.answerValidationFailureSurvivesStorageWithoutGrantingRetryOrBorrowingProviderText",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "ProviderFailureReportTest.answerValidationFailuresRemainTextApplicationReceiptsThroughCapture",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "IssueReportSubmissionTest.recoveryAndProtocolCodesWaitForServiceSupportInEveryAllowedReportLocation",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "Historical CHAT_FAILED reports omit the original cause. These code-path defects and metadata gaps are repaired, but the exact cause of each old installed-build incident cannot be reconstructed from its sanitized payload.",
+        "No live LiteRT/OpenRouter call or Android persistence execution was performed. Full original Kotlin classification/receipt/submission tests are added and source-reviewed but were not run locally.",
+        "New-answer-code reports wait without dispatch or payload rewriting until the report service advertises ANSWER_VALIDATION_CAUSES_V1. The separate Gateway telemetry vocabulary intentionally retains its existing broad categories."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "localWorktreeCommit": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-1",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt": "f494dbe7481885c6ab875885c768ecf8803594ccb7f067aded873b7becd6adde",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt": "68bf365e34d43166755b98286eb9547d616fa2cb664d71d28c3272c5760f6f6c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReceipt.kt": "ac4df531157bff4adf8b2e9a4cdf4bd598b5cebb7bebed6be6509a7cc1025f29",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt": "393285e137c1a20a3a798aacfa595360becc418f5aac0f57fbb76ceca3058642",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "3a71423c5f917455e15186b4ccdf7cbcaf74d1ab46e0225d953c43013712e4d1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "6ccb87fd63662ca9926485d9997b8caaa59489c736600fab297d0bbfc185d994",
+        "authentication/issue_reports.py": "e0024858d8b60a138a132f91d61e685f3049081638d96c3818bcec2f4b63b46a",
+        "authentication/issue_report_diagnostics.py": "bf29673d6b30f5f46dee3bb7850ec08e140f299d64aebeefb429b371a159714d",
+        "authentication/issue_report_app.py": "585198ce133ca9921e289ff08399c2503bfdd9958267edec132011d7c5c52937"
+      }
+    },
+    {
+      "issueNumbers": [
+        3734,
+        3735
+      ],
+      "disposition": "implemented_and_regression_verified",
+      "action": "Permission denial now retains an invocation-specific tool contract chain and typed tool_precheck/application cause, REVIEW_AUTHORIZATION recovery, dispatched=false, retryable=false and requires_reconciliation=false. The repeated same-turn authentication block retains the same evidence for its own unsent invocation. Neither branch dispatches the tool, reauthorizes after a terminal denial, nor spends the accepted call allowance.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt",
+        "scripts/validation/app_search_dispatch_host.py"
+      ],
+      "tests": [
+        {
+          "name": "app_search_dispatch_host",
+          "status": "PASSED",
+          "testCount": 12,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/permission-integrated/receipt.json",
+          "scope": "8 context reservation tests plus 4 original AppAssistedSearchBudgetTest methods with whole ToolExecutionBudget, contract identity, search, context and result-boundary owners; unrelated Android/telemetry/Combined ports excluded.",
+          "replacesReceipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/permission-validation-final/receipt.json",
+          "receiptSelection": "Integrated-source rerun replaces preintegration permission evidence: 4 bound-dispatch and 8 context-reservation cases passed. Receipt source revision: 9956ca022b39bee65d8a3db45fbe37f2751522d3."
+        }
+      ],
+      "limitations": [
+        "This repairs missing rejection metadata; actual user grants or credentials were not changed. A real permission denial remains an intentional block.",
+        "The scoped host exercises the original boundary with fake authorization/tool execution, not a device permission dialog or live search service."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "localWorktreeCommit": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-2",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt": "7f9a4479edd8646fb29e622c259e498d4db8a128de1d7c48153ea847a84d820c",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt": "e1982b0d2d1d911bdfc42b7fbb23b5f6536b343c46d580edcc40ca34a13b8b27",
+        "scripts/validation/app_search_dispatch_host.py": "27978381fb6294abfbeca1c252727a85c180943cdc0859342b41e19e62c0fedc"
+      }
+    },
+    {
+      "issueNumbers": [
+        3678,
+        3717
+      ],
+      "disposition": "existing_repair_revalidated",
+      "action": "Reviewed current receipt-first native GitHub status completion and exact missing-read schema admission. The latest branch can collect a remaining COMMIT_CHECKS observation without a discovery call and can finish already-verified native status from receipts without a fresh provider/replay round. Re-executed checkpoint/effective-recovery/terminal regressions to verify that accepted obligations are retained and missing proof cannot be promoted to success.",
+      "existingCommit": "50ff5602a2f6ce13b7a59e1f6f4ea1efc05101b0",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt"
+      ],
+      "tests": [
+        {
+          "name": "verification_checkpoint_host --terminal-projection",
+          "status": "PASSED",
+          "testCount": 28,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json",
+          "scope": "Whole checkpoint/effective-recovery/terminal diagnostics owners and exact DTO/helper declarations; 12 checkpoint, 3 deadline, 13 original terminal methods; full provider classifier and session persistence excluded."
+        },
+        {
+          "name": "GitHubStatusReceiptCompletionTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "GitHubStatusActionAdmissionTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "GitHubReceiptCompletionPipelineTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "AgentRunnerTerminalPublicationTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "The reported old runs contained 0/7 and 6/7 required observations. Review/revalidation does not establish that their missing live observations have since been collected.",
+        "The full native status/session tests were source-reviewed, not executed in the scoped checkpoint harness."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-3",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "d713ad633eacfe39bb6baf139bfe092753089af3e5cf684768b78546e059e6ba",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt": "9bab686eb658431f8ff5afdc84220ca9554c6ad33db8991a61f28c91cd0ccd84",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161"
+      }
+    },
+    {
+      "issueNumbers": [
+        3689
+      ],
+      "disposition": "guard_reviewed_and_retained",
+      "action": "Examined the BACKEND_HANDLED_TOOLS protocol failure and verified the existing AgentRunner refusal to replay internally handled tool frames. The original regression preserves transportComplete and invocation identity and forbids ToolCall or Completed publication. Retained this execution-safety boundary; the malformed frame cannot safely be turned into a second tool execution.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolAndUsageRecoveryTest.kt"
+      ],
+      "tests": [
+        {
+          "name": "ProtocolAndUsageRecoveryTest.rejectedToolFrameRetainsItsTransportAndRecoveryEvidence",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "The LiteRT backend malformed frame is not present in the report and was not reproduced on a native model. The guard is intentional and no provider capability or execution outcome was fabricated.",
+        "This disposition records source/cause review; the full AgentRunner original regression was not locally executed."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-4",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolAndUsageRecoveryTest.kt": "c794bd0360bb54ad1f7ea818e08eb31ec973908f87069237d73a7937a3f05a4a"
+      }
+    },
+    {
+      "issueNumbers": [
+        3711,
+        3727,
+        3728
+      ],
+      "disposition": "existing_recovery_revalidated",
+      "action": "Reviewed verification-reserve finalization and durable accepted-criterion restoration on the latest branch; re-executed checkpoint/terminal regressions. The current path publishes an immutable retained receipt snapshot while verification capacity remains, preserves every accepted obligation, permits evidence-based continuation only when authorized, and leaves unverified criteria incomplete instead of renewing the tool/task budget.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReserve.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt"
+      ],
+      "tests": [
+        {
+          "name": "verification_checkpoint_host --terminal-projection",
+          "status": "PASSED",
+          "testCount": 28,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json",
+          "scope": "Whole checkpoint/effective-recovery/terminal diagnostics owners and exact DTO/helper declarations; 12 checkpoint, 3 deadline, 13 original terminal methods; full provider classifier and session persistence excluded."
+        },
+        {
+          "name": "GitHubVerificationReserveTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "Reported 4/4 or 8/8 criteria lacked verification at reserve exhaustion. Test/review action does not claim the historical requested repository work was completed.",
+        "The host covers checkpoint restoration and terminal policy, not full provider-driven reserve exhaustion or live tool allowance."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-5",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "d713ad633eacfe39bb6baf139bfe092753089af3e5cf684768b78546e059e6ba",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationReserve.kt": "1a1086f50fa8fd884d8a0e48d18c18415190a931ac953251c921deb20ee6789f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "9de35f088d658bd5a92b6762cc4773bde3e36f62da1d178a780ea27acd120ca6"
+      }
+    },
+    {
+      "issueNumbers": [
+        3715
+      ],
+      "disposition": "existing_recovery_revalidated",
+      "action": "Reviewed GITHUB_EXTRACTION_TIMEOUT cause/checkpoint handling and explicit inspection recovery. Current extraction handling retains the original typed provider failure, batch/schema observations and saved checkpoint, distinguishes safe unfinished-batch recovery from uncertain timeout outcomes, and does not convert a timeout into verified claims. Re-executed checkpoint/terminal tests for original-cause and stronger-blocker precedence.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt"
+      ],
+      "tests": [
+        {
+          "name": "verification_checkpoint_host --terminal-projection",
+          "status": "PASSED",
+          "testCount": 28,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json",
+          "scope": "Whole checkpoint/effective-recovery/terminal diagnostics owners and exact DTO/helper declarations; 12 checkpoint, 3 deadline, 13 original terminal methods; full provider classifier and session persistence excluded."
+        },
+        {
+          "name": "GitHubClaimExtractionTest.interruptedExtractionRetainsItsOwnCountsAndOriginalProviderFailure",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "GitHubClaimExtractionTest.interruptedReasoningOnlyClaimStreamCannotAuthorizeReplay",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "The report supplies no provider response body or reproducible timed-out request. No extraction request was automatically replayed and no claims were declared verified.",
+        "The whole extraction/provider session regressions remain hosted tests; only cause/checkpoint/terminal policy executed locally."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-6",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt": "8e1092276b1d8736107a69eeeefa5d1174c4adf5332381b847abedb852b4e70d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "d713ad633eacfe39bb6baf139bfe092753089af3e5cf684768b78546e059e6ba",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt": "4e71d4ca5bf58f4dc504b9654c0d897762740a2479d02843e32b8c3e46cd263f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068"
+      }
+    },
+    {
+      "issueNumbers": [
+        3720,
+        3722,
+        3729,
+        3730,
+        3732
+      ],
+      "disposition": "existing_replay_proof_revalidated",
+      "action": "Re-ran the source-bound saved-page replay suite, including exact delivered-digest pinning across more than 1024 subsequent receipts, appended pages, missing/changed proof rejection and bounded note capacity. Reviewed current AgentRunner replay prerequisites and receipt-first native status completion. Kept missing original request/body/evidence as a nonretryable replay prerequisite instead of granting replay from a generic error report.",
+      "existingCommit": "13548f8536ac88d98488cc60cd0a5513aee08b9d",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt"
+      ],
+      "tests": [
+        {
+          "name": "open_issue_recovery_host",
+          "status": "PASSED",
+          "testCount": 17,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/replay-validation/receipt.json",
+          "scope": "Whole URL/reader/UTF8/JSON owners plus exact saved-page append, validation, receipt retention and capacity declarations. No full AgentRunner or Android checkpoint integration."
+        },
+        {
+          "name": "verification_checkpoint_host --terminal-projection",
+          "status": "PASSED",
+          "testCount": 28,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json",
+          "scope": "Whole checkpoint/effective-recovery/terminal diagnostics owners and exact DTO/helper declarations; 12 checkpoint, 3 deadline, 13 original terminal methods; full provider classifier and session persistence excluded."
+        },
+        {
+          "name": "GitHubStatusReceiptCompletionTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "These sanitized reports omit the missing saved replay input and cannot establish which original prerequisite failed. No historical run was blindly resent.",
+        "The executed saved-page declarations exclude full Android AgentRunner/provider checkpoint orchestration. #3722 additionally retains missing COMMIT_CHECKS/RECENT_FAILURES/REVIEW_DECISIONS until actually observed."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-7",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReading.kt": "92d04383245a21853b19004a9aa6dd916345e70bc8dc698dc4c52650a8201be0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "eb07281d1a1a0ef12026ccb438d40c809d4baf7d20e84796f0909e2880676161",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "d713ad633eacfe39bb6baf139bfe092753089af3e5cf684768b78546e059e6ba"
+      }
+    },
+    {
+      "issueNumbers": [
+        3721,
+        3731,
+        3733
+      ],
+      "disposition": "existing_deadline_repair_revalidated",
+      "action": "Verified reported accepted user windows of 3600, 900 and 1200 seconds were exhausted; re-ran current-deadline recovery regressions. Existing fix makes the current ACCEPTED_TASK_DEADLINE_REACHED stop override older resumable failure guidance, returns AUTHORIZE_NEW_TIME_WINDOW, preserves uncertain-write/authority precedence, and cannot renew time merely because calls remain.",
+      "existingCommit": "2895fc6317b40647a35c4afb0055f563fb62211f",
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineRecoveryTest.kt",
+        "docs/repairs/issue-deadline-recovery-2026-12-12.md"
+      ],
+      "tests": [
+        {
+          "name": "verification_checkpoint_host --terminal-projection",
+          "status": "PASSED",
+          "testCount": 28,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json",
+          "scope": "Whole checkpoint/effective-recovery/terminal diagnostics owners and exact DTO/helper declarations; 12 checkpoint, 3 deadline, 13 original terminal methods; full provider classifier and session persistence excluded."
+        }
+      ],
+      "limitations": [
+        "The explicit accepted windows genuinely expired in the supplied observations (3600/3600,1234/900,2284/1200 seconds). No new time allowance was authorized or invented.",
+        "Host evidence qualifies deadline recovery projection, not device timing, resumed work or full task completion."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-8",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "9de35f088d658bd5a92b6762cc4773bde3e36f62da1d178a780ea27acd120ca6",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDeadlineRecoveryTest.kt": "98d0fc35dd0e069072074748ae636cc6d60c190dce4a79b178a7b94b1d81cd19",
+        "docs/repairs/issue-deadline-recovery-2026-12-12.md": "992ea433d3a805403a9b85011f262baee97ccd2d25ad49c858241e1d2d8f1b76"
+      }
+    },
+    {
+      "issueNumbers": [
+        3724
+      ],
+      "disposition": "evidence_guard_revalidated",
+      "action": "Reviewed UNSUPPORTED_CLAIMS and the current criterion-specific evidence gate. Re-ran accepted-criterion/checkpoint regressions proving that a nonempty verified subset cannot silently retire the rest of the accepted contract, and malformed/untrusted/missing evidence cannot authorize verification. Preserved the original 1/4 verified, 3/4 outstanding truth and explicit unfinished-work recovery.",
+      "existingCommit": null,
+      "sourcePaths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptancePublicationEvidence.kt"
+      ],
+      "tests": [
+        {
+          "name": "verification_checkpoint_host --terminal-projection",
+          "status": "PASSED",
+          "testCount": 28,
+          "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json",
+          "scope": "Whole checkpoint/effective-recovery/terminal diagnostics owners and exact DTO/helper declarations; 12 checkpoint, 3 deadline, 13 original terminal methods; full provider classifier and session persistence excluded."
+        },
+        {
+          "name": "GitHubCriterionAcceptanceRegressionTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        },
+        {
+          "name": "GitHubClaimScopeTest",
+          "status": "REVIEWED_SOURCE_NOT_EXECUTED",
+          "scope": "Original full Kotlin class remains a hosted JVM/Android build gate; no substitute expansive host was constructed."
+        }
+      ],
+      "limitations": [
+        "The reported original claims/evidence are not present in the public report, so no live unsupported claim was manufactured into an accepted fact.",
+        "Full claim extraction and criterion evaluator tests were source-reviewed but not run by the scoped checkpoint/terminal harness."
+      ],
+      "baseRevision": "449a2c2db794574777622f49b661726d83c02a3e",
+      "newCommit": null,
+      "reviewedRevision": "6333d75e2b886781236e00a103bea26e54cb3727",
+      "id": "completion-9",
+      "reviewedSourceCommit": "449a2c2db794574777622f49b661726d83c02a3e",
+      "currentSourceHashes": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt": "d713ad633eacfe39bb6baf139bfe092753089af3e5cf684768b78546e059e6ba",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt": "101561224a2443063e84a2f87dae6d8037d3d71de6848832ba4090936da8b068",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptancePublicationEvidence.kt": "1543b1a7a4473a0cce4668a5e56ca72cce83507001c3248dc5cd4c7db11ff062"
+      }
+    }
+  ],
+  "issues": [
+    {
+      "number": 3673,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3673",
+      "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_PAGINATION_INCOMPLETE",
+      "actionGroups": [
+        "github-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3674,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3674",
+      "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_PAGINATION_INCOMPLETE",
+      "actionGroups": [
+        "github-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3675,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3675",
+      "title": "[Debug] tools \u00b7 GITHUB_OPERATION_FAILED \u00b7 tool_execution",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_OPERATION_FAILED",
+      "actionGroups": [
+        "github-2"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3676,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3676",
+      "title": "[Debug] tools \u00b7 GITHUB_TRANSIENT_NETWORK \u00b7 tool_execution",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_TRANSIENT_NETWORK",
+      "actionGroups": [
+        "github-3"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3677,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3677",
+      "title": "[Debug] tools \u00b7 GITHUB_CIRCUIT_OPEN \u00b7 tool_execution",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_CIRCUIT_OPEN",
+      "actionGroups": [
+        "github-3"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3678,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3678",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 MATCHING_OBSERVATION_INCOMPLETE",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-3"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3679,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3679",
+      "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "actionGroups": [
+        "contracts-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3680,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3680",
+      "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "actionGroups": [
+        "contracts-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3681,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3681",
+      "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "actionGroups": [
+        "contracts-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3682,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3682",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-2"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3683,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3683",
+      "title": "[Debug] chat \u00b7 REQUIRED_TOOL_CAPABILITY_UNAVAILABLE \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+      "actionGroups": [
+        "contracts-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3684,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3684",
+      "title": "[Debug] tools \u00b7 GITHUB_VALIDATION_FAILED \u00b7 GITHUB_PATH_NOT_FOUND",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_VALIDATION_FAILED",
+      "actionGroups": [
+        "github-4"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3685,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3685",
+      "title": "[Debug] chat \u00b7 TOOL_UNAVAILABLE \u00b7 tool_readiness",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_UNAVAILABLE",
+      "actionGroups": [
+        "contracts-3"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3686,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3686",
+      "title": "[Debug] tools \u00b7 GITHUB_VALIDATION_FAILED \u00b7 GITHUB_PATH_NOT_FOUND",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_VALIDATION_FAILED",
+      "actionGroups": [
+        "github-4"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3687,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3687",
+      "title": "[Debug] tools \u00b7 GITHUB_VALIDATION_FAILED \u00b7 GITHUB_PATH_NOT_FOUND",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_VALIDATION_FAILED",
+      "actionGroups": [
+        "github-4"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3688,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3688",
+      "title": "[Debug] tools \u00b7 GITHUB_PAGINATION_INCOMPLETE \u00b7 tool_execution",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_PAGINATION_INCOMPLETE",
+      "actionGroups": [
+        "github-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3689,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3689",
+      "title": "[Debug] chat \u00b7 TOOL_PROTOCOL_INVALID_FRAME \u00b7 BACKEND_HANDLED_TOOLS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_PROTOCOL_INVALID_FRAME",
+      "actionGroups": [
+        "completion-4"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3690,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3690",
+      "title": "[Debug] chat \u00b7 CHAT_FAILED \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "CHAT_FAILED",
+      "actionGroups": [
+        "completion-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3691,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3691",
+      "title": "[Debug] chat \u00b7 GITHUB_TOOL_CONTEXT_BUDGET \u00b7 provider_admission",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_TOOL_CONTEXT_BUDGET",
+      "actionGroups": [
+        "contracts-4"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3692,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3692",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3693,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3693",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3694,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3694",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3695,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3695",
+      "title": "[Debug] tools \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 NONCANONICAL_HANDLE",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "github-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3696,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3696",
+      "title": "[Debug] tools \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 DIGEST_SHAPED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "github-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3697,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3697",
+      "title": "[Debug] tools \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 NONCANONICAL_HANDLE",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "github-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3698,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3698",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3699,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3699",
+      "title": "[Debug] chat \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3700,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3700",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3701,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3701",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3702,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3702",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3703,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3703",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3704,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3704",
+      "title": "[Debug] chat \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3705,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3705",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3706,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3706",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3707,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3707",
+      "title": "[Debug] chat \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3708,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3708",
+      "title": "[Debug] tools \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 RESULT_BYTES",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3709,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3709",
+      "title": "[Debug] chat \u00b7 TOOL_BUDGET_EXHAUSTED \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "TOOL_BUDGET_EXHAUSTED",
+      "actionGroups": [
+        "contracts-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3710,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3710",
+      "title": "[Debug] tools \u00b7 GITHUB_PATH_IS_DIRECTORY \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_PATH_IS_DIRECTORY",
+      "actionGroups": [
+        "github-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3711,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3711",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3712,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3712",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_CONSTRAINT_REJECTED",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3713,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3713",
+      "title": "[Debug] tools \u00b7 OUTPUT_LIMIT \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "OUTPUT_LIMIT",
+      "actionGroups": [
+        "contracts-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3714,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3714",
+      "title": "[Debug] tools \u00b7 OUTPUT_LIMIT \u00b7 tool_precheck",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "OUTPUT_LIMIT",
+      "actionGroups": [
+        "contracts-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3715,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3715",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 claim_extraction",
+      "reportedCommit": "464bd622294f87aff06b2cc7b12c996f615d84fb",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-6"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3716,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3716",
+      "title": "[Debug] tools \u00b7 NETWORK_TIMEOUT \u00b7 tool_execution",
+      "reportedCommit": "9d582b6c1792adf9099e72240e3b4933cab144f8",
+      "reportedErrorCode": "NETWORK_TIMEOUT",
+      "actionGroups": [
+        "github-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3717,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3717",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 MATCHING_OBSERVATION_INCOMPLETE",
+      "reportedCommit": "9d582b6c1792adf9099e72240e3b4933cab144f8",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-3"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3718,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3718",
+      "title": "[Debug] tools \u00b7 NETWORK_TIMEOUT \u00b7 tool_execution",
+      "reportedCommit": "9d582b6c1792adf9099e72240e3b4933cab144f8",
+      "reportedErrorCode": "NETWORK_TIMEOUT",
+      "actionGroups": [
+        "github-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3719,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3719",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 SAVED_VIEW_WRONG_OPERATION",
+      "reportedCommit": "9d582b6c1792adf9099e72240e3b4933cab144f8",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "github-9"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3720,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3720",
+      "title": "[Debug] chat \u00b7 REPLAY_EVIDENCE_REQUIRED \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "9d582b6c1792adf9099e72240e3b4933cab144f8",
+      "reportedErrorCode": "REPLAY_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "completion-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3721,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3721",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget",
+      "reportedCommit": "9d582b6c1792adf9099e72240e3b4933cab144f8",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3722,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3722",
+      "title": "[Debug] chat \u00b7 REPLAY_EVIDENCE_REQUIRED \u00b7 MATCHING_OBSERVATION_INCOMPLETE",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "REPLAY_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "completion-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3723,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3723",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-9"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3724,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3724",
+      "title": "[Debug] chat \u00b7 GITHUB_EVIDENCE_REQUIRED \u00b7 UNSUPPORTED_CLAIMS",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "GITHUB_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "completion-9"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3725,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3725",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3726,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3726",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 TOOL_ARGUMENT_SCHEMA_REJECTED",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3727,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3727",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 acceptance_verification",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3728,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3728",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 acceptance_verification",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-5"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3729,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3729",
+      "title": "[Debug] chat \u00b7 REPLAY_EVIDENCE_REQUIRED \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "REPLAY_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "completion-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3730,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3730",
+      "title": "[Debug] chat \u00b7 REPLAY_EVIDENCE_REQUIRED \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "REPLAY_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "completion-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3731,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3731",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3732,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3732",
+      "title": "[Debug] chat \u00b7 REPLAY_EVIDENCE_REQUIRED \u00b7 NO_MATCHING_CLAIMS",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "REPLAY_EVIDENCE_REQUIRED",
+      "actionGroups": [
+        "completion-7"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3733,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3733",
+      "title": "[Debug] chat \u00b7 GITHUB_TASK_INCOMPLETE \u00b7 task_budget",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "GITHUB_TASK_INCOMPLETE",
+      "actionGroups": [
+        "completion-8"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3734,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3734",
+      "title": "[Debug] tools \u00b7 AUTH_REQUIRED \u00b7 unknown",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "AUTH_REQUIRED",
+      "actionGroups": [
+        "completion-2"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3735,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3735",
+      "title": "[Debug] chat \u00b7 AUTH_REQUIRED \u00b7 tool_precheck",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "AUTH_REQUIRED",
+      "actionGroups": [
+        "completion-2"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3736,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3736",
+      "title": "[Debug] tools \u00b7 INVALID_ARGUMENTS \u00b7 MIXED_INVENTORY_SELECTORS",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "INVALID_ARGUMENTS",
+      "actionGroups": [
+        "contracts-10"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3737,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3737",
+      "title": "[Debug] chat \u00b7 CHAT_FAILED \u00b7 unknown",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "CHAT_FAILED",
+      "actionGroups": [
+        "completion-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    },
+    {
+      "number": 3738,
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3738",
+      "title": "[Debug] chat \u00b7 CHAT_FAILED \u00b7 unknown",
+      "reportedCommit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+      "reportedErrorCode": "CHAT_FAILED",
+      "actionGroups": [
+        "completion-1"
+      ],
+      "resolutionDisposition": "RESOLVED_BY_ACTION",
+      "closureStateAuthority": "Read the live GitHub issue after publication; this ledger is the prerequisite action record."
+    }
+  ],
+  "validation": {
+    "status": "PASSED_WITH_DECLARED_SCOPE_LIMITS",
+    "integratedSourceRevision": "dfb084f84fd1439495dbb73eaee766283b75ca2a",
+    "preservedConcurrentHead": "8f206e509af5ab112c441222656a7797b9faef0d",
+    "integratedHostGate": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exitCode": 0,
+      "scriptsTestsRun": 1565,
+      "passed": 1556,
+      "skipped": 9,
+      "failures": 0,
+      "errors": 0,
+      "scriptsTestSeconds": 130.384,
+      "log": "docs/repairs/evidence/open-issues-2026-12-13/fast-validation.log"
+    },
+    "authentication": {
+      "command": "python3 -m unittest discover -s authentication -t . -p 'test_*.py'",
+      "testsRun": 278,
+      "passed": 278,
+      "log": "docs/repairs/evidence/open-issues-2026-12-13/authentication-integrated.log"
+    },
+    "focusedJvmScopes": [
+      {
+        "scope": "Accepted issue policy and branch placement",
+        "passed": 19,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/issue-policy-current/receipt.json"
+      },
+      {
+        "scope": "Issue remediation and restored closure authority",
+        "passed": 14,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/issue-remediation-current/receipt.json"
+      },
+      {
+        "scope": "Answer/output/execution policy wrappers",
+        "passed": 55,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/completion-validation-delivery/receipt.json"
+      },
+      {
+        "scope": "Integrated search, context and permission boundary",
+        "passed": 12,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/permission-integrated/receipt.json"
+      },
+      {
+        "scope": "Saved-page retention, reader, UTF-8/JSON and origin",
+        "passed": 17,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/replay-validation/receipt.json"
+      },
+      {
+        "scope": "Checkpoint, deadline and selected terminal diagnostics",
+        "passed": 28,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/completion/checkpoint-validation/receipt.json"
+      },
+      {
+        "scope": "Exact inventory selection and issue-page restart policy",
+        "passed": 9,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/contracts/inventory-final/receipt.json"
+      },
+      {
+        "scope": "Search result reservation",
+        "passed": 8,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/contracts/app-search/receipt.json"
+      },
+      {
+        "scope": "Pinned source recovery and URL failure receipts",
+        "passed": 17,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/sourceRecovery/receipt.json"
+      },
+      {
+        "scope": "Transport and circuit recovery",
+        "passed": 31,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/transport/fixed-receipt.json"
+      },
+      {
+        "scope": "Issued pagination restart",
+        "passed": 4,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/pagination/receipt.json"
+      },
+      {
+        "scope": "Saved-view operation ownership",
+        "passed": 5,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/github/savedViews/receipt.json"
+      }
+    ],
+    "focusedScriptSuites": [
+      {
+        "scope": "Benchmark export qualification",
+        "passed": 101,
+        "includedInCanonicalScriptsSuite": true,
+        "log": "docs/repairs/evidence/open-issues-2026-12-13/benchmark-integrated.log"
+      },
+      {
+        "scope": "Actual native smoke staging shell with controlled build outputs",
+        "passed": 21,
+        "includedInCanonicalScriptsSuite": true,
+        "receipt": "docs/repairs/evidence/open-issues-2026-12-13/native-smoke-staging/receipt.json"
+      }
+    ],
+    "sourceBindings": {
+      "checkedSourceBindings": 346,
+      "matchedSourceBindings": 346,
+      "mismatches": []
+    },
+    "initialGate": {
+      "scriptsTestsRun": 1563,
+      "failures": 8,
+      "errors": 2,
+      "skipped": 9,
+      "log": "docs/repairs/evidence/open-issues-2026-12-13/fast-validation-initial-failed.log",
+      "correctiveAction": "Update the obsolete benchmark v1 assertion to the existing v2 policy. Supply the required R8 mapping in the native smoke fixture and verify the same-build staged bytes/digest plus missing-mapping rejection."
+    },
+    "negativeControls": [
+      "Original branch-placement policy failed the two new explicit action-policy cases.",
+      "Original URL-reader failure expression failed the response-body observation regression.",
+      "Removing the inventory-version check failed the stale-version regression.",
+      "The original native-smoke fixture reproduced missing-mapping staging errors for both events."
+    ],
+    "scopesMayOverlap": true,
+    "evidencePackaging": "After this gate, only the issue action records and verification evidence are updated. Complete production and test sources retain these executed bindings. Stored log EOF whitespace may be normalized; test output is preserved.",
+    "notEstablished": [
+      "Full Kotlin catalog/validator integration and report submission/classification test classes were not executed locally.",
+      "No full Android build, physical-device execution, live-provider replay, network restoration or credential grant was performed.",
+      "Historical redacted or missing causal evidence remains unknown, including the generic status exception in issue #3675.",
+      "Hosted PR checks, merge, release publication and installed runtime qualification remain separate.",
+      "The receiving report service must deploy ANSWER_VALIDATION_CAUSES_V1 before reports using the new answer codes can be submitted."
+    ]
+  }
+}

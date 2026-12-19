@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,11 +16,18 @@ internal object GitHubCommitReconciliation {
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.content.orEmpty()
     private fun String.sha() = matches(Regex("[a-f0-9]{40}"))
 
+    private fun validTreeEntry(entry: JsonObject): Boolean = when (entry.text("type")) {
+        "tree" -> entry.text("mode") == "040000"
+        "blob" -> entry.text("mode") in setOf("100644", "100755", "120000")
+        "commit" -> entry.text("mode") == "160000"
+        else -> false
+    }
+
     fun blobSha(content: String): String {
-        val bytes = content.encodeToByteArray()
         val digest = MessageDigest.getInstance("SHA-1")
-        digest.update("blob ${bytes.size}\u0000".encodeToByteArray())
-        return digest.digest(bytes).joinToString("") { "%02x".format(it) }
+        digest.update("blob ${ReplayUtf8.byteCount(content)}\u0000".encodeToByteArray())
+        ReplayUtf8.forEachEncodedChunk(content) { digest.update(it) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun filesReceipt(files: JsonArray): JsonArray = JsonArray(
@@ -44,8 +52,9 @@ internal object GitHubCommitReconciliation {
                 )
                 put("delete", deleted)
                 if (!deleted) {
-                    put("blob_sha", blobSha(file.text("content")))
-                    put("result_bytes", file.text("content").encodeToByteArray().size)
+                    val content = file.text("content")
+                    put("blob_sha", blobSha(content))
+                    put("result_bytes", ReplayUtf8.byteCount(content))
                 }
             }
         }
@@ -71,13 +80,14 @@ internal object GitHubCommitReconciliation {
         val parents = (commit["parents"] as? JsonArray).orEmpty()
         if (commit.text("sha") != candidate || parents.size != 1 || (parents.single() as? JsonObject)?.text("sha") != expected || commit.text("message") != args.text("message")) return null
         val base = request("$root/git/commits/$expected").jsonObject
+        if (base.text("sha") != expected) return null
         val baseTree = (base["tree"] as? JsonObject)?.text("sha")?.takeIf { it.sha() } ?: return null
         val treeSha = (commit["tree"] as? JsonObject)?.text("sha")?.takeIf { it.sha() } ?: return null
         suspend fun entries(sha: String): Map<String, JsonObject>? {
             val result = request("$root/git/trees/$sha?recursive=1").jsonObject
             if ((result["truncated"] as? JsonPrimitive)?.booleanOrNull != false || result.text("sha") != sha) return null
             val rows = (result["tree"] as? JsonArray)?.map { it as? JsonObject ?: return null } ?: return null
-            if (rows.any { it.text("path").isBlank() || !it.text("sha").sha() || it.text("type") !in setOf("tree", "blob", "commit") }) return null
+            if (rows.any { it.text("path").isBlank() || !it.text("sha").sha() || !validTreeEntry(it) }) return null
             if (rows.map { it.text("path") }.distinct().size != rows.size) return null
             return rows.filter { it.text("type") != "tree" }.associate { row -> row.text("path") to JsonObject(row.filterKeys { it in setOf("mode", "type", "sha") }) }
         }

@@ -1,0 +1,209 @@
+[
+  {
+    "suite": "test_gateway_operator_work.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.959,
+    "summary": [
+      "Ran 14 tests in 0.166s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_schedule_recovery.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.442,
+    "summary": [
+      "Ran 11 tests in 0.129s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_artifact_resume.py",
+    "exit_code": 0,
+    "elapsed_seconds": 3.478,
+    "summary": [
+      "Ran 10 tests in 2.593s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_outputs.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.302,
+    "summary": [
+      "Ran 1 test in 0.010s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_engineering_retention.py",
+    "exit_code": 0,
+    "elapsed_seconds": 16.506,
+    "summary": [
+      "Ran 26 tests in 15.756s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_streaming_history.py",
+    "exit_code": 0,
+    "elapsed_seconds": 10.253,
+    "summary": [
+      "Ran 22 tests in 9.577s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_desktop_workspaces.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.374,
+    "summary": [
+      "Ran 5 tests in 0.048s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_intelligence.py",
+    "exit_code": 0,
+    "elapsed_seconds": 1.317,
+    "summary": [
+      "Ran 44 tests in 0.355s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_worker_contracts.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.821,
+    "summary": [
+      "Ran 10 tests in 0.016s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_lifecycle.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.748,
+    "summary": [
+      "Ran 3 tests in 0.452s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_discovery.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.554,
+    "summary": [
+      "Ran 4 tests in 0.341s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_board.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.624,
+    "summary": [
+      "Ran 8 tests in 0.028s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_evidence.py",
+    "exit_code": 0,
+    "elapsed_seconds": 1.087,
+    "summary": [
+      "Ran 13 tests in 0.534s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_http.py",
+    "exit_code": 0,
+    "elapsed_seconds": 1.744,
+    "summary": [
+      "Ran 3 tests in 0.626s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_commands.py",
+    "exit_code": 0,
+    "elapsed_seconds": 1.217,
+    "summary": [
+      "Ran 18 tests in 0.521s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_workspace_integration_privacy.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.992,
+    "summary": [
+      "Ran 26 tests in 0.267s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_inference_resources.py",
+    "exit_code": 0,
+    "elapsed_seconds": 2.588,
+    "summary": [
+      "Ran 12 tests in 2.019s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_admission_diagnostics.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.455,
+    "summary": [
+      "Ran 6 tests in 0.360s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_memory_dispatch_fences.py",
+    "exit_code": 0,
+    "elapsed_seconds": 3.493,
+    "summary": [
+      "Ran 6 tests in 2.942s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_scheduler_recovery.py",
+    "exit_code": 0,
+    "elapsed_seconds": 0.056,
+    "summary": [
+      "Ran 3 tests in 0.002s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_selected_execution.py",
+    "exit_code": 0,
+    "elapsed_seconds": 12.422,
+    "summary": [
+      "Ran 26 tests in 11.962s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_control_settings.py",
+    "exit_code": 0,
+    "elapsed_seconds": 1.094,
+    "summary": [
+      "Ran 24 tests in 0.328s",
+      "OK"
+    ]
+  },
+  {
+    "suite": "test_gateway_saved_work_admission.py",
+    "exit_code": 5,
+    "elapsed_seconds": 0.446,
+    "summary": [
+      "Ran 0 tests in 0.041s",
+      "FAILED (errors=1)"
+    ]
+  }
+]

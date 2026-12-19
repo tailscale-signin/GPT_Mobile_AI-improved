@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.workspace
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction
+import dev.chungjungsoo.gptmobile.data.agent.isToolFailure
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
@@ -17,14 +18,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
-internal enum class GitHubAcceptanceStatus(val label: String) {
-    PASS("Verified"),
-    FAIL("Failed"),
-    BLOCKED("Blocked"),
-    NOT_TESTED("Untested")
-}
-
-internal data class GitHubAcceptanceItem(val requirement: String, val status: GitHubAcceptanceStatus, val detail: String)
 internal data class GitHubCapabilityObservation(
     val label: String,
     val discovered: Boolean?,
@@ -57,7 +50,11 @@ internal data class GitHubWorkflowSnapshot(
     val providerRetryAtMillis: Long? = null,
     val providerOriginalRetryAtMillis: Long? = null,
     val providerRetrySchedulable: Boolean = false,
-    val authorityReviewAvailable: Boolean = false
+    val authorityReviewAvailable: Boolean = false,
+    val approvalRequired: Boolean = false,
+    val excludedRequirements: Int = 0,
+    val inconsistentRequirements: Boolean = false,
+    val unresolvedActivity: Boolean = false
 )
 
 /** Presentation uses persisted verifier output. API success never becomes acceptance evidence. */
@@ -69,54 +66,24 @@ internal object GitHubWorkflowPresentation {
 
     fun snapshot(run: AgentRun, events: List<ToolEvent>, eventWindowComplete: Boolean, verification: JsonObject? = null, evidenceReadFailed: Boolean = false, nowMillis: Long = System.currentTimeMillis(), providerWait: ProviderWaitDeadline? = null): GitHubWorkflowSnapshot {
         val observed = events.filter { it.runId == run.runId }.distinctBy { it.callId.takeIf(String::isNotBlank) ?: it.eventId }
-        val retained = (verification?.get("evidence_retention_complete") as? JsonPrimitive)?.booleanOrNull
+        val retained = (verification?.get("evidence_retention_complete") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
         val ledger = verification?.get("acceptance_ledger") as? JsonObject
         val complete = run.status == AgentRunStatus.COMPLETED &&
             verification?.get("completion_verified") == JsonPrimitive(true) &&
             retained == true &&
-            verification?.get("partial") != JsonPrimitive(true) &&
+            verification["partial"] != JsonPrimitive(true) &&
+            verification.text("task_outcome") !in setOf("PARTIAL", "BLOCKED", "REJECTED", "WAITING_PROVIDER_LIMIT", "WAITING_FOR_CONNECTION") &&
             (ledger == null || ledger["completion_verified"] == JsonPrimitive(true))
-        // Current checkpoints use the acceptance ledger. Legacy records retain their original shape.
-        val requirements = (ledger?.get("requirements") ?: verification?.get("requirements")) as? JsonArray
-        val criteria = requirements.orEmpty().mapNotNull { it as? JsonObject }.map { requirement ->
-            GitHubAcceptanceItem(
-                requirement.text(if (ledger != null) "criterion" else "requirement") ?: "Requested work",
-                when (if (ledger != null) requirement.text("state") else requirement.text("acceptance_state") ?: requirement.text("status")) {
-                    "PASS", "PASSED" -> if (retained == true && !evidenceReadFailed) GitHubAcceptanceStatus.PASS else GitHubAcceptanceStatus.BLOCKED
-                    "FAIL", "FAILED" -> GitHubAcceptanceStatus.FAIL
-                    "BLOCKED" -> GitHubAcceptanceStatus.BLOCKED
-                    else -> GitHubAcceptanceStatus.NOT_TESTED
-                },
-                requirement.text(if (ledger != null) "reason" else "acceptance")?.takeIf(String::isNotBlank) ?: "Acceptance evidence has not been recorded."
-            )
-        }.ifEmpty {
-            listOf(
-                GitHubAcceptanceItem(
-                    "Requested work",
-                    if (complete) {
-                        GitHubAcceptanceStatus.PASS
-                    } else if (evidenceReadFailed || retained == false || run.status == AgentRunStatus.BLOCKED) {
-                        GitHubAcceptanceStatus.BLOCKED
-                    } else {
-                        GitHubAcceptanceStatus.NOT_TESTED
-                    },
-                    if (complete) "The saved verifier confirmed all acceptance criteria." else "No complete acceptance verification is available for this run."
-                )
-            )
-        }
-        val acceptance = when {
-            evidenceReadFailed || retained == false -> GitHubAcceptanceStatus.BLOCKED
-            criteria.any { it.status == GitHubAcceptanceStatus.FAIL } -> GitHubAcceptanceStatus.FAIL
-            complete && criteria.all { it.status == GitHubAcceptanceStatus.PASS } -> GitHubAcceptanceStatus.PASS
-            criteria.any { it.status == GitHubAcceptanceStatus.BLOCKED } || run.status == AgentRunStatus.BLOCKED -> GitHubAcceptanceStatus.BLOCKED
-            else -> GitHubAcceptanceStatus.NOT_TESTED
-        }
+        val requirements = GitHubRequirementProgress.read(verification, retained == true && !evidenceReadFailed)
+        val criteria = requirements.rows
+        val effective = verification?.let(GitHubEffectiveRecovery::resolve)
         val failureCategory = (verification?.get("original_failure") as? JsonObject)?.text("code")?.takeIf(String::isNotBlank)
             ?: verification?.text("verification_failure") ?: typedFailure(run.terminalError)
-            ?: observed.lastOrNull { it.isError || it.status == ToolEventStatus.FAILED }?.let { typedFailure(it.error) ?: jsonObject(it.result)?.text("error_code") }
+            ?: observed.lastOrNull { it.isToolFailure() }?.let { typedFailure(it.error) ?: jsonObject(it.result)?.text("error_code") }
         val failureText = listOfNotNull(run.terminalError, failureCategory).joinToString(" ")
         val failure = ProfileFailureRecord.classify(failureText, nowMillis = nowMillis)
-        val pendingApproval = failure.category == "WAITING_FOR_APPROVAL" ||
+        val pendingApproval = effective?.kind == GitHubEffectiveRecovery.Kind.REVIEW_APPROVAL ||
+            failure.category == "WAITING_FOR_APPROVAL" ||
             ((verification?.get("execution_ledger") as? JsonObject)?.get("pending_approvals") as? JsonArray)?.isNotEmpty() == true ||
             (verification?.get("pending_approvals") as? JsonArray)?.isNotEmpty() == true
         val deterministic = !failure.retryAllowed ||
@@ -131,14 +98,20 @@ internal object GitHubWorkflowPresentation {
             } == true
         val waiting = (failure.retryAfterMillis?.let { it > nowMillis } == true) ||
             (failure.retryAfterMillis == null && (failure.category in setOf("RATE_LIMIT", "CIRCUIT_BREAKER_OPEN") || failureCategory?.let(GitHubFailurePolicy::isRateLimited) == true))
-        val unknown = !eventWindowComplete || run.terminalError?.contains("UNKNOWN", ignoreCase = true) == true || observed.any(::unresolvedEffect)
+        val pendingEffect = observed.any(::unresolvedEffect)
+        val unknown = !eventWindowComplete || run.terminalError?.contains("UNKNOWN", ignoreCase = true) == true || pendingEffect
         val unreconciledGateway = failure.category == "GATEWAY_OUTCOME_UNKNOWN" ||
             observed.any {
                 it.error?.contains("GATEWAY_OUTCOME_UNKNOWN") == true || jsonObject(it.result)?.text("error_code") == "GATEWAY_OUTCOME_UNKNOWN"
             }
-        val unresolvedRemoteOutcome = unreconciledGateway ||
+        val unresolvedRemoteOutcome = effective?.kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME ||
+            unreconciledGateway ||
             failureCategory == "RECONCILIATION_REQUIRED" ||
             (verification?.get("execution_ledger") as? JsonObject)?.text("recovery") == "RECONCILE_REMOTE_OUTCOME"
+        val acceptance = requirements.verdict(
+            completed = complete,
+            blocked = evidenceReadFailed || retained == false || (complete && unknown) || unresolvedRemoteOutcome || pendingApproval || run.status == AgentRunStatus.BLOCKED
+        )
         val recoverable = run.status in terminal && (run.status != AgentRunStatus.COMPLETED || acceptance != GitHubAcceptanceStatus.PASS)
         val reconcileReceipts = failure.category == "OUTPUT_CONTINUATION_PENDING_TOOLS"
         val sourceReadRecovery = failure.isSavedViewUnavailable &&
@@ -148,9 +121,10 @@ internal object GitHubWorkflowPresentation {
             !unresolvedRemoteOutcome &&
             !pendingApproval &&
             verifiedSourceReadRecovery(verification, observed)
-        val effective = verification?.let(GitHubEffectiveRecovery::resolve)
         val providerDeadline = GitHubWorkflowPrerequisites.providerDeadline(run, providerWait, effective?.action)
+            ?.takeUnless { unresolvedRemoteOutcome || pendingApproval }
         val verificationOnly = recoverable &&
+            !requirements.inconsistent &&
             run.synthesisKey == null &&
             run.synthesisSnapshot == null &&
             retained == true &&
@@ -160,12 +134,13 @@ internal object GitHubWorkflowPresentation {
             !pendingApproval &&
             !waiting &&
             effective?.verificationOnly == true
-        val explicitRecoveryBlocked = effective?.kind in setOf(
-            GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY,
-            GitHubEffectiveRecovery.Kind.WAIT_FOR_PROVIDER,
-            GitHubEffectiveRecovery.Kind.REVIEW_APPROVAL,
-            GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME
-        ) ||
+        val explicitRecoveryBlocked = requirements.inconsistent ||
+            effective?.kind in setOf(
+                GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY,
+                GitHubEffectiveRecovery.Kind.WAIT_FOR_PROVIDER,
+                GitHubEffectiveRecovery.Kind.REVIEW_APPROVAL,
+                GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME
+            ) ||
             effective != null &&
             !effective.continueWork &&
             !verificationOnly &&
@@ -174,7 +149,7 @@ internal object GitHubWorkflowPresentation {
             if (verificationOnly) {
                 add(TaskRecoveryAction.RESUME_VERIFICATION)
             } else if (!explicitRecoveryBlocked) {
-                if (recoverable && !pendingApproval && (!deterministic || reconcileReceipts || sourceReadRecovery) && !waiting && !unreconciledGateway) add(TaskRecoveryAction.CONTINUE_RUN)
+                if (recoverable && !pendingApproval && (!deterministic || reconcileReceipts || sourceReadRecovery) && !waiting && !unresolvedRemoteOutcome) add(TaskRecoveryAction.CONTINUE_RUN)
                 if (recoverable && !pendingApproval && !deterministic && !waiting && !unknown && !unresolvedRemoteOutcome && run.status == AgentRunStatus.FAILED) add(TaskRecoveryAction.RETRY_FAILED_STAGE)
             }
         }
@@ -203,6 +178,7 @@ internal object GitHubWorkflowPresentation {
             failureCategory,
             recovery,
             when {
+                requirements.inconsistent -> "The saved checks disagree. Review the original verification before continuing."
                 providerDeadline != null -> "This control keeps the saved run and its existing checkpoint scheduled at or after the provider deadline. It does not repeat tools or create a new request; the worker rechecks current authority before dispatch."
                 effective?.kind == GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY -> "Refresh the saved profile and connection identities, then review their settings. This read-only action cannot grant access, clear a blocker or resume the request."
                 effective?.kind == GitHubEffectiveRecovery.Kind.WAIT_FOR_PROVIDER -> "The retained provider deadline is shown below. No matching durable waiting owner is available to reschedule; review the saved failure before starting any new work."
@@ -221,15 +197,22 @@ internal object GitHubWorkflowPresentation {
             reconciliationRequired = reconcileReceipts || unresolvedRemoteOutcome,
             lastFreshObservationMillis = observed.filter { it.status == ToolEventStatus.COMPLETED && !it.isError }
                 .mapNotNull { it.completedAt }.maxOrNull(),
-            exactBlocker = criteria.firstOrNull { it.status != GitHubAcceptanceStatus.PASS }?.detail
-                ?: run.terminalError?.takeIf(String::isNotBlank),
+            exactBlocker = when {
+                unresolvedRemoteOutcome -> "Confirm the result of the original operation before continuing."
+                requirements.inconsistent -> "The saved requirement list is incomplete or inconsistent. Review the original verification."
+                else -> criteria.firstOrNull { it.status != GitHubAcceptanceStatus.PASS }?.detail ?: run.terminalError?.takeIf(String::isNotBlank)
+            },
             sourceReadRecoveryAvailable = sourceReadRecovery,
             effectiveRecoveryAction = effective?.action,
             recoveryLabel = if (effective?.verificationOnly == true && !verificationOnly) "Review saved verification" else effective?.takeUnless { it.kind == GitHubEffectiveRecovery.Kind.NONE }?.label,
             providerRetryAtMillis = providerDeadline?.effectiveRetryAt ?: effective?.retryAtMillis,
             providerOriginalRetryAtMillis = providerDeadline?.retryAt ?: effective?.retryAtMillis,
-            providerRetrySchedulable = providerDeadline != null && !pendingApproval && !unresolvedRemoteOutcome && retained != false && !evidenceReadFailed,
-            authorityReviewAvailable = recoverable && effective?.kind == GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY && !evidenceReadFailed
+            providerRetrySchedulable = providerDeadline != null && !requirements.inconsistent && !pendingApproval && !unresolvedRemoteOutcome && retained != false && !evidenceReadFailed,
+            authorityReviewAvailable = recoverable && effective?.kind == GitHubEffectiveRecovery.Kind.REFRESH_AUTHORITY && !evidenceReadFailed,
+            approvalRequired = pendingApproval,
+            excludedRequirements = requirements.excluded,
+            inconsistentRequirements = requirements.inconsistent,
+            unresolvedActivity = unknown
         )
     }
 
@@ -267,7 +250,7 @@ internal object GitHubWorkflowPresentation {
             listOfNotNull(name, action).distinct().joinToString(" · "),
             rows.size,
             rows.count { it.status == ToolEventStatus.COMPLETED && !it.isError },
-            rows.count { it.status == ToolEventStatus.FAILED || it.isError },
+            rows.count { it.isToolFailure() },
             rows.count { it.status in setOf(ToolEventStatus.PENDING, ToolEventStatus.RUNNING) }
         )
     }
@@ -303,4 +286,20 @@ internal object GitHubWorkflowPresentation {
     private fun typedFailure(text: String?): String? = text?.let { code.find(it)?.value }
     private fun jsonObject(value: String?): JsonObject? = value?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
     private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
+}
+
+/** A chat inspection offers only saved continuations. The ViewModel checks ownership again on click. */
+internal fun GitHubWorkflowSnapshot.inspectionAction(): TaskRecoveryAction? = when {
+    reconciliationRequired ||
+        approvalRequired ||
+        inconsistentRequirements ||
+        unresolvedActivity ||
+        !eventWindowComplete ||
+        !verificationAvailable ||
+        evidenceComplete != true ||
+        authorityReviewAvailable ||
+        providerRetryAtMillis != null -> null
+    TaskRecoveryAction.RESUME_VERIFICATION in recovery -> TaskRecoveryAction.RESUME_VERIFICATION
+    TaskRecoveryAction.CONTINUE_RUN in recovery && effectiveRecoveryAction == "RESUME_UNFINISHED_WORK" -> TaskRecoveryAction.CONTINUE_RUN
+    else -> null
 }

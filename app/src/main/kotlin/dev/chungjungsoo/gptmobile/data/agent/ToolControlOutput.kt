@@ -11,7 +11,8 @@ internal object ToolControlOutput {
     fun requestedJson(text: String): Boolean = listOf(
         Regex("""(?i)\b(?:respond|reply|return|output|answer|format|write|provide|show|give|generate|produce|convert|serialize)\b[^.!?\n]{0,80}\b(?:json|schema|code example|code sample|tool.call example)\b"""),
         Regex("""(?i)\b(?:json|schema|code)\s+(?:example|sample|format|only|output|response)\b"""),
-        Regex("""(?i)\b(?:explain|analyze|debug|review)\b[^.!?\n]{0,40}\b(?:this|following)\s+(?:json|code|schema)\b""")
+        Regex("""(?i)\b(?:explain|analyze|debug|review)\b[^.!?\n]{0,40}\b(?:this|following)\s+(?:json|code|schema)\b"""),
+        Regex("""(?i)\b(?:show|return|output|provide|explain|document)\b[^!?\n]{0,80}\bmessage\.part\.v1\b""")
     ).any { it.containsMatchIn(text) }
     fun isControl(text: String): Boolean {
         val obj = runCatching { Json.parseToJsonElement(text.trim()) as? JsonObject }.getOrNull() ?: return false

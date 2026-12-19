@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "reason": "Preserve repository whitespace gate without changing tests or validation rules. Raw receipts remain unmodified.",
+  "logs": [
+    {
+      "path": "app-search-reservation-tests.log",
+      "original_sha256": "8aaffc377fe11fbb8a47e72ef840978d94cf1ba4196cb93349fc31e729fe64da",
+      "committed_sha256": "da61dd2193c4538759903cb015d74b215f9d2fd57c0c28f9a0fb1ba5ffd58410",
+      "operation": "Removed blank lines only at end of file. Test output lines and raw runner receipts are unchanged.",
+      "previous_unpublished_record": {
+        "path": "app-search-reservation-tests.log",
+        "original_sha256": "1d2537880df60e9e26a9ea63004f7ae36ffe5fd1a7e223c550653f53dcd5d250",
+        "committed_sha256": "1d2537880df60e9e26a9ea63004f7ae36ffe5fd1a7e223c550653f53dcd5d250",
+        "operation": "Replaced with verbatim fresh merged-run log; no normalization applied to this execution.",
+        "previous_unpublished_record": {
+          "path": "app-search-reservation-tests.log",
+          "original_sha256": "05d476b20568ca88f30f50bcb54357c0cc5d2ae74ad3ca8097a0f7c4f3a5feeb",
+          "committed_sha256": "acbaaec9bc3034addc0dbc6ebac7d265bfeeb24707682eafd6ca1f76fd5a1d64",
+          "operation": "Removed blank lines only at end of file; no test output lines changed. Original runner logs remain unmodified."
+        }
+      }
+    },
+    {
+      "path": "crawler-policy-tests.log",
+      "original_sha256": "4713699e600e62a25ceee2ea969aa23a2c71831e7607de14db7fd3060b68750d",
+      "committed_sha256": "1a8d5741655e4dac4ac73c47dc068679e9f5f2990f64414abb581651e54c1586",
+      "operation": "Removed blank lines only at end of file; no test output lines changed. Original runner logs remain unmodified."
+    },
+    {
+      "path": "retrieval-intelligence-tests.log",
+      "original_sha256": "02d851afa8b998d761c30ae9f11ac4baed37b074dcc1b2b2d3f77d29d9aabe38",
+      "committed_sha256": "1638cf7f20d6be912f036e2a1a30a40c71ab37af8c65e08a1adb877169361aa6",
+      "operation": "Removed blank lines only at end of file. Test output lines and raw runner receipts are unchanged.",
+      "previous_unpublished_record": {
+        "path": "retrieval-intelligence-tests.log",
+        "original_sha256": "02d851afa8b998d761c30ae9f11ac4baed37b074dcc1b2b2d3f77d29d9aabe38",
+        "committed_sha256": "02d851afa8b998d761c30ae9f11ac4baed37b074dcc1b2b2d3f77d29d9aabe38",
+        "operation": "Replaced with verbatim fresh merged-run log; no normalization applied to this execution.",
+        "previous_unpublished_record": {
+          "path": "retrieval-intelligence-tests.log",
+          "original_sha256": "66adee4bc5998e0f101658483d9f10045022cee1a42914f9b3520002f86ef039",
+          "committed_sha256": "a38f89c35af529c6e22e5bda4c54924900cf2461f3ec0a8155020c27f92e75d2",
+          "operation": "Removed blank lines only at end of file; no test output lines changed. Original runner logs remain unmodified."
+        }
+      }
+    },
+    {
+      "path": "source-diagnostics-tests.log",
+      "original_sha256": "bec16d072a84968c57bbefd2e058a44baedddd67864fb1a6e35b3fb3d1a3b8da",
+      "committed_sha256": "a76e863d6e6fb808c335885593d5d65e31891ee14acac6f325ad616ec9739ffd",
+      "operation": "Removed blank lines only at end of file; no test output lines changed. Original runner logs remain unmodified."
+    },
+    {
+      "path": "tool-budget-recovery-tests.log",
+      "original_sha256": "fed69105c99009d1a78e4051b304b63d0062963ad8281c2f7158e75e94eb8c34",
+      "committed_sha256": "aec9728d263184fccad36d357b86f21b69d0b4ac4b55d884bc20971f3ff1b72d",
+      "operation": "Removed blank lines only at end of file; no test output lines changed. Original runner logs remain unmodified."
+    },
+    {
+      "path": "crawler-policy-merged-7b-tests.log",
+      "original_sha256": "36d78096a9903bb2f37165025942b2f7e00df7e18cfed647fc6ca34209c2951e",
+      "committed_sha256": "dbd3323a02285a4f928bd18ce5361de6569dfcadebb946ca96701927f1b0d16d",
+      "operation": "Removed blank lines only at end of file. Test output lines and raw runner receipts are unchanged."
+    },
+    {
+      "path": "tool-budget-recovery-merged-7b-tests.log",
+      "original_sha256": "778a63432c3235b3629d050e2d3c9e126ed1b244d771d0b8f6fcc81756557121",
+      "committed_sha256": "f837da96b528d6e4f9f58199c7730c37a837493dbaa20b6d2c14b28f9aa6e180",
+      "operation": "Removed blank lines only at end of file. Test output lines and raw runner receipts are unchanged."
+    }
+  ]
+}

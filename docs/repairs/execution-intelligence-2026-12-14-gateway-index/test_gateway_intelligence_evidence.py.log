@@ -1,0 +1,14 @@
+test_catalog_materializes_only_visible_page_and_respects_new_ownership (test_gateway_intelligence_evidence.EvidenceTests.test_catalog_materializes_only_visible_page_and_respects_new_ownership) ... ok
+test_copilot_unicode_and_branch_contract (test_gateway_intelligence_evidence.EvidenceTests.test_copilot_unicode_and_branch_contract) ... ok
+test_factual_equivalence_and_contradictions (test_gateway_intelligence_evidence.EvidenceTests.test_factual_equivalence_and_contradictions) ... ok
+test_holdout_labels_are_separate_and_unknown_stages_survive (test_gateway_intelligence_evidence.EvidenceTests.test_holdout_labels_are_separate_and_unknown_stages_survive) ... ok
+test_large_tree_and_pinned_directory_continuation (test_gateway_intelligence_evidence.EvidenceTests.test_large_tree_and_pinned_directory_continuation) ... ok
+test_manifest_bindings_only_grant_verified_guidance (test_gateway_intelligence_evidence.EvidenceTests.test_manifest_bindings_only_grant_verified_guidance) ... ok
+test_session_graph_uses_only_observed_blobs_and_no_store (test_gateway_intelligence_evidence.EvidenceTests.test_session_graph_uses_only_observed_blobs_and_no_store) ... ok
+test_six_anchors_survive_packet_and_exact_response_citations (test_gateway_intelligence_evidence.EvidenceTests.test_six_anchors_survive_packet_and_exact_response_citations) ... ok
+test_window_command_and_xaml_handler_are_revision_bound (test_gateway_intelligence_evidence.EvidenceTests.test_window_command_and_xaml_handler_are_revision_bound) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.443s
+
+OK

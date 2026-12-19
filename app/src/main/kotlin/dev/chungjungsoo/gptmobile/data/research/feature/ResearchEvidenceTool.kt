@@ -177,6 +177,12 @@ internal class ResearchEvidenceTool(private val operation: String, private val a
                 val ids = (arguments["versionIds"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content ?: error("Version ID required") } ?: error("Version IDs required")
                 require(ids.size in 2..comparisonLimit && ids.distinct().size == ids.size)
                 val values = ids.map { version(it) }
+                val currentCohorts = values.flatMap { value ->
+                    archive.text(value, authority)?.let { body ->
+                        ResearchCohortOverlapIndex.derive(value, archive.dao.fields(value.versionId), archive.dao.passages(value.versionId), body)
+                    }.orEmpty()
+                }
+                val cohortRelationships = ResearchCohortOverlapIndex.restore(currentCohorts, archive.dao.allWorkStudies().filter { row -> values.any { it.workId == row.workId } })
                 buildJsonObject {
                     put(
                         "comparison",
@@ -196,7 +202,9 @@ internal class ResearchEvidenceTool(private val operation: String, private val a
                             }
                         )
                     )
-                    put("limitations", "Historical version comparison. Shared or unknown study families must not be counted as independent studies. No pooled effect or overall truth score is computed.")
+                    put("cohortOverlap", Json.encodeToJsonElement(ResearchCohortOverlapIndex.analyze(cohortRelationships)))
+                    put("distinctPublicationCount", values.map { it.workId }.distinct().size)
+                    put("limitations", "Historical version comparison. CANDIDATE_SHARED_STUDY means the same reported registration; CONFIRMED_SAME_COHORT_ID means the same explicitly reported, registry-scoped cohort identity. Neither estimates participant overlap. Missing relationships do not establish independent cohorts. Distinct publications remain separate. No pooled effect or overall truth score is computed.")
                 }
             }
         }

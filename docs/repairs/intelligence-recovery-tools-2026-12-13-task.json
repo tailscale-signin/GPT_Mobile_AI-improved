@@ -1,0 +1,51 @@
+{
+  "schema": "gptmobile.engineering-task.v1",
+  "task": "intelligence-recovery-tools-2026-12-13",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "baseBranch": "feature/windows-native-benchmark-kit",
+  "baseSha": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+  "baseTree": "530ab9269c39c5037adc219d1bd69f489c1faea6",
+  "workingBranch": "work/recovery-tools-20261213",
+  "parentPullRequest": 2651,
+  "owner": "tool-delivery",
+  "intent": "Implement CON-01..06 and TOOL-01..05 through existing operation, budget, journal and recovery owners. Preserve unknown mutations, original scope/debt and concurrent work.",
+  "checkpointScope": "Development checkpoint only; no attached runtime engineering store and no controller acceptance receipt fabricated.",
+  "state": "IMPLEMENTED_HOST_VERIFIED",
+  "requirements": [
+    "CON-01",
+    "CON-02",
+    "CON-03",
+    "CON-04",
+    "CON-05",
+    "CON-06",
+    "TOOL-01",
+    "TOOL-02",
+    "TOOL-03",
+    "TOOL-04",
+    "TOOL-05"
+  ],
+  "validation": [
+    {
+      "kind": "production-owner-host-regressions",
+      "tests": 46,
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-recovery-tools-2026-12-13/host-receipt.json",
+      "limits": "Explicit AtomicFile, platform, service and small-compaction boundary ports; no Android or end-to-end provider qualification."
+    },
+    {
+      "kind": "existing-instant-pro-search-host",
+      "tests": 30,
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-recovery-tools-2026-12-13/instant-pro-search-receipt.json"
+    },
+    {
+      "kind": "ktlint-changed-kotlin",
+      "result": "PASS"
+    },
+    {
+      "kind": "git-diff-check",
+      "result": "PASS"
+    }
+  ],
+  "integration": "Companion delivery lane wires ChatRepository effects, Gateway admission and answer synthesis. Root owns shared reference regeneration and hosted/native release gates; no runtime controller acceptance is claimed."
+}

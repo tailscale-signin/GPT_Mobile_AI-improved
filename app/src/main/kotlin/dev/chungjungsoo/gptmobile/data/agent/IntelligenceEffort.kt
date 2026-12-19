@@ -1,0 +1,158 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.serialization.Serializable
+
+/**
+ * User-facing permission to spend optional effort, not a latency guarantee,
+ * model selection, authorization, or reason to omit a required task criterion.
+ * Stable enum names are persisted; ordinal is only used for the five-stop UI.
+ */
+@Serializable
+enum class IntelligenceEffort(
+    val title: String,
+    val targetSeconds: LongRange,
+    val optionalToolCalls: Int,
+    val optionalSpecialists: Int,
+    val optionalVerificationPasses: Int
+) {
+    INSTANT("Instant", 1L..5L, 2, 0, 0),
+    FAST("Fast", 5L..15L, 5, 0, 1),
+    BALANCED("High", 15L..45L, 16, 1, 1),
+    DEEP("Extra High", 45L..180L, 64, 3, 2),
+    PRO("Pro", 180L..900L, 256, 5, 3);
+
+    internal val budget: EffortBudget
+        get() = when (this) {
+            INSTANT -> EffortBudget(2, 8, 2, 4_096, 768, 3_000L, 1, 0)
+            FAST -> EffortBudget(3, 12, 4, 8_192, 1_536, 6_000L, 2, 1)
+            BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2)
+            DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3)
+            PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4)
+        }
+
+    /** Stable Combined policy stops, independent of enum ordering. */
+    internal val combinedStop: Int get() = when (this) {
+        INSTANT -> 0
+        FAST -> 25
+        BALANCED -> 50
+        DEEP -> 75
+        PRO -> 100
+    }
+
+    // Preserve persisted nominal limits for accepted plans. Fresh ordinary chats
+    // reserve enough general calls for acquisition and an optional page fallback.
+    internal val ordinaryToolCalls: Int get() = when (this) {
+        INSTANT -> 3
+        FAST -> 5
+        BALANCED -> 16
+        DEEP -> 32
+        PRO -> 256
+    }
+
+    val targetLabel: String
+        get() = when (this) {
+            INSTANT -> "1–3 sec (simple tasks)"
+            FAST -> "5–15 sec"
+            BALANCED -> "15–45 sec"
+            DEEP -> "45 sec–3 min"
+            PRO -> "10–30 sec initial answer target"
+        }
+
+    val description: String
+        get() = when (this) {
+            INSTANT -> "Answer directly, with extra checks for uncertain facts."
+            FAST -> "Use lightweight reasoning and targeted checks."
+            BALANCED -> "Balance response time with source coverage and review."
+            DEEP -> "Explore multiple perspectives and check competing evidence."
+            PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
+        }
+
+    companion object {
+        fun fromSlider(value: Int): IntelligenceEffort = entries[value.coerceIn(0, entries.lastIndex)]
+    }
+}
+
+/** Requested ceilings. A result count or a latency target is never a quota to fill. */
+internal data class EffortBudget(
+    val searches: Int,
+    val results: Int,
+    val pages: Int,
+    val context: Int,
+    val output: Int,
+    val searchMillis: Long,
+    val parallelism: Int,
+    val advisoryCalls: Int
+) {
+    /** A status answer still needs space for evidence, uncertainty and citations. */
+    fun lookupOutput(limit: Int, detail: ResponseDetail): Int {
+        val demand = when (detail) {
+            ResponseDetail.CONCISE -> 512
+            ResponseDetail.NORMAL -> 768
+            ResponseDetail.DETAILED -> 1536
+        }
+        return minOf(limit.takeIf { it > 0 } ?: output, output, demand)
+    }
+
+    fun generation(contextLimit: Int, outputLimit: Int, requiredInput: Int, requiredWords: Int = 0, concise: Boolean = false, detailed: Boolean = false): Pair<Int, Int> {
+        val preferred = when {
+            concise -> output / 2
+            detailed -> output * 2
+            else -> output
+        }
+        // Allow a large current request or explicit length to grow the soft target.
+        val requested = maxOf(preferred.toLong(), requiredWords.toLong() * 2L)
+            .coerceAtMost((outputLimit.takeIf { it > 0 } ?: Int.MAX_VALUE).toLong())
+        val window = maxOf(context.toLong(), requiredInput.toLong() + requested + 1024L, requested * 3L)
+            .coerceAtMost(contextLimit.toLong()).toInt()
+        val cap = minOf(requested, maxOf(1L, window / 3L)).toInt()
+        return window to cap
+    }
+}
+
+/** Pure policy. Execution owners retain their hard limits, costs and grants. */
+internal object IntelligenceEffortController {
+    /**
+     * A ceiling on optional work, preserving the required allowance without
+     * increasing the original hard limit. Used for fresh admissions only.
+     */
+    fun toolAllowance(effort: IntelligenceEffort, hardLimit: Int, requiredCalls: Int): Int {
+        require(hardLimit >= 0 && requiredCalls >= 0)
+        val optional = effort.optionalToolCalls.toLong() + requiredCalls
+        return minOf(hardLimit.toLong(), optional).toInt()
+    }
+
+    fun specialists(effort: IntelligenceEffort, authorized: Int, required: Int): Int {
+        require(authorized >= 0 && required >= 0)
+        return minOf(authorized.toLong(), required.toLong() + effort.optionalSpecialists).toInt()
+    }
+
+    fun reviewPasses(effort: IntelligenceEffort, authorized: Int, required: Int): Int {
+        require(authorized >= 0 && required >= 0)
+        return minOf(authorized.toLong(), required.toLong() + effort.optionalVerificationPasses).toInt()
+    }
+
+    /** Early completion is allowed at every level only once required work is settled. */
+    fun shouldContinueOptionalWork(
+        effort: IntelligenceEffort,
+        elapsedMillis: Long,
+        requiredWorkSettled: Boolean,
+        usefulAnswerReady: Boolean,
+        additionalWorkUseful: Boolean
+    ): Boolean {
+        require(elapsedMillis >= 0)
+        if (!requiredWorkSettled || !usefulAnswerReady) return true
+        return additionalWorkUseful && elapsedMillis < effort.targetSeconds.last * 1000L
+    }
+}
+
+/** Immutable metadata of this accepted run, not the mutable composer preference or an authority grant. */
+internal class AcceptedIntelligenceEffortScope(
+    val effort: IntelligenceEffort?,
+    profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null
+) : AbstractCoroutineContextElement(Key) {
+    val profileReasoningPreferences = profileReasoningPreferences?.toMap()
+
+    companion object Key : CoroutineContext.Key<AcceptedIntelligenceEffortScope>
+}

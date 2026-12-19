@@ -251,6 +251,8 @@ class GitHubVerificationFaultTest {
             errorCode = "GATEWAY_OUTCOME_UNKNOWN",
             failureDetails = buildJsonObject {
                 put("requires_reconciliation", true)
+                put("failed_stage", "tool_dispatch")
+                put("recovery_action", "RECONCILE_REMOTE_OUTCOME")
                 put("remote_acceptance", "UNKNOWN")
                 put("request_replay_allowed", false)
             }
@@ -266,6 +268,10 @@ class GitHubVerificationFaultTest {
         assertEquals(JsonPrimitive("UNKNOWN"), fallback.failure.failureDetails?.get("remote_acceptance"))
         assertTrue(fallback.failure.failureDetails?.get("verification_failure") is JsonObject)
         assertFalse(fallback.report.toString().contains("private exception text"))
+        val cause = requireNotNull(GitHubCausalFailure.capture(fallback.report))
+        assertEquals(JsonPrimitive("GATEWAY_OUTCOME_UNKNOWN"), cause["code"])
+        assertEquals(JsonPrimitive("tool_dispatch"), cause["failed_stage"])
+        assertEquals(JsonPrimitive("RECONCILE_REMOTE_OUTCOME"), cause["recovery_action"])
         assertTrue(fallback.text.contains("0 report success"))
         assertFalse(fallback.report.containsKey("verified_criteria"))
     }

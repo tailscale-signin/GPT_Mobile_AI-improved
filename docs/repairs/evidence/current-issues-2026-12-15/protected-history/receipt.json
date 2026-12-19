@@ -1,0 +1,113 @@
+{
+  "head": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "production_revision": null,
+  "runner_sha256": "01b4038939faf43f4097ae6b3b52818b3dff7d604669f1acc3f3d8a6a54c0f84",
+  "test_sha256": "837fe95af57ae6688862e37a71d74bdbd9f33e9b4abcc34b4c46e73299251864",
+  "whole": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapacityAdmissionObservation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/CapacityAdmissionEvidence.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaAdmissionEvidence.kt"
+  ],
+  "slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt",
+      "compiled_file": "RequestAdmission.kt",
+      "compiled_sha256": "31f90297f7d36a2ca6f9482317269aeb9820bc74df32b53ea153e153f55fd8f2",
+      "scope": "Exact capacity DTOs and estimation safety functions; no request serialization or provider dispatch is invoked."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+      "compiled_file": "AgentContracts.kt",
+      "compiled_sha256": "7ad187986c7c42c4b3cab836ea0ab590264977cf9b8f68b7c67368daa0f27fc2",
+      "scope": "Exact tool schema DTOs."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt",
+      "compiled_file": "AgentContractVersion.kt",
+      "compiled_sha256": "e68827ca0c7996dc2e1c014d66f8a13a96484f26bd5b350ce823eb20792c2939",
+      "scope": "Exact contract version DTO."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
+      "compiled_file": "ProviderRouteCapacity.kt",
+      "compiled_sha256": "6a8494d956431fdd56116e811ebe6361947a69619ce7810e9cf2fcea5bbfe378",
+      "scope": "Actual consumed-capacity value type; live route lookups excluded."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
+      "compiled_file": "PromptBudgetReceipt.kt",
+      "compiled_sha256": "04883332f3c8e64dd0c97c0d4628ebbb2747cbd07a2f6174c8509c0b0e25c7c3",
+      "scope": "Actual budget DTO; unused in the tested planning rejection."
+    },
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
+      "compiled_file": "ResearchHash.kt",
+      "compiled_sha256": "34565eda84cda1354f604f8543ecc6e1d09cebcd0f5f9d42ad3d2efd40d081d1",
+      "scope": "Exact identity hash function."
+    }
+  ],
+  "ports": {
+    "MessageBoundary.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.database.entity\nimport kotlinx.serialization.json.*\n\ndata class AttachmentBoundary(val filePathForDisplay: String, val mimeType: String = \"text/plain\", val sizeBytes: Long = 0, val extractedText: String? = null, val extractionNote: String? = null)\ndata class MessageV2(val id: Int = 0, val chatId: Int = 1, val content: String, val attachments: List<AttachmentBoundary> = emptyList())\n",
+      "scope": "Conversation input DTO boundary only; Room and Android attachment extraction are outside scope."
+    },
+    "UnusedPlannerBoundaries.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.context\nimport kotlinx.serialization.json.*\n\ntypealias ProviderTokenCalibrationEvidence = Unit\nobject MemoryTokenWindow {\n    fun continuityTurn(turns: List<ConversationTurn>, limit: Int, question: String, cost: (ConversationTurn) -> Int): ConversationTurn? = error(\"Successful optional-history selection is outside this fixture\")\n    fun forQuestion(turns: List<ConversationTurn>, limit: Int, question: String, cost: (ConversationTurn) -> Int): List<ConversationTurn> = error(\"Successful optional-history selection is outside this fixture\")\n}\nclass CombinedPass(val estimatedPromptTokens: Int)\nclass CombinedCorpusMultipassPlan(val passes: List<CombinedPass>)\nobject CombinedCorpusMultipass {\n    fun plan(turns: List<ConversationTurn>, prompt: String, settings: TokenBudgetSettings, combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext?): CombinedCorpusMultipassPlan = error(\"Combined is outside this fixture\")\n}\n",
+      "scope": "All optional selection and Combined ports throw if entered; unused calibration payload is null."
+    },
+    "UnusedAgentBoundaries.kt": {
+      "code": "package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n\nclass CombinedRequestedPolicy(val singlePass: Boolean = false)\nval CombinedRequestedPolicy.incrementalSynthesis: Boolean get() = error(\"Combined is outside this fixture\")\nclass CombinedExecutionContext(val requested: CombinedRequestedPolicy)\nclass GitHubToolContextBudgetException: IllegalStateException() {\n    val admissionCapacityTokens: Int? get() = error(\"Schema-catalog exception is outside this fixture\")\n    fun withAdmissionEvidence(value: JsonObject): GitHubToolContextBudgetException = error(\"Schema-catalog exception is outside this fixture\")\n}\n",
+      "scope": "Non-tested exception type is only a catch target. No planner, coverage, request exception or projection logic is replaced."
+    }
+  },
+  "source_hashes": {
+    "docs/repairs/evidence/github-conformance-delivery-search-2026-11-28/conformance-and-fixtures/helpers.py": "dbe2f78a730ed4b252b8152016298ed2b07d89145c14101d2c15adb8f91a4136",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt": "0a92d8d51ed1d4f8e295717e705dd7b24920aca459084d78cddc047b67245c1c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextCostBreakdown.kt": "3676343167ba6dbd19ac80244298cb7290b79579c09a038c7635af808472e3d6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt": "0777a997061b01fd09f1128fba85c85a2d3272ed4b60297e8170896a070eeaba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt": "fbe16e9038fb851d3613cda9ded2648ac6a1a4a70907da52d807cfe7c6dd3bd6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt": "9c7478f58071a04e16bfb2b6780f96deabd8e7d3536fcdae04f8f360a83a45a7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestCapacityException.kt": "5ffcaabfdbf8e4c5d85138201fa4e9f84feab6fbd04a52f0c620ec24e01897b1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapacityAdmissionObservation.kt": "51eea57a0eab17ad16dc7f718e0268d7fcff4a02e0dcc140ca868a128343d160",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/CapacityAdmissionEvidence.kt": "b574163737e0da6e55d695a6d72665e10ec1f2779e776ba34527ddf90e25000a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaAdmissionEvidence.kt": "baebfbe737f9f7901cff595d5fa399782a70e8494d8fb64993fa82010b96aaeb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestAdmission.kt": "5c142d272f0e1e483cfc2c1472ad3ab5e8835f32551faed1ab68f4d2dd12d49b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "67acb00795436b9e550d83d32329995f56d73e709bf9ac73ec7c8ca8b57e0f8c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContractValidation.kt": "8b445e03781a6ebb533e294af06920abdaabc5f5be4a012ea4b8aa5f0dc5c9fe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt": "db30222199badf5d69a8cdd6b3fb5ceb30dc67b843269cf7e2052ee25d42a750",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt": "c3130566d21415d87082191fcd538b753e4275898e9440070a61429cf7af9002",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "a77a314385285572e3ef285b23689d283ab20986571d2f85be437e068356e9c6",
+    "gradle/verification-metadata.xml": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+  },
+  "compile_exit": 0,
+  "dependency_hashes": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+  },
+  "limits": "Actual protected-history planner, coverage, exception, capacity binding wrapper and bounded count/hash projection. No Android, database, provider serializer, report exporter, HTTP, live route or dispatch; unused optional-history and Combined paths throw.",
+  "junit_exit": 0,
+  "working_tree_source_hashes": true,
+  "tests": 5,
+  "status": "PASSED",
+  "inputs_unchanged": true
+}

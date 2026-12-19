@@ -5,6 +5,10 @@ import threading
 import time
 import uuid
 from v14.mcp_protocol import MODERN_VERSION, modern_params, discovery, failure_category
+from v14.signed_mcp_manifest import guard_dispatch
+from v14.github_credential_use import (credential_snapshot, is_github_connection,
+    require_current_snapshot, require_mcp_github_credential_use)
+from v14.agent_process import validate_worker_environment
 
 LEGACY_VERSIONS = frozenset({'2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'})
 
@@ -35,6 +39,10 @@ class Circuit:
             elif not failed:
                 self.until = 0
 
+    def abandon(self):
+        with self.lock:
+            self.probing = False
+
     def snapshot(self):
         with self.lock:
             return {'state': 'half-open' if self.probing else 'open' if self.failures >= self.threshold else 'closed',
@@ -45,6 +53,22 @@ def install_mcp_resilience(runtime):
     base = runtime.PersistentMCPStdioSession
 
     class SupervisedSession(base):
+        def _filter_worker_environment(self, environment):
+            # Explicit release-purpose grants are a configuration error. Ambient
+            # signing material and its aliases are omitted from ordinary tools.
+            # Preserve existing explicitly selected provider authentication.
+            configured = self.cfg.get('env', {})
+            if isinstance(configured, dict):
+                validate_worker_environment({str(k): str(v) for k, v in configured.items()})
+            filtered = {}
+            for name, value in environment.items():
+                try:
+                    validate_worker_environment({name: value})
+                except ValueError:
+                    continue
+                filtered[name] = value
+            return filtered
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.circuit = Circuit()
@@ -53,11 +77,45 @@ def install_mcp_resilience(runtime):
             self.queued_bytes = 0
             self.last_outcome = None
             self.last_failure = None
+            self._github_admission = None
+
+        def _check_admission(self):
+            if self._github_admission is not None:
+                require_current_snapshot(self._github_admission)
 
         def _spawn(self):
+            guard_dispatch(runtime, self.server_name, self.cfg, 'tools/list', None)
             with self.queue_lock:
                 self.queued_bytes = 0
+            require_mcp_github_credential_use(self.server_name, self.cfg)
             super()._spawn()
+
+        def _send_json(self, payload):
+            if not self.is_alive():
+                raise RuntimeError('MCP server ' + self.server_name + ' is not running')
+            encoded = json.dumps(payload, ensure_ascii=False) + '\n'
+            with self.write_lock:
+                # The pipe lock can wait after call admission. Cancellation
+                # notifications and replies remain available for cleanup.
+                if payload.get('method') not in {None, 'notifications/cancelled'}:
+                    try:
+                        require_mcp_github_credential_use(self.server_name, self.cfg)
+                        # Configuration can be revoked while waiting for this
+                        # physical pipe lock. Handshake traffic needs the same
+                        # signed configuration; tool calls also need the catalog.
+                        method = payload.get('method')
+                        guard_dispatch(runtime, self.server_name, self.cfg,
+                            method if method in {'tools/list', 'tools/call'} else 'tools/list', payload.get('params'))
+                        self._check_admission()
+                    except PermissionError:
+                        if self.last_outcome and self.last_outcome['requestId'] == payload.get('id'):
+                            self.last_outcome.update(dispatchState='NOT_DISPATCHED', outcome='NOT_DISPATCHED')
+                        raise
+                try:
+                    self.process.stdin.write(encoded)
+                    self.process.stdin.flush()
+                except Exception as error:
+                    raise RuntimeError('Failed writing to MCP server ' + self.server_name) from error
 
         def _reader_loop(self):
             proc, output = self.process, self.stdout_queue
@@ -148,6 +206,7 @@ def install_mcp_resilience(runtime):
             requested = self.cfg.get('protocolVersion', runtime.MCP_DEFAULT_PROTOCOL_VERSION)
             if requested in {MODERN_VERSION, 'auto'}:
                 request_id = self._next_id()
+                require_mcp_github_credential_use(self.server_name, self.cfg)
                 self._send_json({'jsonrpc': '2.0', 'id': request_id, 'method': 'server/discover',
                                  'params': modern_params({}, runtime.GATEWAY_VERSION)})
                 response = self._wait_for_response(request_id, runtime.MCP_STARTUP_TIMEOUT_SECONDS,
@@ -169,6 +228,7 @@ def install_mcp_resilience(runtime):
             if requested not in LEGACY_VERSIONS:
                 raise ValueError('Configured MCP revision requires a separate modern adapter')
             request_id = self._next_id()
+            require_mcp_github_credential_use(self.server_name, self.cfg)
             self._send_json({'jsonrpc': '2.0', 'id': request_id, 'method': 'initialize', 'params': {
                 'protocolVersion': requested, 'capabilities': {},
                 'clientInfo': {'name': 'private-gateway', 'version': runtime.GATEWAY_VERSION}}})
@@ -179,12 +239,21 @@ def install_mcp_resilience(runtime):
             self.protocol_version = result['protocolVersion']
             self.server_info = result.get('serverInfo', {})
             self.server_capabilities = result.get('capabilities', {})
+            require_mcp_github_credential_use(self.server_name, self.cfg)
             self._send_json({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
             runtime.logger.info('Initialized supervised MCP session: %s protocol=%s', self.server_name, self.protocol_version)
 
         def call(self, method, params=None, inactivity_timeout=60, absolute_timeout=180,
                  progress_callback=None, cancel_event=None):
             end = time.monotonic() + max(0.01, min(float(absolute_timeout), 900))
+            # The call lock can span both suspension and a subsequent resume.
+            # Record a denial only under the lock, without changing the active call.
+            admission, denial = None, None
+            if is_github_connection(self.server_name, self.cfg):
+                try:
+                    admission = credential_snapshot()
+                except PermissionError as error:
+                    denial = error
             acquired = False
             while time.monotonic() < end:
                 if cancel_event is not None and cancel_event.is_set():
@@ -196,17 +265,24 @@ def install_mcp_resilience(runtime):
                 raise TimeoutError('MCP queue deadline exceeded before dispatch')
             request_id, timer, entered = None, None, False
             self.last_outcome = None
+            self._github_admission = admission
             try:
+                if denial is not None:
+                    raise denial
+                self._check_admission()
                 if getattr(runtime, 'gateway_draining', False):
                     raise InterruptedError('Gateway is draining; MCP dispatch stopped')
+                require_mcp_github_credential_use(self.server_name, self.cfg)
                 self.circuit.enter()
                 entered = True
                 self.deadline = end
+                guard_dispatch(runtime, self.server_name, self.cfg, method, params)
                 self.ensure_started()
                 if getattr(runtime, 'gateway_draining', False):
                     raise InterruptedError('Gateway stopped during MCP startup')
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError('MCP cancelled before dispatch')
+                guard_dispatch(runtime, self.server_name, self.cfg, method, params)
                 remaining = end - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError('MCP startup consumed request deadline')
@@ -227,12 +303,24 @@ def install_mcp_resilience(runtime):
                 token = uuid.uuid4().hex if method == 'tools/call' else None
                 if token:
                     arguments['_meta'] = dict(arguments.get('_meta') or {}, progressToken=token)
+                require_mcp_github_credential_use(self.server_name, self.cfg)
+                self._check_admission()
                 self.calls += 1
                 self.last_outcome = {'method': method, 'requestId': request_id, 'dispatchState': 'DISPATCHING', 'outcome': 'UNKNOWN_OUTCOME'}
                 runtime.increment_mcp_metric('rpc_calls')
                 self._send_json({'jsonrpc': '2.0', 'id': request_id, 'method': method, 'params': arguments})
                 response = self._wait_for_response(request_id, max(0.01, float(inactivity_timeout)), remaining,
                                                    token, progress_callback, cancel_event)
+                # A completed external operation remains dispatched even if its
+                # authority was withdrawn during the wait. Withhold its result;
+                # never turn this into permission to replay the original call.
+                try:
+                    guard_dispatch(runtime, self.server_name, self.cfg, method, params)
+                    require_mcp_github_credential_use(self.server_name, self.cfg)
+                    self._check_admission()
+                except PermissionError:
+                    self.last_outcome.update(dispatchState='RESPONDED', outcome='WITHHELD_AUTHORITY_CHANGED')
+                    raise
                 self.last_used_monotonic = time.monotonic()
                 self.circuit.finish(False)  # A valid RPC error still proves transport health.
                 entered = False
@@ -251,7 +339,10 @@ def install_mcp_resilience(runtime):
                                      'dispatchState': self.last_outcome['dispatchState'] if self.last_outcome else 'NOT_DISPATCHED',
                                      'outcome': self.last_outcome['outcome'] if self.last_outcome else 'NOT_DISPATCHED'}
                 if entered:
-                    self.circuit.finish(not isinstance(exc, InterruptedError))
+                    if isinstance(exc, PermissionError):
+                        self.circuit.abandon()
+                    else:
+                        self.circuit.finish(not isinstance(exc, InterruptedError))
                     self.failures += 1
                     runtime.increment_mcp_metric('rpc_failures')
                     if isinstance(exc, TimeoutError):
@@ -265,6 +356,7 @@ def install_mcp_resilience(runtime):
                     timer.cancel()
                     timer.join()
                 self.deadline = None
+                self._github_admission = None
                 self.call_lock.release()
 
         def close(self, terminate=True):
@@ -336,8 +428,10 @@ def install_mcp_resilience(runtime):
     def call(server_name, method, params=None, progress_callback=None, cancel_event=None):
         session = runtime.get_mcp_session(server_name)
         cfg = session.cfg
+        require_mcp_github_credential_use(server_name, cfg)
         catalogue = getattr(runtime, 'gateway_catalogue', None) if method == 'tools/call' else None
         contract = catalogue.execution_contract(server_name, cfg, (params or {}).get('name')) if catalogue else None
+        guard_dispatch(runtime, server_name, cfg, method, params)
         try:
             result = session.call(method, params, inactivity_timeout=float(cfg.get('timeoutSeconds', runtime.MCP_CALL_INACTIVITY_TIMEOUT_SECONDS)),
                                   absolute_timeout=float(cfg.get('absoluteTimeoutSeconds', runtime.MCP_CALL_ABSOLUTE_TIMEOUT_SECONDS)),

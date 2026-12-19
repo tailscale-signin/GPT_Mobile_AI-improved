@@ -1,0 +1,48 @@
+{
+  "schema": "gptmobile.python-module-qualification.v1",
+  "module": "test_benchmark_export_qualification",
+  "equivalent_command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "scripts/tests",
+    "-p",
+    "test_benchmark_export_qualification.py",
+    "-v"
+  ],
+  "repository": "/workspace/scratch/adc94690a791/repo",
+  "source_revision_before": "d2386cefcd46695688eb000fe62ce15704558bd7",
+  "source_revision_after": "f17d150538501bc75766d0e517565ab68016d7db",
+  "source_state": "Exact working source hashes captured before and after the complete module run; no repository edits by this qualification.",
+  "started_at_utc": "2026-12-14T10:18:50.117794+00:00",
+  "elapsed_seconds": 17.170798,
+  "python_version": "3.12.16",
+  "discovered_cases": 116,
+  "tests_run": 116,
+  "failures": [],
+  "errors": [],
+  "skipped": [],
+  "expected_failures": [],
+  "unexpected_successes": [],
+  "successful": true,
+  "source_bytes_unchanged": true,
+  "source_sha256_before": {
+    "scripts/tests/test_benchmark_export_qualification.py": "176179b9274800b10376da2fbb7a11744ca583ea2f779a06b03dbdde620d1372",
+    "scripts/qualify_benchmark_exports.py": "48e4c44c3196727ee30b11f4b7e708c412c7ba0b4240f120faaf02d96b5e19a7",
+    "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38"
+  },
+  "source_sha256_after": {
+    "scripts/tests/test_benchmark_export_qualification.py": "176179b9274800b10376da2fbb7a11744ca583ea2f779a06b03dbdde620d1372",
+    "scripts/qualify_benchmark_exports.py": "48e4c44c3196727ee30b11f4b7e708c412c7ba0b4240f120faaf02d96b5e19a7",
+    "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38"
+  },
+  "loaded_repository_source_sha256": {
+    "scripts/qualify_benchmark_exports.py": "48e4c44c3196727ee30b11f4b7e708c412c7ba0b4240f120faaf02d96b5e19a7",
+    "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+    "scripts/tests/test_benchmark_export_qualification.py": "176179b9274800b10376da2fbb7a11744ca583ea2f779a06b03dbdde620d1372"
+  },
+  "log_sha256": "ad6ed25bf4b483a5c7ff64c99dc2686189e51ebbfef85c451f40741d20184a2d",
+  "scope": "Complete benchmark export qualification unittest module. No Android execution, physical benchmark run, device/provider qualification, inventory generation, staging or commit."
+}

@@ -490,7 +490,8 @@ class GitHubOperationToolTest {
             }
         }
         val read = GitHubOperationTool("github_read", backend, "reserve")
-        val budget = dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = 4, githubTask = true))
+        val budget = dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget(dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits(maxToolCalls = 4, githubTask = true, githubTaskRequest = "Run validation tests"))
+        budget.updateVerificationBudget(1, 0)
         val bound = budget.bind(read)
         val results = coroutineScope {
             (0..7).map { index ->
@@ -918,6 +919,22 @@ class GitHubOperationToolTest {
         assertTrue(backend.calls.isEmpty())
         operation.execute("corrected", correction.getValue("arguments").jsonObject)
         assertEquals("retained-source", backend.calls.single()["evidence_id"]?.jsonPrimitive?.content)
+    }
+
+    @Test fun malformedMixedSavedCursorNeverReturnsAnInvalidCorrection() = runBlocking {
+        val backend = Backend()
+        val tool = GitHubOperationTool("github_pr", backend, "invalid-saved-cursor")
+        for (cursor in listOf(JsonPrimitive(42), JsonPrimitive("not-a-cursor"))) {
+            val input = buildJsonObject {
+                put("view_cursor", cursor)
+                put("evidence_id", "unrelated-handle")
+            }
+            val rejected = tool.execute("invalid-${cursor.content}", input)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            assertFalse("correction_call" in (rejected.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertTrue(backend.calls.isEmpty())
     }
 
     @Test fun shortWorkspaceCommandsKeepTheirRepositoryAndWriteCatalog() {

@@ -25,7 +25,9 @@ class DiagnosticLogSnapshot internal constructor(
     val omissionReason: String? = null,
     val sourceFailures: Map<String, String> = emptyMap(),
     private val snapshotDirectory: File? = null,
-    val droppedCriticalRecords: Long = 0
+    val droppedCriticalRecords: Long = 0,
+    val captureEpoch: Long? = null,
+    val snapshotId: String = java.util.UUID.randomUUID().toString()
 ) : Closeable {
     val recordCount: Long get() = sources.sumOf { it.recordCount }
     val byteCount: Long get() = sources.sumOf { it.byteCount }

@@ -1,0 +1,69 @@
+{
+  "schema": "gptmobile.engineering-task.v1",
+  "task_id": "intelligence-recovery-diagnostics-2026-12-13",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+  "working_branch": "work/recovery-diagnostics-20261213",
+  "parent_pr": 2651,
+  "intent": "Implement DIAG-01 through DIAG-06: pre-allocation diagnostic processing admission, bounded sanitizer traversal and output, pressure-aware production wiring, explicit conversation privacy authority, and minimal fatal-failure reporting.",
+  "state": "IMPLEMENTED_HOST_VERIFIED_PENDING_INTEGRATION",
+  "requirements": [
+    "DIAG-01",
+    "DIAG-02",
+    "DIAG-03",
+    "DIAG-04",
+    "DIAG-05",
+    "DIAG-06"
+  ],
+  "constraints": [
+    "Preserve existing task, memory-cache, diagnostic queue, and privacy ownership.",
+    "Unknown conversation authority never becomes unprotected authority.",
+    "Fatal VM failure delegates termination with the original throwable; no ordinary JSON/regex/hash reporting.",
+    "Only this isolated worktree is edited. Parent integrates and publishes; this subtask has no remote mutations.",
+    "Observed issue reports are not device reproductions; executed host tests retain their actual boundaries."
+  ],
+  "validation": {
+    "state": "PASSED",
+    "host_tests": 74,
+    "physical_http_controls": 5,
+    "source_binding": "EXACT_WORKING_TREE_BYTES",
+    "receipt": "docs/repairs/evidence/intelligence-recovery-diagnostics-2026-12-13/processing-peer-host/receipt.json",
+    "commands": [
+      "python3 scripts/validation/diagnostic_processing_host.py --dependencies /tmp/melo-dex-merge-evidence/dependencies --http-dependencies /workspace/scratch/e9534c374e48/http-deps --out /workspace/scratch/44a978eebf96/diag-peer-final",
+      "ktlint 1.3.1 --format changed Kotlin files: exit 0",
+      "git diff --check: exit 0"
+    ],
+    "canonical_validation_owner": "parent integration",
+    "device_reproduction": "NOT_RUN",
+    "not_run": [
+      "Android recorder lifecycle and issue repository integration",
+      "Android key vault/preferences persistence",
+      "Live provider TLS/DNS and Android network behavior",
+      "Full Android build"
+    ]
+  },
+  "checkpoint": "All six DIAG requirements implemented in the isolated worker checkout. Root integration owns final chat/run metadata wiring, schema generation, canonical gates and release.",
+  "observed_reports": {
+    "allocation_failure_during_diagnostic_redaction": [
+      3745,
+      3747
+    ],
+    "coroutine_context_failure_reported": [
+      3744,
+      3746,
+      3748
+    ],
+    "common_initial_device_cause": "UNPROVEN"
+  },
+  "peer_review": {
+    "base_implementation": "2d03c08956fe304cbc69f92ad1fb04bf7a50824a",
+    "state": "CONCRETE_FINDINGS_FIXED_AND_HOST_VERIFIED",
+    "fixed": [
+      "Revalidate cached request authority before every send including CIO",
+      "Probe pressure without cache allocation; shed only after guarded producer admission",
+      "Apply JSON complexity preflight across leading and trailing whitespace without trim copying"
+    ],
+    "availability_limit": "A failed ambient thread bridge remains unavailable until process restart; explicit SYSTEM metadata requests use the immutable token. No claim that withCaptured can repair a failed bridge."
+  }
+}

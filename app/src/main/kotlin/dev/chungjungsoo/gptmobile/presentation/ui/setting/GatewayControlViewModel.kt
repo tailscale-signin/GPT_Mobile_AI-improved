@@ -10,7 +10,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringClient
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
-import dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy
 import dev.chungjungsoo.gptmobile.data.github.selectVerifiedEngineeringGateway
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
@@ -19,9 +18,11 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionSettings
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDirectConnectionException
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAddressEndpoint
 import dev.chungjungsoo.gptmobile.data.network.gateway.privateGatewayAddress
+import dev.chungjungsoo.gptmobile.data.network.gateway.probeGatewayDirect
 import dev.chungjungsoo.gptmobile.data.repository.ProfileModelCatalog
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
@@ -42,8 +43,26 @@ import kotlinx.serialization.json.JsonPrimitive
 
 @HiltViewModel
 internal class GatewayControlViewModel @Inject constructor(private val settings: SettingRepository, private val repository: GatewayControlRepository, private val engineering: GatewayEngineeringClient, private val preparation: GatewayModelPreparationRepository, private val connections: ToolConnectionRepository, private val vault: SecretVault) : ViewModel() {
-    val profiles = settings.observePlatformV2s().map { list -> list.filter(GitHubAutonomousEngineeringPolicy::supportsSavedJobs) }
+    val profiles = settings.observePlatformV2s().map { list -> list.filter(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy::supportsConnection) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val exclusiveConnections = settings.observeFeatureSettings().map { it.gatewayExclusiveConnections }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setExclusive(profile: PlatformV2, enabled: Boolean) {
+        viewModelScope.launch {
+            val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+            try {
+                settings.mutateFeatureSettings { current ->
+                    current.copy(gatewayExclusiveConnections = if (enabled) current.gatewayExclusiveConnections + key else current.gatewayExclusiveConnections - key)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableError.value = "Could not save the Gateway execution setting."
+            }
+        }
+    }
+
     val states = repository.states
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()
@@ -176,6 +195,7 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
         val privateAddress = if ('#' in input) privateGatewayAddress(input, System.currentTimeMillis() / 1000) else null
         val uri = gatewayAddressEndpoint(input)
         val endpoint = uri.toString()
+        probeGatewayDirect(uri)?.let { throw GatewayDirectConnectionException(it) }
         val profiles = settings.fetchPlatformV2s()
         val matching = profiles.filter { it.apiUrl.trimEnd('/') == endpoint }
         require(matching.size <= 1) { "Choose the saved profile for this address." }
@@ -187,7 +207,7 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
             maxToolCalls = Int.MAX_VALUE,
             apiUrl = endpoint
         )
-        require(GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile))
+        require(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.supportsConnection(profile))
         val config = ProviderRequestConfig(endpoint, profile.token, profileUid = profile.uid)
         val admission = when {
             privateAddress != null -> {
@@ -307,6 +327,8 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
     }
 
     fun updateGateway(profile: PlatformV2, target: String? = null) = run(profile) { repository.updateGateway(it, target) }
+    fun qualifyReadRoute(profile: PlatformV2, address: String) = run(profile) { repository.qualifyReadRoute(it, address) }
+    fun removeReadRoute(profile: PlatformV2, routeId: String) = run(profile) { repository.removeReadRoute(it, routeId) }
     fun pair(profile: PlatformV2, link: String) = run(profile) {
         repository.pair(it, link)
         selectConnectedGateway(it)
@@ -316,15 +338,6 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
         val state = repository.states.value[profile.uid] ?: return
         if (!state.writable || !state.engineeringBindingConfirmed || state.snapshot?.desired?.get("engineering_enabled") != JsonPrimitive(true)) return
         settings.selectVerifiedEngineeringGateway(profile)
-    }
-
-    fun toggleDirect(profile: PlatformV2) = run(profile) {
-        val previous = requireNotNull(directStates.value[it.uid to it.apiUrl])
-        require(previous.principalId.startsWith("tailnet:"))
-        val config = ProviderRequestConfig(it.apiUrl, it.token, profileUid = it.uid)
-        val confirmed = engineering.admissionSetting(config, previous)
-        directStates.value = directStates.value + ((it.uid to it.apiUrl) to confirmed)
-        if (confirmed.enabled) settings.selectVerifiedEngineeringGateway(it)
     }
 
     fun finishPairing(profile: PlatformV2) = run(profile) {
@@ -358,6 +371,8 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
                 operation()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: GatewayDirectConnectionException) {
+                mutableError.value = failure.failure.guidance
             } catch (_: GatewayConnectionSettingsChanged) {
                 mutableError.value = "Connection settings changed on the PC. Reload the connection settings and review your edits."
             } catch (_: Exception) {

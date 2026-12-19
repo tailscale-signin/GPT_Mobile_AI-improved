@@ -24,6 +24,8 @@ data class ProviderRequestConfig(
     val gatewayConversationSync: Boolean = false,
     /** Explicit Gateway queue turns require a durable command before inference. */
     val requireGatewayConversation: Boolean = false,
+    /** Non-null requires the negotiated Gateway exclusive contract. */
+    val gatewayExclusiveLevel: String? = null,
     val openRouterReceipt: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptContext? = null,
     val profileUid: String? = null,
     val profileRevision: String? = null,
@@ -34,6 +36,8 @@ data class ProviderRequestConfig(
     val lockedApiUrl: String? = null,
     val contextCeiling: Int? = null,
     val plannedContextCapacity: dev.chungjungsoo.gptmobile.data.context.PlannedContextCapacity? = null,
+    val nextToolResultReserveTokens: Int = 0,
+    val allowToolRequests: Boolean = true,
     val permissionRevision: String = "legacy-unverified",
     val requireKnownCapacity: Boolean = false,
     val reasoningMode: dev.chungjungsoo.gptmobile.data.context.ReasoningMode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO,
@@ -52,7 +56,20 @@ data class ProviderRequestConfig(
     /** A provider allowlist containing one route, resolved from the outgoing request. */
     internal val openRouterPinnedProvider: String? = null,
     /** Explicit engineering selection only. Ordinary inference never acquires paired owner authority. */
-    internal val gatewayOwnerControl: Boolean = false
+    internal val gatewayOwnerControl: Boolean = false,
+    /** Explicit saved-task GET selection. Mutations retain their original connection. */
+    internal val gatewayReadRoute: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteSelection? = null,
+    /** Accepted turn preference, independent of actual serialized controls. */
+    val requestedIntelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val reasoningPreferenceSource: String? = null,
+    /** Adapter-owned optional Gemini budget; re-bounded against the actual serialized output allowance. */
+    internal val geminiAdaptiveBudget: Int? = null,
+    /** Soft Instant preference; never a new strict Off admission or a capability probe. */
+    internal val preferCachedInstantReasoning: Boolean = false,
+    /** Adapter context for explaining an omitted control; never a provider capability grant. */
+    internal val reasoningCapabilityRouting: String? = null,
+    internal val reasoningFallbackCandidatesPresent: Boolean = false,
+    internal val reasoningControlIntentionallyOmitted: Boolean = false
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

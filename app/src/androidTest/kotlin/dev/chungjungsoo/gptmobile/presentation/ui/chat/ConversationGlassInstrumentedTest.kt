@@ -59,7 +59,7 @@ class ConversationGlassInstrumentedTest {
     private var pattern by mutableStateOf(Pattern.RED)
     private var contentVisible by mutableStateOf(true)
 
-    @Test fun conversationGlassKeepsRequestedOpacityOverFadedMessages() {
+    @Test fun recessedComposerIsOpaqueOverBrightAndFadedMessages() {
         showConversation()
         for (darkTheme in listOf(false, true)) {
             compose.runOnIdle {
@@ -69,17 +69,16 @@ class ConversationGlassInstrumentedTest {
             val red = samples()
             compose.runOnIdle { pattern = Pattern.BLUE }
             val blue = samples("conversation-glass-opacity-${if (darkTheme) "dark" else "light"}.png")
-            for ((tag, transparency) in listOf("chat_input_glass" to 0.15)) {
-                // The plate color cancels out. A red -> blue background changes R-B
-                // by 2 * transparency; an opaque/faded/missing source changes nothing.
+            for ((tag, transparency) in listOf("chat_input_glass" to 0.0)) {
+                // A recessed opaque composer must never brighten with the transcript.
                 val transmission = (red.getValue(tag).average() - blue.getValue(tag).average()) / 2.0
-                assertEquals("$tag dark=$darkTheme must transmit the requested backdrop fraction", transparency, transmission, 0.045)
+                assertEquals("$tag dark=$darkTheme must remain opaque over changing transcript colors", transparency, transmission, 0.045)
                 println("CONVERSATION_GLASS_OPACITY tag=$tag dark=$darkTheme transmission=$transmission")
             }
         }
     }
 
-    @Test fun conversationGlassDoesNotRevealMessagesBeforeEntryRestores() {
+    @Test fun composerKeepsItsSurfaceBeforeAndAfterEntryRestoration() {
         contentVisible = false
         showConversation()
         val hiddenRed = samples()
@@ -97,11 +96,11 @@ class ConversationGlassInstrumentedTest {
         val visibleBlue = samples()
         for (tag in visibleRed.keys) {
             val transmission = (visibleRed.getValue(tag).average() - visibleBlue.getValue(tag).average()) / 2.0
-            assertTrue("$tag must resume sampling messages when restoration finishes: $transmission", transmission > 0.10)
+            assertEquals("$tag must stay opaque when restoration finishes", 0.0, transmission, 0.01)
         }
     }
 
-    @Test fun conversationGlassFiltersDetailInComposerWithoutArrowSurface() {
+    @Test fun composerRejectsBrightBackgroundDetailWithGlassEnabledOrDisabled() {
         edgeFades = false
         pattern = Pattern.STRIPES
         backdropEnabled = false
@@ -117,14 +116,14 @@ class ConversationGlassInstrumentedTest {
             for (tag in sharp.keys) {
                 val before = variance(sharp.getValue(tag))
                 val after = variance(filtered.getValue(tag))
-                assertTrue("$tag dark=$darkTheme fixture must contain visible stripes: $before", before > 0.002)
-                assertTrue("$tag dark=$darkTheme must filter background detail: sharp=$before blur=$after", after < before * 0.4)
+                assertTrue("$tag dark=$darkTheme must not transmit stripes with glass disabled: $before", before < 0.0001)
+                assertTrue("$tag dark=$darkTheme must not transmit stripes with glass enabled: $after", after < 0.0001)
                 println("CONVERSATION_GLASS_BLUR tag=$tag dark=$darkTheme sharp=$before blurred=$after")
             }
         }
     }
 
-    @Test fun criticalPressureFallsBackAndIdleRecoveryRestoresForcedConversationGlass() {
+    @Test fun composerThemeRemainsStableDuringMemoryPressureAndRecovery() {
         edgeFades = false
         pattern = Pattern.STRIPES
         showConversation()
@@ -134,8 +133,8 @@ class ConversationGlassInstrumentedTest {
         for (tag in fallback.keys) {
             val sharp = variance(fallback.getValue(tag))
             val blurred = variance(filtered.getValue(tag))
-            assertTrue("$tag pressure fallback must retain a visible tinted background: $sharp", sharp > 0.002)
-            assertTrue("$tag forced glass must release its blur under pressure: blur=$blurred fallback=$sharp", blurred < sharp * 0.4)
+            assertTrue("$tag pressure must not reveal transcript detail: $sharp", sharp < 0.0001)
+            assertEquals("$tag pressure must retain the same opaque surface", blurred, sharp, 0.0001)
         }
 
         // No healthy frame window is supplied: an idle screen must also recover.
@@ -144,7 +143,7 @@ class ConversationGlassInstrumentedTest {
         for (tag in recovered.keys) {
             val sharp = variance(fallback.getValue(tag))
             val restored = variance(recovered.getValue(tag))
-            assertTrue("$tag must restore backdrop filtering after idle recovery: fallback=$sharp recovered=$restored", restored < sharp * 0.4)
+            assertEquals("$tag must retain the same surface after idle recovery", sharp, restored, 0.0001)
         }
         compose.runOnIdle {
             edgeFades = true
@@ -153,7 +152,7 @@ class ConversationGlassInstrumentedTest {
         val red = samples()
         compose.runOnIdle { pattern = Pattern.BLUE }
         val blue = samples()
-        for ((tag, transparency) in listOf("chat_input_glass" to 0.15)) {
+        for ((tag, transparency) in listOf("chat_input_glass" to 0.0)) {
             val transmission = (red.getValue(tag).average() - blue.getValue(tag).average()) / 2.0
             assertEquals("$tag must restore the requested opacity over faded messages", transparency, transmission, 0.045)
         }
@@ -170,8 +169,7 @@ class ConversationGlassInstrumentedTest {
     private fun showConversation() {
         compose.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                // The composer must blur even when menu blur is disabled. The sharp
-                // reference below disables only the composer's backdrop availability.
+                // Composer opacity is independent of the general menu glass preference.
                 CompositionLocalProvider(LocalFrameEffectsGuard provides frameEffects, LocalOverlayMaterial provides "glass", LocalOverlayBlur provides "off") {
                     GlassBackdropHost {
                         // An unrelated outgoing destination must not contaminate this chat.
@@ -199,10 +197,7 @@ class ConversationGlassInstrumentedTest {
                                     }
                                 }
                             }
-                            // Keep the source Canvas active in both captures. Switching a
-                            // menu preference cannot disable the composer's forced glass;
-                            // an unavailable composer backdrop gives an equally tinted,
-                            // genuinely sharp reference without changing production code.
+                            // Exercise both backdrop settings against the same opaque composer.
                             CompositionLocalProvider(LocalGlassBackdropActive provides backdropEnabled) {
                                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom = composerHeight + dockInset + 12.dp)) {
                                     ScrollToBottomButton { }

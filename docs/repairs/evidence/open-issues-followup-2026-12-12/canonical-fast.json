@@ -1,0 +1,14 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "result": "passed",
+  "exit_code": 0,
+  "validated_parent": "31a141a348b5b7d7a7058704a4aef1c7dd292608",
+  "tests_run": 1515,
+  "passed": 1506,
+  "skipped": 9,
+  "errors": 0,
+  "failures": 0,
+  "log": "canonical-fast.log",
+  "log_sha256": "29131eb40b47696f69a169ce1d86fa285c496c6d39d545433eeac0b33dcf1cd4",
+  "limits": "Host validation through parent31a141a3; not full Android/device/release qualification. Later intent and Gateway key/restore changes are outside the focused source scopes."
+}

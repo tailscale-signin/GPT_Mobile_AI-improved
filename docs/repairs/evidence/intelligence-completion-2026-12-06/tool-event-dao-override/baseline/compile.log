@@ -1,0 +1,8 @@
+/workspace/scratch/8d9a3890e6da/backlog-validation/tool-event-dao-override-merged6d/baseline/Fake.kt:3:1: error: class 'RecordingDao' is not abstract and does not implement abstract member:
+suspend fun updateMessage(message: MessageV2, playbackRevisionInsertion: VoiceRevisionInsertion? = ...): Unit
+class RecordingDao : AgentPersistenceDao {
+^^^^^^^^^^^^^^^^^^
+/workspace/scratch/8d9a3890e6da/backlog-validation/tool-event-dao-override-merged6d/baseline/Fake.kt:4:1: error: 'updateMessage' overrides nothing. Potential signatures for overriding:
+suspend fun updateMessage(message: MessageV2, playbackRevisionInsertion: VoiceRevisionInsertion? = ...): Unit
+override suspend fun updateMessage(message: MessageV2) = unused<Unit>()
+^^^^^^^^

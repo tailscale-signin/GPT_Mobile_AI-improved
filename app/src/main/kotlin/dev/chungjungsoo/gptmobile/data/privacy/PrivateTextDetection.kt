@@ -170,7 +170,7 @@ internal class PrivateTextDetector(
     }
 
     companion object {
-        const val REVISION = "contextual-private-spans-v2"
+        const val REVISION = "contextual-private-spans-v3"
         private const val WORD = "[\\p{Lu}\\p{Lt}\\p{Lo}][\\p{L}\\p{M}'’\\-]*"
         private const val NAME = "$WORD(?:[ \\t]+(?!(?i:and|or|the|this|that|where|which|who|i|we|is|are|by|on|at|in|of)\\b)$WORD)*+"
         private const val MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
@@ -184,7 +184,7 @@ internal class PrivateTextDetector(
         private val domainField = Regex("(?i)\\b(?:website|domain|company site)[ \\t]*:[ \\t]*(?:https?://)?((?:www\\.)?$DOMAIN)")
         private val commonMailDomains = setOf("gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me", "protonmail.com")
         private val privateKey = Regex("""(?is)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----""")
-        private val secret = Regex("""(?i)\b(?:Bearer\s+[A-Za-z0-9._~+/=-]+|(?:api[_ -]?key|password|secret|token)\s*[:=]\s*\S+|(?:sk-|ghp_|github_pat_)[\w-]{8,})""")
+        private val secret = Regex("""(?i)\b(?:ghs_[A-Za-z0-9._-]{36,}|Bearer\s+[A-Za-z0-9._~+/=-]+|(?:api[_ -]?key|password|secret|token)\s*[:=]\s*\S+|(?:sk-|ghp_|github_pat_)[\w-]{8,})""")
         private val network = Regex("""(?:\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b|[A-Za-z]:\\[^\n,;]+|/(?:home|Users|data/user)/[^\s,;]+)""")
         private val streetAddress = Regex("""(?i)\b\d{1,6}[ \t]+(?:[\p{L}.'’-]+[ \t]+){0,8}(?:street|avenue|road|drive|lane|boulevard|blvd|st|ave|rd)\b(?:[ \t]+(?:apt|unit|suite)\.?[ \t]*[\w-]+)?""")
         private val coordinates = Regex("""[-+]?\d{1,2}\.\d{3,},[ \t]*[-+]?\d{1,3}\.\d{3,}""")

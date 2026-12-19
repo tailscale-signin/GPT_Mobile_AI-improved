@@ -110,30 +110,35 @@ def compact_evidence(value, text_limit, *, nodes=2048):
 def fit_engineering_payload(payload, capability, counter):
     """Progressive evidence projection preserves objective, policy and output reserve."""
     import json
-    original = copy.deepcopy(payload)
     reserves = stage_reserves(capability)
     try:
         return payload, plan_tokens(payload, capability, counter, **reserves), None
     except ExecutionBindingError as error:
         if error.code != 'EXECUTION_CONTEXT_EXHAUSTED':
             raise
-    envelope = json.loads(original['messages'][-1]['content'])
+    envelope = json.loads(payload['messages'][-1]['content'])
     retained = {name: envelope.get(name) for name in ('evidence', 'historical_memory', 'code_graph')}
     if 'task_context' in envelope:
         retained['task_context'] = envelope['task_context']
     if 'repository_instructions' in envelope:
         retained['repository_instructions'] = envelope['repository_instructions']
+    history = envelope.get('conversation_context')
+    history_messages = history.get('messages') if isinstance(history, dict) else None
+    # Preserve all user constraints, including intervening turns. Only retained
+    # assistant prose can relinquish space to the current objective and evidence.
+    if isinstance(history_messages, list) and any(isinstance(row, dict) and row.get('role') == 'assistant'
+                                                 and isinstance(row.get('content'), str) for row in history_messages):
+        retained['conversation_context'] = history
     # Bounded, strictly decreasing views. There is no identical oversized replay.
     source_digest = fingerprint(retained)
     for limit in (4096, 2048, 1024, 512, 256):
         nodes = min(2048, max(32, limit // 8))
-        candidate = copy.deepcopy(original)
-        body = copy.deepcopy(envelope)
+        body = dict(envelope)
         # Graph anchors have their own bounded allocation. A wide file/log
         # container must not consume the entire traversal before graph context.
         graph_budget = min(4096, max(1024, limit))
         graph_view = project_graph(retained['code_graph'], graph_budget)
-        sources = {name: value for name, value in retained.items() if name not in {'code_graph', 'repository_instructions', 'task_context'}}
+        sources = {name: value for name, value in retained.items() if name not in {'code_graph', 'repository_instructions', 'task_context', 'conversation_context'}}
         evidence = sources.get('evidence')
         windows = evidence.get('workspace_receipts') if isinstance(evidence, dict) else None
         if windows:
@@ -154,6 +159,22 @@ def fit_engineering_payload(payload, capability, counter):
         if 'task_context' in retained:
             from v14.task_context import project_bundle
             projected['task_context'] = project_bundle(retained['task_context'], min(4096, max(1024, limit)))
+        if 'conversation_context' in retained:
+            assistant_budget = max(128, limit // 2)
+            messages = []
+            for index in range(len(history_messages) - 1, -1, -1):
+                row = history_messages[index]
+                if isinstance(row, dict) and row.get('role') == 'assistant' and isinstance(row.get('content'), str):
+                    raw = row['content'].encode('utf-8')
+                    if len(raw) > assistant_budget:
+                        excerpt = raw[:assistant_budget].decode('utf-8', errors='ignore')
+                        row = dict(row, content=excerpt, content_complete=False, original_utf8_bytes=len(raw))
+                        omissions = [*omissions, {'pointer': f'/conversation_context/messages/{index}/content',
+                                      'reason': 'PRIOR_ASSISTANT_TEXT', 'retained_bytes': len(raw),
+                                      'visible_bytes': len(excerpt.encode('utf-8'))}][:32]
+                    assistant_budget = max(0, assistant_budget - len(raw))
+                messages.append(row)
+            projected['conversation_context'] = dict(history, messages=list(reversed(messages)))
         if 'repository_instructions' in retained:
             # Instruction identities are never abbreviated into unusable paths
             # or blob IDs. Only their text is excerpted; the original remains
@@ -176,6 +197,7 @@ def fit_engineering_payload(payload, capability, counter):
         body.update(projected)
         body['evidence_view'] = {'complete': False, 'retained_digest': source_digest, 'omissions': omissions,
                                  'instruction': 'Omitted evidence and repository instructions remain stored. Page their pinned paths with read before relying on missing content. Do not claim omitted guidance was reviewed or uncovered requirements passed.'}
+        candidate = copy.deepcopy(payload)
         candidate['messages'][-1]['content'] = canonical(body)
         try:
             budget = plan_tokens(candidate, capability, counter, **reserves)

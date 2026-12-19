@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -137,6 +138,11 @@ internal object GitHubEvidenceExcerpts {
         val arguments = receipt["arguments"] as? JsonObject
         val revision = listOf(receipt["source_head_sha"], root?.get("commit_sha"), root?.get("head_sha"), arguments?.get("commit_sha"), arguments?.get("ref"), receipt["branch"], root?.get("sha"))
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.firstOrNull { sha.matches(it) } ?: return emptyMap()
+        val sanitizedCiLog = (receipt["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() == "github_ci" &&
+            (arguments?.get("action") as? JsonPrimitive)?.contentOrNull in setOf("logs", "failure") &&
+            root?.get("sanitizer_policy") == JsonPrimitive("CI_CREDENTIAL_MASK_V1") &&
+            (root?.get("redaction_complete") as? JsonPrimitive)?.booleanOrNull == true
+        val nativeLogText = Regex("(?:/data)?/(?:diagnostic_excerpts|excerpts)/[0-9]+/text")
         val found = linkedMapOf<String, JsonObject>()
         fun visit(value: JsonElement, pointer: String, depth: Int, resource: String, firstLine: Int, sourceRevision: String) {
             if (found.size >= MAX_EXCERPTS || depth > 8) return
@@ -146,17 +152,35 @@ internal object GitHubEvidenceExcerpts {
                     val itemRevision = (value["sha"] as? JsonPrimitive)?.contentOrNull
                         ?.takeIf { value["commit"] is JsonObject && sha.matches(it) } ?: sourceRevision
                     val path = (value["path"] as? JsonPrimitive)?.contentOrNull ?: resource
-                    val start = ((value["content_start_line"] ?: value["start_line"]) as? JsonPrimitive)?.intOrNull?.coerceAtLeast(1) ?: firstLine
-                    for ((key, child) in value) {
+                    val start = ((value["content_start_line"] ?: value["start_line"] ?: value["line"]) as? JsonPrimitive)?.intOrNull?.coerceAtLeast(1) ?: firstLine
+                    // Native diagnostic rows have priority over a large sequential prefix.
+                    val entries = if (sanitizedCiLog) {
+                        value.entries.sortedBy {
+                            when (it.key) {
+                                "diagnostic_excerpts" -> 0
+                                "excerpts" -> 1
+                                else -> 2
+                            }
+                        }
+                    } else {
+                        value.entries
+                    }
+                    for ((key, child) in entries) {
                         if (found.size >= MAX_EXCERPTS) break
                         if (secret.containsMatchIn(key)) continue
                         val next = "$pointer/${key.replace("~", "~0").replace("/", "~1")}"
                         val text = (child as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
                         if (key in fields && text != null && text.isNotBlank()) {
                             // Do not send credentials in source excerpts to another model or into exports.
-                            val clean = (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(JsonPrimitive(text.take(48_000))) as JsonPrimitive).content
+                            val originalStart = (value["source_start_character"] as? JsonPrimitive)?.longOrNull
+                            val originalEnd = (value["source_end_character"] as? JsonPrimitive)?.longOrNull
+                            val nativeLog = sanitizedCiLog && nativeLogText.matches(next) && originalStart != null && originalStart >= 0 && originalEnd == originalStart + text.length
+                            // The dedicated native sanitizer masks in place. A second generic
+                            // redaction would alter CI markers and invalidate its coordinates.
+                            val clean = if (nativeLog) text.take(48_000) else (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(JsonPrimitive(text.take(48_000))) as JsonPrimitive).content
                             val rowHash by lazy(LazyThreadSafetyMode.NONE) { dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticRecordChunks.sha256(text) }
                             var offset = start
+                            var characterOffset = 0L
                             val sourceLines = clean.lineSequence().take(241).toList()
                             val sourceTruncated = text.length > 48_000 || sourceLines.size > 240
                             for (lines in sourceLines.asSequence().take(240).chunked(24)) {
@@ -171,6 +195,15 @@ internal object GitHubEvidenceExcerpts {
                                     put("revision", itemRevision)
                                     put("start_line", offset)
                                     put("end_line", end)
+                                    if (nativeLog) {
+                                        val origin = requireNotNull(originalStart) + characterOffset
+                                        put("source_start_character", origin)
+                                        put("source_end_character", origin + chunk.length)
+                                        put("source_offset_utf16", origin)
+                                        put("sanitizer_policy", "CI_CREDENTIAL_MASK_V1")
+                                        put("diagnostic", next.contains("/diagnostic_excerpts/"))
+                                        listOf("source_sha256", "run_id", "run_attempt", "job_id", "head_sha", "transport_complete", "source_capture_complete", "redaction_complete", "model_delivery_complete", "coverage_scope").forEach { field -> root?.get(field)?.let { put(field, it) } }
+                                    }
                                     if (key == "content" && sourcePointer.matches(id)) {
                                         excerptOffset(value, offset, chunk)?.let {
                                             put("source_offset_utf16", it)
@@ -179,10 +212,11 @@ internal object GitHubEvidenceExcerpts {
                                     }
                                     put(
                                         "kind",
-                                        when (key) {
-                                            "patch" -> "diff"
-                                            "log", "logs" -> "log"
-                                            "content", "text" -> "source"
+                                        when {
+                                            nativeLog -> "log"
+                                            key == "patch" -> "diff"
+                                            key in setOf("log", "logs") -> "log"
+                                            key in setOf("content", "text") -> "source"
                                             else -> "description"
                                         }
                                     )
@@ -190,6 +224,7 @@ internal object GitHubEvidenceExcerpts {
                                     put("source_truncated", sourceTruncated)
                                 }
                                 offset += lines.size
+                                characterOffset += joined.length + 1L
                             }
                         } else if (child is JsonObject || child is JsonArray) {
                             visit(child, next, depth + 1, path, start, itemRevision)

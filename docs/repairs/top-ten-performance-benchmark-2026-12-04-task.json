@@ -1,0 +1,63 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "work/top-ten-bench",
+  "initial_pr_head": "cd37a9a44d1da161d4e7a12b6ba73f4dc24d579a",
+  "parent_pr": 2651,
+  "intent": "Implement source-bound baseline/startup profile delivery and optimized measurement; explicit compatible quick benchmark retesting with fresh canaries, retained setup provenance and separate qualification.",
+  "state": "implemented_pending_exact_head_ci_and_device_measurement",
+  "validation": [
+    {
+      "check": "scoped Kotlin host tests",
+      "status": "PASS",
+      "tests": 58,
+      "scope": "actual readiness runner, reuse selection/revocation policy, scoring/repeat presentation; adapter/native execution are receipt fakes, Android storage/UI are not host-compiled"
+    },
+    {
+      "check": "scoped Python delivery/compile boundaries/release lint/profile tests",
+      "status": "PASS",
+      "tests": 61
+    },
+    {
+      "check": "all Python scripts tests at integration checkpoint",
+      "status": "EXPECTED_GENERATED_INVENTORY_MISMATCH",
+      "tests": 1221,
+      "skipped": 7,
+      "failed": 1,
+      "failure": "Generated application source inventory is refreshed by root integration after all feature commits"
+    },
+    {
+      "check": "Kotlin formatting, whitespace, CI policy",
+      "status": "PASS"
+    },
+    {
+      "check": "full Android compilation and Robolectric storage regressions",
+      "status": "NOT_RUN_LOCAL_MEMORY_GATE",
+      "reason": "Unchanged admission is UNKNOWN; available host RAM below required 8960 MiB, cgroup ancestry unverified. Exact-head GitHub CI remains required."
+    },
+    {
+      "check": "baseline generation, packaging and optimized A/B instrumentation",
+      "status": "PENDING_CI_OR_DEVICE",
+      "reason": "Automatic generation and source-bound release gates added; no generated profile artifact or physical performance improvement is claimed by local host tests."
+    }
+  ],
+  "limitations": [
+    "Full Android, Room rollback/import tests and Compose integration await exact-head CI; no local build budget was changed or bypassed.",
+    "Actual profiles are captured automatically on clean exact source before distribution packaging; local edits alone are not a captured artifact.",
+    "Optimized off/required-on A/B uses the same R8 APK and shared Startup Profile DEX layout; it does not isolate Startup Profile layout benefit.",
+    "Remote serving revision remains unknown; Quick retest setup reuse is provisional and excluded from overall comparison scores.",
+    "No live provider requests, physical-device speedup claims, pushes, PR edits or release publication were performed by this subtask.",
+    "Manual GenieX production profile capture requires the existing trusted ARM64 android-device worker, Android API 33 or newer; the standard signed/unsigned release uses the Android 36 emulator."
+  ],
+  "new_production_paths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkSetupReuseDetails.kt",
+    "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/OptimizedPerformanceBenchmark.kt",
+    "scripts/baseline_profiles.py",
+    ".github/workflows/baseline-profile-generation.yml"
+  ],
+  "local_commits": {
+    "quick_retest": "a92de9070060f5d58dc3439d59125c92743cba47"
+  }
+}

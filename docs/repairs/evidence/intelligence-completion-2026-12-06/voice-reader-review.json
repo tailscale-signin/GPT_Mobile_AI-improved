@@ -1,0 +1,9 @@
+{
+  "review_type": "READ_ONLY_CODE_REVIEW_NOT_RUNTIME_QUALIFICATION",
+  "finding": "No further concrete ownership/manifest/regeneration defect established in the canonical archived-revision wrapper. Current-message fields are preserved and existing private reader checks remain authoritative.",
+  "source_binding": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedDocuments.kt": "20d1b67f3b8ea629d74b8e2c31aa20881122b1f4f75cec248e63822e26645234",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt": "1b7bdb68824f62926b009ffb22987091cd26f23898910537207831e4435cfe3f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/VoicePlaybackReceiptPersistenceTest.kt": "c0db6878e49c00f9021f36b52a26901971e8c611bc295441fc8b8dfeeb9e286c"
+  }
+}

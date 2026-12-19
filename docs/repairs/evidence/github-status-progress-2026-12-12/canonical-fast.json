@@ -1,0 +1,22 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "result": "PASSED",
+  "exit_code": 0,
+  "tests_run": 1512,
+  "tests_passed": 1504,
+  "tests_skipped": 8,
+  "log_sha256": "3b859013574b5e08569c20a528812df1e213e97c6c569022315ab1a022d7f230",
+  "execution_source_tree": "8a58f54ae2d1081571b425fc712ecba8ef193f9f",
+  "scope": "Canonical repository host gate. Test fixture messages do not establish Android/native/device execution.",
+  "runtime_source_receipts": [
+    "progress-receipt.json",
+    "raw-api-receipt.json",
+    "wiring-receipt.json"
+  ],
+  "not_run": [
+    "Full Android compilation and Hilt generation",
+    "Compose/Robolectric runtime rendering",
+    "Android storage/lifecycle and physical-device verification",
+    "Signed release qualification"
+  ]
+}

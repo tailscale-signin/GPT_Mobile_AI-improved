@@ -139,6 +139,11 @@ fun DebugDiagnosticsScreen(
                                     Text("Live values update once per second. Hardware samples every two seconds while this screen is visible.", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
+                            item {
+                                DebugPanel("Intelligence status") {
+                                    IntelligenceStatusPanel(state.recentRuns.take(25).map { it.runId }.toSet())
+                                }
+                            }
                             if (activeRequests.isEmpty()) item { Text("No model request is running. Start a conversation to see live timing and token observations.", style = MaterialTheme.typography.bodyMedium) }
                             items(activeRequests, key = { "live-${it.id}" }) { request ->
                                 DebugPanel(state.profileNames[request.profileUid] ?: request.model) { RequestDiagnostic(request, now, settings) }
@@ -208,7 +213,22 @@ fun DebugDiagnosticsScreen(
                                 }
                             }
                         }
-                        2 -> item { AppLogPanel() }
+                        2 -> {
+                            item {
+                                SettingsPanel("Network capture") {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Detailed network headers", Modifier.weight(1f))
+                                        Switch(
+                                            checked = settings.diagnosticNetworkHeaders,
+                                            onCheckedChange = settingViewModel::updateNetworkHeaderDiagnostics,
+                                            modifier = Modifier.testTag("network_header_diagnostics").semantics { contentDescription = "Detailed network headers" }
+                                        )
+                                    }
+                                    Text("Compact request timing and response status are recorded while tracking is on. Enable headers for a targeted investigation; credentials remain redacted and message bodies are excluded.", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            item { AppLogPanel() }
+                        }
                         3 -> {
                             val metrics = DebugMetric.entries
                             items(metrics, key = { "metric.${it.name}" }) { metric ->
@@ -231,7 +251,10 @@ fun DebugDiagnosticsScreen(
 internal fun RequestDiagnostic(request: ModelInvocation, now: Long, settings: AppFeatureSettings = AppFeatureSettings()) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("${request.kind} · ${request.status.lowercase()}", color = if (request.status in setOf("FAILED", "INTERRUPTED")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        if (settings.debugShowRuntime) MetricLine("Provider / model", "${request.provider} / ${request.model}")
+        if (settings.debugShowRuntime) MetricLine("Provider", request.provider)
+        if (settings.debugShowRuntime || settings.debugShowNetwork) {
+            dev.chungjungsoo.gptmobile.data.accounting.InvocationExecutionEvidence.presentation(request).forEach { (label, value) -> MetricLine(label, value) }
+        }
         if (settings.debugShowNetwork || settings.debugShowRuntime) MetricLine("Request elapsed", formatLatency(if (request.status == "RUNNING") (now - request.startedAt).coerceAtLeast(0) else request.durationMs))
         if (settings.debugShowTotalTokens) MetricLine(if (request.estimated) "Input / output estimate" else "Reported input / output", "${request.inputTokens} / ${request.outputTokens}")
         if (settings.debugShowTotalTokens) MetricLine("Usage source", "Input: ${request.inputTokenSource}; output: ${request.outputTokenSource}")
@@ -248,7 +271,6 @@ internal fun RequestDiagnostic(request: ModelInvocation, now: Long, settings: Ap
             MetricLine("Reasoning sent", setting("serialized_control") ?: if (settingsReceipt == null) "Unknown" else "No control recorded")
             MetricLine("Reasoning confirmed by provider", setting("effective_reasoning") ?: "Unknown")
         }
-        if (settings.debugShowRuntime) request.actualRuntime?.let { MetricLine("Executed runtime", it) }
         if (settings.debugShowRuntime) request.finishReason?.let { MetricLine("Finish reason", it) }
         if (settings.debugShowTimeToFirstToken) MetricLine("First text token", formatLatency(request.firstTokenMs))
         if (settings.debugShowTokenSpeed) {
@@ -271,7 +293,14 @@ internal fun HardwareDiagnostic(snapshot: DiagnosticsTelemetryProvider.Diagnosti
     MetricLine("App PSS / Java heap", "${snapshot.processMemoryMb} / ${snapshot.javaHeapMb} MB")
     MetricLine("Native heap allocated", "${snapshot.nativeHeapMb} MB")
     MetricLine("Thermal state", snapshot.thermalStatus)
-    MetricLine("Battery", "${snapshot.batteryPct.takeIf { it >= 0 }?.let { "$it%" } ?: "Unknown"}${if (snapshot.isCharging) " · charging" else ""}")
+    MetricLine(
+        "Battery",
+        "${snapshot.batteryPct.takeIf { it >= 0 }?.let { "$it%" } ?: "Unknown"}${when (snapshot.isCharging) {
+            true -> " · charging"
+            false -> " · unplugged"
+            null -> " · charging unknown"
+        }}"
+    )
     if (showNetwork) MetricLine("Network transport", snapshot.network)
     if (snapshot.qnnReady && QnnEnvironment.isQualcommPlatform()) MetricLine("QNN prerequisites", "Available · execution unverified")
 }

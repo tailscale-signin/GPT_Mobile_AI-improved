@@ -1,0 +1,96 @@
+{
+  "scope": "Only trailing empty lines are normalized in retained text logs for repository whitespace policy. Exact original terminal text and digest remain recorded here; source/test outcomes and original receipts are unchanged.",
+  "entries": [
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/diagnostic-capture/junit.log",
+      "raw_sha256": "fee9940e9a5f284a50d62825a9297e2cc6284405d4f41f721fb0f93f067d43bb",
+      "retained_sha256": "92eac1f5cc7d5bc0fc601ab13566146572ea1efe6c1565e2560ed70ab443554c",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n.......................................................................\nTime: 2.832\n\nOK (71 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/dispatch-observation-integrated/junit.log",
+      "raw_sha256": "edad6a6cd62cfbf9619a6f9c83f0de33f89a99f1801ff73928075b99e2e7154d",
+      "retained_sha256": "e936f2583cbb99a8b1d8042082a22e6a62a6c5fa1c99923633a33fa132eb3465",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n......\nTime: 0.162\n\nOK (6 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/effective-profile-stage/junit.log",
+      "raw_sha256": "dba3c8e76252dd17d971c72263ac886f28fd3fa995f5a9301ed5f91ccdec8fea",
+      "retained_sha256": "a12ff3d559b239c1483d29d3fe16c955933ebe5204761119c2ab5d856dc4582a",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n.................................................................\nTime: 0.352\n\nOK (65 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/incident-revision-final/junit.log",
+      "raw_sha256": "4f013e8aef8485ef8332cb1f5b5f5857333b53bcc7388d313a0748b9843b136c",
+      "retained_sha256": "0f7e888cce7b0e97434f16c13a311a389f3439c41900a9ed1cb26f52c752b047",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n................................................................................\nTime: 1.063\n\nOK (80 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/interval-deletion-integrated/junit.log",
+      "raw_sha256": "3b96d01acec3f69af3052384f73ba9de17edb86c546960317cccda555d70f937",
+      "retained_sha256": "6eb4f8d3373bf41698d7899d3c334d1f070fe472a4b6c0f9bf9db686b284c8e2",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n...........\nTime: 0.069\n\nOK (11 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/tool-budget-integrated/junit.log",
+      "raw_sha256": "30b210b062efe55fd9eaf266da4382817b438292cfa1bb3440b186ccdd3cb98e",
+      "retained_sha256": "3d9ae274476b3784b5dd05b0203330933c175fe2d161767c55b340c3207361ba",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n....................................................................................................\nTime: 1.197\n\nOK (100 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/tool-budget-negative/junit.log",
+      "raw_sha256": "8fd3fceb7a801d413d486e79b5612af33f32f2b4afd46fbcc44201bbb88253c3",
+      "retained_sha256": "5cefd355d9a9ee94e02653ef90f8f1ae52ccd2b199fcb869552f6635bd4341ed",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n.................................................................E...................................\nTime: 1.636\nThere was 1 failure:\n1) ordinaryResultBytesSurviveRecreationAndCannotBorrowAChangedProfileLimit(dev.chungjungsoo.gptmobile.data.agent.ToolOutputBudgetRecoveryTest)\njava.lang.AssertionError: expected:<0> but was:<3840>\n\tat org.junit.Assert.fail(Assert.java:89)\n\tat org.junit.Assert.failNotEquals(Assert.java:835)\n\tat org.junit.Assert.assertEquals(Assert.java:120)\n\tat org.junit.Assert.assertEquals(Assert.java:146)\n\tat dev.chungjungsoo.gptmobile.data.agent.ToolOutputBudgetRecoveryTest$ordinaryResultBytesSurviveRecreationAndCannotBorrowAChangedProfileLimit$1.invokeSuspend(ToolOutputBudgetRecoveryTest.kt:39)\n\tat kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)\n\tat kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)\n\tat kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)\n\tat kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)\n\tat kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)\n\tat kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)\n\tat kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)\n\tat kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)\n\tat kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)\n\tat kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)\n\tat dev.chungjungsoo.gptmobile.data.agent.ToolOutputBudgetRecoveryTest.ordinaryResultBytesSurviveRecreationAndCannotBorrowAChangedProfileLimit(ToolOutputBudgetRecoveryTest.kt:19)\n\nFAILURES!!!\nTests run: 100,  Failures: 1\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/claim-repair/junit.log",
+      "raw_sha256": "c8bf6bb651d0d7e8a946c1050909852a96070c60812f5777f35b111575e85ec3",
+      "retained_sha256": "b357afd6016c026dc0f7574f6f45e7f44916f8fc175662f851a9a8332fe2b687",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n.................................\nTime: 0.451\n\nOK (33 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/effective-profile-selection/junit.log",
+      "raw_sha256": "d6715c4d24e2bc7bd6f4fa825adfe3bcec9cb486ecc4985177770d35146ed505",
+      "retained_sha256": "6b4dbb552625ba90d65474efc8e0090187680ab387c502581c62691547e2db18",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n......\nTime: 0.028\n\nOK (6 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/evidence/execution-intelligence-2026-12-14/saved-evidence/junit.log",
+      "raw_sha256": "1bfb40ff960fa9e962719e61a298c3da7e0d990f3d7fe469d850ffc2019b92c8",
+      "retained_sha256": "2cfdeb6ff9112cc3589fa7df3608a2379e8daf02f11837361a0d3e17937e9463",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n................\nTime: 0.371\n\nOK (16 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/execution-intelligence-2026-12-14-github/archive-replay-junit.log",
+      "raw_sha256": "994083b53dd4db0cb0ba95b51754b1741beee1cf5da27c79e4af4ac38a417417",
+      "retained_sha256": "a338193788e4bacf8e62ca13e2928c18b16d3d884473b9e00124625bbec544f0",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n.........................................\nTime: 0.271\n\nOK (41 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/execution-intelligence-2026-12-14-github/decisions-junit.log",
+      "raw_sha256": "6a9123a36e78222ff7d65e49c1369547b40b48b5a2ab02053b7738753abde9c8",
+      "retained_sha256": "6570cd86e81f1f249d7b509c0b7e63fccf7260431b22e77b5e6affa9f6933675",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n............\nTime: 0.173\n\nOK (12 tests)\n\n"
+    },
+    {
+      "path": "docs/repairs/execution-intelligence-2026-12-14-github/focused-junit.log",
+      "raw_sha256": "ff08768eb96a94b3ccb553d121cfc1f0f350140fa57fa37d7a2870bbf4cf44ad",
+      "retained_sha256": "14151420f5cf473ccd0d09ccae21bc0244abdcc817d09ee95f4ac8b4bf1493fc",
+      "removed_trailing_newlines": 1,
+      "raw_terminal_text": "JUnit version 4.13.2\n........................................\nTime: 0.192\n\nOK (40 tests)\n\n"
+    }
+  ]
+}

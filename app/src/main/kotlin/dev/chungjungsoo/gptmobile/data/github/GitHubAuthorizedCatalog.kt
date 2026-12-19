@@ -15,8 +15,12 @@ import kotlinx.serialization.json.put
 /** Discovery pages establish the denominator. Explicit-name schema acquisition is a separate operation. */
 internal object GitHubAuthorizedCatalog {
     const val TOOL = "discover_available_tools"
+    private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
-    fun snapshot(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): JsonObject {
+    fun snapshot(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): JsonObject =
+        phases.measureBlocking(GitHubEvidencePhase.Kind.CATALOG_PLANNING) { observedSnapshot(receipts, tools) }
+
+    private fun observedSnapshot(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): JsonObject {
         val observations = receipts.values.filter {
             it.text("tool") == TOOL &&
                 it["trusted"] == JsonPrimitive(true) &&
@@ -103,7 +107,7 @@ internal object GitHubAuthorizedCatalog {
         }
         val failedNext = next?.let { recipe -> observations.lastOrNull { it["arguments"] == recipe["arguments"] && it["success"] != JsonPrimitive(true) } }
         val authorizedNames = tools.filter { it.modelVisible && github(it.name) }.map { it.name }.toSet()
-        if (complete && authorizedNames.isNotEmpty() && names.filter(::github).toSet() != authorizedNames) {
+        if (complete && names.filter(::github).toSet() != authorizedNames) {
             invalid = "CATALOG_AUTHORIZATION_CHANGED"
         }
         if (failedNext != null) complete = false
@@ -139,7 +143,7 @@ internal object GitHubAuthorizedCatalog {
             put("received_names", JsonArray(receivedNames.map(::JsonPrimitive)))
             put("received_tool_count", receivedNames.size)
             put("received_github_tool_count", receivedNames.count(::github))
-            put("verified_github_names", JsonArray(verifiedGithubNames.map(::JsonPrimitive)))
+            put("verified_github_names", JsonArray(verifiedGithubNames.filter { it in authorizedNames }.map(::JsonPrimitive)))
             put("contract_scope", "REQUESTED_GITHUB_TOOLS")
             put("receipt_ids", JsonArray(ids))
             put("retained_page_receipt_ids", JsonArray(pages.mapNotNull { it["receipt_id"] }.takeLast(64)))

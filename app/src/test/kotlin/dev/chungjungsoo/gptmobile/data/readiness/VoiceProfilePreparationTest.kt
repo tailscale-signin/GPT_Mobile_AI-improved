@@ -17,7 +17,7 @@ import org.junit.Test
 class VoiceProfilePreparationTest {
     @Test fun onlyTheSelectedPublicTransportWarmsAndPrivateOrMeteredRoomsStayOffIt() = runTest {
         val runtime = mockk<LocalRuntime>()
-        every { runtime.getHardwareState() } returns DeviceHardwareState()
+        every { runtime.getHardwareState() } returns DeviceHardwareState(dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState.NORMAL, 80, false, false)
         val network = mockk<ConnectivityManager>()
         val context = mockk<Context>()
         every { context.getSystemService(Context.CONNECTIVITY_SERVICE) } returns network

@@ -18,7 +18,14 @@ internal object ToolGrantPersistence {
     }
 
     /** Construct on the caller thread, before launching or waiting for an IO dispatcher. */
-    fun prepareConnectionRevocation(trust: ToolTrustStore?, consent: FreeModelToolConsentStore?, connectionUid: String): Revocation {
+    fun prepareConnectionRevocation(trust: ToolTrustStore?, consent: FreeModelToolConsentStore?, connectionUid: String): Revocation =
+        prepareConnectionChange(trust, consent, connectionUid, revokeAutomatic = true)
+
+    /** Rotate credentials without treating their activation as a user denial of future mode tools. */
+    fun prepareCredentialActivation(trust: ToolTrustStore?, consent: FreeModelToolConsentStore?, connectionUid: String): Revocation =
+        prepareConnectionChange(trust, consent, connectionUid, revokeAutomatic = false)
+
+    private fun prepareConnectionChange(trust: ToolTrustStore?, consent: FreeModelToolConsentStore?, connectionUid: String, revokeAutomatic: Boolean): Revocation {
         var toolDenial = trust?.denyConnection(connectionUid)
         var consentDenial = consent?.denyConnection(connectionUid)
         return Revocation(
@@ -26,7 +33,7 @@ internal object ToolGrantPersistence {
                 // Prepared operations can enter the queue out of order. Re-arm under its lock.
                 toolDenial = trust?.denyConnection(connectionUid)
                 consentDenial = consent?.denyConnection(connectionUid)
-                toolDenial?.let { trust?.revoke(connectionUid, it, release = false) }
+                toolDenial?.let { trust?.revoke(connectionUid, it, release = false, revokeAutomatic = revokeAutomatic) }
                 consentDenial?.let { consent?.revokeConnection(connectionUid, it, release = false) }
             },
             release = {

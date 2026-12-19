@@ -66,7 +66,9 @@ internal object GatewayReportDiagnostics {
                         "VALIDATION_REVISION_UNAVAILABLE",
                         "SOURCE_REVISION_REQUIRED",
                         "ACCEPTANCE_CONTRACT_REQUIRED",
-                        "ACCEPTANCE_PRODUCER_REQUIRED"
+                        "ACCEPTANCE_PRODUCER_REQUIRED",
+                        "TYPED_ACCEPTANCE_PRODUCER_REQUIRED",
+                        "VERIFICATION_PR_REQUIRED"
                     )
                 val allowedActions =
                     setOf(
@@ -74,6 +76,8 @@ internal object GatewayReportDiagnostics {
                         "DEFINE_ACCEPTANCE_REQUIREMENTS",
                         "CONFIGURE_CI_CHECK_MAPPING",
                         "CONFIGURE_ACCEPTANCE_MAPPING",
+                        "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER",
+                        "SELECT_EXACT_PULL_REQUEST",
                         "REFRESH_SOURCE_REVISION",
                         "PROVISION_PINNED_MIRROR",
                         "PROVISION_VALIDATION_RUNTIME"

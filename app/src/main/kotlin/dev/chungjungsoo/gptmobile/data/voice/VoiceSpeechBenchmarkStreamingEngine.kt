@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** One reply's structural proof; no SDK delegate or token-duration evidence is invented. */
 internal class VoiceSpeechEnginePlaybackObservation(private val nanoTime: () -> Long = System::nanoTime) {
@@ -53,7 +54,7 @@ internal class VoiceSpeechEnginePlaybackRelay {
     @Volatile var current: VoiceSpeechEnginePlaybackObservation? = null
 }
 
-/** The real engine and playback queue are retained; only bounded, raw-PCM validation is observed. */
+/** Observes engine callback PCM after app tempo processing and before playback pause trimming. */
 internal class VoiceSpeechBenchmarkStreamingEngine(
     private val delegate: VoicePhraseEngine,
     private val measurement: () -> VoiceSpeechPlaybackMeasurement?,
@@ -61,11 +62,19 @@ internal class VoiceSpeechBenchmarkStreamingEngine(
     private val cleanupFailed: () -> Unit = {}
 ) : VoicePhraseEngine by delegate {
     private val cancelled = AtomicBoolean()
+    private val playbackEpoch = AtomicLong()
     init {
         require(delegate.supportsStreaming)
     }
 
-    override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+    override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) =
+        measuredStream(text, speaker, speed, null, emit)
+
+    override fun streamCaptioned(text: String, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) =
+        measuredStream(text, speaker, speed, onCaptionUpdate, emit)
+
+    private fun measuredStream(text: String, speaker: Int, speed: Float, onCaptionUpdate: ((VoiceCaptionUpdate) -> Unit)?, emit: (VoicePcmChunk) -> Boolean) {
+        val generation = playbackEpoch.get()
         val receipt = observation()
         val timing = measurement()
         // Capture before entering the asynchronous producer; a late call can never validate
@@ -74,7 +83,7 @@ internal class VoiceSpeechBenchmarkStreamingEngine(
         timing?.attemptStarted(text)
         val frames = VoiceStreamFrames(text)
         try {
-            consumeVoiceStream(delegate, text, speaker, speed, { !cancelled.get() }) { pcm ->
+            consumeVoiceStream(delegate, text, speaker, speed, { !cancelled.get() && generation == playbackEpoch.get() }, onCaptionUpdate) { pcm ->
                 frames.accept(pcm)
                 receipt?.accepted(pcm)
                 emit(pcm)
@@ -87,7 +96,14 @@ internal class VoiceSpeechBenchmarkStreamingEngine(
         }
     }
 
-    override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+    override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) =
+        measuredInput(nextText, speaker, speed, null, emit)
+
+    override fun streamInputCaptioned(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: (VoiceCaptionUpdate) -> Unit, emit: (VoicePcmChunk) -> Boolean) =
+        measuredInput(nextText, speaker, speed, onCaptionUpdate, emit)
+
+    private fun measuredInput(nextText: () -> String?, speaker: Int, speed: Float, onCaptionUpdate: ((VoiceCaptionUpdate) -> Unit)?, emit: (VoicePcmChunk) -> Boolean) {
+        val generation = playbackEpoch.get()
         val receipt = observation()
         val timing = measurement()
         val text = VoiceIncrementalTextMap()
@@ -97,7 +113,7 @@ internal class VoiceSpeechBenchmarkStreamingEngine(
         try {
             consumeVoiceInputStream(delegate, {
                 nextText()?.also { text.append(it) }
-            }, speaker, speed, { !cancelled.get() }) { pcm ->
+            }, speaker, speed, { !cancelled.get() && generation == playbackEpoch.get() }, onCaptionUpdate) { pcm ->
                 frames.accept(pcm)
                 receipt?.accepted(pcm)
                 emit(pcm)
@@ -112,15 +128,19 @@ internal class VoiceSpeechBenchmarkStreamingEngine(
 
     override fun cancel() {
         cancelled.set(true)
+        playbackEpoch.incrementAndGet()
         delegate.cancel()
     }
 
     override fun resetCancellation() {
+        playbackEpoch.incrementAndGet()
         delegate.resetCancellation()
         cancelled.set(false)
     }
 
     override fun close() {
+        cancelled.set(true)
+        playbackEpoch.incrementAndGet()
         try {
             delegate.close()
         } catch (failure: Throwable) {

@@ -1,0 +1,48 @@
+{
+  "scope": "Integration integrity only: checked-in production/test sources match the independently executed receipt inputs. Slice receipts retain their declared boundary ports; this does not expand their qualification scope.",
+  "checks": [
+    {
+      "workstream": "reporting",
+      "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/issue-batch/receipt.json",
+      "receipt_sha256": "a74298485a7a1b32669c8719774c15302cda554b15ae53791e4cdc81adbfe7bf",
+      "checked_source_files": 12,
+      "mismatches": []
+    },
+    {
+      "workstream": "onboarding",
+      "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/onboarding/receipt.json",
+      "receipt_sha256": "e328f10322d75780e38fc4a5c8ff6e87c7d7015247e102ccbf346a5240c9adbf",
+      "checked_source_files": 31,
+      "mismatches": []
+    },
+    {
+      "workstream": "gateway-jvm",
+      "receipt": "docs/repairs/evidence/ux-gateway-2026-12-14/jvm-receipt.json",
+      "receipt_sha256": "01c572493bfae36fd23703a248291e4e45781efda6fa8fe9039aeb7e9f5a2f3a",
+      "checked_source_files": 9,
+      "mismatches": []
+    },
+    {
+      "workstream": "gateway-python",
+      "receipt": "docs/repairs/evidence/ux-gateway-2026-12-14/python-receipt.json",
+      "receipt_sha256": "06279d334907096102438647a595981e2f7cd15aa135bf967b2bd8c9ca21080f",
+      "checked_source_files": 8,
+      "mismatches": []
+    },
+    {
+      "workstream": "composer",
+      "receipt": "docs/repairs/ux-composer-2026-12-14-host.json",
+      "receipt_sha256": "c43db9820dfd85df40636081f7032754a2b27f3a1b2bf06544a48658ad082353",
+      "checked_source_files": 43,
+      "mismatches": []
+    },
+    {
+      "workstream": "composer-ui",
+      "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/composer-ui-api/receipt.json",
+      "receipt_sha256": "6b9e99bfbcdca433f68bd4dde414c9ff3d3e906b232db85969de023a3e69cc22",
+      "checked_source_files": 7,
+      "mismatches": []
+    }
+  ],
+  "passed": true
+}

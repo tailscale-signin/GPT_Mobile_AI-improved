@@ -1,8 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,11 +18,11 @@ class BenchmarkStreamingExportHeapTest {
         exercise(2, 3, 1024)
     }
 
-    @Test fun moreThanFortyMiBOfRawHistoryAndAttemptCopiesStreamsWithin256MiBHeap() {
+    @Test fun moreThanFortyMiBOfCanonicalHistoryAndAttemptReferencesStreamsWithin256MiBHeap() {
         assumeTrue("The large export gate requires scripts/heap-stress.init.gradle", java.lang.Boolean.getBoolean("gptmobile.heapStress"))
         assertTrue("This gate must use the constrained heap worker", Runtime.getRuntime().maxMemory() <= 256L * 1024 * 1024)
         val bytes = exercise(8, 64, 96 * 1024)
-        assertTrue(bytes > 96L * 1024 * 1024)
+        assertTrue(bytes > 48L * 1024 * 1024)
     }
 
     private fun exercise(runCount: Int, casesPerRun: Int, bodyCharacters: Int): Long {
@@ -31,9 +35,9 @@ class BenchmarkStreamingExportHeapTest {
             BenchmarkRun("run-$runIndex", "profile", "Profile", "CUSTOM", "model", "config", false, BenchmarkMode.FULL, runIndex.toLong(), samples, suiteVersion = 9, plannedTrials = casesPerRun)
         }
         val expectedRaw = MessageDigest.getInstance("SHA-256")
-        repeat(2) { runs.forEach { run -> run.samples.forEach { sample -> expectedRaw.update(checkNotNull(sample.canonicalAnswer).toByteArray()) } } }
+        runs.forEach { run -> run.samples.forEach { sample -> expectedRaw.update(checkNotNull(sample.canonicalAnswer).toByteArray()) } }
         val source = BenchmarkExportSource(runs, emptyList(), null, null, null, exportedAt = 1)
-        val stream = EvidenceDigestStream()
+        val stream = EvidenceDigestStream(captureDocument = runCount * casesPerRun <= 6)
         val writer = BenchmarkStreamingExport(stream)
         writeBenchmarkExport(writer, source, detailed = true) { output ->
             output.put("runs", benchmarkExportRecords(runs.asSequence().map { benchmarkExportJson.encodeToJsonElement(BenchmarkRun.serializer(), it) }))
@@ -54,21 +58,31 @@ class BenchmarkStreamingExportHeapTest {
         assertFalse(stream.closed)
         assertTrue(stream.flushed)
         assertEquals('}'.code, stream.lastByte)
-        assertEquals(runCount * casesPerRun * 2, stream.rawRecords)
+        assertEquals(runCount * casesPerRun, stream.rawRecords)
+        assertEquals(runCount * casesPerRun, stream.sampleReferences)
         assertEquals(expectedRaw.digest().toList(), stream.rawDigest.digest().toList())
         assertEquals(0, stream.secretOccurrences)
         assertFalse(stream.collectingRaw)
+        stream.document?.let { document ->
+            val restored = benchmarkExportJson.decodeFromJsonElement<BenchmarkBackupPayload>(
+                restoreBenchmarkNormalizedExport(Json.parseToJsonElement(document.toString(Charsets.UTF_8)).jsonObject)
+            )
+            assertEquals(runs, restored.runs)
+            assertEquals(runs.flatMap { it.samples }, restored.attempts.map { it.sample })
+        }
         println("Streamed benchmark export: ${stream.bytes} bytes, ${stream.rawRecords} complete raw bodies, sha256=${stream.documentDigest.digest().joinToString("") { "%02x".format(it) }}")
         return stream.bytes
     }
 
     /** Constant-memory proof of every complete raw body, redaction, and document termination. */
-    private class EvidenceDigestStream : OutputStream() {
+    private class EvidenceDigestStream(captureDocument: Boolean) : OutputStream() {
+        val document = ByteArrayOutputStream().takeIf { captureDocument }
         val documentDigest: MessageDigest = MessageDigest.getInstance("SHA-256")
         val rawDigest: MessageDigest = MessageDigest.getInstance("SHA-256")
         var bytes = 0L
         var rawRecords = 0
         var secretOccurrences = 0
+        var sampleReferences = 0
         var lastByte = -1
         var collectingRaw = false
         var closed = false
@@ -76,17 +90,21 @@ class BenchmarkStreamingExportHeapTest {
         private val begin = "BEGIN_RAW_EVIDENCE_".toByteArray()
         private val end = "_END_RAW_EVIDENCE".toByteArray()
         private val secret = "PRIVATE_EXPORT_SENTINEL".toByteArray()
+        private val reference = "\"benchmarkSampleRef\"".toByteArray()
         private var beginOffset = 0
         private var endOffset = 0
         private var secretOffset = 0
+        private var referenceOffset = 0
 
         override fun write(value: Int) {
             val byte = value.toByte()
+            document?.write(value)
             documentDigest.update(byte)
             observe(byte)
         }
 
         override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            document?.write(buffer, offset, length)
             documentDigest.update(buffer, offset, length)
             for (index in offset until offset + length) observe(buffer[index])
         }
@@ -94,6 +112,17 @@ class BenchmarkStreamingExportHeapTest {
         private fun observe(value: Byte) {
             bytes++
             lastByte = value.toInt() and 255
+            referenceOffset = if (value == reference[referenceOffset]) {
+                referenceOffset + 1
+            } else if (value == reference[0]) {
+                1
+            } else {
+                0
+            }
+            if (referenceOffset == reference.size) {
+                sampleReferences++
+                referenceOffset = 0
+            }
             secretOffset = if (value == secret[secretOffset]) {
                 secretOffset + 1
             } else if (value == secret[0]) {

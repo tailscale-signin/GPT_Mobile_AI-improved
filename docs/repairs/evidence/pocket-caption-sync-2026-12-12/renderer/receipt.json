@@ -1,0 +1,52 @@
+{
+  "scope": "Whole portable renderer, timing, source projection and source layout models; exact VoiceState, language identity and provenance excerpts. Recognition holders are unexercised boundary types. No Compose build, AudioTrack execution or physical-device accuracy claim.",
+  "tests": [
+    "VoiceCaptionTest",
+    "VoiceCaptionMotionTest",
+    "VoiceCaptionLayoutCacheTest"
+  ],
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptionTiming.kt": "f572cd650d80dcdd297ac2ca5e503e5ed49329a0f8269e162abb4bd608af108f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt": "271b631d251032b77a67614c2d34d67db33214cb6be04e0fcb9a53c897b04727",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/ReasoningTagScanner.kt": "c4e398159fbe183935089dc7b82ac3ded7db1c71c72cd9a92147f94de47f8c12",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt": "780e1a223e9c22a68241681c4a58480ef5f1debe21e3cc3cc234e0115deb75d8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt": "fcbe22be51e2b260d8df714015b6d0a67a119fcc6a4cf85b20db88b4b2cb543d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt": "ca0f2409c6b2258c6f07baa6453058c78532c6e38cd5686636e003baf85ef319",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaption.kt": "422c446b61cd111a4c6501ad7ada399f32703881061c2462054dbfb14e43ae69",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotion.kt": "1b38f514f20578e600a837860e9bdf9f2b8c5a31a8f36b6ac2ac52a8d143054f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLine.kt": "540b07dbbb7210049638aee829dfd8c98166b64d7703a1e86d1a5e62f71308cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCache.kt": "f6bbd2116099c04edf09cc2753120848ec571d9065f01268507a37b58de77c9e",
+    "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionIdentity.kt": "bcb71ccfdfcaa2f1ee382699e06460a9a46cdbc8e397d5664c6be1d403e9beb0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionTest.kt": "f40984dca44e09f930aa450e319371d4843e796893e6d858bf0f27bf333b0788",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionMotionTest.kt": "369b9243c7516e4c92a0d4f62c7d3430681583d1528b16240b55c439928f2d75",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionLayoutCacheTest.kt": "6ecbf90ce38c4bca298b5efb936d98f41ff33fed1e696c24656c9fc3270c410c"
+  },
+  "source_mismatches": [],
+  "excerpt_origins": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt": "2d3940afc6f5dd1b80aa9a4fa54b85a886cfd0cf2de6c88cba9ab48e26c6e9fc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseEngine.kt": "de121c672bbbf374dbe6906814c63d04c1d4228bf649b40a60405bc338e6bd1d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt": "c145e8dda6416f64bc156771a80b5a6f9816a24054f4a20b9d552cc2ea1f5163"
+  },
+  "boundary_sha256": {
+    "VoiceStateBoundary.kt": "ddd6359825b083c8ed17bd0e0c7e7825eaf71eeb9408257ba6b5a39bd4a9687f",
+    "VoiceWordCueProvenance.kt": "aec2f41985fc53d98aa42ef75b6ec0633ceee85f98fc456e3bda0328d71128f1",
+    "VoiceLanguageIdentity.kt": "f7ac9f3ca5df391281ab0c0be27a49c4b1d3df38672d271a14758a41ea98e50b"
+  },
+  "toolchain_sha256": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "harness_sha256": "3d3c63d7d4aa54ec4126aa79970f27521adb8db121a7f5656bda163f448272e8",
+  "worktree_head": "a18c4e42584bf5fe01cd420b58fe59c6886fcf03"
+}

@@ -29,7 +29,10 @@ data class AcademicPaper(
     val journal: String = "",
     val subjects: List<String> = emptyList(),
     val publicationDate: String = "",
-    val providerRecordId: String = ""
+    val providerRecordId: String = "",
+    /** Acquisition time of this metadata/abstract observation; cache reads never renew it. */
+    val observedAtMillis: Long? = null,
+    val publicationStatusObservations: List<dev.chungjungsoo.gptmobile.data.research.ResearchPublicationStatusObservation> = emptyList()
 )
 
 @Serializable
@@ -97,6 +100,7 @@ internal fun mergeAcademicPapers(papers: List<AcademicPaper>): List<AcademicPape
         providerReceipts = group.flatMap { it.providerReceipts }.distinct(),
         openAccessUrl = group.firstNotNullOfOrNull { it.openAccessUrl },
         isRetracted = if (group.any { it.isRetracted == true }) true else first.isRetracted,
+        publicationStatusObservations = group.flatMap { it.publicationStatusObservations }.distinct().take(64),
         relatedVersions = group.flatMap { it.relatedVersions }.distinct()
     )
 }

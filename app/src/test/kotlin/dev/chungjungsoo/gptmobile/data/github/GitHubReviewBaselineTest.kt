@@ -87,6 +87,75 @@ class GitHubReviewBaselineTest {
 
     private fun failed(ref: String, code: String, action: String = "commit") = JsonObject(resolved(ref, success = false, action = action) + ("error_code" to JsonPrimitive(code)))
 
+    @Test fun answeredBaselineSurvivesContinuationEnvelopes() {
+        val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
+        val records = linkedMapOf("status" to context(), "parent" to receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"}]}""")))
+        val question = requireNotNull(GitHubReviewComparison.plan(review, tools + chooser, records)?.nextCall)
+        records[question.callId] = JsonObject(
+            receipt(question.name, question.arguments, json("""{"cancelled":false,"user_answer":"Before this commit (${base.take(12)})"}""")) + mapOf(
+                "call_id" to JsonPrimitive(question.callId),
+                "shared_result" to JsonPrimitive(true),
+                "dispatched" to JsonPrimitive(false)
+            )
+        )
+        val continued = GitHubTaskContinuity.resolved("yes", review)
+        val continuedAgain = GitHubTaskContinuity.resolved("continue the work", continued)
+        for (task in listOf(review, continued, continuedAgain)) {
+            val compare = requireNotNull(GitHubReviewComparison.plan(task, tools + chooser, records, resumeTurn = "12:47")?.nextCall)
+            assertEquals(JsonPrimitive(base), compare.arguments["base_sha"])
+            assertEquals(JsonPrimitive(head), compare.arguments["commit_sha"])
+        }
+    }
+
+    @Test fun cancelledBaselineReopensOncePerExplicitTurnAndKeepsThePinnedHead() {
+        val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
+        val available = tools + chooser
+        val records = linkedMapOf("status" to context(), "parent" to receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"}]}""")))
+        fun plan(turn: String? = null) = requireNotNull(GitHubReviewComparison.plan(review, available, records, resumeTurn = turn))
+        fun save(call: dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall, cancelled: Boolean) {
+            val result = buildJsonObject {
+                put("cancelled", cancelled)
+                if (!cancelled) put("user_answer", "Before this commit (${base.take(12)})")
+            }
+            records[call.callId] = JsonObject(
+                receipt(call.name, call.arguments, result, success = !cancelled) + mapOf(
+                    "call_id" to JsonPrimitive(call.callId),
+                    "shared_result" to JsonPrimitive(true),
+                    "dispatched" to JsonPrimitive(false)
+                )
+            )
+        }
+        val original = requireNotNull(plan().nextCall)
+        save(original, true)
+        assertNull(plan().nextCall)
+        assertEquals(JsonPrimitive("PAUSED_USER_CANCELLED"), plan().checkpoint["state"])
+        assertEquals("PAUSED", GitHubReviewComparison.blockedFailure(plan()).taskOutcome)
+        assertEquals(JsonPrimitive(false), GitHubReviewComparison.blockedFailure(plan()).failureDetails?.get("automatic_retry_allowed"))
+        val reopened = requireNotNull(plan("12:45").nextCall)
+        assertEquals(original.arguments, reopened.arguments)
+        assertFalse(original.callId == reopened.callId)
+        save(reopened, true)
+        assertNull(plan("12:45").nextCall)
+        assertNull(plan().nextCall)
+        val resumed = requireNotNull(plan("12:46").nextCall)
+        save(resumed, false)
+        for (turn in listOf(null, "12:46", "12:47")) {
+            val compare = requireNotNull(plan(turn).nextCall)
+            assertEquals(JsonPrimitive(base), compare.arguments["base_sha"])
+            assertEquals(JsonPrimitive(head), compare.arguments["commit_sha"])
+        }
+    }
+
+    @Test fun explicitCurrentSourceAuditDoesNotInventADiffBaseline() {
+        for (task in listOf("Review current source on this branch for correctness findings with file/line references", "Audit existing implementation on main", "Inspect the source snapshot on the current branch")) {
+            assertTrue(task, GitHubReviewComparison.snapshotRequested(task))
+            assertFalse(task, GitHubReviewComparison.requiresComparison(task))
+            assertNull(GitHubReviewComparison.plan(task, tools, mapOf("status" to context())))
+        }
+        assertTrue(GitHubReviewComparison.requiresComparison("Review current source on this branch against release/stable"))
+        assertTrue(GitHubReviewComparison.requiresComparison("Review current source based on the latest PR"))
+    }
+
     @Test fun inlineFirstParentDecisionContinuesTheSameReviewAtPinnedRevisions() {
         val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
         val available = tools + chooser
@@ -140,11 +209,29 @@ class GitHubReviewBaselineTest {
     }
 
     @Test fun directBranchAndChangedSourceReviewsStillRequireAComparison() {
-        for (task in listOf(review, "Please review this branch", "Review and fix the selected branch", "Review changes on our current branch", "Review changes in current branch", "Review the latest PR branch", "Review the diff for the feature branch", "Review code on this branch", "Review source on the selected branch", "Review the source code in our current branch", "Review code/source on this branch", "[github-workflow-preset:review_branch]")) {
+        for (task in listOf(review, "Please review this branch", "Review and fix the selected branch", "Review changes on our current branch", "Review changes in current branch", "Review the diff for the feature branch", "Review code on this branch", "Review source on the selected branch", "Review the source code in our current branch", "Review code/source on this branch", "[github-workflow-preset:review_branch]")) {
             assertTrue(task, GitHubReviewComparison.matches(task))
             assertTrue(task, GitHubReviewComparison.requiresComparison(task))
             assertTrue(task, requireNotNull(GitHubReviewComparison.incompleteReason(task, mapOf("status" to context(), "prs" to noPulls()))).contains("Baseline:"))
         }
+    }
+
+    @Test fun latestPullReviewRequiresAnAuthorizedPrTargetInsteadOfTheSelectedBranchBaseline() {
+        val task = "Review the latest PR branch"
+        val observations = mapOf("status" to context(), "prs" to noPulls())
+        assertTrue(GitHubReviewComparison.matches(task))
+        assertTrue(GitHubReviewComparison.requiresComparison(task))
+        assertTrue(GitHubReviewComparison.latestPullRequested(task))
+        val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, observations))
+        assertEquals(JsonPrimitive("HEAD_REQUIRED"), plan.checkpoint["state"])
+        assertEquals(JsonPrimitive("LATEST_OPEN_PR"), plan.checkpoint["requested_pr_selector"])
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        assertNull(plan.checkpoint["head_sha"])
+        assertNull(plan.checkpoint["base_sha"])
+        assertNull(plan.nextCall)
+        val reason = requireNotNull(GitHubReviewComparison.incompleteReason(task, observations))
+        assertTrue(reason.contains("Select an authorized repository"))
+        assertFalse(reason.contains("Baseline:"))
     }
 
     @Test fun workflowPresetDoesNotInterpretHeadBaseRevisionsAsALiteralBaseline() {

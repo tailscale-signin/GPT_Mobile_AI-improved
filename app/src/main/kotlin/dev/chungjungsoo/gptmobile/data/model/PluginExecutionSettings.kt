@@ -7,6 +7,9 @@ data class PluginExecutionSettings(
     val timeoutSeconds: Int = 45,
     val maxOutputCharacters: Int = 32000,
     val searchResults: Int = 10,
+    val searchSafeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE,
+    @kotlinx.serialization.EncodeDefault
+    val searchDefaultsVersion: Int = 1,
     val decimalPlaces: Int = 8,
     val timeZone: String = "",
     val nearbyPlaces: Boolean = true,
@@ -14,8 +17,8 @@ data class PluginExecutionSettings(
     val includePageLinks: Boolean = true,
     val fileExcerptLines: Int = 200,
     val githubCacheSeconds: Int = 15,
-    /** Opt-in Copilot cloud repair, independent of the selected model provider. */
-    val githubCopilotEnabled: Boolean = false,
+    /** Copilot availability is independent of the selected model and never dispatches work by itself. */
+    val githubCopilotEnabled: Boolean = true,
     val githubCopilotFixCi: Boolean = true,
     val githubCopilotResolveConflicts: Boolean = true,
     val amazonMarketplace: String = "amazon.ca",
@@ -25,13 +28,59 @@ data class PluginExecutionSettings(
     val newsLanguage: String = "en",
     val crawlerNative: Boolean = true,
     val crawlerJina: Boolean = false,
-    val crawlerMaxPages: Int = 20,
+    val crawlerMaxPages: Int = 100,
     val crawlerMaxDepth: Int = 2,
-    val amazonDailyRequests: Int = 100
+    @kotlinx.serialization.EncodeDefault
+    val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(),
+    val amazonDailyRequests: Int = 100,
+    val retrievalIntelligence: RetrievalIntelligenceSettings = RetrievalIntelligenceSettings()
 ) {
+    /** Explicit preset action only; loading settings never resets saved routes or permissions. */
+    fun withEverydaySourceDefaults(): PluginExecutionSettings = copy(
+        searchResults = minOf(searchResults, 5),
+        searchSafeSearch = if (searchSafeSearch == SearchSafeSearch.STRICT) SearchSafeSearch.STRICT else SearchSafeSearch.MODERATE,
+        searchDefaultsVersion = 1,
+        retrievalIntelligence = retrievalIntelligence.copy(
+            defaultProfile = RetrievalProfileSelection(),
+            fallbackProfile = null,
+            strategy = RetrievalStrategy.ADAPTIVE,
+            acquisitionWorkers = minOf(retrievalIntelligence.acquisitionWorkers, 8),
+            inferenceSlots = minOf(retrievalIntelligence.inferenceSlots, 2),
+            maxPages = minOf(retrievalIntelligence.maxPages, 100),
+            cloudBudgetMicros = minOf(retrievalIntelligence.cloudBudgetMicros, 500_000L),
+            caching = true,
+            verification = true
+        ),
+        crawlerIntelligence = crawlerIntelligence.copy(
+            defaultProfileUid = null,
+            fallbackProfileUid = null,
+            strategy = CrawlerProcessingStrategy.ADAPTIVE,
+            acquisitionWorkers = minOf(crawlerIntelligence.acquisitionWorkers, 8),
+            inferenceSlots = minOf(crawlerIntelligence.inferenceSlots, 2),
+            maxPages = minOf(crawlerIntelligence.maxPages, 100),
+            cloudBudgetMicros = minOf(crawlerIntelligence.cloudBudgetMicros, 500_000L),
+            caching = true,
+            verification = true
+        )
+    ).normalized()
+
+    fun crawlerRetrievalIntelligence(): RetrievalIntelligenceSettings =
+        retrievalIntelligence.copy(maxPages = minOf(crawlerMaxPages, retrievalIntelligence.maxPages))
+
+    /** Editing unrelated preferences must not raise an existing saved acquisition limit. */
+    fun withCrawlerRetrievalIntelligence(value: RetrievalIntelligenceSettings): PluginExecutionSettings {
+        val pagesChanged = value.maxPages != crawlerRetrievalIntelligence().maxPages
+        return copy(
+            crawlerMaxPages = if (pagesChanged) value.maxPages.coerceIn(1, 100) else crawlerMaxPages,
+            retrievalIntelligence = value.copy(maxPages = if (pagesChanged) value.maxPages.coerceIn(1, 100) else retrievalIntelligence.maxPages)
+        )
+    }
+
     fun normalized() = copy(
+        retrievalIntelligence = retrievalIntelligence.normalized(),
         crawlerMaxPages = crawlerMaxPages.coerceIn(1, 100),
         crawlerMaxDepth = crawlerMaxDepth.coerceIn(0, 5),
+        crawlerIntelligence = crawlerIntelligence.normalized(),
         nearbyRadiusMeters = nearbyRadiusMeters.coerceIn(100, 5000),
         fileExcerptLines = fileExcerptLines.coerceIn(10, 2000),
         timeoutSeconds = timeoutSeconds.coerceIn(5, 120),

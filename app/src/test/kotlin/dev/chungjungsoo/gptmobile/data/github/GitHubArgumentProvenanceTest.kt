@@ -48,6 +48,10 @@ class GitHubArgumentProvenanceTest {
         assertEquals(JsonPrimitive("list_workflows"), sent?.get("action"))
         assertEquals(args, result.executionReceipt?.get("original_arguments"))
         assertEquals(sent, result.executionReceipt?.get("resolved_arguments"))
+        assertEquals(
+            dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics.resolvedArgumentEvidence("observed-call", facade.definition.name, requireNotNull(sent)),
+            result.executionReceipt?.get("resolved_argument_type_evidence")
+        )
         assertEquals(JsonPrimitive("github_ci__github_api"), result.executionReceipt?.get("model_tool_name"))
         assertEquals(JsonPrimitive("observed-call"), result.executionReceipt?.get("tool_trace")?.jsonObject?.get("call_id"))
     }

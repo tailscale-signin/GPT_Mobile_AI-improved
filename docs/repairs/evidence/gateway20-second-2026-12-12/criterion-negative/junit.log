@@ -1,0 +1,69 @@
+TEST_STARTED unknownOperationOutcomeAndUnsupportedSuffixRemainIncomplete
+TEST_FINISHED unknownOperationOutcomeAndUnsupportedSuffixRemainIncomplete
+TEST_STARTED selectedLatestPullSourceCannotFallBackToWorkspaceHead
+TEST_FINISHED selectedLatestPullSourceCannotFallBackToWorkspaceHead
+TEST_STARTED wrongTaskRepositoryRevisionOrRevokedSourceNeverQualifies
+TEST_FINISHED wrongTaskRepositoryRevisionOrRevokedSourceNeverQualifies
+TEST_STARTED malformedOrChangedCriterionContractsCannotBeReinterpreted
+TEST_FINISHED malformedOrChangedCriterionContractsCannotBeReinterpreted
+TEST_STARTED nativeIncrementalPassCanBeRetainedUnderItsExactProofBasis
+TEST_FINISHED nativeIncrementalPassCanBeRetainedUnderItsExactProofBasis
+TEST_STARTED oldCompletedWriteCanAdvanceFromFreshReadWithoutReplayingIt
+TEST_FINISHED oldCompletedWriteCanAdvanceFromFreshReadWithoutReplayingIt
+TEST_STARTED transitiveRevocationInvalidatesIncrementalSourceProof
+TEST_FINISHED transitiveRevocationInvalidatesIncrementalSourceProof
+TEST_STARTED namedPathsAndRequestedTestCategoryCannotBorrowOtherSourceReads
+TEST_FINISHED namedPathsAndRequestedTestCategoryCannotBorrowOtherSourceReads
+TEST_STARTED exactOperationNeedsFreshFinalStateAndLosesPassAfterContradiction
+TEST_FINISHED exactOperationNeedsFreshFinalStateAndLosesPassAfterContradiction
+TEST_STARTED changedAuthorityRuntimeProviderOrSchemaCannotRequalifyOldEvidence
+TEST_FINISHED changedAuthorityRuntimeProviderOrSchemaCannotRequalifyOldEvidence
+TEST_STARTED mutableReadbackFromOldEpochCannotPassNewObservation
+TEST_FAILED mutableReadbackFromOldEpochCannotPassNewObservation
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at org.junit.Assert.assertFalse(Assert.java:75)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubCriterionIncrementalTest.mutableReadbackFromOldEpochCannotPassNewObservation(GitHubCriterionIncrementalTest.kt:315)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.junit.runners.Suite.runChild(Suite.java:128)
+	at org.junit.runners.Suite.runChild(Suite.java:27)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:105)
+	at org.junit.runner.JUnitCore.run(JUnitCore.java:94)
+	at dev.chungjungsoo.gptmobile.data.github.CriterionHostMain.main(CriterionHostMain.kt:26)
+
+TEST_FINISHED mutableReadbackFromOldEpochCannotPassNewObservation
+TEST_STARTED arrivingInstructionWindowsAdvanceOnlyTheirCompleteCriterion
+TEST_FINISHED arrivingInstructionWindowsAdvanceOnlyTheirCompleteCriterion
+TEST_STARTED sourcePreparationDoesNotInventAnalysisOrWholeFileCompletion
+TEST_FINISHED sourcePreparationDoesNotInventAnalysisOrWholeFileCompletion
+BOUNDARY_ABSENT_REPOSITORY_LIFECYCLE 7
+BOUNDARY_ABSENT_RECOVERY 8
+JUNIT_RESULT run=13 failed=1 ignored=0

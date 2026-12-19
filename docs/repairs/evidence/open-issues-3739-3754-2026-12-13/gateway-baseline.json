@@ -1,0 +1,97 @@
+{
+  "scope": "Execute unchanged capability-read declarations and whole cache/negotiation owners.\n\nKtor MockEngine executes the real bounded GET/read/retry/decoder path. Android\nNetworkClient, diagnostics identity storage, provider DTO and unrelated dispatch\ncontext are explicit ports. No phone, real socket, TLS, inference or Gateway server\nis exercised. Baseline compiles original API and negotiation against new tests.\n",
+  "baseline": true,
+  "whole": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RouteCapabilityCache.kt": {
+      "sha256": "7e49b27f3ec5d8dc09397495817261f88350fb12c4c12fe25c02c955f1756898",
+      "baseline": false
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityReadRevisions.kt": {
+      "sha256": "854a2feff13a300c4bae3990bfdf85b7806f77abda55a6962f43033e7cc7aba0",
+      "baseline": false
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityReadContext.kt": {
+      "sha256": "6ab22f8b2833cf177ebce20498b2113ce92f2b9a440afa249631fc45bdfd26f0",
+      "baseline": false
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySurfacePolicy.kt": {
+      "sha256": "77fef024f671a127c2e69c20ff8c0153f99f0214ba0fe1f65169db00aa32a6fd",
+      "baseline": false
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedMetadata.kt": {
+      "sha256": "f1af4a992d8efa7936c083b8dfa05813cd0f2911fb4339d160e130052c96134b",
+      "baseline": false
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/LocalEndpointConnectionPolicy.kt": {
+      "sha256": "3f3857aa51a416cb84cc0c0f00fb18e3a4ca2150e4ebf38fd44cd360609cc548",
+      "baseline": false
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiation.kt": {
+      "sha256": "f34306c55e3c7ebf54302fa3a4ea433a7cb0437ecd6855b3fb6a5cfd5cac9c15",
+      "baseline": true
+    }
+  },
+  "sliced": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt": {
+      "sha256": "4f5ab1f105e421efc27d17f51d167cfd65b0bc1301e86bab18cb5ef35bc85f57",
+      "compiled_sha256": "a812abbd39a1aae4c81094eb2b421363bc99b59c35ec9919d29a086cd3d6be3a",
+      "baseline": true
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt": {
+      "sha256": "8d982c303158c55fb5fad6c149d60b4951bb2f91ac1e8a638cb303ba06ce7d1d",
+      "compiled_sha256": "b69891c917e10f027fcc4b09cd5c3aacdbcfacb189ff3f7cdef9c54072f6ef82",
+      "baseline": false
+    },
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiationTest.kt": {
+      "sha256": "714e5ee0deb509f3d1f90ee2161eb51a9fc8136d0ff3916a25cd861af44ed721",
+      "compiled_sha256": "08835ea6b7ebb473525b47c6afaaf5a64a14fb8bc233045d131e01e1cb81877a",
+      "baseline": false
+    }
+  },
+  "ports": {
+    "GatewayPorts.kt": "4768e85525f921f20bf0542a3df90220af25e1f6c51145699ca9be2ba157c517",
+    "NetworkPorts.kt": "4e2d419692ee35095622cc054b754c92b11b8af5b2af8f2bd65a94bea97e0330",
+    "DiagnosticPorts.kt": "fc5a2916f461ae773ff414fbaa5acfeec3afe678d73619824a962773e194f6a3",
+    "ContextPorts.kt": "95ce2d586e9ba9f7307c895de780682cf90f37af5ab8a7d72ac8dc3d81476bae",
+    "ResearchPort.kt": "14aa3a3c2e6f1eced0f7e17749beedf250cb9aa499ec25de397d7a1f4c5de2f9",
+    "LocalityPort.kt": "279eb0c0fe87d4c148a25ea1129334546c0cff9acd7205dacd31298a6108bed3"
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-reflect-2.4.10.jar": "25a1aef7454d46548ecaaf51021b0e52e38141a62ed75af124da109b7324c4e5",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "byte-buddy-1.18.2.jar": "f55b145f4caada9b2943e49762ea3171b02599c4c7e230fba8afc66a4a5135de",
+    "byte-buddy-agent-1.18.2.jar": "d91e2d6d1b777687ab14a52b18b08aca32c4c91274131c99907674c661402a76",
+    "objenesis-3.4.jar": "95488102feaf2e2858adf6b299353677dac6c15294006f8ed1c5556f8e3cd251",
+    "mockk-jvm-1.14.11.jar": "f16462fbfe0596d84af976c0d401e3ed252336c75e14b971ba8b08af2aa172a9",
+    "mockk-dsl-jvm-1.14.11.jar": "486179b645632a041edc1ecd1913983cefbfce58e7eec3f43c5c62c7aa80c77c",
+    "mockk-core-jvm-1.14.11.jar": "53a0ab8742aac4d1a6538cc77c6067de7e1a9c1a35358a873faa9c5ed2d58e51",
+    "mockk-agent-jvm-1.14.11.jar": "bb3af4f281c8d5d50141cad9d1a1f8dde9d2bd695b68054777830957708ea0b4",
+    "mockk-agent-api-jvm-1.14.11.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",
+    "javax.inject-1.jar": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff",
+    "slf4j-api-2.0.19.jar": "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",
+    "kotlinx-io-core-jvm-0.9.1.jar": "765d8851d8ca694706931331b92386844800867e041b720f1f193dbda874d370",
+    "kotlinx-io-bytestring-jvm-0.9.1.jar": "8589de0b7c476bfdd02a24641685f609ade72f5e595cf2909c168acdba7e6ba4",
+    "ktor-client-core-jvm-3.6.0.jar": "7dc9a3c76bf43f672e8331aad1ecb06864f69f464ab1517c24ed8a38c86f812f",
+    "ktor-client-mock-jvm-3.6.0.jar": "9a65b4e2f799451b380e87729132768802389d2f1c4ac11d2f3fc6de9925cb41",
+    "ktor-events-jvm-3.6.0.jar": "d3962f4a4244102d1ef8b84b21429ffc26be3512b5f1f96c607265ca1cec5c0b",
+    "ktor-http-jvm-3.6.0.jar": "2a14cb160436b134c10793727aeed3055ae7014ff170c79ffbcd90b26dd90de2",
+    "ktor-io-jvm-3.6.0.jar": "7426ad1759833460507ee7065f17085410dc7b32081a1daee8c91cf6f40e257c",
+    "ktor-utils-jvm-3.6.0.jar": "05698e23c0539c7042676a98557e3358e77e19efa9fa4fc2145f20ad8721aefc",
+    "ktor-websockets-jvm-3.6.0.jar": "3ef8b5d544dc7f9bd041a245bb8c2ff6647d0fd1e111a65b7be54977476a5464",
+    "ktor-websocket-serialization-jvm-3.6.0.jar": "c87fe370c17868dc8c101947452bf8a8622363cf4d83a342334666bb46fe627b",
+    "ktor-serialization-jvm-3.6.0.jar": "d67f46cf64f8c97a2e14d4d5c0c1a4be315c8bc128bcc58370c0716363c258db",
+    "ktor-sse-jvm-3.6.0.jar": "9fcb5074b74d14b9f18ace4ee9acd6263176ae01b4e8e5c8f72b6aa978c279ea",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "compile_exit": 0,
+  "test_exit": 1,
+  "source_mismatches": []
+}

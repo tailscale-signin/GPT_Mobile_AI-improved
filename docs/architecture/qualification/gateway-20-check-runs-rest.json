@@ -1,0 +1,14 @@
+{
+  "scenario": "Inspect thousands of check contexts",
+  "source_revision": "a7a860f12f252693642a4d4d4a196b5049e65c92",
+  "environment": "Linux production public GitHub REST reader and live anonymous GitHub",
+  "scope": "Historical commit check runs collected through the production paged REST reader. Status contexts, GraphQL PR rollup, branch policy, and thousands-of-context scale were outside this observation.",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "head_sha": "9a50912fdeb0bde59a83ea32764e0b403b19e620",
+  "distinct_check_runs": 215,
+  "id_set_sha256": "cc6d513871811424670c9ffb69a0a31d1b4de87845d659b5be5364b959eb0bd6",
+  "source_sha256": {
+    "gateway/v14/github_collection.py": "b029a4789f494bd207abb9a882046c2f2b6bcbb1876a3ac48abdc296b4fb0add",
+    "gateway/v14/code_graph/public_github.py": "c421869949cc993abc5633974b127a07be82413423f54163c45a84dfe820138b"
+  }
+}

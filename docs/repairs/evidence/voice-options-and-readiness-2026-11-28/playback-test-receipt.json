@@ -1,0 +1,7 @@
+{
+  "exit_code": 0,
+  "source_receipt_sha256": "090637e9e295abcfc99fa319b97448ede2856b96d10508b0518e4c6d5cf46684",
+  "compiled_test_sha256": "96091daef639718df451a8fe70cec288271f63882849d80580523ee04aea3172",
+  "full_android_qualification": false,
+  "physical_qualification": false
+}

@@ -21,6 +21,54 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportCorrelationIndexTest {
+    @Test fun crashTypeFramesAndExactProcessExitJoinSurviveRestartWithoutPrivateMessages() = runBlocking {
+        val file = File.createTempFile("crash-correlation", ".json").apply { delete() }
+        try {
+            val failure = IllegalStateException("private request text")
+            failure.stackTrace = arrayOf(StackTraceElement("dev.chungjungsoo.gptmobile.Render", "draw", "Private.kt", 31))
+            val report = IssueReport.debug(ReportFeature.APP, "JVM_CRASH", emptyList(), failure)
+            val causal = JvmCrashCausalEvidence.capture(failure, 42, "a42d2143-4db1-41e7-a480-3e2e7a920dfa", 1000)
+            IssueReportCorrelationIndex(file).retain(report, causal)
+            val restarted = IssueReportCorrelationIndex(file)
+            restarted.retain(report, JvmCrashCausalEvidence.joinExit(causal, 42, "a42d2143-4db1-41e7-a480-3e2e7a920dfa", 1200))
+            restarted.retain(report)
+            val row = restarted.snapshot().single()
+            assertEquals(JsonPrimitive(report.errorType), row["errorType"])
+            assertTrue(row["frames"].toString().contains("Render.draw"))
+            assertTrue(row["crashEvidence"].toString().contains("EXACT_PID_SESSION_AND_CRASH_WINDOW"))
+            assertFalse(file.readText().contains("private request text"))
+            assertFalse(file.readText().contains("Private.kt"))
+        } finally {
+            file.delete()
+            File(file.path + ".bak").delete()
+        }
+    }
+
+    @Test fun recurringSignatureKeepsEachIncidentAndSeparatesBuildsAcrossRestart() = runBlocking {
+        val file = File.createTempFile("issue-recurrence", ".json").apply { delete() }
+        try {
+            val fields = mapOf("diagnostic_area" to "INCIDENT", "incident_recurrence_group_hash" to "a".repeat(64), "incident_episode_basis" to "UNAVAILABLE")
+            val first = IssueReport.manual("first incident", "no runtime attribution", emptyList()).copy(
+                context = IssueReportContext.fromFields("CODE_ONLY", fields)
+            )
+            val second = first.copy(reportId = UUID.randomUUID().toString())
+            val laterBuild = first.copy(reportId = UUID.randomUUID().toString(), build = first.build + 1)
+            val index = IssueReportCorrelationIndex(file)
+            listOf(first, second, laterBuild).forEach { index.retain(it) }
+            val restarted = IssueReportCorrelationIndex(file)
+            restarted.retain(second)
+            val rows = restarted.snapshot()
+            assertEquals(3, rows.size)
+            assertEquals(listOf(first, second, laterBuild).map { JsonPrimitive(it.reportId) }, rows.map { it["reportId"] })
+            assertEquals(listOf(2, 2, 1).map(::JsonPrimitive), rows.map { it["retainedOccurrences"] })
+            assertTrue(rows.all { it["recurrenceEstablishesDuplicate"] == JsonPrimitive(false) })
+            assertTrue(rows.all { it["recurrenceScope"] == JsonPrimitive("SAME_BUILD_SIGNATURE_IN_RETAINED_HISTORY") })
+        } finally {
+            file.delete()
+            File(file.path + ".bak").delete()
+        }
+    }
+
     @Test fun initializationDoesNotResolveStorageOnTheApplicationThread() = runBlocking {
         val application = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(application.cacheDir, "correlation-startup-${UUID.randomUUID()}")

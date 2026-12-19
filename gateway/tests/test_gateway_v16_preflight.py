@@ -51,6 +51,107 @@ class EngineeringPreflightTests(unittest.TestCase):
         self.path.write_text(json.dumps({'owner/repo': self.policy}))
         return preflight(request or self.request, runner=self.probe)
 
+    def compound(self, objective='Repair the build and fix login'):
+        self.policy['compound_acceptance'] = True
+        self.policy['acceptance_templates'].append({'objectives': ['Fix login'],
+            'requirements': [{'id': 'login', 'paths': ['Login.kt'], 'checks': ['tests']}]})
+        self.policy['acceptance_map'].append(dict(self.policy['acceptance_map'][0],
+                                                 requirement_id='login', case_id='Fixture.login'))
+        return dict(self.request, objective=objective)
+
+    def test_compound_contract_maps_every_original_span_to_approved_cases_and_keeps_denials(self):
+        value = self.compound('1. Repair the build\n2. Fix login\nDo not edit Other.kt')
+        result = self.check(value)
+        self.assertTrue(result['ready'], result.get('blockers'))
+        self.assertEqual('HOST_CLAUSE_TEMPLATES', result['acceptance_source'])
+        contract = result['clause_acceptance']
+        self.assertTrue(contract['complete'])
+        self.assertEqual(result['objective_sha256'], contract['source_sha256'])
+        self.assertEqual([['build-fix'], ['login']], [row['requirement_ids'] for row in contract['bindings']])
+        self.assertEqual(['Fixture.build', 'Fixture.login'], [r['evidence'][0]['name'] for r in result['acceptance']])
+        raw = value['objective'].encode('utf-16-le')
+        self.assertEqual(['Repair the build', 'Fix login'], [
+            raw[span['start'] * 2:span['end_exclusive'] * 2].decode('utf-16-le')
+            for span in [b['source_span'] for b in contract['bindings']]])
+        self.assertEqual([result['intent_contract']['clauses'][-1]['id']], contract['restrictions'])
+        self.assertFalse(result['intent_contract']['authorization_granted'])
+        self.assertFalse(any('run' in call for call in self.calls))
+
+    def test_compound_matching_is_explicit_reversible_and_preserves_whole_contract_precedence(self):
+        value = self.compound()
+        selected = self.check(value)
+        self.assertTrue(selected['ready'], selected['blockers'])
+        self.assertEqual(['build-fix', 'login'], [row['id'] for row in selected['acceptance']])
+        del self.policy['compound_acceptance']
+        disabled = self.check(value)
+        self.assertFalse(disabled['ready'])
+        self.assertNotIn('clause_acceptance', disabled)
+        self.assertNotEqual(selected['policy_sha256'], disabled['policy_sha256'])
+        self.policy['compound_acceptance'] = 'true'
+        self.assertEqual('INVALID_ENTRY', self.check(value)['validation_policy_state'])
+        self.policy['compound_acceptance'] = True
+        self.policy['acceptance_templates'].append({'objectives': [value['objective']], 'requirements': [self.requirement]})
+        whole = self.check(value)
+        self.assertEqual('HOST_OBJECTIVE_TEMPLATE', whole['acceptance_source'])
+        self.assertNotIn('clause_acceptance', whole)
+        self.assertTrue(whole['ready'])
+
+    def test_unmatched_conditional_quoted_restricted_or_ambiguous_clauses_block_composition(self):
+        value = self.compound()
+        for extra in ('; Fix other', '; Explain failures', '\n> Repair the build',
+                      '; Do not edit Login.kt', '; Fix LOGIN'):
+            with self.subTest(extra=extra):
+                result = self.check(dict(value, objective=value['objective'] + extra))
+                self.assertFalse(result['ready'])
+                self.assertEqual([], result['acceptance'])
+                self.assertFalse(result['clause_acceptance']['complete'])
+                self.assertTrue(result['clause_acceptance']['unresolved'])
+        conditional = self.check(dict(value, objective=value['objective'] + '; If approved, fix login'))
+        self.assertFalse(conditional['ready'])
+        self.assertEqual('TASK_INTENT_CONDITION_UNRESOLVED', conditional['blockers'][0]['reason_code'])
+        self.assertEqual([], conditional['acceptance'])
+        self.policy['acceptance_templates'].append(self.policy['acceptance_templates'][-1])
+        ambiguous = self.check(value)
+        self.assertEqual([], ambiguous['acceptance'])
+        self.assertEqual('AMBIGUOUS_TEMPLATE', ambiguous['clause_acceptance']['unresolved'][0]['reason'])
+
+    def test_compound_contract_rejects_colliding_ids_missing_producers_and_unmet_dependencies(self):
+        value = self.compound()
+        item = self.policy['acceptance_templates'][1]['requirements'][0]
+        item['id'] = 'build-fix'
+        collision = self.check(value)
+        self.assertEqual([], collision['acceptance'])
+        self.assertEqual('REQUIREMENT_ID_COLLISION', collision['clause_acceptance']['unresolved'][0]['reason'])
+        item['id'] = 'login'
+        item['depends_on'] = ['absent']
+        self.assertFalse(self.check(value)['ready'])
+        item['depends_on'] = ['build-fix']
+        self.assertTrue(self.check(value)['ready'])
+        self.policy['acceptance_map'].pop()
+        missing = self.check(value)
+        self.assertFalse(missing['ready'])
+        self.assertFalse(missing['clause_acceptance']['complete'])
+        self.assertIn('ACCEPTANCE_PRODUCER_REQUIRED', [row['reason_code'] for row in missing['blockers']])
+
+    def test_compound_contract_never_substitutes_an_unrequested_file_for_a_literal_target(self):
+        value = self.compound('Repair the build and fix Other.kt')
+        self.policy['acceptance_templates'][1]['objectives'] = ['Fix Other.kt']
+        result = self.check(value)
+        self.assertFalse(result['ready'])
+        self.assertEqual([], result['acceptance'])
+        self.assertEqual('TARGET_MISMATCH', result['clause_acceptance']['unresolved'][0]['reason'])
+        self.policy['acceptance_templates'][1]['requirements'][0]['paths'] = ['Other.kt']
+        self.assertTrue(self.check(value)['ready'])
+
+    def test_verification_and_inspection_cannot_acquire_source_change_requirements(self):
+        value = self.compound()
+        for command in ('Verify login', 'Inspect login', 'Publish login'):
+            self.policy['acceptance_templates'][1]['objectives'] = [command]
+            result = self.check(dict(value, objective='Repair the build; ' + command))
+            self.assertFalse(result['ready'])
+            self.assertEqual([], result['acceptance'])
+            self.assertEqual('OPERATION_MISMATCH', result['clause_acceptance']['unresolved'][0]['reason'])
+
     def test_policy_failure_reports_fixed_state_without_paths_or_dispatch(self):
         cases = [([], 'INVALID_DOCUMENT'), ("private-path", 'INVALID_DOCUMENT'), ({}, 'REPOSITORY_UNCONFIGURED'),
                  ({'owner/repo': {}}, 'INVALID_ENTRY')]
@@ -126,6 +227,24 @@ class AdmissionPersistenceTests(unittest.TestCase):
     setUp = fixtures.DurableEngineeringTests.setUp
     tearDown = fixtures.DurableEngineeringTests.tearDown
     # Retain the durable suite's selected-binding and in-memory backend boundary.
+    def test_composed_admission_persists_source_links_and_replay_uses_the_same_accepted_cases(self):
+        policy = EngineeringPreflightTests()
+        self.addCleanup(policy.doCleanups)
+        policy.setUp()
+        value = policy.compound()
+        original = dict(self.request, acceptance=[], source_sha=policy.sha, objective=value['objective'])
+        policy.path.write_text(json.dumps({'owner/repo': policy.policy}))
+        with patch('v14.engineering_preflight.run_bounded', side_effect=policy.probe):
+            job = self.service.admit('owner', original)
+        reopened = fixtures.EngineeringStore(self.runtime, lambda: self.time).get(job['id'])
+        provenance = reopened['data']['admission']['clause_acceptance']
+        self.assertTrue(provenance['complete'])
+        self.assertEqual(reopened['data']['intent_contract']['source_sha256'], provenance['source_sha256'])
+        self.assertEqual(['build-fix', 'login'], [r['id'] for r in reopened['request']['acceptance']])
+        policy.path.unlink()
+        self.assertEqual(job['id'], self.service.admit('owner', original)['id'])
+        self.assertEqual([], self.backend.calls)
+
     def test_admission_persists_contract_without_changing_original_request_identity(self):
         result = {'ready': True, 'acceptance': [dict(self.request['acceptance'][0], evidence=[{'kind': 'behavior_test', 'name': 'build-fix'}])],
                   'checks': {'acceptance': 'ready'}, 'objective_sha256': hashlib.sha256(self.request['objective'].encode()).hexdigest()}

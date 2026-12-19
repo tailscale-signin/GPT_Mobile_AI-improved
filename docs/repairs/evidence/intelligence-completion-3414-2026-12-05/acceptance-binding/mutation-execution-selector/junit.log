@@ -1,0 +1,55 @@
+JUnit version 4.13.2
+.E.E.E.E.E.E.E.......E........
+Time: 0.265
+There were 8 failures:
+1) mixedImplementationStartsWithTheExistingReadOnlyPrPrerequisite(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.mixedImplementationStartsWithTheExistingReadOnlyPrPrerequisite(GitHubLatestPullTaskBindingTest.kt:63)
+2) failedCurrentMetadataCannotReuseTheEarlierPrHead(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.AssertionError: null
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.rejected(GitHubLatestPullTaskBindingTest.kt:57)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.failedCurrentMetadataCannotReuseTheEarlierPrHead(GitHubLatestPullTaskBindingTest.kt:168)
+3) rawNativeActionsCannotBypassSourcePinningOrSchemaAdmission(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.AssertionError: expected:<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.rawNativeActionsCannotBypassSourcePinningOrSchemaAdmission(GitHubLatestPullTaskBindingTest.kt:109)
+4) resumeKeepsItsSelectedPrAndUpdatesOnlyItsObservedRevision(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.IllegalArgumentException: Required value was null.
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.resumeKeepsItsSelectedPrAndUpdatesOnlyItsObservedRevision(GitHubLatestPullTaskBindingTest.kt:124)
+5) omittedReadAndEditSelectorsUseTheExactPrWithoutChangingTheWorkspace(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.AssertionError: expected:<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.omittedReadAndEditSelectorsUseTheExactPrWithoutChangingTheWorkspace(GitHubLatestPullTaskBindingTest.kt:78)
+6) onlyVerifiedPublicationOnTheSelectedBranchAdvancesTheTaskHead(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.AssertionError: expected:<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.onlyVerifiedPublicationOnTheSelectedBranchAdvancesTheTaskHead(GitHubLatestPullTaskBindingTest.kt:154)
+7) explicitConflictingTargetsAndReadOnlyImplementationNeverDispatch(dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest)
+java.lang.AssertionError: null
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.rejected(GitHubLatestPullTaskBindingTest.kt:57)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubLatestPullTaskBindingTest.explicitConflictingTargetsAndReadOnlyImplementationNeverDispatch(GitHubLatestPullTaskBindingTest.kt:97)
+8) realChangesAndActionsFollowingAReviewRemainExecutionRequests(dev.chungjungsoo.gptmobile.data.github.GitHubAdvisoryReviewRoutingTest)
+java.lang.AssertionError: Make changes to the latest PR branch. expected:<true> but was:<false>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubAdvisoryReviewRoutingTest.realChangesAndActionsFollowingAReviewRemainExecutionRequests(GitHubAdvisoryReviewRoutingTest.kt:56)
+
+FAILURES!!!
+Tests run: 22,  Failures: 8

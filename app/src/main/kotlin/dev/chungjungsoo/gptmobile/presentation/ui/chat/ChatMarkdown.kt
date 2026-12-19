@@ -158,16 +158,21 @@ private data class PreparedChatMarkdown(
 @Composable
 private fun contentDrawCallback(
     owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
+    contentDigest: String?,
     onContentDrawn: (() -> Unit)?
 ): () -> Unit {
     val firstDrawn = remember(owner?.runId, owner?.fence, owner?.origin, owner?.invocationId) { java.util.concurrent.atomic.AtomicBoolean() }
+    val researchDrawObserver = LocalResearchReportDrawObserver.current
     return {
         onContentDrawn?.invoke()
+        if (owner != null && contentDigest != null) researchDrawObserver?.invoke(ResearchReportDrawObservation(owner, contentDigest))
         if (owner != null && firstDrawn.compareAndSet(false, true)) {
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.firstVisibleDraw(owner)
         }
     }
 }
+
+internal val LocalCompleteMarkdownContent = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
 fun ChatMarkdown(
@@ -187,17 +192,10 @@ fun ChatMarkdown(
     onContentDrawn: (() -> Unit)? = null,
     adaptiveAnswerLength: Int? = null
 ) {
-    val split = remember(content) {
-        if (content.startsWith("# GitHub verification report") && "\n### Verification details\n" in content) content.indexOf("\n### Verification details\n") else -1
-    }
-    var showDetails by androidx.compose.runtime.saveable.rememberSaveable(contentIdentity.toString(), split >= 0) { mutableStateOf(false) }
-    val visible = if (split >= 0 && !showDetails && !streaming) content.take(split).trimEnd() else content
+    val visible = content
     GitHubLineDocument(contentIdentity, visible) {
         AdaptiveAnswerTypography(visible, adaptiveAnswerLength) {
             ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = modifier, minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
-        }
-        if (split >= 0 && !streaming) {
-            TextButton(onClick = { showDetails = !showDetails }) { Text(if (showDetails) "Hide verification details" else "Show receipts and verification details") }
         }
     }
 }
@@ -220,6 +218,7 @@ private fun ChatMarkdownContent(
     minimumPendingHeight: Dp = 0.dp,
     onContentDrawn: (() -> Unit)? = null
 ) {
+    val completeContent = LocalCompleteMarkdownContent.current
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val clipboardContext = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -301,10 +300,11 @@ private fun ChatMarkdownContent(
                             }
                             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedPalette", "DISPLAY_SPAN_MAPPING · run=${request.outputTrace?.runId ?: "unavailable"} · part=${request.outputTrace?.partId ?: "unavailable"} · contentIdentityDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(contentIdentity.toString())} · bodyDigest=${dev.chungjungsoo.gptmobile.data.research.researchHash(request.content)} · parser=$ATTRIBUTION_MARKDOWN_PARSER_VERSION · zeroLinkReason=$zeroReason · uniqueSpans=${profileSpans.count { it.profileUids.size == 1 }} · sharedSpans=${profileSpans.count { it.profileUids.size > 1 }} · linkedCharacters=${profileSpans.sumOf { it.end - it.start }} · represented=${profileSpans.flatMap { it.profileUids }.distinct().take(32)} · palette=PERSISTED_PROFILE_HUE · factualVerification=false")
                         }
-                        // Settled pages enter composition with their renderer syntax ready.
-                        // Theme/font/width and protected annotations are still applied by Compose.
-                        val renderer = if (request.streaming) null else checkNotNull(settledMarkdownRendererCache.prepare(combined, cacheable = request.sharedCacheAllowed) { renderContext.ensureActive() }) { "Markdown renderer preparation failed." }
-                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(renderer = renderer, rendererMayBeShared = request.sharedCacheAllowed)
+                        // Live and settled pages enter composition with matching renderer syntax.
+                        // Both parsers share this bounded background queue; live deltas never
+                        // populate the shared cache. Font, theme and layout remain current.
+                        val renderer = prepareChatMarkdownRenderer(combined, request.streaming, request.sharedCacheAllowed) { renderContext.ensureActive() }
+                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(renderer = renderer, rendererMayBeShared = !request.streaming && request.sharedCacheAllowed)
                     }
                 }
             }
@@ -333,10 +333,7 @@ private fun ChatMarkdownContent(
         }
     }
     val parsed = rendered.parsed
-    val contentDrawn = contentDrawCallback(rendered.outputTrace, onContentDrawn)
-    // All fallback modes draw current raw content, including parser failure or
-    // timeout while a previous prepared snapshot is still retained.
-    val fallbackContentDrawn = contentDrawCallback(outputTrace, onContentDrawn)
+    val contentDrawn = contentDrawCallback(rendered.outputTrace, rendered.contentDigest, onContentDrawn)
     val combinedMarkdown = rendered.markdown
     val renderedDigest = rendered.contentDigest
     val profileIndex = rendered.profileIndex
@@ -353,7 +350,7 @@ private fun ChatMarkdownContent(
             }
             .toMap()
     }
-    val gatewaySource = ResponseSourceAppearance.isGateway(LocalAnswerSource.current)
+    val gatewaySource = ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
     val answerForeground = if (gatewaySource) ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current) else proseColor
     val normalTextColor = answerForeground ?: MaterialTheme.colorScheme.onSurface
     // One timestamp per arriving chunk, rather than one boxed Long per character.
@@ -522,6 +519,7 @@ private fun ChatMarkdownContent(
     }
     val plainTextAllowed = !privatePresentation && memoryRanges.isEmpty() && provenance == null && wording == null && highlightSentence.isNullOrBlank() && inlineMathByPlaceholder.isEmpty()
     val components = remember(
+        completeContent,
         streaming,
         isDarkTheme,
         copyCodeToClipboard,
@@ -558,7 +556,7 @@ private fun ChatMarkdownContent(
                 // Stable content keeps the page and layout inputs across progress updates.
                 val tableSource = model.content.substring(model.node.startOffset, model.node.endOffset)
                 val tableLines = remember(tableSource) { tableSource.lines() }
-                var visibleRows by remember(tableSource, model.node.startOffset) { mutableIntStateOf(12) }
+                var visibleRows by remember(tableSource, model.node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) tableLines.size else 12) }
                 val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
                 val firstPageEnd = remember(tableLines, model.node.startOffset) { model.node.startOffset + tableLines.take(14).sumOf { it.length + 1 } }
                 val remainingRows = (tableLines.count { it.isNotBlank() } - 2 - visibleRows).coerceAtLeast(0)
@@ -623,9 +621,14 @@ private fun ChatMarkdownContent(
                     MarkdownCodeFence(it.content, it.node, it.typography.code) { code, language, style ->
                         val cleanLang = language?.trim()?.lowercase()
                         val isHtmlOrSvg = cleanLang == "html" || cleanLang == "htm" || cleanLang == "svg"
-                        val pendingCard = cleanLang == "gpt-ui" && streaming && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
+                        val visualFence = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.isVisualFence(cleanLang)
+                        val pendingCard = visualFence && streaming && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
                         val dataset = remember(cleanLang, code, pendingCard) {
-                            if (cleanLang == "gpt-ui" && !pendingCard) dev.chungjungsoo.gptmobile.data.model.AnswerDataset.parse(code) else null
+                            if (visualFence && !pendingCard) {
+                                dev.chungjungsoo.gptmobile.data.model.AnswerDocumentV2.visual(cleanLang, code, code)?.dataset
+                            } else {
+                                null
+                            }
                         }
                         if (pendingCard) {
                             Text("Preparing answer preview…", style = MaterialTheme.typography.bodySmall)
@@ -766,10 +769,14 @@ private fun ChatMarkdownContent(
                     val fallbackContent = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
                     val fallbackPages = remember(fallbackContent) { paragraphPageRanges(fallbackContent) }
-                    var visibleFallbackPages by remember(contentIdentity) { mutableIntStateOf(1) }
+                    var visibleFallbackPages by remember(contentIdentity, completeContent) { mutableIntStateOf(if (completeContent) fallbackPages.size else 1) }
                     Column(modifier) {
-                        fallbackPages.take(visibleFallbackPages).forEachIndexed { index, range ->
+                        fallbackPages.take(if (completeContent) fallbackPages.size else visibleFallbackPages).forEachIndexed { index, range ->
                             val page = remember(fallbackSource, range) { fallbackSource.subSequence(range.first, range.last + 1) }
+                            // A fallback page only establishes drawing that exact page; it
+                            // cannot acknowledge the whole report or an older prepared tree.
+                            val pageDigest = remember(page.text) { dev.chungjungsoo.gptmobile.data.research.researchHash(page.text) }
+                            val fallbackContentDrawn = contentDrawCallback(outputTrace, pageDigest, onContentDrawn)
                             Text(
                                 page,
                                 onTextLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0),
@@ -781,7 +788,7 @@ private fun ChatMarkdownContent(
                                 }
                             )
                         }
-                        if (visibleFallbackPages < fallbackPages.size) {
+                        if (!completeContent && visibleFallbackPages < fallbackPages.size) {
                             TextButton(onClick = { visibleFallbackPages++ }) { Text("Show more text · ${fallbackPages.size - visibleFallbackPages} sections remaining") }
                         }
                         Text("Formatting unavailable. Your response is preserved.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -789,27 +796,51 @@ private fun ChatMarkdownContent(
                     }
                 } else {
                     Column {
-                        if (awaitingContent && formattingProgress.isNotEmpty()) {
+                        if (awaitingContent && streaming && content.isNotBlank()) {
+                            // Show the current display text while the Markdown parser prepares
+                            // the same snapshot. Never display provider reasoning here.
+                            val visible = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                            val plain = rememberPrivacyProtectedText(
+                                remember(visible) { AnnotatedString(visible) },
+                                sourceText = visible
+                            )
+                            val drawn = contentDrawCallback(
+                                outputTrace.takeIf { visible == content },
+                                remember(visible) { dev.chungjungsoo.gptmobile.data.research.researchHash(visible) },
+                                null
+                            )
                             Text(
-                                "$formattingProgress · ${content.length} characters received",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                plain,
+                                style = answerBodyStyle(),
+                                color = normalTextColor,
+                                modifier = modifier.drawWithContent {
+                                    drawContent()
+                                    if (size.width > 0 && size.height > 0 && visible.isNotBlank()) drawn()
+                                }
+                            )
+                        } else {
+                            if (awaitingContent && formattingProgress.isNotEmpty()) {
+                                Text(
+                                    "$formattingProgress · ${content.length} characters received",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                )
+                            }
+                            Markdown(
+                                markdownState = markdownState,
+                                inlineContent = markdownInlineContent(inlineContent),
+                                annotator = annotator,
+                                components = components,
+                                typography = markdownTextStyle,
+                                animations = animations,
+                                modifier = modifier.then(measurementModifier).drawWithContent {
+                                    drawContent()
+                                    if (size.width > 0 && size.height > 0 && interactionOwner.accepts(renderedDigest) && !awaitingContent && parserState is MarkdownParseState.Success && combinedMarkdown.isNotBlank()) {
+                                        contentDrawn()
+                                    }
+                                }
                             )
                         }
-                        Markdown(
-                            markdownState = markdownState,
-                            inlineContent = markdownInlineContent(inlineContent),
-                            annotator = annotator,
-                            components = components,
-                            typography = markdownTextStyle,
-                            animations = animations,
-                            modifier = modifier.then(measurementModifier).drawWithContent {
-                                drawContent()
-                                if (size.width > 0 && size.height > 0 && interactionOwner.accepts(renderedDigest) && !awaitingContent && parserState is MarkdownParseState.Success && combinedMarkdown.isNotBlank()) {
-                                    contentDrawn()
-                                }
-                            }
-                        )
                     }
                 }
             }
@@ -1175,6 +1206,7 @@ private fun DefaultParagraph(
     lineOffset: Int = node.startOffset,
     plainTextAllowed: Boolean = false
 ) {
+    val completeContent = LocalCompleteMarkdownContent.current
     val linkStyle = LocalMarkdownTypography.current.textLink
     val inlineCodeStyle = LocalMarkdownTypography.current.inlineCode.toSpanStyle()
     val referenceHandler = LocalReferenceLinkHandler.current
@@ -1216,16 +1248,16 @@ private fun DefaultParagraph(
         // path intact; ordinary prose retains all inline annotations per page.
         if (containsImage) listOf(0 until protectedAnnotated.length) else paragraphPageRanges(protectedAnnotated)
     }
-    var visiblePages by remember(node.startOffset) { mutableIntStateOf(1) }
+    var visiblePages by remember(node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) pages.size else 1) }
     Column {
-        pages.take(visiblePages).forEachIndexed { index, range ->
+        pages.take(if (completeContent) pages.size else visiblePages).forEachIndexed { index, range ->
             key(index) {
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val reportLayout = rememberGitHubTextLayout("source:$lineOffset:$index", lineOffset + range.first, firstAppearanceAddsLines = index == 0)
                 MarkdownText(page, node, Modifier, style, onTextLayout = { result, _ -> reportLayout(result) }, sourceContent = content)
             }
         }
-        if (visiblePages < pages.size) {
+        if (!completeContent && visiblePages < pages.size) {
             TextButton(onClick = { visiblePages++ }) {
                 Text("Show more text · ${pages.size - visiblePages} sections remaining")
             }

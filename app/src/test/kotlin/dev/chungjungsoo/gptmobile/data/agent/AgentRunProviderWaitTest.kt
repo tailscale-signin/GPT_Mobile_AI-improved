@@ -34,9 +34,45 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class AgentRunProviderWaitTest {
+    private fun nonInteractiveChats() = mockk<ChatRepository>().also { repository ->
+        coEvery { repository.conversationPrivacyLocked(any()) } returns false
+        // These recovery fixtures do not provide a persisted interactive chat room.
+        coEvery { repository.fetchChatRoom(1) } returns null
+    }
+
+    @Test fun typedMemoryPauseReleasesTheLiveRunWithoutCommittingAFailureOrAnotherRequest() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val chats = mockk<ChatRepository>(relaxed = true)
+        val settings = mockk<SettingRepository>()
+        val waits = mockk<ProviderWaitStore>(relaxed = true)
+        val platform = PlatformV2(uid = "p", name = "Primary", compatibleType = ClientType.CUSTOM, model = "model", apiUrl = "https://memory.example/v1")
+        val user = MessageV2(id = 1, chatId = 1, content = "Original task", platformType = null)
+        val answer = MessageV2(id = 2, chatId = 1, content = "", platformType = "p", currentRunId = "memory-run", ownershipFence = 1)
+        val request = AgentRunRequest("memory-run", 1, answer, platform, listOf(user), listOf(listOf(answer)))
+        val failure = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred(operation = "tool_replay")
+        val paused = CompletableDeferred<Unit>()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(backgroundGeneration = false)
+        coEvery { chats.conversationPrivacyLocked(any()) } returns false
+        coEvery { chats.markAgentRunRunning("memory-run", any()) } returns true
+        coEvery { chats.completeChat(any(), any(), any(), "memory-run", any(), any()) } returns flow { throw failure }
+        coEvery { waits.deferMemory(any(), failure, match { it?.runId == "memory-run" }) } coAnswers {
+            paused.complete(Unit)
+            ProviderWaitSchedulingResult.durable(true)
+        }
+        val coordinator = AgentRunCoordinator(context, chats, mockk(), settings, mockk(), providerWaits = waits)
+        coordinator.resumeProviderRequests(listOf(request))
+        withTimeout(10_000) {
+            paused.await()
+            coordinator.activeRuns.first { it.isEmpty() }
+        }
+        coVerify(exactly = 0) { chats.commitAgentRun(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { chats.publishCombinedRetainedFallback(any(), any()) }
+        coVerify(exactly = 1) { chats.completeChat(any(), any(), any(), "memory-run", any(), any()) }
+    }
+
     @Test fun preflightPersistenceExceptionRecordsItsUnknownOutcomeBeforeAnyModelDispatch() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
-        val chats = mockk<ChatRepository>().also { repository -> coEvery { repository.conversationPrivacyLocked(any()) } returns false }
+        val chats = nonInteractiveChats()
         val settings = mockk<SettingRepository>()
         val waits = mockk<ProviderWaitStore>()
         val platform = PlatformV2(uid = "p", name = "Primary", compatibleType = ClientType.CUSTOM, model = "model", apiUrl = "https://writer.example/v1", token = "preflight-${java.util.UUID.randomUUID()}")
@@ -67,7 +103,7 @@ class AgentRunProviderWaitTest {
         val transportRefusals = listOf("GATEWAY_COMMAND_PRESENT", "REMOTE_OUTCOME_UNKNOWN", "RETRY_DEADLINE_UNAVAILABLE", "REMOTE_JOB_PRESENT", "PROFILE_UNAVAILABLE", "ROUTE_MISMATCH")
         for (reason in listOf("DECISION_UNAVAILABLE", "REJECTION_NOT_REPLAY_SAFE", "WAIT_STORE_UNAVAILABLE") + transportRefusals) {
             val context = RuntimeEnvironment.getApplication()
-            val chats = mockk<ChatRepository>().also { repository -> coEvery { repository.conversationPrivacyLocked(any()) } returns false }
+            val chats = nonInteractiveChats()
             val settings = mockk<SettingRepository>()
             val platform = PlatformV2(uid = "p", name = "Primary", compatibleType = ClientType.CUSTOM, model = "model", apiUrl = "https://writer.example/v1")
             val user = MessageV2(id = 1, chatId = 1, content = "Original task", platformType = null)
@@ -115,7 +151,7 @@ class AgentRunProviderWaitTest {
 
     @Test fun localRecoveryRefusalPublishesTypedBlockedStateBeforeAnyRetainedCombinedFallback() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
-        val chats = mockk<ChatRepository>().also { repository -> coEvery { repository.conversationPrivacyLocked(any()) } returns false }
+        val chats = nonInteractiveChats()
         val settings = mockk<SettingRepository>()
         val platform = PlatformV2(uid = "p", name = "Primary", compatibleType = ClientType.CUSTOM, model = "model", apiUrl = "https://writer.example/v1")
         val user = MessageV2(id = 1, chatId = 1, content = "Original task", platformType = null)
@@ -143,7 +179,7 @@ class AgentRunProviderWaitTest {
 
     @Test fun resumedWaitCannotAdoptPermissionChangesAfterItsIndependentLaunch() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
-        val chats = mockk<ChatRepository>().also { repository -> coEvery { repository.conversationPrivacyLocked(any()) } returns false }
+        val chats = nonInteractiveChats()
         val settings = mockk<SettingRepository>()
         val platform = PlatformV2(id = 3, uid = "p", name = "Primary", compatibleType = ClientType.CUSTOM, model = "model", apiUrl = "https://writer.example/v1")
         var permission = "accepted-wait"
@@ -192,7 +228,7 @@ class AgentRunProviderWaitTest {
     @Test fun failedDurablePauseStillTerminalizesTheRunWithItsRetainedPartial() = runBlocking {
         for (pauseFailure in listOf(IllegalStateException("PROVIDER_WAIT_AUTHORITY_CHANGED"), IOException("Checkpoint unavailable"))) {
             val context = RuntimeEnvironment.getApplication()
-            val chats = mockk<ChatRepository>().also { repository -> coEvery { repository.conversationPrivacyLocked(any()) } returns false }
+            val chats = nonInteractiveChats()
             val settings = mockk<SettingRepository>()
             val waits = mockk<ProviderWaitStore>()
             val platform = PlatformV2(uid = "p", name = "Primary", compatibleType = ClientType.CUSTOM, model = "model", apiUrl = "https://writer.example/v1")

@@ -62,6 +62,10 @@ internal fun graphFailureCode(failure: Exception): String = if (failure.isLocalP
 
 /** Source-sharing consent is specific to this account connection, repository, host and inference destination. */
 internal object GatewayGraphSharing {
+    const val BLOCKER_CODE = "GRAPH_SOURCE_SHARING_REQUIRED"
+    const val REPAIR_ACTION = "REVIEW_REPOSITORY_MAP_SHARING"
+    const val GUIDANCE = "Review Share repository map results in GitHub settings for this repository, AI model, GitHub connection and Gateway. Keep Privacy Mode restrictions in force. No automatic sharing or source substitution is permitted; refresh the same authorized map after reviewing its settings."
+
     fun key(profile: PlatformV2, connection: String, repository: String, gateway: String): String =
         GitHubRepositoryStateStore.digest(
             JsonArray(

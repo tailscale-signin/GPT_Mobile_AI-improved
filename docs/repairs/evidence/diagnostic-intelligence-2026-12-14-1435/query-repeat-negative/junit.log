@@ -1,0 +1,21 @@
+JUnit version 4.13.2
+..E..E
+Time: 0.079
+There were 2 failures:
+1) anExhaustedQueryDoesNotDisableAnotherQueryOrTheNativeSearchTool(dev.chungjungsoo.gptmobile.data.agent.WebQueryRepeatAdmissionTest)
+java.lang.AssertionError: expected:<[ToolCall(callId=new, name=web_search, arguments={"query":"independent source question","maxResults":5}, originalInvocationFingerprint=null, originalInvocation=null, reportedModelId=null, wireEvidence=null)]> but was:<[]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.WebQueryRepeatAdmissionTest.anExhaustedQueryDoesNotDisableAnotherQueryOrTheNativeSearchTool(WebQueryRepeatAdmissionTest.kt:26)
+2) reorderedArgumentsCannotEvadeTheSameQueryLimitOrExposeTheQueryInItsKey(dev.chungjungsoo.gptmobile.data.agent.WebQueryRepeatAdmissionTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.agent.WebQueryRepeatAdmissionTest.reorderedArgumentsCannotEvadeTheSameQueryLimitOrExposeTheQueryInItsKey(WebQueryRepeatAdmissionTest.kt:39)
+
+FAILURES!!!
+Tests run: 4,  Failures: 2
+

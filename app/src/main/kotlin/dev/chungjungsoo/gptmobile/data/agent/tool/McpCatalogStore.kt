@@ -54,8 +54,9 @@ class McpCatalogStore @Inject constructor(private val vault: SecretVault) {
         }
     }
 
-    internal suspend fun save(uid: String, identity: String, tools: List<Tool>, now: Long) = withContext(Dispatchers.IO) {
+    internal suspend fun save(uid: String, identity: String, tools: List<Tool>, now: Long, stillCurrent: () -> Boolean = { true }) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            if (!stillCurrent()) return@withLock
             validate(tools)
             val bytes = json.encodeToString(tools).encodeToByteArray()
             try {
@@ -75,6 +76,7 @@ class McpCatalogStore @Inject constructor(private val vault: SecretVault) {
                 }
                 val manifest = json.encodeToString(Manifest(identity = identity, observedAt = now, chunks = chunks, digest = digest)).encodeToByteArray()
                 try {
+                    if (!stillCurrent()) return@withLock
                     vault.put(manifestRef, manifest)
                 } finally {
                     manifest.fill(0)
@@ -84,6 +86,15 @@ class McpCatalogStore @Inject constructor(private val vault: SecretVault) {
             } finally {
                 bytes.fill(0)
             }
+        }
+    }
+
+    internal suspend fun invalidate(uid: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val ref = reference(uid)
+            val previous = readManifest(ref)
+            vault.delete(ref)
+            previous?.chunks?.forEach { vault.delete(it) }
         }
     }
 

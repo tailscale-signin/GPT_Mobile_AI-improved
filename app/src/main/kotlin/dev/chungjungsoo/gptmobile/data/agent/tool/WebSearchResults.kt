@@ -9,6 +9,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
+/** The shared acquisition/delivery contract. Normalization never discards source provenance. */
+internal fun normalizedSearchSources(value: JsonElement?): List<JsonObject> = extractSearchSources(value).filter { source ->
+    val url = (source["url"] as? JsonPrimitive)?.contentOrNull ?: return@filter false
+    runCatching {
+        java.net.URI(url).let { uri ->
+            uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
+        }
+    }.getOrDefault(false)
+}
+
 /** Handles structured MCP content, JSON text blocks, and the providers' labeled text/YAML. */
 internal fun parseSearchPayload(text: String): JsonElement {
     runCatching { Json.parseToJsonElement(text) }.getOrNull()?.let { return it }
@@ -43,21 +53,34 @@ internal fun extractSearchSources(value: JsonElement?, depth: Int = 0): List<Jso
             if (url != null) {
                 listOf(
                     buildJsonObject {
+                        // Page captures, publication provenance, partial-result flags and
+                        // verification scope must survive the same contract as URL/title.
+                        value.forEach { (key, item) -> put(key, item) }
                         put("url", resolveSearchRedirect(url) ?: url)
                         if (value["truncated"] == JsonPrimitive(true) || evidenceHasTruncation(value)) put("partial", true)
                         if (value["truncated"] == JsonPrimitive(false) && evidenceHasTruncation(value)) put("truncationInconsistent", true)
                         put("title", value.stringValue("title", "name") ?: url)
                         val highlights = (value["highlights"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.joinToString("\n")
-                        put("snippet", value.stringValue("snippet", "description", "content", "text", "raw_content") ?: highlights.orEmpty())
+                        put("snippet", value.stringValue("snippet", "description", "passage", "content", "text", "raw_content") ?: highlights.orEmpty())
+                        if (value.stringValue("evidenceKind") == "CAPTURED_PASSAGE" && value.stringValue("pageText") == null) {
+                            value.stringValue("passage")?.let { put("pageText", it) }
+                        }
                         value.stringValue("publishedDate", "published_date", "published_at", "date")?.let { put("publishedDate", it) }
                         value.stringValue("engine")?.let { put("engine", it) }
                         (value["engines"] as? JsonArray)?.let { put("engines", it) }
-                        for (key in listOf("similarSources", "similarSourceCount", "publisher", "language", "date_source", "published_age", "retrieved_at")) value[key]?.let { put(key, it) }
+                        for (key in listOf("similarSources", "similarSourceCount", "publisher", "language", "date_source", "published_age", "retrieved_at", "originalUrl", "syndicatedFrom", "canonicalUrl")) value[key]?.let { put(key, it) }
                     }
                 )
             } else {
-                listOf("sources", "results", "result", "data", "web", "organic", "organic_results", "search_results", "items", "content", "text", "structuredContent", "resourceLinks", "engines", "detail", "pages")
-                    .flatMap { extractSearchSources(value[it], depth + 1) }
+                // A normalized envelope's selected sources are authoritative for
+                // delivery. Do not duplicate them through its raw/retained payload.
+                val selected = value["sources"] as? JsonArray
+                if (selected != null) {
+                    extractSearchSources(selected, depth + 1)
+                } else {
+                    listOf("results", "result", "data", "web", "organic", "organic_results", "search_results", "items", "content", "text", "structuredContent", "resourceLinks", "engines", "detail", "pages", "payload")
+                        .flatMap { extractSearchSources(value[it], depth + 1) }
+                }
             }
         }
         is JsonPrimitive -> if (value.isString) extractSearchSources(parseSearchPayload(value.content), depth + 1) else emptyList()

@@ -1,0 +1,94 @@
+{
+  "schema": "gateway.host-evidence.v1",
+  "source_revision": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "ending_source_revision": "fb4a613bd106ee152ce486f899c1784f7df47840",
+  "environment": "Linux x86_64 JUnit 4.13.2",
+  "scope": "Execute whole issue-intelligence owners and the real inspection routes against test transports.\n\nThe real encrypted repository store also exercises inventory paging, restart,\nrefresh and concurrent observation updates. This scope excludes Android networking,\nKeystore integration, authorization and durable task acceptance.\nUnused commit and branch-policy boundaries throw if invoked. Cursor hashing and URL\nencoding are copied verbatim from the current production owners and hash-bound.\n",
+  "outcome": "PASSED",
+  "source_hashes": {
+    "scripts/validation/GatewayLedgerCases.java": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+    "scripts/validation/issue_intelligence_host.py": "3d4fdeb99db1f7239c756e85069dc61f1762833b5cc4cf4f9176662f62d9a463",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt": "dd619cf2fcc53d19268fcdd0266bfbfd675ed2146a551af23783d88852e32c80",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriage.kt": "56c6bb3d366b268b2a4576ef028dccf8e6dede95954fe970992e9f3f7a72504a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligence.kt": "e79ddf12e22fc321709c0d96ce37dd3e68e79c6e178205b48d80c28008abc0bc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSearchQuery.kt": "c20a9ddac997a35a0dffc607f9db9699b8fbccba6df8e21b4a64fd19c1da9268",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt": "3e80714282b6bd90368f2176d93db5043d3a726296ab6204737dfc2e5a4105bb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "dad81d2cb922550ee52a2956cdec7e0d982ee78c30c408126a85b8c3d09b6640",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt": "6fbf4b1ed2d1a425fb965b4fc7028c0a229dce31eec6ce64ad50cf0ebc28abcd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt": "cb11008a0b10595b1b332eb458f6384bc780987a7152d36317af025fc2c28bb0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventoryTest.kt": "f70ce191eda2efe9da63f44a6753acc98c3672e07a2c4e76ceb671919b492042",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt": "0b748cebd52fd779563a5245a48245d873ce6a2c9ef72f73782daa76a73ce95e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContract.kt": "2405ba618084fa9e86f3184c947922c4057fc9d39e32d305f77f69b6513a7dc9"
+  },
+  "runner": {
+    "path": "scripts/validation/GatewayLedgerCases.java",
+    "sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b"
+  },
+  "log": {
+    "path": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/exact-issue_intelligence.log",
+    "sha256": "69140472ac062a43727c42e4063cd68b9efe58660809aefcd801ee0412353eda"
+  },
+  "tests_run": 9,
+  "cases": {
+    "issue-detail-triage": {
+      "case": "detailRetrievesReportedStepsAndTypedClassificationFromTheObservedIssue",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest.detailRetrievesReportedStepsAndTypedClassificationFromTheObservedIssue",
+      "outcome": "PASSED"
+    },
+    "issue-triage-bounds": {
+      "case": "preservesConflictingLabelsAndReportsOutputBounds",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest.preservesConflictingLabelsAndReportsOutputBounds",
+      "outcome": "PASSED"
+    },
+    "issue-duplicate-candidates": {
+      "case": "bothInventoryTransportsFindSamePageCandidatesWithoutMergingRecords",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueTriageTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueTriageTest.bothInventoryTransportsFindSamePageCandidatesWithoutMergingRecords",
+      "outcome": "PASSED"
+    },
+    "completion-2089f69146546cc3": {
+      "case": "prioritiesUseExplicitLabelsAndRetainUnknownDependencyStates",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest.prioritiesUseExplicitLabelsAndRetainUnknownDependencyStates",
+      "outcome": "PASSED"
+    },
+    "completion-170079f29039f499": {
+      "case": "sharedFailureSignaturesStayCandidatesAndNeverConsolidateIssues",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest.sharedFailureSignaturesStayCandidatesAndNeverConsolidateIssues",
+      "outcome": "PASSED"
+    },
+    "completion-195ef63bea890861": {
+      "case": "quotedDependenciesAndMalformedIssueIdsCannotChangeTheQueue",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest.quotedDependenciesAndMalformedIssueIdsCannotChangeTheQueue",
+      "outcome": "PASSED"
+    },
+    "completion-89fe3f906393d113": {
+      "case": "missingFieldsAndCyclicDependenciesStayUnverified",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest.missingFieldsAndCyclicDependenciesStayUnverified",
+      "outcome": "PASSED"
+    },
+    "completion-91246e97af20194a": {
+      "case": "immutableSourceLinksRetainTheirOriginAndDoNotBecomeVerifiedSourceReads",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest.immutableSourceLinksRetainTheirOriginAndDoNotBecomeVerifiedSourceReads",
+      "outcome": "PASSED"
+    },
+    "completion-6b4833089ab7b319": {
+      "case": "boundedProjectionsKeepTruncationAndOmittedDependenciesVisible",
+      "test": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueIntelligenceTest.kt",
+      "unittest_id": "dev.chungjungsoo.gptmobile.data.github.GitHubIssueIntelligenceTest.boundedProjectionsKeepTruncationAndOmittedDependenciesVisible",
+      "outcome": "PASSED"
+    }
+  },
+  "changed_inputs": [],
+  "discovery_error": null,
+  "host_suite": "docs/repairs/evidence/gateway20-service-integration-2026-12-12/issue_intelligence.json",
+  "host_suite_receipt_sha256": "67ccbfa8541840c7ccf8d8cba3a84a52bb5c6ccabaee0500cf495d793cc9b1dc"
+}

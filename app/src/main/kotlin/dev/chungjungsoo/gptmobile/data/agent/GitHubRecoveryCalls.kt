@@ -13,13 +13,30 @@ internal object GitHubRecoveryCalls {
 
     fun repairSourceRead(call: ProviderEvent.ToolCall, tool: AgentTool?): ProviderEvent.ToolCall {
         val operation = call.name.githubOperationFamily()
-        if (tool == null || operation !in setOf("github_read", "github_search")) return call
+        if (tool == null || operation !in setOf("github_read", "github_search", "github_ci")) return call
         val schema = tool.definition.inputSchema
         // A custom or aliased tool may accept a different read contract. Its declared
         // schema owns admission and its valid invocation must survive replay verbatim.
         if (ToolArgumentValidator.errors(call.arguments, schema).isEmpty()) return call
-        val corrected = when (operation) {
+        val modeAlias = if (operation == "github_search") {
+            ToolArgumentValidator.searchModeActionCorrection(call.arguments, schema)
+        } else {
+            null
+        }
+        val corrected = modeAlias ?: when (operation) {
             "github_read" -> ToolArgumentValidator.boundedReadCorrection(operation, call.arguments, proposeFiniteIntersection = false)
+            "github_ci" -> {
+                if (call.arguments["action"] != JsonPrimitive("runs") ||
+                    call.arguments.keys.any { it in setOf("view_cursor", "index_cursor", "inventory_cursor", "search_id", "evidence_id") }
+                ) {
+                    return call
+                }
+                val field = ((schema["properties"] as? JsonObject)?.get("per_page") as? JsonObject)
+                val supplied = (call.arguments["per_page"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val size = supplied?.takeIf { it.length in 1..3 && it.all { ch -> ch in '0'..'9' } }?.toIntOrNull()
+                if (field?.get("type") != JsonPrimitive("integer") || size == null || size !in 1..100) return call
+                JsonObject(call.arguments + ("per_page" to JsonPrimitive(size)))
+            }
             "github_search" -> {
                 // Repair only schema-bounded options on the first page. An explicit
                 // index_cursor=0 is the beginning of a search, not an issued

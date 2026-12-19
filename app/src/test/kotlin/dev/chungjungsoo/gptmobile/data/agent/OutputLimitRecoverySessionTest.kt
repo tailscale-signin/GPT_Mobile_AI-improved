@@ -410,6 +410,36 @@ class OutputLimitRecoverySessionTest {
         assertTrue(events.none { it is ProviderEvent.Failed || it is ProviderEvent.ToolCall })
     }
 
+    @Test fun incompleteProviderStreamContinuesOnlyFromRetainedText() = runTest {
+        var attempts = 0
+        val wrapper = OutputLimitRecoverySession(
+            session {
+                emit(ProviderEvent.TextDelta("Saved. "))
+                emit(ProviderEvent.Failed("The response was incomplete.", errorCode = "INCOMPLETE_PROVIDER_STREAM"))
+            },
+            recoverTransientFailures = true
+        ) { draft, _ ->
+            attempts++
+            assertEquals("Saved. ", draft)
+            session {
+                emit(ProviderEvent.TextDelta("Finished."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, attempts)
+        assertEquals("Saved. Finished.", events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+        assertTrue(events.contains(ProviderEvent.Completed))
+    }
+
+    @Test fun incompleteProviderStreamWithoutProgressDoesNotReplay() = runTest {
+        val wrapper = OutputLimitRecoverySession(
+            session { emit(ProviderEvent.Failed("The response was incomplete.", errorCode = "INCOMPLETE_PROVIDER_STREAM")) },
+            recoverTransientFailures = true
+        ) { _, _ -> error("No saved progress to continue") }
+        assertEquals(1, wrapper.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.Failed>().size)
+    }
+
     @Test fun editorialTransientRetriesAreBoundedAndNeverRetryQuota() = runTest {
         var attempts = 0
         val wrapper = OutputLimitRecoverySession(session { emit(ProviderEvent.Failed("Service temporarily overloaded")) }, recoverTransientFailures = true) { _, _ ->

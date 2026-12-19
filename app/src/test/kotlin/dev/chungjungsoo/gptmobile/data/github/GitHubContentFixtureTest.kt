@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -63,7 +64,15 @@ class GitHubContentFixtureTest {
             buildJsonObject {
                 put("branch", sourceBranch)
                 put("commit_sha", sourceSha)
-                put("repository", buildJsonObject { put("default_branch", "main") })
+                put(
+                    "repository",
+                    buildJsonObject {
+                        put("default_branch", "main")
+                        put("full_name", "owner/repo")
+                        put("private", true)
+                        put("topics", JsonArray(listOf(JsonPrimitive(GitHubFixtureRepositoryPolicy.TOPIC))))
+                    }
+                )
             }
         )
     )
@@ -83,6 +92,68 @@ class GitHubContentFixtureTest {
                 put("receipt_verified", true)
                 put("ownership_verified", true)
                 put("fixture_plan", GitHubOwnedFixtures.PLAN)
+                args["fixture_resources"]?.let { put("fixture_resources", it) }
+                args["fixture_workflow"]?.let { put("fixture_workflow", it) }
+            }
+            call.name == "github_ci" && action == "workflows" -> buildJsonObject {
+                put("has_more", false)
+                put(
+                    "workflows",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", 42)
+                                put("path", GitHubCiFixture.PATH)
+                                put("state", "active")
+                            }
+                        )
+                    )
+                )
+            }
+            call.name == "github_ci" && action == "dispatch" -> buildJsonObject {
+                put("status", "accepted")
+                put("upstream_completed", true)
+                put("receipt", buildJsonObject { put("workflow_run_id", 8_000_000_123L) })
+                put("continuation", buildJsonObject { put("run_id", 8_000_000_123L) })
+            }
+            call.name == "github_ci" && action == "run" -> buildJsonObject {
+                put("id", 8_000_000_123L)
+                put("workflow_id", 42)
+                put("path", GitHubCiFixture.PATH)
+                put("event", "workflow_dispatch")
+                put("head_sha", second)
+                put("head_branch", branch)
+                put("run_attempt", 1)
+                put("status", "completed")
+                put("conclusion", "success")
+            }
+            call.name == "github_ci" && action == "jobs" -> buildJsonObject {
+                put("run_id", 8_000_000_123L)
+                put("run_attempt", 1)
+                put("workflow_id", 42)
+                put("head_sha", second)
+                put("head_branch", branch)
+                put("path", GitHubCiFixture.PATH)
+                put("event", "workflow_dispatch")
+                put("page", 1)
+                put("per_page", 100)
+                put("has_more", false)
+                put("total_count", 1)
+                put(
+                    "jobs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", 91)
+                                put("run_id", 8_000_000_123L)
+                                put("head_sha", second)
+                                put("name", "fixture")
+                                put("status", "completed")
+                                put("conclusion", "success")
+                            }
+                        )
+                    )
+                )
             }
             call.name == "github_write" || action == "commit_staged_patch" -> {
                 val updated = action == "commit_staged_patch"
@@ -109,6 +180,22 @@ class GitHubContentFixtureTest {
                 put("expected_head_sha", first)
                 put("committed", false)
                 put("files_changed", 1)
+            }
+            call.name == "github_read" && (args["ranges"] as? JsonArray)?.singleOrNull()?.jsonObject?.get("path") == JsonPrimitive(GitHubCiFixture.PATH) -> buildJsonObject {
+                val template = listOf(File(GitHubCiFixture.PATH), File("../${GitHubCiFixture.PATH}")).first { it.isFile }.readText()
+                put("commit_sha", head)
+                put(
+                    "items",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("path", GitHubCiFixture.PATH)
+                                put("sha", GitHubCiFixture.DEFINITION_BLOB_SHA)
+                                put("content", template.trimEnd('\n'))
+                            }
+                        )
+                    )
+                )
             }
             call.name == "github_read" -> buildJsonObject {
                 put("commit_sha", head)
@@ -169,6 +256,43 @@ class GitHubContentFixtureTest {
                     )
                 )
             }
+            call.name in setOf("github_pr", "github_issue") -> {
+                val kind = if (call.name == "github_pr") "pull_request" else "issue"
+                val item = buildJsonObject {
+                    put("id", if (kind == "pull_request") 101 else 102)
+                    put("number", if (kind == "pull_request") 1 else 2)
+                    put("title", GitHubCollaborationFixture.title(kind, branch))
+                    put("body", GitHubCollaborationFixture.body(kind, branch, second))
+                    put("updated_at", "2026-11-29T12:00:00Z")
+                    put("state", if (action in setOf("update", "headers")) "closed" else "open")
+                    if (kind == "pull_request") {
+                        put("draft", true)
+                        put("merged", false)
+                        put(
+                            "head",
+                            buildJsonObject {
+                                put("ref", branch)
+                                put("sha", second)
+                            }
+                        )
+                        put(
+                            "base",
+                            buildJsonObject {
+                                put("ref", "main")
+                                put("sha", origin)
+                            }
+                        )
+                    }
+                }
+                when (action) {
+                    "headers" -> JsonObject((item - "body") + if (kind == "pull_request") mapOf("head_sha" to JsonPrimitive(second)) else emptyMap())
+                    "context" -> buildJsonObject {
+                        put(kind, if (kind == "pull_request") JsonObject(item - "body") else item)
+                        if (kind == "pull_request") put("body_sha256", GitHubEvidenceBook.digest(GitHubCollaborationFixture.body(kind, branch, second)))
+                    }
+                    else -> buildJsonObject { put(kind, item) }
+                }
+            }
             action == "delete_fixture_branch" -> buildJsonObject {
                 put("branch", branch)
                 put("origin_head_sha", origin)
@@ -202,6 +326,29 @@ class GitHubContentFixtureTest {
         val writes = records.values.filter { it["tool"] == JsonPrimitive("github_write") || it["tool"] == JsonPrimitive("github_stage_patch") }
         assertTrue(writes.all { it["arguments"]?.jsonObject?.get("branch") == JsonPrimitive(branch) })
         assertTrue(records.values.none { it["arguments"]?.jsonObject?.get("action") in listOf(JsonPrimitive("resolve"), JsonPrimitive("merge")) })
+    }
+
+    @Test fun selectedChildLifecyclesFinishBeforeBranchCleanupAndContributeRealProof() {
+        val selectedTools = tools + listOf(tool("github_pr", "create", "context", "update", "headers"), tool("github_issue", "create", "context", "update", "headers"))
+        val records = initial()
+        repeat(19) { index ->
+            val call = requireNotNull(GitHubSelfTestFixtures.next("Test all GitHub tools with writes", selectedTools, records)) { "Fixture stopped at $index" }
+            if (call.arguments["action"] == JsonPrimitive("delete_fixture_branch")) {
+                val before = GitHubSelfTestFixtures.checkpoint(records).single().jsonObject
+                assertTrue(before.getValue("resource_fixtures").jsonArray.all { it.jsonObject["cleanup_status"] == JsonPrimitive("CLOSED_RETAINED") })
+                assertEquals(JsonPrimitive(4), before["cleanup_call_reserve"])
+            }
+            records[call.callId] = receipt(call, result(call))
+        }
+        assertNull(GitHubSelfTestFixtures.next("Test all GitHub tools with writes", selectedTools, records))
+        val checkpoint = GitHubSelfTestFixtures.checkpoint(records).single().jsonObject
+        assertEquals(JsonPrimitive(true), checkpoint["resource_coverage_complete"])
+        assertEquals(JsonPrimitive(0), checkpoint["cleanup_call_reserve"])
+        assertEquals(JsonPrimitive(true), checkpoint["final_state_verified"])
+        assertTrue(GitHubSelfTestFixtures.complete(records))
+        assertEquals(19, GitHubSelfTestFixtures.minimumCalls(selectedTools))
+        val actual = selectedTools.map { GitHubOperationTool.definition(it.name) }
+        assertEquals(19, GitHubSelfTestFixtures.minimumCalls(actual))
     }
 
     @Test fun explicitKeepFixtureDecisionStopsCleanupAndIsReportedSeparately() {
@@ -255,6 +402,59 @@ class GitHubContentFixtureTest {
         assertTrue(ToolArgumentValidator.errors(JsonObject(cleanup - "origin_head_sha"), definition.inputSchema).isNotEmpty())
     }
 
+    @Test fun fullFixtureReadsAndFreezesDedicatedWorkflowBeforeCreatingAnyResources() {
+        val selected = (tools.map { it.name } + listOf("github_pr", "github_issue", "github_ci", "github_watch_checks")).map { GitHubOperationTool.definition(it) }
+        val records = initial()
+        val calls = mutableListOf<ProviderEvent.ToolCall>()
+        repeat(24) { index ->
+            val call = requireNotNull(GitHubSelfTestFixtures.next("Test all GitHub tools with writes", selected, records)) { "Full fixture stopped at $index" }
+            calls += call
+            if (call.arguments["action"] == JsonPrimitive("delete_fixture_branch")) {
+                val child = GitHubSelfTestFixtures.checkpoint(records).single().jsonObject.getValue("resource_fixtures").jsonArray.last().jsonObject
+                assertEquals(JsonPrimitive("workflow"), child["kind"])
+                assertEquals(JsonPrimitive("TERMINAL_RETAINED"), child["cleanup_status"])
+            }
+            records[call.callId] = JsonObject(receipt(call, result(call)) + ("observed_at_ms" to JsonPrimitive(1_000L + index)))
+        }
+        assertEquals(listOf("workflows", "ranges", "branch"), calls.take(3).map { it.arguments.getValue("action").jsonPrimitive.content })
+        val creation = calls[2]
+        assertEquals(JsonArray(listOf("pull_request", "issue", "workflow").map(::JsonPrimitive)), creation.arguments["fixture_resources"])
+        assertEquals(JsonPrimitive(origin), creation.arguments.getValue("fixture_workflow").jsonObject["source_sha"])
+        val dispatch = calls.single { it.arguments["action"] == JsonPrimitive("dispatch") }
+        assertEquals(JsonPrimitive(second), dispatch.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(branch), dispatch.arguments["ref"])
+        assertTrue(GitHubSelfTestFixtures.complete(records))
+        assertEquals(27, GitHubSelfTestFixtures.minimumCalls(selected))
+        val execution = GitHubTestChecklist.workflowExecutions(records).single().jsonObject
+        assertEquals(JsonPrimitive(true), execution["execution_verified"])
+        assertEquals(JsonPrimitive(true), execution["attempt_jobs_verified"])
+        assertNull(execution["test_job_receipts"])
+        val run = records.entries.single { (_, row) -> row["tool"] == JsonPrimitive("github_ci") && row.getValue("arguments").jsonObject["action"] == JsonPrimitive("run") }
+        val cancelled = JsonObject(run.value.getValue("result").jsonObject + ("conclusion" to JsonPrimitive("cancelled")))
+        val cancelledExecution = GitHubTestChecklist.workflowExecutions(records + (run.key to JsonObject(run.value + ("result" to cancelled)))).single().jsonObject
+        assertEquals(JsonPrimitive(false), cancelledExecution["execution_verified"])
+        assertEquals(JsonPrimitive("cancelled"), cancelledExecution["conclusion"])
+        assertNull(GitHubSelfTestFixtures.next("Test all GitHub tools with writes", selected, records))
+    }
+
+    @Test fun missingDedicatedWorkflowBlocksNewFullFixtureWithoutCreatingABranch() {
+        val selected = (tools.map { it.name } + listOf("github_pr", "github_issue", "github_ci", "github_watch_checks")).map { GitHubOperationTool.definition(it) }
+        val records = initial()
+        val discovery = requireNotNull(GitHubSelfTestFixtures.next("Test all GitHub tools with writes", selected, records, allowCreate = false))
+        assertEquals(JsonPrimitive("workflows"), discovery.arguments["action"])
+        records[discovery.callId] = receipt(
+            discovery,
+            buildJsonObject {
+                put("workflows", JsonArray(emptyList()))
+                put("has_more", false)
+            }
+        )
+        assertNull(GitHubSelfTestFixtures.next("Test all GitHub tools with writes", selected, records))
+        assertFalse(GitHubSelfTestFixtures.complete(records))
+        assertTrue(GitHubSelfTestFixtures.checkpoint(records).isEmpty())
+        assertEquals(JsonPrimitive("DEDICATED_FIXTURE_WORKFLOW_REQUIRED"), GitHubCiFixture.selection(records.getValue("source"), selected, records.values)["blocker_code"])
+    }
+
     @Test fun actualBoundToolReceiptsResumeTheFixtureWithoutReplayingAnyCompletedMutation() = runBlocking {
         val binding = GitHubEvidenceBook.digest("account:connection:conversation:task")
         val saved = linkedMapOf<String, JsonObject>()
@@ -275,7 +475,15 @@ class GitHubContentFixtureTest {
                             buildJsonObject {
                                 put("branch", "main")
                                 put("commit_sha", origin)
-                                put("repository", buildJsonObject { put("default_branch", "main") })
+                                put(
+                                    "repository",
+                                    buildJsonObject {
+                                        put("default_branch", "main")
+                                        put("full_name", "owner/repo")
+                                        put("private", true)
+                                        put("topics", JsonArray(listOf(JsonPrimitive(GitHubFixtureRepositoryPolicy.TOPIC))))
+                                    }
+                                )
                             }
                         } else {
                             result(call, ownedBranch)
@@ -506,7 +714,8 @@ class GitHubContentFixtureTest {
             assertTrue(cleanup > 0)
             assertNull(GitHubTestChecklist.nextIndependentRead(task, definitions, records, cleanup))
             if (action != "checks") {
-                assertNull(GitHubTestChecklist.nextIndependentRead(task, definitions, records, cleanup + GitHubChecklistBudget.VERIFICATION_RESERVE))
+                val verification = GitHubChecklistBudget.VERIFICATION_RESERVE
+                assertNull(GitHubTestChecklist.nextIndependentRead(task, definitions, records, cleanup + verification, verificationReserve = verification))
             }
         }
     }

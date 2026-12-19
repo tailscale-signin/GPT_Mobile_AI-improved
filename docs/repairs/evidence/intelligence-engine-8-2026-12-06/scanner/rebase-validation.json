@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "scope": "Merged scanner provenance and generated declaration framing; isolated history integrity, not product-history or release qualification",
+  "remote_revision": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+  "replayed_commit": "170895813b",
+  "scanner_version": "8.30.1",
+  "actual_scanner_controls": 641,
+  "all_scanner_controls_passed": true,
+  "architecture_controls": {
+    "retained_source_pins": 78,
+    "immutable_inventory_declarations": 91
+  },
+  "scanner_unit_tests": 24,
+  "repository_reference_tests": 15,
+  "history_integrity_cases": [
+    {
+      "case": "intact_history",
+      "exitCode": 0,
+      "gitFatalObserved": false,
+      "pinControls": 641,
+      "pinControlsPassed": true,
+      "scannerCompleted": true,
+      "passed": true
+    },
+    {
+      "case": "missing_historical_blob",
+      "exitCode": 128,
+      "gitFatalObserved": true,
+      "pinControls": 0,
+      "pinControlsPassed": false,
+      "scannerCompleted": false,
+      "passed": true,
+      "filenamePreflightExitCode": 0
+    },
+    {
+      "case": "restored_historical_blob",
+      "exitCode": 0,
+      "gitFatalObserved": false,
+      "pinControls": 641,
+      "pinControlsPassed": true,
+      "scannerCompleted": true,
+      "passed": true
+    }
+  ],
+  "feature_map": {
+    "features": 77,
+    "bound_files": 1286,
+    "bytes": 444530,
+    "maximum_bytes": 524288,
+    "schema_preserved": true,
+    "public_declaration_framing": "One file_blobs field per short line; feature projection remains compact."
+  },
+  "sources": [
+    {
+      "sha256": "5ab18f38f9a8fd20dd80861928467983531797c4ab256afb72709258e2495abc",
+      "path": ".gitleaks.toml"
+    },
+    {
+      "sha256": "0190d33f437ef99df303d480e69476bd1dd8c74ad2080eb0bced1591ad158d10",
+      "path": "scripts/architecture_public_pins.py"
+    },
+    {
+      "sha256": "e210360a2687619018354aa4c437a4ab983e595f44f13ccaef7d52bec15bcda1",
+      "path": "scripts/test_gitleaks_model_pin.py"
+    },
+    {
+      "sha256": "37c594bfed3552f92e1ece6e545ff6b4742cea47da7e58d99209f60ab77bbb36",
+      "path": "scripts/test_secret_history_integrity.py"
+    },
+    {
+      "sha256": "9257eee137a0d46c0665c3aa228fea59da0ac8cfb4a38ac5b2e4ba7eab6a2a39",
+      "path": "scripts/generate_repository_reference.py"
+    },
+    {
+      "sha256": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab",
+      "path": "scripts/tests/test_repository_reference.py"
+    },
+    {
+      "sha256": "ad46d84ff8a8430e90814785a0e695377b38c1d0c05c0dfec98c054f5291abcc",
+      "path": "docs/repairs/architecture-digest-scanner-provenance-2026-12-06.json"
+    },
+    {
+      "sha256": "95fad788775f3996e09dd2e41260744643118accb0d100ca37f2de1cfa266290",
+      "path": "docs/architecture/feature-map.source.json"
+    },
+    {
+      "sha256": "950200563c3b5037f24e354475b3cdb2824d35724d1126b45e6a4fa75fbaf4ac",
+      "path": "docs/architecture/feature-map.json"
+    }
+  ],
+  "reproduce": [
+    "python -m unittest scripts.tests.test_gitleaks_method_label scripts.tests.test_secret_history_integrity_inputs scripts.tests.test_secret_history_reporting scripts.tests.test_repository_reference",
+    "python scripts/test_gitleaks_model_pin.py --scanner <verified-gitleaks-8.30.1> --report <scratch-report>",
+    "python scripts/test_secret_history_integrity.py --scanner <verified-gitleaks-8.30.1> --report <scratch-report>"
+  ],
+  "changed_file_scan": {
+    "files": 13,
+    "exit_code": 0,
+    "findings": 0,
+    "scope": "Exact resolved scanner/generator/map and validation metadata paths; relative scan root preserves anchored path matching."
+  }
+}

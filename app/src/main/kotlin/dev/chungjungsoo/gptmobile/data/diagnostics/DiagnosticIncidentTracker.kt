@@ -8,6 +8,7 @@ internal class DiagnosticIncidentTracker {
     private val counted = linkedSetOf<String>()
     private val associations = linkedMapOf<String, String>()
     private val outcomes = linkedMapOf<String, String>()
+    private val catalogOutcomeTimes = linkedMapOf<String, Long>()
     private val identityValue = Regex("[A-Za-z0-9_.:-]{1,128}")
     private val crashes = DiagnosticCrashCorrelation()
 
@@ -84,7 +85,32 @@ internal class DiagnosticIncidentTracker {
             }
         }
         val causal = if (scope != null && causalExplicit == null && direct != null) operation ?: explicit else explicit ?: operation
-        val incident = causal ?: diagnosticCorrelation(fields, content, tag).invocationId
+        // Discovery failures are observations of a connection dependency, not
+        // proof that a model or the complete task failed. Restoration only
+        // settles this same process/configuration-bound dependency.
+        val catalogDependency = if (tag == "ToolCatalog" && fields.diagnosticText("discoveryState") in setOf("FAILED", "READY")) {
+            identity("connection")?.let { connection ->
+                "catalog:${scope ?: "unscoped"}:$connection:${identity("generation") ?: identity("configurationRevision") ?: "unobserved-generation"}"
+            }
+        } else {
+            null
+        }
+        val incident = causal ?: diagnosticCorrelation(fields, content, tag).invocationId ?: catalogDependency
+        if (catalogDependency != null && incident != null && at != null) {
+            val outcomeOwner = if (indexing) incident else canonical(incident)
+            val observedAt = at.toEpochMilli()
+            val previousAt = catalogOutcomeTimes[outcomeOwner]
+            val restored = fields.diagnosticText("discoveryState") == "READY" && content.startsWith("TOOLS_RESTORED") && fields.diagnosticText("count") == "0"
+            if (previousAt == null || observedAt > previousAt || observedAt == previousAt && !restored) {
+                catalogOutcomeTimes[outcomeOwner] = observedAt
+                outcomes[outcomeOwner] = if (restored) "RECOVERED_TOOL_DISCOVERY" else "TOOL_DISCOVERY_UNRESOLVED"
+            }
+            while (catalogOutcomeTimes.size > 2048) {
+                outcomes.remove(catalogOutcomeTimes.keys.first())
+                catalogOutcomeTimes.remove(catalogOutcomeTimes.keys.first())
+                aliasesLimited = true
+            }
+        }
         val source = if (tag == "Android") {
             diagnosticAndroidSource(message) ?: "$tag:${identity("processId") ?: "unscoped"}"
         } else {

@@ -29,22 +29,122 @@ class CompletionTests(unittest.TestCase):
                     'request': {'repository': 'owner/repo', 'branch': 'feature', 'base': 'main'},
                     'data': {'head_sha': 'a' * 40, 'actor_id': 1, 'merge_sha': 'b' * 40}}
 
-    def test_lost_squash_response_recovers_pinned_test_merge_tree_without_write(self):
+    def squash_reconciliation_fixture(self):
         base, head, merged, tree = 'c' * 40, 'a' * 40, 'b' * 40, 'd' * 40
         self.job['data']['pr'] = 7
-        self.job['approval'] = {'base_sha': base, 'head_sha': head}
+        self.job['approval'] = {'base_sha': base, 'head_sha': head, 'pr': 7,
+                                'repository': 'owner/repo', 'principal': 'owner'}
         self.backend.identity = Mock()
         self.backend.operations = Mock()
         self.backend.operations.dispatched_intent.return_value = {
             'body': {'sha': head, 'merge_method': 'squash'},
             'context': {'base_sha': base, 'expected_tree': tree}}
-        pr = {'merged': True, 'head': {'sha': head, 'ref': 'feature'}, 'base': {'ref': 'main'}, 'merge_commit_sha': merged}
+        repo = {'full_name': 'owner/repo'}
+        pr = {'number': 7, 'state': 'closed', 'merged': True,
+              'head': {'sha': head, 'ref': 'feature', 'repo': repo},
+              'base': {'ref': 'main', 'repo': repo}, 'merge_commit_sha': merged}
         commit = {'sha': merged, 'parents': [{'sha': base}], 'tree': {'sha': tree}}
-        self.backend.api = Mock(side_effect=[pr, commit, pr, dict(commit, tree={'sha': 'e' * 40})])
+        self.backend.ref = Mock(return_value=merged)
+        return pr, commit
+
+    def merge_selection(self):
+        self.backend.identity = Mock()
+        self.job['data']['pr'] = 7
+        head, base = self.job['data']['head_sha'], 'c' * 40
+        repo = {'full_name': 'owner/repo'}
+        pull = {'number': 7, 'state': 'open', 'draft': False,
+                'head': {'sha': head, 'ref': 'feature', 'repo': repo},
+                'base': {'sha': base, 'ref': 'main', 'repo': repo}}
+        queue = {'head_sha': head, 'base_sha': base, 'status': 'NOT_CONFIGURED',
+                 'direct_merge_permitted': True, 'policy_required': False}
+        return pull, {'pr': 7, 'head_sha': head, 'base_sha': base, 'check_inventory': {'merge_queue': queue}}
+
+    def test_changed_head_base_draft_or_identity_stops_merge_with_or_without_journal(self):
+        for journal in (None, Mock()):
+            self.backend.operations = journal
+            pull, evidence = self.merge_selection()
+            for changed in (dict(pull, head=dict(pull['head'], sha='f' * 40)),
+                            dict(pull, base=dict(pull['base'], sha='e' * 40)),
+                            dict(pull, number=8), dict(pull, draft=True), dict(pull, state='closed')):
+                with self.subTest(journal=journal is not None, changed=changed):
+                    self.backend.api = Mock(return_value=changed)
+                    with self.assertRaisesRegex(ValueError, 'before dispatch'):
+                        self.backend.merge(self.job, evidence)
+                    self.backend.api.assert_called_once_with('/repos/owner/repo/pulls/7', job=self.job)
+
+    def test_current_selection_dispatches_with_approved_head_in_both_modes(self):
+        pull, evidence = self.merge_selection()
+        for journal in (None, Mock()):
+            with self.subTest(journal=journal is not None):
+                self.backend.operations = journal
+                self.backend.api = Mock(side_effect=[pull, {'merged': True, 'sha': 'b' * 40}])
+                result = self.backend.merge(self.job, evidence)
+                self.assertEqual('b' * 40, result['merge_sha'])
+                read, write = self.backend.api.call_args_list
+                self.assertEqual(('/repos/owner/repo/pulls/7',), read.args)
+                self.assertEqual(('/repos/owner/repo/pulls/7/merge', 'PUT',
+                                  {'sha': evidence['head_sha'], 'merge_method': 'squash'}, self.job), write.args)
+                self.assertEqual(journal is not None, 'operation_context' in write.kwargs)
+
+    def test_lost_squash_response_recovers_pinned_test_merge_tree_without_write(self):
+        pr, commit = self.squash_reconciliation_fixture()
+        self.backend.api = Mock(side_effect=[pr, commit, pr])
         receipt = self.backend.reconcile(self.job, 'MERGE')
-        self.assertEqual({'method': 'squash', 'merge_sha': merged, 'confirmed': True}, receipt['merge_method_receipt'])
-        self.assertNotIn('merge_method_receipt', self.backend.reconcile(self.job, 'MERGE'))
-        self.assertTrue(all(len(call.args) == 1 for call in self.backend.api.call_args_list))
+        self.assertIsNotNone(receipt)
+        self.assertEqual({'method': 'squash', 'merge_sha': commit['sha'], 'confirmed': True,
+                          'proof_scope': 'APPROVED_TREE_AND_PARENT_TOPOLOGY',
+                          'actor_attribution_verified': False}, receipt['merge_method_receipt'])
+        self.assertTrue(receipt['merge_reconciliation']['destination_reachable'])
+        self.assertTrue(receipt['merge_reconciliation']['pr_revalidated'])
+        self.assertEqual(2, self.backend.ref.call_count)
+        self.backend.operations.dispatched_intent.assert_called_once_with(
+            self.job, 'PUT', '/repos/owner/repo/pulls/7/merge')
+        self.assertTrue(all(len(call.args) == 1 and set(call.kwargs) == {'job'}
+                            for call in self.backend.api.call_args_list))
+
+    def test_lost_squash_response_rejects_unapproved_or_changed_evidence(self):
+        for case in ('wrong_tree', 'wrong_parent', 'foreign_repo', 'wrong_pr',
+                     'missing_approval', 'unreachable_destination', 'changed_pr', 'moved_destination'):
+            with self.subTest(case=case):
+                pr, commit = self.squash_reconciliation_fixture()
+                latest = deepcopy(pr)
+                if case == 'wrong_tree':
+                    commit['tree'] = {'sha': 'e' * 40}
+                elif case == 'wrong_parent':
+                    commit['parents'] = [{'sha': 'e' * 40}]
+                elif case == 'foreign_repo':
+                    pr['head']['repo'] = {'full_name': 'foreign/repo'}
+                elif case == 'wrong_pr':
+                    pr['number'] = 8
+                elif case == 'missing_approval':
+                    self.job['approval'].pop('principal')
+                elif case == 'changed_pr':
+                    latest['merge_commit_sha'] = 'e' * 40
+                elif case == 'moved_destination':
+                    self.backend.ref.side_effect = [commit['sha'], 'e' * 40]
+                if case == 'unreachable_destination':
+                    self.backend.ref.return_value = 'e' * 40
+                    responses = [pr, commit, {'status': 'diverged'}]
+                else:
+                    responses = [pr, commit, latest]
+                self.backend.api = Mock(side_effect=responses)
+                self.assertIsNone(self.backend.reconcile(self.job, 'MERGE'))
+                self.assertTrue(all(len(call.args) == 1 and set(call.kwargs) == {'job'}
+                                    for call in self.backend.api.call_args_list))
+
+    def test_lost_squash_response_accepts_proven_destination_descendant(self):
+        pr, commit = self.squash_reconciliation_fixture()
+        destination = 'e' * 40
+        self.backend.ref.return_value = destination
+        self.backend.api = Mock(side_effect=[
+            pr, commit, {'status': 'ahead', 'merge_base_commit': {'sha': commit['sha']}}, pr])
+        receipt = self.backend.reconcile(self.job, 'MERGE')
+        self.assertIsNotNone(receipt)
+        self.assertEqual(destination, receipt['merge_reconciliation']['destination_head_sha'])
+        self.assertTrue(receipt['merge_reconciliation']['destination_reachable'])
+        self.assertFalse(receipt['merge_method_receipt']['actor_attribution_verified'])
+        self.assertTrue(all(len(call.args) == 1 and set(call.kwargs) == {'job'}
+                            for call in self.backend.api.call_args_list))
 
     def test_latest_workspace_pages_survive_compaction_ahead_of_twenty_file_prefixes(self):
         from v14.inference_budget import fit_engineering_payload
@@ -93,7 +193,8 @@ class CompletionTests(unittest.TestCase):
         self.job.update(continuation_of='eng_first', pr_owner_job_id='eng_first', continuation_actor_id=1,
                         continuation_branch='feature', continuation_pr=7)
         pr = {'number': 7, 'html_url': 'https://github.com/owner/repo/pull/7', 'body': 'Autonomous engineering job `eng_first`.',
-              'state': 'open', 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}}, 'base': {'ref': 'main'}}
+              'state': 'open', 'user': {'id': 1}, 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}},
+              'base': {'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
         self.backend.paged = Mock(return_value=[pr])
         self.assertEqual(7, self.backend.find_pr(self.job)['pr'])
         for field, value in [('continuation_actor_id', 2), ('continuation_branch', 'other'), ('continuation_pr', 8)]:
@@ -118,9 +219,35 @@ class CompletionTests(unittest.TestCase):
         self.backend.step(self.job, 'OPEN_PR')
         self.assertIn('`eng_first`', captured['body'])
         pr = {'number': 7, 'html_url': 'https://github.com/owner/repo/pull/7', 'body': captured['body'],
-              'state': 'open', 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}}, 'base': {'ref': 'main'}}
+              'state': 'open', 'user': {'id': 1}, 'head': {'sha': 'a' * 40, 'ref': 'feature', 'repo': {'full_name': 'owner/repo'}},
+              'base': {'ref': 'main', 'repo': {'full_name': 'owner/repo'}}}
         self.backend.paged.return_value = [pr]
         self.assertEqual(7, self.backend.find_pr(self.job)['pr'])
+
+    def test_lost_pull_creation_response_requires_exact_source_and_actor_before_recovery(self):
+        repository = {'full_name': 'owner/repo'}
+        pull = {'number': 7, 'html_url': 'https://github.com/owner/repo/pull/7',
+                'body': 'Autonomous engineering job `eng_second`.\n\nPublished paths:',
+                'state': 'open', 'user': {'id': 1},
+                'head': {'sha': self.job['data']['head_sha'], 'ref': 'feature', 'repo': repository},
+                'base': {'ref': 'main', 'repo': repository}}
+        self.backend.identity = Mock()
+        self.backend.paged = Mock(return_value=[pull])
+        self.backend.api = Mock(side_effect=AssertionError('Recovery must not write'))
+        self.assertEqual({'pr': 7, 'pr_url': pull['html_url']}, self.backend.reconcile(self.job, 'OPEN_PR'))
+        for replacement in (
+                {'user': {'id': 2}}, {'user': None}, {'user': {'id': True}},
+                {'body': 'Unrelated work\n\n' + pull['body']}, {'state': None},
+                {'head': dict(pull['head'], repo=None)}, {'head': dict(pull['head'], ref=None)},
+                {'base': {'ref': 'main'}}, {'base': dict(pull['base'], repo={'full_name': 'other/repo'})},
+                {'number': 0}):
+            with self.subTest(replacement=replacement):
+                self.backend.paged.return_value = [dict(pull, **replacement)]
+                with self.assertRaisesRegex(ValueError, 'unrelated PR'):
+                    self.backend.reconcile(self.job, 'OPEN_PR')
+                with self.assertRaisesRegex(ValueError, 'unrelated PR'):
+                    self.backend.step(self.job, 'OPEN_PR')
+        self.backend.api.assert_not_called()
 
     def test_missing_workflow_and_other_branch_dispatch_cannot_qualify_merge(self):
         self.backend.ref = Mock(return_value='c' * 40)
@@ -145,17 +272,21 @@ class CompletionTests(unittest.TestCase):
         source = 'name: Test\non:\n  push:\n    branches: [main]\n    paths: ["gateway/**"]\n  workflow_dispatch:\njobs: {}\n'
         blob = blob_sha(source)
         self.job['data']['merge_method_receipt'] = {'method': 'squash', 'merge_sha': 'b' * 40, 'confirmed': True}
-        self.backend.tree = Mock(return_value={'.github/workflows/test.yml': {'sha': blob}})
+        workflow = '.github/workflows/test.yml'
+        tree = {workflow: ('blob', '100644', blob)}
+        self.backend.reconciliation_tree = Mock(side_effect=lambda job, tree_sha:
+            tree if tree_sha == 'c' * 40 else dict(tree, **{'gateway/file.py': ('blob', '100644', 'e' * 40)}))
         def api(url, **kwargs):
-            if '/commits/' in url:
-                return {'sha': 'b' * 40, 'parents': [{'sha': 'a' * 40}]}
-            if '/compare/' in url:
-                return {'status': 'ahead', 'merge_base_commit': {'sha': 'a' * 40}, 'files': [{'filename': 'gateway/file.py'}]}
+            if url.endswith('/git/commits/' + 'b' * 40):
+                return {'sha': 'b' * 40, 'tree': {'sha': 'd' * 40}, 'parents': [{'sha': 'a' * 40}]}
+            if url.endswith('/git/commits/' + 'a' * 40):
+                return {'sha': 'a' * 40, 'tree': {'sha': 'c' * 40}}
+            self.assertTrue(url.endswith('/git/blobs/' + blob))
             return {'encoding': 'base64', 'size': len(source), 'content': base64.b64encode(source.encode()).decode()}
         self.backend.api = api
         contract = expected(self.backend, self.job)
-        self.assertEqual('.github/workflows/test.yml', contract['workflows'][0]['path'])
-        self.backend.tree.assert_called_once_with(self.job, 'b' * 40)
+        self.assertEqual([workflow], [row['path'] for row in contract['workflows']])
+        self.assertEqual(1, contract['changed_path_count'])
         filters = push_filters(source)
         self.assertFalse(applies(filters, 'other', ['gateway/file.py']))
         self.assertFalse(applies(filters, 'main', ['docs/file.md']))
@@ -171,6 +302,47 @@ class CompletionTests(unittest.TestCase):
         for receipt in (None, {'method': 'rebase', 'merge_sha': 'b' * 40, 'confirmed': True}):
             self.job['data']['merge_method_receipt'] = receipt
             with self.assertRaisesRegex(WorkflowContractError, 'push-before'):
+                expected(self.backend, self.job)
+
+    def test_reconciled_squash_discovers_workflows_across_large_merge(self):
+        from v14.engineering_workflows import expected, WorkflowContractError
+        pull, merge = self.squash_reconciliation_fixture()
+        self.backend.api = Mock(side_effect=[deepcopy(merge), deepcopy(pull)])
+        self.job['data'].update(self.backend.reconcile_merge(self.job, pull))
+        parent = merge['parents'][0]['sha']
+        old_tree = '1' * 40
+        triggers = ['old/name.txt', 'new/name.txt', 'bin/tool', 'vendor/submodule', 'never.txt']
+        contents = {f'.github/workflows/test-{i}.yml': f'on:\n  push:\n    paths: ["{path}"]\n'
+                    for i, path in enumerate(triggers)}
+        blobs = {blob_sha(value): value.encode() for value in contents.values()}
+        previous = {path: ('blob', '100644', blob_sha(value)) for path, value in contents.items()}
+        file_entry = ('blob', '100644', '2' * 40)
+        previous.update({'old/name.txt': file_entry, 'bin/tool': file_entry,
+                         'vendor/submodule': ('commit', '160000', '3' * 40)})
+        current = dict(previous)
+        current['new/name.txt'] = current.pop('old/name.txt')
+        current['bin/tool'] = ('blob', '100755', file_entry[2])
+        current['vendor/submodule'] = ('commit', '160000', '4' * 40)
+        current.update({f'src/file-{i}': file_entry for i in range(4000)})
+
+        def api(path, **kwargs):
+            if path.endswith('/git/commits/' + merge['sha']):
+                return merge
+            if path.endswith('/git/commits/' + parent):
+                return {'sha': parent, 'tree': {'sha': old_tree}}
+            raw = blobs[path.rsplit('/', 1)[1]]
+            return {'encoding': 'base64', 'size': len(raw), 'content': base64.b64encode(raw).decode()}
+
+        self.backend.api = api
+        self.backend.reconciliation_tree = Mock(side_effect=[previous, current])
+        contract = expected(self.backend, self.job)
+        self.assertEqual(4004, contract['changed_path_count'])
+        self.assertEqual((parent, old_tree, merge['tree']['sha']), tuple(
+            contract[key] for key in ('parent_sha', 'before_tree', 'after_tree')))
+        self.assertEqual(list(contents)[:-1], [item['path'] for item in contract['workflows']])
+        for inventories in ((None, current), (previous, None)):
+            self.backend.reconciliation_tree.side_effect = inventories
+            with self.assertRaisesRegex(WorkflowContractError, 'path coverage'):
                 expected(self.backend, self.job)
 
     def test_cancelled_or_expired_command_is_never_launched(self):
@@ -216,9 +388,17 @@ class CompletionTests(unittest.TestCase):
         self.backend.paged = Mock(return_value=[run])
         first = inspect(self.backend, self.job)
         self.assertEqual('PENDING', first['status'])
-        first['observed_at'] -= 30
         self.job['data']['post_merge'] = first
-        self.assertEqual('PASSED', inspect(self.backend, self.job)['status'])
+        for elapsed in (5, 12, 19, 20):
+            with patch('v14.engineering_post_merge.time.time', return_value=first['observed_at'] + elapsed):
+                result = inspect(self.backend, self.job)
+            self.assertEqual('PASSED' if elapsed == 20 else 'PENDING', result['status'])
+            self.job['data']['post_merge'] = result
+        run['run_attempt'] = 2
+        with patch('v14.engineering_post_merge.time.time', return_value=first['observed_at'] + 40):
+            retry = inspect(self.backend, self.job)
+        self.assertEqual(('PENDING', retry['observed_at']), (retry['status'], retry['green_since']))
+        self.job['data']['post_merge'] = retry
         run['conclusion'] = 'failure'
         failed = inspect(self.backend, self.job)
         self.assertTrue(failed['merged'])

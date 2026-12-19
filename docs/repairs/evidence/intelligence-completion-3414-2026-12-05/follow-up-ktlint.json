@@ -1,0 +1,25 @@
+{
+  "exit_code": 0,
+  "files": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceReportDiagnosticsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSubordinateAcceptanceTest.kt"
+  ],
+  "file_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "021109eb0a57e6c997a65f13a18d900730046f2bcdb360f49871db887b555077",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "4050cf432bac302b64facf7d12c8ec5e3139622550bc8cf9d3cffa18dbf01079",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b37d9d2726687a3f37756c2027226e8cae2ceadf8513d4ded369b76a61cb6d4b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "253ac6a2cc4de44daf28938f298d4c6d3c2b50bb72f820c01896b70680e39fd8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt": "f1ecff373b8f17c745b3922cad2c4834d3177eb0f8975c6b9a281a51132b1442",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt": "ca0b03444ee0690b20b6f55e1711697814f87c85e946f3e23b94e91fb4a8073e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "7543c497f210660faeebf082d1f72c66f7ef735d966f9680f9db0aa17127f6ab",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceReportDiagnosticsTest.kt": "df1cde4ae0589b4e2b6cd54660af326a39261e6db80162b172b1da9428d14d8f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSubordinateAcceptanceTest.kt": "16ea6d95a8094b72bc416f7dde2f10d9a2681a75dac7091ec51b52f698f88665"
+  }
+}

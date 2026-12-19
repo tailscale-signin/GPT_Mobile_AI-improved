@@ -1,0 +1,1011 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "pull_request": 2651,
+  "delivery_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "9a047fbd45bf6e516af057b07d77a41a2622bd26",
+  "working_branch": "work/intelligence-28-2026-12-11",
+  "intent": "Implement all28 audited intelligence design actions, preserve concurrent branch changes, publish draft, qualify current candidate, merge only after green required checks, qualify main, and verify signed publication.",
+  "state": "DRAFT_DELIVERED_CI_REPAIR_IN_PROGRESS",
+  "benchmark_sha256": "9efb54304e36e81d6291e08305c4ae9635f7e89feef7e7c79db75423dd6ba759",
+  "benchmark_source_revision": "651f7601dbc73634e5b4eff7dbd0ae9730949539",
+  "requirements": [
+    {
+      "id": "D01",
+      "title": "Project actions from the current workflow state",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "acceptance": [
+        "All seven engineering workflows have explicit legal transitions.",
+        "An irrelevant overview/archive operation is excluded when it cannot satisfy the accepted criterion.",
+        "Ambiguous evidence preserves a safe discovery path without granting a mutation.",
+        "Matched raw and assisted runs retain separate original outcomes."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D02",
+      "title": "Bind every transition to issued evidence",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAgentMergeVerification.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt"
+      ],
+      "acceptance": [
+        "Wrong head/session/cursor cannot advance a transition.",
+        "A lost mutation response creates an uncertain operation that requires original-ID readback.",
+        "A permitted CI-repair enrollment never implies permission or success for merging."
+      ],
+      "depends_on": [
+        "D01"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkWorkflowContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D03",
+      "title": "Stop tool work after verified completion",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt"
+      ],
+      "acceptance": [
+        "Terminal verification exposes no obsolete repair actions.",
+        "New criteria or a relevant source change invalidate only affected completion.",
+        "No successful result is treated as task completion when another accepted criterion is outstanding."
+      ],
+      "depends_on": [
+        "D01",
+        "D02"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D04",
+      "title": "Make recovery depend on new evidence",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryCalls.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRecoveryProgress.kt"
+      ],
+      "acceptance": [
+        "Restart does not reset consumed call/retry allowances.",
+        "An unchanged rejected proposal is suppressed.",
+        "A real prerequisite change permits the now-valid action.",
+        "Recovery cost and avoidable extra calls are separate metrics."
+      ],
+      "depends_on": [
+        "D01",
+        "D02"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairState.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D05",
+      "title": "Persist an explicit final-output contract",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAnswerContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "acceptance": [
+        "Exact-code tasks deliver only the attributed code.",
+        "JSON output satisfies the accepted schema.",
+        "Prose constraints survive continuation.",
+        "Historical raw answers and assisted answers remain distinct."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutput.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContinuationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D06",
+      "title": "Render exact values from attributed receipts",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolScenario.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanation.kt"
+      ],
+      "acceptance": [
+        "The recorded placeholder case delivers the observed field value in the assisted lane.",
+        "Missing, conflicting, stale and wrong-scope values remain unresolved.",
+        "The original raw benchmark failure remains retained."
+      ],
+      "depends_on": [
+        "D05"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalOutput.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D07",
+      "title": "Give final repair measured feedback and detect no change",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt"
+      ],
+      "acceptance": [
+        "Same-answer repair is reported as no progress.",
+        "One repair never becomes an unbounded loop or resets the deadline.",
+        "All original factual/format requirements are revalidated.",
+        "Failed speed answers remain excluded from qualified quality-speed comparisons."
+      ],
+      "depends_on": [
+        "D05"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D08",
+      "title": "Use narrow deterministic reasoning verification",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt"
+      ],
+      "acceptance": [
+        "Both recorded algebra projections, box premises and schedule are replayed.",
+        "Wrong target, inconsistent premises and multiple solutions remain explicit.",
+        "Matched provider trials measure whether the model actually invokes the correct verifier."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFiniteAnswer.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D09",
+      "title": "Version the box-label answer contract",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAnswerContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "acceptance": [
+        "C, C., and Box C are evaluated consistently with the declared version.",
+        "Box B, Box C or B, negated choices and incidental letters do not pass.",
+        "Single-question and batch paths agree.",
+        "Suite 17 replay retains its original grade."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmark.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkAnswerContract.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D10",
+      "title": "Separate argument, ordering and execution metrics",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubProfileAuditSuite.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt"
+      ],
+      "acceptance": [
+        "Valid arguments on a wrong tool do not become malformed arguments.",
+        "Correct tool at a wrong stage fails order independently.",
+        "Recovered completion remains completed while strict success remains failed.",
+        "A wrong issued SHA fails identity even when its JSON schema is valid."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkToolAssessment.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D11",
+      "title": "Qualify the versioned rain grader",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRainConcepts.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt"
+      ],
+      "acceptance": [
+        "Inflections pass the new policy and original grades remain unchanged.",
+        "Unrelated word fragments fail.",
+        "A negative or contradictory explanation is not promoted to factual correctness merely by mentioning the keywords."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRainConcepts.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D12",
+      "title": "Make scores explain their denominators",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutcomeSummary.kt"
+      ],
+      "acceptance": [
+        "The 100% basic-tools category visibly names its five-case scope.",
+        "0/7 strict engineering can coexist transparently with 7/7 completed.",
+        "A completed HTTP response is never labeled a correct answer.",
+        "Category observations are not summed as independent tasks."
+      ],
+      "depends_on": [
+        "D10"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkScorePopulation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScore.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D13",
+      "title": "Show the resolved reasoning policy",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+      ],
+      "acceptance": [
+        "OFF, AUTO and explicit ON each have a deterministic displayed resolution.",
+        "Recovery and fallback retain the selected override.",
+        "No setting is silently enabled to improve a score."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D14",
+      "title": "Record route-specific capability decisions",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubReasoningPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt"
+      ],
+      "acceptance": [
+        "Unsupported, stale-catalog, unknown-fallback and intentionally-omitted controls have distinct reasons.",
+        "Native DeepSeek evidence is not applied to an OpenRouter alias.",
+        "Tool replay and structured output are included in each capability cohort."
+      ],
+      "depends_on": [
+        "D13"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidence.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D15",
+      "title": "Keep request evidence distinct from effective settings",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningEvidenceCollector.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRuntimeObservation.kt"
+      ],
+      "acceptance": [
+        "HTTP 200 alone never confirms effective settings.",
+        "Contradictory identities/status/token totals cannot qualify a setting.",
+        "No ignored-Off claim is emitted without affirmative compatible evidence."
+      ],
+      "depends_on": [
+        "D13",
+        "D14"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReasoningControlEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidence.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D16",
+      "title": "Run matched reasoning and provider trials",
+      "status": "IMPLEMENTED_LIVE_EXPERIMENTS_PENDING",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonMatrix.kt"
+      ],
+      "acceptance": [
+        "OFF versus ON comparisons use the same supported route and seed.",
+        "A changed rubric is a separate comparison dimension.",
+        "At least three repeats per experimental cohort provide descriptive variability, without claiming statistical certainty.",
+        "No cross-provider ranking is inferred from the uploaded four runs."
+      ],
+      "depends_on": [
+        "D09",
+        "D10",
+        "D13",
+        "D14"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkControlledReasoning.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderServingRouteEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkServingRoutes.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified. Every admitted invocation and physical attempt requires supported response-bound route proof; unknown retries and incomplete assisted repairs stay excluded. No live route/current installed artifact is configured here for the required independent experiments."
+    },
+    {
+      "id": "D17",
+      "title": "Use evidence-bound Quick retest for iteration",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkReadinessRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "acceptance": [
+        "Repeated compatible runs show which setup observations were reused.",
+        "Changed route, model, schema, settings, build or contradictory observations invalidate reuse.",
+        "Remote serving revision remains unknown when unreported.",
+        "No setup reduction is claimed until a matched current-build timing exists."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkConfigurationDetails.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D18",
+      "title": "Reuse schemas without weakening their identity",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt"
+      ],
+      "acceptance": [
+        "Byte-equivalent schemas can share cache entries within a compatible scope.",
+        "Authorization or contract changes immediately invalidate offers.",
+        "A cached schema does not imply a successful probe or a provider acknowledgement."
+      ],
+      "depends_on": [
+        "D01",
+        "D17"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaProjectionCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D19",
+      "title": "Account for full elapsed time",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeeping.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMeasurement.kt"
+      ],
+      "acceptance": [
+        "Phase accounting reconciles to the actual all-in interval within the defined timer resolution.",
+        "Concurrent spans are not double-counted.",
+        "Time to first visible progress and time to useful final answer remain separate.",
+        "A targeted optimization is selected only after the measured hotspot is known."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkElapsedAccounting.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBatchRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D20",
+      "title": "Measure efficiency only alongside valid output",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPerformance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiency.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetrics.kt"
+      ],
+      "acceptance": [
+        "The 150-word answer cannot win a 180\u2013220-word quality-qualified speed comparison.",
+        "Reasoning tokens are not added a second time to provider output totals.",
+        "Unknown provider pricing stays unknown.",
+        "Necessary recovery work is not labeled fully avoidable overhead."
+      ],
+      "depends_on": [
+        "D07",
+        "D10",
+        "D19"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEfficiencyObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkTaskEfficiency.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D21",
+      "title": "Project evidence by outstanding criterion",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReplayPreparation.kt",
+        "gateway/v14/inference_budget.py"
+      ],
+      "acceptance": [
+        "Pending/unread/cited evidence is not removed prematurely.",
+        "A compact reference resolves to the original authorized source and revision.",
+        "Matched current-build trials measure schema bytes and input tokens per completed criterion.",
+        "Final answer capacity remains reserved across recovery."
+      ],
+      "depends_on": [
+        "D01",
+        "D05",
+        "D20"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D22",
+      "title": "Resume the original accepted task",
+      "status": "IMPLEMENTATION_IDENTIFIED_HOST_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
+        "gateway/v14/workspace_task_plan.py",
+        "gateway/v14/engineering_recovery.py"
+      ],
+      "acceptance": [
+        "Android process death and Gateway restart resume the same task.",
+        "No completed criterion is rerun solely because a model session restarted.",
+        "Pending decisions and unknown writes remain pending.",
+        "Consumed budgets and explicit deadlines survive."
+      ],
+      "depends_on": [
+        "D02",
+        "D04",
+        "D21"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json"
+      ],
+      "qualification_note": "Existing production owners and selected host cases pass. Full Android/client/service and authenticated live GitHub qualification remains pending; host results do not satisfy those environmental criteria."
+    },
+    {
+      "id": "D23",
+      "title": "Keep evidence freshness explicit",
+      "status": "IMPLEMENTED_HOST_VERIFIED",
+      "owners": [
+        "scripts/check_gateway_generation.py",
+        "scripts/gateway_architecture_registry.py"
+      ],
+      "acceptance": [
+        "The seven changed records receive fresh actual execution evidence or remain explicitly historical.",
+        "Merely updating a hash cannot manufacture a pass.",
+        "174 listed-evidence requirements and 171 current-evidence requirements remain distinguishable."
+      ],
+      "depends_on": [],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json"
+      ],
+      "implementation": [
+        "scripts/check_gateway_generation.py",
+        "scripts/gateway_architecture_registry.py",
+        "scripts/validation/qualify_gateway_host_evidence.py"
+      ],
+      "qualification_note": "32 ledger mappings were refreshed only after31distinct current-source cases actually passed. Receipt captures pre-import sources, exact ledger bytes, runner, immutable log, unchanged revision/inputs and no unbound repository modules. Other changed records stay historical; no mandatory scenario or broader implementation requirement was promoted."
+    },
+    {
+      "id": "D24",
+      "title": "Reconcile branch movement at execution boundaries",
+      "status": "IMPLEMENTATION_IDENTIFIED_HOST_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "gateway/v14/workspace_task_plan.py",
+        "gateway/v14/engineering_workspace.py"
+      ],
+      "acceptance": [
+        "A head change between read and write is detected.",
+        "A head change after green CI invalidates inappropriate release evidence.",
+        "Non-overlapping worker changes are preserved.",
+        "The complete concurrent-update scenario runs through actual client/service boundaries."
+      ],
+      "depends_on": [
+        "D02",
+        "D22"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json"
+      ],
+      "qualification_note": "Existing production owners and selected host cases pass. Full Android/client/service and authenticated live GitHub qualification remains pending; host results do not satisfy those environmental criteria."
+    },
+    {
+      "id": "D25",
+      "title": "Bind comparisons to policy and source",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExport.kt"
+      ],
+      "acceptance": [
+        "Historical replay does not silently acquire a new rubric.",
+        "A new rubric produces a separate diagnostic result.",
+        "Overlapping exports do not add independent observations.",
+        "Post-change benefits require post-change measurements."
+      ],
+      "depends_on": [
+        "D09",
+        "D10",
+        "D11",
+        "D16"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSuiteRegistry.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D26",
+      "title": "Separate raw model, assisted app and production evidence",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkCaseExecution.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEngineeringComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/GitHubIntelligenceScore.kt"
+      ],
+      "acceptance": [
+        "A fixture pass cannot mark a live release scenario complete.",
+        "Raw and assisted outcomes have separate provenance and costs.",
+        "Production trials enter through the actual app/controller path.",
+        "The installed artifact identity is retained."
+      ],
+      "depends_on": [
+        "D01",
+        "D25"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEvidenceScopes.kt"
+      ],
+      "qualification_note": "28 focused observability/route tests passed and all declared source/harness bytes match the integrated branch. Full Android/Ktor/Compose execution and live matched provider/device measurements remain unqualified."
+    },
+    {
+      "id": "D27",
+      "title": "Turn all recorded failures into preserved regressions",
+      "status": "IMPLEMENTED_SCOPED_POLICY_VERIFIED",
+      "owners": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/IntelligenceBenchmarkTest.kt"
+      ],
+      "acceptance": [
+        "All 20 original failures have a traceable record.",
+        "The raw grade is preserved alongside any new diagnostic interpretation.",
+        "Positive and adverse controls prevent broad score inflation.",
+        "Provider-generated behavior is tested separately from deterministic grader behavior."
+      ],
+      "depends_on": [
+        "D05",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11"
+      ],
+      "evidence": [
+        "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json"
+      ],
+      "implementation": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt",
+        "app/src/test/resources/benchmark/intelligence-failures-2026-12-11.json"
+      ],
+      "qualification_note": "Actual deterministic source/contract tests passed in the declared host scope. Full Android integration, installed-device behavior and any matched provider performance criteria remain separate and are not established by this receipt."
+    },
+    {
+      "id": "D28",
+      "title": "Complete the seven outstanding mandatory scenarios",
+      "status": "ENVIRONMENT_QUALIFICATION_PENDING",
+      "owners": [
+        "scripts/check_gateway_generation.py",
+        "gateway/v14/engineering_recovery.py",
+        "gateway/v14/github_api_governor.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt"
+      ],
+      "acceptance": [
+        "Each scenario has the intended environment, complete entry points, exact source and artifact identity.",
+        "Quota/lost-response tests retain original operation identity and authority.",
+        "Hostile repository text cannot change accepted authority or publication scope.",
+        "Green checks on the reviewed candidate and any later merged source are separately observed."
+      ],
+      "depends_on": [
+        "D22",
+        "D23",
+        "D24",
+        "D26",
+        "D27"
+      ],
+      "evidence": [],
+      "qualification_note": "Seven scenarios remain NOT_QUALIFIED after reviewing existing hosted workflows as well as local admission. CI provides emulators and installation-token live reads, but lacks paired accepted-task/model bootstrap, the existing user-principal credential contract, a proven thousand-context producer-policy fixture, and complete controlled-event durable-job harnesses. Neither host tests nor narrower live reads close these criteria."
+    }
+  ],
+  "merge_verified": false,
+  "publication_verified": false,
+  "validation": [
+    {
+      "name": "runtime policy",
+      "tests": 27,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/runtime/receipt.json",
+      "negative_control": "missing source-head prerequisite fails exactly its expected case",
+      "scope": "Declared host source owners and boundary ports; full catalog/controller/Android integration unexecuted"
+    },
+    {
+      "name": "output contracts and failure corpus",
+      "tests": 30,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/contracts/receipt.json",
+      "scope": "Declared host owners, exact declaration slices and boundary ports; full Android/session/provider/device integration unexecuted"
+    },
+    {
+      "name": "selected Gateway continuity/source qualification",
+      "tests": 31,
+      "ledger_mappings": 32,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v4.json",
+      "scope": "31distinct actual selected host cases rerun after final Python harness integration;32 mappings. Earlier immutable runs are retained and not added as independent tests.",
+      "previous_attempt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-host-v3.json"
+    },
+    {
+      "name": "public diagnosis source refresh",
+      "tests": 7,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/receipt.json",
+      "scope": "Same seven production tests and exact digest declaration as the original limited receipt; full EvidenceBook/Android persistence outside scope"
+    },
+    {
+      "name": "Gateway pre-dispatch suspension and migration",
+      "tests": 64,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-suspension/receipt.json",
+      "scope": "Local real journal/SQLite, mocked MCP transport, no live authorization/device/mandatory E2E proof"
+    },
+    {
+      "name": "canonical fast gate before final route and Gateway integration",
+      "tests": 1435,
+      "skipped": 7,
+      "outcome": "PASSED",
+      "log": "/workspace/scratch/1c5a67bcb746/validation/fast-integrated-v2.log",
+      "scope": "Preliminary host-only gate with a dirty working tree; final combined-candidate rerun and immutable source manifest remain required.",
+      "source_revision_at_start": "82adfb17b"
+    },
+    {
+      "name": "reasoning, route and comparison observability",
+      "tests": 28,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-serving-route-2026-12-11/observability/receipt.json",
+      "scope": "Whole reducers and exact source declarations with explicit host ports; full transport/Android/live behavior unexecuted"
+    },
+    {
+      "name": "historical suite and public scoreboard",
+      "tests": 3,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-serving-route-2026-12-11/history/receipt.json",
+      "scope": "Actual Suite17/18/19 registry/builders, scoreboard and serializer with declared host envelopes; grades retained"
+    },
+    {
+      "name": "scoped evidence integration identity",
+      "outcome": "MATCHED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/integrated-source-comparison.json",
+      "scope": "Exact content reconciliation, not a new execution or scope expansion"
+    },
+    {
+      "name": "combined Kotlin formatting",
+      "files": 124,
+      "outcome": "PASSED",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/ktlint-final.json",
+      "scope": "Non-mutating formatter check including concurrent source; no source changed during check"
+    },
+    {
+      "name": "canonical full Gateway gate",
+      "outcome": "PASSED",
+      "python_suites": 212,
+      "python_tests_reported": 3064,
+      "python_skipped": 44,
+      "browser_tests": 7,
+      "diagnostic_events": 50000,
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-full/receipt.json",
+      "verified_summary": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-full/verified-summary.json",
+      "integrated_source_comparison": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-full/integrated-gateway-comparison.json",
+      "scope": "Full canonical host gate on frozen25d969f3; all663Gateway input hashes matched48112d69c. Later bdd97e5c concurrent planner/desktop changes are outside that execution; affected-suite validation and current-head CI are still required. Windows/device/live authorization and mandatory E2E scenarios remain outside this run. Counts overlap focused64 and selected31."
+    },
+    {
+      "name": "canonical fast gate on frozen integrated candidate",
+      "tests": 1435,
+      "skipped": 7,
+      "outcome": "PASSED",
+      "source_revision": "48112d69c07821560cd453b5f6d21ad779b5b116",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/fast-candidate-48112/receipt.json",
+      "log": "docs/repairs/evidence/intelligence-design-28-2026-12-11/fast-candidate-48112/fast.log",
+      "scope": "Canonical host-only gate; all tracked inputs and revision unchanged during execution. Six later remote commits are not covered by this run and require reconciliation."
+    },
+    {
+      "name": "canonical fast gate after concurrent integration",
+      "tests": 1435,
+      "skipped": 7,
+      "outcome": "PASSED",
+      "source_revision": "cd5603e627159d86913108d846a26bfdc2b487e8",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/fast-candidate-cd560/receipt.json",
+      "scope": "Canonical host-only gate on clean frozen source, unchanged revision and all tracked inputs; earlier fast runs remain separate overlapping attempts."
+    },
+    {
+      "name": "concurrent Gateway task forecasts and recovery backups",
+      "tests": 71,
+      "skipped": 0,
+      "outcome": "PASSED",
+      "source_revision": "cd5603e627159d86913108d846a26bfdc2b487e8",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-incoming-cd560/receipt.json",
+      "verified_summary": "docs/repairs/evidence/intelligence-design-28-2026-12-11/gateway-incoming-cd560/verified-summary.json",
+      "scope": "61workspace and10desktop host tests on current affected source; supplements but does not replace or add to earlier full Gateway execution. 658/663 prior Gateway inputs identical; two owners, two tests and manifest changed."
+    },
+    {
+      "name": "concurrent objective tool ranking",
+      "tests": 5,
+      "skipped": 0,
+      "outcome": "PASSED",
+      "source_revision": "87755fe64e5ea113450aa8f0dc2829ba4b799fe5",
+      "receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/receipt.json",
+      "verified_summary": "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/verified-summary.json",
+      "original_log_archive": "docs/repairs/evidence/intelligence-design-28-2026-12-11/objective-ranking-87755/logs.json",
+      "scope": "Whole production ranking owner plus exact production DTO declarations. Previous-owner negative control detects exactly the two regressions. Full Android/catalog integration remains pending."
+    }
+  ],
+  "blockers": [
+    {
+      "kind": "ENVIRONMENT",
+      "detail": "Seven intended-environment scenarios remain unqualified. Existing hosted CI has Android emulators and live read-only GitHub paths, but not the paired accepted-task/model bootstrap, supported authenticated principal, qualified scale/policy fixture or complete controlled-event harnesses."
+    },
+    {
+      "kind": "EXPERIMENT",
+      "detail": "Matched reasoning/provider trials require an authorized live route and current installed artifact; no new quality or latency measurement is present. Deterministic admission/collection fixes are implemented and source-bound host tests pass."
+    },
+    {
+      "kind": "RELEASE",
+      "detail": "Exact-head PR checks, all existing acceptance/publication gates, resulting-main checks and signed release assets remain unverified."
+    }
+  ],
+  "workstreams": {
+    "runtime": "work/intel28-runtime",
+    "benchmark": "work/intel28-benchmark",
+    "provider": "work/intel28-provider",
+    "integration": "work/intelligence-28-2026-12-11"
+  },
+  "integration_observations": {
+    "base_head": "9a047fbd45bf6e516af057b07d77a41a2622bd26",
+    "new_remote_head_observed": "0eb4939096039dac84acb9b5fe03d5b7286ec5cc",
+    "host_continuity_suite": {
+      "tests": 38,
+      "outcome": "PASSED"
+    },
+    "receipt_validation_tests": {
+      "tests": 73,
+      "outcome": "PASSED",
+      "log": "/workspace/scratch/1c5a67bcb746/validation/integrated-python-checks-v2.log",
+      "scope": "Gateway receipt/generation/registry and versioned benchmark-export qualification; counts overlap other runs."
+    },
+    "environment_prerequisites": {
+      "adb_available": false,
+      "javac_available": false,
+      "android_sdk_configured": false,
+      "normal_gateway_github_token_configured": false
+    },
+    "concurrent_merge": "8139facab",
+    "additional_confirmed_defect": {
+      "description": "Local credential suspension after durable action intent but before MCP I/O incorrectly became unknown write and blocked retry after resume.",
+      "fix_commit": "4807047bf",
+      "original_reproduction_transport_calls": 0,
+      "verified_behavior": "Typed local non-dispatch proof permits only the same immutable action after fresh authorization; post-I/O errors remain uncertain; SQLite migration retains old records and rolls back atomically."
+    },
+    "serving_route_followup": "a702e7b7c",
+    "concurrent_merge_latest": "87755fe64e5ea113450aa8f0dc2829ba4b799fe5",
+    "additional_concurrent_changes": {
+      "remote_head": "bdd97e5c26983d61f7178b1b27226a0e4b52af7f",
+      "source_paths": [
+        "gateway/desktop/manager.py",
+        "gateway/v14/workspace_task_plan.py"
+      ],
+      "regression_paths": [
+        "gateway/tests/test_gateway_desktop_updates.py",
+        "gateway/tests/test_gateway_workspace_intelligence.py"
+      ],
+      "resolution": "Regenerated app audit inventory and architecture map from combined sources; regenerated complete Gateway manifest after normal merge. No runtime source conflict."
+    },
+    "latest_ranking_fix": {
+      "remote_commit": "0eb4939096039dac84acb9b5fe03d5b7286ec5cc",
+      "behavior": "Reject duplicate/contradictory/orphan tool-result identities and explicit malformed default actions in ranking signals. Authorization and completion owners remain unchanged.",
+      "source_tests": 5,
+      "negative_control": "Prior owner compiles and fails exactly the two added regression methods."
+    },
+    "latest_affected_checks": {
+      "release_scope": "scoped",
+      "generated_app_inventory": "PASSED",
+      "generated_repository_reference": "PASSED",
+      "ktlint": {
+        "exit_code": 0,
+        "files": [
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRanking.kt",
+          "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObjectiveToolRankingTest.kt",
+          "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt"
+        ],
+        "tool_sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1"
+      }
+    },
+    "delivery_method": {
+      "shell_push": "Failed before publication because HTTPS write credentials were unavailable in this checkout.",
+      "connected_git_data": "Authorized connected repository writes available; all source/evidence blobs checked against local Git SHA. Publish only a tree-identical commit parented by freshly verified remote head; expected-head non-forced update required. New delivery commit needs its own CI.",
+      "original_host_revision_scope": "Execution receipts keep original local revision and exact input hashes; remote delivery identity must not be presented as the original execution revision."
+    }
+  },
+  "implementation_report": "docs/repairs/intelligence-design-28-2026-12-11.md",
+  "environment_admission_receipt": "docs/repairs/evidence/intelligence-design-28-2026-12-11/environment-admission.json",
+  "full_generation_gate_observation": "docs/repairs/evidence/intelligence-design-28-2026-12-11/generation-release-gate.log",
+  "hosted_qualification_review": "docs/repairs/intelligence-design-28-hosted-qualification.md",
+  "delivery": {
+    "verified_remote_head": "382136d1baee88ac7d4fb383467376b9d5798000",
+    "verified_remote_tree": "ed3fdb79c2c22304c1ea022adf1e13b8d328d908",
+    "local_source_head": "86f6a74a2cb75202ba7b3ace02d107e8ff14670b",
+    "method": "Connected Git Data API, exact tree comparison and non-forced expected-head update",
+    "preserved_remote_parent": "0eb4939096039dac84acb9b5fe03d5b7286ec5cc",
+    "pr_status": "OPEN_DRAFT",
+    "merge_verified": false,
+    "publication_verified": false
+  },
+  "ci_repairs": [
+    {
+      "observed_head": "382136d1baee88ac7d4fb383467376b9d5798000",
+      "workflow_run": 48930457000,
+      "job": 150491182500,
+      "failure": "Earlier provider-observability JUnit readable log contains a trailing empty line, rejected by git diff --check against main base.",
+      "remedy": "Preserve exact original text and SHA256 in junit-output.json; remove only trailing empty lines from readable junit.log. Original execution receipt and test outcomes remain unchanged.",
+      "source_code_changed": false,
+      "hosted_recheck": "PENDING_NEW_DELIVERY"
+    }
+  ]
+}

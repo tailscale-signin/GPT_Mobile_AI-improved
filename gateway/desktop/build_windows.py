@@ -42,6 +42,7 @@ def main():
         '--exclude-module', 'onnxruntime', '--exclude-module', 'numpy',
         '--collect-all', 'tree_sitter', '--collect-all', 'tree_sitter_kotlin', '--collect-all', 'tree_sitter_java',
         '--collect-all', 'tree_sitter_javascript', '--collect-all', 'tree_sitter_typescript',
+        '--collect-all', 'tzdata',
         '--copy-metadata', 'fastapi', '--copy-metadata', 'uvicorn', '--copy-metadata', 'requests', '--copy-metadata', 'httpx',
         str(GATEWAY / 'desktop' / 'entry.py')], check=True)
     bundle = output / 'Gateway'

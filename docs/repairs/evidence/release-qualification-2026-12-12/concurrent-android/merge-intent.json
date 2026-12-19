@@ -1,0 +1,9 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "release-qualification-20261212",
+  "local_parent": "95aa95ef651d15cf863079572af3cb8de697bef1",
+  "incoming_parent": "124313d34166f34986b551b5c84bfe904957978f",
+  "intent": "Resolve one independent helper insertion conflict, preserving the four previously qualified metadata helpers and incoming resumed execution policy helper byte-for-byte; qualify focused boundaries and add existing DEX guard coverage separately."
+}

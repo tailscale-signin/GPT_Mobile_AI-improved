@@ -123,10 +123,8 @@ def check_wizard(installer, root, output):
             subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=10)
 
 
-def check_installed_launch(root, runtime, wait_state):
+def check_installed_launch(root, runtime, wait_state, *, stop_runtime):
     """Open the installed desktop as a user would, then reopen it with the other executable."""
-    from desktop.manager import request
-
     user = ctypes.WinDLL('user32', use_last_error=True)
     user.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
     user.FindWindowW.restype = wintypes.HWND
@@ -162,4 +160,6 @@ def check_installed_launch(root, runtime, wait_state):
         if handle:
             user.PostMessageW(handle, 0x0010, 0, 0)  # WM_CLOSE
             await_window(lambda: not dashboard(), 'The dashboard did not close')
-        request(root, 'stop')
+        acknowledgement = stop_runtime(root)
+        if not acknowledgement.get('id') or acknowledgement.get('accepted') is not True:
+            raise AssertionError('Installed launch did not return an accepted stop receipt')

@@ -43,7 +43,7 @@ internal object GitHubBackupPreferences {
             if (target == null) return@forEach
             val context = runCatching { json.decodeFromJsonElement(GitHubConversationContext.serializer(), value) }.getOrNull() ?: return@forEach
             if (context.connectionUid !in connections || context.mainProfileUid !in profiles) return@forEach
-            workspaces[target] = json.encodeToJsonElement(GitHubConversationContext.serializer(), context.copy(autoApproveTools = false, stagedFileCount = null, recentCommits = emptyList(), observedAtMillis = null))
+            workspaces[target] = json.encodeToJsonElement(GitHubConversationContext.serializer(), context.copy(autoApproveTools = context.toolsAutomaticallyAllowed, stagedFileCount = null, recentCommits = emptyList(), observedAtMillis = null))
         }
         val gatewayChats = if (restoringChats) mutableMapOf() else (old["conversationGateway"] as? JsonObject).orEmpty().filterKeys { it.toIntOrNull() in existingChatIds }.toMutableMap()
         (saved["conversationGateway"] as? JsonObject).orEmpty().forEach { (source, value) ->

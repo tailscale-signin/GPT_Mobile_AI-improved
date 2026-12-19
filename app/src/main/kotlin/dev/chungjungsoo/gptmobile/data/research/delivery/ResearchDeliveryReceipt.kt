@@ -34,6 +34,12 @@ data class ResearchDeliveryReceipt(
     /** A receipt validates exact published bytes, including whitespace and appended text. */
     fun matchesRevision(text: String): Boolean = revisionId.isNotBlank() && revisionId == researchHash(text)
 
+    /** Stored report bytes cannot borrow a different corpus, capture revision or question packet. */
+    fun matchesPacket(packet: ResearchDeliveryPacket): Boolean = schemaVersion == 2 &&
+        packetDigest == researchHash(packet.json().toString()) &&
+        sourceIds == (packet.studies + packet.unread).map { it.id } &&
+        claimIds == packet.claims.map { researchHash(it.sourceId + it.text + it.quote) }
+
     /** Unknown text must never inherit an earlier revision's acceptance. */
     fun displayValidityFor(text: String?): ResearchReportValidity? = reportValidity.takeIf { text != null && matchesRevision(text) }
 }

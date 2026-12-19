@@ -1,0 +1,704 @@
+[
+  {
+    "case": "architecture_manifest_0_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_0_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_0_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_0_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_0_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_0_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_1_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_1_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_1_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_1_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_1_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_1_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_2_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_2_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_2_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_2_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_2_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_2_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_3_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_3_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_3_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_3_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_3_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_3_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_4_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_4_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_4_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_4_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_4_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_4_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_5_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_5_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_5_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_5_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_5_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_5_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_6_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_6_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_6_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_6_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_6_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_6_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_7_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_7_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_7_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_7_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_7_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_7_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_8_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_8_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_8_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_8_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_8_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_8_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_9_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_9_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_9_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_9_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_9_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_9_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_10_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_10_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_10_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_10_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_10_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_manifest_10_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_0_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_0_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_0_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_0_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_0_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_0_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_1_exact",
+    "expectedFindings": 0,
+    "observedFindings": 0,
+    "exitCode": 0,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_1_path",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_1_value",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_1_field",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_1_same_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  },
+  {
+    "case": "architecture_evidence_1_next_line",
+    "expectedFindings": 1,
+    "observedFindings": 1,
+    "exitCode": 1,
+    "redacted": true,
+    "exactFindingIdentity": true,
+    "passed": true
+  }
+]

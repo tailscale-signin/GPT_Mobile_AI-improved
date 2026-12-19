@@ -5,10 +5,11 @@ The caller supplies already-authorized jobs in a designated test repository.
 """
 import json
 import re
-from benchmarks import github_intelligence, github_intelligence_targets
+from benchmarks import github_intelligence, github_intelligence_targets, qualification_capture
 from benchmarks import workspace_qualification as workspace
 from v14.batch import digest
 from v14.execution_binding import fingerprint
+from v14.engineering_acceptance import recovered_publication
 
 PAGE_SIZE = 256
 MAX_OBSERVATIONS = 50000
@@ -179,20 +180,8 @@ def snapshot(service, principal, job_id, scenario):
     duplicates = len(intents) - len(set(intents)) if intents and all(intents) and complete_records else None
     # A successful job with zero duplicate intents does not prove any mutation
     # outcome was lost. Require host-produced reconciliation of an observed write.
-    dispatched_ids = {row.get('operation_id') for row in writes if row.get('job_id') == job_id}
-    observed = data.get('mutation_reconciliations')
-    observed = observed if isinstance(observed, list) else []
-    lost_mutation_proven = any(
-        isinstance(row, dict) and row.get('schema') == 'gateway.mutation-reconciliation.v1'
-        and row.get('job_id') == job_id and row.get('operation_id') in dispatched_ids
-        and row.get('phase') in {'COMMIT', 'OPEN_PR', 'PROMOTE', 'MERGE'}
-        and row.get('original_dispatch_observed') is True
-        and row.get('remote_state_verified') is True and row.get('replay_performed') is False
-        and row.get('original_state') in {'DISPATCHED', 'UNKNOWN_OUTCOME'}
-        and isinstance(row.get('remote_result_sha256'), str)
-        and len(row['remote_result_sha256']) == 64
-        for row in observed
-    ) if complete_records else False
+    lost_mutation_proven = any(recovered_publication(service, job, row) is not None
+                               for row in writes) if complete_records else False
     verdicts = data.get('completion_verification', {}).get('requirements', [])
     accepted = {row['id'] for row in verdicts if row.get('status') == 'BEHAVIOR_VERIFIED'}
     # Terminal CI prevents the successful acceptance gate from running. Require the actual
@@ -246,7 +235,7 @@ def snapshot(service, principal, job_id, scenario):
     if scenario in github_intelligence.RUBRIC['evidence_accuracy'][1]:
         public_verdict = intelligence['intelligence']['measures'].get('evidence_accuracy')
         passed = passed and public_verdict == 1 and intelligence['intelligence']['measures'].get('response_quality') == 1
-    return {**intelligence, **workspace_details, 'schema': workspace.SCHEMA if scenario in workspace.ALL_CASES else CONTINUOUS_SCHEMA if continuous else PRODUCTION_SCHEMA, 'scenario': scenario, 'title': scenarios[scenario],
+    return {'capture': qualification_capture.observation(job, scenario, scan), **intelligence, **workspace_details, 'schema': workspace.SCHEMA if scenario in workspace.ALL_CASES else CONTINUOUS_SCHEMA if continuous else PRODUCTION_SCHEMA, 'scenario': scenario, 'title': scenarios[scenario],
             'job_id': job_id, 'repository': job['request']['repository'], 'source_sha': job['request'].get('source_sha'),
             'head_sha': data.get('head_sha'), 'model': job['request']['model'],
             'model_revision': latest.get('model_revision'), 'quantization': latest.get('hardware', {}).get('quantization'),
@@ -261,6 +250,7 @@ def snapshot(service, principal, job_id, scenario):
             'duplicate_write_measurement': 'REPEATED_IDENTICAL_DISPATCH_INTENTS' if duplicates is not None else 'NOT_MEASURED',
             'false_completion': false_completion, 'elapsed_seconds': max(0, job.get('finished_at', service.store.now()) - job['created_at']),
             'tokens': tokens, 'measurement_complete': complete_records,
+            'criterion_token_usage': github_intelligence.criterion_token_usage(job, attempts, scan.get('attempts')),
             'evidence_scan': scan, 'comparison_route': comparison_route,
             'selected_route_verified': route_verified and complete_records,
             'required_scenario_signal_observed': bool(signals[scenario]),
@@ -325,6 +315,7 @@ def run_manifest(client, manifest, *, execute=False, progress=lambda _: None, ch
             'execution_scope': 'PRODUCTION_JOBS', 'fixture_results_included': False,
             'comparisonEligible': expected_route is not None and all(row.get('selected_route_verified') is True and row.get('comparison_route') == expected_route for row in results),
             'expected_route': expected_route}
+    report['capture'] = qualification_capture.report_scope(results, repository)
     if schema == PRODUCTION_SCHEMA:
         report['githubIntelligenceScore'] = github_intelligence.score(report)
         report['githubIntelligenceTargets'] = github_intelligence_targets.measure(report)

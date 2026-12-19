@@ -1,0 +1,25 @@
+{
+  "issue": "Policy-v5 compilation rejected legitimate frozen version4 Combined recovery contracts by exact equality.",
+  "fix": "Normalize only recompiled comparison for saved version4 to version4 and NORMAL detail; retain saved policy and snapshot bytes. Current5 compares exactly; unknown newer versions fail closed.",
+  "baseline": {
+    "revision": "3d898725c214f9ab6c0e33634434d4fffbd2a31d",
+    "tests_run": 10,
+    "failed": 1,
+    "expected_failure": "historicalV4PoliciesStillMatchTheirAcceptedOriginalRequest"
+  },
+  "fixed": {
+    "tests_run": 10,
+    "failed": 0
+  },
+  "ktlint_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshot.kt": "2237f98cd0139da2f5d5b175d0a71009cd3fb24d2a01383f92b05c8971debc59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecoverySnapshotTest.kt": "486e636284ef7fe63e81b087a3abb58cbfccaa7cb4ebd3cdef091742ab0e27bb"
+  },
+  "native_tests_added": [
+    "historicalVersionFourRecoveryPreservesFrozenContractAndSnapshotBytes",
+    "historicalVersionFourRecoveryStillRejectsChangedConstraints",
+    "versionFiveRecoveryKeepsDetailExactAndRejectsFuturePolicies"
+  ],
+  "scope": "Portable proof compiles current policy/task/default serializers and actual historical4 policy class, exact production comparison block,3 unchanged policy tests and3 unchanged task-contract tests. Full CombinedRecoverySnapshot/Room/frozen snapshot integration is not executed by the portable probe; new native test methods await hosted Android."
+}

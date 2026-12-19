@@ -1,0 +1,80 @@
+{
+  "scope": "Combined-root integration repairs after prior evidence implementation commits 446e906 and a69fb27",
+  "mutation": "Only authorized source/test edits directly in combined checkout; no commit, push, generator, remote write or library save by this agent",
+  "changes": [
+    {
+      "area": "H07 retained proof recovery",
+      "result": "Captures current non-null head once; validates caller report against actual saved-current report and accepted task binding/repository/request digest; only freshly recomputed next_action_decision may differ. Derives ephemeral repository/head without rewriting retained report. Rejects explicit scope contradictions, unknown IDs, stale source and current authorization exclusion. Does not reset repository epoch or budget."
+    },
+    {
+      "area": "Final explanation checkpoint integration",
+      "result": "New typed closed validator accepts actual stage_budget, provider_execution and failure_code emitter shape while preserving total bytes, exact hashes, invocation/run/profile/model scope, existing deadline ceilings and JSON-null unknown runtime/model observations. INSUFFICIENT_BUDGET retries require a new explicit message. final_explanation_current is a mutable projection slot; operation receipts and task contracts remain immutable. Historical COMPLETE checkpoints remain readable without inventing budget or inference proof."
+    },
+    {
+      "area": "H04/H09 receiver and client compatibility",
+      "result": "Server accepts two new typed microphone silence causes and exactly lowercase64-hex tool_permission_revision_hash. Client diagnostic fields and code-only report locations negotiate closed capability C1 before sending approved bytes. C1 is the compact v1 wire token for permission identity and typed silenced-capture causes; existing readiness features are preserved. Actual extended response is4096 bytes; unchanged legacy is1022 bytes. Checker, Kotlin gate, Python receiver and parity tests agree."
+    }
+  ],
+  "files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt": "acba15dee5abeb8bc55ca2ffa938b8f7eddbdf69bd9f6187a90495002902f8f8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "c48f0a83eca02fb06bc8b49916f30d69171e43cfd2eccd8731d31b896ded2e04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "c37db4266b0a18079b13a9f175fe9ca312993ea8e858bf414989a010a3da6dff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "466af782e9daff5fbcb6a9436c7aa95fad0aa853a503e91839dbfc08cde5148d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetainedProofRecovery.kt": "cf47ce41d4aede320def468af14fa8af5bb7c9c85dd0c45972ce8157908965ba",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationCheckpoint.kt": "dcb07fcc3ab47ad989a9529e6142391d0b8bbe3d2681c32b453f504d67c5cc0c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt": "6bf71622842f913010ccc573ad818e9cb3f9387be13f655879450e2ec149363f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "caa62603d3513386f5285968ecaf80544760920435913a69cc60956a63c298ce",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceCheckpointIntegrationTest.kt": "755d58261940ee95f8f1d6500913f07465d1c7882793de02220294da774b6e27",
+    "authentication/incident_report_contract.py": "37f081f0189958fd4447e8ed15508c045d100035027737f07905e8e846f5ecbf",
+    "authentication/issue_reports.py": "cf8f7d21f4d6ce68301063db6dd87a7439c1b8aa3d6540efc383e2d5a4c19ea6",
+    "authentication/issue_report_app.py": "ca8829d7857b3e47389df13cf80efb1f7a43cdd035493f25d17d728edbc8eb46",
+    "authentication/test_app.py": "3f6df286f8a4373c61bf33b5147debeceedc840c0c839b988f64b72924072e5d",
+    "authentication/test_incident_report_contract.py": "5a81ad3156a92d1d7336b1bee093736c3b493a74ca7f3c4d797898631e6dadcd",
+    "scripts/check_issue_reporting_configuration.py": "76e1a60f75ac4460460a21e4a78509c6a2c5df161eeca9cfd193192ad25f548c",
+    "scripts/validation/evidence_checkpoint_host.py": "601b45525dc252ce58ced1e85d65b8670dac6c345bbd8baf425abffffec659eb"
+  },
+  "validation": [
+    {
+      "command": "python scripts/validation/diagnostic_evidence_host.py --dependencies /workspace/scratch/adc94690a791/validation-deps --out /workspace/scratch/adc94690a791/validation/combined-evidence-final",
+      "tests": 26,
+      "result": "PASS",
+      "receipt": "/workspace/scratch/adc94690a791/validation/combined-evidence-final/receipt.json",
+      "scope": "Prior combined pure evidence/storage/semantic codec host owners; does not compile full EvidenceBook"
+    },
+    {
+      "command": "python scripts/validation/criterion_incremental_host.py --repo /workspace/scratch/adc94690a791/repo --dependencies /workspace/scratch/adc94690a791/validation-deps --out /workspace/scratch/adc94690a791/validation/combined-criterion-final",
+      "tests": 13,
+      "result": "PASS",
+      "receipt": "/workspace/scratch/adc94690a791/validation/combined-criterion-final/receipt.json"
+    },
+    {
+      "command": "python scripts/validation/evidence_checkpoint_host.py --dependencies /workspace/scratch/adc94690a791/validation-deps --out /workspace/scratch/adc94690a791/validation/combined-checkpoint-integration-final",
+      "tests": 8,
+      "result": "PASS",
+      "receipt": "/workspace/scratch/adc94690a791/validation/combined-checkpoint-integration-final/receipt.json",
+      "scope": "Real source-exact book reserve/finish/recover/revalidate/restoredOriginal/currentSnapshot declarations; whole validators, budget, verification projection, ledger,UTF8; fixture state and persistence ports"
+    },
+    {
+      "command": "python -m unittest authentication.test_incident_report_contract authentication.test_app.IssueReportHttpTest",
+      "tests": 234,
+      "result": "PASS",
+      "log": "/workspace/scratch/adc94690a791/validation/combined-receiver-final.log"
+    },
+    {
+      "command": "Pinned ktlint-1.3.1 --format on nine changed Kotlin files",
+      "result": "PASS"
+    },
+    {
+      "command": "git diff --check -- [sixteen owned paths]",
+      "result": "PASS"
+    }
+  ],
+  "qualification_limits": [
+    "No whole EvidenceBook owner/Android compilation claim; new canonical regression compiles under declaration host adapter with explicit ports.",
+    "Protected persistence callback enforces real currentSnapshot vs append-only classification, but Room/keystore/fence/process-death behavior was not executed by this adapter.",
+    "Whole-receipt restore tests do not execute chunk hydration; that path fails immediately if used in this host scope.",
+    "Argument schema execution, search proof migration, accepted contract loading and inventory migration are outside fixtures and fail if invoked.",
+    "Updated canonical IssueReportDiagnosticsTest and IssueReportSubmissionTest were not run by this agent; Python receivers/readiness were run.",
+    "No physical microphone, native Android crash, UI, real gateway/model/server or final live selected-profile run qualification."
+  ]
+}

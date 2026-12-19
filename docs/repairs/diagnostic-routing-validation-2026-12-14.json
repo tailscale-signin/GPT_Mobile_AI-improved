@@ -1,0 +1,417 @@
+{
+  "schema": "gptmobile.diagnostic-routing-implementation-validation.v1",
+  "date": "2026-12-14",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "target_branch": "feature/windows-native-benchmark-kit",
+  "audit_head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "preserved_remote_head": "bed111c8b9e47879655cb0ffb0932e6fc1b80127",
+  "production_commit_before_inventory_and_evidence": "caa84b1c41a34e32af61391e8224b508e58a123a",
+  "source_identity": "Each receipt binds the exact compiled source bytes and declares whole files, declaration slices and boundary ports. A matching branch name or an older passing CI run does not qualify later bytes. Working-tree receipts can name their parent commit; their whole-file and declaration hashes, not that parent name alone, identify the executed source.",
+  "counts_are_not_additive": true,
+  "suites": [
+    {
+      "id": "search",
+      "passed_cases": 16,
+      "scope": "Application reservation and dispatch; eight reservation cases plus eight dispatch methods.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/search-receipt.json",
+      "receipt_sha256": "92b2c381627c09d5138696b2793efde066b0fbcd958c172c94a1f6d36baddaa4",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/search-junit.log",
+          "sha256": "6d537dda278c329ad2533648a8abef570831f38bbb80512b469fa46e25cde54a"
+        }
+      ],
+      "previous_receipts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-search-receipt.json",
+          "sha256": "44420d67e31846d7d5d85a754ff52335f683e73022799d8f48fbe080d3d52917",
+          "status": "HISTORICAL_SOURCE"
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "passed_cases": 12,
+      "scope": "Mandatory prompt floor and context reservation; overlaps reservation cases in search.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/context-receipt.json",
+      "receipt_sha256": "ffc31b0304e6f5cdcab49d83dc81698f815817d17640c397998d9e2167f00647",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/context-junit.log",
+          "sha256": "8edfe8ef02d493f2741d9b810ac28b4a03cca6dd95be5ad40d86b8a0c4a7ebee"
+        }
+      ]
+    },
+    {
+      "id": "budget-recovery",
+      "passed_cases": 92,
+      "scope": "Complete budget/recovery, pending-result scope persistence and search/retail aggregation owners; 12 test classes with explicit Android, Research root and quarantine boundaries.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/budget-recovery-receipt.json",
+      "receipt_sha256": "e400b9fb898ad3ba00139810f8042df17583ec73f4eac30ef1e79758b67dba2b",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/budget-recovery-junit.log",
+          "sha256": "54aa72577f497b1ddad10d5e6e6e0c6d855638cb43f7fcc13dd1890667df5026"
+        }
+      ],
+      "previous_receipts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-budget-recovery-receipt.json",
+          "sha256": "db56e3c309b6dff6a31a01205f714103aff38f5b5066776e6c482cf94e45fa0b",
+          "status": "HISTORICAL_SOURCE"
+        }
+      ]
+    },
+    {
+      "id": "scheduling",
+      "passed_cases": 76,
+      "scope": "Scheduling, scope, argument correction, retained proof helper and operative call ceilings.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/scheduling-receipt.json",
+      "receipt_sha256": "72276e70640f22b80a4ae54722890b5d8dcd8aee91b929d61823a4cdde6009a7",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/scheduling-junit.log",
+          "sha256": "cf7b3cae88fce334a0526919f75a6250cb6a91065c6bac2dede97dc9e991f942"
+        }
+      ]
+    },
+    {
+      "id": "evidence",
+      "passed_cases": 26,
+      "scope": "Graph, scoped protected bodies, semantic pages, phases and safe causal crash evidence.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/evidence-receipt.json",
+      "receipt_sha256": "5071a862b3316a1db069117214d6d0a7ed43a4692cb7397c879164590de2fb3b",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/evidence-junit.log",
+          "sha256": "543d71ea717c9c6c4456cf6c47c426157707229778e719cf6dbb48f93c135422"
+        }
+      ]
+    },
+    {
+      "id": "criterion",
+      "passed_cases": 13,
+      "scope": "Production criterion owners and exact EvidenceBook declaration slices.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/criterion-receipt.json",
+      "receipt_sha256": "40710c2baa361437f0c86be33c44ca211b5912c6ea469646406613d206cd7456",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/criterion-junit.log",
+          "sha256": "9c70d3d7920bbafe84e6ec722f2713567b1583729b8dac843cda3c4ec7d5d450"
+        }
+      ],
+      "superseded_by": {
+        "receipt": "docs/repairs/evidence/search-crawler-2026-12-14/criterion-receipt.json",
+        "receipt_sha256": "f1b63304e84a82635804a6d08b9c423650d48aa9b6523682a1359c2254784311",
+        "reason": "Re-executed the unchanged 13-case criterion host suite after ToolResultEnvelope.kt added the SafeSearch precheck error code. Historical source hashes and receipt bytes remain unchanged; current evidence is bound to the fresh execution."
+      }
+    },
+    {
+      "id": "gateway-delivery",
+      "passed_cases": 51,
+      "scope": "Gateway mode, waiting, health and delivery; includes LiteRT availability guard.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/gateway-delivery-receipt.json",
+      "receipt_sha256": "5ff7f35585ea6c82d43623665f2a204efa5e006ce5f706fb595638e32ab48d09",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/gateway-delivery-junit.log",
+          "sha256": "e52ac633be6277814f08cc89661082b5a18790f4874c0c5f8fd1836478b28b42"
+        }
+      ],
+      "previous_receipts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-gateway-delivery-receipt.json",
+          "sha256": "fe0b83ecfdbfa9c9d8e4bfc7dd042c0484e6ae46c6ad64dc71c8a2dcd54be584",
+          "status": "HISTORICAL_SOURCE"
+        }
+      ]
+    },
+    {
+      "id": "provider-dispatch",
+      "passed_cases": 59,
+      "scope": "Profile/reasoning and frozen-dispatch policy owners; does not compile full RequestDispatchContext/InvocationLedger/InvocationRoundAccounting or Android integration.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/provider-dispatch-receipt.json",
+      "receipt_sha256": "8e77ea4aae6143d9666e6c21264beeaf7a9dfcc828d2e8f69d294eb63bb41aa5",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/provider-dispatch-junit.log",
+          "sha256": "19e55005952f1df01299eec5fd573cfcd0d67c8dddd2e48900f5e0edcc0b6331"
+        }
+      ],
+      "previous_receipts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-provider-dispatch-receipt.json",
+          "sha256": "83efa5a36279f7104dc5130b7fcfce78a3d2210eda8691439fba1383f0c407d2",
+          "status": "HISTORICAL_SOURCE"
+        }
+      ]
+    },
+    {
+      "id": "checkpoint",
+      "passed_cases": 8,
+      "scope": "Actual reserve/finish/recover/revalidate/currentSnapshot declarations with explicit persistence ports.",
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/checkpoint-receipt.json",
+      "receipt_sha256": "5976fcb95a9c75c4d0879096d84f27c88277e72f39950b296be45b185d317f40",
+      "compile_exit": 0,
+      "test_exit": 0,
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/checkpoint-junit.log",
+          "sha256": "050bde893458552df4f986e1b50f74e45ed85807d907f5fc9938bad106a92fbd"
+        }
+      ]
+    },
+    {
+      "id": "receiver",
+      "passed_cases": 234,
+      "test_exit": 0,
+      "scope": "Receiver contracts and actual HTTP readiness/submission boundaries. C1 readiness sizes: extended4096, legacy1022 bytes.",
+      "artifacts": [
+        {
+          "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/receiver-tests.log",
+          "sha256": "4e2e5b072e37e500431bdd4c9b8edef7702f604b1d4eeb4d9f936335b15c757b"
+        }
+      ]
+    }
+  ],
+  "canonical_fast": {
+    "status": "PASS",
+    "historical_attempts": [
+      {
+        "status": "FAIL",
+        "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-before-reconcile-receipt.json",
+        "reason": "Stale architecture evidence source bindings; replaced by fresh source-bound receipts without promoting qualification."
+      },
+      {
+        "status": "FAIL",
+        "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-before-research-receipt.json",
+        "tests_run": 1640,
+        "skipped": 10,
+        "errors": 1,
+        "reason": "Incoming benchmark regression used nonexistent unittest.assertIsTrue; remote76db427 supplies assertIs(True, ...) with strict-boolean behavior unchanged."
+      },
+      {
+        "status": "PASS",
+        "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-before-lint-merge-receipt.json",
+        "tests_run": 1645,
+        "skipped": 10,
+        "failed": 0,
+        "reason": "Complete merged production candidate before incoming c339317 formatting-only correction and source inventory regeneration."
+      },
+      {
+        "status": "PASS",
+        "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/before-delivery-merge-canonical-fast-receipt.json",
+        "tests_run": 1645,
+        "skipped": 10,
+        "reason": "Earlier exact source; superseded by canonical run after f8564ea and b6c110f."
+      }
+    ],
+    "tests_run": 1646,
+    "passed_cases": 1636,
+    "skipped": 10,
+    "failures": 0,
+    "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-receipt.json",
+    "receipt_sha256": "a0d8125615655f1bcdcdc8b753d82f54022c033bfc3aad8adec38c64aa6f572b",
+    "source_revision": "f17d150538501bc75766d0e517565ab68016d7db",
+    "subsequent_changes": "Concurrent bed111c adaptive restore validation and its Kotlin tests were preserved after this recorded canonical run. Their full Android execution remains part of pending resulting-head qualification; unchanged declared core host scopes retain their own source bindings.",
+    "log": {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-validation.log",
+      "sha256": "6d8edfa118d5c1d738a240ecc46c659088f853322f0c507121e8557912eb4438"
+    }
+  },
+  "changed_kotlin_lint": {
+    "status": "PASS",
+    "historical_attempts": [
+      {
+        "status": "FAIL",
+        "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-before-lint-merge-receipt.json",
+        "files_checked": 322,
+        "reason": "Two incoming adaptive-workflow style issues; preserved remote c339317 supplies correction."
+      }
+    ],
+    "files_checked": 322,
+    "source_unchanged": true,
+    "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-lint-receipt.json",
+    "receipt_sha256": "e07bb1f4d7830a3e2fa0e56d349ba76f37fa089bcb7fb2762bf24528f37f04a9",
+    "log": {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-lint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "release_scope": {
+    "status": "PASS",
+    "command": [
+      "python3",
+      "scripts/check_release_scope.py",
+      "--staged"
+    ],
+    "scope_manifest_sha256": "a6049f71559778393facce362be4bbaf5067d9c2065bec6c892075554014e4d9",
+    "log": {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/release-scope.log",
+      "sha256": "9211e913e6b4fa1f10ae2b4866aee198e98707013ad8cec6919dd92f1e04bc01"
+    },
+    "history_verification": "Fetched missing shallow Git ancestry before evaluating the unchanged required baseCommit; no ancestry gate bypass."
+  },
+  "android_local": {
+    "status": "NOT_RUN",
+    "memory_admission": "UNKNOWN",
+    "required_verified_headroom_mib": 8960,
+    "sdk_available": false,
+    "adb_available": false,
+    "guard_unchanged": true
+  },
+  "hosted_ci": {
+    "status": "REQUIRES_RESULTING_HEAD_CHECKS",
+    "old_head_results_qualify_candidate": false,
+    "historical_failures": [
+      {
+        "head": "059ba968d2b3385887af31e69f70963c4d3ead42",
+        "job_id": 151557310624,
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49261779083/job/151557310624",
+        "step": "Whole-PR git diff --check",
+        "reason": "Backlog CSV CRLF endings and one retained JUnit log blank EOF.",
+        "remediation": "Metadata-only line-ending normalization; parsed backlog and runtime source/test inputs unchanged."
+      }
+    ]
+  },
+  "physical_qualification": {
+    "status": "NOT_RUN",
+    "required": [
+      "Candidate APK to selected server inference/request identity",
+      "Required AI versus application-only mode on target phone",
+      "Same selected profile under failure and continuation",
+      "Room/keystore/process-death and final answer rendering",
+      "OEM microphone policy/route transitions"
+    ]
+  },
+  "implementation": {
+    "software_backlog_items": 31,
+    "qualification_backlog_item": "D04",
+    "qualification_status": "PARTIAL_HOST_SCOPES_ONLY"
+  },
+  "concurrent_merge_commit": "f17d150538501bc75766d0e517565ab68016d7db",
+  "concurrent_integration": "Preserves Research Intelligence, advisory formatting, f8564ea evidence-catalog delivery wiring and b6c110f benchmark assistance lineage. Also preserves bed111c atomic semantic validation of retained adaptive advisory stages.",
+  "unchanged_declaration_alignment": {
+    "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/declaration-alignment.json",
+    "sha256": "1dcbd37aa05ba1eb2df586196b2f23d593338d4e1cdf3b4b066bdcc75c93bfab",
+    "new_execution_claimed": false
+  },
+  "supplemental_scopes": [
+    {
+      "id": "open-issue-recovery",
+      "passed_cases": 17,
+      "compile_exit": 0,
+      "test_exit": 0,
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/open-issue-receipt.json",
+      "receipt_sha256": "701a5acb451ff46438168c3b160a1d4de8ad3698d134cdd956a15fdfecdfb75f",
+      "scope": "URL-origin isolation, fallback and real saved-page validation/retention; checkpoint quarantine, notice serialization, Android HTTP and provider/runner integration are not qualified."
+    },
+    {
+      "id": "benchmark-export",
+      "passed_cases": 116,
+      "test_exit": 0,
+      "source_bytes_unchanged": true,
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/benchmark-receipt.json",
+      "receipt_sha256": "1bb034cf247ece80cd7f202e1f38b2bb09f90fd58cf6e6e5a31c30fd7f6275d1",
+      "scope": "Entire current benchmark export qualification module; no physical benchmark or Android qualification."
+    }
+  ],
+  "text_artifact_normalization": [
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/provider-dispatch-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "2329c2b3a07bea35e10bae4868883e817f3c1aa4613feeb43a005d671f2031e9",
+      "stored_sha256": "19e55005952f1df01299eec5fd573cfcd0d67c8dddd2e48900f5e0edcc0b6331"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/checkpoint-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "31f6ef04194e76e3e54e9c8c2d058cac00bb03224e1ff676239a1b51d1b0ca40",
+      "stored_sha256": "050bde893458552df4f986e1b50f74e45ed85807d907f5fc9938bad106a92fbd"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/open-issue-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "799a1de26294644f3d0dc6fa231299b78cc914d8150f7605386dbe15966bcf5e",
+      "stored_sha256": "8b63fb354a0b505298418cd90827c6e39a85be0f1695f04841ef75142df803ba"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/evidence-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "020b334fd7268d438f3c9dfa5ecdf4a46a6ec7afa27a78bb9ab7e401ed5d4d5a",
+      "stored_sha256": "543d71ea717c9c6c4456cf6c47c426157707229778e719cf6dbb48f93c135422"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-provider-dispatch-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "9a36192cdb502d57bfc0eebb04f35d9d74188614bdfcb0159b41eb40d41b623c",
+      "stored_sha256": "6523389710173357926b88a3e1b21c060593dcdc64ad4b249e6db51899d8d290"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/context-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "b35c2564ee1455dc4b385c2ea04f38f31ad91289bac9e07ae15eefe2c9177bdb",
+      "stored_sha256": "8edfe8ef02d493f2741d9b810ac28b4a03cca6dd95be5ad40d86b8a0c4a7ebee"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-budget-recovery-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "026cdf3027e02f088b7a2d38f0ecc1a383e7d066b98d62c9cca02943980e4738",
+      "stored_sha256": "7805773da32c13de440a9741eea14a453c8dfe370bb966a20904af82d3d7b680"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/budget-recovery-junit.log",
+      "operation": "Trailing blank lines removed only; runtime output content unchanged.",
+      "raw_sha256": "37743fad6ccded30ec5cc0b72747b76bef093e1c8e8641c2f628f63a63b0a3d8",
+      "stored_sha256": "54aa72577f497b1ddad10d5e6e6e0c6d855638cb43f7fcc13dd1890667df5026"
+    },
+    {
+      "path": "docs/repairs/diagnostic-routing-implementation-backlog-2026-12-14.csv",
+      "operation": "CRLF to LF only; all 32 parsed backlog rows and column values unchanged.",
+      "raw_sha256": "eb465008dcc80f58b08e192682e5c8715c4e05285a47e6a0eafcd08033c85020",
+      "stored_sha256": "19442084dc68d1fd4edef79d927d408fd1e974a0f4e6e63d03edf3bdcc9d06f5"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-2026-12-14/provider-dispatch-junit.txt",
+      "operation": "Trailing blank lines removed only; recorded test output content unchanged.",
+      "raw_sha256": "aab58155f6ab86d812ded2cc01b2c354ea7f5a5ef8eb0440912380e41cf2fd2b",
+      "stored_sha256": "1258baad7960451f7e5ce723752abddfacfdb85c467ddd1b71c315b65f0455ee"
+    }
+  ],
+  "delivery_contract": {
+    "target": "Existing draft PR2651 branch",
+    "force": false,
+    "expected_remote_parent": "bed111c8b9e47879655cb0ffb0932e6fc1b80127",
+    "published_tree_must_equal_local_tree": true,
+    "local_staging_commit_names": "Receipts identify local compilation snapshots; final connected-GitHub commit identity may differ while preserving the exact file tree."
+  },
+  "whole_pr_whitespace": {
+    "status": "PASS",
+    "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "command": [
+      "git",
+      "diff",
+      "--check",
+      "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "HEAD"
+    ],
+    "scope": "Entire PR comparison, including earlier locally committed artifacts; no gate bypass."
+  }
+}

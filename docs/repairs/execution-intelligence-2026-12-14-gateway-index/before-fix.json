@@ -1,0 +1,13 @@
+{
+  "candidate_sha": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "scope": "Real production GraphService, GraphStore, SQLite/AES and parser; deterministic GitHub read fixture, no live network or model",
+  "first_revision_files": 24,
+  "other_revision_files": 48,
+  "persisted_first_revision_files": 24,
+  "hydrated_first_revision_files": 48,
+  "saved_cursor": "537beecc5f2fd345f607f43b262b695e",
+  "cursor_after_opportunistic_reuse": "dd4a27164325fd0ec50cfdf9d63ad577",
+  "source_sha256": "b0f6d71215da209bc82195ea7a3199725de1bced4434c821c5cb35eaddc71134",
+  "resume": "FAILED",
+  "error_code": "INDEX_CURSOR_CHANGED"
+}

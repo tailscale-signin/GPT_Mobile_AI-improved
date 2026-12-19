@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import __version__
-from .contracts import CrawlerError, WorkGrant, canonical_json, request, require, tool_definitions
+from .contracts import CrawlerError, WorkGrant, canonical_json, grant_payload, request, require, tool_definitions
 from .coordinator import Coordinator
 from .store import Store
 
@@ -21,7 +21,7 @@ MAX_INPUT = 64 * 1024
 
 
 def sign_grant(grant: WorkGrant, key: bytes):
-    payload = asdict(grant)
+    payload = grant_payload(grant)
     return {"payload": payload, "signature": hmac.digest(key, canonical_json(payload).encode(), "sha256").hex()}
 
 
@@ -111,6 +111,10 @@ class Server:
                 data = self.coordinator.store.status(args["jobId"], grant)
             elif operation == "cancel":
                 data = self.coordinator.cancel(args["jobId"], grant)
+            elif operation == "pause":
+                data = self.coordinator.pause(args["jobId"], grant)
+            elif operation == "resume":
+                data = self.coordinator.resume(args["jobId"], grant)
             else:
                 data = self.coordinator.store.results(args["jobId"], grant, args["format"], args["outputTokens"], args["outputBytes"], args.get("cursor"), measure)
             return self.envelope(operation, request_id, data)
@@ -138,8 +142,9 @@ class Server:
         if method == "resources/read":
             require(params.get("uri") == "crawler://health", "Unknown resource.")
             health = {"schemaVersion": 1, "version": __version__, "engines": self.coordinator.extractor.health(),
-                      "limits": {"httpSlots": 6, "backgroundSlots": 4, "interactiveSlots": 2, "perDomainSlots": 2, "domainIntervalSeconds": 1,
+                      "limits": {"httpSlots": 8, "acquisitionWorkers": 8, "inferenceSlots": 2, "backgroundSlots": 4, "interactiveSlots": 2, "perDomainSlots": 2, "domainIntervalSeconds": 1,
                                  "maxDecodedBytesPerResponse": self.coordinator.network.decoded_limit},
+                      "intelligence": self.coordinator.intelligence_health(),
                       "automaticRecovery": "paused; uncertain requests require reconciliation"}
             return {"contents": [{"uri": "crawler://health", "mimeType": "application/json", "text": canonical_json(health)}]}
         if method == "tools/call":
@@ -151,6 +156,7 @@ class Server:
 def main():
     parser = argparse.ArgumentParser(description="GPT Mobile Crawler MCP stdio companion")
     parser.add_argument("--enable-ocr", action="store_true", help="Enable bounded offline English OCR with installed Tesseract data")
+    parser.add_argument("--enable-crawl4ai-markdown", action="store_true", help="Enable optional pinned Crawl4AI captured-HTML conversion without browser acquisition")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--grant-key-file", type=Path, required=True)
     parser.add_argument("--http-host", help="Optional numeric bind address; remote listeners require TLS")
@@ -159,6 +165,8 @@ def main():
     parser.add_argument("--tls-cert", type=Path)
     parser.add_argument("--tls-key", type=Path)
     parser.add_argument("--allowed-origin", action="append", default=[])
+    parser.add_argument("--gateway-url", help="Configured Gateway origin for source-only intelligence processing")
+    parser.add_argument("--gateway-token-file", type=Path, help="Optional private file holding the same authorized Gateway credential")
     args = parser.parse_args()
     args.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     # A second owner must never run startup recovery against an active acquisition process.
@@ -175,7 +183,15 @@ def main():
     store = Store(args.data_dir / "crawler.sqlite")
     store.recover()
     from .extraction import Extractor
-    coordinator = Coordinator(store, extractor=Extractor(enable_ocr=args.enable_ocr))
+    from .intelligence import GatewayEvidenceAdapter
+    gateway = None
+    if args.gateway_url:
+        token = None
+        if args.gateway_token_file:
+            require(os.name != 'posix' or args.gateway_token_file.stat().st_mode & 0o077 == 0, "Gateway token file must be private to its owner.")
+            token = args.gateway_token_file.read_text().strip()
+        gateway = GatewayEvidenceAdapter(args.gateway_url, token)
+    coordinator = Coordinator(store, extractor=Extractor(enable_ocr=args.enable_ocr, enable_crawl4ai_markdown=args.enable_crawl4ai_markdown), inference=gateway)
     server = Server(coordinator, key)
     if args.http_host:
         from .http_transport import CrawlerHttpServer

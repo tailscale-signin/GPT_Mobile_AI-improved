@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitOwnerState
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitOwnership
 import dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -39,11 +41,13 @@ class GitHubWorkflowRecoveryActionsTest {
     @Test fun deadlineControlTargetsOneOwnedWaitAndDropsItsNoticeWhenTheFenceChanges() {
         val original = AgentRun("run", 13, 2, 3, "profile", "provider", "model", AgentRunStatus.WAITING_PROVIDER_LIMIT, ownershipFence = 7)
         var run by mutableStateOf(original)
-        val evidence = GitHubWorkflowEvidence(
-            providerWaits = mapOf("run" to ProviderWaitDeadline("run", 7, 30_000, 120_000)),
-            prerequisiteNoticeRunId = "run",
-            prerequisiteNoticeFence = 7,
-            prerequisiteNotice = "Saved wait scheduled"
+        var evidence by mutableStateOf(
+            GitHubWorkflowEvidence(
+                providerWaits = mapOf("run" to ProviderWaitDeadline("run", 7, 30_000, 120_000)),
+                prerequisiteNoticeRunId = "run",
+                prerequisiteNoticeFence = 7,
+                prerequisiteNotice = "Saved wait scheduled"
+            )
         )
         val scheduled = mutableListOf<AgentRun>()
         val recoveries = mutableListOf<GitHubRecoveryRequest>()
@@ -57,13 +61,21 @@ class GitHubWorkflowRecoveryActionsTest {
             }
         }
         compose.onNodeWithText("Earliest provider retry: 1970-01-01T00:02:00Z").assertExists()
-        compose.onNodeWithText("Retry after the provider deadline").assertIsEnabled().performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Automatic resume is unconfirmed").assertExists()
+        compose.onNodeWithText("Schedule resume").assertIsEnabled().performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(listOf(original), scheduled)
             assertEquals(emptyList<GitHubRecoveryRequest>(), recoveries)
+            evidence = evidence.copy(providerWaitOwners = mapOf("run" to ProviderWaitOwnership("run", 7, 30_000, ProviderWaitOwnerState.ENQUEUED)))
+        }
+        compose.onNodeWithText("Resume is scheduled").assertExists()
+        compose.onNodeWithText("Confirm resume schedule").assertIsEnabled()
+        compose.runOnIdle {
             run = original.copy(ownershipFence = 8)
         }
-        compose.onNodeWithText("Retry after the provider deadline").assertDoesNotExist()
+        compose.onNodeWithText("Schedule resume").assertDoesNotExist()
+        compose.onNodeWithText("Confirm resume schedule").assertDoesNotExist()
+        compose.onNodeWithText("Resume is scheduled").assertDoesNotExist()
         compose.onNodeWithText("Saved wait scheduled").assertDoesNotExist()
     }
 
@@ -74,10 +86,14 @@ class GitHubWorkflowRecoveryActionsTest {
         val reviews = mutableListOf<AgentRun>()
         val recoveries = mutableListOf<GitHubRecoveryRequest>()
         compose.setContent {
-            MaterialTheme { GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), recoveries::add, {}, onRefreshAuthority = reviews::add) }
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), recoveries::add, {}, onRefreshAuthority = reviews::add)
+                }
+            }
         }
         compose.runOnIdle { assertEquals(emptyList<AgentRun>(), reviews) }
-        compose.onNodeWithText("Refresh changed authority").assertIsEnabled().performClick()
+        compose.onNodeWithText("Refresh changed authority").assertIsEnabled().performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(listOf(run), reviews)
             assertEquals(emptyList<GitHubRecoveryRequest>(), recoveries)
@@ -91,14 +107,16 @@ class GitHubWorkflowRecoveryActionsTest {
         val actions = mutableListOf<GitHubRecoveryRequest>()
         compose.setContent {
             MaterialTheme {
-                GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(), actions::add, {}, approvalPending)
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(), actions::add, {}, approvalPending)
+                }
             }
         }
-        compose.onNodeWithText("Reconcile saved results").assertIsNotEnabled()
+        compose.onNodeWithText("Reconcile saved results").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
         compose.runOnIdle { approvalPending = false }
         compose.onNodeWithText("Reconcile saved results").assertIsEnabled()
         compose.runOnIdle { assertEquals(emptyList<GitHubRecoveryRequest>(), actions) }
-        compose.onNodeWithText("Reconcile saved results").performClick()
+        compose.onNodeWithText("Reconcile saved results").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(GitHubRecoveryRequest(13, "run", TaskRecoveryAction.CONTINUE_RUN)), actions) }
     }
 
@@ -109,10 +127,14 @@ class GitHubWorkflowRecoveryActionsTest {
         val state = GitHubProgrammerState(chatId = 13, runs = listOf(run), events = listOf(failed), eventCountsByRun = mapOf("run" to 1))
         val actions = mutableListOf<GitHubRecoveryRequest>()
         compose.setContent {
-            MaterialTheme { GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), actions::add, {}) }
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GitHubWorkflowExecutionContent(state, GitHubWorkflowEvidence(mapOf("run" to proof)), actions::add, {})
+                }
+            }
         }
         compose.onNodeWithText("Retry failed stage").assertDoesNotExist()
-        compose.onNodeWithText("Restore saved read").assertIsEnabled().performClick()
+        compose.onNodeWithText("Restore saved read").assertIsEnabled().performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf(GitHubRecoveryRequest(13, "run", TaskRecoveryAction.CONTINUE_RUN)), actions) }
     }
 }

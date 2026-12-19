@@ -1,0 +1,28 @@
+JUnit version 4.13.2
+........................E.E..E....
+Time: 0.465
+There were 3 failures:
+1) taskBoundPrChecksRetainTheirReserveAfterAnExplicitComparisonBaseRead(dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest)
+java.lang.AssertionError: expected:<2> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest.taskBoundPrChecksRetainTheirReserveAfterAnExplicitComparisonBaseRead(GitHubProofAllocationTest.kt:226)
+2) completedDeferredOrUnacceptedSubordinateProofCannotHoldTheReserve(dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest.completedDeferredOrUnacceptedSubordinateProofCannotHoldTheReserve(GitHubProofAllocationTest.kt:184)
+3) compoundProofProducersCountTheirParentOnceAfterWorkIsObserved(dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest)
+java.lang.AssertionError: expected:<1> but was:<0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.github.GitHubProofAllocationTest.compoundProofProducersCountTheirParentOnceAfterWorkIsObserved(GitHubProofAllocationTest.kt:138)
+
+FAILURES!!!
+Tests run: 31,  Failures: 3

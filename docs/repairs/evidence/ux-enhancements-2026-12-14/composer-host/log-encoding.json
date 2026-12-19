@@ -1,0 +1,7 @@
+{
+  "file": "junit.log.gz",
+  "encoding": "gzip",
+  "original_sha256": "c363d60250746f42911ccd84140f512c07df8a1d3f2d832c093ab6665e390f96",
+  "original_bytes": 217,
+  "note": "Exact original JUnit output retained, including terminal blank lines. Compression keeps the receipt binding while satisfying repository whitespace checks."
+}

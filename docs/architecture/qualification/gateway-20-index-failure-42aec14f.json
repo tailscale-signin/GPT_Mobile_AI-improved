@@ -1,0 +1,94 @@
+{
+  "schema": "gateway.recorded-workflow-outcome.v1",
+  "scenario": "Index thousands of source files",
+  "end_to_end_status": "FAILED",
+  "source_revision": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "environment": "GitHub Actions ubuntu-latest; packaged Gateway over loopback HTTP and real public GitHub source",
+  "scope": "Observed failure of the unchanged pinned live-index qualification command. The runner raised RuntimeError before producing its normal qualification receipt; this file preserves the workflow outcome and exact causal log lines, not a successful execution.",
+  "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "run_id": 49414809421,
+  "job_id": 152099445698,
+  "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49414809421/job/152099445698",
+  "observation": {
+    "schema": "ci-watch-causal-observation.v1",
+    "candidate_sha": "42aec14f5b24277463490b40c4347a298992ecb7",
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "run_id": 49414809421,
+    "job_id": 152099445698,
+    "workflow": "Gateway 20 live index and Windows restart",
+    "job": "Index thousands of source files",
+    "source": "GitHub connector fetch_workflow_job_logs",
+    "observed_at_utc": "2026-12-14T23:09:44.878Z",
+    "captured_log_characters": 29826,
+    "captured_log_lines": 299,
+    "first_failed_step": "Execute the pinned live index scenario",
+    "evidence_lines": [
+      {
+        "line": 256,
+        "text": "2026-12-14T23:01:30.4625069Z ##[group]Run python scripts/validation/qualify_gateway_graph_http.py  --runtime-ref HEAD --repository django/django --branch main --commit 27c5302811c4141416842c28ab675a35681187b4 --expected-files 3165 --timeout 4300 --poll 15 --output qualification.json"
+      },
+      {
+        "line": 257,
+        "text": "2026-12-14T23:01:30.4626776Z \u001b[36;1mpython scripts/validation/qualify_gateway_graph_http.py  --runtime-ref HEAD --repository django/django --branch main --commit 27c5302811c4141416842c28ab675a35681187b4 --expected-files 3165 --timeout 4300 --poll 15 --output qualification.json\u001b[0m"
+      },
+      {
+        "line": 268,
+        "text": "2026-12-14T23:01:49.0483975Z {'state': 'QUEUED', 'completed_files': 1024, 'total_files': 3165, 'batches': 1, 'failed_files': 0, 'unsupported_files': 0, 'partial_files': 9, 'processing_complete': False, 'error_code': None}"
+      },
+      {
+        "line": 269,
+        "text": "2026-12-14T23:02:04.7522331Z {'state': 'QUEUED', 'completed_files': 1024, 'total_files': 3165, 'batches': 1, 'failed_files': 0, 'unsupported_files': 0, 'partial_files': 9, 'processing_complete': False, 'error_code': 'INDEX_CURSOR_CHANGED'}"
+      },
+      {
+        "line": 270,
+        "text": "2026-12-14T23:02:19.7791121Z Respecting provider reset {'code': 'public_github_rate_limited', 'retry_at': 1797289673, 'delay_seconds': 333}"
+      },
+      {
+        "line": 271,
+        "text": "2026-12-14T23:08:08.0672852Z {'state': 'FAILED', 'completed_files': 1024, 'total_files': 3165, 'batches': 1, 'failed_files': 0, 'unsupported_files': 0, 'partial_files': 9, 'processing_complete': False, 'error_code': 'INDEX_CURSOR_CHANGED'}"
+      },
+      {
+        "line": 272,
+        "text": "2026-12-14T23:08:09.4985309Z Traceback (most recent call last):"
+      },
+      {
+        "line": 273,
+        "text": "2026-12-14T23:08:09.4993850Z   File \"/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/scripts/validation/qualify_gateway_graph_http.py\", line 213, in <module>"
+      },
+      {
+        "line": 274,
+        "text": "2026-12-14T23:08:09.4994827Z     result = qualify(args, Path(temporary))"
+      },
+      {
+        "line": 275,
+        "text": "2026-12-14T23:08:09.4995227Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+      },
+      {
+        "line": 276,
+        "text": "2026-12-14T23:08:09.4995945Z   File \"/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/scripts/validation/qualify_gateway_graph_http.py\", line 149, in qualify"
+      },
+      {
+        "line": 277,
+        "text": "2026-12-14T23:08:09.4996859Z     require(job['state'] not in {'FAILED', 'CANCELLED', 'PAUSED'}, 'Index job stopped: ' + str(sample))"
+      },
+      {
+        "line": 278,
+        "text": "2026-12-14T23:08:09.4997705Z   File \"/home/runner/work/GPT_Mobile_AI-improved/GPT_Mobile_AI-improved/scripts/validation/qualify_gateway_graph_http.py\", line 26, in require"
+      },
+      {
+        "line": 279,
+        "text": "2026-12-14T23:08:09.4998479Z     raise RuntimeError(message)"
+      },
+      {
+        "line": 280,
+        "text": "2026-12-14T23:08:09.4999661Z RuntimeError: Index job stopped: {'state': 'FAILED', 'completed_files': 1024, 'total_files': 3165, 'batches': 1, 'failed_files': 0, 'unsupported_files': 0, 'partial_files': 9, 'processing_complete': False, 'error_code': 'INDEX_CURSOR_CHANGED'}"
+      },
+      {
+        "line": 281,
+        "text": "2026-12-14T23:08:09.5230146Z ##[error]Process completed with exit code 1."
+      }
+    ],
+    "qualification": "The error code is observed. Its deeper production cause is not yet established; no repair/rerun executed."
+  }
+}

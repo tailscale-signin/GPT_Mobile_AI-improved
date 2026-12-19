@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.network.gateway
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.network.boundedMetadata
 import io.ktor.client.HttpClient
@@ -30,11 +31,17 @@ import javax.inject.Singleton
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+
+internal fun interface GatewayControlSigner {
+    suspend fun sign(alias: String, bytes: ByteArray): String
+}
 
 /** The private key never leaves this Android installation or enters a backup. */
 @Singleton
-internal class GatewayControlDeviceKeys @Inject constructor() {
+internal class GatewayControlDeviceKeys @Inject constructor() : GatewayControlSigner {
     private val lock = Any()
 
     suspend fun publicKey(alias: String): String = withContext(Dispatchers.IO) {
@@ -54,7 +61,7 @@ internal class GatewayControlDeviceKeys @Inject constructor() {
         }
     }
 
-    suspend fun sign(alias: String, bytes: ByteArray): String = withContext(Dispatchers.IO) {
+    override suspend fun sign(alias: String, bytes: ByteArray): String = withContext(Dispatchers.IO) {
         synchronized(lock) {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val key = store.getKey(alias, null) as? java.security.PrivateKey ?: error("Pair this Android installation again on the Gateway.")
@@ -98,80 +105,199 @@ internal class GatewayCertificatePin(private val fingerprint: String) : X509Trus
     }
 }
 
-internal class GatewaySignedRequest(val http: HttpClient, val endpoint: String, val token: String, val headers: Map<String, String>) {
+internal class GatewaySignedRequest(
+    private val requestHttp: HttpClient?,
+    val endpoint: String,
+    val token: String,
+    val headers: Map<String, String>,
+    val connectionIdentity: String = gatewayControlDigest("$endpoint|$token"),
+    private val connection: GatewayConnectionOwner.Lease<GatewayConnectionResources>? = null
+) {
+    private var dispatchGuard: (suspend (() -> Unit) -> Unit)? = null
+    private var responseGuard: (suspend () -> Unit)? = null
+    val http: HttpClient get() = connection?.resource?.http ?: requireNotNull(requestHttp)
+
     fun requestHeaders(existing: Map<String, String>): Map<String, String> = existing.filterKeys { name ->
         !name.equals("Authorization", true) && headers.keys.none { it.equals(name, true) }
     } + headers
+
+    internal fun guardDispatch(guard: suspend (() -> Unit) -> Unit) {
+        check(dispatchGuard == null)
+        dispatchGuard = guard
+    }
+
+    internal fun guardResponse(guard: suspend () -> Unit) {
+        check(responseGuard == null)
+        responseGuard = guard
+    }
+
+    internal suspend fun acceptResponse() = responseGuard?.invoke()
+
+    internal suspend fun begin() {
+        val start = {
+            connection?.begin()
+            Unit
+        }
+        dispatchGuard?.invoke(start) ?: start()
+    }
+
+    internal suspend fun release() = withContext(NonCancellable + Dispatchers.IO) { connection?.release() }
+
+    suspend fun evictIdleConnections() = withContext(Dispatchers.IO) { connection?.evictIdle() }
 }
+
+/** Every signed request owns its client until the response consumer exits, including streams. */
+internal suspend fun <T> GatewaySignedRequest?.withConnection(action: suspend () -> T): T = try {
+    this?.begin()
+    action().also { this?.acceptResponse() }
+} finally {
+    this?.release()
+}
+
+/** One logical GET may retry only its original authenticated route and selected idle pool. */
+internal class GatewayReadConnectionAttempt(private val endpoint: String, private val ordinaryEviction: suspend () -> Unit) {
+    private var selected = false
+    private var identity: String? = null
+    private var paired: GatewaySignedRequest? = null
+    val selectedEndpoint: String get() = paired?.endpoint ?: endpoint
+
+    fun select(request: GatewaySignedRequest?) {
+        if (selected) check(identity == request?.connectionIdentity) { "The authenticated Gateway route changed during a read. Refresh the original connection before retrying." }
+        selected = true
+        identity = request?.connectionIdentity
+        paired = request
+    }
+
+    suspend fun evictIdleConnections() {
+        val request = paired
+        if (request == null) ordinaryEviction() else request.evictIdleConnections()
+    }
+}
+
+internal fun gatewayControlConnectionAuthority(binding: GatewayControlBinding): String = gatewayControlDigest(
+    listOf(
+        binding.originalEndpoint, binding.endpoint, binding.fingerprint, binding.installationId, binding.principalId,
+        binding.deviceId, binding.keyAlias, gatewayControlDigest(binding.token), binding.connectedAccount.toString()
+    ).joinToString("\n")
+)
+
+internal data class GatewayConnectionResources(val http: HttpClient, val pool: ConnectionPool)
 internal data class GatewayControlResponse(val status: Int, val body: String)
 
 /** No redirects, implicit retries, shared inference credentials, diagnostic logging or public trust fallback. */
 @Singleton
-internal class GatewayControlTransport @Inject constructor(private val keys: GatewayControlDeviceKeys) {
-    private val accountClient by lazy {
-        HttpClient(OkHttp) {
+internal class GatewayControlTransport internal constructor(
+    private val keys: GatewayControlSigner,
+    networkEpoch: () -> Long = { LocalServiceHealth.networkEpoch },
+    capacity: Int = 8
+) {
+    @Inject internal constructor(keys: GatewayControlDeviceKeys) : this(keys as GatewayControlSigner)
+
+    private data class Identity(val endpoint: String, val fingerprint: String?, val installationId: String, val authority: String)
+
+    private val connections = GatewayConnectionOwner<Identity, GatewayConnectionResources>(
+        capacity,
+        networkEpoch,
+        ::client,
+        evictIdle = { it.pool.evictAll() },
+        close = {
+            it.pool.evictAll()
+            it.http.close()
+        }
+    )
+
+    private fun accountIdentity(binding: GatewayControlBinding) = Identity(
+        binding.originalEndpoint,
+        null,
+        binding.installationId,
+        gatewayControlDigest("${binding.principalId}|${binding.deviceId}|${binding.keyAlias}")
+    )
+
+    private fun pairedIdentity(endpoint: String, fingerprint: String, installationId: String, token: String, keyAlias: String) =
+        Identity(gatewayControlEndpoint(endpoint), fingerprint, installationId, gatewayControlDigest("$keyAlias|$token"))
+
+    private fun client(identity: Identity): GatewayConnectionResources {
+        val pool = ConnectionPool(4, 5, TimeUnit.MINUTES)
+        val trust = identity.fingerprint?.let(::GatewayCertificatePin)
+        val tls = trust?.let { SSLContext.getInstance("TLS").apply { init(null, arrayOf(it), null) } }
+        val http = HttpClient(OkHttp) {
             expectSuccess = false
             followRedirects = false
             install(HttpTimeout) {
-                connectTimeoutMillis = 5_000
+                connectTimeoutMillis = if (trust == null) 5_000 else 10_000
                 requestTimeoutMillis = 30_000
+                socketTimeoutMillis = 30_000
             }
             engine {
                 config {
+                    connectionPool(pool)
                     proxy(java.net.Proxy.NO_PROXY)
+                    if (trust != null && tls != null) sslSocketFactory(tls.socketFactory, trust)
+                    // OkHttp's normal hostname verifier additionally checks the SAN.
                     followRedirects(false)
                     followSslRedirects(false)
                     retryOnConnectionFailure(false)
                 }
             }
         }
+        return GatewayConnectionResources(http, pool)
     }
 
     suspend fun accountExchange(binding: GatewayControlBinding, method: String, path: String, body: String): GatewayControlResponse {
         require(binding.connectedAccount && (path == "/gateway/settings" || path == "/gateway/settings/connection" || path == "/gateway/updates" || path.matches(Regex("/gateway/settings/commands/[A-Za-z0-9_-]{8,100}"))))
         val endpoint = binding.originalEndpoint.removeSuffix("/v1").trimEnd('/') + "/gateway/engineering/connected" + path.removePrefix("/gateway")
-        return accountClient.prepareRequest(endpoint) {
-            this.method = HttpMethod.parse(method)
-            header("X-Gateway-Installation-ID", binding.installationId)
-            header("X-Gateway-Principal-ID", binding.principalId)
-            if (body.isNotEmpty()) {
-                contentType(ContentType.Application.Json)
-                setBody(body)
-            }
-        }.execute { GatewayControlResponse(it.status.value, it.boundedMetadata(256 * 1024)) }
-    }
-
-    private val clients = linkedMapOf<String, HttpClient>()
-
-    private fun client(endpoint: String, fingerprint: String): HttpClient = synchronized(clients) {
-        val origin = gatewayControlEndpoint(endpoint)
-        val identity = "$origin|$fingerprint"
-        clients.getOrPut(identity) {
-            val trust = GatewayCertificatePin(fingerprint)
-            val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
-            HttpClient(OkHttp) {
-                expectSuccess = false
-                followRedirects = false
-                install(HttpTimeout) {
-                    connectTimeoutMillis = 10_000
-                    requestTimeoutMillis = 30_000
-                    socketTimeoutMillis = 30_000
+        val connection = acquire(accountIdentity(binding))
+        try {
+            connection.begin()
+            return connection.resource.http.prepareRequest(endpoint) {
+                this.method = HttpMethod.parse(method)
+                header("X-Gateway-Installation-ID", binding.installationId)
+                header("X-Gateway-Principal-ID", binding.principalId)
+                if (body.isNotEmpty()) {
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
                 }
-                engine {
-                    config {
-                        sslSocketFactory(tls.socketFactory, trust)
-                        // OkHttp's normal hostname verifier additionally checks the SAN.
-                        followRedirects(false)
-                        followSslRedirects(false)
-                        retryOnConnectionFailure(false)
-                        connectTimeout(10, TimeUnit.SECONDS)
-                        readTimeout(30, TimeUnit.SECONDS)
-                    }
-                }
-            }
+            }.execute { GatewayControlResponse(it.status.value, it.boundedMetadata(256 * 1024)) }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { connection.release() }
         }
     }
 
+    private suspend fun acquire(identity: Identity): GatewayConnectionOwner.Lease<GatewayConnectionResources> {
+        var acquired: GatewayConnectionOwner.Lease<GatewayConnectionResources>? = null
+        try {
+            withContext(Dispatchers.IO) { acquired = connections.acquire(identity) }
+            return requireNotNull(acquired)
+        } catch (failure: Throwable) {
+            // Dispatcher-return cancellation must not leak a just-created pin.
+            withContext(NonCancellable + Dispatchers.IO) { acquired?.release() }
+            throw failure
+        }
+    }
+
+    suspend fun retire(binding: GatewayControlBinding) = withContext(NonCancellable + Dispatchers.IO) {
+        connections.retire(
+            if (binding.connectedAccount) {
+                accountIdentity(binding)
+            } else {
+                pairedIdentity(binding.endpoint, binding.fingerprint, binding.installationId, binding.token, binding.keyAlias)
+            }
+        )
+    }
+
+    internal suspend fun retireAll() = withContext(NonCancellable + Dispatchers.IO) {
+        connections.retireAll()
+    }
+
+    private suspend fun prepared(identity: Identity, endpoint: String, token: String, headers: Map<String, String>): GatewaySignedRequest {
+        val connection = acquire(identity)
+        try {
+            return GatewaySignedRequest(null, endpoint, token, headers, gatewayControlDigest(identity.toString()), connection)
+        } catch (failure: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO) { connection.release() }
+            throw failure
+        }
+    }
     suspend fun signed(endpoint: String, fingerprint: String, installationId: String, token: String, keyAlias: String, method: String, path: String, body: String = ""): GatewaySignedRequest {
         require(token.length in 1..2048 && token.none(Char::isISOControl))
         val origin = gatewayControlEndpoint(endpoint)
@@ -180,8 +306,8 @@ internal class GatewayControlTransport @Inject constructor(private val keys: Gat
         val nonce = UUID.randomUUID().toString().replace("-", "")
         val message = gatewayControlSigningText(installationId, method, canonicalPath, time, nonce, body)
         val signature = keys.sign(keyAlias, message.toByteArray(Charsets.UTF_8))
-        return GatewaySignedRequest(
-            client(origin, fingerprint),
+        return prepared(
+            pairedIdentity(origin, fingerprint, installationId, token, keyAlias),
             origin + canonicalPath,
             token,
             mapOf(
@@ -195,7 +321,11 @@ internal class GatewayControlTransport @Inject constructor(private val keys: Gat
 
     suspend fun exchange(endpoint: String, fingerprint: String, installationId: String, token: String, keyAlias: String, method: String, path: String, body: String = ""): GatewayControlResponse {
         val signed = signed(endpoint, fingerprint, installationId, token, keyAlias, method, path, body)
-        return signed.http.prepareRequest(signed.endpoint) {
+        return exchangePrepared(signed, method, body)
+    }
+
+    suspend fun exchangePrepared(signed: GatewaySignedRequest, method: String, body: String = ""): GatewayControlResponse = signed.withConnection {
+        signed.http.prepareRequest(signed.endpoint) {
             this.method = HttpMethod.parse(method)
             bearerAuth(signed.token)
             signed.headers.forEach { (key, value) -> header(key, value) }
@@ -208,7 +338,10 @@ internal class GatewayControlTransport @Inject constructor(private val keys: Gat
 }
 
 internal interface GatewayPairedRequestSource {
-    /** An explicitly retained different principal always keeps its original route. */
+    /**
+     * An explicitly retained different principal always keeps its original route.
+     * Consume every non-null result inside withConnection, through response completion.
+     */
     suspend fun prepare(config: ProviderRequestConfig, method: String, path: String, body: String = ""): GatewaySignedRequest?
 
     /** Distinguishes paired authority from the unchanged inference profile for read caches. */

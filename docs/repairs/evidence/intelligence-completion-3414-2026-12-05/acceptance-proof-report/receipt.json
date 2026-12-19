@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "qualified_at": "2026-12-05T14:08:54.945872-05:00",
+  "observed_head": "cefd285e79890eb9a969f341b05cc946e3e32e83",
+  "scope": "Working-tree compatibility repair; not a published revision claim",
+  "feature": "GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1",
+  "values": {
+    "acceptance_evaluator_branch": [
+      "CRITERION_SPECIFIC_ACCEPTANCE",
+      "SUBORDINATE_PROOF_ACCEPTANCE"
+    ],
+    "acceptance_mismatch": [
+      "PINNED_SOURCE_ASSESSMENT_REQUIRED",
+      "DEPENDENCIES_INCOMPLETE",
+      "SUBORDINATE_PROOF_REQUIRED"
+    ]
+  },
+  "executed": {
+    "python_command": [
+      "python3",
+      "-m",
+      "unittest",
+      "authentication.test_app",
+      "authentication.test_incident_report_contract",
+      "scripts.tests.test_issue_reporting_configuration",
+      "scripts.tests.test_generate_diagnostic_schema"
+    ],
+    "tests": 255,
+    "failures": 0,
+    "elapsed_seconds": 2.002,
+    "legacy_readiness_bytes": 1022,
+    "extended_readiness_max_bytes": 4096,
+    "ktlint_changed_kotlin_files": 6,
+    "schema_generation_check": true,
+    "git_diff_check": true
+  },
+  "not_executed": [
+    "Android/Kotlin IssueReportDiagnosticsTest new capture/restoration method",
+    "Android/OkHttp IssueReportSubmissionTest expanded negotiation and new legacy cases",
+    "GitHubAcceptanceReportDiagnosticsTest new current/retained public-projection method"
+  ],
+  "source_hashes": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "4050cf432bac302b64facf7d12c8ec5e3139622550bc8cf9d3cffa18dbf01079",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b37d9d2726687a3f37756c2027226e8cae2ceadf8513d4ded369b76a61cb6d4b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "253ac6a2cc4de44daf28938f298d4c6d3c2b50bb72f820c01896b70680e39fd8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnosticsTest.kt": "ca0b03444ee0690b20b6f55e1711697814f87c85e946f3e23b94e91fb4a8073e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "7543c497f210660faeebf082d1f72c66f7ef735d966f9680f9db0aa17127f6ab",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceReportDiagnosticsTest.kt": "df1cde4ae0589b4e2b6cd54660af326a39261e6db80162b172b1da9428d14d8f",
+    "authentication/incident_report_contract.py": "ab9bc56f87923b1341c099a45d983efc013556f121f32e02fc4194950c1ce76b",
+    "authentication/issue_report_app.py": "c65a38c5335df10d8cae2f13c19d380b513cce805d780daf0360f229ae47a680",
+    "authentication/test_app.py": "1eca6ed64791d9fb343d80a7a77352990e52cd6851aa8dd3429b332d508fa0d4",
+    "authentication/test_incident_report_contract.py": "0407007df840b1fafde61809175136a8057ad6261b9341b5a8af30fa4e436f95",
+    "scripts/check_issue_reporting_configuration.py": "13293fb9a591b5c8a2fb43f5f8ddc6213e1b5ae42b23905a2927434fd59777e6"
+  },
+  "log_sha256": "4bdd83ffb94c336e1bfb712f605b2e5e2e622c654367c1c0b4d6f44283228e33"
+}

@@ -49,7 +49,9 @@
     <string name="orw_provider_defaults">Provider defaults</string>
     <string name="orw_policy_conflict">No valid route. Resolve conflicting provider restrictions before sending.</string>
     <string name="orw_strategy">Strategy</string>
-    <string name="orw_balanced">Balanced</string>
+    <string name="orw_by_effort">Follow effort</string>
+    <string name="orw_inherit_strategy">Use connection setting</string>
+    <string name="orw_effort_help">With Follow effort, Instant prefers the lowest latency and Pro prefers the lowest price. Both keep the selected model. If fallback is enabled, OpenRouter can try the next eligible host. Other levels use balanced routing.</string>
     <string name="orw_allowed">Allowed providers</string>
     <string name="orw_zdr">Zero data retention endpoints only</string>
     <string name="orw_data_collection">Deny provider data collection</string>
@@ -76,7 +78,7 @@
     <string name="orw_updated">Updated</string>
     <string name="orw_catalog_error">Refresh unavailable. Previously observed prices remain visible.</string>
     <string name="orw_refresh_prices">Refresh eligible models and prices</string>
-    <string name="orw_preset_help">Selecting a strategy changes only provider sorting. Price and privacy restrictions stay in place.</string>
+    <string name="orw_preset_help">A preferred provider order takes priority over sorting. Price limits and privacy settings always apply.</string>
     <string name="orw_lowest">Lowest price</string>
     <string name="orw_fast">Fast response</string>
     <string name="orw_throughput">High throughput</string>
@@ -107,7 +109,7 @@
     <string name="orw_distillable_help">Require endpoints whose terms allow text distillation. Check provider terms before use.</string>
     <string name="orw_caches">Prompt and response caches</string>
     <string name="orw_sticky">Sticky provider routing</string>
-    <string name="orw_sticky_help">Uses an opaque session per connection, chat and execution lane. Provider order takes precedence.</string>
+    <string name="orw_sticky_help">Keeps a chat on the same host when possible. Automatic Instant and Pro routing skips this preference to select a host for each request.</string>
     <string name="orw_response_cache">OpenRouter identical response cache</string>
     <string name="orw_cache_help">Opt-in reuse of identical responses. Tool requests and benchmarks always request fresh output.</string>
     <string name="orw_remote_ttl">Remote response cache TTL · seconds</string>

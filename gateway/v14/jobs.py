@@ -1,9 +1,11 @@
 """Terminal-state guard and explicit locally approved legacy ownership migration."""
 import json
+import math
+from copy import deepcopy
 import re
 from collections import deque
 import time
-from v14.journal import preflight, record_schema, schema_version
+from v14.journal import JOURNAL_TABLES, journal_columns, preflight, record_schema, schema_version
 from gateway_v13_runtime import GatewayContractError
 
 TERMINAL = {"completed", "failed", "cancelled", "canceled", "interrupted"}
@@ -12,6 +14,8 @@ TERMINAL = {"completed", "failed", "cancelled", "canceled", "interrupted"}
 def install_terminal_guard(runtime):
     from v14.conversations import Conversations
     runtime.gateway_conversations = Conversations(runtime)
+    from v14.events import EventNotifications
+    runtime.gateway_event_notifications = EventNotifications()
     install_strict_journal(runtime)
     finish = runtime.finish_gateway_job
     update = runtime.update_gateway_job
@@ -133,6 +137,11 @@ def install_terminal_guard(runtime):
                 return {'job_id': job_id, 'canceled': True, 'cancellationRequested': False,
                         'cancellationOutcome': 'confirmed', 'status': 'cancelled',
                         'message': 'Job cancelled before dispatch'}
+            if cancel_awaiting_client_job(runtime, job_id):
+                return {'job_id': job_id, 'canceled': True, 'cancellationRequested': False,
+                        'cancellationOutcome': 'confirmed', 'cancellationScope': 'local_execution',
+                        'remoteToolOutcome': 'unconfirmed', 'status': 'cancelled',
+                        'message': 'Local continuation stopped. The original client-tool handoff remains available for reconciliation.'}
             job = runtime.job_registry.get(job_id)
             snapshot = dict(job) if job is not None else None
             if job is not None:
@@ -180,6 +189,51 @@ def cancel_undispatched_job(runtime, job_id):
         try:
             runtime.finish_gateway_job(job_id, 499, None, error='Cancelled before worker dispatch',
                                        expected_generation=job['generation'])
+        except Exception:
+            job.clear()
+            job.update(snapshot)
+            raise
+        signal = job.get('_hard_cancel_event')
+        if signal is not None:
+            signal.set()
+        return True
+
+
+def cancel_awaiting_client_job(runtime, job_id):
+    """End a retained local continuation without claiming to cancel a client tool."""
+    if not runtime.GATEWAY_DURABLE_JOBS:
+        return False
+    with runtime.job_registry_lock, runtime.durable_job_lock:
+        job = runtime.job_registry.get(job_id)
+        if not job or job.get('status') != 'waiting_for_client_tool' or not job.get('generation'):
+            return False
+        row = runtime.gateway_conversations.read(lambda db: db.execute(
+            'SELECT public_json,result_json FROM gateway_jobs WHERE job_id=?', (job_id,)).fetchone())
+        if not row or not row[1]:
+            return False
+        saved, handoff = json.loads(row[0]), json.loads(row[1])
+        pending = saved.get('pending_client_tool_call_ids')
+        if (saved.get('status') != 'waiting_for_client_tool' or saved.get('generation') != job['generation'] or
+                not isinstance(pending, list) or not pending or any(not isinstance(item, str) or not item for item in pending) or
+                len(set(pending)) != len(pending) or pending != job.get('pending_client_tool_call_ids') or
+                not runtime.completion_contains_tool_calls(handoff)):
+            return False
+        calls = handoff['choices'][0]['message']['tool_calls']
+        if (any(not isinstance(call, dict) for call in calls) or [call.get('id') for call in calls] != pending or
+                {call['id']: runtime.tool_call_fingerprint(call) for call in calls} != saved.get('pending_client_tool_fingerprints') or
+                saved.get('pending_client_tool_fingerprints') != job.get('pending_client_tool_fingerprints')):
+            return False
+        snapshot = dict(job)
+        if isinstance(snapshot.get('_segment_results'), deque):
+            snapshot['_segment_results'] = deque(snapshot['_segment_results'], maxlen=snapshot['_segment_results'].maxlen)
+        job.update(cancellation_requested=False, cancellation_scope='local_execution', remote_tool_outcome='unconfirmed')
+        try:
+            # Keep the original handoff result, IDs and fingerprints. The error
+            # prevents finish() from treating the retained tool calls as a new
+            # handoff; the terminal guard refuses any later model continuation.
+            runtime.finish_gateway_job(job_id, 499, handoff,
+                error='Local continuation stopped while awaiting client tool results. Remote tool effects remain unconfirmed; the original handoff is retained.',
+                expected_generation=job['generation'])
         except Exception:
             job.clear()
             job.update(snapshot)
@@ -258,42 +312,35 @@ def upgrade_legacy_journal(conn):
     existing journal. Run before its cleanup/recovery, in one rollbackable
     transaction. Unknown core schemas fail closed rather than discarding data.
     """
-    schemas = {
-        "gateway_jobs": ({"job_id", "public_json", "result_json", "status", "updated_at"},
-                         ("created_at", "finished_at"), "public_json"),
-        "gateway_events": ({"job_id", "sequence", "event_json"}, ("created_at",), "event_json"),
-    }
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         version = schema_version(conn)
-        for table, (required, optional, payload_column) in schemas.items():
-            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for table, specification in JOURNAL_TABLES.items():
+            columns = journal_columns(conn, table, legacy=not version)
             if not columns:
-                continue  # The retained initializer creates new tables.
-            if not required.issubset(columns):
-                raise ValueError(f"Unsupported {table} schema: missing {', '.join(sorted(required - columns))}")
-            missing = [column for column in optional if column not in columns]
-            if version and missing:
-                raise ValueError('Versioned journal schema does not match its declared version')
+                if version:
+                    raise ValueError('Versioned journal is missing a declared core table')
+                # Publish the version and both core tables atomically, including
+                # a brand-new database interrupted before runtime restoration.
+                conn.execute(specification['create'])
+                continue
+            missing = [column for column in specification['legacy_optional'] if column not in columns]
             for column in missing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} REAL")
             if not missing:
                 continue
-            keys = ("job_id", "sequence") if table == "gateway_events" else ("job_id",)
-            rows = conn.execute(f"SELECT {', '.join(keys)}, {payload_column} FROM {table}").fetchall()
-            for row in rows:
-                try:
-                    payload = json.loads(row[len(keys)] or "{}")
-                except (ValueError, TypeError):
-                    continue
-                if not isinstance(payload, dict):
-                    continue
-                for column in missing:
-                    value = payload.get(column)
-                    if isinstance(value, (int, float)) and not isinstance(value, bool):
-                        where = " AND ".join(f"{key}=?" for key in keys)
-                        conn.execute(f"UPDATE {table} SET {column}=? WHERE {where}",
-                                     (value, *[row[i] for i in range(len(keys))]))
+            keys, payload = specification['key'], specification['payload']
+            # Extract only scalar timestamps in SQLite. Never load retained
+            # prompts/results for every historical job into Python at startup.
+            expressions = [f"CASE WHEN json_valid({payload}) THEN CASE WHEN json_type({payload}, '$.{column}') "
+                           f"IN ('integer','real') THEN json_extract({payload}, '$.{column}') END END" for column in missing]
+            cursor = conn.execute(f"SELECT {', '.join([*keys, *expressions])} FROM {table}")
+            while rows := cursor.fetchmany(256):
+                for index, column in enumerate(missing, len(keys)):
+                    updates = [(row[index], *row[:len(keys)]) for row in rows
+                               if isinstance(row[index], (int, float)) and math.isfinite(row[index])]
+                    where = ' AND '.join(f'{key}=?' for key in keys)
+                    conn.executemany(f'UPDATE {table} SET {column}=? WHERE {where}', updates)
         record_schema(conn)
 
 
@@ -350,7 +397,8 @@ def install_strict_journal(runtime):
                     job['title'] = 'Gateway conversation'
             if job is not None and context and (context['payload'].get('gateway') or {}).get('store_conversation') is False:
                 job['_ephemeral'] = True
-            if job is not None and job.get('_ephemeral'):
+            if job is not None and (job.get('_ephemeral') or not runtime.GATEWAY_DURABLE_JOBS):
+                publish_progress(runtime, job_id, job, event)
                 return
         if not runtime.GATEWAY_DURABLE_JOBS:
             return
@@ -365,17 +413,36 @@ def install_strict_journal(runtime):
                 conn = runtime._durable_connect()
                 try:
                     with conn:
-                        projection = getattr(runtime, 'gateway_conversations', None)
-                        if projection:
-                            projection.generation_projection(conn, job, public, result)
-                        conn.execute("INSERT INTO gateway_jobs(job_id,public_json,result_json,status,created_at,updated_at,finished_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET public_json=excluded.public_json,result_json=excluded.result_json,status=excluded.status,updated_at=excluded.updated_at,finished_at=excluded.finished_at",
-                            (job_id, runtime._json_safe_dump(public), runtime._json_safe_dump(result) if result is not None else None,
-                             public.get("status"), public.get("created_at"), public.get("updated_at"), public.get("finished_at")))
+                        previous = job.get('_committed_public')
+                        delta = progress_delta(job, previous, public, result, event)
+                        if delta is not None:
+                            # The event and its materialized changed fields commit together.
+                            # Existing result bytes and conversation parts are not rewritten.
+                            fields = ','.join('?,json(?)' for _ in delta)
+                            arguments = [item for key, value in delta.items()
+                                         for item in ('$.' + key, runtime._json_safe_dump(value))]
+                            changed = conn.execute('UPDATE gateway_jobs SET public_json=json_set(public_json,' + fields + '),'
+                                "updated_at=? WHERE job_id=? AND status=? AND json_extract(public_json,'$.generation')=?",
+                                (*arguments, public.get('updated_at'), job_id, previous.get('status'), previous.get('generation')))
+                            if changed.rowcount != 1:
+                                raise DurableCommitError('The progress writer lost its committed generation')
+                        else:
+                            projection = getattr(runtime, 'gateway_conversations', None)
+                            if projection:
+                                projection.generation_projection(conn, job, public, result)
+                            conn.execute("INSERT INTO gateway_jobs(job_id,public_json,result_json,status,created_at,updated_at,finished_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET public_json=excluded.public_json,result_json=excluded.result_json,status=excluded.status,updated_at=excluded.updated_at,finished_at=excluded.finished_at",
+                                (job_id, runtime._json_safe_dump(public), runtime._json_safe_dump(result) if result is not None else None,
+                                 public.get("status"), public.get("created_at"), public.get("updated_at"), public.get("finished_at")))
                         if isinstance(event, dict) and isinstance(event.get("sequence"), int) and event["sequence"] > 0:
                             conn.execute("INSERT OR REPLACE INTO gateway_events(job_id,sequence,event_json,created_at) VALUES(?,?,?,?)",
                                 (job_id,event["sequence"],runtime._json_safe_dump(event),time.time()))
-                            conn.execute("DELETE FROM gateway_events WHERE job_id=? AND sequence NOT IN (SELECT sequence FROM gateway_events WHERE job_id=? ORDER BY sequence DESC LIMIT ?)",
-                                (job_id,job_id,runtime.DURABLE_JOB_EVENT_MAX))
+                            conn.execute("DELETE FROM gateway_events WHERE job_id=? AND sequence <= "
+                                "(SELECT sequence FROM gateway_events WHERE job_id=? ORDER BY sequence DESC LIMIT 1 OFFSET ?)",
+                                (job_id, job_id, runtime.DURABLE_JOB_EVENT_MAX))
+                    job['_committed_public'] = deepcopy(public)
+                    if delta is not None:
+                        runtime.durable_job_metrics['incremental_writes'] = runtime.durable_job_metrics.get('incremental_writes', 0) + 1
+                    publish_progress(runtime, job_id, job, event)
                     runtime.durable_job_metrics["writes"] += 1
                     runtime.durable_write_healthy = True
                     if isinstance(event, dict) and isinstance(event.get("sequence"), int) and event["sequence"] > 0:
@@ -390,3 +457,35 @@ def install_strict_journal(runtime):
             runtime._durable_metric("failures")
             raise DurableCommitError("Durable job commit failed; completion was not acknowledged") from exc
     runtime.durable_persist_job = persist
+
+
+def progress_delta(job, previous, public, result, event):
+    """Only ordinary progress can use an incremental write; authority transitions cannot."""
+    if (not isinstance(event, dict) or not isinstance(previous, dict) or result is not None
+            or public.get('status') not in {'queued', 'running'} or public.get('status') != previous.get('status')
+            or not previous.get('generation') or public.get('generation') != previous['generation']
+            or job.get('_admission_pending') or job.get('_claim_dispatch')
+            or any(public.get(key) != previous.get(key) for key in
+                   ('principal_id', 'conversation_id', 'command_id', 'model', 'profile_id', 'conversation_retention'))
+            or set(previous) - set(public)):
+        return None
+    delta = {key: value for key, value in public.items() if key not in previous or value != previous[key]}
+    if not delta or len(delta) > 32 or any(not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', key) for key in delta):
+        return None
+    return delta
+
+
+def publish_progress(runtime, job_id, job, event):
+    """Called only after a durable commit, or for an explicitly ephemeral job."""
+    from v14.events import EventCursorIndex
+    index = job.get('_committed_event_index')
+    generation = job.get('generation', job_id)
+    if index is None or job.get('_committed_event_generation') != generation:
+        index = EventCursorIndex(runtime.DURABLE_JOB_EVENT_MAX, job.get('_events', ()))
+        job['_committed_event_index'] = index
+        job['_committed_event_generation'] = generation
+    elif isinstance(event, dict):
+        index.append(event)
+    notifications = getattr(runtime, 'gateway_event_notifications', None)
+    if notifications is not None:
+        notifications.publish(job_id)

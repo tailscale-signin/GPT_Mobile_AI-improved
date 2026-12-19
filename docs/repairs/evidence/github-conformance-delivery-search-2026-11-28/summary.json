@@ -1,0 +1,100 @@
+{
+  "schema": "github-repair-validation-summary.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "scope": "Production-source host qualification with explicit declaration slices and platform/service ports; source hashes in each receipt are authoritative. Overlapping suites must not be summed into a unique Android test count.",
+  "results": [
+    {
+      "suite": "conformance-and-fixtures",
+      "result": "PASS",
+      "tests": 177,
+      "scope": "90 conformance cases, complete 30-test acceptance class, 56 fixture/ledger/evidence cases and actual 24-call fixture-to-catalog integration. Exact source bindings and declared host ports retained."
+    },
+    {
+      "suite": "pagination/helpers",
+      "result": "PASS",
+      "tests": 15,
+      "scope": "Whole pagination/cache/health production classes; unchanged-source reconciliation retained."
+    },
+    {
+      "suite": "pagination-transport",
+      "result": "PASS",
+      "tests": 3,
+      "scope": "Exact WorkspaceClient transport declarations and real Ktor MockEngine; unrelated accounting/auth/execute ports."
+    },
+    {
+      "suite": "source-delivery",
+      "result": "PASS",
+      "tests": 78,
+      "scope": "Whole replay/source delivery and graph progress classes plus explicitly identified exact declarations."
+    },
+    {
+      "suite": "source-search-warmup",
+      "result": "PASS",
+      "tests": 79,
+      "scope": "Whole native source/search/graph/encrypted store/warmup, real WorkManager API compilation; typed platform boundaries."
+    },
+    {
+      "suite": "fixture-consent",
+      "result": "PASS",
+      "tests": 44,
+      "scope": "Whole grant/binding/durable ownership/native recovery logic with explicit mocked settings, database, auth and publication services."
+    },
+    {
+      "suite": "pull-request-lease",
+      "result": "PASS",
+      "tests": 2,
+      "scope": "Exact native pullRequestLifecycle plus real Ktor MockEngine and explicit unused transports."
+    },
+    {
+      "suite": "workflow-admission",
+      "result": "PASS",
+      "tests": 3,
+      "scope": "Exact native workflowWritePrecondition, current ownership helpers and real Ktor MockEngine."
+    }
+  ],
+  "negative_control": {
+    "source": "source-delivery/negative-control-manifest.json",
+    "result": "EXPECTED_FAILURE",
+    "failed_regressions": 3,
+    "scope": "Original source page and continuation declarations fail the retained source-delivery regression cases."
+  },
+  "small_source_probe": {
+    "before": "source-delivery/small-source-before.log",
+    "after": "source-delivery/small-source-after.log",
+    "source_characters": 6221,
+    "source_characters_before": 729,
+    "source_characters_after": 6221,
+    "replay_budget_tokens": 4000,
+    "scope": "Synthetic replay admission probe. No live model latency or token savings measured."
+  },
+  "full_android": {
+    "result": "BLOCKED_BEFORE_COMPILATION",
+    "evidence": "android-memory-preflight.log",
+    "required_mib": 8960,
+    "reason": "Unchanged guard could not verify enough RAM/cgroup headroom; swap excluded. No Android compile started."
+  },
+  "unexecuted": [
+    "Full Android/KSP/Compose build and unit gate",
+    "Actual OS WorkManager scheduling",
+    "Provider and physical-device execution",
+    "Live disposable GitHub fixture mutation suite",
+    "Complete 129-capability live run"
+  ],
+  "source_reconciliation": "reconciliation.json",
+  "canonical_host": {
+    "command": "bash scripts/validate-local.sh fast",
+    "result": "PASS",
+    "tests_run": 1061,
+    "skipped": 7,
+    "passed": 1054,
+    "log": "canonical-host.log"
+  },
+  "formatting": {
+    "tool": "ktlint 1.3.1",
+    "result": "PASS",
+    "files": 99,
+    "evidence": "ktlint.json"
+  },
+  "log_storage": "log-normalization.json records raw-to-retained log hashes for terminal-newline normalization."
+}

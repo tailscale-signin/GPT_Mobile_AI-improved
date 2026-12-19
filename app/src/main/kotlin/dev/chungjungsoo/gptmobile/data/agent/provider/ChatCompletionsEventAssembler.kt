@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWireEvidence
 import dev.chungjungsoo.gptmobile.data.agent.ToolBatchOversizeException
 import dev.chungjungsoo.gptmobile.data.agent.ToolStreamGuard
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
@@ -8,10 +9,11 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatToolCallDelta
 import dev.chungjungsoo.gptmobile.data.repository.GroqReasoningParser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-class ChatCompletionsEventAssembler {
+class ChatCompletionsEventAssembler(private val schemas: Map<String, JsonObject> = emptyMap()) {
     // Fragment slots consume memory even before they become executable calls.
     var reportedModelId: String? = null
         private set
@@ -119,7 +121,7 @@ class ChatCompletionsEventAssembler {
             } else {
                 // Some compatible servers omit IDs; preserve supplied IDs and replay generated ones.
                 val callId = call.callId?.takeIf(String::isNotBlank) ?: "call_${java.util.UUID.randomUUID()}"
-                toolCall(callId, name, call.arguments.toString(), reportedModelId).single()
+                toolCall(callId, name, call.arguments.toString(), reportedModelId, schemas[name]).single()
             }
         }
         completed.keys.forEach(pending::remove)
@@ -146,6 +148,41 @@ class ChatCompletionsEventAssembler {
     }
 }
 
+/** Answer state comes from emitted text. A rejected tool frame cannot certify a final answer. */
+internal fun chatStreamFailureDetails(details: JsonObject?, observedStreamError: Boolean, errorCode: String?, publishedVisible: Boolean, finishReason: String?): JsonObject? {
+    if (details == null) {
+        // The adapter assigns OUTPUT_LIMIT only after observing a complete length
+        // boundary. Retain that source stage without granting replay or replacing
+        // an earlier typed failure's evidence.
+        return if (!observedStreamError && errorCode == "OUTPUT_LIMIT" && finishReason == "length") {
+            buildJsonObject {
+                put("failed_stage", "response_stream")
+                put("failure_boundary", if (publishedVisible) "AFTER_VISIBLE_OUTPUT" else "BEFORE_VISIBLE_OUTPUT")
+                put("stream_answer_state", if (publishedVisible) "PARTIAL_TEXT_EMITTED" else "NO_TEXT_EMITTED")
+            }
+        } else {
+            null
+        }
+    }
+    val rejectedFrame = errorCode == "TOOL_PROTOCOL_INVALID_FRAME" && "tool_protocol_frame_kind" in details
+    val providerError = observedStreamError && details["provider_error_origin"] == JsonPrimitive("OPENAI_COMPAT_STREAM_ERROR_VALUE")
+    if (!providerError && !rejectedFrame) return details
+    val answerState = when {
+        !publishedVisible -> "NO_TEXT_EMITTED"
+        !rejectedFrame && finishReason == "stop" -> "FINAL_TEXT_EMITTED"
+        else -> "PARTIAL_TEXT_EMITTED"
+    }
+    return buildJsonObject {
+        details.forEach { (key, value) -> put(key, value) }
+        put("failure_boundary", if (publishedVisible) "AFTER_VISIBLE_OUTPUT" else "BEFORE_VISIBLE_OUTPUT")
+        put("stream_answer_state", answerState)
+        if (publishedVisible) {
+            put("request_replay_allowed", false)
+            put("logical_continuation_allowed", false)
+        }
+    }
+}
+
 /** A closed parser-owned reason. Never retain tool arguments or provider fragments. */
 internal fun invalidToolFrame(message: String, kind: String): ProviderEvent.Failed = ProviderEvent.Failed(
     message,
@@ -156,14 +193,15 @@ internal fun invalidToolFrame(message: String, kind: String): ProviderEvent.Fail
     }
 )
 
-internal fun toolCall(callId: String, name: String, arguments: String, reportedModelId: String? = null): List<ProviderEvent> {
+internal fun toolCall(callId: String, name: String, arguments: String, reportedModelId: String? = null, schema: JsonObject? = null): List<ProviderEvent> {
     if (callId.length > 256) throw ToolBatchOversizeException("CALL_ID_CHARACTERS", callId.length, 256)
     if (name.length > 256) throw ToolBatchOversizeException("TOOL_NAME_CHARACTERS", name.length, 256)
     if (arguments.length > 16 * 1024) throw ToolBatchOversizeException("ARGUMENT_CHARACTERS", arguments.length, 16 * 1024)
     return try {
         val parsed = Json.parseToJsonElement(arguments.ifBlank { "{}" })
         if (parsed is JsonObject) {
-            listOf(ProviderEvent.ToolCall(callId, name, parsed, reportedModelId = reportedModelId))
+            val call = ProviderEvent.ToolCall(callId, name, parsed, reportedModelId = reportedModelId)
+            listOf(if (arguments.isBlank()) call else ProviderWireEvidence.capture(call, schema))
         } else {
             listOf(invalidToolFrame("Tool arguments must be a JSON object.", "NON_OBJECT_ARGUMENTS"))
         }

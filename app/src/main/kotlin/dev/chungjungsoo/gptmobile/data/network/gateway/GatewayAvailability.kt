@@ -117,7 +117,8 @@ internal fun gatewayAvailabilityTargets(
         if (binding.isNullOrBlank()) return@mapNotNull null
         engineeringGatewayProfile(profiles, binding)
     } else {
-        selected.takeIf { it.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA) } ?: return@mapNotNull null
+        val explicitlySelected = dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(selected, features.gatewayExclusiveConnections)
+        selected.takeIf { it.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA) || explicitlySelected } ?: return@mapNotNull null
     }
     GatewayAvailabilityTarget(
         selected.uid,

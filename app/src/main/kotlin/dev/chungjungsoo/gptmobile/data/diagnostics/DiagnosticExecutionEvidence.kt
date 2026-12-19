@@ -21,7 +21,8 @@ internal data class DiagnosticExecutionEvidence(val errorCode: String?, val stag
 /** Normalize known receipt aliases; arbitrary prose and HTTP status alone are not dispatch proof. */
 internal fun diagnosticExecutionEvidence(fields: JsonObject, eventName: String, eventMessage: String = ""): DiagnosticExecutionEvidence {
     val receipt = (fields["receipt"] as? JsonObject)?.takeIf { eventName == "PROVIDER_RECEIPT" }
-    val state = fields.diagnosticText("dispatchState") ?: fields.diagnosticText("executionState")
+    val waiting = fields["waitingForChoice"] == JsonPrimitive(true) || fields.diagnosticText("errorCode") == "GITHUB_CHOICE_PENDING" || fields.diagnosticText("status") == "WAITING_FOR_USER"
+    val state = "WAITING_FOR_USER".takeIf { waiting } ?: fields.diagnosticText("dispatchState") ?: fields.diagnosticText("executionState")
         ?: fields.diagnosticText("dispatch_state") ?: fields.diagnosticText("attempt_dispatch_state")
         ?: fields.diagnosticText("dependentDispatch") ?: receipt?.diagnosticText("dispatchEvidence")
         ?: fields.diagnosticText("completionDisposition")?.takeIf { it == "PRECHECK_REJECTED" }

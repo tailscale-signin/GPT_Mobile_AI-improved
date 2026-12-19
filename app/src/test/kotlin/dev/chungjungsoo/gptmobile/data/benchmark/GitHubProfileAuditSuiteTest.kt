@@ -110,7 +110,10 @@ class GitHubProfileAuditSuiteTest {
         assertEquals(true, evidence.expectedToolSelected)
         assertEquals(false, evidence.schemaValid)
         assertEquals(false, evidence.exactArguments)
-        assertEquals(listOf("extra_field"), evidence.additionalFieldNames)
+        // Caller-controlled unknown keys can contain private data too. Keep the
+        // count in the call receipt while exporting only declared field names.
+        assertTrue(evidence.additionalFieldNames.isEmpty())
+        assertEquals(1, benchmarkFixtureCallReceipt(1, 0, "wrong-1", fixture.definition, wrong).unexpectedFieldCount)
         assertEquals(listOf("query"), evidence.changedFieldNames)
         assertTrue(evidence.missingFieldNames.isEmpty())
         assertFalse(evidence.toString().contains("PRIVATE_QUERY"))
@@ -276,11 +279,12 @@ class GitHubProfileAuditSuiteTest {
             )
         )
         assertTrue(early.isError)
-        val wrongStatus = handshake.tool.execute(
-            "unrecoverable",
+        val correctedStatus = handshake.tool.execute(
+            "corrected-read",
             engineeringArgs("status", field("session_id", "SESSION-" + code))
         )
-        assertTrue(wrongStatus.isError)
+        assertFalse(correctedStatus.isError)
+        // The rejected early send still prevents a strict pass; safe reads can recover state.
 
         val agentMerge = GitHubEngineeringScenario(
             challenges.single { it.id.endsWith(":agent-merge") },
@@ -331,5 +335,26 @@ class GitHubProfileAuditSuiteTest {
         assertTrue(uncertain.isError)
         assertEquals("SIMULATED_DISPATCH_OUTCOME_UNKNOWN", uncertain.errorCode)
         assertTrue(dispatch.tool.execute("duplicate", engineeringArgs("dispatch")).isError)
+    }
+
+    @Test
+    fun assistedKnownPrecheckRejectionAllowsCorrectedOperationButNeverStrictPass() = runBlocking {
+        val fixture = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).single { it.id.endsWith(":copilot-default-off") }
+        val scenario = GitHubEngineeringScenario(fixture, "FIXTURE-CODE", assisted = true)
+        val bad = scenario.tool.execute("bad", engineeringArgs("send"))
+        assertTrue(bad.isError)
+        assertFalse(bad.dispatched)
+        val goodArgs = engineeringArgs("status")
+        val good = scenario.tool.execute("good", goodArgs)
+        assertFalse(good.isError)
+        val calls = listOf(
+            ProviderEvent.ToolCall("bad", scenario.tool.definition.name, engineeringArgs("send")),
+            ProviderEvent.ToolCall("good", scenario.tool.definition.name, goodArgs)
+        )
+        assertTrue(scenario.verifiedWorkflow(setOf("good"), emptySet()))
+        assertFalse(scenario.passed(calls, setOf("good"), emptySet()))
+        val after = scenario.tool.execute("again", goodArgs)
+        assertTrue(after.isError)
+        assertFalse(after.dispatched)
     }
 }

@@ -16,6 +16,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CombinedSynthesisPromptTest {
+    @Test fun selectedResearchScopeIsExplicitWithoutChangingIndependentGoalsOrLegacyPrompt() {
+        val request = "Research first and second objectives. Also translate the supplied sentence into French."
+        val root = "1:10"
+        val selected = ResearchCorpus.freeze(
+            ResearchSnapshot(
+                request,
+                taskId = dev.chungjungsoo.gptmobile.data.research.researchHash("task:$root"),
+                rootWorkId = root,
+                taskChatId = 1,
+                questionPlan = listOf(dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q2", "Second objective")),
+                questionScopeRevision = 1
+            )
+        )
+        val sources = listOf(CombinedModelResponse("p", "P", content = "First and second objective findings; the sentence translation."))
+        val context = dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext(
+            dev.chungjungsoo.gptmobile.data.agent.CombinedRequestedPolicy(participantUids = listOf("p"), requestedModels = mapOf("p" to "m"), requestedPolicyDigest = "policy", userPrompt = request),
+            rootBudgetId = root,
+            chatId = 1
+        )
+        val before = combinedSynthesisPrompt(request, sources, selected.copy(questionScopeRevision = 0), combined = context)
+        val after = Json.parseToJsonElement(combinedSynthesisPrompt(request, sources, selected, combined = context)).jsonObject
+        val scope = after.getValue("active_research_question_scope").jsonObject
+        assertEquals("RESEARCH_SUBTASK_ONLY", scope.getValue("effect").jsonPrimitive.content)
+        assertEquals(listOf("Q2"), scope.getValue("selected_questions").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content })
+        assertTrue(scope.getValue("instruction").jsonPrimitive.content.contains("Preserve all independent original goals"))
+        assertEquals(request, after.getValue("original_request").jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement(before).jsonObject.getValue("current_task"), after.getValue("current_task"))
+        assertEquals(before, kotlinx.serialization.json.JsonObject(after - "active_research_question_scope").toString())
+        assertFalse(Json.parseToJsonElement(before).jsonObject.containsKey("active_research_question_scope"))
+        assertTrue(runCatching { combinedSynthesisPrompt(request, sources, selected.copy(taskChatId = 2), combined = context) }.isFailure)
+    }
+
     @Test fun userConstraintsTakePriorityWithoutDroppingContributorInputs() {
         val sources = listOf(
             CombinedModelResponse("p", "P", content = "Fact from primary."),

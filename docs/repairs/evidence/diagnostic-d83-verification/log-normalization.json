@@ -1,0 +1,54 @@
+{
+  "operation": "Remove only repeated LF bytes at end of JUnit log; preserve all output lines, outcomes, source receipts and original Git blobs.",
+  "reason": "Diagnostic audit preflight enforces git diff --check against the PR base.",
+  "files": [
+    {
+      "path": "docs/repairs/evidence/diagnostic-d83-verification/checkpoint-missing-cause-negative/junit.log",
+      "original_commit": "8157d271c61f606e80a33f87ed85651004486799",
+      "original_blob": "b24835cbc376118d4d3a7d8dbe99f587c575a2bb",
+      "original_sha256": "8c7aa9195b257304a3c0fd3341b851e7173bd23b027ae8f769aefcdb3f0ee696",
+      "normalized_sha256": "a1c41a5b1c3ef6cc863b6775f6704801087763af2fc136278129903ae118926f",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-d83-verification/checkpoint-missing-criteria-negative/junit.log",
+      "original_commit": "8157d271c61f606e80a33f87ed85651004486799",
+      "original_blob": "878c426d9bdd9b4a449586d78f37153fe04109ed",
+      "original_sha256": "435babd0487db677f86f4200c8fed65e165583f18ba6cd8cbe67d26b9dc8a5c4",
+      "normalized_sha256": "e174027817c61579d3ead8c6dd898a1c7b7e349b6c12b0e922f4f8c73b694540",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-d83-verification/checkpoint-missing-input-negative/junit.log",
+      "original_commit": "8157d271c61f606e80a33f87ed85651004486799",
+      "original_blob": "997647401e123e3aaedf912d74210f8bab0bfb4e",
+      "original_sha256": "0c7acaa685b6f3fee8458fc465b153d840f15a473874471a34e2371b7d6c7c03",
+      "normalized_sha256": "80dee748d736d0acea749583ef91038580d42859190744223a8b4ce97185bcfe",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-d83-verification/checkpoint-positive/junit.log",
+      "original_commit": "8157d271c61f606e80a33f87ed85651004486799",
+      "original_blob": "c009b4be36b34e8162e36ff81044a43ddbb2a062",
+      "original_sha256": "f40a3db7c3d630d5f1faccee3374e63e5271d61ac91cca5fe74d798b87e8a9b8",
+      "normalized_sha256": "9801f1a32f7460f4452580c9c050d23cdbcf76fd79ebec2caa539999a8bc156c",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-d83-verification/observations-positive/junit.log",
+      "original_commit": "8157d271c61f606e80a33f87ed85651004486799",
+      "original_blob": "221d9beb3a13e59c5cdaec71f8466abdb7020c76",
+      "original_sha256": "5960ac1b7dca25c582281e29b42c9e91c71d70395a4ee17b7a950fa6847022d2",
+      "normalized_sha256": "db1688417456b09c92ced51fc4533ce858c17b9d792234497e51274d1c5c7d27",
+      "removed_terminal_lf_bytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-d83-verification/observations-sparse-settings-negative/junit.log",
+      "original_commit": "8157d271c61f606e80a33f87ed85651004486799",
+      "original_blob": "167ea4aab3b5beb8aa4659ad0c3827d9c1136b7d",
+      "original_sha256": "8f845d614428043f667e99d48ec3a8167d0626f3f15195b22121b1a7804f9d14",
+      "normalized_sha256": "530e220bc35f79d5d87eddd2db43234d3e0ecdbb15271d50a4d7e3afa8ade5c8",
+      "removed_terminal_lf_bytes": 1
+    }
+  ]
+}

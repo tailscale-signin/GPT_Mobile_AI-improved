@@ -18,6 +18,7 @@ from v14.conversation_policy import verify_mutation_identity
 from v14.execution_binding import ExecutionBindingError, configured_route, fingerprint
 from v14.inference_capabilities import InferenceCapabilities
 from v14.model_preparation import prepare_model, preparation_receipt
+from v14.state_lock import state_to_thread
 
 MAX_RECORDS = 16384
 MAX_RECEIPT_BYTES = 16384
@@ -69,7 +70,7 @@ class ModelPreparationService:
                     self.observation_stop.set()
                     # Each pass has one shared metadata deadline, including all
                     # records. Shutdown never leaves an unbounded load worker.
-                    await asyncio.to_thread(self.observation_thread.join, min(self.deadline_seconds, 5) + 1)
+                    await state_to_thread(getattr(self.runtime, 'gateway_service', None), self.observation_thread.join, min(self.deadline_seconds, 5) + 1)
         return lifecycle
 
     def _pending_records(self, route):
@@ -351,7 +352,7 @@ def install_model_preparation_routes(app, service, installation):
             # the durable dispatch fence. A later request reconciles the same load.
             cancelled = threading.Event()
             try:
-                receipt = await asyncio.to_thread(service.prepare, principal.id, body['model'], operation, cancelled)
+                receipt = await state_to_thread(getattr(service.runtime, 'gateway_service', None), service.prepare, principal.id, body['model'], operation, cancelled)
             except asyncio.CancelledError:
                 cancelled.set()
                 raise

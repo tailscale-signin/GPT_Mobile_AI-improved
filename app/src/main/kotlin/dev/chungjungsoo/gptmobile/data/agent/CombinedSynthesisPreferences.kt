@@ -12,7 +12,8 @@ internal data class CombinedSynthesisPreferences(
     val verbosity: Int = 50,
     val sourceDiversity: Int = 100,
     val checkRetainedEvidence: Boolean = false,
-    val incrementalSynthesis: Boolean = true
+    val incrementalSynthesis: Boolean = true,
+    val quorumSynthesis: Boolean = false
 ) {
     fun applyTo(settings: ConversationCombinedSettings): ConversationCombinedSettings = settings.copy(
         preservedFields = JsonObject(
@@ -21,7 +22,8 @@ internal data class CombinedSynthesisPreferences(
                 "synthesisVerbosity" to JsonPrimitive(verbosity.coerceIn(0, 100)),
                 "synthesisSourceDiversity" to JsonPrimitive(sourceDiversity.coerceIn(0, 100)),
                 "synthesisCheckRetainedEvidence" to JsonPrimitive(checkRetainedEvidence),
-                "synthesisIncremental" to JsonPrimitive(incrementalSynthesis)
+                "synthesisIncremental" to JsonPrimitive(incrementalSynthesis),
+                "synthesisQuorum" to JsonPrimitive(quorumSynthesis)
             )
         )
     )
@@ -39,7 +41,8 @@ internal data class CombinedSynthesisPreferences(
                 number("synthesisVerbosity", 50),
                 number("synthesisSourceDiversity", 100),
                 (settings.preservedFields["synthesisCheckRetainedEvidence"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                (settings.preservedFields["synthesisIncremental"] as? JsonPrimitive)?.booleanOrNull ?: true
+                (settings.preservedFields["synthesisIncremental"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                (settings.preservedFields["synthesisQuorum"] as? JsonPrimitive)?.booleanOrNull ?: false
             )
         }
     }

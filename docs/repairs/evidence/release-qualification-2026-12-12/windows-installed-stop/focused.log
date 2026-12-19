@@ -1,0 +1,2 @@
+test_gateway_windows_setup_smoke.py: Ran 5 tests in 0.010s; OK
+test_gateway_desktop.py: Ran 61 tests in 2.815s; OK (skipped=2)

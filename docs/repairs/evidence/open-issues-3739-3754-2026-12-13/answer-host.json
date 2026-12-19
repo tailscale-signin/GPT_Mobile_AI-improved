@@ -1,0 +1,64 @@
+{
+  "scope": "Whole progress/answer/lineage/presentation owners and their whole unit tests. Exact declared ThinkingParser, ChatRepositoryImpl progress text/flush/completion branches, and AgentRunner completed-round boundary branch. Host event/DTO ports and a minimal driver replace Android repositories and the runner outer loop: no complete AgentRunner, Android, native lifecycle, provider generation, or tool replay qualification.",
+  "base_revision": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoundAnswerPresence.kt": "3f75fe553e904a8777eb82f6b195ef3993014f61ec6d26c17c1e566a66c2adfa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolProgressTracker.kt": "c1d9ad263438ea8701324b55ca4f987e74c3996519a86575d1e09bf19242afef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgress.kt": "7a275d2a07deae778947864d917d686b203335c31499c7fcadb74751072c3a30",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentation.kt": "4804d523f4361a93f85e20836776f9825dc1f8dabc9bbc1c220c27e9185a0721",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolControlOutput.kt": "eea2f29573e3afacb974faeea1ac0f22702b33b426e2d3b20bf635b022de3983",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ConversationSubject.kt": "cb9b93a4a6d3a3c914ffeff50c09b34000763dddb7ecf331cbe0290b2ac19088",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/AnswerProjection.kt": "2a35142f5d601dd648c468ebf6430b09ab4a2cb7ddaf21f7fb05aa78c2284043",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputPublication.kt": "58553feb0ccf17d2cbdadec80d83ad79b9d92cbe81fc3aadb526a294abf544ff",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoundAnswerPresenceTest.kt": "28dd4fe55215ad3355d185fd98455daac70f63ce2587fdc84afd48ddca9459ce",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubPublicProgressTest.kt": "df5f8cecfb34bf56501dda0f9ff6702f12d1d148180a4eb383d527d0e4824e6a"
+  },
+  "slices": {
+    "ThinkingParser.kt": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/thinking/ThinkingAccordion.kt",
+      "source_sha256": "41aefd58035a559265c18e3c42bbcb2dfa800eb00806ceb99e742abd72918fe8",
+      "slice_sha256": "fdf0461655bfe3c4a7480a1faac950feac54a0baec7f6600b8cbf2f6e42e18d6"
+    },
+    "OutputLineage.kt": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+      "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+      "slice_sha256": "0a41c794162e49fd56f64bd89ade26601360bb20ceae8e31ad705508ef3525bc"
+    },
+    "delivery": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "source_sha256": "b1da8622f40ec04176a9563fa6a1c24af9a65b37415a35f26e5b77efa512def8",
+      "flush_sha256": "b3a8af8b87d2bd865a2efb7296c6eb8dae8410d9b075510a4a4d775720905338",
+      "text_branch_sha256": "75f705398ff5ee679fa2413dd11cea4cfe99fd10b8f7a9fcab268d7d19ad9335",
+      "completion_branch_sha256": "fa1887983d4514d501fbcaf4bef553e73b9fd56dd78ac98fa469c262b44072b4"
+    },
+    "runner_completion": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+      "source_sha256": "9372d6269a89b8c26287e53444581aa36449a26d22e3cc6ac428fcbd7308aaf1",
+      "slice_sha256": "9c44fe621275348c03082fc5a3d8e189c8ece9b80c1846d6d953581421a6a902"
+    }
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "port_files": {
+    "RoundBoundaryHostTest.kt": "cdbc28f78bb9cfbd18a17bbc95748781b3432d4466b9356427f5bb326f7fa952",
+    "EventPorts.kt": "5d8945d2590dd8566f6016f1e22be3cf56dcf0b54b4eb8aac0a09aba8b929ecf"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "without_boundary_control": {
+    "mutation": "Remove only the typed nonterminal round-boundary emission in the compiled exact branch",
+    "compile_exit": 0,
+    "mutated_fixture_sha256": "dbe28cf026c0d4fb15f2ff2e9ef90a797f59562d6af53753f9f885f5abd04732",
+    "test_exit": 1
+  }
+}

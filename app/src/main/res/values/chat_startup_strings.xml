@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_startup_welcome">How can I help?</string>
+    <string name="chat_startup_subtitle">Choose how you want to work.</string>
+    <string name="chat_startup_profile_label">AI PROFILE</string>
+    <string name="chat_startup_choose_profile">Choose an AI profile</string>
+    <string name="chat_startup_profile_unavailable">Previous profile unavailable</string>
+    <string name="chat_startup_no_profiles">Add an AI profile to start a conversation.</string>
+    <string name="chat_startup_remove_unavailable">Remove unavailable profiles</string>
+    <string name="chat_startup_done">Done</string>
+    <string name="chat_startup_manage_profiles">Manage AI profiles</string>
+    <string name="chat_startup_single">Single</string>
+    <string name="chat_startup_multi">Multi</string>
+    <string name="chat_startup_combined">Combined</string>
+    <string name="chat_startup_github">GitHub</string>
+    <string name="chat_startup_research">Research</string>
+    <string name="chat_startup_multiple_profiles">Choose two or more AI profiles from the menu above.</string>
+    <string name="chat_startup_research_profiles">Choose one or more AI profiles for your research.</string>
+    <string name="chat_startup_mode_options">%1$s options</string>
+    <plurals name="chat_startup_profile_count">
+        <item quantity="one">%d AI profile</item>
+        <item quantity="other">%d AI profiles</item>
+    </plurals>
+</resources>

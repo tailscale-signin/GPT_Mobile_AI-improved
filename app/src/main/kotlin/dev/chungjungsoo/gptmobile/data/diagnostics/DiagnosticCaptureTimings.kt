@@ -11,6 +11,7 @@ internal class DiagnosticCaptureTimings(private val nanoTime: () -> Long = Syste
         PROTECTED_HYDRATION,
         PROTECTED_AUTHORIZATION,
         PROTECTED_STORAGE_STAT,
+        PROTECTED_STORAGE_REVISION,
         PROTECTED_READ_DECRYPT,
         PROTECTED_DIGEST,
         PROTECTED_SHAPE,
@@ -26,10 +27,16 @@ internal class DiagnosticCaptureTimings(private val nanoTime: () -> Long = Syste
 
     private data class Sample(var calls: Long = 0, var nanos: Long = 0)
     private val samples = linkedMapOf<Phase, Sample>()
+    private val coverage = DiagnosticIntervalCoverage(nanoTime())
     private var redactionReuseHits = 0L
     private var bodyReferenceReuseHits = 0L
     private val verifiedShapes = linkedSetOf<Pair<Int, String>>()
     private var shapeReuseHits = 0L
+    private var hydrationReuseHits = 0L
+
+    fun hydrationReused() {
+        hydrationReuseHits++
+    }
 
     fun hasVerifiedShape(nodeBudget: Int, digest: String): Boolean {
         val hit = (nodeBudget to digest) in verifiedShapes
@@ -68,17 +75,23 @@ internal class DiagnosticCaptureTimings(private val nanoTime: () -> Long = Syste
         }
     }
 
+    @Synchronized
     private fun retain(phase: Phase, start: Long) {
+        val end = nanoTime()
         val sample = samples.getOrPut(phase) { Sample() }
         sample.calls++
-        sample.nanos += (nanoTime() - start).coerceAtLeast(0)
+        sample.nanos += (end - start).coerceAtLeast(0)
+        coverage.observe(start, end)
     }
 
+    @Synchronized
     fun json(): JsonObject = buildJsonObject {
         put("scope", "Current stage attempt only; excludes earlier resumed parts. Query includes bounded cursor materialization; hydration includes its separately reported authorization, storage, decryption, digest, shape, parse, projection and redaction child phases. Parent and child timings overlap; they are elapsed observations, not CPU time or a stage sum.")
         put("redactionReuseHits", redactionReuseHits)
         put("payloadBodyReferenceReuseHits", bodyReferenceReuseHits)
         put("protectedShapeReuseHits", shapeReuseHits)
+        put("protectedHydrationReuseHits", hydrationReuseHits)
+        put("elapsedCoverage", coverage.json(nanoTime()))
         put(
             "phases",
             buildJsonObject {

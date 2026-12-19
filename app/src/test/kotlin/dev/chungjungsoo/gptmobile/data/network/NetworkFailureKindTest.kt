@@ -14,6 +14,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NetworkFailureKindTest {
+    private class ClosedByteChannelException : Exception()
+
+    @Test fun closedByteChannelsAreTransportInterruptionsUnlessAProtectedCauseExists() {
+        assertEquals(NetworkFailureKind.ABORTED, networkFailureKind(IllegalStateException("stream", ClosedByteChannelException())))
+        assertEquals(NetworkFailureKind.ABORTED, networkFailureKind(java.nio.channels.ClosedChannelException()))
+        assertEquals(NetworkFailureKind.CANCELLED, networkFailureKind(ClosedByteChannelException().apply { initCause(CancellationException()) }))
+        assertEquals(NetworkFailureKind.TLS, networkFailureKind(ClosedByteChannelException().apply { initCause(SSLHandshakeException("TLS")) }))
+    }
+
     @Test fun unresolvedChainsCannotBorrowATransientWrapperClassification() {
         val hiddenTerminals = listOf(
             javax.net.ssl.SSLProtocolException("private TLS detail"),

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.provider.withRemoteInferenceAdmission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -71,6 +72,59 @@ class CombinedRecordRecoverySessionTest {
             assertTrue(tools.isEmpty() && exchanges.isEmpty())
             events.forEach { emit(it) }
         }
+    }
+
+    @Test fun admittedMalformedRecordsRetainTheirPassageAndEndWithTheTypedRecoveryFailure() = runTest {
+        val invalid = """{"type":"passage","seq":2,"id":"P2","text":[],"claims":[],"contributors":[],"evidence":[]}"""
+        var saved: CombinedRecordCheckpoint? = null
+        var continuations = 0
+        val recovery = CombinedRecordRecoverySession(
+            session(ProviderEvent.TextDelta(first + invalid), ProviderEvent.Completed).withRemoteInferenceAdmission("combined-malformed"),
+            protocol(),
+            4,
+            validateAccess = {},
+            save = { saved = it }
+        ) { _, _ ->
+            continuations++
+            session(ProviderEvent.TextDelta(invalid), ProviderEvent.Completed).withRemoteInferenceAdmission("combined-malformed")
+        }
+        val events = recovery.streamRound(emptyList(), emptyList()).toList()
+        val failure = events.last() as ProviderEvent.Failed
+
+        assertEquals(2, continuations)
+        assertEquals("OUTPUT_PROTOCOL_INVALID", failure.errorCode)
+        assertTrue(permitsCombinedWriterFallback("FAILED", failure.message))
+        assertEquals(listOf("P1"), saved!!.records.map { it.id })
+        assertEquals(1, events.filterIsInstance<ProviderEvent.TextDelta>().size)
+        assertFalse(events.any { it is ProviderEvent.Completed })
+    }
+
+    @Test fun anAdmittedCollectorFailureEscapesWithoutContinuationOrAdditionalPublication() = runTest {
+        var continuations = 0
+        var publications = 0
+        var saved: CombinedRecordCheckpoint? = null
+        val recovery = CombinedRecordRecoverySession(
+            session(ProviderEvent.TextDelta(first), ProviderEvent.Completed).withRemoteInferenceAdmission("combined-collector"),
+            protocol(),
+            4,
+            validateAccess = {},
+            save = { saved = it }
+        ) { _, _ ->
+            continuations++
+            error("A collector failure must not authorize another provider request")
+        }
+        val failure = runCatching {
+            recovery.streamRound(emptyList(), emptyList()).collect {
+                publications++
+                // Even a failure of the same type is not the parser's owned sentinel.
+                throw CombinedRecordFailure("The answer owner rejected publication")
+            }
+        }.exceptionOrNull()
+
+        assertEquals("The answer owner rejected publication", failure?.message)
+        assertEquals(1, publications)
+        assertEquals(0, continuations)
+        assertEquals(listOf("P1"), saved!!.records.map { it.id })
     }
 
     @Test fun cleanEofWithoutEndRecordIsAProtocolFailureButLengthIsNot() = runTest {

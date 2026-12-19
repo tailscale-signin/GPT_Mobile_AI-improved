@@ -115,6 +115,7 @@ class GitHubPublicAuthCoordinatorTest {
         var exchanges = 0
         var rotations = 0
         var deviceRotations = 0
+        var requests = 0
         var token = "ghu_first"
         var expiresIn = 28800
         var uncertainRefresh = false
@@ -123,6 +124,7 @@ class GitHubPublicAuthCoordinatorTest {
         var revokeGrants: suspend () -> Unit = {}
         val http = HttpClient(
             MockEngine { request ->
+                requests++
                 val response = when {
                     request.url.encodedPath.endsWith("/start") -> {
                         val verifier = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32))
@@ -182,6 +184,33 @@ class GitHubPublicAuthCoordinatorTest {
         override fun close() {
             http.close()
             GitHubSessionCaches.credentialReconnected("ghu_first")
+        }
+    }
+
+    @Test fun offlinePreparationChecksExistingCredentialsWithoutRefreshingOrContactingGitHub() = runBlocking {
+        Fixture().use { f ->
+            val coordinator = f.coordinator()
+            coordinator.begin("github")
+            coordinator.complete(f.validCallback())
+            val requests = f.requests
+            assertEquals("ghu_first", coordinator.cachedPreparationToken(f.connection))
+            f.now += 28_800_000
+            assertEquals(null, coordinator.cachedPreparationToken(f.connection))
+            assertEquals(0, f.rotations)
+            f.now -= 28_800_000
+            f.vault.put("stored-access", "changed-credential".encodeToByteArray())
+            assertEquals(null, coordinator.cachedPreparationToken(f.connection))
+            f.vault.put("stored-access", "ghu_first".encodeToByteArray())
+            val rejected = GitHubSessionCaches.authenticationForCredential("ghu_first", GitHubApiOrigins.fromEndpoint(f.connection.endpointUrl).hostIdentity)
+            try {
+                rejected.set(true)
+                assertEquals(null, coordinator.cachedPreparationToken(f.connection))
+            } finally {
+                rejected.set(false)
+            }
+            f.vault.delete("stored-access")
+            assertEquals(null, coordinator.cachedPreparationToken(f.connection))
+            assertEquals(requests, f.requests)
         }
     }
 

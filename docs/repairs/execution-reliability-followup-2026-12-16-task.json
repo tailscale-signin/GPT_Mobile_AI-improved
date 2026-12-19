@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "execution-reliability-followup-2026-12-16",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "5bff4f00134dd00118b5ba420b17cef35097087f",
+  "intent": "Keep the existing evidence-guided GitHub execution architecture and ensure a stalled investigation with retained operation receipts is reported as partial work, while a stall with no executed work remains blocked.",
+  "evidence_limit": "The supplied diagnostic archive is incomplete and contains no retained model invocation rows; this change does not claim to reproduce either original run.",
+  "implementation": [
+    "Classify no-progress and consecutive-operation-failure outcomes from retained execution count.",
+    "Add regressions for partial versus blocked finalization."
+  ],
+  "verification": {
+    "status": "NOT_RUN",
+    "reason": "Gradle wrapper attempted to download Gradle 9.8.0 and the environment has no network access."
+  }
+}

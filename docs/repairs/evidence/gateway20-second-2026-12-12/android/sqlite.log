@@ -1,0 +1,8 @@
+test_keyset_cursor_survives_new_events_and_database_reopen (scripts.tests.test_gateway_activity_paging.GatewayActivityPagingTest.test_keyset_cursor_survives_new_events_and_database_reopen) ... ok
+test_paging_never_mutates_or_crosses_the_original_task (scripts.tests.test_gateway_activity_paging.GatewayActivityPagingTest.test_paging_never_mutates_or_crosses_the_original_task) ... ok
+test_unread_and_total_counts_do_not_depend_on_the_loaded_window (scripts.tests.test_gateway_activity_paging.GatewayActivityPagingTest.test_unread_and_total_counts_do_not_depend_on_the_loaded_window) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.030s
+
+OK

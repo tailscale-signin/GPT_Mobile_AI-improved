@@ -37,7 +37,7 @@ internal class PhoneIndexInterruption(private val call: ProviderEvent.ToolCall) 
     @Synchronized fun reuseFor(observedCall: ProviderEvent.ToolCall, samePhysicalOwner: Boolean): PhoneIndexInterruption? =
         takeIf { samePhysicalOwner && !closed && !conflicting && observedCall == call }
 
-    @Synchronized fun begin(callId: String, name: String, arguments: JsonObject, scope: GitHubConversationContext?, account: String?): Attempt? {
+    @Synchronized fun begin(callId: String, name: String, arguments: JsonObject, scope: GitHubConversationContext?, account: String?, resultBudget: Int): Attempt? {
         if (closed ||
             call.callId != callId ||
             call.name != name ||
@@ -46,7 +46,8 @@ internal class PhoneIndexInterruption(private val call: ProviderEvent.ToolCall) 
             arguments["action"] != JsonPrimitive("index") ||
             arguments["map_source"] !in setOf(null, JsonPrimitive("phone")) ||
             scope == null ||
-            account.isNullOrBlank()
+            account.isNullOrBlank() ||
+            resultBudget !in 1024..128000
         ) {
             return null
         }
@@ -56,7 +57,7 @@ internal class PhoneIndexInterruption(private val call: ProviderEvent.ToolCall) 
             receipt = null
             return null
         }
-        return Attempt(scope, account, arguments).also { attempt = it }
+        return Attempt(scope, account, arguments, resultBudget).also { attempt = it }
     }
 
     /** Closing before delivery also rejects any late or competing callback. */
@@ -80,11 +81,13 @@ internal class PhoneIndexInterruption(private val call: ProviderEvent.ToolCall) 
     inner class Attempt internal constructor(
         private val scope: GitHubConversationContext,
         private val account: String,
-        arguments: JsonObject
+        arguments: JsonObject,
+        resultBudget: Int
     ) : AbstractCoroutineContextElement(AttemptKey) {
+        // Bind both limits to the facade-admitted allowance, not the old fixed default.
         private val payload = JsonObject(
             (arguments["options"] as? JsonObject).orEmpty() + (arguments - "options" - "map_source") +
-                ("budget_bytes" to JsonPrimitive(16000))
+                mapOf("budget_bytes" to JsonPrimitive(resultBudget), "remaining_tool_bytes" to JsonPrimitive(resultBudget))
         )
         private var admitted = false
         private var invalid = false

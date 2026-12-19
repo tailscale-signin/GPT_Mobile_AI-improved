@@ -151,31 +151,38 @@ class GatewayAppDiagnosticProjectionTest {
     }
 
     @Test fun engineeringAdmissionFailureRetainsCauseDependencyAndRecovery() {
-        val result = requireNotNull(
-            gatewayAppDiagnosticProjection(
-                AppLogEntry(
-                    1000,
-                    "E",
-                    "AgentRun",
-                    structuredDiagnosticEventMessage(
-                        "RUN_TERMINAL",
-                        mapOf(
-                            "runId" to run,
-                            "status" to "BLOCKED",
-                            "executionState" to "PRECHECK_REJECTED",
-                            "dispatched" to false,
-                            "errorCode" to "ACCEPTANCE_PRODUCER_REQUIRED",
-                            "failedStage" to "admission"
+        val expectations = mapOf(
+            "ACCEPTANCE_PRODUCER_REQUIRED" to ("acceptance" to "repair_configuration"),
+            "TYPED_ACCEPTANCE_PRODUCER_REQUIRED" to ("acceptance" to "repair_configuration"),
+            "VERIFICATION_PR_REQUIRED" to ("source_revision" to "repair_request")
+        )
+        for ((code, expected) in expectations) {
+            val result = requireNotNull(
+                gatewayAppDiagnosticProjection(
+                    AppLogEntry(
+                        1000,
+                        "E",
+                        "AgentRun",
+                        structuredDiagnosticEventMessage(
+                            "RUN_TERMINAL",
+                            mapOf(
+                                "runId" to run,
+                                "status" to "BLOCKED",
+                                "executionState" to "PRECHECK_REJECTED",
+                                "dispatched" to false,
+                                "errorCode" to code,
+                                "failedStage" to "admission"
+                            )
                         )
                     )
                 )
             )
-        )
-        val attributes = result["bounded_attributes"] as kotlinx.serialization.json.JsonObject
-        assertEquals(JsonPrimitive("ACCEPTANCE_PRODUCER_REQUIRED"), attributes["reason_code"])
-        assertEquals(JsonPrimitive("admission"), attributes["failed_stage"])
-        assertEquals(JsonPrimitive("acceptance"), attributes["dependency"])
-        assertEquals(JsonPrimitive("repair_configuration"), attributes["recovery_action"])
+            val attributes = result["bounded_attributes"] as kotlinx.serialization.json.JsonObject
+            assertEquals(JsonPrimitive(code), attributes["reason_code"])
+            assertEquals(JsonPrimitive("admission"), attributes["failed_stage"])
+            assertEquals(JsonPrimitive(expected.first), attributes["dependency"])
+            assertEquals(JsonPrimitive(expected.second), attributes["recovery_action"])
+        }
     }
 
     @Test fun typedTerminalRetainsCorrelationAndUnsentEvidenceWithoutForwardingMessages() {

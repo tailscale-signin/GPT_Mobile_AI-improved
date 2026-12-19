@@ -37,6 +37,7 @@ object DatabaseModule {
         .addMigrations(*ChatDatabaseV2Migrations.ALL_MIGRATIONS)
         .addCallback(dev.chungjungsoo.gptmobile.data.database.RunPolicySnapshotDatabase.callback)
         .addCallback(dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase.callback)
+        .addCallback(dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchDatabase.callback)
         .build()
 
     @Provides

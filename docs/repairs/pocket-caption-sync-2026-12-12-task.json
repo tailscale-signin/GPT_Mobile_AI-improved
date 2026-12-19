@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "task": "Implement Pocket Caption Sync replacement and publish after qualified checks",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "initialHead": "a18c4e42584bf5fe01cd420b58fe59c6886fcf03",
+  "designBaseline": "a9992a9c6b5d51e7ab4143fc7764c2984318157d",
+  "intent": "Replace Pocket caption ownership with an audio-position-driven plugin, true prefix alignment, bounded state, independent rendering and source-bound qualification without disturbing concurrent work.",
+  "authorization": "User requested every design feature, draft submission, merge only after green checks, then publication.",
+  "state": "implemented_pending_exact_head_android_validation",
+  "publication": "not_started",
+  "validation": {
+    "host": {
+      "integration": 277,
+      "session": 137,
+      "renderer": 76,
+      "benchmark": 64,
+      "architectureControls": 29,
+      "note": "Passing separately scoped suites; overlapping cases are not summed."
+    },
+    "android": "pending_hosted_checks",
+    "physicalCaptionAccuracy": "not_measured",
+    "localAndroidMemoryAdmission": "UNKNOWN",
+    "repositoryFast": {
+      "initialResult": "1462 tests: one outdated report-root expectation failed; seven skipped",
+      "repair": "Expected caption-core JVM report root added; all 19 reconciliation tests passed",
+      "currentRevisionRerun": {
+        "result": "passed",
+        "tests": 1469,
+        "skipped": 7,
+        "sourceCommit": "71a0f3edf91400dd80c7ab408e965b5d4795e1c4",
+        "command": "bash scripts/validate-local.sh fast",
+        "note": "Completed after preserving concurrent ddcb647b8 commits; later changes only register reviewed release-scope paths, disclose historical receipts, normalize log whitespace and update this checkpoint."
+      }
+    }
+  },
+  "preserve": [
+    "Concurrent branch commits and fast-forward publication",
+    "Existing verified speech model assets and native leases",
+    "Single speech tempo owner and final-PCM source mapping",
+    "Required verification and signed exact-main publication gates"
+  ],
+  "latestConcurrentHeadObserved": "ddcb647b8ad34d669793abbce5863cd0cd1173c2",
+  "evidenceDirectory": "docs/repairs/evidence/pocket-caption-sync-2026-12-12",
+  "implementationContract": "docs/architecture/pocket-caption-sync.md"
+}

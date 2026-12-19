@@ -65,6 +65,30 @@ class ProtocolAndUsageRecoveryTest {
         assertEquals("runtime_reported", events.filterIsInstance<ProviderEvent.Usage>().single().outputSource)
     }
 
+    @Test fun rejectedToolFrameRetainsItsTransportAndRecoveryEvidence() = runTest {
+        for (transportCompleted in listOf(false, true)) {
+            val provider = object : AgentProviderSession {
+                override val handlesToolsInternally = true
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    emit(
+                        ProviderEvent.Failed(
+                            "Tool arguments were not valid JSON.",
+                            errorCode = "TOOL_PROTOCOL_INVALID_FRAME",
+                            transportComplete = transportCompleted,
+                            invocationId = "frame-attempt"
+                        )
+                    )
+                }
+            }
+            val events = AgentRunner().run(provider, emptyList()).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+            val failed = events.filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals(transportCompleted, failed.transportComplete)
+            assertEquals("frame-attempt", failed.invocationId)
+            assertEquals("BACKEND_HANDLED_TOOLS", failed.failureDetails?.get("tool_protocol_recovery_outcome")?.toString()?.trim('"'))
+            assertFalse(events.any { it is ProviderEvent.ToolCall || it == ProviderEvent.Completed })
+        }
+    }
+
     @Test fun lateTransportFailureClearsCompletionProofButRetainsInterimUsage() = runTest {
         val raw = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {

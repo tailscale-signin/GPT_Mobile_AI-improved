@@ -1,0 +1,472 @@
+{
+  "schema": "open-issue-repair-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "pull_request": 2651,
+  "initial_head": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+  "intent": "Inspect every open issue, implement and verify targeted repairs on the latest PR branch, preserve concurrent commits, then close issues with truthful action and qualification evidence under the user's action-based resolution policy.",
+  "initial_issue_numbers": [
+    3739,
+    3740,
+    3741,
+    3742,
+    3743,
+    3744,
+    3745,
+    3746,
+    3747,
+    3748,
+    3749,
+    3750,
+    3751,
+    3752,
+    3753,
+    3754
+  ],
+  "report_source_commit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
+  "status": "completed_action_based_issue_resolution",
+  "groups": [
+    {
+      "issues": [
+        3739,
+        3740,
+        3741
+      ],
+      "area": "web-search dispatch and reconciliation",
+      "status": "implemented_pushed_and_closed",
+      "action": "Preserve every child local read-only approval across measurement and repeated aggregation; require explicit crawler approval; prevent inherited retry flags overriding a current read-approval downgrade."
+    },
+    {
+      "issues": [
+        3742,
+        3743
+      ],
+      "area": "voice input silencing",
+      "status": "implemented_pushed_and_closed",
+      "action": "Recheck RECORD_AUDIO during system silencing and route recovery; discard unaccepted PCM and restore the permission-specific repair action. The supplied reports do not establish the platform silencing cause."
+    },
+    {
+      "issues": [
+        3744,
+        3745,
+        3746,
+        3747,
+        3748
+      ],
+      "area": "privacy context and diagnostic allocation crashes",
+      "status": "implemented_pushed_and_closed",
+      "action": "Remove per-dispatch ThreadLocal entry allocation, bound shared diagnostic input before redaction, and omit optional diagnostics safely under allocation pressure without a raw-text or public-privacy fallback."
+    },
+    {
+      "issues": [
+        3749
+      ],
+      "area": "empty visible chat completion",
+      "status": "implemented_pushed_and_closed",
+      "action": "Distinguish public progress from final answers, reset unfinished progress at a typed nonterminal provider-round boundary, and reject fragmented thinking-only prefixes before bounded finalization."
+    },
+    {
+      "issues": [
+        3750,
+        3751,
+        3752,
+        3753,
+        3754
+      ],
+      "area": "gateway capability reconnect",
+      "status": "implemented_pushed_and_closed",
+      "action": "Invalidate older capability failures and successes using completed observations scoped to the authenticated Gateway route, including separate API client instances."
+    }
+  ],
+  "validation": [
+    {
+      "scope": "crash_context_redaction_and_budget",
+      "passed": 11,
+      "failed": 0,
+      "receipt": "crash-host.json",
+      "limitations": "Host JVM with explicit storage/privacy ports; Android AppLogRecorder wiring and physical heap exhaustion unexecuted."
+    },
+    {
+      "scope": "microphone_capture_declarations",
+      "passed": 8,
+      "failed": 0,
+      "baseline_failures": 3,
+      "receipt": "voice-host.json",
+      "limitations": "Fake Android/diagnostic ports; three Robolectric regressions committed but not run locally; no hardware qualification."
+    },
+    {
+      "scope": "gateway_capability_recheck",
+      "passed": 5,
+      "failed": 0,
+      "baseline_failures": 3,
+      "receipt": "gateway-host.json",
+      "limitations": "Actual Ktor MockEngine and exact production read/cache/negotiation declarations; Android transport and storage ports."
+    },
+    {
+      "scope": "search_approval_and_receipts",
+      "passed": 42,
+      "failed": 0,
+      "negative_control_failures": 2,
+      "receipt": "search-host.json",
+      "limitations": "Whole search, measured-tool, network classifier and receipt owners with explicit unrelated platform/persistence ports; no live HTTP/full budget owner."
+    },
+    {
+      "scope": "public_progress_answer_and_delivery",
+      "passed": 26,
+      "failed": 0,
+      "negative_boundary_failures": 3,
+      "receipt": "answer-host.json",
+      "limitations": "Whole helper and GitHub progress tests plus exact delivery/runner boundary slices; full AgentRunner/Android integration tests are committed, unexecuted locally."
+    },
+    {
+      "scope": "privacy_thread_local_allocation",
+      "iterations": 1000000,
+      "baseline_allocated_bytes": 32000080,
+      "candidate_allocated_bytes": 80,
+      "receipt": "privacy-allocation.json",
+      "limitations": "JDK21 measurement; no Android RSS/latency or global OOM guarantee."
+    },
+    {
+      "scope": "full_android_compilation",
+      "status": "NOT_STARTED_MEMORY_ADMISSION",
+      "required_mib": 8960,
+      "limitations": "Verified RAM/cgroup headroom could not satisfy unchanged guard; no compiler retry or gate reduction."
+    },
+    {
+      "scope": "canonical_fast_before_concurrent_integration",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit": 0,
+      "tests_run": 1574,
+      "passed": 1564,
+      "skipped": 10,
+      "source_parent": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304"
+    },
+    {
+      "scope": "changed_kotlin_format",
+      "version": "ktlint 1.3.1",
+      "files": 28,
+      "exit": 0
+    },
+    {
+      "scope": "exact_release_scope_staged",
+      "command": "python3 scripts/check_release_scope.py --staged",
+      "exit": 0
+    },
+    {
+      "scope": "canonical_fast_after_concurrent_integration",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit": 0,
+      "tests_run": 1578,
+      "passed": 1568,
+      "skipped": 10,
+      "seconds": 151.379,
+      "source_trees": {
+        "app/src": "f828b777cb8c9552dc7454a15c708e6750695e01",
+        "scripts": "71a8a2b6ba1eec2e0c15a239d168142c0f6d2564",
+        ".github/workflows": "2b880c8a3375e33dc0d844fc5c31b82b607351c1"
+      },
+      "log_sha256": "cd664165021094b6cdfc3c9c74e52306491a599714fe6e7d20505ed196eb31b8"
+    },
+    {
+      "scope": "integrated_kotlin_format",
+      "version": "ktlint 1.3.1",
+      "files": 29,
+      "exit": 0
+    },
+    {
+      "scope": "integrated_source_continuity",
+      "positive_receipt_bindings": 80,
+      "positive_receipt_unique_paths": 79,
+      "task_source_bindings": 29,
+      "mismatches": 0
+    },
+    {
+      "scope": "concurrent_benchmark_qualification_followup",
+      "command": "python3 -m unittest discover -s scripts/tests -p 'test_benchmark_export_qualification.py'",
+      "passed": 105,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 13.668,
+      "exit": 0,
+      "source_commit": "b0eda55e784638b5a9e32eb5ef3ed12861bd654b",
+      "source_sha256": {
+        "scripts/qualify_benchmark_exports.py": "bc781481e35336c256d8092242a41c00ff27ada9a4347493361b79013d0a3240",
+        "scripts/tests/test_benchmark_export_qualification.py": "4fb0ab445aa1dcabfcfd1baeef4c69a2b19f47f4276b0e136650d10a0637f7bd"
+      }
+    },
+    {
+      "scope": "outgoing_repository_secret_scan",
+      "command": "python3 scripts/scan_secrets.py",
+      "exit": 0,
+      "limitations": "Pattern scan does not establish absence of every secret format."
+    },
+    {
+      "scope": "concurrent_kotlin_test_format",
+      "file": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+      "exit": 0,
+      "version": "ktlint 1.3.1"
+    },
+    {
+      "scope": "concurrent_advisory_cancellation_preservation",
+      "commit": "8b27b4a94f971113f3e87032dff98103d4772eea",
+      "result": "Preserved runtime and regression source; regenerated both conflicting audit inventory projections from the integrated source. Concurrent Android regression remains unexecuted locally."
+    },
+    {
+      "scope": "final_kotlin_format_after_preserving_all_concurrent_commits",
+      "version": "ktlint 1.3.1",
+      "files": 32,
+      "exit": 0
+    }
+  ],
+  "closed_issues": [
+    3739,
+    3740,
+    3741,
+    3742,
+    3743,
+    3744,
+    3745,
+    3746,
+    3747,
+    3748,
+    3749,
+    3750,
+    3751,
+    3752,
+    3753,
+    3754
+  ],
+  "qualification_limits": [
+    "Host checks do not establish physical Android microphone behavior or recovery from process-wide heap exhaustion.",
+    "Issue closure is an action-based workflow disposition, not proof of a published or installed release."
+  ],
+  "source_sha256": {
+    "app/src/main/assets/diagnostics/app-code-inventory.json": "a0ca5adb6b9c4e3935b29c1e08aa5c98573ae6ce0a41bebfdb39aed05ba7dd3d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "fe5a93a786547d57fc8fcf9fcd3b38092479f8642f4ea401609781630edddd40",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "9372d6269a89b8c26287e53444581aa36449a26d22e3cc6ac428fcbd7308aaf1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoundAnswerPresence.kt": "3f75fe553e904a8777eb82f6b195ef3993014f61ec6d26c17c1e566a66c2adfa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt": "ba567376c768b1074fc3759ed3b6cc77b35291f754e6c0bd40d0cd6bf17437df",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MeasuredAgentTool.kt": "395f7d90ef173731dbecd704a506e3f89bd46b707073c4559b38204c32521ee9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt": "70e639b79239dc8522e2f7f77e71b33657d5a864a47387a184b1af759f5e234e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "c4839cce99ddaec203dc17a68f35584686d08b9b04e8f9968c54fc1630c0075d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt": "75120af34d78962db3fdb33f13180f42637ab6ce9531fa7e7a835950d3a5a183",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt": "a959e0021a9218e1fdd10b18e11f88ced374f5be4e6744464a32d626a568425d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordingBudget.kt": "45c8bcc1bb46b7ac85cd34fa97f45d7e4a92bec0e6da584e612725f1ce8e3232",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt": "70472c45431120e7d504fd8a39a17b879e27f52b51e4885179cbd089755c4855",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityReadRevisions.kt": "854a2feff13a300c4bae3990bfdf85b7806f77abda55a6962f43033e7cc7aba0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiation.kt": "0ccfa31230ab1d12ded3c821bc3c6ce421782446972400eed61c82209009f6a7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyContext.kt": "e3774595233209707d95d136e245e18556a528640a96fe49de27cbad1f9dde81",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "b1da8622f40ec04176a9563fa6a1c24af9a65b37415a35f26e5b77efa512def8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/security/EndpointSecrets.kt": "9ca62b511e131a767f52aa7b079f5b59df9d47ae85dd0c0862e567c79cc88442",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt": "8883be90b8ef504316cf06d72d2d2df6ac2127707ab18c4fbef7cadcc36b4cd4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerEmptyAnswerTest.kt": "64ddba2bd3aad43139744aaff827fda5031874542ec3744957f5e6c13dbbdddb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerProgressFinalizationTest.kt": "35cf8d22b253594c12d20ff1e92c6b9469b046712380fd3ea8244dad839ed30c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RoundAnswerPresenceTest.kt": "28dd4fe55215ad3355d185fd98455daac70f63ce2587fdc84afd48ddca9459ce",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MeasuredAgentToolTest.kt": "e7c37b8a876812e6bfd8fd88b14859f9894bb155d45bed2cbc957e67188ca840",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchToolTest.kt": "a35f251ecc29612dca1b49730fa6f012181d11e0265bc2bdd99ccd1fb9f8f5b6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticRecordingBudgetTest.kt": "c7103d7f2fc6c6e94f8f8b0f09d5ff2ccaf2fdfd0761c369ec83b6ce765fe517",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticResourcePressureTest.kt": "5a0297e9a9d286c3352a47f226d6ab3cfadaa979d359c21bc5803954d8d8942e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiationTest.kt": "714e5ee0deb509f3d1f90ee2161eb51a9fc8136d0ff3916a25cd861af44ed721",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationPrivacyContextTest.kt": "235e9ef5fc423466e12b9cff5f874de20551cf7e4098c3898159971537b22bf5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt": "f940baf868aca587cc5b76d56321e75ea0b2adf23d505ba22801c3e6584baaec",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceCaptureTest.kt": "a5d1240937b8295db7dd4874baa04f3e775c0bcb43eddcaac2359f189b31cc48"
+  },
+  "scope_reconciliation": {
+    "startup_commit": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+    "existing_exact_paths_added": 32,
+    "qualification_changed": false,
+    "concurrent_ci_exact_paths_added": [
+      "docs/repairs/evidence/chat-startup-2026-12-13/ci-wiring-validation.json",
+      "scripts/tests/test_chat_startup_ci.py"
+    ]
+  },
+  "concurrent_commits_to_preserve": [
+    "c13d16f5cb91705e84b3abe6164f3a1515ac2042",
+    "b0eda55e784638b5a9e32eb5ef3ed12861bd654b",
+    "12f2521eaba48e5d522e62b853d57a2ca5f103d8",
+    "8b27b4a94f971113f3e87032dff98103d4772eea"
+  ],
+  "integration_parent": "8b27b4a94f971113f3e87032dff98103d4772eea",
+  "publication_destination": {
+    "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "visibility": "public",
+    "pull_request": 2651,
+    "head_repository": "tailscale-signin/GPT_Mobile_AI-improved",
+    "head_branch": "feature/windows-native-benchmark-kit",
+    "connected_account_push_permission": true
+  },
+  "published_repair_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+  "published_repair_tree": "5ebcdb223ccc0f6df7517fe47913d94a72930c3a",
+  "issue_closure_receipts": [
+    {
+      "number": 3739,
+      "area": "Web-search dispatch and reconciliation",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683520268,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:23Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3739"
+    },
+    {
+      "number": 3740,
+      "area": "Web-search dispatch and reconciliation",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683520810,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:25Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3740"
+    },
+    {
+      "number": 3741,
+      "area": "Web-search dispatch and reconciliation",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683521290,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:27Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3741"
+    },
+    {
+      "number": 3742,
+      "area": "Microphone permission recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683521707,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:28Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3742"
+    },
+    {
+      "number": 3743,
+      "area": "Microphone permission recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683522218,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:30Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3743"
+    },
+    {
+      "number": 3744,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683522591,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:31Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3744"
+    },
+    {
+      "number": 3745,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683523040,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:33Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3745"
+    },
+    {
+      "number": 3746,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683523534,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:35Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3746"
+    },
+    {
+      "number": 3747,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683524018,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:36Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3747"
+    },
+    {
+      "number": 3748,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683524533,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:38Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3748"
+    },
+    {
+      "number": 3749,
+      "area": "Visible answer delivery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683525029,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:40Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3749"
+    },
+    {
+      "number": 3750,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683525483,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:41Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3750"
+    },
+    {
+      "number": 3751,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683525997,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:43Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3751"
+    },
+    {
+      "number": 3752,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683526513,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:45Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3752"
+    },
+    {
+      "number": 3753,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683527025,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:47Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3753"
+    },
+    {
+      "number": 3754,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683527490,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:48Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3754"
+    }
+  ],
+  "final_issue_inventory": {
+    "verified_at_utc": "2026-12-14 00:25:08 UTC",
+    "open_issues": 0,
+    "open_pull_requests": [
+      2651
+    ],
+    "scope": "Complete repository open inventory; one result, below the 100-item page boundary."
+  }
+}

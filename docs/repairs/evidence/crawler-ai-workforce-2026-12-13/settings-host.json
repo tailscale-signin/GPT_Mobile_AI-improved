@@ -1,0 +1,127 @@
+{
+  "scope": "Run the production crawler settings, migration, backup and presentation policies.\n\nThe Android-independent owners are compiled without Gradle. The enclosing\nAppFeatureSettings schema is projected to its exact crawler/plugin fields and\npermission methods; unrelated settings, Room annotations and home configuration\ntypes are declared ports. Compose, Hilt, Android storage and live Gateway readiness\nremain separate Android/runtime gates. All tested code and dependency hashes are\nbound into the receipt; ports never stand in for the crawler implementations.\n",
+  "source_revision": "172af9a4c19420e3ac03cab9c9797375916a3996",
+  "source_binding": "Exact working-tree hashes; source_revision identifies the starting commit.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/CrawlerIntelligenceSettings.kt": "7f54a9225fa275e916f599f5f96f2821f14dc6172e153a868e643674595b1e05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettings.kt": "80ff50448277c6af793c1692dbd24ade656e39061ec4f39e45bb2fe3be380275",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginExecutionSettings.kt": "f325b1914fd32a31c0660c9d6fb696f06be43acdae4f44272fbf2c3db4b1f197",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt": "9c10ba8b65f06080765e2a749fa02e4a3185ab3db505e895b1c4d45f98139467",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedSettings.kt": "50e6c893fb262f3324e7e40fb0e22c938ea3ac6d8508209335a6e7b7417c3ebf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/PluginBackupPreferences.kt": "06b5828ea1c1602f374572eedf121c35b856a97ca3cb0ac64915a3353002d19e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/PluginConfiguration.kt": "dfabbc6db4893b1db451adaa7432fa025dfc9ec235512fb3159059dfeef6743d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/amazon/AmazonProducts.kt": "f5a7a7722d0bad7667ecf3f408a87e88151bfb534a75e505ef2dc183a822ef75",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentation.kt": "bb84f582f8c04c8fcc7a938586c75df1da69f4f38540d621d54452af2fe50e60",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalProfileChoices.kt": "947dbb72631eff3e87b3610b3fb6370050b3700b9aa36e0f95e40a619e130445",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt": "da34589ea5e7a4644d371e9b4b1a625ecf12610c4a5d828e6505d605c815c351",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/LocalAssistConfig.kt": "aebea35e24b5bc2d6e7a9b45565c0802caf6a318bf9162379ef38bead5fb8f28",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupArchive.kt": "28c345b1831fa2f0df8f5047746a85a06343c76254b47846d9a44c58257886b3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt": "69571f72bb2f599fe209034dfcf602e40f9163f0096161c1b85a98b479ae4c17",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt": "ad1aa0a5cc3dafb8167a7c42843e49e078ded42ad64469d14c70b5506e0fa6c8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/CrawlerIntelligenceSettingsTest.kt": "25a24dd937e1eccab1df161cdc6ef6e2ffb5e1081e0134bf43565b46b80fa813",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettingsTest.kt": "9a74a686f015c059b5f9f132269f550b5713c6bb11bc4773b88eb3d5ebb91a47",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalProfilePageLimitTest.kt": "fd326ff8b7b9ed8eddef75a0065c88928bf09e3127ee3d9cd516ab14c750bfd3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/CrawlerPluginConfigurationTest.kt": "5944d4890fba674f559400381791e0f1dad2acb3271f0ea9a9d4c4881217b4b5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CrawlerBackupPreferencesTest.kt": "5012c580ac6678247f61a10cad255b680bcc2c7f2fa9e6464682eb2763bca663",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentationTest.kt": "f6cd0b6336107cb6afea97c842f344f8eb9e3ce3f307595af73a547f948b26c3"
+  },
+  "slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt": {
+      "description": "Whole serializable profile behavior class. Unrelated delegationFor extension excluded.",
+      "sha256": "d67f6a413c5873919cf4d42b7d6f182735c267af5251a4b3ed9719a19eb2a524"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/LocalAssistConfig.kt": {
+      "description": "Whole LocalAssistSettingsMigration object and its imports; unrelated convenience extensions excluded.",
+      "sha256": "ac3ff240108608a6a2999e2a9d60f5eb3f02a8d17b7cb8685f27f8b0974ef4df"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupArchive.kt": {
+      "description": "Exact BackupValue data declaration; archive I/O is outside the test scope.",
+      "sha256": "639f5182c6a79491b3c8bc134001b8fa4ad83ff8f5d33932501f368ec11435ee"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt": {
+      "description": "Exact scoped permission enum; delegation resolution is outside the test scope.",
+      "sha256": "bd59fd30a3d101412c512e34a29094a6107f1e138921018d080724f52c664624"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt": {
+      "description": "Partial enclosing schema: exact plugin/crawler fields, plugin permission methods and ToolPluginId. Does not qualify full app settings integration.",
+      "sha256": "9623655b2aa61a7a7272d8fbf5ab926ede11036a2f5e85cdb2cbdf9b629c75a4"
+    }
+  },
+  "ports": {
+    "RoomAnnotations.kt": {
+      "description": "Room annotations only. No database storage behavior is tested.",
+      "sha256": "bb70c29431b46c5bb21b71066ff297dc9371a0b24254146a2f7b80810ee306bb"
+    },
+    "SettingsHomePorts.kt": {
+      "description": "Unrelated home configuration serializers. Home normalization throws if exercised.",
+      "sha256": "8c26b78b09bdc4f7490ac43236abbf3cbf54b4973f9ca77a287bf133f9b7e24d"
+    }
+  },
+  "tests": {
+    "dev.chungjungsoo.gptmobile.data.model.CrawlerIntelligenceSettingsTest": [
+      "defaultsUseGatewaySelectionWithoutGrantingAnyProfileAccess",
+      "aProfileCannotEnlargeTheSharedBudgetOrEnableDeniedCloudProcessing",
+      "exactMicroDollarBudgetsAndPinnedProfilesRoundTrip",
+      "futureVersionsStrategiesAndMalformedAuthorityRemainInactiveAndRoundTrippable",
+      "oldGlobalAndProfileCeilingsArePreservedWhenAddingHundredPageSupport",
+      "explicitNewPagePermissionsSurviveBackupsWithDefaultJsonOptions",
+      "newDefaultPageCeilingsRetainMarkersInDefaultJsonBackups",
+      "unrelatedChangesRetainFutureCrawlerPoliciesAndNestedFields",
+      "crawlerAndRetrievalPoliciesKeepIndependentProfilesAndExactBudgets",
+      "addingRetrievalPreferencesPreservesLegacyCrawlerAndProfileCeilings"
+    ],
+    "dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettingsTest": [
+      "legacyConfigurationKeepsItsExplicitLimitsAndReceivesGatewayDefaults",
+      "roundTripPreservesExactProfileBindingsAndIntegerMoney",
+      "normalizationPreservesUnavailableSelectionsWithoutSubstitutingAnotherRoute",
+      "normalizationBoundsResourcesAndKeepsZeroCloudBudget",
+      "decimalCloudBudgetsHaveNoFloatingPointRounding",
+      "invalidCloudBudgetsCannotTurnIntoFallbackSpendingLimits",
+      "formattedMoneyCanBeEditedAndSavedWithoutLosingMicros",
+      "changingCacheOrVerificationDoesNotRaiseALegacyCrawlerPageLimit",
+      "explicitCrawlerPageEditChangesBothCeilingsTogether",
+      "enablingIntelligencePreservesASmallerSavedIntelligenceCeiling",
+      "pluginsKeepIndependentProfilesAndCloudBudgetsThroughSerialization"
+    ],
+    "dev.chungjungsoo.gptmobile.data.model.RetrievalProfilePageLimitTest": [
+      "newProfilesCanConfigureOneHundredPagesWithoutEnablingCrawlers",
+      "legacyExplicitPageLimitsRemainExactWhenRestoredAndSaved",
+      "malformedProfileLimitsNormalizeToSupportedBoundaries"
+    ],
+    "dev.chungjungsoo.gptmobile.data.workspace.CrawlerPluginConfigurationTest": [
+      "legacyPortableDefaultsKeepTheirTwentyPageCeiling",
+      "explicitNewSettingsKeepProfileStrategyAndIntegerBudgetOnExport"
+    ],
+    "dev.chungjungsoo.gptmobile.data.backup.CrawlerBackupPreferencesTest": [
+      "crawlerConfigurationRestoreRetainsPinnedProfilesAndTheExistingPagePermission"
+    ],
+    "dev.chungjungsoo.gptmobile.presentation.ui.setting.CrawlerIntelligencePresentationTest": [
+      "duplicateProfileChoicesHaveOneDisabledRowPerIdentity",
+      "moneyInputCannotRoundPastTheAuthorizedBudget",
+      "smallNonzeroChargesRemainVisible",
+      "interruptedJobsOfferResumeAndLiveJobsOfferPause",
+      "comparisonsPreserveBothSourcesWithinBoundedPreview",
+      "modelComparisonsNeverImplyVerifiedTruth"
+    ]
+  },
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "junit_runner_sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
+  "outcome": "PASSED",
+  "tests_executed": 33,
+  "tests_skipped": 0,
+  "runner_sha256": "0098c31ba11606e1889a653ebe31122564a3f5797d914133d2042b9a9e8907e5"
+}

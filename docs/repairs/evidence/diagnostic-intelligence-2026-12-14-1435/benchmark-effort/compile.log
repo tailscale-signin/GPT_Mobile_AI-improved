@@ -1,0 +1,7 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+build/reports/diagnostic-1435/benchmark-effort-integrated/source/BenchmarkEffortComparisonTest.kt:213:93: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkEffortComparisonPlan'.
+        val changed = experiment.copy(effortComparisonPlan = experiment.effortComparisonPlan!!.copy(acceptedPreference = off))
+                                                                                            ^^
+build/reports/diagnostic-1435/benchmark-effort-integrated/source/BenchmarkEffortComparisonTest.kt:364:69: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkEffortQuality'.
+            last.observation.copy(quality = last.observation.quality!!.copy(customScore = Double.NaN, questionsCorrect = 5))
+                                                                    ^^

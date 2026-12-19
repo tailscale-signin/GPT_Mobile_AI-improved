@@ -1,0 +1,36 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailurePolicy.kt:135:19: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkFailure'.
+    return failure?.code == "BENCHMARK_RESPONSE_SCHEMA_REJECTED" &&
+                  ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPreparationEvidence.kt:162:66: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkPreparationReceipt'.
+    if (run.preparation?.status != "COMPLETED" || run.preparation?.failure != null || run.readiness?.ready != true) return false
+                                                                 ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt:59:94: warning: unnecessary safe call on a non-null receiver of type 'BenchmarkSample'.
+        if (local) nativeKey != null && probe.compatibilityKey == nativeKey else probe.sample?.setupSchemaFormat() == adapterFormat
+                                                                                             ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkValidation.kt:110:74: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'IntRange'.
+            if (length == false) add("WORD_RANGE_UNMET:$wordCount/${range!!.first}-${range.last}")
+                                                                         ^^
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/DynamicScoreEngine.kt:230:91: warning: unnecessary safe call on a non-null receiver of type 'DynamicScoreEngine.CohortAnchors'.
+                "; speed = equal mean of 100 × band rate / verified band leader; ${anchors?.count ?: 0} eligible profiles"
+                                                                                          ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt:134:53: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkFailure'.
+            original.copy(failure = original.failure!!.copy(providerFailureDetails = buildJsonObject { put("remote_acceptance", "UNKNOWN") }))
+                                                    ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt:107:45: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkSample'.
+            first.copy(sample = first.sample!!.copy(terminalReceived = false)),
+                                            ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt:108:45: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkSample'.
+            first.copy(sample = first.sample!!.copy(cleanupReceipt = null)),
+                                            ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt:109:45: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkSample'.
+            first.copy(sample = first.sample!!.copy(gatewayJobIdHash = "unretired-gateway")),
+                                            ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetestTest.kt:110:45: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkSample'.
+            first.copy(sample = first.sample!!.copy(adapterRequestSettings = format + ("responseFormatDigest" to benchmarkHash("changed")))),
+                                            ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt:168:41: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'UnifiedCategoryExecution'.
+        assertEquals(1, coding.execution!!.unsuccessfulCases)
+                                        ^^
+app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/UnifiedProfileBenchmarkScoreTest.kt:169:41: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'UnifiedCategoryExecution'.
+        assertEquals(1, coding.execution!!.notStartedCases)
+                                        ^^

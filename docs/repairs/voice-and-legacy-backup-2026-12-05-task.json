@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "initialHead": "f2a539c58cb7334b20e4b689cdc0b764155a1975",
+  "intent": "Repair the latest-PR voice capture regression, restore compatibility with older backups, and address all currently open issues while preserving concurrent commits.",
+  "initialIssueInventory": {
+    "complete": true,
+    "openIssueNumbers": [
+      3260,
+      3261,
+      3262
+    ],
+    "basis": "The first REST issues page contained these three issues and PR 2651; the second page was empty."
+  },
+  "status": "source_fixes_validated_pending_exact_head_hosted_checks",
+  "verification": [
+    {
+      "scope": "backup",
+      "passed": 13,
+      "boundary": "Whole unchanged production backup database/selection and search schema classes plus full JUnit tests. Android SQL APIs mapped to real SQLite JDBC 3.50.2.0 with foreign keys and transactions. JUnit host runner replaces Robolectric; Room callback interface and empty canonical policy/document validation boundary are ports that reject populated policy/document tables. No Android Room/Hilt/full manager/device qualification claimed."
+    },
+    {
+      "scope": "route-handoff",
+      "passed": 44,
+      "boundary": "Whole current VoicePluginAudio, VoiceSession, recognition handoff and relevant text/lifecycle support classes; complete repository VoicePluginAudioTest and VoiceInterruptionRoutingTest. Entire DeferredKokoroOutput and interruption interface declarations extracted unchanged. Reporting/diagnostic sinks, persistence/ProfileFailure DTOs and unused native engine marker factories/caption evidence DTOs are explicit ports. No mocked handoff or lifecycle logic. No Compose, Android AudioRecord, physical capture, native ASR or full Android app qualification."
+    },
+    {
+      "scope": "capture-and-route-ownership",
+      "passed": 40,
+      "boundary": "Complete actual AndroidVoiceCapture and LocalVoiceCapture interface extracted unchanged from production; full communication-route owner, buffer pool/listening policy, capture failure and microphone lease sources. Exact repository tests run through real Android API34 and API36 Robolectric with injected AudioRecord/AudioManager via MockK. Diagnostic/log sinks are explicit no-op ports, not qualified by this harness. Before control removes privacySensitive request and permits no communication-mode route wait while preserving new constructor seam. No physical platform arbitration or JNI proof."
+    },
+    {
+      "scope": "pagination",
+      "passed": 19,
+      "boundary": "Exact current capabilitiesComplete, catalog, readOnly, pagination, query recovery and workflowExecutions declarations; entire IntegrationRunContext and WorkflowJobEvidence. Tests supply evaluatedCapabilities through production method parameter. Catalog discovery, implicit rows assembly and fixture complete branches throw if called. Inherits explicitly recorded unrelated ports from pagination harness. No full app/HTTP qualification."
+    },
+    {
+      "scope": "output-limit-evidence",
+      "passed": 5,
+      "boundary": "Exact complete production chatStreamFailureDetails declaration and whole ChatOutputLimitEvidenceTest, real kotlinx JSON and JUnit. No mocks or ports. Does not compile the entire provider adapter, Android app, execute live provider requests, or certify continuation completion."
+    }
+  ],
+  "limits": [
+    "No failing user backup was attached; restore regressions must be reproduced against supported historical database and archive shapes.",
+    "Local full Android production compilation was not admitted by the unchanged 8960 MiB verified-headroom guard; cgroup headroom was unknown.",
+    "Physical handset microphone behavior remains distinct from host and framework-test evidence."
+  ],
+  "additionalIssueNumbers": [
+    3263,
+    3264
+  ],
+  "issueStateDuringRepair": {
+    "openIssueCount": 0,
+    "allExaminedReportsClosedConcurrently": true,
+    "basis": "Fresh REST inventory contains only open PR 2651; individual issues 3260 through 3264 are closed with existing action comments. No issue-state mutation was performed by this repair."
+  },
+  "qualificationRecord": "docs/repairs/evidence/voice-and-legacy-backup-2026-12-05/qualification.json",
+  "canonicalHostGate": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1238,
+    "testsSkipped": 7,
+    "testsFailed": 0,
+    "androidRegexErrors": 0,
+    "resourcePreflight": "passed"
+  },
+  "changedKotlinFormatting": {
+    "files": 24,
+    "status": "passed"
+  }
+}

@@ -1,0 +1,273 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt
+import java.net.URI
+import java.util.Locale
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Task-sensitive acquisition requirements; semantic verification remains with the answer/review owner. */
+internal data class SearchEvidenceContract(
+    val task: String,
+    val effort: IntelligenceEffort?,
+    val pageLimit: Int,
+    val sourceLimit: Int,
+    val pageExcerptCharacters: Int,
+    val minimumPageReads: Int,
+    val requiresCorroboration: Boolean,
+    val automaticReview: Boolean
+) {
+    companion object {
+        fun resolve(task: String, policy: AdaptiveWebSearch?, initial: List<JsonObject>): SearchEvidenceContract {
+            val effort = policy?.effort
+            val deep = effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)
+            val pro = effort == IntelligenceEffort.PRO
+            val material = pro && materialClaim.containsMatchIn(task)
+            val focused = AuthoritativeSearchEvidence.focusedLookup(task)
+            val explicit = AuthoritativeSearchEvidence.verificationRequested(task)
+            val conflict = AuthoritativeSearchEvidence.conflicts(task, initial)
+            val sufficient = AuthoritativeSearchEvidence.sufficient(task, initial)
+            val corroboratedLookup = focused &&
+                !explicit &&
+                !conflict &&
+                AuthoritativeSearchEvidence.corroboratedStatus(task, initial) != null
+            val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
+            val discover = effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO) &&
+                ClaimEvidenceGraph.directions(task).isNotEmpty()
+            val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
+            val target = when {
+                effort == IntelligenceEffort.INSTANT -> if (sufficient && !explicit && !conflict && !elevated) 0 else 1
+                discover && !broad -> if (deep) 2 else 1
+                elevated && !deep -> 1
+                corroboratedLookup -> 0
+                deep && broad -> if (pro) 3 else 2
+                material || deep && (explicit || conflict) -> if (pro) 2 else 1
+                sufficient && !explicit && !conflict && (!deep || focused) -> 0
+                effort == IntelligenceEffort.BALANCED && broad -> 2
+                else -> 1
+            }
+            val usefulLimit = effort?.budget?.pages ?: 2
+            return SearchEvidenceContract(
+                task,
+                effort,
+                minOf(policy?.pages ?: 2, usefulLimit),
+                policy?.sources ?: 5,
+                when (effort) {
+                    IntelligenceEffort.BALANCED -> 2400
+                    IntelligenceEffort.DEEP -> 6000
+                    IntelligenceEffort.PRO -> 20000
+                    else -> 1600
+                },
+                target,
+                pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
+                discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
+            )
+        }
+
+        private val materialClaim = Regex("""(?i)\b(?:dead|die|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
+
+        /** Collapse wire copies across query variants as well as within one search.
+         * Preserve distinct or conflicting reports even when they share a topic. */
+        fun distinctEvidence(task: String, sources: List<JsonObject>): List<JsonObject> {
+            // Keep the original discovery position but upgrade a preview to
+            // its fetched page. Never splice one URL's text into another URL.
+            val urls = linkedMapOf<String, JsonObject>()
+            fun quality(source: JsonObject): Int = when {
+                source.text("pageText").isNotBlank() -> 2
+                source.text("snippet").isNotBlank() -> 1
+                else -> 0
+            }
+            for (source in sources) {
+                val key = canonicalSearchUrl(source.text("url"))
+                val prior = urls[key]
+                if (prior == null || quality(source) > quality(prior)) urls[key] = source
+            }
+            val reports = mutableListOf<Pair<JsonObject, SnippetFingerprint>>()
+            val comparison = SearchMergePolicy()
+            for (source in urls.values) {
+                val snippet = source.text("snippet")
+                val fingerprint = SnippetFingerprint.create(snippet, source.text("title"), source.text("publishedDate").ifBlank { null })
+                if (reports.any { (other, prior) ->
+                        val passage = source.text("pageText")
+                        val priorPassage = other.text("pageText")
+                        val duplicate = if (passage.isNotBlank() || priorPassage.isNotBlank()) {
+                            // Matching previews cannot erase divergent retrieved text.
+                            passage.length >= 80 && passage.equals(priorPassage, ignoreCase = true)
+                        } else {
+                            snippet.length >= 80 &&
+                                snippet.equals(other.text("snippet"), ignoreCase = true) ||
+                                !fingerprint.truncated &&
+                                !prior.truncated &&
+                                fingerprint.match(prior, comparison) != null
+                        }
+                        duplicate && !AuthoritativeSearchEvidence.conflicts(task, listOf(other, source))
+                    }
+                ) {
+                    continue
+                }
+                reports += source to fingerprint
+            }
+            return reports.map { it.first }
+        }
+
+        /** Conservative publisher grouping. A count of groups is never a claim of independent reporting. */
+        fun publisher(source: JsonObject): String? {
+            val original = listOf("originalUrl", "syndicatedFrom", "canonicalUrl").firstNotNullOfOrNull { key -> host(source.text(key)) }
+            val domain = original ?: host(source.text("url")) ?: return null
+            val labels = domain.split('.')
+            val sharedCountrySuffix = labels.takeLast(2).joinToString(".") in setOf("co.uk", "com.au", "co.nz", "co.jp", "co.in", "com.br", "com.mx", "com.cn")
+            return labels.takeLast(if (sharedCountrySuffix) 3 else 2).joinToString(".")
+        }
+
+        private fun host(value: String): String? = runCatching {
+            if (value.length > 2048) return@runCatching null
+            val uri = URI(value)
+            uri.host?.lowercase(Locale.ROOT)?.removeSuffix(".")?.takeIf { uri.scheme in setOf("https", "http") && uri.userInfo == null }
+        }.getOrNull()
+
+        private fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+    }
+
+    val discoveryDirections: List<String> = when (effort) {
+        IntelligenceEffort.PRO -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
+        IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
+        IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
+        else -> emptyList()
+    }
+
+    fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
+        sources.isNotEmpty() &&
+            (requiresCorroboration || automaticReview && !AuthoritativeSearchEvidence.sufficient(task, sources)) &&
+            (AuthoritativeSearchEvidence.conflicts(task, sources) || supportedPublishers(sources) < 2)
+
+    private fun supportedPublishers(sources: List<JsonObject>): Int = distinctEvidence(task, sources)
+        .filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
+        .mapNotNull(::publisher).distinct().size
+
+    fun assess(
+        sources: List<JsonObject>,
+        attemptedReads: Int = 0,
+        verificationSearches: Int = 0,
+        stopReason: String = "ACQUISITION_FINISHED"
+    ): SearchEvidenceReceipt {
+        val pages = sources.count { it.text("pageText").isNotBlank() }
+        val distinctPages = distinctEvidence(task, sources.filter { it.text("pageText").isNotBlank() }).size
+        val publishers = sources.mapNotNull(::publisher).distinct().size
+        val titleOnly = sources.count { it.text("snippet").isBlank() && it.text("pageText").isBlank() }
+        val reasons = buildList {
+            if (sources.isEmpty()) add("NO_SOURCES")
+            if (distinctPages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
+            if (effort == IntelligenceEffort.INSTANT && distinctPages > 0 && !InstantSourceSelection.enough(task, sources)) {
+                add("RELEVANT_PAGE_EVIDENCE_MISSING")
+            }
+            if (requiresCorroboration && supportedPublishers(sources) < 2) add("CORROBORATING_PUBLISHER_MISSING")
+            if (requiresCorroboration &&
+                minimumPageReads >= 2 &&
+                supportedPublishers(sources.filter { it.text("pageText").isNotBlank() }) < 2
+            ) {
+                add("INDEPENDENT_PAGE_EVIDENCE_MISSING")
+            }
+            if (AuthoritativeSearchEvidence.conflicts(task, sources)) add("SOURCE_CONFLICT_UNRESOLVED")
+            if (sources.isNotEmpty() && titleOnly == sources.size) add("TITLE_ONLY_EVIDENCE")
+        }
+        return SearchEvidenceReceipt(
+            if (sources.isEmpty()) {
+                "BLOCKED"
+            } else if (reasons.isEmpty()) {
+                "EVIDENCE_READY_FOR_REVIEW"
+            } else {
+                "SOURCE_GAPS"
+            },
+            sources.size,
+            publishers,
+            titleOnly,
+            attemptedReads,
+            pages,
+            minimumPageReads,
+            verificationSearches,
+            reasons,
+            stopReason
+        )
+    }
+
+    /** Retained previews can settle the lead without satisfying this run's discovery objective. */
+    fun shouldExpandSearch(sources: List<JsonObject>, reusedEvidence: Boolean, reusedDiscovery: Boolean): Boolean =
+        shouldSeekCorroboration(sources) ||
+            discoveryDirections.isNotEmpty() &&
+            !reusedDiscovery &&
+            (reusedEvidence || !acquisitionReady(sources))
+
+    fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
+
+    fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
+        if (effort == IntelligenceEffort.PRO) append(ProResearchPresentation.guidance(task))
+        if (discoveryDirections.isNotEmpty()) {
+            append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
+        }
+        append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")
+            .append(receipt.publisherCount).append(" publisher groups, ").append(receipt.pagesRead).append(" pages read. ")
+        append("Different URLs and publisher groups do not establish independent reporting; check shared origins and syndication. ")
+        append("Only use the source records retained below for answer claims. ")
+        append("Check the passages supporting each relevant claim, event dates versus publication dates, and conflicting claims. ")
+        if (receipt.unresolvedReasons.isNotEmpty()) {
+            append("Unresolved acquisition limits: ").append(receipt.unresolvedReasons.joinToString()).append("; stop reason: ").append(receipt.completionReason).append(". ")
+            append("State a relevant limitation when the retained evidence cannot support the requested fact; do not describe the answer as independently verified. ")
+        }
+        append("Acquisition completion is not factual verification.\n")
+    }
+}
+
+/** Select one publisher for a quick lookup. Search results are discovery leads;
+ * only the selected site's pages are opened. Explicit verification still reports
+ * missing independent evidence through the normal evidence contract.
+ */
+internal object InstantSourceSelection {
+    private val news = Regex("""(?i)\b(?:news|breaking|today|latest|died|dead|alive|election)\b""")
+    private val newsHosts = setOf("reuters.com", "apnews.com", "bbc.com", "cbc.ca")
+    private val terms = Regex("""[\p{L}\p{N}]{3,}""")
+    private val stop = setOf("what", "when", "where", "which", "how", "why", "the", "and", "for", "does", "is", "are", "about", "latest", "current", "today", "verify", "whether")
+
+    fun host(source: JsonObject): String? = runCatching {
+        val uri = URI((source["url"] as? JsonPrimitive)?.content.orEmpty())
+        uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.")?.removeSuffix(".")
+            ?.takeIf { uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && uri.userInfo == null }
+    }.getOrNull()
+
+    fun enough(task: String, sources: List<JsonObject>): Boolean {
+        val query = terms.findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
+        if (query.isEmpty() || AuthoritativeSearchEvidence.conflicts(task, sources)) return false
+        return sources.any { source ->
+            val page = (source["pageText"] as? JsonPrimitive)?.content.orEmpty()
+            if (AuthoritativeSearchEvidence.focusedLookup(task)) {
+                return@any AuthoritativeSearchEvidence.sufficient(task, listOf(JsonObject(source + ("snippet" to JsonPrimitive(page)))))
+            }
+            val words = terms.findAll(page.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            page.length >= 40 && query.count { it in words } >= minOf(2, query.size)
+        }
+    }
+
+    fun select(task: String, sources: List<JsonObject>): List<JsonObject> {
+        val query = terms.findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
+        val official = AuthoritativeSearchEvidence.preferredDomains(task)
+        fun matches(host: String, domain: String) = host == domain || host.endsWith(".$domain")
+        fun score(source: JsonObject): Int {
+            val host = host(source) ?: return Int.MIN_VALUE
+            val text = listOf("title", "snippet").joinToString(" ") { (source[it] as? JsonPrimitive)?.content.orEmpty() }
+            val words = terms.findAll(text.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            val relevance = query.count { it in words }
+            if (relevance == 0 && query.isNotEmpty()) return 0
+            val authority = when {
+                official.any { matches(host, it) } -> 30
+                news.containsMatchIn(task) && newsHosts.any { matches(host, it) } -> 25
+                matches(host, "wikipedia.org") && !news.containsMatchIn(task) -> 20
+                else -> 0
+            }
+            return relevance * 10 + authority + if (text.length >= 64) 2 else 0
+        }
+        val ranked = sources.take(100).filter { host(it) != null }.sortedByDescending(::score)
+        val selected = ranked.firstOrNull() ?: return emptyList()
+        val publisher = host(selected)
+        return ranked.filter { host(it) == publisher }
+    }
+}

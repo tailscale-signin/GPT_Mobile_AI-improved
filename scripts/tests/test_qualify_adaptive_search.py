@@ -1,0 +1,102 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from qualify_adaptive_search import LEVELS, LIMITS, PAGES, RESULTS, OUTPUTS, WINDOWS, assess, plan
+
+
+class AdaptiveQualificationTest(unittest.TestCase):
+    """Synthetic journal records test the evaluator only."""
+
+    def setUp(self):
+        self.manifest = plan(485, 30)
+        self.events = []
+        self.trials = {}
+        for i, row in enumerate(self.manifest['trials']):
+            level, workload = row['effort'], row['workload']
+            self.trials[level, workload, row['repeat']] = row
+            row.update(runId=str(i), chat=str(i), profile='one', model='same', network='wifi',
+                       promptDigest=workload, healthy=True, fresh=True, correct=True,
+                       falseVerification=False, unnecessarySearches=0, invalidDispatches=0,
+                       appliedEffort=level, contextLimit=WINDOWS[level])
+            if workload == 'lookup':
+                row['reuseRunId'] = 'warm' + str(i)
+            for warm in range(2 if workload == 'lookup' else 1):
+                run = row['reuseRunId'] if warm else row['runId']
+                amount = int(not warm and workload != 'direct')
+                pages = 2 if workload == 'complex' and level == 'PRO' else 0
+                policy = dict(effort=level, engineLimit=LIMITS[level], pageLimit=PAGES[level],
+                              resultLimit=RESULTS[level], outputTarget=OUTPUTS[level],
+                              workingContextTarget=WINDOWS[level], allowed=True)
+                outcome = dict(policy, acceptedWorkingContext=WINDOWS[level], acceptedOutput=OUTPUTS[level],
+                               generalToolLimit=3, providerRequestEffort=level, physicalDispatches=amount, engineAttempts=amount,
+                               dispatchUnknown=0, logicalQueries=amount, cacheHits=warm,
+                               pageAttempts=pages, evidence=dict(sourceCount=2, pagesRead=pages,
+                               publisherCount=2, requiredPageReads=pages, unresolvedReasons=[],
+                               evidenceStatus='EVIDENCE_READY_FOR_REVIEW',
+                               factualVerification='NOT_ESTABLISHED_BY_ACQUISITION'))
+                for event in (dict(kind='INPUT_PERSISTED', monotonicNanos=0, searchEffort=policy),
+                              dict(kind='CACHE_OBSERVATION', searchEffort=outcome),
+                              dict(kind='FIRST_VISIBLE_TEXT', measured=True, fence=2,
+                                   monotonicNanos=100000000, outputOrigin='MODEL_TEXT'),
+                              dict(kind='RUN_TERMINAL', monotonicNanos=2000000000, fence=2, successful=True)):
+                    self.events.append(dict(event, processSession='p', runId=run, eventId=str(len(self.events)),
+                                            capturedAtMillis=len(self.events) * 2000))
+
+    def event(self, effort, workload, kind='CACHE_OBSERVATION', warm=False):
+        row = self.trials[effort, workload, 0]
+        run = row['reuseRunId'] if warm else row['runId']
+        return next(e for e in self.events if e['runId'] == run and e['kind'] == kind)
+
+    def assess(self):
+        return assess(self.manifest, self.events)
+
+    def test_complete_matched_campaign(self):
+        self.assertTrue(self.assess()['passed'])
+        self.assertEqual(450, len(self.manifest['trials']))
+        self.assertEqual(600, len(self.events) // 4)
+        self.assertEqual(plan(33, 30), plan(33, 30))
+        with self.assertRaises(ValueError):
+            plan(4, 29)
+
+    def test_fast_error_cannot_help_latency(self):
+        self.event('INSTANT', 'lookup', 'RUN_TERMINAL').update(successful=False, monotonicNanos=1)
+        report = self.assess()
+        cell = report['levels']['INSTANT']['lookup']
+        self.assertEqual(29, cell['completed'])
+        self.assertEqual(2000, cell['medianCompletionMs'])
+        self.assertIn('instant_lookup', report['violations'])
+
+    def test_reject_reused_run_and_invalid_environment(self):
+        row = self.trials['FAST', 'direct', 0]
+        row.update(model='other', invalidDispatches=1, runId=self.trials['PRO', 'lookup', 0]['runId'])
+        errors = self.assess()['violations']
+        self.assertTrue(any('reused journal' in e for e in errors))
+        self.assertIn('unmatched_inputs', errors)
+        self.assertIn('verification_or_provider_failure', errors)
+
+    def test_pro_evidence_must_be_real_and_reuse_fresh(self):
+        self.event('PRO', 'complex')['searchEffort']['evidence']['unresolvedReasons'] = ['PAGE_EVIDENCE_MISSING']
+        self.event('DEEP', 'lookup', warm=True)['searchEffort'].update(cacheHits=0, physicalDispatches=1)
+        errors = self.assess()['violations']
+        self.assertIn('insufficient_pro_evidence', errors)
+        self.assertIn('failed_fresh_reuse', errors)
+
+    def test_dispatch_and_policy_gates(self):
+        self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
+        self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096
+        self.trials['DEEP', 'lookup', 0]['appliedEffort'] = 'FAST'
+        errors = self.assess()['violations']
+        for gate in ('dispatch_budget_or_unknown', 'policy_mismatch', 'missing_provider_propagation'):
+            self.assertIn(gate, errors)
+
+    def test_latency_and_context_thresholds(self):
+        for e in self.events:
+            if e['kind'] == 'RUN_TERMINAL':
+                e['monotonicNanos'] = 6001000000
+        for row in self.manifest['trials']:
+            row['contextLimit'] = 4096
+        errors = self.assess()['violations']
+        for gate in ('instant_direct', 'instant_lookup', 'pro_medianContextLimit'):
+            self.assertIn(gate, errors)

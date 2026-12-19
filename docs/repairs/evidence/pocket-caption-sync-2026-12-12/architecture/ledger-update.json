@@ -1,0 +1,33 @@
+{
+  "result": "PASS",
+  "updated_evidence": "continuation-qualified-dependencies",
+  "requirement_count": 300,
+  "requirements_unchanged": true,
+  "requirements_sha256": "ce01bfd541c08a1c89a4469f8de7ea962faf95877a781f7634dd29cdf78ca915",
+  "unrelated_evidence_unchanged": true,
+  "unrelated_evidence_sha256": "d3ce76aaf5e67fd0a72a8ed01fb231dc49a1ac3e83365929c1fc94ae72db81e7",
+  "all_acceptance_satisfied_false": true,
+  "historical_receipt_unchanged": true,
+  "historical_receipt_sha256": "85c8622be65183a9357c1a9cd0f1070278e407f2692ca6a7f83acdfe0c8e56f4",
+  "commands": [
+    {
+      "command": [
+        "python3",
+        "scripts/check_intelligence_architecture.py",
+        "--write"
+      ],
+      "exit_code": 0,
+      "stdout": "Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/check_intelligence_architecture.py"
+      ],
+      "exit_code": 0,
+      "stdout": "Intelligence inventory: 300 unique requirements; paths, dependencies, evidence stages and generated views valid. Full acceptance remains unqualified.\n",
+      "stderr": ""
+    }
+  ]
+}

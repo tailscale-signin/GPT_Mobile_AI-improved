@@ -1,0 +1,14 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "25 authored-corpus and quality-report regression tests, including all 240 expected-answer controls and 240 wrong-answer controls; no model or device is invoked.",
+  "limitations": "Host-only deterministic contract checks; code/test existence and synthetic expected answers do not establish full product, provider, device or release qualification.",
+  "tests_passed": 25,
+  "test_exit": 0,
+  "source_sha256": {
+    "gateway/benchmarks/architecture_corpus.py": "57c85a51c3aa52edd3c9bf654414e7fe5f5b93848c1a0e914660dfcac55b78f4",
+    "gateway/benchmarks/architecture-corpus-v1.json": "3c9ce092bfbef3606b9c320265510b83e6c0868908064bba4402aa56402d4370",
+    "gateway/benchmarks/architecture_quality.py": "b1e3017f482c9a5e3b357cb2567b34b646816af141a5af81c506c072244d0b49",
+    "gateway/tests/test_gateway_architecture_corpus.py": "8dde516725dfadda5b5117a3b282273f816066f0745059effbf62f1e74826354",
+    "gateway/tests/test_gateway_architecture_quality.py": "7ece82805dedfa570552a8b162dc083a2ca860ffcf3e31fa6a241a8c9dfaa2cd"
+  }
+}

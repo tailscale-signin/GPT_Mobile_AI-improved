@@ -92,7 +92,7 @@ fun AddPlatformScreen(
     var apiUrl by remember { mutableStateOf("") }
     val apiTokens = remember { mutableStateListOf("") }
     var model by remember { mutableStateOf("") }
-    var isReasoningEnabled by remember { mutableStateOf(false) }
+    var isReasoningEnabled by remember { mutableStateOf(true) }
     var selectedConnectionUid by remember { mutableStateOf<String?>(null) }
     var createNewConnection by remember { mutableStateOf(true) }
     var connectionName by remember { mutableStateOf("") }
@@ -250,7 +250,7 @@ fun AddPlatformScreen(
                             profileLabels = emptyList()
                             maxToolCallsText = if (clientType == ClientType.FREE) "50" else ""
                             showAdvancedSettings = false
-                            isReasoningEnabled = clientType == ClientType.LLAMA
+                            isReasoningEnabled = clientType != ClientType.LITERT_LM
                             step = AddPlatformStep.DETAILS
                         }
                     )
@@ -567,9 +567,9 @@ fun AddPlatformScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.extended_thinking), style = MaterialTheme.typography.bodyLarge)
+                                    Text("Follow Instant–PRO", style = MaterialTheme.typography.bodyLarge)
                                     Text(
-                                        stringResource(R.string.extended_thinking_description),
+                                        "Allow the effort control to select supported reasoning. You can choose Always on or Always off in this profile's settings.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -62,6 +62,7 @@ data class GatewayJobSummary(
     @SerialName("server_now") val serverNow: Double? = null,
     @SerialName("queue_reason") val queueReason: String? = null,
     @SerialName("queue_position") val queuePosition: Int? = null,
+    @SerialName("queue_observation") val queueObservation: GatewayQueueObservation? = null,
     @SerialName("result_available") val resultAvailable: Boolean = false,
     @SerialName("allowed_actions") val allowedActions: List<String> = emptyList(),
     @SerialName("cancellation_requested") val cancellationRequested: Boolean = false,
@@ -138,7 +139,8 @@ data class GatewayConversationSnapshot(
     @SerialName("execution_binding") val executionBinding: JsonObject? = null,
     @SerialName("execution_mode") val executionMode: String? = null,
     @SerialName("context_variant") val contextVariant: GitHubContextVariant? = null,
-    @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null
+    @SerialName("next_action_policy") val nextActionPolicy: GitHubNextActionMode? = null,
+    @SerialName("github_host") val githubHost: String? = null
 )
 
 @Serializable
@@ -226,7 +228,8 @@ data class GatewayCommandReceipt(
     val base: String? = null,
     @SerialName("source_branch") val sourceBranch: String? = null,
     @SerialName("source_sha") val sourceSha: String? = null,
-    @SerialName("working_branch") val workingBranch: String? = null
+    @SerialName("working_branch") val workingBranch: String? = null,
+    @SerialName("github_host") val githubHost: String? = null
 )
 
 @Serializable

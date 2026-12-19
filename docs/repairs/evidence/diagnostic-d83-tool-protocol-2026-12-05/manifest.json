@@ -1,0 +1,75 @@
+{
+  "schema": "diagnostic.d83.tool-protocol-evidence.v1",
+  "date": "2026-12-05",
+  "integration_base": "71add40327465982fb0be86d467fee54cd9e1f16",
+  "implementation": "34fdd2a5b17a69934138909d181bff23838479ac",
+  "intent": "Preserve observed native versus prompt-bridge protocol through existing benchmark readiness/sample evidence without changing admission or qualification gates.",
+  "tests": {
+    "runner_and_settings": {
+      "run": 7,
+      "failed": 0
+    },
+    "serialization": {
+      "run": 2,
+      "failed": 0
+    },
+    "projection_loss_negative": {
+      "run": 7,
+      "failed": 3
+    }
+  },
+  "negative_control_status": "The deliberate removal compiles and is rejected by the three expected protocol regressions.",
+  "ports": "Existing checked-in fixture host provides Android/network/native boundary ports. Whole BenchmarkRunner, BenchmarkCaseExecution and BenchmarkExecutionPolicy execute the committed test fixtures.",
+  "qualification_limits": [
+    "No physical model generation or real tool protocol qualification",
+    "No Android APK, Hilt, Room or device lifecycle qualification",
+    "No live provider, network, GitHub or MCP request",
+    "Historical template/runtime fields remain unknown when the runtime does not report them"
+  ],
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "5527d6b573beda736e38eaba5edf4db0f9e1d8520930699b5e6fa5a466bfb7b5"
+    },
+    {
+      "path": "projection-loss-negative/output.json",
+      "sha256": "5afd29c139e307320e11bf62014825ca332c649430a763a376743286cda3fcd5"
+    },
+    {
+      "path": "projection-loss-negative/receipt.json",
+      "sha256": "848f4cd1a1ec70b1005aa354da4ddd03ff145b6cfa8d400f9600eb61d3e489ef"
+    },
+    {
+      "path": "protocol-host.py",
+      "sha256": "5a73f5eae5195905c986c08f1055ac9dced592bed7e7b517191eb05ad62a5ec0"
+    },
+    {
+      "path": "runner/output.json",
+      "sha256": "edda75c8c2701958f2196370bb02fec08f87a93a57d7172b840e5eaf29a350bb"
+    },
+    {
+      "path": "runner/receipt.json",
+      "sha256": "69715be49b41de52c7a2f627bc872e15b055d0667ac87d5c3963719f598cad8b"
+    },
+    {
+      "path": "runner/runtime-source-manifest.json",
+      "sha256": "2cfcdf8b2dfb686c9c5b045069d4993efd161cf7607285e8ccbe33d84357a3d2"
+    },
+    {
+      "path": "runner/source-manifest.json",
+      "sha256": "f14b5da940e67cd9833510fbfa69ef97c68e620179d1427d6d7eb938eaeaf53e"
+    },
+    {
+      "path": "serialization/output.json",
+      "sha256": "c42957cfa8499b7612f8a0d8db55ae0342d27fe5f999b23c0cc4550f7d3b594c"
+    },
+    {
+      "path": "serialization/receipt.json",
+      "sha256": "54feec1d48687665684f68b0ba4b57205d082a42069103f136741b057fde092c"
+    },
+    {
+      "path": "serialization-host.py",
+      "sha256": "b0a4f9a6b34145f110288e5ba92afe9adb71ed67f46421b2d3ec4da8e1945736"
+    }
+  ]
+}

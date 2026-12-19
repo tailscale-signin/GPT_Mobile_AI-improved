@@ -1,0 +1,11 @@
+{
+  "scope": "Equivalence of the only WorkspaceClient declaration compiled by the historical issue-intelligence JVM receipt. This is a byte comparison, not a test rerun or full native transport qualification.",
+  "base_revision": "972effd5a88c02410ee5779c61ab37c98b5f6c17",
+  "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+  "historical_receipt": "docs/repairs/evidence/gateway20-issue-intelligence-2026-12-11/receipt.json",
+  "historical_source_sha256": "1d23affe3fcde1f5e0f3a1bd990c373670128de5981101c3b7bcc03ce1a8a720",
+  "current_source_sha256": "f2d15ca644ecde44d7c74f1962c481c79ba3d8487c57dbc4ab5ba63367ec1c55",
+  "declaration": "        fun segment(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace(\"+\", \"%20\")",
+  "declaration_sha256": "8148a50a10f6bcbb2e5388bab0ef00a1649791fda50c3793f34ef579c6e73beb",
+  "unchanged": true
+}

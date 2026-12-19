@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,9 +40,9 @@ class ProgressiveGitHubPresetTest {
             assertEquals(initialNames.toString(), expected + ProgressiveToolCatalog.NAME, initial.map { it.name }.toSet())
             assertTrue(initial.sumOf { ProgressiveToolCatalog.schemaTokens(it) } <= ProgressiveToolCatalog.MAX_SCHEMA_TOKEN_ALLOWANCE)
             initial.filterNot { it.name == ProgressiveToolCatalog.NAME }.forEach { definition ->
-                assertSame(definitions.single { it.name == definition.name }, definition)
+                assertEquals(GitHubActionSchema.initialRead(definitions.single { it.name == definition.name }), definition)
             }
-            if (initialNames == setOf(primary.name)) assertSame(primary, catalog.selected(listOf(primary)).single())
+            if (initialNames == setOf(primary.name)) assertEquals(GitHubActionSchema.initialRead(primary), catalog.selected(listOf(primary)).single())
             assertFalse(catalog.selected(allowed - primary).any { it.name == primary.name })
         }
         for ((hidden, visible) in listOf(primary to compactPrimary, compactPrimary to primary)) {
@@ -51,8 +50,8 @@ class ProgressiveGitHubPresetTest {
             val catalog = ProgressiveToolCatalog(restricted, "check repo status", setOf(hidden.name, "github_context__absent"), githubMode = true)
             val initial = catalog.selected(restricted + catalog.definition)
             assertEquals(setOf(visible.name, compactSecondary.name, ProgressiveToolCatalog.NAME), initial.map { it.name }.toSet())
-            assertSame(visible, initial.single { it.name == visible.name })
-            assertSame(compactSecondary, initial.single { it.name == compactSecondary.name })
+            assertEquals(GitHubActionSchema.initialRead(visible), initial.single { it.name == visible.name })
+            assertEquals(GitHubActionSchema.initialRead(compactSecondary), initial.single { it.name == compactSecondary.name })
             assertFalse(initial.any { it.name == hidden.name || it.name == "github_context__absent" })
         }
     }

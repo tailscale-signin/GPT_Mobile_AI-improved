@@ -1,0 +1,9 @@
+test_only_complete_identical_runtime_matrix_passes_without_granting_release (test_gateway_compatibility.CompatibilityEvidenceTests.test_only_complete_identical_runtime_matrix_passes_without_granting_release) ... ok
+test_source_run_scope_runtime_and_authority_changes_are_rejected (test_gateway_compatibility.CompatibilityEvidenceTests.test_source_run_scope_runtime_and_authority_changes_are_rejected) ... ok
+test_missing_skipped_failed_and_duplicated_test_results_cannot_pass (test_gateway_compatibility.CompatibilityEvidenceTests.test_missing_skipped_failed_and_duplicated_test_results_cannot_pass) ... ok
+test_platforms_must_execute_same_cases_and_cannot_duplicate_a_cell (test_gateway_compatibility.CompatibilityEvidenceTests.test_platforms_must_execute_same_cases_and_cannot_duplicate_a_cell) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.174s
+
+OK

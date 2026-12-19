@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "implementationParent": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+  "fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "pythonTests": 1288,
+    "skipped": 7,
+    "log": "fast.log"
+  },
+  "android": {
+    "state": "NOT_RUN",
+    "reason": "Android SDK/toolchain unavailable; production memory gate reports UNKNOWN cgroup headroom and requires 8960 MiB verified headroom.",
+    "memoryGateExitCode": 1,
+    "log": "android-memory-gate.log"
+  },
+  "scope": "Canonical host repository checks; no Android/Room/Compose/device/live-provider integration claim.",
+  "hostFixtureNotes": "Fast log contains deliberate mocked memory, download, release and instrumentation scenarios from Python unit tests; those are not actual device or release executions.",
+  "changed_kotlin_lint": {
+    "exit": 0,
+    "files": 94,
+    "scope": "All Kotlin source and evidence-port files changed in this implementation against its parent; full PR lane remains hosted."
+  },
+  "changed_files_gitleaks": {
+    "exit": 0,
+    "files": 183,
+    "findings": 0,
+    "scope": "Current changed files copied at their repository-relative paths, scanned with the repository configuration; full-history scanning remains a separate hosted gate."
+  },
+  "merged_changed_kotlin_lint": {
+    "exit": 0,
+    "files": 192,
+    "base": "4ed495a612b2511e0219d045fc58867d4c6d6c00",
+    "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "Every current Kotlin source, test and evidence-port file changed by the integrated commits."
+  },
+  "integrated_parent": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+  "merged_canonical_fast": {
+    "exit": 0,
+    "test_cases": 1329,
+    "skipped": 7,
+    "receipt": "merged-fast-receipt.json"
+  },
+  "merged_gateway": {
+    "exit": 0,
+    "python_cases": 2625,
+    "skipped": 44,
+    "node_cases": 7,
+    "receipt": "merged-gateway-receipt.json"
+  },
+  "merged_changed_files_gitleaks": {
+    "exit": 0,
+    "files": 227,
+    "findings": 0,
+    "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "Current changed files at repository-relative paths, scanned with unchanged repository configuration; full-history scanning remains a separate hosted gate."
+  },
+  "followup_parent": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+  "followup_kotlin_lint": {
+    "exit": 0,
+    "files": 1,
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorderTest.kt",
+    "sha256": "a91d85f716f64319b92fcd1b0567a51f9991ef1d52dfd9a277e3f6a10fb83af1",
+    "scope": "The single added Kotlin fixture edit, independently checked with the unchanged ktlint1.3.1 gate; all prior192 files remain unchanged."
+  },
+  "followup_schedule_tests": {
+    "exit": 0,
+    "tests": 11,
+    "platform": "Linux",
+    "command": "PYTHONPATH=gateway /workspace/scratch/9c85f625932e/intake/gateway-test-venv/bin/python -m unittest discover -s gateway/tests -p test_gateway_schedule_recovery.py -v",
+    "scope": "The schedule recovery suite passes after explicitly closing the legacy database fixture; actual Windows execution remains hosted."
+  },
+  "hosted_feature_android_compile": {
+    "state": "PASS",
+    "commit": "93a8521c326a53add193df9f4d95d9ba7ba384d5",
+    "workflowRun": 47714678110,
+    "job": 146288173321,
+    "steps": [
+      "Generate application sources",
+      "Generate application annotations",
+      "Compile application sources"
+    ],
+    "scope": "Hosted production KSP/KAPT and compileDebugKotlin/compileDebugJavaWithJavac succeeded. No unit execution, AndroidTest or benchmark compilation, Compose rendering, device, release or later-head qualification is implied."
+  },
+  "followup_combined_changed_files_gitleaks": {
+    "exit": 0,
+    "files": 229,
+    "findings": 0,
+    "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "All current implementation and follow-up changed files copied at repository-relative paths and scanned with unchanged repository configuration. Full ancestry is a separate hosted gate."
+  },
+  "latest_extension_parent": "6bb82b86e1496f7947ed23767f67f30624557ba4",
+  "diagnostic_fixture_type_repair": {
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
+    "sha256": "cff2ac04a73531fe5862e0aec39b621a5c9787defb244edc8210d884dd810731",
+    "ktlint_exit": 0,
+    "compiler_errors_before_fix": 3,
+    "change": "Explicit Any element type at the three mixed SQL bind arrays; identical SQL, values and assertions.",
+    "hosted_run": 47717591172,
+    "hosted_job": 146297520870,
+    "hosted_production_compile": "PASS",
+    "hosted_unit_compile_before_fix": "FAIL",
+    "hosted_unit_execution_before_fix": "SKIPPED",
+    "updated_head_unit_verification": "PENDING"
+  },
+  "latest_extension_changed_files_gitleaks": {
+    "exit": 0,
+    "files": 358,
+    "findings": 0,
+    "base": "fa4fbcab32c77da60d5ce806c8b6a0fa54512de1",
+    "scope": "All current implementation, concurrent extension and follow-up changed files; full ancestry remains a hosted gate."
+  }
+}

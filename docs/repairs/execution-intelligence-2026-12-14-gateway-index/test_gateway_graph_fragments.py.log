@@ -1,0 +1,14 @@
+test_fragment_reconstruction_streams_one_query_and_reads_one_batch_key (test_gateway_graph_fragments.FragmentStorageTests.test_fragment_reconstruction_streams_one_query_and_reads_one_batch_key) ... ok
+test_interrupted_checkpoint_rolls_back_new_fragments_root_and_summary (test_gateway_graph_fragments.FragmentStorageTests.test_interrupted_checkpoint_rolls_back_new_fragments_root_and_summary) ... ok
+test_legacy_snapshot_is_read_and_migrates_only_at_a_successful_save (test_gateway_graph_fragments.FragmentStorageTests.test_legacy_snapshot_is_read_and_migrates_only_at_a_successful_save) ... ok
+test_measured_headroom_admits_separate_fragments_but_preserves_per_record_limit (test_gateway_graph_fragments.FragmentStorageTests.test_measured_headroom_admits_separate_fragments_but_preserves_per_record_limit) ... ok
+test_missing_fragment_fails_closed_and_lost_key_is_never_replaced (test_gateway_graph_fragments.FragmentStorageTests.test_missing_fragment_fails_closed_and_lost_key_is_never_replaced) ... ok
+test_resumed_batch_serializes_only_new_files_and_checks_retained_payloads (test_gateway_graph_fragments.FragmentStorageTests.test_resumed_batch_serializes_only_new_files_and_checks_retained_payloads) ... ok
+test_retention_collects_only_unowned_fragments_and_keeps_shared_revision_bytes (test_gateway_graph_fragments.FragmentStorageTests.test_retention_collects_only_unowned_fragments_and_keeps_shared_revision_bytes) ... ok
+test_unchanged_fragments_are_not_reencrypted_and_changed_revision_reuses_them (test_gateway_graph_fragments.FragmentStorageTests.test_unchanged_fragments_are_not_reencrypted_and_changed_revision_reuses_them) ... ok
+test_unchanged_storage_bound_rolls_back_oversized_fragment (test_gateway_graph_fragments.FragmentStorageTests.test_unchanged_storage_bound_rolls_back_oversized_fragment) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.194s
+
+OK

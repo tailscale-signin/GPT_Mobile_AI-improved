@@ -13,6 +13,7 @@ internal object GitHubRuntimeIdentity {
         put("version_code", BuildConfig.VERSION_CODE)
         put("build_type", BuildConfig.BUILD_TYPE)
         put("app_source_sha", BuildConfig.APP_COMMIT)
+        if (BuildConfig.APP_SOURCE_REPOSITORY.isNotEmpty()) put("app_source_repository", BuildConfig.APP_SOURCE_REPOSITORY)
         put("identity_source", "RUNNING_PROCESS_BUILD_CONFIG")
         put(
             "device_environment",

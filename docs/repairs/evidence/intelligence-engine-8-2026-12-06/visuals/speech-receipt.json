@@ -1,0 +1,52 @@
+{
+  "scope": "Actual complete VoiceSpeechText, VoiceSpeechBuffer, reasoning/pronunciation/phrase helpers and complete VoiceSpeechTextTest. Exact source slices retain speechChunks from VoiceSession, locale identity, feedback DTO and opening-word constant. Two unused optional native metadata fields have type-only ports. No full VoiceSession, Android, lifecycle, playback engine, device or human-hearing qualification.",
+  "whole": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/ReasoningTagScanner.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpokenLead.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseBoundaries.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechTextTest.kt"
+  ],
+  "slices": [
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt",
+      "compiled": "SpeechChunks.kt",
+      "sha256": "c4b71645a212dd47471ca07da83a21e6fc4fb0eb15f32a5dca798393d8569798"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt",
+      "compiled": "VoiceLanguageIdentity.kt",
+      "sha256": "f7ac9f3ca5df391281ab0c0be27a49c4b1d3df38672d271a14758a41ea98e50b"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt",
+      "compiled": "SpeechFeedback.kt",
+      "sha256": "ee360ad222908e31cf28bcbe87281082ffc3694f288221f949c00be2e91ffc6b"
+    }
+  ],
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechText.kt": "271b631d251032b77a67614c2d34d67db33214cb6be04e0fcb9a53c897b04727",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt": "3eed4d9175d2bb1b6d39b9b5a4f33b41740a41201c1b12f25c4719b327f6fa27",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/ReasoningTagScanner.kt": "c4e398159fbe183935089dc7b82ac3ded7db1c71c72cd9a92147f94de47f8c12",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpokenLead.kt": "7152bd7516382ca313488316e273c08b8daa33abe5744e70a58408fdf47eddea",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePhraseBoundaries.kt": "7a3fd7fcf7ff96ce62c225351c4093677ef894a1bd93a2d49bb0a12a5fa52e6e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationOverrides.kt": "780e1a223e9c22a68241681c4a58480ef5f1debe21e3cc3cc234e0115deb75d8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalizedVoiceReadings.kt": "ca0f2409c6b2258c6f07baa6453058c78532c6e38cd5686636e003baf85ef319",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePronunciationLocales.kt": "fcbe22be51e2b260d8df714015b6d0a67a119fcc6a4cf85b20db88b4b2cb543d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechTextTest.kt": "74c7d9aba4b8f2a88b95448223f84541642ba3d77aa4f2ec21a78e7f5f78e6ad",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSession.kt": "befe137247a710165a49a4c686f38994d76afb5d37aacd2de7acb68b011ebc3b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceLanguageIdentity.kt": "c145e8dda6416f64bc156771a80b5a6f9816a24054f4a20b9d552cc2ea1f5163",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt": "040b699117d7cd1ac645628c29dda2d09c502560f3d7f71c3732b2a613b44e51"
+  },
+  "ports": {
+    "NativeMetadataPorts.kt": "183630f90ca2dacf47c39c282ce1b9c0f29060eae39a6fcf5baa0874b4976804"
+  },
+  "compile_exit": 0,
+  "test_exit": 0
+}

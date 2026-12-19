@@ -1,0 +1,30 @@
+{
+  "base_sha": "88c99eaaad141ec590bed4ec68687dd14896dc1a",
+  "started_at": "2026-11-28T21:55:06.960183+00:00",
+  "harness_sha256": "c32cfbf0d1855bb9633793a24984cda66ff41b3ae450012cc6beb893358f3872",
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt": "eaaeb964dde8b4c83eb326482ec822357bf028b8750f4ea0a20ba7c863787a11",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt": "8de48ad4d43cc54e1ba48071490cb8a30646628bb4624da3295a87378ecbb211",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt": "cb56393312b97965d50c3736c01ec5b261410faa89e5ba7cbfcbbea8f55c3787"
+  },
+  "whole_sources_and_tests": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEffectiveRecovery.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBlockedExtractionRecoveryTest.kt"
+  ],
+  "declaration_slices": [
+    {
+      "parent": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderRecoveryFailure.kt",
+      "declaration": "ProviderRecoveryFailure.CODES",
+      "source": "val CODES = setOf(\"PROVIDER_WAIT_CHECKPOINT_CHANGED\", \"PROVIDER_WAIT_EVIDENCE_UNAVAILABLE\", \"PROVIDER_WAIT_OUTCOME_UNKNOWN\", \"PROVIDER_WAIT_TASK_CHANGED\", \"PROVIDER_WAIT_CHECKPOINT_INVALID\", \"PROVIDER_WAIT_INPUT_CHANGED\", \"PROVIDER_WAIT_PREFIX_CHANGED\", \"PROVIDER_WAIT_REVIEW_REQUIRED\", \"RESEARCH_RECOVERY_ACTION_CHANGED\")"
+    }
+  ],
+  "unused_throwing_ports": {
+    "UnusedPublicationReadBoundary.kt": "package dev.chungjungsoo.gptmobile.data.permissions\nimport kotlinx.serialization.json.JsonObject\ninternal object GitHubAuthorizationBoundary {\n    fun isReplayableRead(tool: String, arguments: JsonObject): Boolean = error(\"Unexercised publication-text boundary\")\n}\n"
+  },
+  "scope": "Whole production GitHubEffectiveRecovery routing and whole standard repository blocked-extraction regression class. Exact production recovery-code set; unused publication-text read classifier throws. No full Android session or aggregate EvidencePolicy renderer validation.",
+  "compile_exit": 0,
+  "junit_exit": 0,
+  "junit_tests_run": 6,
+  "finished_at": "2026-11-28T21:55:12.906830+00:00",
+  "source_changed_after_snapshot": []
+}

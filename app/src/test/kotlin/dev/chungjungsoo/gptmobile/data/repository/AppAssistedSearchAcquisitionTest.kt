@@ -1,0 +1,102 @@
+package dev.chungjungsoo.gptmobile.data.repository
+
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+
+class AppAssistedSearchAcquisitionTest {
+    private fun cases() = AppSearchAcquisitionCases {
+        mockk<ToolTraceSession>().also { trace ->
+            coEvery { trace.start(any()) } returns mockk<ToolEvent>(relaxed = true)
+            coEvery { trace.finish(any(), any()) } returns null
+        }
+    }
+
+    @Test fun proPacketSharesCapacityAndPreservesDisputedFigures() = cases().proPacketSharesCapacityAndPreservesDisputedFigures()
+
+    @Test fun randomizedEffortOrderRecoversOnlyEligibleEvidence() = runBlocking { cases().randomizedEffortOrderRecoversOnlyEligibleEvidence() }
+
+    @Test fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() = runBlocking { cases().preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() }
+
+    @Test fun healthyColdEngineGetsEnoughTimeAndCooldownExpires() = runBlocking { cases().healthyColdEngineGetsEnoughTimeAndCooldownExpires() }
+
+    @Test fun proReadsTwoOriginsAndStopsAfterUsefulCorroboration() = runBlocking { cases().proReadsTwoOriginsAndStopsAfterUsefulCorroboration() }
+
+    @Test fun authorizedReaderSurvivesProviderSchemaDeferralAndOwnsAcquisition() = runBlocking { cases().authorizedReaderSurvivesProviderSchemaDeferralAndOwnsAcquisition() }
+
+    @Test fun insufficientFocusedLookupsReachHealthyThirdEngineWithinSharedEffort() = runBlocking { cases().insufficientFocusedLookupsReachHealthyThirdEngineWithinSharedEffort() }
+
+    @Test fun adequateFocusedEvidenceAvoidsUnneededWorkAtEveryEffort() = runBlocking { cases().adequateFocusedEvidenceAvoidsUnneededWorkAtEveryEffort() }
+
+    @Test fun aggregatePreservesDeclaredSourceOriginForAcquisitionAssessment() = runBlocking { cases().aggregatePreservesDeclaredSourceOriginForAcquisitionAssessment() }
+
+    @Test fun appOwnsLegacyAcquisitionWithoutAnEffortOverride() = runBlocking { cases().appOwnsLegacyAcquisitionWithoutAnEffortOverride() }
+
+    @Test fun taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() = runBlocking { cases().taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() }
+
+    @Test fun constrainedPageBudgetCannotBecomeACompletedBroadInvestigation() = runBlocking { cases().constrainedPageBudgetCannotBecomeACompletedBroadInvestigation() }
+
+    @Test fun readFailuresAndBudgetStopsRemainExplicitEvidenceGaps() = runBlocking { cases().readFailuresAndBudgetStopsRemainExplicitEvidenceGaps() }
+
+    @Test fun unavailableReaderDoesNotClaimReadOrIndependentVerification() = runBlocking { cases().unavailableReaderDoesNotClaimReadOrIndependentVerification() }
+
+    @Test fun offlineRequestCannotReachAggregateOrReader() = runBlocking { cases().offlineRequestCannotReachAggregateOrReader() }
+
+    @Test fun normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() = runBlocking { cases().normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() }
+
+    @Test fun settledSearchFailuresProduceQualifiedPartialPackets() = runBlocking { cases().settledSearchFailuresProduceQualifiedPartialPackets() }
+
+    @Test fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() = runBlocking { cases().spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() }
+
+    @Test fun searchAllowanceFailureNamesTheLimitAndPreservesTheOriginalCause() = runBlocking { cases().searchAllowanceFailureNamesTheLimitAndPreservesTheOriginalCause() }
+
+    @Test fun searchRecoveryVetoesAndUnresolvedDebtSurviveTheChatBoundary() = runBlocking { cases().searchRecoveryVetoesAndUnresolvedDebtSurviveTheChatBoundary() }
+
+    @Test fun unresolvedSearchSourcesNeverBecomeReusableInstantEvidence() = runBlocking { cases().unresolvedSearchSourcesNeverBecomeReusableInstantEvidence() }
+
+    @Test fun unresolvedPartialSourcesStopProVerificationAndPageReadsBeforeTheWriter() = runBlocking { cases().unresolvedPartialSourcesStopProVerificationAndPageReadsBeforeTheWriter() }
+
+    @Test fun settledEmptyAggregateKeepsNoResultsGuidance() = runBlocking { cases().settledEmptyAggregateKeepsNoResultsGuidance() }
+
+    @Test fun verificationDebtPreservesChildCauseAndBlocksPageAcquisition() = runBlocking { cases().verificationDebtPreservesChildCauseAndBlocksPageAcquisition() }
+
+    @Test fun pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() = runBlocking { cases().pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() }
+
+    @Test fun laterReconciliationEvictsReusablePreviewsAcrossEffortLevels() = runBlocking { cases().laterReconciliationEvictsReusablePreviewsAcrossEffortLevels() }
+
+    @Test fun normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() = runBlocking { cases().normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() }
+
+    @Test fun contextFittingUsesRequestedSourceLimitAndDeeperPassages() {
+        cases().contextFittingUsesRequestedSourceLimitAndDeeperPassages()
+    }
+
+    @Test fun trustedReadOnlyPartialSearchUsesOnlySettledSourcesWithoutCachingOrReplay() = runBlocking { cases().trustedReadOnlyPartialSearchUsesOnlySettledSourcesWithoutCachingOrReplay() }
+
+    @Test fun unresolvedTimeoutCannotRetainSuccessfulSiblingsAcrossSearches() = runBlocking { cases().unresolvedTimeoutCannotRetainSuccessfulSiblingsAcrossSearches() }
+
+    @Test fun mixedEffectsRevocationAndUnsupportedReceiptsCannotUsePartialReadEvidence() = runBlocking { cases().mixedEffectsRevocationAndUnsupportedReceiptsCannotUsePartialReadEvidence() }
+
+    @Test fun cancellationAfterReadAggregationCannotPublishLatePartialEvidence() = runBlocking { cases().cancellationAfterReadAggregationCannotPublishLatePartialEvidence() }
+
+    @Test fun typedCompactionRetainsConcurrentUnicodeAndCapacityFixtures() = cases().typedCompactionRetainsConcurrentUnicodeAndCapacityFixtures()
+
+    @Test fun tinyEvidenceCapacityNeverThrowsOrExceedsItsAcceptedBound() = cases().tinyEvidenceCapacityNeverThrowsOrExceedsItsAcceptedBound()
+
+    @Test fun blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery() = cases().blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery()
+
+    @Test fun excerptsPreserveAdjacentTextAndWholeSentences() = cases().excerptsPreserveAdjacentTextAndWholeSentences()
+
+    @Test fun cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() = runBlocking { cases().cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() }
+
+    @Test fun manyShortSentencesStayBoundedWithoutRepeatedPacketRendering() = cases().manyShortSentencesStayBoundedWithoutRepeatedPacketRendering()
+
+    @Test fun unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() = runBlocking { cases().unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() }
+
+    @Test fun completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() = runBlocking { cases().completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() }
+
+    @Test fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
+        cases().evidenceCharacterAllowanceHonorsUtf8AndContextCeilings()
+    }
+}

@@ -1,0 +1,24 @@
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubCapabilityConformance.kt:37:76: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    (arguments?.text("action").isNullOrBlank() || arguments?.text("action") == action)
+                                                                           ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubChecklistBudget.kt:48:78: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        (budget?.get("used") as? JsonPrimitive)?.intOrNull != null && (budget?.get("limit") as? JsonPrimitive)?.intOrNull != null
+                                                                             ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubExecutionLedger.kt:25:26: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                execution?.text("upstream_execution_state") == "COMPLETED" -> ReceiptState.COMPLETED
+                         ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubIntegrationAcceptance.kt:51:33: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                            plan?.text("request_digest") == GitHubEvidenceBook.digest(task) &&
+                                ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubIntegrationAcceptance.kt:53:78: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                        valid to if (valid) "Saved prerequisites for ${states?.size} in-scope actions before bulk execution." else "The pre-execution capability classification for this task and catalog is missing."
+                                                                             ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubInventoryObservation.kt:97:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubSelfTestGraph.kt:23:19: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            (state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) || state?.let { qualifiedSample(it, preparation) } == true)
+                  ^^
+/workspace/scratch/9c78770f08b5/analysis/pagination-scope-cc/immutable-baseline/sources/GitHubSelfTestGraph.kt:23:114: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            (state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) || state?.let { qualifiedSample(it, preparation) } == true)
+                                                                                                                 ^^

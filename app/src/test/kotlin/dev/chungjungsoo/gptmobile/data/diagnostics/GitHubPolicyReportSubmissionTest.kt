@@ -19,6 +19,7 @@ class GitHubPolicyReportSubmissionTest {
     private val origin = "https://reports.example.invalid"
     private val feature = IssueReportDiagnostics.POLICY_SELECTION_FEATURE
     private val newNames = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
+    private val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
     private val report = IssueReport("75d84431-c695-4ff4-973b-3a80d63d5993", "debug", "1.0", 1, "abcdef0", "16", 36, "Fixture", feature = "chat", errorCode = "CHAT_FAILED")
 
     @Test fun newPolicyNamesRequireMatchingReporterBeforeApprovedDispatch() {
@@ -38,7 +39,7 @@ class GitHubPolicyReportSubmissionTest {
 
     @Test fun clippedPolicyCardinalityNegotiatesWhenNewNamesAreNotInTheSample() {
         for (count in 82..84) {
-            val approved = reportFor((IssueReportIncidentCapsule.policyFieldNames - "devicePrivacy").sorted().take(count))
+            val approved = reportFor((IssueReportIncidentCapsule.policyFieldNames - "devicePrivacy" - crawlerNames).sorted().take(count))
             val snapshot = requireNotNull(approved.context?.diagnostics)
             val retained = requireNotNull(snapshot.values["changed_policy_fields"] as? JsonArray)
             assertEquals(8, retained.size)
@@ -51,7 +52,7 @@ class GitHubPolicyReportSubmissionTest {
     }
 
     @Test fun legacyPolicyEvidenceStillUsesExistingReporterCapabilities() {
-        val legacyNames = IssueReportIncidentCapsule.policyFieldNames - newNames - "devicePrivacy"
+        val legacyNames = IssueReportIncidentCapsule.policyFieldNames - newNames - "devicePrivacy" - crawlerNames
         assertEquals(81, legacyNames.size)
         for (names in listOf(listOf("githubProfileOverride.sampling"), legacyNames.sorted())) {
             val approved = reportFor(names)
@@ -86,6 +87,7 @@ class GitHubPolicyReportSubmissionTest {
         val required = requireNotNull(approved.context?.diagnostics).requiredServiceFeatures()
         assertEquals(needsUpdate, capability in required)
         assertTrue("CHANGED_POLICY_FIELDS_V1" in required)
+        assertTrue(IncidentEpisodeDiagnostics.FEATURE in required)
         var compatible = false
         var dispatched = 0
         val posted = mutableListOf<String>()
@@ -94,7 +96,7 @@ class GitHubPolicyReportSubmissionTest {
             val request = chain.request()
             requests += request.method
             val body = if (request.method == "GET") {
-                assertEquals("$origin/health/ready" + if (needsUpdate) "?capabilities=extended" else "", request.url.toString())
+                assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
                 buildJsonObject {
                     put("service", "gpt-mobile-issue-reporter")
                     put("version", 2)

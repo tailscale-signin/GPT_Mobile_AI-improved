@@ -13,11 +13,52 @@ import threading
 import time
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from .contracts import CrawlerError, canonical_json, digest, require, url_identity
+from .intelligence import http_freshness
 
 PINS = {"trafilatura": "2.3.1", "crawl4ai": "0.9.5", "scrapling": "0.5", "docling": "2.129.0"}
+
+
+def archive_provenance(requested_url, resolved_url):
+    """Classify explicit Wayback replay URLs without rewriting or fetching another URL."""
+    import re
+    from datetime import datetime, timezone
+
+    def replay(url):
+        parsed = urlsplit(url)
+        if parsed.hostname != "web.archive.org":
+            return None
+        match = re.fullmatch(r"/web/([0-9]{1,14})(id_)?/(https?://.+)", parsed.path)
+        if not match:
+            return None
+        original = match.group(3) + ("?" + parsed.query if parsed.query else "")
+        try:
+            original = url_identity(original)
+        except CrawlerError:
+            return None
+        return match.group(1), match.group(2), original
+
+    requested, resolved = replay(requested_url), replay(resolved_url)
+    if not requested and not resolved:
+        require(not any(urlsplit(url).hostname == "web.archive.org" and urlsplit(url).path.startswith("/web/") for url in (requested_url, resolved_url)),
+                "Archive index or unsupported replay URL is not dated source evidence.", "SOURCE_CHANGED")
+        return None
+    require(requested is not None and resolved is not None, "Archive replay identity could not be retained.", "SOURCE_CHANGED")
+    timestamp, modifier, original = resolved
+    require(len(timestamp) == 14, "Archive did not identify a dated capture.", "SOURCE_CHANGED")
+    try:
+        capture = datetime.strptime(timestamp, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise CrawlerError("SOURCE_CHANGED", "Archive returned an invalid capture timestamp.") from None
+    require(original == requested[2], "Archive redirected to a different original source.", "SOURCE_CHANGED")
+    return {"kind": "archive", "provider": "internet_archive_wayback",
+            "originalUrl": original, "requestedReplayUrl": requested_url,
+            "resolvedReplayUrl": resolved_url, "requestedTimestamp": requested[0],
+            "resolvedTimestamp": timestamp, "captureTime": capture.isoformat(),
+            "captureTimeBasis": "resolved_replay_url", "rawReplayRequested": modifier == "id_",
+            "liveContentVerified": False}
 
 
 def installed_version(name):
@@ -54,8 +95,29 @@ class MetadataParser(HTMLParser):
 
 
 class Extractor:
-    def __init__(self, max_output_bytes=8 * 1024 * 1024, timeout=25, enable_ocr=False):
+    def __init__(self, max_output_bytes=8 * 1024 * 1024, timeout=25, enable_ocr=False, enable_crawl4ai_markdown=False):
         self.max_output_bytes, self.timeout, self.enable_ocr = max_output_bytes, timeout, enable_ocr
+        self.enable_crawl4ai_markdown = enable_crawl4ai_markdown
+
+    def html_candidates(self):
+        # These are parsers of the same retained artifact, not network readers.
+        candidates = ["trafilatura", "scrapling"]
+        if self.enable_crawl4ai_markdown:
+            candidates.append("crawl4ai")
+        return [engine for engine in candidates if installed_version(engine) == PINS[engine]]
+
+    def _html_text(self, artifact, cancelled):
+        for engine in self.html_candidates():
+            require(not cancelled.is_set(), "Extraction cancelled.", "CANCELLED")
+            try:
+                text = self._process(artifact, engine, cancelled)
+            except CrawlerError as error:
+                if error.code not in {"PARSE_FAILED", "ENGINE_UNAVAILABLE"}:
+                    raise
+                continue
+            if text.strip():
+                return text, engine, PINS[engine]
+        return "", None, None
 
     def ocr_ready(self):
         if not self.enable_ocr or not shutil.which("pdftoppm") or not shutil.which("tesseract"):
@@ -68,21 +130,33 @@ class Extractor:
 
     def health(self):
         versions = {name: installed_version(name) for name in PINS}
-        return {"versions": versions, "requiredVersions": PINS, "htmlReady": versions["trafilatura"] == PINS["trafilatura"],
+        return {"versions": versions, "requiredVersions": PINS, "htmlReady": bool(self.html_candidates()),
+                "htmlCandidateEngines": self.html_candidates(),
+                "crawl4aiMarkdownConfigured": self.enable_crawl4ai_markdown,
+                "crawl4aiMarkdownInstalled": versions["crawl4ai"] == PINS["crawl4ai"],
+                "crawl4aiMarkdownMode": "captured_bytes_only",
                 "pdfTextReady": shutil.which("pdftotext") is not None,
+                "jsonReady": True, "jsonMode": "captured_bytes_only",
+                "csvReady": True, "xmlDiscoveryReady": True, "xmlDiscoveryMode": "captured_bytes_only",
+                "archiveReplayMode": "explicit_wayback_url_only", "archiveAutomaticFallback": False,
                 "browserReady": False, "browserReason": "Metered browser egress qualification pending",
                 "ocrReady": self.ocr_ready(), "ocrReason": "Opt-in English OCR; requires local pdftoppm, Tesseract and eng traineddata; at most three pages",
                 "ocrPageLimit": 3, "ocrLanguage": "eng"}
 
     def extract(self, response, scope, cancelled):
-        if response.status in (401, 403):
+        if response.status == 402:
+            raise CrawlerError("SOURCE_PAYMENT_REQUIRED", "The source requires payment; no alternate access will be attempted.")
+        if response.status in (401, 403, 407, 451):
             raise CrawlerError("LOGIN_REQUIRED", "The source requires access that this reader does not have.")
         if response.status == 429:
             raise CrawlerError("RATE_LIMITED", "The source rate limit was reached.")
         require(200 <= response.status < 300, "The source returned an unsuccessful HTTP status.", "HTTP_ERROR")
         mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        provenance = archive_provenance(response.requested_url, response.resolved_url)
         metadata = MetadataParser()
         ocr_used = False
+        discovery_only = False
+        discovered_links = []
         if response.body.startswith(b"%PDF-"):
             method, engine, version = "pdf_text", "pdftotext", "system"
             text = self._process(response.body, "pdf", cancelled)
@@ -97,16 +171,34 @@ class Extractor:
             title = " ".join(metadata.title).strip().lower()
             require(not (metadata.password and any(word in title for word in ("log in", "login", "sign in", "access"))), "The returned page is a login wall.", "LOGIN_REQUIRED")
             require(not any(word in title for word in ("verify you are human", "just a moment", "access denied")), "The source returned an access challenge.", "BLOCKED")
-            method, engine, version = "html", "trafilatura", PINS["trafilatura"]
-            text = self._process(response.body, engine, cancelled)
-            if not text.strip() and installed_version("scrapling") == PINS["scrapling"]:
-                text = self._process(response.body, "scrapling", cancelled)
-                engine, version = "scrapling", PINS["scrapling"]
+            require(bool(self.html_candidates()), "Install a pinned local HTML extraction component.", "ENGINE_UNAVAILABLE")
+            method = "html"
+            text, engine, version = self._html_text(response.body, cancelled)
+            if engine == "crawl4ai":
+                method = "html_markdown"
             if not text.strip() and metadata.script_count:
                 raise CrawlerError("ENGINE_UNAVAILABLE", "This page needs rendering; the metered browser component is not ready.")
             limitations = ["Extraction completeness and scientific quality have not been appraised."]
-        elif mime == "text/plain":
-            method, engine, version = "plain_text", "utf8", "1"
+        elif mime == "application/json" or mime.endswith("+json"):
+            require(not response.truncated, "A truncated JSON artifact cannot be validated as a complete document.", "PARSE_FAILED")
+            method, engine, version = "structured_json", "json", "1"
+            text = self._process(response.body, engine, cancelled)
+            limitations = ["JSON syntax was validated; schema, field semantics and factual quality were not independently verified."]
+        elif mime in ("text/csv", "application/csv", "text/tab-separated-values"):
+            require(not response.truncated, "A truncated table cannot be validated as a complete document.", "PARSE_FAILED")
+            method, engine, version = "structured_table", "tsv" if mime == "text/tab-separated-values" else "csv", "1"
+            text = self._process(response.body, engine, cancelled)
+            limitations = ["Delimited text syntax was checked; column meanings, units and factual quality were not verified."]
+        elif mime in ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml") or mime.endswith("+xml"):
+            require(not response.truncated, "A truncated XML artifact cannot be validated.", "PARSE_FAILED")
+            extracted = json.loads(self._process(response.body, "xml", cancelled))
+            text, discovered_links = extracted["text"], extracted["links"]
+            discovery_only = extracted["discoveryOnly"]
+            method, engine, version = extracted["method"], "xml", "1"
+            limitations = (["This feed or sitemap is a discovery index, not a complete article or verification of its linked sources."]
+                           if discovery_only else ["XML syntax was checked; schema and factual quality were not verified."])
+        elif mime in ("text/plain", "text/markdown", "text/x-markdown"):
+            method, engine, version = ("markdown" if mime != "text/plain" else "plain_text"), "utf8", "1"
             text = response.body.decode("utf-8", errors="replace")
             limitations = ["Source completeness has not been independently verified."]
         else:
@@ -115,21 +207,26 @@ class Extractor:
         require(bool(text), "No readable text was recovered; OCR or another permitted format may be needed.", "PARSE_FAILED")
         require(not cancelled.is_set(), "Extraction cancelled.", "CANCELLED")
         links = []
-        for value in metadata.links:
+        # A replay is historical evidence, not authorization to visit live links or other snapshots.
+        for value in ([] if provenance else metadata.links + discovered_links):
             try:
                 links.append(url_identity(urljoin(response.resolved_url, value)))
             except CrawlerError:
                 continue
+        if provenance:
+            limitations.append("Historical archive replay; the recorded capture timestamp is taken from the resolved replay URL, not an independent attestation of live or archived content.")
         source = digest(canonical_json({"url": response.resolved_url, "scope": scope}))
         content_hash = digest(text)
         revision = digest(canonical_json({"source": source, "hash": content_hash, "engine": engine, "version": version, "method": method}))
         return {"schemaVersion": 1, "sourceId": source, "documentRevision": revision, "requestedUrl": response.requested_url,
                 "resolvedUrl": response.resolved_url, "canonicalUrl": response.resolved_url,
                 "fetchedAt": response.fetched_at, "httpStatus": response.status, "mimeType": mime, "language": None,
+                "sourceKind": "archive" if provenance else "live", "archiveProvenance": provenance,
                 "engine": engine, "engineVersion": version, "extractor": engine, "extractorVersion": version,
-                "attemptIds": list(response.attempts), "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
-                "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "limitations": limitations},
+                "attemptIds": list(response.attempts), "acquisitionPolicy": response.acquisition_policy, "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
+                "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "discoveryOnly": discovery_only, "limitations": limitations},
                 "contentRef": f"crawler:revision:{revision}", "contentHash": content_hash, "title": " ".join(metadata.title).strip(),
+                'httpCache': http_freshness(response.headers, response.fetched_at),
                 "text": text, "storedCharacters": len(text), "characterUnit": "UNICODE_CODE_POINT_V1",
                 "storedUtf16Length": len(text.encode("utf-16-le")) // 2, "storedUtf8Bytes": len(text.encode("utf-8")), "artifactHash": digest(response.body), "artifactBytes": len(response.body)}, list(dict.fromkeys(links))
 
@@ -138,7 +235,7 @@ class Extractor:
             require(self.ocr_ready(), "Optional offline OCR is unavailable.", "ENGINE_UNAVAILABLE")
         elif engine == "pdf":
             require(shutil.which("pdftotext") is not None, "Install the optional PDF text component.", "ENGINE_UNAVAILABLE")
-        else:
+        elif engine not in ("json", "csv", "tsv", "xml"):
             require(installed_version(engine) == PINS[engine], f"Install the pinned {engine} component.", "ENGINE_UNAVAILABLE")
         with tempfile.TemporaryDirectory(prefix="gptmobile-crawler-") as directory:
             source, target = Path(directory) / "artifact", Path(directory) / "text"
@@ -192,7 +289,85 @@ def _worker(engine, source, target):
                 output.write("\n")
         return
     artifact = Path(source).read_bytes()
-    if engine == "trafilatura":
+    if engine == "crawl4ai":
+        # Never start AsyncWebCrawler, Playwright, a seeder, a remote service, or an LLM.
+        # Defense in depth for Python-level network/process APIs, not an OS sandbox.
+        def deny_external_io(event, args):
+            if event.startswith("socket.") or event in {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"}:
+                raise PermissionError("Captured Markdown extraction cannot dispatch external work")
+        sys.addaudithook(deny_external_io)
+        from crawl4ai.markdown_generation_strategy import DefaultMarkdownGenerator
+        result = DefaultMarkdownGenerator().generate_markdown(
+            artifact.decode("utf-8", errors="replace"),
+            options={"ignore_links": True, "ignore_images": True},
+            citations=False,
+        )
+        text = result.raw_markdown or ""
+        if text.startswith(("Error converting HTML to markdown:", "Error in markdown generation:")):
+            raise ValueError("Crawl4AI Markdown conversion failed")
+    elif engine == "json":
+        text = artifact.decode("utf-8-sig", errors="strict")
+        def reject_nonfinite(value):
+            raise ValueError("Non-standard JSON number")
+        json.loads(text, parse_constant=reject_nonfinite)
+    elif engine in ("csv", "tsv"):
+        import csv
+        import io
+        text = artifact.decode("utf-8-sig", errors="strict")
+        rows = csv.reader(io.StringIO(text, newline=""), delimiter="\t" if engine == "tsv" else ",", strict=True)
+        if not any(any(field.strip() for field in row) for row in rows):
+            raise ValueError("Empty delimited table")
+        # Consume the remaining rows too: an early valid row cannot hide a malformed suffix.
+        for _ in rows:
+            pass
+    elif engine == "xml":
+        import re
+        from xml.etree import ElementTree
+        text = artifact.decode("utf-8-sig", errors="strict")
+        if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, re.IGNORECASE):
+            raise ValueError("DTD and entity declarations are prohibited")
+        root = ElementTree.fromstring(text)
+        local = lambda tag: tag.rsplit("}", 1)[-1].lower()
+        name = local(root.tag)
+        links = []
+        method = {"rss": "rss_index", "feed": "atom_index", "urlset": "sitemap_index", "sitemapindex": "sitemap_index"}.get(name, "structured_xml")
+        if method == "sitemap_index":
+            for child in root:
+                if local(child.tag) not in ("url", "sitemap"):
+                    continue
+                for node in child:
+                    if local(node.tag) == "loc" and node.text:
+                        links.append(node.text.strip())
+                        break
+                if len(links) >= 1000:
+                    break
+        elif method == "rss_index":
+            for channel in root:
+                if local(channel.tag) != "channel":
+                    continue
+                for item in channel:
+                    if local(item.tag) != "item":
+                        continue
+                    for node in item:
+                        if local(node.tag) == "link" and node.text:
+                            links.append(node.text.strip())
+                            break
+                    if len(links) >= 1000:
+                        break
+                if len(links) >= 1000:
+                    break
+        elif method == "atom_index":
+            for entry in root:
+                if local(entry.tag) != "entry":
+                    continue
+                for node in entry:
+                    if local(node.tag) == "link" and node.get("rel", "alternate") == "alternate" and node.get("href"):
+                        links.append(node.get("href"))
+                        break
+                if len(links) >= 1000:
+                    break
+        text = json.dumps({"text": text, "links": links, "discoveryOnly": method != "structured_xml", "method": method}, ensure_ascii=False)
+    elif engine == "trafilatura":
         from trafilatura import extract
         text = extract(artifact, include_comments=False, include_tables=True, output_format="txt") or ""
     elif engine == "scrapling":

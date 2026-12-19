@@ -1,0 +1,51 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.voice
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+
+internal data class VoiceQuickReply(val label: String, val prompt: String)
+
+/** Local suggestions never delay playback or dispatch actions on their own. */
+internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
+    if (answer.isBlank()) return emptyList()
+    val text = answer.lowercase()
+    val contextual = when {
+        Regex("\\b(code|function|programming|implementation|algorithm)\\b").containsMatchIn(text) ->
+            listOf("Show code" to "Show a practical code example for your previous answer.", "Explain the code" to "Explain the technical steps in your previous answer.")
+        Regex("\\b(health|medical|treatment|benefits|risks|symptoms)\\b").containsMatchIn(text) ->
+            listOf("Risks" to "Explain the risks and limitations of what you just described.", "Alternatives" to "What alternatives should I consider?")
+        Regex("\\b(source|research|study|evidence|studies)\\b").containsMatchIn(text) ->
+            listOf("Sources" to "Provide relevant supporting sources and explain their limitations.", "Background" to "Explain the research background in more detail.")
+        Regex("\\b(compare|versus|options|difference)\\b").containsMatchIn(text) ->
+            listOf("Compare" to "Compare the options in your previous answer in more detail.", "Trade-offs" to "Explain the main trade-offs.")
+        else -> listOf("Why?" to "Explain why the points in your previous answer are true.", "Examples" to "Give relevant examples of what you just described.")
+    }
+    return (listOf("Expand" to "Expand your previous answer substantially. Add relevant background, concrete examples, important considerations and supporting evidence where useful. Avoid repeating the same points.") + contextual)
+        .map { (label, prompt) -> VoiceQuickReply(label, "$prompt Continue in the language of your previous answer. Do not take external actions.") }
+}
+
+@Composable
+internal fun VoiceQuickReplyBar(answer: String, send: (String, String) -> Unit) {
+    val replies = remember(answer) { voiceQuickReplies(answer) }
+    if (replies.isEmpty()) return
+    Column(Modifier.fillMaxWidth().testTag("voice_quick_replies")) {
+        Text("Continue the conversation", style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            replies.forEach { reply ->
+                AssistChip(onClick = { send(answer, reply.prompt) }, label = { Text(reply.label) })
+            }
+        }
+    }
+}

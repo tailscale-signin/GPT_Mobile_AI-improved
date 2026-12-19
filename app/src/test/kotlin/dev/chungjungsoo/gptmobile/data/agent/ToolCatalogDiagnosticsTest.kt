@@ -10,6 +10,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolCatalogDiagnosticsTest {
+    @Test fun suppressedRepetitionsKeepTheLatestMeasuredBudgetInTheExport() {
+        val window = ToolCatalogDiagnostics.Window(now = { 100L })
+        val budget = ToolSchemaBudgetObservation(4096, 1000, 400, 512, 717, 1467, 100, 300, 1700, 2, 1, 0, 256, 24576, true)
+        val omissions = mapOf("optional" to "REMAINING_CONTEXT_BUDGET")
+        val inventory = listOf("required", "read", "optional")
+        val first = requireNotNull(window.observe("provider_round", omissions, inventoryNames = inventory, schemaBudget = budget))
+        assertTrue(first.contains("schemaAllowance=1467"))
+        assertTrue(first.contains("schemaMeasurement=UTF8_ESTIMATE"))
+        val next = budget.copy(replayTokens = 500, schemaAllowanceTokens = 1367)
+        assertNull(window.observe("provider_round", omissions, inventoryNames = inventory, schemaBudget = next))
+        val snapshot = window.snapshot().single()
+        assertEquals(JsonPrimitive(1367), snapshot["schemaAllowance"])
+        assertEquals(next.receipt(), snapshot["schemaBudget"])
+        assertEquals(JsonPrimitive(1L), snapshot["repeatedRounds"])
+    }
+
     @Test fun unchangedRoundsAreSuppressedWhileConfigurationChangesAndClearsRemainVisible() {
         val window = ToolCatalogDiagnostics.Window(now = { 100L })
         val first = mapOf("read" to "DEFERRED_NOT_REQUESTED", "write" to "CONTEXT_BUDGET")

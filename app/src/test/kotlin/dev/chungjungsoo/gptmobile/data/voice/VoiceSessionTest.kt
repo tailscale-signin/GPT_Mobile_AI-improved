@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceCaption
@@ -10,6 +11,269 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun followUpsRequireNaturalCompletionAndCannotSubmitTwice() {
+        val audio = Audio()
+        val sent = mutableListOf<String>()
+        val session = VoiceSession(audio, {
+            sent += it
+            true
+        }, {})
+        try {
+            session.access(true, false, true)
+            assertTrue(session.beginMessage("answer", manual = true))
+            session.reply("answer", "A useful answer.")
+            session.sendFollowUp("A useful answer.", "Expand")
+            assertTrue(sent.isEmpty())
+            audio.done?.invoke()
+            assertTrue(session.state.followUpsReady)
+            session.sendFollowUp("An older answer.", "Expand")
+            assertTrue(sent.isEmpty())
+            session.sendFollowUp("A useful answer.", "Expand")
+            session.sendFollowUp("A useful answer.", "Expand")
+            assertEquals(listOf("Expand"), sent)
+            assertFalse(session.state.followUpsReady)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test fun interruptedPlaybackDoesNotOfferFollowUps() {
+        val audio = Audio()
+        val session = VoiceSession(audio, { true }, {})
+        try {
+            session.access(true, false, true)
+            assertTrue(session.beginMessage("answer", manual = true))
+            session.reply("answer", "A useful answer.")
+            session.pause()
+            audio.done?.invoke()
+            assertFalse(session.state.followUpsReady)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test fun silencedInputWaitsWithoutResendingAndExplicitRetryFencesOldCallbacks() {
+        val output = Audio()
+        val sent = mutableListOf<String>()
+        var time = 1_000L
+        val voice = VoiceSession(output, {
+            sent += it
+            true
+        }, {}, { time }).apply { autoContinue = true }
+        try {
+            voice.access(true, true, true)
+            voice.resume()
+            val first = output.listeners.single()
+            first.failure(
+                "Input silenced",
+                "VOICE_MICROPHONE_BUSY",
+                retryable = true,
+                cause = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true, inputSilenced = true, systemMicrophoneMuted = false)
+            )
+            assertEquals(VoiceCaptureFailureCause.INPUT_POLICY_SILENCED, voice.state.captureFailureCause)
+            assertEquals(VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE, voice.state.captureRecovery)
+            assertTrue(voice.state.notice.orEmpty().contains("continue typing"))
+            repeat(50) {
+                time += 60_000
+                voice.tick()
+            }
+            assertEquals(1, output.listeners.size)
+            assertTrue(sent.isEmpty())
+            voice.resume()
+            assertEquals(2, output.listeners.size)
+            assertNull(voice.state.captureRecovery)
+            first.final("Stale captured words")
+            first.error("Stale failure")
+            assertEquals(VoicePhase.LISTENING, voice.state.phase)
+            assertTrue(sent.isEmpty())
+        } finally {
+            voice.close()
+        }
+    }
+
+    @Test fun pocketPrecisionDowngradeClearsAWordEvenWhenItsPhraseStartsEarlier() {
+        var observer: TimedSpokenRangeObserver? = null
+        val segments = mutableListOf<String>()
+        var completed: (() -> Unit)? = null
+        val audio = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Unexpected microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Expected streaming")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit): VoiceReplyPlayback {
+                completed = complete
+                return object : VoiceReplyPlayback {
+                    override fun enqueue(text: String) {
+                        segments += text
+                    }
+                    override fun finish() = Unit
+                }
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val session = VoiceSession(audio, { error("Unexpected prompt") }, {})
+        session.access(true, false, true)
+        assertTrue(session.beginMessage("pocket-sync", manual = true))
+        session.reply("pocket-sync", "One two three.")
+        val utterance = segments.single()
+        val timed = requireNotNull(observer)
+        val originalWord = VoiceCaptionTiming(
+            "current", 100, 300, 200, 1_000, 1, true,
+            cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT, captionSyncPrecision = CaptionPrecision.WORD_ALIGNED
+        )
+        timed(0, utterance, 4..6, originalWord)
+        assertEquals(4..6, session.state.spokenRange)
+        timed(
+            0,
+            utterance,
+            IntRange.EMPTY,
+            originalWord.copy(
+                presentedFrame = 110,
+                observedAtNanos = 2,
+                captionSyncPrecision = CaptionPrecision.REACQUIRING,
+                captionSyncClockEpoch = 1
+            )
+        )
+        assertNull(session.state.spokenRange)
+        timed(0, utterance, 0..2, originalWord.copy(presentedFrame = 150, observedAtNanos = 3, captionSyncClockEpoch = 1))
+        assertEquals(0..2, session.state.spokenRange)
+        val word = originalWord.copy(observedAtNanos = 4, captionSyncClockEpoch = 1)
+        timed(0, utterance, 4..6, word)
+        val phrase = word.copy(observedAtNanos = 5, captionSyncPrecision = CaptionPrecision.PHRASE_ONLY, captionSyncPhraseRange = 0..12)
+        timed(0, utterance, 0..12, phrase)
+        assertNull(session.state.spokenRange)
+        assertEquals(CaptionPrecision.PHRASE_ONLY, session.captionCursors.value.timing?.captionSyncPrecision)
+        assertEquals(0..12, session.captionCursors.value.timing?.captionSyncPhraseRange)
+        val held = word.copy(observedAtNanos = 6, completedWordRange = 4..6, captionSyncHeldWord = true)
+        timed(0, utterance, IntRange.EMPTY, held)
+        assertEquals(4..6, session.captionCursors.value.timing?.completedWordRange)
+        val terminal = held.copy(observedAtNanos = 7, playing = false, captionSyncPrecision = CaptionPrecision.TEXT_ONLY, captionSyncCompleted = true)
+        timed(0, utterance, IntRange.EMPTY, terminal)
+        requireNotNull(completed).invoke()
+        assertEquals(VoicePhase.PAUSED, session.state.phase)
+        assertEquals(true, session.captionCursors.value.timing?.captionSyncCompleted)
+        assertEquals(4..6, session.captionCursors.value.timing?.completedWordRange)
+        session.close()
+    }
+
+    @Test fun firstAcousticCueCanBelongToALaterRepeatedSegment() {
+        val segments = mutableListOf<String>()
+        var observer: TimedSpokenRangeObserver? = null
+        val audio = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Unexpected microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Expected streaming")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit) = object : VoiceReplyPlayback {
+                override fun enqueue(text: String) {
+                    segments += text
+                }
+                override fun finish() = Unit
+            }
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val session = VoiceSession(audio, { error("Unexpected prompt") }, {})
+        session.access(true, false, true)
+        assertTrue(session.beginMessage("sparse-captions", manual = true))
+        val first = "Repeat this sentence. "
+        session.streamReply("sparse-captions", first)
+        session.reply("sparse-captions", first + first.trimEnd())
+        assertEquals(2, segments.size)
+        val timing = VoiceCaptionTiming("current", 100, 200, 130, 1_000, 1, true, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT)
+        requireNotNull(observer)(1, segments[1], 0..5, timing)
+        assertEquals(first.length..first.length + 5, session.state.spokenRange)
+        session.close()
+    }
+
+    @Test fun onlyCurrentPlaybackAcousticEvidenceCanCorrectAnEstimatedSourceJump() {
+        var observer: TimedSpokenRangeObserver? = null
+        val spoken = mutableListOf<String>()
+        val output = object : VoiceAudio {
+            override val streamsReplies = true
+            override fun listen(listener: VoiceAudio.Listener) = error("Playback must not open the microphone")
+            override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = kotlin.error("Streaming playback expected")
+            override fun bindTimedSpokenRange(spoken: TimedSpokenRangeObserver?) {
+                observer = spoken
+            }
+
+            override fun openReply(complete: () -> Unit, error: (String) -> Unit) = object : VoiceReplyPlayback {
+                override fun enqueue(text: String) {
+                    spoken += text
+                }
+
+                override fun finish() = Unit
+            }
+
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val playback = VoiceSession(output, { error("Playback must not dispatch a prompt") }, {})
+        playback.access(true, false, true)
+        val input = "One two three."
+        assertTrue(playback.beginMessage("caption-correction", manual = true))
+        playback.reply("caption-correction", input)
+        val utterance = spoken.single()
+        val timed = requireNotNull(observer)
+        val estimate = VoiceCaptionTiming("current", 200, 300, 250, 1_000, 1, true, cueProvenance = VoiceWordCueProvenance.ESTIMATED)
+        timed(0, utterance, 8..12, estimate)
+        assertEquals(8..12, playback.state.spokenRange)
+        val correction = estimate.copy(wordStartFrame = 200, wordEndFrame = 400, presentedFrame = 251, cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT, reconcilesEstimate = true)
+        timed(0, utterance, 0..2, correction.copy(playbackId = "foreign"))
+        assertEquals(8..12, playback.state.spokenRange)
+        timed(0, utterance, 0..2, correction.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED))
+        assertEquals(8..12, playback.state.spokenRange)
+        timed(0, utterance, 0..2, correction.copy(presentedFrame = 400))
+        assertEquals(8..12, playback.state.spokenRange)
+        timed(0, utterance, 0..2, correction)
+        assertEquals(0..2, playback.state.spokenRange)
+
+        // The UI can receive only the completion of a short measured word.
+        // It must correct the premature later estimate without replaying audio.
+        val laterEstimate = estimate.copy(
+            wordStartFrame = 420,
+            wordEndFrame = 500,
+            presentedFrame = 450,
+            observedAtNanos = 2,
+            routeEpoch = 1
+        )
+        timed(0, utterance, 8..12, laterEstimate)
+        assertEquals(8..12, playback.state.spokenRange)
+        val completedCorrection = laterEstimate.copy(
+            wordStartFrame = 520,
+            wordEndFrame = 520,
+            presentedFrame = 520,
+            observedAtNanos = 3,
+            cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT,
+            reconcilesEstimate = true,
+            completedWordRange = 4..6
+        )
+        for (invalid in listOf(
+            completedCorrection.copy(playbackId = "foreign"),
+            completedCorrection.copy(routeEpoch = 0),
+            completedCorrection.copy(observedAtNanos = 1),
+            completedCorrection.copy(presentedFrame = 440),
+            completedCorrection.copy(presentedFrame = 510),
+            completedCorrection.copy(wordStartFrame = 510),
+            completedCorrection.copy(cueProvenance = VoiceWordCueProvenance.ESTIMATED),
+            completedCorrection.copy(retractsWord = true),
+            completedCorrection.copy(reconcilesEstimate = false)
+        )) {
+            timed(0, utterance, IntRange.EMPTY, invalid)
+            assertEquals(8..12, playback.state.spokenRange)
+        }
+        timed(0, utterance, IntRange.EMPTY, completedCorrection)
+        assertNull(playback.state.spokenRange)
+        assertEquals(4..6, playback.captionCursors.value.timing?.completedWordRange)
+        assertEquals(listOf(utterance), spoken)
+        playback.close()
+    }
+
     @Test fun literalPlaybackCaptionUsesTheSameProjectionForLiveAndReplayAndRejectsOldCallbacks() {
         var observer: ((Int, String, IntRange) -> Unit)? = null
         val spoken = mutableListOf<String>()
@@ -510,6 +774,44 @@ class VoiceSessionTest {
         assertEquals("This is the first clause, followed by more text. Complete answer.", session.state.reply)
         assertEquals(false, session.state.awaitingReply)
         assertEquals(1, audio.listeners.size)
+    }
+
+    @Test fun unclassifiedUpstreamFailureAfterAudioDenialRetainsPartialAnswerWithoutResending() {
+        audio.streamsReplies = true
+        start()
+        audio.listeners.single().final("Keep this interrupted request")
+        session.streamReply("accepted", "The answer has started, ")
+        val lateCompletion = requireNotNull(audio.done)
+        val lateAudioFailure = requireNotNull(audio.audioError)
+        lateAudioFailure("Android denied audio focus. Tap replay when audio is available.")
+        assertEquals(VoicePhase.THINKING, session.state.phase)
+        assertTrue(session.state.awaitingReply)
+
+        val partialAnswer = "The answer has started, and these additional words arrived after audio stopped."
+        session.streamReply("accepted", partialAnswer)
+        // #3661 has no producer code or causal metadata. Its visible text remains
+        // useful, but neither that text nor the preceding audio error permits a resend.
+        session.reply("accepted", partialAnswer, failed = true)
+        lateCompletion()
+        lateAudioFailure("A retired callback must not replace the chat failure.")
+        session.tick()
+
+        assertEquals(VoicePhase.ERROR, session.state.phase)
+        assertFalse(session.state.awaitingReply)
+        assertTrue(session.state.hasDraft)
+        assertEquals(partialAnswer, session.state.reply)
+        assertEquals("Keep this interrupted request", session.state.transcript)
+        assertTrue(session.state.notice.orEmpty().contains("This turn did not finish"))
+        assertEquals(1, audio.opened)
+        assertEquals(1, audio.listeners.size)
+        assertEquals(listOf("Keep this interrupted request"), prompts)
+
+        session.resume()
+        assertEquals(VoicePhase.REVIEWING, session.state.phase)
+        assertEquals(partialAnswer, session.state.reply)
+        assertEquals(1, audio.listeners.size)
+        assertEquals(1, prompts.size)
+        session.close()
     }
 
     @Test fun `permission denial exposes app permission repair`() {

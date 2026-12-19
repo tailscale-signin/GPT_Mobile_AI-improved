@@ -1,0 +1,56 @@
+{
+  "result": "PASS",
+  "stage": "host",
+  "scope": "29 current ownership/dependency lexical tests, including caption-core platform/import restrictions and the canonical CaptionSession owner, plus the production checker over the current app, core-domain and caption-core Kotlin sources and declared early test gate. This is a fresh host retest of the changed portable-module enforcement.",
+  "limitations": "Finite lexical owners and explicit imports/references only; no compiler-resolved symbol, generated/native/reflection/runtime or universal authority proof. No Android, device, provider, empirical caption timing or full acceptance/release qualification.",
+  "started_at_utc": "2026-12-12T16:37:34.436487+00:00",
+  "completed_at_utc": "2026-12-12T16:37:50.832960+00:00",
+  "head_at_run": "a18c4e42584bf5fe01cd420b58fe59c6886fcf03",
+  "source_binding": {
+    "scripts/check_architecture_owners.py": "ad8a5826f000b7d0e046ed1e229a96736920bf86c1cd6d4e7dd8d2dad8b2ac9d",
+    "scripts/tests/test_architecture_owners.py": "e4719987e98f0d844cd3b3040ca7757e57824964269c80027a18d1dd02636b97",
+    "docs/architecture/authority-boundaries.json": "0429e231bf3d1fdddada63fa4005ed97330bbccfd61031abe1eb745dec9b0f41"
+  },
+  "test_cases": 29,
+  "sources_stable_across_checks": true,
+  "checked_source_count": 3140,
+  "checked_source_manifest": "docs/repairs/evidence/pocket-caption-sync-2026-12-12/architecture/checked-sources.json",
+  "checked_source_manifest_sha256": "f059a9d773b61c60d8a218d26b8f75c315f3502da7fe8a43ff64497b21474261",
+  "runner": "docs/repairs/evidence/pocket-caption-sync-2026-12-12/architecture/run.py",
+  "runner_sha256": "16e808d5077c9bcc779bede921ea1de1b65a1fdd6ec5ceafd1bf545d12f7afe2",
+  "commands": [
+    {
+      "name": "tests",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/tests",
+        "-p",
+        "test_architecture_owners.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "test_caption_core_has_the_same_portable_boundary_and_canonical_owner (test_architecture_owners.ArchitectureOwnerTests.test_caption_core_has_the_same_portable_boundary_and_canonical_owner) ... ok\ntest_commented_out_journey_is_not_selected (test_architecture_owners.ArchitectureOwnerTests.test_commented_out_journey_is_not_selected) ... ok\ntest_comments_nested_comments_and_strings_cannot_forge_owners_or_imports (test_architecture_owners.ArchitectureOwnerTests.test_comments_nested_comments_and_strings_cannot_forge_owners_or_imports) ... ok\ntest_critical_journey_cannot_be_removed_from_gate_or_test_source (test_architecture_owners.ArchitectureOwnerTests.test_critical_journey_cannot_be_removed_from_gate_or_test_source) ... ok\ntest_escaped_quoted_template_is_literal_data (test_architecture_owners.ArchitectureOwnerTests.test_escaped_quoted_template_is_literal_data) ... ok\ntest_exclusive_mutation_cannot_escape_through_callable_reference_or_quoted_name (test_architecture_owners.ArchitectureOwnerTests.test_exclusive_mutation_cannot_escape_through_callable_reference_or_quoted_name) ... ok\ntest_import_removal_cannot_mask_same_line_qualified_executable_code (test_architecture_owners.ArchitectureOwnerTests.test_import_removal_cannot_mask_same_line_qualified_executable_code) ... ok\ntest_mutations_inside_executable_string_templates_are_rejected (test_architecture_owners.ArchitectureOwnerTests.test_mutations_inside_executable_string_templates_are_rejected) ... ok\ntest_new_reverse_import_requires_review_and_retired_edge_cannot_linger (test_architecture_owners.ArchitectureOwnerTests.test_new_reverse_import_requires_review_and_retired_edge_cannot_linger) ... ok\ntest_observer_cannot_acquire_dispatch_authority (test_architecture_owners.ArchitectureOwnerTests.test_observer_cannot_acquire_dispatch_authority) ... ok\ntest_observer_symbols_in_simple_and_expression_templates_are_rejected (test_architecture_owners.ArchitectureOwnerTests.test_observer_symbols_in_simple_and_expression_templates_are_rejected) ... ok\ntest_opaque_quoted_identifier_cannot_forge_a_different_owner_or_call (test_architecture_owners.ArchitectureOwnerTests.test_opaque_quoted_identifier_cannot_forge_a_different_owner_or_call) ... ok\ntest_paths_cannot_escape_the_repository (test_architecture_owners.ArchitectureOwnerTests.test_paths_cannot_escape_the_repository) ... ok\ntest_platform_and_app_dependencies_cannot_enter_portable_domain (test_architecture_owners.ArchitectureOwnerTests.test_platform_and_app_dependencies_cannot_enter_portable_domain) ... ok\ntest_punctuation_in_quoted_identifier_cannot_hide_later_domain_dependency (test_architecture_owners.ArchitectureOwnerTests.test_punctuation_in_quoted_identifier_cannot_hide_later_domain_dependency) ... ok\ntest_punctuation_in_quoted_identifier_cannot_hide_later_mutation (test_architecture_owners.ArchitectureOwnerTests.test_punctuation_in_quoted_identifier_cannot_hide_later_mutation) ... ok\ntest_qualified_allowance_requires_unique_entry_and_retirement_condition (test_architecture_owners.ArchitectureOwnerTests.test_qualified_allowance_requires_unique_entry_and_retirement_condition) ... ok\ntest_qualified_literals_do_not_create_dependencies_but_templates_do (test_architecture_owners.ArchitectureOwnerTests.test_qualified_literals_do_not_create_dependencies_but_templates_do) ... ok\ntest_qualified_platform_references_cannot_bypass_portable_domain_boundary (test_architecture_owners.ArchitectureOwnerTests.test_qualified_platform_references_cannot_bypass_portable_domain_boundary) ... ok\ntest_qualified_reverse_reference_is_reviewed_separately_from_import (test_architecture_owners.ArchitectureOwnerTests.test_qualified_reverse_reference_is_reviewed_separately_from_import) ... ok\ntest_quoted_and_multiline_imports_still_obey_layer_boundary (test_architecture_owners.ArchitectureOwnerTests.test_quoted_and_multiline_imports_still_obey_layer_boundary) ... ok\ntest_quoted_identifier_in_template_cannot_end_its_code_context (test_architecture_owners.ArchitectureOwnerTests.test_quoted_identifier_in_template_cannot_end_its_code_context) ... ok\ntest_quoted_owner_name_cannot_hide_duplicate_authority (test_architecture_owners.ArchitectureOwnerTests.test_quoted_owner_name_cannot_hide_duplicate_authority) ... ok\ntest_second_owner_or_raw_mutation_bypass_is_rejected (test_architecture_owners.ArchitectureOwnerTests.test_second_owner_or_raw_mutation_bypass_is_rejected) ... ok\ntest_simple_quoted_template_identifier_remains_executable_for_observer_checks (test_architecture_owners.ArchitectureOwnerTests.test_simple_quoted_template_identifier_remains_executable_for_observer_checks) ... ok\ntest_single_owner_and_explicit_test_gate_pass_without_qualification_claim (test_architecture_owners.ArchitectureOwnerTests.test_single_owner_and_explicit_test_gate_pass_without_qualification_claim) ... ok\ntest_template_literal_data_and_escaped_dollars_do_not_create_code (test_architecture_owners.ArchitectureOwnerTests.test_template_literal_data_and_escaped_dollars_do_not_create_code) ... ok\ntest_templates_preserve_offsets_and_newlines (test_architecture_owners.ArchitectureOwnerTests.test_templates_preserve_offsets_and_newlines) ... ok\ntest_unrelated_identifier_prefix_is_not_an_owner_or_mutation (test_architecture_owners.ArchitectureOwnerTests.test_unrelated_identifier_prefix_is_not_an_owner_or_mutation) ... ok\n\n----------------------------------------------------------------------\nRan 29 tests in 0.060s\n\nOK\n",
+      "log": "docs/repairs/evidence/pocket-caption-sync-2026-12-12/architecture/tests.log",
+      "log_sha256": "8835eb6e666c553ac5f2aa87bfb1c7769babbe482f9bf146e4174db081592f74"
+    },
+    {
+      "name": "checker",
+      "command": [
+        "python3",
+        "scripts/check_architecture_owners.py"
+      ],
+      "exit_code": 0,
+      "stdout": "Authority boundaries: 7 canonical owners; 23 legacy imports and 31 legacy qualified references; 48 mandatory early Android test classes.\n",
+      "stderr": "",
+      "log": "docs/repairs/evidence/pocket-caption-sync-2026-12-12/architecture/checker.log",
+      "log_sha256": "3bb2275ab5230cc70437714725f2909ae3b99999927b118b1faedf02d989c5b1"
+    }
+  ],
+  "supersedes_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/architecture-qualified-receipt.json",
+  "full_acceptance_satisfied": false
+}

@@ -1,0 +1,85 @@
+{
+  "scope": "308 passing scoped Kotlin/JUnit/Compose test executions:305 original checks with refreshed accepted-metadata coverage, plus3 actual-effect live-State timing regressions. Whole backend/model factory/settings/persistence sources, explicit screen metadata excerpts and the extracted preparation/observation helpers are qualified within their stated ports. These receipts do not establish whole ChatViewModel/VoiceChatScreen/Room dispatch, full Android APK, final packaged method size or physical accent performance.",
+  "sourceHead": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+  "workingTreeSnapshots": true,
+  "checks": {
+    "core-session": {
+      "passingTests": 190,
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 107,
+      "manifestSha256": "5080d58dfcd36be9ef74764a7a02c5ea54038c8431fdf3c830d8c89c259be827",
+      "testedArtifactSha256": {
+        "production.jar": "c4bde61df31c0e1ec26b3b559ca08a78a381cb84752697243ed625f1b461ab09",
+        "tests.jar": "846637dfe956e37b4050bb87612183692cc3bdd6e73a86835571af7db22bd7ce"
+      }
+    },
+    "backend": {
+      "passingTests": 22,
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 30,
+      "manifestSha256": "8b6574ad5a624373d4a64fa567cc595e13ca97152977b50aecda7fa43aab1e97",
+      "testedArtifactSha256": {
+        "production.jar": "70cd8d50b2ef9cf124c42c8913d032f297278701bf994431748d74c278d71641",
+        "tests.jar": "37ba70b051e2f382c863dab046aa6bddcd37896a6a778e9d23230a1fc3a83420"
+      }
+    },
+    "playback": {
+      "passingTests": 29,
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 8,
+      "manifestSha256": "46d6937ec3b45df9e3d29ea7db8b2d9f50072f35575093a228def3fb66ade879",
+      "testedArtifactSha256": {
+        "tests.jar": "a6f80654fd81f93295f25cec452186684bdabf4c7072f2a8c70d96dc6b72737d"
+      }
+    },
+    "compose-ui": {
+      "passingTests": 59,
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 33,
+      "manifestSha256": "05cd9d9d4f86aff7b2cf20b3198297e3c88e03b39d4804bb873297813a59f01d",
+      "testedArtifactSha256": {
+        "production.jar": "0b5b48191b3efe1c932a5c234a0b10efd398011e6496193f15e41de6ec9accb6",
+        "tests.jar": "02e46127ce11e051956d17582096ae6cf7c415369baec794c42a02f6b1ae8817"
+      }
+    },
+    "persistence": {
+      "passingTests": 2,
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 8,
+      "manifestSha256": "cb5fbcc9985ebfe49d8b71ba03f9ae9173d5ca221115a775034a3220edada701",
+      "testedArtifactSha256": {
+        "tests.jar": "280682cb7b3758dc3e546a4d55585e93f006f07f2d3329e1b388c12c45ca9f24"
+      }
+    },
+    "main-metadata": {
+      "passingTests": 3,
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 1,
+      "manifestSha256": "b6817e03f2c0ddd4787dd617fcf073747d00b770b8abb81c2eae5b83728ee350",
+      "testedArtifactSha256": {
+        "tests.jar": "39493f4ab5373d05d1e871e4055930e00afb68c7eee9c398343d7d2c804b2b67"
+      }
+    },
+    "screen-extraction": {
+      "passingTests": 3,
+      "actualHelperCompilation": "passed",
+      "currentSourceHashesMatch": true,
+      "sourceFilesVerified": 8,
+      "manifestSha256": "bfe43e2cbc1c785738988437b09aadf6447a14654b274b1218914c41a8dbbd0e",
+      "testedArtifactSha256": {
+        "production.jar": "9609dccd8137da48d7f8d6b8c9bb70153e23aa059781d8e8d07420e021de0ffc",
+        "tests.jar": "980f613f2abc071720a488e0db9242e15309668489538b9a2658f5a804b975ba"
+      },
+      "scope": "Actual extracted LaunchedEffect timing with controlled invocation-count owner port; unchanged live State semantics and exact original effect blocks, not real repository preflight or packaged-size qualification"
+    }
+  },
+  "productionRoutingReview": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "d964a0a3497b8fdc6fe6a9004b89cb4ed5d5dc1fc8131c52e7678da50273a505",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt": "da90b4e1dd262d9d808cc84dd1a1ebc5307bb89864088206072a76fc62595f90",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt": "d19f027e6891719ca5074755091e75235029833bab75fc70b0b960657c935775",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/DurablePromptQueue.kt": "78c611074cb9cd4ff21384458bc2dad3aaba4d80c0ee00f5fdcaec2d9780f191"
+  },
+  "linkedUiPlaybackJarSha256": "a6f80654fd81f93295f25cec452186684bdabf4c7072f2a8c70d96dc6b72737d",
+  "portableHarnessLimitations": "Cached pinned dependency jars and Android resources are identified in per-scope manifests. External model/network/native execution, unrelated reporting/delegation DTOs and platform/profile holders are explicit ports where stated; they do not implement Portuguese behavior.",
+  "recheckedAfterReconciliationHead": "20c6b44d214ff6780bd64abaa9c48b3a6556ef07"
+}

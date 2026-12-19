@@ -43,7 +43,7 @@ class CompleteBackupDialogTest {
                     onDismissRequest = {},
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            BackupSelectionContent(SettingViewModelV2.BackupUiState()) { _, _ -> }
+                            BackupSelectionContent(SettingViewModelV2.BackupUiState(), onSectionChange = { _, _ -> })
                         }
                     },
                     confirmButton = { Text("Restore") }
@@ -164,7 +164,7 @@ class CompleteBackupDialogTest {
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    BackupSelectionContent(SettingViewModelV2.BackupUiState()) { section, _ -> changed = section }
+                    BackupSelectionContent(SettingViewModelV2.BackupUiState(), onSectionChange = { section, _ -> changed = section })
                 }
             }
         }

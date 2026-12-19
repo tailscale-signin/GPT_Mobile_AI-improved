@@ -1,0 +1,62 @@
+JUnit version 4.13.2
+.E.E.E.........E.........E............E...................E..........
+Time: 4.412
+There were 7 failures:
+1) measuredCorrectionReplacesTheVisibleEstimateOnlyWithinPresentedAudio(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest)
+java.lang.AssertionError: expected:<4..6> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest.measuredCorrectionReplacesTheVisibleEstimateOnlyWithinPresentedAudio(PocketCaptionAvailabilityTest.kt:146)
+2) unavailableOrRejectedAlignmentNeverRemovesMultilingualSdkWords(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest)
+java.lang.AssertionError: expected:<0..2> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest.unavailableOrRejectedAlignmentNeverRemovesMultilingualSdkWords(PocketCaptionAvailabilityTest.kt:121)
+3) installedTimingKeepsEveryStreamedWordVisibleThroughLongRepliesAndReplay(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest)
+java.lang.AssertionError: expected:<0..3> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest.installedTimingKeepsEveryStreamedWordVisibleThroughLongRepliesAndReplay$lambda$1$0$2(PocketCaptionAvailabilityTest.kt:61)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngine.produce$lambda$0$forward(PocketCaptionVoicePhraseEngine.kt:243)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngine.access$produce$lambda$0$forward(PocketCaptionVoicePhraseEngine.kt:11)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngine$produce$1$4.invoke(PocketCaptionVoicePhraseEngine.kt:269)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngine$produce$1$4.invoke(PocketCaptionVoicePhraseEngine.kt:269)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest$installedTimingKeepsEveryStreamedWordVisibleThroughLongRepliesAndReplay$source$1.streamInput(PocketCaptionAvailabilityTest.kt:30)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngine.produce(PocketCaptionVoicePhraseEngine.kt:259)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngine.streamInputCaptioned(PocketCaptionVoicePhraseEngine.kt:106)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionAvailabilityTest.installedTimingKeepsEveryStreamedWordVisibleThroughLongRepliesAndReplay(PocketCaptionAvailabilityTest.kt:50)
+4) terminalWindowRetriesOnceAfterSpeechReserveRecoversWithoutLosingItsAudio(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionWorkerTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionWorkerTest.terminalWindowRetriesOnceAfterSpeechReserveRecoversWithoutLosingItsAudio(PocketCaptionWorkerTest.kt:54)
+5) terminalWindowCannotRetryIndefinitelyOrAheadOfFresherWork(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionWorkerTest)
+java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionWorkerTest.terminalWindowCannotRetryIndefinitelyOrAheadOfFresherWork(PocketCaptionWorkerTest.kt:101)
+6) multilingualPhrasePreservesSdkFallbackUntilItsOwnAcousticPcmCanRefineIt(dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngineTest)
+java.lang.AssertionError: expected:<[VoiceWordCue(startByte=5, endByte=11, startFrame=0, endFrame=400, provenance=ESTIMATED, finalEnd=true, revision=0)]> but was:<[VoiceWordCue(startByte=0, endByte=11, startFrame=0, endFrame=8000, provenance=SYNTHESIS_SEGMENT, finalEnd=false, revision=0), VoiceWordCue(startByte=0, endByte=11, startFrame=0, endFrame=8000, provenance=SYNTHESIS_SEGMENT, finalEnd=true, revision=0)]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.voice.PocketCaptionVoicePhraseEngineTest.multilingualPhrasePreservesSdkFallbackUntilItsOwnAcousticPcmCanRefineIt(PocketCaptionVoicePhraseEngineTest.kt:202)
+7) playbackWordUsesTheWholePresentedIntervalAndClearsAtItsEnd(dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceCaptionTest)
+java.lang.AssertionError: expected:<7..8> but was:<null>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceCaptionTest.playbackWordUsesTheWholePresentedIntervalAndClearsAtItsEnd(VoiceCaptionTest.kt:91)
+
+FAILURES!!!
+Tests run: 62,  Failures: 7

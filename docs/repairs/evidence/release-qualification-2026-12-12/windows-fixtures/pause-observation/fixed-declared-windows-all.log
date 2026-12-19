@@ -1,0 +1,12 @@
+test_actual_process_is_observed_without_stop_or_restart (pause_fixed_portable.PauseProcessObservationTests.test_actual_process_is_observed_without_stop_or_restart) ... skipped 'Real terminal processes run inside the isolated Linux container'
+test_foreign_or_unobserved_namespace_cannot_confirm_pause (pause_fixed_portable.PauseProcessObservationTests.test_foreign_or_unobserved_namespace_cannot_confirm_pause) ... ok
+test_idle_language_services_are_separate_from_busy_queries (pause_fixed_portable.PauseProcessObservationTests.test_idle_language_services_are_separate_from_busy_queries) ... ok
+test_inventory_read_preserves_active_and_retiring_process_ownership_without_polling (pause_fixed_portable.PauseProcessObservationTests.test_inventory_read_preserves_active_and_retiring_process_ownership_without_polling) ... ok
+test_missing_stopped_and_fully_observed_namespaces_are_quiescent (pause_fixed_portable.PauseProcessObservationTests.test_missing_stopped_and_fully_observed_namespaces_are_quiescent) ... ok
+test_namespace_read_includes_detached_descendants_and_excludes_zombies (pause_fixed_portable.PauseProcessObservationTests.test_namespace_read_includes_detached_descendants_and_excludes_zombies) ... ok
+test_terminal_owner_rejects_idle_parent_when_namespace_child_is_active (pause_fixed_portable.PauseProcessObservationTests.test_terminal_owner_rejects_idle_parent_when_namespace_child_is_active) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.004s
+
+OK (skipped=1)

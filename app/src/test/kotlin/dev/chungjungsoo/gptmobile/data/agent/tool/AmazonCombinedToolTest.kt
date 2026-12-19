@@ -3,7 +3,9 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ToolOutputBudgetScope
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.exhaustsRunOutputBudget
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonProducts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -55,6 +57,25 @@ class AmazonCombinedToolTest {
         ),
         isError = false
     )
+
+    @Test fun aggregatedOutputScopeRetainsOrdinaryLimitsAndAnyRunStop() = runBlocking {
+        for (runStop in listOf(false, true)) {
+            val ordinary = child("ordinary") {
+                listing("ordinary").copy(outputBudgetExhausted = true, outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS)
+            }
+            val sibling = child("sibling") {
+                listing("sibling").copy(outputBudgetExhausted = runStop)
+            }
+            val result = AmazonCombinedTool(listOf(ordinary, sibling), false).execute("scope-$runStop", arguments)
+            assertFalse(result.isError)
+            assertTrue(result.outputBudgetExhausted)
+            assertEquals(if (runStop) ToolOutputBudgetScope.RUN else ToolOutputBudgetScope.ORDINARY_RESULTS, result.outputBudgetScope)
+            assertEquals(runStop, result.exhaustsRunOutputBudget(independentSourceAvailable = true))
+            assertTrue(result.exhaustsRunOutputBudget(independentSourceAvailable = false))
+            val payload = (result.content as ToolResultContent.Json).value as JsonObject
+            assertEquals(1, (payload["products"] as JsonArray).size)
+        }
+    }
 
     @Test fun providersStartTogetherMergeProductsAndReuseOnlyWhileAuthorized() = runBlocking {
         val firstStarted = CompletableDeferred<Unit>()

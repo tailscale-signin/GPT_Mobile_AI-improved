@@ -9,64 +9,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 
-/**
- * Normalized thermal throttling states reflecting device thermal headroom.
- */
-enum class DeviceThermalState {
-    NORMAL,
-    LIGHT,
-    MODERATE,
-    SEVERE,
-    CRITICAL
-}
-
-/**
- * Snapshot of device battery level, charging status, and thermal status.
- */
-data class DeviceHardwareState(
-    val thermalState: DeviceThermalState = DeviceThermalState.NORMAL,
-    val batteryPct: Int = 100,
-    val isCharging: Boolean = true,
-    val isPowerSaveMode: Boolean = false,
-    val thermalHeadroom: Float? = null,
-    val moderateThermalThreshold: Float? = null
-) {
-    /**
-     * Determines whether hardware is under severe thermal dissipation or low battery pressure.
-     */
-    val isThrottlingRequired: Boolean
-        get() = thermalState == DeviceThermalState.SEVERE ||
-            thermalState == DeviceThermalState.CRITICAL ||
-            (thermalHeadroom?.let { it.isFinite() && it >= 1f } == true) ||
-            isPowerSaveMode ||
-            (!isCharging && batteryPct <= 15)
-
-    /**
-     * Determines whether hardware is under moderate pressure.
-     */
-    val isModeratePressure: Boolean
-        get() = thermalState == DeviceThermalState.MODERATE ||
-            (!isCharging && batteryPct <= 25) ||
-            (
-                thermalHeadroom?.let { headroom ->
-                    moderateThermalThreshold?.let { threshold ->
-                        headroom.isFinite() && threshold.isFinite() && threshold > 0f && threshold <= 1f && headroom >= threshold
-                    }
-                } == true
-                )
-}
-
-/**
- * Adaptive execution policy adjustments recommended for local on-device inference
- * based on live device thermal and battery diagnostics.
- */
-data class AdaptiveThrottlingPolicy(
-    val streamPublishIntervalMillis: Long,
-    val topKReductionRatio: Float = 1.0f,
-    val maxTokensClamp: Int? = null,
-    val isCooperativeYieldAggressive: Boolean = false
-)
-
 object DeviceHardwareGovernor {
     private const val TAG = "DeviceHardwareGov"
     private const val HARDWARE_STATE_CACHE_MS = 2_000L
@@ -115,41 +57,13 @@ object DeviceHardwareGovernor {
     fun computeThrottlingPolicy(
         hardwareState: DeviceHardwareState,
         isHighRamDevice: Boolean
-    ): AdaptiveThrottlingPolicy = when {
-        hardwareState.isThrottlingRequired -> {
-            // Admission controls native work; UI cadence must not alter answer semantics.
-            AdaptiveThrottlingPolicy(
-                streamPublishIntervalMillis = 250L,
-                topKReductionRatio = 1.0f,
-                maxTokensClamp = null,
-                isCooperativeYieldAggressive = true
-            )
-        }
-        hardwareState.isModeratePressure -> {
-            // Moderate pressure reduces UI update frequency only.
-            AdaptiveThrottlingPolicy(
-                streamPublishIntervalMillis = 33L,
-                topKReductionRatio = 1.0f,
-                maxTokensClamp = null,
-                isCooperativeYieldAggressive = false
-            )
-        }
-        else -> {
-            // Normal conditions: use 8ms (120 FPS) for high RAM devices, 33ms standard otherwise
-            AdaptiveThrottlingPolicy(
-                streamPublishIntervalMillis = if (isHighRamDevice) 8L else 33L,
-                topKReductionRatio = 1.0f,
-                maxTokensClamp = null,
-                isCooperativeYieldAggressive = false
-            )
-        }
-    }
+    ): AdaptiveThrottlingPolicy = deviceThrottlingPolicy(hardwareState, isHighRamDevice)
 
     private fun inspectThermalState(context: Context): DeviceThermalState {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                val status = powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
+                val status = powerManager?.currentThermalStatus ?: return DeviceThermalState.UNKNOWN
                 return when (status) {
                     PowerManager.THERMAL_STATUS_NONE -> DeviceThermalState.NORMAL
                     PowerManager.THERMAL_STATUS_LIGHT -> DeviceThermalState.LIGHT
@@ -158,16 +72,16 @@ object DeviceHardwareGovernor {
                     PowerManager.THERMAL_STATUS_CRITICAL,
                     PowerManager.THERMAL_STATUS_EMERGENCY,
                     PowerManager.THERMAL_STATUS_SHUTDOWN -> DeviceThermalState.CRITICAL
-                    else -> DeviceThermalState.NORMAL
+                    else -> DeviceThermalState.UNKNOWN
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed reading thermal status: ${e.message}")
             }
         }
-        return DeviceThermalState.NORMAL
+        return DeviceThermalState.UNKNOWN
     }
 
-    private fun inspectBattery(context: Context): Pair<Int, Boolean> {
+    private fun inspectBattery(context: Context): Pair<Int?, Boolean?> {
         try {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             val intent = context.registerReceiver(null, filter)
@@ -175,22 +89,25 @@ object DeviceHardwareGovernor {
                 val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
                 val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
                 val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL
-                val batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
+                val isCharging = when (status) {
+                    BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_STATUS_FULL -> true
+                    BatteryManager.BATTERY_STATUS_DISCHARGING, BatteryManager.BATTERY_STATUS_NOT_CHARGING -> false
+                    else -> null
+                }
+                val batteryPct = observedBatteryPercent(level, scale)
                 return Pair(batteryPct, isCharging)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed reading battery state: ${e.message}")
         }
-        return Pair(100, true)
+        return Pair(null, null)
     }
 
-    private fun inspectPowerSaveMode(context: Context): Boolean = try {
+    private fun inspectPowerSaveMode(context: Context): Boolean? = try {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        powerManager?.isPowerSaveMode ?: false
+        powerManager?.isPowerSaveMode
     } catch (e: Exception) {
-        false
+        null
     }
 
     /**

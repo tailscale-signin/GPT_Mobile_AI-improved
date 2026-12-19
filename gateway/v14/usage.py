@@ -1,10 +1,43 @@
 """Private installation usage: provider measurements only, never prompt contents."""
 import datetime as dt
+import json
 import math
 from pathlib import Path
 import sqlite3
 import threading
 import time
+
+
+def engineering_usage(rows):
+    """Count only verified model identities and coherent provider measurements."""
+    calls = measured = reserved = inputs = outputs = verified = 0
+    models, roles = {}, {}
+    for reservation, identity, model, origin, raw_usage, role in rows:
+        calls += 1
+        reserved += reservation
+        if identity != 'VERIFIED' or not isinstance(model, str) or not model:
+            continue
+        verified += 1
+        models[model] = models.get(model, 0) + 1
+        if isinstance(role, str):
+            roles[role] = roles.get(role, 0) + 1
+        if origin != 'PROVIDER_REPORTED' or not isinstance(raw_usage, str) or not raw_usage.startswith('{'):
+            continue
+        usage = json.loads(raw_usage)
+        prompt, completion = usage.get('prompt_tokens'), usage.get('completion_tokens')
+        if not all(type(count) is int and 0 <= count <= 16777216 for count in (prompt, completion)):
+            continue
+        if 'total_tokens' in usage and (type(usage['total_tokens']) is not int or usage['total_tokens'] != prompt + completion):
+            continue
+        inputs += prompt
+        outputs += completion
+        measured += 1
+    return {'scope': 'JOB_PHYSICAL_DISPATCHES', 'dispatches': calls, 'reserved_tokens': reserved,
+            'verified_responses': verified, 'verified_models': models, 'verified_roles': roles,
+            'measured_responses': measured, 'unmeasured_dispatches': calls - measured,
+            'measured_input_tokens': inputs if measured else None,
+            'measured_output_tokens': outputs if measured else None,
+            'total_tokens': inputs + outputs if calls and measured == calls else None}
 
 
 class UsageStore:

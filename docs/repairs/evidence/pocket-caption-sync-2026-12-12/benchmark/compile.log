@@ -1,0 +1,3 @@
+/workspace/scratch/a186e62ffbb6/caption-benchmark-final-evidence/sources/VoicePcmCaptions.kt:690:65: warning: unnecessary safe call on a non-null receiver of type 'VoicePcmPresentation'.
+                if (raw.retractsWord && sameFallback && previous?.estimatedFallback == true) {
+                                                                ^^

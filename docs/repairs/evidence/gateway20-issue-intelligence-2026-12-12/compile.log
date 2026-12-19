@@ -1,0 +1,3 @@
+app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt:316:25: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                    (row?.get("number") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.let { it > 0 } == true
+                        ^^

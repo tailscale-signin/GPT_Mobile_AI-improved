@@ -21,6 +21,28 @@ import org.junit.Test
 
 class ConversationPrivacyContextTest {
     @Test
+    fun repeatedCallbackRestorationReleasesConversationAndNeverChangesTheOuterPolicy() {
+        val private = ConversationPrivacyContext(51, true)
+        val ordinary = ConversationPrivacyContext(52, false)
+        repeat(1000) {
+            ConversationPrivacyContext.withCaptured(private) {
+                assertSame(private, ConversationPrivacyContext.capture())
+                ConversationPrivacyContext.withCaptured(null) { assertNull(ConversationPrivacyContext.capture()) }
+                assertSame(private, ConversationPrivacyContext.capture())
+                runCatching {
+                    ConversationPrivacyContext.withCaptured(ordinary) {
+                        assertFalse(PrivacyModeStore.active())
+                        throw IllegalStateException("synthetic callback failure")
+                    }
+                }
+                assertSame(private, ConversationPrivacyContext.capture())
+                assertTrue(PrivacyModeStore.active())
+            }
+            assertNull(ConversationPrivacyContext.capture())
+        }
+    }
+
+    @Test
     fun concurrentPrivateAndOrdinaryConversationsKeepSeparatePolicyOnTheSameThread() = runBlocking {
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { dispatcher ->
             val privateReady = CompletableDeferred<Unit>()

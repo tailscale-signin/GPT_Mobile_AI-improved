@@ -30,7 +30,8 @@ internal fun providerTransportFailureDetails(
     httpAttempt: HttpAttemptEvidence? = null
 ): JsonObject = JsonObject(
     details.orEmpty() + buildJsonObject {
-        val kind = networkFailureKind(error)
+        val classification = classifyNetworkFailure(error)
+        val kind = classification.kind
         (error as? Exception)?.let(::transportRateLimitFailure)?.takeIf { it.status == 429 }?.waitRefusal
             ?.let { put("provider_wait_no_wait_reason", it.name) }
         val effectiveDispatch = details?.get("dispatched") ?: details?.get("inference_dispatched") ?: JsonPrimitive(dispatched)
@@ -49,15 +50,24 @@ internal fun providerTransportFailureDetails(
         attemptTiming?.serverRequestId?.let { put("server_request_id", it) }
         attemptTiming?.generationId?.let { put("generation_id", it) }
         put("generation_completed", generationCompleted)
-        // A transport cause cannot authorize replay or continuation that its
-        // owning admission check explicitly refused.
-        put("request_replay_allowed", !requiresReconciliation && replayAllowed && details?.get("request_replay_allowed") != JsonPrimitive(false))
+        // An optimistic producer hint cannot override typed terminal transport
+        // evidence or an incomplete cause chain. Nontransport retry admission
+        // remains owned by the caller (for example an observed provider limit).
+        val transportAllowsReplay = classification.causeChainComplete && kind != NetworkFailureKind.TLS && kind != NetworkFailureKind.CANCELLED
+        put("request_replay_allowed", !requiresReconciliation && transportAllowsReplay && replayAllowed && details?.get("request_replay_allowed") != JsonPrimitive(false))
         put("logical_continuation_allowed", !requiresReconciliation && kind.retryable && details?.get("logical_continuation_allowed") != JsonPrimitive(false))
         put("partial_output_preserved", receivedPayload)
         put("visible_output_preserved", receivedVisibleText)
         // Dispatch/acceptance are boundary observations. They do not turn an
         // arbitrary provider/preparation exception into a network diagnosis.
         if (kind != NetworkFailureKind.UNKNOWN) put("failure_kind", kind.code)
+        httpAttempt?.takeUnless { effectiveDispatch == JsonPrimitive(false) || it.phase == HttpAttemptPhase.NOT_OBSERVED }?.diagnosticFields()?.forEach { (key, value) ->
+            when (value) {
+                is Boolean -> put(key, value)
+                is Long -> put(key, value)
+                is String -> put(key, value)
+            }
+        }
         if (kind == NetworkFailureKind.TLS) {
             put("tls_failure_kind", tlsFailureKind(error).name)
             put("tls_response_started", attemptTiming?.httpStatus != null || receivedPayload)

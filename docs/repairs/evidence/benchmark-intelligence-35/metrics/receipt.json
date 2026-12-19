@@ -1,0 +1,53 @@
+{
+  "scope": "benchmark items29\u201335; independent capability presentation for22",
+  "base_revision": "e49a10dde828bc3e1d52522df3dc716c364abb4e",
+  "suite_selectors": "root80c3c7fd962; actual BenchmarkSuiteRegistry.kt and UnifiedProfileBenchmarkSuite.kt",
+  "domain_tests": {
+    "count": 69,
+    "result": "PASS",
+    "runner": "JUnit4 via Kotlin2.4.20 host compiler",
+    "production_scope": [
+      "metrics",
+      "scoring",
+      "outcome summaries",
+      "task efficiency including assisted repair",
+      "comparison binding",
+      "bookkeeping moments and incremental update",
+      "presentation cache and outcome strings",
+      "strict planned-success labels with unavailable, stopped, empty and complete populations"
+    ],
+    "limits": [
+      "Immutable runtime/domain DTOs use exact source declaration slices; unrelated network/native boundary ports are not exercised.",
+      "Room persistence and Compose are not executed by this host slice."
+    ]
+  },
+  "normalized_export_tests": {
+    "count": 7,
+    "result": "PASS",
+    "production_scope": [
+      "BenchmarkNormalizedExportOutput",
+      "BenchmarkStreamingExport",
+      "actual redaction and price redaction declarations"
+    ],
+    "assertions": [
+      "Exact restoration of repeated attempt and readiness samples",
+      "Property order independent canonical digest",
+      "Conflicting or missing identities rejected",
+      "8192-entry cap retains complete bodies after overflow",
+      "Representative repeated-answer export is less than75percent of original JSON bytes",
+      "Reserved metadata collisions round-trip at known record locations and inside arbitrary nested provider JSON",
+      "v2 and earlier v3 imports preserve unknown sample fields and nested provider metadata",
+      "Unknown sample fields participate in exact equality; nested provider metadata cannot define canonical reference targets"
+    ],
+    "normalization_policy": "benchmark-canonical-records-v2; format v3, earlier policy v1 and format v2 remain readable"
+  },
+  "android_ci_regressions_added": [
+    "BenchmarkBookkeepingStoreTest.publishingNewResultsDoesNotRewriteAnUnchangedHistoricalRunAndRetainsMeasuredPhases",
+    "BenchmarkBookkeepingStoreTest.normalizedExportRestoresAttemptEvidenceAndOverlappingRecordsDoNotMultiplyHistory",
+    "BenchmarkExportTest.legacyMissingDefaultsStillDeduplicateAndRestoreTheExactAttemptSample"
+  ],
+  "ktlint": "PASS;1.3.1 current modified Kotlin files",
+  "diff_check": "PASS",
+  "performance_claim": "No handset throughput, latency, memory or power improvement is claimed. New phase receipts measure future real runs; bounded bookkeeping and cache behavior are tested directly.",
+  "engineering_replay_scope": "Separate fixture-agent tests exercise schema/cursor/order/lost-ack/authorization negative controls across seven engineering families. These metrics tests replay retained outcome shapes; they do not claim live GitHub capability."
+}

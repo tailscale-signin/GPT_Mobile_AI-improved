@@ -166,12 +166,13 @@ internal class GitHubSavedViewStore(private val state: GitHubRepositoryStateStor
         val index = access["immutable_source"] as? JsonObject ?: return false
         val issued = access["issued_cursors"] as? JsonArray ?: return false
         if (issued.size > 16_384 || issued.any { it !is JsonPrimitive || !it.isString || !it.content.startsWith("$id:") }) return false
-        val original = state.retainSavedViewBody(scope, id) {
-            JsonObject(
-                recovered - setOf("issued_cursors", "failed_persistence_cursors", "source_call_id") +
-                    index.filterKeys { it == "source_call_id" } + ("bootstrap_issued_cursors" to issued)
-            )
-        }
+        val verifiedBody = JsonObject(
+            recovered - setOf("issued_cursors", "failed_persistence_cursors", "source_call_id") +
+                index.filterKeys { it == "source_call_id" } + ("bootstrap_issued_cursors" to issued)
+        )
+        // Source and layout were checked against the durable access record above.
+        // An unreadable original can now be repaired without replaying its operation.
+        val original = state.restoreVerifiedSavedViewBody(scope, id, verifiedBody)
         return original["source_sha256"] == expectedSource && layoutDigest(original) == layout
     }
 

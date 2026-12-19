@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parentPullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "89110a52b680c3dcd9c869ddb310c9c35741cae0",
+  "targetBranch": "feature/windows-native-benchmark-kit",
+  "workingBranch": "work/azorean-android-speech",
+  "intent": "Complete functional on-device Portuguese speech and experimental Sao Miguel pronunciation in ordinary voice replies and bidirectional translation, using existing public resources and best engineering judgment. Preserve concurrent work and explicit text-only/privacy/processor choices.",
+  "authorization": "User explicitly requested full implementation without requiring the additional recordings or listener resources previously discussed.",
+  "state": "followup_validated_ready_for_publication",
+  "scope": [
+    "Pinned small European Portuguese two-voice acoustic model and full local phoneme frontend",
+    "Real CPU JNI inference with cancellation, bounded input/output and actual model durations",
+    "Verified optional download and model leases; no speech-triggered download",
+    "App voice selection, experimental Sao Miguel profile strength and frozen bidirectional translation routing",
+    "Continuous bounded phrase playback, actual-duration captions and pitch-preserving speech rate",
+    "Meaningful runtime/model/route tests and publication to latest PR branch"
+  ],
+  "qualificationLimits": [
+    "No human/native accent or physical-handset quality claim is inferred from successful synthesis.",
+    "The model cannot synthesize phonemes missing from its trained inventory; unavailable Azorean vowels remain explicit.",
+    "Offline translation additionally requires an installed local language model and supported local speech recognition.",
+    "Full Android APK compilation and physical-device playback were not established by the portable host validation. Exact published-head CI remains required."
+  ],
+  "validation": [
+    {
+      "kind": "real_native_inference",
+      "result": "passed",
+      "wavFiles": 24,
+      "assertions": 179,
+      "receipt": "docs/audits/portuguese-native-speech-validation-2026-11-28.json"
+    },
+    {
+      "kind": "release_native_boundaries",
+      "result": "passed",
+      "checks": 30
+    },
+    {
+      "kind": "real_kotlin_app_adapter_jni",
+      "result": "passed",
+      "scenarios": 14,
+      "unitTests": 28,
+      "receipt": "docs/audits/portuguese-app-adapter-validation-2026-11-28.json"
+    },
+    {
+      "kind": "publisher_frontend_parity",
+      "result": "passed",
+      "goldenVectors": 632,
+      "trainingSentences": 13582,
+      "mismatches": 0,
+      "receipt": "docs/audits/portuguese-frontend-validation-2026-11-28.json"
+    },
+    {
+      "kind": "telemetry_and_benchmark_boundaries",
+      "result": "passed",
+      "tests": 103,
+      "receipt": "docs/audits/portuguese-telemetry-validation-2026-11-28.json"
+    },
+    {
+      "kind": "closed_execution_diagnostics",
+      "result": "passed",
+      "tests": 9,
+      "scope": "Actual VoiceExecutionDiagnostics and JSON classes; full VoiceDiagnosticTrace graph not executed locally."
+    },
+    {
+      "kind": "report_contracts_and_readiness",
+      "result": "passed",
+      "tests": 159
+    },
+    {
+      "kind": "actual_reporting_http_receiver",
+      "result": "passed",
+      "tests": 80
+    },
+    {
+      "kind": "canonical_fast",
+      "result": "passed",
+      "tests": 1131,
+      "skipped": 7,
+      "androidIcuLiterals": 2480,
+      "androidIcuErrors": 0
+    },
+    {
+      "kind": "ktlint_changed_kotlin",
+      "result": "passed",
+      "files": 75
+    },
+    {
+      "kind": "full_android_compile_preflight",
+      "result": "blocked",
+      "reason": "8960MiB verified-headroom requirement not met; measurement status UNKNOWN. No full compile started; guard unchanged."
+    },
+    {
+      "kind": "app_routing_and_persistence",
+      "result": "passed",
+      "scopedTestExecutions": 305,
+      "coreSessionPreferences": 190,
+      "fullBackendViewModel": 22,
+      "playbackRouting": 29,
+      "realCompose": 59,
+      "queueTimelinePersistence": 2,
+      "mainScreenMetadataExcerpts": 3,
+      "receipt": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/validation-summary.json"
+    }
+  ],
+  "publication": {
+    "normalPushAuthorized": true,
+    "mergePerformed": false,
+    "releasePublicationPerformed": false,
+    "expectedParent": "9b6a92b4fc5b7767089ccfa5c77ff95fe6c40def",
+    "strategy": "Rebase local work onto observed remote parent; publish exact validated tree with normal expected-head ref update; inspect remote commit and CI afterward.",
+    "reconciliation": "Local implementation rebased successfully onto the newer pagination-fix commit; concurrent change preserved.",
+    "postReconciliationFastGate": "passed",
+    "reviewedSourceIdentitiesMatch": true,
+    "implementationCommit": "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+    "implementationTree": "c74834066c521298f5aa28a3ec53344f1283b45f",
+    "remoteReadbackVerified": true,
+    "followupParent": "20c6b44d214ff6780bd64abaa9c48b3a6556ef07",
+    "followupReconciliation": "Normal fast-forwards preserved the concurrent issue-sweep and repository-intelligence changes; detailed Portuguese disclosures and helper navigation reapplied without duplicate file allowances."
+  },
+  "observedRemoteHead": "20c6b44d214ff6780bd64abaa9c48b3a6556ef07",
+  "model": {
+    "publisher": "joserui/tiny-voca-pt-pt",
+    "revision": "9d547821151d1f009eada6f49b5be73af77ae245",
+    "sha256": "bf12f20419b6485d986063348c497ad99bc0bf3d64339c8429e3c078ed0abf88",
+    "voices": [
+      "portuguese-f3",
+      "portuguese-m1"
+    ],
+    "downloadBytes": 21373686,
+    "license": "Apache-2.0"
+  },
+  "review": {
+    "independentCrossReview": true,
+    "fixed": [
+      "Android ICU-incompatible Java regex flags",
+      "Native preload and cleanup callback binding",
+      "Portuguese backend selection during preference/model preparation",
+      "Sole playback tempo ownership",
+      "Exact CPU thread residency and reporting",
+      "MediaPipe/benchmark evidence misclassification",
+      "Durable Portuguese voice/profile preservation during queued send, replay and retry",
+      "Missing-pack and legacy text-only queue delivery",
+      "Automatic replay ownership after newer capture or revoked lifecycle/settings access",
+      "Release-scope metadata reconciled with exact feature/evidence paths and documented accent/device limits",
+      "Verified public-reference scanner false positives with exact declarations and290 adversarial/positive controls",
+      "Oversized voice composable extracted while preserving live State, effect keys and ownership; real final DEX measurement pendingCI"
+    ]
+  },
+  "listeningEvidence": {
+    "samples": 14,
+    "source": "Fixed public validation phrases; real production app-adapter output on host",
+    "androidDeviceRecording": false,
+    "archiveSha256": "653ede392674a3ba343b955dd7e2b77f03f992bd6b6e43181cfb806f046fb7d8"
+  },
+  "reconciledRemoteHead": "20c6b44d214ff6780bd64abaa9c48b3a6556ef07",
+  "ciFollowup": {
+    "sourceCommit": "35d7dc5d24267f711437a7f69d6d4256b9d5c221",
+    "pullRequestMergeCommit": "de1ef93addea2a54ff5cc7ae023bee2e82c8fd86",
+    "portugueseNative": {
+      "runId": 46227445738,
+      "jobId": 141235562647,
+      "step": "Execute both Portuguese voices through the production CPU JNI",
+      "conclusion": "success"
+    },
+    "releaseScope": {
+      "runId": 46227445659,
+      "jobId": 141237612442,
+      "observedConclusion": "failure",
+      "cause": "94 exact new Android Portuguese and prior desktop bridge source/evidence paths were missing from the scoped release manifest.",
+      "remediation": "Add only these exact paths and matching change/limitation disclosures; preserve version, base, qualification, required workflows and checker.",
+      "localValidation": "passed: unchanged validator applied to all 1914 changed paths of the actual CI merge; all disclosures present; unrelated-path negative control still rejected",
+      "actualMergeTree": "c74834066c521298f5aa28a3ec53344f1283b45f",
+      "independentScopeReview": "passed; exact 94 omitted paths only, with all previous gate identities and allowances preserved",
+      "concurrentReconciliation": "Concurrent commit 33f9267f60f67571aabf2954efc99cc4317378a5 also included these exact feature paths; preserve it and append the detailed Android/desktop disclosures without duplicate paths."
+    },
+    "fullApplicationCompile": {
+      "runId": 46227445561,
+      "jobId": 141235562582,
+      "step": "Compile review application",
+      "conclusion": "success",
+      "tasks": [
+        ":app:compileDebugKotlin",
+        ":app:compileDebugJavaWithJavac"
+      ],
+      "memoryGuard": "unchanged and passed"
+    },
+    "apkPackaging": "success on the implementation source; subsequent method-size check failed",
+    "physicalDeviceQualification": "not_run",
+    "speechEngineWorkflow": {
+      "runId": 46227445738,
+      "conclusion": "success"
+    },
+    "credentialHistory": {
+      "runId": 46227445659,
+      "jobId": 141237612340,
+      "observedConclusion": "failure",
+      "cause": "generic-api-key matched SHA-256 hashes of public phoneme token/stress plans in the app-adapter receipt; additional historical public-pin findings under review",
+      "classification": "All findings are public references: six reproduced phoneme-plan digests across fourteen rows, two independently verified Kyutai tokenizer pins, and one actual historical Git commit identifier. CI merge history repeats the source findings.",
+      "remediation": "implemented and independently reviewed: nine exact complete declarations at three exact paths, scoped only to generic-api-key; unchanged default rules, scanner/history options and ignore file",
+      "findingCount": 34,
+      "publicPhonemeProvenance": {
+        "uniqueDigests": 6,
+        "receiptRows": 14,
+        "encoding": "Interleaved little-endian signed int64 phoneme ID and stress pairs in model-chunk order",
+        "independentReview": "passed: exact public text, arrays, token/chunk counts and six source identities matched using existing production frontend classes"
+      },
+      "publicTokenizerProvenance": {
+        "publisher": "kyutai/pocket-tts-without-voice-cloning",
+        "path": "languages/portuguese/tokenizer.json",
+        "revision": "4e1e0a3e611c51c0b4ed8174fc10f32a54644303",
+        "bytes": 247014,
+        "sha256": "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
+        "independentPublisherBytesVerified": true
+      },
+      "validationReceipt": "docs/repairs/evidence/azorean-android-speech-2026-11-28/credential-scan-followup.json",
+      "localValidation": {
+        "realScannerControls": 290,
+        "newControls": 90,
+        "existingControls": 200,
+        "historyIntegrity": "intact and restored pass all290 controls and scan; missing historical blob fails before scanner with Git128",
+        "publishedImplementationDiffFindings": 0,
+        "newScannerSourceFindings": 0,
+        "reporterUnitTests": 13,
+        "fullReachableHistoryCi": "required on follow-up commit"
+      }
+    },
+    "packagedMethodSize": {
+      "runId": 46227445561,
+      "jobId": 141235562582,
+      "artifactId": 15296783128,
+      "observedConclusion": "failure",
+      "class": "VoiceChatScreenKt",
+      "method": "VoiceChatSessionScreen",
+      "codeUnits": 18506,
+      "exclusiveLimit": 16383,
+      "remediation": "implemented and independently reviewed:21 collectors retain live State handles,7 effect blocks retain exact bodies/keys/order, and3 Hilt owner resolutions move after the same readiness guard; production size limit and checker unchanged",
+      "extractedHelpers": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatPreparationEffects.kt"
+      ],
+      "preserved": "Main-screen queue/replay generation ownership, lifecycle/access fences, accepted Portuguese receipts, original collector live State handles and preparation-effect predicates/keys",
+      "reviewedSourceSha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt": "7969c271aa5e05533bda3f782c30edfbbc55b98085a3b5f082a1fe5e75415c62",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatPreparationEffects.kt": "609301bf6a0c61d677533a5de8889f36144b68c7f7b5994dbdc2fd3cee808b61",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "d964a0a3497b8fdc6fe6a9004b89cb4ed5d5dc1fc8131c52e7678da50273a505"
+      },
+      "localValidation": {
+        "actualHelperCompile": "passed with Kotlin2.4.20 and real Compose compiler",
+        "liveStateTimingRegressionTests": 3,
+        "acceptedMetadataRegressionTests": 3,
+        "movedEffectsByteIdentical": 7,
+        "collectorBindingsPreserved": 21,
+        "independentCodeReview": "passed after correcting captured-value parameters to original live State handles",
+        "ktlint": "passed",
+        "packagedDexSize": "not yet measured for follow-up; realCIrequired"
+      },
+      "validationReceipt": "docs/repairs/evidence/azorean-android-speech-2026-11-28/app-routing/screen-extraction/manifest.json",
+      "boundaries": "Actual composable timing tests use a preflight invocation-count port; unrelated owner methods throw. They do not execute the real ChatViewModel repository preflight or establish a full app/APK compile or final DEX margin.",
+      "independentReview": "passed; three reviewed production hashes match source; live-State timing correction verified by3 targeted tests"
+    },
+    "followupCanonicalFast": {
+      "result": "passed",
+      "tests": 1131,
+      "skipped": 7,
+      "androidIcuLiterals": 2491,
+      "dynamicPatternsSkipped": 165,
+      "androidIcuErrors": 0,
+      "reconciledParent": "20c6b44d214ff6780bd64abaa9c48b3a6556ef07"
+    }
+  }
+}

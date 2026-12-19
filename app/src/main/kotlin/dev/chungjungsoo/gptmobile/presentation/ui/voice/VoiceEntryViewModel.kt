@@ -44,6 +44,7 @@ class VoiceEntryViewModel @Inject constructor(
     val gatewayModelPreparation = gatewayModelSelection.states
     private val mutable = MutableStateFlow(VoiceEntryState())
     val state = mutable.asStateFlow()
+    private var profileLoadGeneration = 0L
     init {
         if (gatewayPreparation != null) {
             combine(settings.observePlatformV2s(), settings.observeFeatureSettings(), state.map { it.selected }.distinctUntilChanged()) { available, features, selected ->
@@ -53,17 +54,28 @@ class VoiceEntryViewModel @Inject constructor(
                 gatewayModelSelection.update(profiles, modes)
             }.launchIn(viewModelScope)
         }
+        refreshProfiles()
+    }
+
+    /** Returning from Connect your AI observes new profiles without inventing a selection. */
+    fun refreshProfiles() {
+        if (mutable.value.creating || mutable.value.route != null) return
+        val generation = ++profileLoadGeneration
         viewModelScope.launch {
             try {
                 val features = settings.getFeatureSettings()
                 val profiles = settings.fetchPlatformV2s().filter { it.enabled }
+                val current = mutable.value
+                if (generation != profileLoadGeneration || current.creating || current.route != null) return@launch
                 val selected = (savedState.get<String>("voice_selected_profile") ?: features.voiceProfileUid)
                     ?.takeIf { uid -> profiles.any { it.uid == uid } }.orEmpty()
                 mutable.value = VoiceEntryState(true, features.isToolPluginEnabled(ToolPluginId.VOICE_CHAT), profiles, selected, route = savedState["voice_created_route"])
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutable.value = VoiceEntryState(loaded = true, error = "Could not load your AI profiles. Open settings and try again.")
+                if (generation == profileLoadGeneration && !mutable.value.creating && mutable.value.route == null) {
+                    mutable.value = mutable.value.copy(loaded = true, error = "Could not load your AI profiles. Open settings and try again.")
+                }
             }
         }
     }

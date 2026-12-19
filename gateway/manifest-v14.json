@@ -234,7 +234,7 @@
     "desktop/native/MainWindow.Saved.cs": "c17ff1fceb430ccb91389e46f65b8beaf37105d44fc36f0fe38d93f357457192",
     "desktop/native/MainWindow.Schedules.cs": "714d57afb64596a6d875f9c7b8b7c3165f98b660ce882bd55d35718ae29e906a",
     "desktop/native/MainWindow.Tools.cs": "5aeee9b10123488a569532feccc64f7bd310163fe348545c6c6781d3feb6d274",
-    "desktop/native/MainWindow.cs": "b96380c365d89bdc51ee01195a34943e8129f2565366e6949a9027ce1bbf0728",
+    "desktop/native/MainWindow.cs": "28677b00f531f298156ff9a6e7f26aad31f39ce62b8afd940a4dffae53b7bb60",
     "desktop/native/Ui.cs": "445308242b302a24edfe711f5cb1977e4888dbe535fe971cc2f40df0898e1fef",
     "desktop/native/tests/Gateway.Native.Contracts.csproj": "334c540ce055b5c49f523369a5c1843d8000ead1ae341f848c421b9ec9c48482",
     "desktop/native/tests/Program.cs": "fbc49a9d0fc30be3fd0d4244156f9d2c9b6079376b82ba9d250157f937e2bb6c",

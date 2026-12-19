@@ -164,7 +164,10 @@ public partial class MainWindow : Window
         Grid.SetColumn(workspace, 1); layout.Children.Add(workspace); Content = layout;
         Loaded += async (_, _) =>
         {
-            Navigate(Arg(args, "--view") ?? "Overview"); await RefreshSnapshot(); timer.Start();
+            string initialView = Arg(args, "--view") ?? "Overview";
+            bool needsSetup = initialView == "Overview" && !preferences.Flag("setupComplete") && !args.Contains("--smoke-ui");
+            Navigate(needsSetup ? "Setup" : initialView);
+            await RefreshSnapshot(); timer.Start();
             if (args.Contains("--smoke-ui")) await Smoke();
         };
         timer.Tick += async (_, _) => { PollWindowRequests(); if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot(); };

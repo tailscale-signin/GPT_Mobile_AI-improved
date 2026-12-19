@@ -67,6 +67,9 @@ class SearchFailureReportTest {
             executionReceipt = JsonObject(receipt + mapOf("errorCode" to JsonPrimitive("SEARCH_PROVIDERS_UNAVAILABLE"), "state" to JsonPrimitive("FAILED"), "dispatchedAttemptCount" to JsonPrimitive(1)))
         )
         assertEquals("NO_ENGINE_SUCCEEDED", SearchFailureReport.observation("web_search", "search-call", outage))
+        assertEquals("NO_ENGINE_SUCCEEDED", SearchFailureReport.observation("web_search__selected", "search-call", outage))
+        assertNull(SearchFailureReport.observation("other_search__selected", "search-call", outage))
+        assertNull(SearchFailureReport.observation("web_search__selected", "other-call", outage))
         assertTrue(SearchFailureReport.recoveryFields("web_search", "search-call", outage).isEmpty())
         val challenge = outage.copy(
             errorCode = "CHALLENGE",

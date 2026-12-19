@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fb33343774151788daf093ca9085c0ee2cf770d5adcd884774f7d3fed8c67088",
+  "source_digest": "4a5780babab5617a03d950b37e129174b434363d632d29c0da2dcb7963d6cd50",
   "file_count": 4137,
-  "indexed_line_count": 737735,
+  "indexed_line_count": 737748,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 80,
-      "indexed_line_count": 11494
+      "indexed_line_count": 11507
     },
     {
       "id": "models_and_profiles",
@@ -8056,7 +8056,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "26e882493ad0141144ccdc038ce162a25b7f8408814e398f83504a9cbff3a1a2",
+      "sha256": "0f76fb917caf01d904125ae3bdeb76330db0777b2c7000aa0983c08140113f10",
       "indexed_lines": 45
     },
     {
@@ -14699,8 +14699,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPrivacyPreflight.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "3b28c3480a25d96a4e018d5c8e6fe6edb4b87b58c5ebeb108df970a362d1952c",
-      "indexed_lines": 80
+      "sha256": "accf7368d6a30398ae0f59f5011f2812a599f28ef0ce4cdc0a7dd3ef7c493941",
+      "indexed_lines": 90
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterProfileOverrides.kt",
@@ -14720,8 +14720,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/PrivacyEndpointObservation.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "5fa8f843954ae82a94fd1c3998e9123651087e00ac9f6bbe86c079888ca40419",
-      "indexed_lines": 72
+      "sha256": "5ecb0b2076550d0e705b55a3f1f8c89606e0e4076a268de626836464e0522eac",
+      "indexed_lines": 75
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/PrivacyRejectionCache.kt",

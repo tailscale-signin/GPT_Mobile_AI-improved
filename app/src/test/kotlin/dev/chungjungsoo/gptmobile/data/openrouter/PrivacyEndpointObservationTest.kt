@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -32,4 +33,12 @@ class PrivacyEndpointObservationTest {
         assertNull(PrivacyEndpointObservation.evaluate(malformed, "missing/model", OpenRouterProviderRouting(zdr = true)))
         assertNull(PrivacyEndpointObservation.evaluate(rows, "openrouter/auto", OpenRouterProviderRouting(zdr = true)))
     }
+    @Test fun emptyCatalogIsUnknownAndStaleNegativeIsRefreshedAtMostOncePerInterval() {
+        assertNull(PrivacyEndpointObservation.evaluate(JsonArray(emptyList()), "private/model", OpenRouterProviderRouting(zdr = true)))
+        assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(false, 29_999))
+        assertTrue(OpenRouterPrivacyPreflight.shouldRefreshNegative(false, 30_000))
+        assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(true, 90_000))
+        assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(null, 90_000))
+    }
+
 }

@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "implementationParent": "027918f9a95711700ccc3246a8382f4e338df038",
+  "intent": "Review open reports 3964\u20133983, repair local recovery and privacy admission where supported by evidence, and record verification and closure actions.",
+  "status": "HOST_VALIDATED_ANDROID_PENDING",
+  "issues": [
+    {
+      "issue": 3964,
+      "area": "Search allowance",
+      "action": "Reviewed distinct search-effort, tool-budget and provider failure handling, including same-call search receipts and bounded fallback.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+    },
+    {
+      "issue": 3965,
+      "area": "Search allowance",
+      "action": "Reviewed distinct search-effort, tool-budget and provider failure handling, including same-call search receipts and bounded fallback.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+    },
+    {
+      "issue": 3966,
+      "area": "Unknown operation outcomes",
+      "action": "Reviewed reconciliation fences and retained operation identity. Unknown writes remain blocked from automatic replay; remote outcome requires inspection.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt"
+    },
+    {
+      "issue": 3967,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3968,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3969,
+      "area": "Unknown operation outcomes",
+      "action": "Reviewed reconciliation fences and retained operation identity. Unknown writes remain blocked from automatic replay; remote outcome requires inspection.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt"
+    },
+    {
+      "issue": 3970,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3971,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3972,
+      "area": "Status evidence",
+      "action": "Reviewed bounded status scheduling, revision-bound observations and missing-evidence reporting. Incomplete status remains partial.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt"
+    },
+    {
+      "issue": 3973,
+      "area": "Claim replay",
+      "action": "Reviewed acceptance mapping and retained-evidence recovery. Missing claim mappings remain blocked until matching evidence is supplied.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt"
+    },
+    {
+      "issue": 3974,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3975,
+      "area": "Search diagnostics",
+      "action": "Corrected aggregate search diagnostic recognition for namespaced web_search tools, retaining same-call and receipt checks.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+    },
+    {
+      "issue": 3976,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3977,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3978,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3979,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3980,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3981,
+      "area": "Network and source access",
+      "action": "Reviewed bounded search recovery and URL read failure handling. The branch retains alternate authorized evidence and reports DNS, timeout and access failures without claiming source success. Live network availability remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3982,
+      "area": "GitHub capability prerequisites",
+      "action": "Reviewed capability readiness and retained explicit prerequisite guidance for missing authorized, executable or advertised operations.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt"
+    },
+    {
+      "issue": 3983,
+      "area": "Privacy admission",
+      "action": "Refreshed stale negative ZDR catalogs with a bounded interval; empty catalogs are unknown. Provider requests retain the selected privacy policy.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPrivacyPreflight.kt"
+    }
+  ],
+  "validation": {
+    "fast": "1717 tests, 10 skipped; passed before final concurrent integration; generated checks rerun on integrated tree",
+    "android": "NOT_RUN_GRADLE_DISTRIBUTION_NETWORK_UNAVAILABLE",
+    "live": "NOT_RUN"
+  }
+}

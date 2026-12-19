@@ -15,7 +15,7 @@ internal object SearchFailureReport {
         ) {
             return null
         }
-        val aggregate = toolName == "web_search" &&
+        val aggregate = toolName.substringBefore("__") == "web_search" &&
             receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION") &&
             receipt["provider"] == JsonPrimitive("selected_search_engines") &&
             receipt["completedProviders"] == JsonPrimitive(0)

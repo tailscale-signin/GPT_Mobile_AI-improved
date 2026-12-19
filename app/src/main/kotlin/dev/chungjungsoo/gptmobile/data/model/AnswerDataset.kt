@@ -191,7 +191,7 @@ internal data class AnswerDataset(
 
     companion object {
         private val seriesTypes = setOf("line", "area", "grouped-bar", "step", "sparkline", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall", "survival")
-        private val explicitGraph = Regex("""(?i)\b(charts?|graphs?|plots?|visuali[sz](?:e|ation|ations))\b""")
+        private val graphNounRequest = Regex("""(?i)^(?:please\s+)?(?:an?\s+)?(?:(?:bar|line|scatter|area|pie)\s+)?(?:chart|graph|plot)\s+(?:of|showing|comparing)\s+\S""")
         private val numericLiteral = Regex("""-?\d{1,24}(?:\.\d{1,12})?""")
         private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|report|results|performance|dashboard)\b""")
         private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|text[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don't\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?))\b""")
@@ -201,7 +201,7 @@ internal data class AnswerDataset(
             if (textOnly.containsMatchIn(current)) return false
             // Only direct deliverables, not requests to design, implement or explain chart code.
             val direct = Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:plot|graph|chart)\s+\S""").containsMatchIn(current)
-            return (direct || Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|provide|give|draw|plot|graph|chart|generate|create|make|include)\b[^\n.!?]{0,180}\b(?:charts?|graphs?|plots?)\b""").containsMatchIn(current)) &&
+            return (direct || graphNounRequest.containsMatchIn(current) || Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|provide|give|draw|plot|graph|chart|generate|create|make|include)\b[^\n.!?]{0,180}\b(?:charts?|graphs?|plots?)\b""").containsMatchIn(current)) &&
                 !Regex("""(?i)\b(?:code|implementation|design plan|how to|example code|chart library|renderer)\b""").containsMatchIn(current)
         }
 
@@ -348,7 +348,7 @@ internal data class AnswerDataset(
         fun instruction(task: String, capacity: Int): String {
             val currentTask = task.take(4096)
             if (textOnly.containsMatchIn(currentTask)) return ""
-            if ((requiresGraph(currentTask) || explicitGraph.containsMatchIn(currentTask)) && capacity >= 2048) {
+            if (requiresGraph(currentTask) && capacity >= 2048) {
                 return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
                     """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
                     "Types: line, step, sparkline or area for ordered trends; stacked-bar or stacked-area for additive same-unit series; lollipop for category comparisons; heatmap for a numeric matrix; radar for comparable nonnegative metrics; histogram for pre-binned counts; waterfall for additive changes; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; bubble uses numeric X,Y,positive size; candlestick uses date, open, high, low, close; bullet uses label, actual, target, minimum, maximum; survival uses ordered time and nonincreasing probabilities from 0 to 1; box uses category, minimum, Q1, median, Q3, maximum; forest uses interval columns; interval or band uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI); band requires ordered categories and at least two rows. Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."

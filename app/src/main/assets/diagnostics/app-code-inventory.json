@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "46a481fb2a2445696f5d068ac40650e8c9d73167f29eaab76424e5b928b4a503",
+  "source_digest": "8b84c882debd7901a0a4bae714e9b4355c7ea5b03565657a34c0bbe73ec93cd9",
   "file_count": 4136,
-  "indexed_line_count": 737354,
+  "indexed_line_count": 737363,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 766,
-      "indexed_line_count": 134122
+      "indexed_line_count": 134127
     },
     {
       "id": "accessibility_and_localization",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 509,
-      "indexed_line_count": 96294
+      "indexed_line_count": 96298
     },
     {
       "id": "research",
@@ -8616,8 +8616,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayChatProfilePolicy.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "5db04f1742689754b13d304da5159eefc53db0bb55f98c272dee5ea21619bdbe",
-      "indexed_lines": 29
+      "sha256": "724f065e96eeb7c9c79b29d6a3fe23e0f80125916b9be522121198c36b7e1fcf",
+      "indexed_lines": 33
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayCommandReconciliation.kt",
@@ -13180,7 +13180,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "7b63936b45cad76b625db1c3fb9e352c897ec69d66a46266012ccad520a26c1e",
+      "sha256": "e3368b150f1a232d5580b13eaf8f56457fee98cbf5ae2bfb134efc375956b343",
       "indexed_lines": 422
     },
     {
@@ -19970,8 +19970,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a4e8a4de468195c6b4156f18a78362f55d567ea0df7a666814ee0fc08c1610ec",
-      "indexed_lines": 6690
+      "sha256": "37207326a5414eddb015c0eb4aa69f939b019f920aad970c3a8d08a302f53cc8",
+      "indexed_lines": 6691
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",
@@ -22105,8 +22105,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "1f1080f7b25e40432d6163fc50e2e3f9aa43e7f0494af539c4377c2160213f14",
-      "indexed_lines": 715
+      "sha256": "047993c030e3eb793a1834244b33282429ef6cd08cc0b2f138e1228e783b9c8f",
+      "indexed_lines": 719
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",

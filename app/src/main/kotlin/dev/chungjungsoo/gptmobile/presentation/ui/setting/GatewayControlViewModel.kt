@@ -13,22 +13,20 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.selectVerifiedEngineeringGateway
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
-import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDirectConnectionException
-import dev.chungjungsoo.gptmobile.data.network.gateway.probeGatewayDirect
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAddressAccountKey
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionSettingsChanged
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDirectConnectionException
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAddressEndpoint
 import dev.chungjungsoo.gptmobile.data.network.gateway.privateGatewayAddress
+import dev.chungjungsoo.gptmobile.data.network.gateway.probeGatewayDirect
 import dev.chungjungsoo.gptmobile.data.repository.ProfileModelCatalog
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
-import java.util.UUID
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.UUID
+import javax.inject.Inject
 
 @HiltViewModel
 internal class GatewayControlViewModel @Inject constructor(private val settings: SettingRepository, private val repository: GatewayControlRepository, private val engineering: GatewayEngineeringClient, private val preparation: GatewayModelPreparationRepository, private val connections: ToolConnectionRepository, private val vault: SecretVault) : ViewModel() {

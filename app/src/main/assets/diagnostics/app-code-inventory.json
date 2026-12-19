@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "63d149862ba173279350e3d65afbb79463db7d6390e45ba439d4b41482c91ab0",
+  "source_digest": "80bf7bbc4fc3a6afa7fabc2540c099a1888470e857b76ab795bdee0f94a53801",
   "file_count": 4137,
   "indexed_line_count": 737765,
   "line_coverage_available": false,
@@ -19662,7 +19662,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "963a74aed4b1e21906db174f124602eef9312a05ad59c8fe9e9365cb8c2f7bcf",
+      "sha256": "8190192cc41da75e8b9cd0abcad2bf1f637eb07d03e639fc6ecf0fc88279088c",
       "indexed_lines": 295
     },
     {
@@ -20614,7 +20614,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubWorkflowButton.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5d90feb6dff8cef82dc8a4ff18398885e42e4a4d00c580a941d3c93a61ffac2f",
+      "sha256": "a0b5b6b75fa4ab19a54b35edc908946425534f69ff4a7fc4674cbd8509bbb092",
       "indexed_lines": 133
     },
     {
@@ -22119,7 +22119,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fb6de29e8c1de0220a7029f227265a208f3d2ffe37e1f66aa305371aac44d25b",
+      "sha256": "ef36d463b2bc73597f195393d7dfef95f9fcd066bb0f26059f77cb3e414f9c88",
       "indexed_lines": 386
     },
     {

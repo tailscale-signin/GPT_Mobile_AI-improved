@@ -50,7 +50,10 @@ internal class GatewayReadSupervisor<T>(
                 cached[authority]?.takeIf { it.until > now() && isCurrent(it.value) }?.let { return it.value }
                 rejected[authority]?.takeIf { it.until > now() }?.let { throw it.error }
             }
-            val existing = flightKey?.let(flights::get)
+            // A completed request may still have waiters unwinding. It is
+            // no longer an in-flight refresh, and any reuse must go through
+            // the cache's expiry and revision checks above.
+            val existing = flightKey?.let(flights::get)?.takeUnless { it.result.isCompleted }
             if (existing != null) {
                 existing.users++
                 existing

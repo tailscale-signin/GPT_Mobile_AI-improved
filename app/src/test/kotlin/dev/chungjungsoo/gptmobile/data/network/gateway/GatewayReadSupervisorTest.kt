@@ -66,6 +66,48 @@ class GatewayReadSupervisorTest {
     }
 
     @Test
+    fun waitingOwnersShareFreshProbeAndDoNotConsumeCachedRejection() = runBlocking {
+        val supervisor = GatewayReadSupervisor<String>(isTransient = { it is IOException })
+        val calls = AtomicInteger()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val failed = runCatching {
+            supervisor.read("route", rejectionMillis = 60_000) {
+                calls.incrementAndGet()
+                throw IOException("offline")
+            }
+        }
+        assertTrue(failed.exceptionOrNull() is IOException)
+        val waiters = List(10) {
+            async(start = CoroutineStart.UNDISPATCHED) {
+                supervisor.read("route", refresh = true, cacheMillis = 60_000) {
+                    calls.incrementAndGet()
+                    entered.complete(Unit)
+                    release.await()
+                    "ready"
+                }
+            }
+        }
+        entered.await()
+        waiters.first().cancelAndJoin()
+        release.complete(Unit)
+        waiters.drop(1).forEach { assertEquals("ready", it.await()) }
+        assertEquals("ready", supervisor.read("route") { error("Current success must replace the rejection") })
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun completedRefreshCannotSatisfyAnotherFreshReadWhileFirstCallerIsResuming() = runBlocking {
+        val supervisor = GatewayReadSupervisor<String>(isTransient = { false }, scope = this)
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            supervisor.read("route", refresh = true) { "first" }
+        }
+        kotlinx.coroutines.yield()
+        assertEquals("second", supervisor.read("route", refresh = true) { "second" })
+        assertEquals("first", first.await())
+    }
+
+    @Test
     fun nonTransportFailuresAndOwnedReadsAreNeverCoalesced() = runBlocking {
         val supervisor = GatewayReadSupervisor<String>(isTransient = { it is IOException })
         repeat(4) {

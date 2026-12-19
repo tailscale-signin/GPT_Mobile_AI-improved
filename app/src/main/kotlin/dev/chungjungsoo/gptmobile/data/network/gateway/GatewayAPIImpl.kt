@@ -82,7 +82,10 @@ class GatewayAPIImpl internal constructor(
             readSupervisor.read(
                 authority,
                 refresh = refresh,
-                owned = owned || resume != null || caller[dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt] != null,
+                // A resume requires a new observation, but compatible waiters
+                // can share the in-flight refresh. Each validates its own
+                // checkpoint before admission and again before dispatch.
+                owned = owned || caller[dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt] != null,
                 cacheMillis = 4_000,
                 rejectionMillis = 2_000,
                 isCurrent = {

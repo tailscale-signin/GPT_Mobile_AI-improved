@@ -271,7 +271,12 @@ internal class GitHubEvidenceBook(
             check(
                 saved["binding"] == JsonPrimitive(binding) &&
                     callId != null &&
-                    id == "ev_" + digest("$binding|$callId").take(24)
+                    (id == "ev_" + digest("$binding|$callId").take(24) ||
+                        saved["tool"] == JsonPrimitive("github_decide") &&
+                        saved["shared_result"] == JsonPrimitive(true) &&
+                        saved["dispatched"] == JsonPrimitive(false) &&
+                        saved["error_code"] != JsonPrimitive("GITHUB_CHOICE_PENDING") &&
+                        id == "ev_" + digest("$binding|$callId|decision-terminal").take(24))
             ) { "Evidence recovery binding changed" }
             val savedEpoch = (saved["epoch"] as? JsonPrimitive)?.longOrNull ?: 0
             if (savedEpoch >= epoch && saved["head_observation"] == JsonPrimitive(true)) {
@@ -315,7 +320,15 @@ internal class GitHubEvidenceBook(
     }
 
     suspend fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult) = mutex.withLock {
-        val id = "ev_" + digest("$binding|${call.callId}").take(24)
+        // A local decision can return PENDING and later an answer for the
+        // same invocation. Keep both immutable receipts without letting the
+        // pending receipt consume the terminal answer's identity. Remote calls
+        // retain their original idempotency key.
+        val terminalDecision = call.name == "github_decide" &&
+            result.sharedResult && !result.dispatched &&
+            result.errorCode != dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING
+        val receiptKey = if (terminalDecision) "$binding|${call.callId}|decision-terminal" else "$binding|${call.callId}"
+        val id = "ev_" + digest(receiptKey).take(24)
         if (id in records) return@withLock
         val existing = load(id)
         if (existing != null) {
@@ -337,6 +350,7 @@ internal class GitHubEvidenceBook(
         }
         val operation = GitHubOperationTool.operationName(call.name) ?: "github".takeIf { call.name.substringBefore("__") == it }
         val authorizedTool = call.name in trustedTools
+        // Local choices guide continuation and cannot establish repository facts.
         val trusted = authorizedTool && (operation != null || call.name == "discover_available_tools" || call.name.isGatewayRepositoryTool())
         val effectiveArguments = ((result.executionReceipt?.get("corrected_arguments") ?: result.executionReceipt?.get("canonical_arguments")) as? JsonObject) ?: call.arguments
         val savedSource = savedViewSource(call, result)

@@ -24,7 +24,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0b1541ee6a9717501ac78e01cf37f6354d9b0f0317aaa34a4288895f4522c9ca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "571f38af92ee630e5a1e5831f880a320e1d3330792721ca371085cd6c8850b1b",
         "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
       },
       "previous_receipts": [

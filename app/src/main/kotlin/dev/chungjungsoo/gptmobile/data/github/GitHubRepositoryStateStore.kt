@@ -159,6 +159,24 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         }
     }
 
+    /**
+     * Restore a body only after the caller has verified its immutable source and
+     * saved layout against the issued access record. A readable body is never
+     * overwritten, including one installed by a concurrent recovery.
+     */
+    internal suspend fun restoreVerifiedSavedViewBody(scope: String, id: String, body: JsonObject): JsonObject = withContext(Dispatchers.IO) {
+        require(runCatching { java.util.UUID.fromString(id) }.isSuccess)
+        mutex.withLock {
+            val key = "saved-view-body:$id"
+            val identity = "$scope:$key"
+            readLocked(scope, key) ?: body.also {
+                // writeSavedViewLocked uses a synced temporary file and atomic
+                // rename. This also repairs an unreadable authenticated record.
+                writeSavedViewLocked(identity, key, it)
+            }
+        }
+    }
+
     /** Update metadata without losing another session's selected revision or evidence handles. */
     suspend fun update(scope: String, key: String, transform: (JsonObject?) -> JsonObject): JsonObject = withContext(Dispatchers.IO) {
         mutex.withLock {

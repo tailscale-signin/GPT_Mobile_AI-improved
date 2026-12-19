@@ -1245,13 +1245,23 @@ internal object GitHubReviewComparison {
             ?.let { "$initialChoiceId-turn-" + GitHubEvidenceBook.digest(it).take(24) }
         val choiceId = resumeChoiceId ?: initialChoiceId
         val priorChoiceId = Regex("${Regex.escape(initialChoiceId)}(?:-turn-[0-9a-f]{24})?")
-        val choiceEntry = receipts.entries.lastOrNull { (_, row) ->
+        val matchingChoices = receipts.entries.filter { (_, row) ->
             targetReceipt(row) &&
                 row.text("tool") == "github_decide" &&
                 priorChoiceId.matches(row.text("call_id")) &&
                 row["shared_result"] == JsonPrimitive(true) &&
-                row["dispatched"] == JsonPrimitive(false)
+                row["dispatched"] == JsonPrimitive(false) &&
+                data(row).text("expected_head_sha").let { it.isBlank() || it.equals(head, ignoreCase = true) }
         }
+        // A later pending replay must never hide a previously accepted answer.
+        // Cancellation remains a terminal choice when no answer was accepted.
+        val choiceEntry = matchingChoices.lastOrNull { (_, row) ->
+            row["success"] == JsonPrimitive(true) &&
+                data(row)["cancelled"] == JsonPrimitive(false) &&
+                data(row).text("user_answer").isNotBlank()
+        } ?: matchingChoices.lastOrNull { (_, row) ->
+            data(row)["cancelled"] == JsonPrimitive(true) || row.text("error_code") == "GITHUB_USER_STOP"
+        } ?: matchingChoices.lastOrNull()
         val choice = choiceEntry?.value
         if (selection.ref == null) baselineDecisionReceiptId = choiceEntry?.key
         val requestedBase = selection.ref ?: choice?.let {

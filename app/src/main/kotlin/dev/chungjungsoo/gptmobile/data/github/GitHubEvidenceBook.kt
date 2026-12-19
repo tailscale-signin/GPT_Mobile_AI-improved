@@ -1415,6 +1415,8 @@ internal class GitHubEvidenceBook(
     }
 
     private val persistedClaimWindowIds = mutableSetOf<String>()
+    private val claimWindowCache = GitHubClaimWindows.WindowCache()
+    private val claimCheckpointMutex = Mutex()
 
     private fun claimBatchKey() = "claim_extraction_current_" + digest(binding).take(24)
 
@@ -1465,13 +1467,15 @@ internal class GitHubEvidenceBook(
             singleClaimBatch?.let { put("single_claim_batch", it) }
             if (batchRepairs.any { it != null }) put("batch_repairs", JsonArray(batchRepairs.map { it ?: JsonNull }))
         }
-        val manifest = GitHubClaimWindows.retain(metadata, batches, requirementIds) { id, window ->
-            if (id !in persistedClaimWindowIds) {
-                save(id, window)
-                persistedClaimWindowIds += id
+        claimCheckpointMutex.withLock {
+            val manifest = GitHubClaimWindows.retain(metadata, batches, requirementIds, claimWindowCache) { id, window ->
+                if (id !in persistedClaimWindowIds) {
+                    save(id, window)
+                    persistedClaimWindowIds += id
+                }
             }
+            save(claimBatchKey(), manifest)
         }
-        save(claimBatchKey(), manifest)
     }
 
     suspend fun retainPolicy(revision: String, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>) {

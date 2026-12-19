@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,10 +15,17 @@ internal object GitHubClaimWindows {
     private const val WINDOW_SCHEMA = "github.claim-extraction-window.v1"
     private val bindingFields = setOf("binding", "context", "plan", "authorization")
 
+    /** Scoped to one evidence store. Entries are installed only after their write succeeds. */
+    class WindowCache {
+        internal data class Entry(val binding: JsonObject, val batches: List<JsonObject?>, val requirements: List<Set<String>>, val reference: JsonObject)
+        internal val entries = mutableMapOf<Int, Entry>()
+    }
+
     suspend fun retain(
         metadata: JsonObject,
         batches: List<JsonObject?>,
         requirementIds: List<Set<String>>,
+        cache: WindowCache? = null,
         save: suspend (String, JsonObject) -> Unit
     ): JsonObject {
         require(batches.size == requirementIds.size)
@@ -38,8 +46,15 @@ internal object GitHubClaimWindows {
             return JsonObject(common + mapOf("schema" to JsonPrimitive("github.claim-extraction.v1"), "batches" to JsonArray(batches.map { it ?: JsonNull })))
         }
         val windows = batches.indices.chunked(GitHubClaimBatches.MAX_BATCHES).mapIndexed { ordinal, indexes ->
+            val binding = JsonObject(metadata.filterKeys { it in bindingFields })
+            val values = indexes.map { batches[it] }
+            val requirements = indexes.map { requirementIds[it].toSet() }
+            val cached = cache?.entries?.get(ordinal)
+            if (cached != null && cached.binding == binding && cached.batches == values && cached.requirements == requirements) {
+                return@mapIndexed cached.reference
+            }
             val window = JsonObject(
-                metadata.filterKeys { it in bindingFields } + buildJsonObject {
+                binding + buildJsonObject {
                     put("schema", WINDOW_SCHEMA)
                     put("window", ordinal + 1)
                     put("first_batch", indexes.first() + 1)
@@ -52,12 +67,14 @@ internal object GitHubClaimWindows {
             // Immutable window records precede the mutable manifest. An interrupted save
             // leaves the old cursor and all of its referenced evidence intact.
             save(id, window)
-            buildJsonObject {
+            val reference = buildJsonObject {
                 put("id", id)
                 put("sha256", digest)
                 put("first_batch", indexes.first() + 1)
                 put("batch_count", indexes.size)
             }
+            cache?.entries?.set(ordinal, WindowCache.Entry(binding, values, requirements, reference))
+            reference
         }
         return JsonObject(common + mapOf("schema" to JsonPrimitive(SCHEMA), "windows" to JsonArray(windows)))
     }
@@ -70,13 +87,30 @@ internal object GitHubClaimWindows {
         if (total <= GitHubClaimBatches.MAX_BATCHES || total != requirements.size) return null
         val references = saved["windows"] as? JsonArray ?: return null
         if (references.size != (total + GitHubClaimBatches.MAX_BATCHES - 1) / GitHubClaimBatches.MAX_BATCHES) return null
-        val batches = mutableListOf<kotlinx.serialization.json.JsonElement>()
+        val batches = mutableListOf<JsonElement>()
+        val unavailable = mutableSetOf<Int>()
         for ((ordinal, value) in references.withIndex()) {
             val reference = value as? JsonObject ?: return null
             val digest = (reference["sha256"] as? JsonPrimitive)?.takeIf { it.isString && it.content.matches(Regex("[a-f0-9]{64}")) }?.content ?: return null
             val id = "claim_extraction_window_" + digest.take(24)
             if (reference["id"] != JsonPrimitive(id)) return null
-            val window = load(id) ?: return null
+            val first = batches.size
+            val count = minOf(GitHubClaimBatches.MAX_BATCHES, total - first)
+            if (reference["first_batch"] != JsonPrimitive(first + 1) ||
+                reference["batch_count"] != JsonPrimitive(count)
+            ) {
+                return null
+            }
+            val window = load(id)
+            if (window == null) {
+                // A missing immutable window cannot establish any of its claims.
+                // Other windows remain independently bound to this manifest.
+                repeat(count) {
+                    unavailable += batches.size
+                    batches += JsonNull
+                }
+                continue
+            }
             if (GitHubEvidenceBook.digest(window.toString()) != digest ||
                 window["schema"] != JsonPrimitive(WINDOW_SCHEMA) ||
                 bindingFields.any { window[it] != saved[it] } ||
@@ -84,12 +118,8 @@ internal object GitHubClaimWindows {
             ) {
                 return null
             }
-            val first = batches.size
-            val count = minOf(GitHubClaimBatches.MAX_BATCHES, total - first)
             val values = window["batches"] as? JsonArray ?: return null
             if (window["first_batch"] != JsonPrimitive(first + 1) ||
-                reference["first_batch"] != JsonPrimitive(first + 1) ||
-                reference["batch_count"] != JsonPrimitive(count) ||
                 values.size != count ||
                 values.any { it != JsonNull && it !is JsonObject } ||
                 window["batch_requirement_ids"] != JsonArray(requirements.subList(first, first + count))
@@ -99,7 +129,37 @@ internal object GitHubClaimWindows {
             batches.addAll(values)
         }
         val next = batches.indexOfFirst { it == JsonNull }.takeIf { it >= 0 } ?: batches.size
-        if (saved["next_batch"] != JsonPrimitive(next + 1) || saved["completed_batches"] != JsonPrimitive(batches.count { it is JsonObject })) return null
-        return JsonObject(saved + ("batches" to JsonArray(batches)))
+        val savedNext = (saved["next_batch"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+        val savedCount = (saved["completed_batches"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+        if (savedNext !in 1..total + 1 || savedCount !in 0..total) return null
+        // Validate the original cursor against every available window before
+        // deriving a new cursor. Missing entries remain unfinished.
+        if (batches.indices.any { index ->
+                index !in unavailable &&
+                    (
+                        index < savedNext - 1 &&
+                            batches[index] == JsonNull ||
+                            index == savedNext - 1 &&
+                            batches[index] != JsonNull
+                        )
+            }
+        ) {
+            return null
+        }
+        val count = batches.count { it is JsonObject }
+        if (savedCount !in count..count + unavailable.size) return null
+        if (unavailable.size == total) return null
+        if (unavailable.isEmpty() && (savedNext != next + 1 || savedCount != count)) return null
+        return JsonObject(
+            saved + buildJsonObject {
+                put("batches", JsonArray(batches))
+                put("next_batch", next + 1)
+                put("completed_batches", count)
+                if (unavailable.isNotEmpty()) {
+                    put("pending", true)
+                    put("unavailable_batch_count", unavailable.size)
+                }
+            }
+        )
     }
 }

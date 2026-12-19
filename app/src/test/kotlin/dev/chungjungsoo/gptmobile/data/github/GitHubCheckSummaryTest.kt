@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -45,9 +47,44 @@ class GitHubCheckSummaryTest {
     }
 
     @Test fun legacyStatusesAndUnavailablePermissionsAreDistinct() {
-        assertEquals("PASSED", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"success"}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"success"}"""))
+        assertEquals("PASSED", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"success","statuses":[{"context":"build","state":"success"}]}"""))
         assertEquals("RUNNING", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":1,"state":"pending"}"""))
         assertEquals("UNKNOWN", check("""{"total_count":0,"check_runs":[]}""", "{}"))
+    }
+
+    @Test fun incompleteOrConflictingLegacyPagesCannotProduceGreen() {
+        val runs = """{"total_count":0,"check_runs":[]}"""
+        for (rows in listOf(
+            """[{"context":"build","state":"success"}]""",
+            """[{"context":"build","state":"success"},{"context":"build","state":"success"}]""",
+            """[{"context":"build","state":"success"},{"context":{},"state":"success"}]"""
+        )) {
+            assertEquals("UNKNOWN", check(runs, """{"total_count":2,"state":"success","statuses":$rows}"""))
+        }
+        assertEquals("FAILED", check(runs, """{"total_count":1,"state":"success","statuses":[{"context":"build","state":"failure"}]}"""))
+        assertEquals("RUNNING", check(runs, """{"total_count":1,"state":"success","statuses":[{"context":"build","state":"pending"}]}"""))
+    }
+
+    @Test fun independentFeedsPreserveTheOtherObservationOnFailure() = runBlocking {
+        val observed = Json.parseToJsonElement("""{"total_count":0,"statuses":[],"state":"success"}""").jsonObject
+        val (checks, statuses) = collectGitHubCommitFeeds(
+            checks = { throw java.net.UnknownHostException("private hostname") },
+            statuses = { observed }
+        )
+        assertEquals("DNS", checks["failure_kind"]?.toString()?.trim('"'))
+        assertEquals(observed, statuses)
+        assertEquals("UNKNOWN", gitHubCheckSummary(checks, statuses))
+        val (successfulChecks, failedStatuses) = collectGitHubCommitFeeds(
+            checks = { Json.parseToJsonElement("""{"total_count":0,"check_runs":[]}""").jsonObject },
+            statuses = { throw java.net.SocketTimeoutException("private URL") }
+        )
+        assertEquals("TIMEOUT", failedStatuses["failure_kind"]?.toString()?.trim('"'))
+        assertEquals("UNKNOWN", gitHubCheckSummary(successfulChecks, failedStatuses))
+        val cancelled = runCatching {
+            collectGitHubCommitFeeds(checks = { throw CancellationException("stop") }, statuses = { observed })
+        }.exceptionOrNull()
+        assertEquals(true, cancelled is CancellationException)
     }
 
     @Test fun aggregateUsesEachNamedStatusBeforeReleasingTheSavedDiagnosis() {

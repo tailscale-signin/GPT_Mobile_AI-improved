@@ -73,4 +73,56 @@ class GitHubClaimWindowsTest {
         assertNull(GitHubClaimWindows.restore(JsonObject(manifest + ("authorization" to JsonPrimitive("changed-policy")))) { saved[it] })
         assertEquals(requirements.size + 1, (manifest["next_batch"] as JsonPrimitive).intOrNull)
     }
+
+    @Test fun missingWindowPreservesOnlyIndependentlyVerifiedBatches() = runBlocking {
+        val requirements = (1..100).map { "criterion-$it" }.chunked(4).map { it.toSet() }
+        val batches = requirements.indices.map { buildJsonObject { put("verified_batch", it) } }
+        val saved = mutableMapOf<String, JsonObject>()
+        val manifest = GitHubClaimWindows.retain(JsonObject(metadata + ("pending" to JsonPrimitive(false))), batches, requirements) { id, window -> saved[id] = window }
+        for (missing in saved.keys) {
+            val restored = requireNotNull(GitHubClaimWindows.restore(manifest) { id -> saved[id]?.takeUnless { id == missing } })
+            val values = restored.getValue("batches").jsonArray
+            val first = (saved.getValue(missing)["first_batch"] as JsonPrimitive).intOrNull!! - 1
+            val count = minOf(GitHubClaimBatches.MAX_BATCHES, batches.size - first)
+            assertEquals(JsonPrimitive(first + 1), restored["next_batch"])
+            assertEquals(JsonPrimitive(batches.size - count), restored["completed_batches"])
+            assertEquals(JsonPrimitive(true), restored["pending"])
+            values.forEachIndexed { index, value ->
+                assertEquals(if (index in first until first + count) JsonNull else batches[index], value)
+            }
+        }
+        assertNull(GitHubClaimWindows.restore(manifest) { null })
+        val corrupt = saved.keys.first()
+        assertNull(
+            GitHubClaimWindows.restore(manifest) { id ->
+                saved[id]?.let { if (id == corrupt) JsonObject(it + ("binding" to JsonPrimitive("other-task"))) else it }
+            }
+        )
+    }
+
+    @Test fun unchangedWindowsAreNotSerializedOrWrittenAgain() = runBlocking {
+        val requirements = (1..80).map { "criterion-$it" }.chunked(4).map { it.toSet() }
+        val batches = MutableList<JsonObject?>(requirements.size) { null }
+        val cache = GitHubClaimWindows.WindowCache()
+        val saved = mutableMapOf<String, JsonObject>()
+        var writes = 0
+        suspend fun retain() = GitHubClaimWindows.retain(metadata, batches, requirements, cache) { id, window ->
+            writes++
+            saved[id] = window
+        }
+        retain()
+        assertEquals(3, writes)
+        retain()
+        assertEquals(3, writes)
+        batches[9] = buildJsonObject { put("verified_batch", 9) }
+        val manifest = retain()
+        assertEquals(4, writes)
+        assertEquals(batches[9], requireNotNull(GitHubClaimWindows.restore(manifest) { saved[it] }).getValue("batches").jsonArray[9])
+        val rebound = GitHubClaimWindows.retain(JsonObject(metadata + ("authorization" to JsonPrimitive("other-policy"))), batches, requirements, cache) { id, window ->
+            writes++
+            saved[id] = window
+        }
+        assertEquals(7, writes)
+        assertTrue(GitHubClaimWindows.restore(rebound) { saved[it] } != null)
+    }
 }

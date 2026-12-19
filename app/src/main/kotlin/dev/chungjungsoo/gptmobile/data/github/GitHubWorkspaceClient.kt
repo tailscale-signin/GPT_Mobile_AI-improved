@@ -18,8 +18,6 @@ import java.util.Base64
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -544,11 +542,10 @@ class GitHubWorkspaceClient(
                 val target = request("$root/commits/${segment(ref.ifBlank { required("ref") })}").jsonObject["sha"]!!.jsonPrimitive.content
                 // The two independent feeds share the caller's validated page size.
                 // Retain that size with the immutable revision in every continuation.
-                val (checks, status) = coroutineScope {
-                    val checkPage = async { request("$root/commits/$target/check-runs?per_page=$perPage&page=$page").jsonObject }
-                    val statusPage = request("$root/commits/$target/status?per_page=$perPage&page=$page").jsonObject
-                    checkPage.await() to statusPage
-                }
+                val (checks, status) = collectGitHubCommitFeeds(
+                    checks = { request("$root/commits/$target/check-runs?per_page=$perPage&page=$page").jsonObject },
+                    statuses = { request("$root/commits/$target/status?per_page=$perPage&page=$page").jsonObject }
+                )
                 val hasMore = (checks["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage ||
                     (status["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage
                 buildJsonObject {
@@ -595,6 +592,7 @@ class GitHubWorkspaceClient(
                         )
                     }
                     put("status_details", status)
+                    put("feeds_available", checks["feed_state"] == null && status["feed_state"] == null)
                     put("coverage", JsonNull)
                     put("codeql_score", JsonNull)
                     put("metrics_note", "Coverage and quality scores require an actual report artifact; check success does not supply either metric.")
@@ -2543,8 +2541,10 @@ class GitHubWorkspaceClient(
                 ?.firstOrNull { expectedHead == null || it["head_sha"]?.jsonPrimitive?.content.equals(expectedHead, true) }
             if (run == null) {
                 val checkState = expectedHead?.let { sha ->
-                    val checks = request("$root/commits/$sha/check-runs?per_page=100&page=1").jsonObject
-                    val statuses = request("$root/commits/$sha/status?per_page=100&page=1").jsonObject
+                    val (checks, statuses) = collectGitHubCommitFeeds(
+                        checks = { request("$root/commits/$sha/check-runs?per_page=100&page=1").jsonObject },
+                        statuses = { request("$root/commits/$sha/status?per_page=100&page=1").jsonObject }
+                    )
                     gitHubCheckSummary(checks, statuses)
                 }
                 return buildJsonObject {

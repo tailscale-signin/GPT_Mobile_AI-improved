@@ -42,6 +42,11 @@ internal object GitHubFailurePresentation {
             return Explanation(it.title + ".", "The saved task has not established its requested result.", it.explanation)
         }
         return when (code) {
+            "GITHUB_CHECKPOINT_CAPACITY", "GITHUB_CHECKPOINT_IO", "GITHUB_CHECKPOINT_CORRUPT" -> Explanation(
+                "The claim checkpoint could not be durably saved or read.",
+                "The last confirmed checkpoint remains the recovery boundary. Unfinished findings are unverified.",
+                "Inspect application storage and the saved checkpoint before continuing. Reconcile any uncertain writes without repeating them."
+            )
             "CONTEXT_SUBJECT_INCOMPLETE" -> Explanation(
                 "The requested saved conversation is not fully available for this analysis.",
                 "An incomplete history cannot support a complete conversation-level conclusion.",

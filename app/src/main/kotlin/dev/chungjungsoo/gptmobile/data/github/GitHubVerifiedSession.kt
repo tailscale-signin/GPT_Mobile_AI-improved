@@ -3139,7 +3139,13 @@ internal class GitHubVerifiedSession(
         val plan = withContext(computationDispatcher) {
             GitHubEvidenceBook.digest("github.claim-extraction.v2|$schemaHash|$epoch|" + requests.joinToString("\n") { GitHubEvidenceBook.digest(it.payload) })
         }
-        val saved = evidence.retainedClaimExtraction()
+        var checkpointFailure: GitHubCheckpointStorageFailure? = null
+        val saved = try {
+            evidence.retainedClaimExtraction()
+        } catch (failure: GitHubCheckpointStorageFailure) {
+            checkpointFailure = failure
+            null
+        }
         val savedBatches = (saved?.get("batches") as? JsonArray).orEmpty()
         val batchIntents = requests.map(GitHubClaimBatches::intentDigest)
         val savedRequirementIds = (saved?.get("batch_requirement_ids") as? JsonArray).orEmpty().map { value ->
@@ -3210,6 +3216,7 @@ internal class GitHubVerifiedSession(
                                         "GITHUB_EXTRACTION_REPAIR_STATE_INVALID" -> "INSPECT_SAVED_EXTRACTION_STATE"
                                         "GITHUB_EXTRACTION_INPUT_LIMIT" -> "UPDATE_EXTRACTION_INPUT_CAPACITY"
                                         "GITHUB_EXTRACTION_TIMEOUT" -> if (inspectTimeout) "INSPECT_THE_RECORDED_PROVIDER_FAILURE" else "RESUME_UNFINISHED_EXTRACTION_BATCHES"
+                                        "GITHUB_CHECKPOINT_CAPACITY", "GITHUB_CHECKPOINT_IO", "GITHUB_CHECKPOINT_CORRUPT" -> "INSPECT_CHECKPOINT_STORAGE"
                                         else -> "INSPECT_THE_RECORDED_PROVIDER_FAILURE"
                                     }
                                 }
@@ -3275,6 +3282,7 @@ internal class GitHubVerifiedSession(
             )
             return ClaimExtraction(text to retained, failure)
         }
+        checkpointFailure?.let { return failed("GITHUB_CHECKPOINT_${it.reason.name}") }
         return try {
             for (window in requests.indices.chunked(GitHubClaimBatches.MAX_BATCHES)) {
                 if (window.all { completed[it] != null }) continue
@@ -3364,6 +3372,8 @@ internal class GitHubVerifiedSession(
             } ?: failed(attempt.terminalFailure?.errorCode ?: "GITHUB_EXTRACTION_TIMEOUT", attempt.failureAtDeadline())
         } catch (failure: GitHubClaimExtraction.Failure) {
             failed(failure.code, failure.providerFailure, failure.observations, GitHubClaimExtraction.rejectedDecision(failure))
+        } catch (failure: GitHubCheckpointStorageFailure) {
+            failed("GITHUB_CHECKPOINT_${failure.reason.name}")
         }
     }
 

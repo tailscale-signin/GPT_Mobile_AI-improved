@@ -45,6 +45,14 @@ data class GitHubTaskSnapshot(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+internal class GitHubCheckpointStorageFailure(val reason: Reason, cause: Throwable? = null) :
+    IllegalStateException(
+        "GITHUB_CHECKPOINT_${reason.name}: The claim checkpoint could not be durably retained or read. Inspect application storage before continuing.",
+        cause
+    ) {
+    enum class Reason { CAPACITY, IO, CORRUPT }
+}
+
 /** Encrypted cache bodies and separate hashed publication fences; temporary sessions stay in memory. */
 @Singleton
 class GitHubRepositoryStateStore private constructor(private val directoryProvider: () -> File?, private val vault: SecretVault?, private val publicationClaimLimit: Int = MAX_PUBLICATION_CLAIMS, private val protectedCapacityBytes: Long = MAX_PROTECTED_BYTES) {
@@ -142,7 +150,14 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     }
 
     suspend fun write(scope: String, key: String, value: JsonObject) = withContext(Dispatchers.IO) {
-        mutex.withLock { writeLocked(scope, key, value) }
+        mutex.withLock {
+            try {
+                writeLocked(scope, key, value)
+            } catch (failure: java.io.IOException) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+                throw failure
+            }
+        }
     }
 
     internal suspend fun retainSavedViewBody(scope: String, id: String, create: () -> JsonObject): JsonObject = withContext(Dispatchers.IO) {
@@ -194,10 +209,24 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
             return runCatching { json.parseToJsonElement(crypt(identity, protected.readBytes(), false).decodeToString()) as? JsonObject }.getOrNull() ?: claimCheckpoint(identity, key)
         }
         savedViewFile(identity, key)?.takeIf { it.isFile }?.let { file ->
-            if (file.length() !in 1..MAX_RECORD_BYTES.toLong()) return null
-            val restored = runCatching {
+            if (file.length() !in 1..MAX_RECORD_BYTES.toLong()) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+                return null
+            }
+            val restored = try {
                 json.parseToJsonElement(crypt(identity, file.readBytes(), false).decodeToString()) as? JsonObject
-            }.getOrNull() ?: return null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: java.io.IOException) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+                null
+            } catch (failure: Exception) {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT, failure)
+                null
+            } ?: run {
+                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+                return null
+            }
             remember(identity, restored, file.length().toInt())
             return restored
         }
@@ -427,8 +456,11 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         }
     }
 
+    private fun isClaimCheckpoint(key: String): Boolean =
+        key.startsWith("claim_extraction_current_") || key.startsWith("claim_extraction_window_")
+
     private fun isSavedViewKey(key: String): Boolean =
-        key.startsWith("saved-view-body:") || key.startsWith("saved-view-access:") || key.startsWith("user-input:") || key.startsWith("choice-receipts:")
+        key.startsWith("saved-view-body:") || key.startsWith("saved-view-access:") || key.startsWith("user-input:") || key.startsWith("choice-receipts:") || isClaimCheckpoint(key)
 
     private fun savedViewFile(identity: String, key: String): File? =
         if (isSavedViewKey(key)) {
@@ -436,7 +468,9 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
                 File(
                     File(
                         it,
-                        if (key.startsWith("user-input:")) {
+                        if (isClaimCheckpoint(key)) {
+                            "claim-checkpoints"
+                        } else if (key.startsWith("user-input:")) {
                             "user-input"
                         } else if (key.startsWith("choice-receipts:")) {
                             "choice-receipts"
@@ -466,6 +500,9 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
             return
         }
         val dir = requireNotNull(file.parentFile)
+        if (!dir.isDirectory && !dir.mkdirs() && isClaimCheckpoint(key)) {
+            throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO)
+        }
         check(dir.isDirectory || dir.mkdirs()) { "GITHUB_SAVED_RESULT_CAPACITY: saved-view storage unavailable" }
         val entries = dir.listFiles { candidate -> candidate.extension == "record" }.orEmpty()
         val previousBytes = file.takeIf { it.isFile }?.length() ?: 0L
@@ -481,10 +518,11 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
             MAX_SAVED_VIEW_BYTES
         }
         val records = if (input) 64 else MAX_SAVED_VIEW_RECORDS
-        check(
+        val fits =
             storedBytes - previousBytes + nextBytes <= capacity &&
                 (previousBytes > 0 || entries.size < records)
-        ) {
+        if (!fits && isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CAPACITY)
+        check(fits) {
             if (input || choices) {
                 "GITHUB_USER_INPUT_CAPACITY: the choice could not be saved. Existing answers remain retained; retry after freeing application storage."
             } else {

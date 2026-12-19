@@ -208,6 +208,23 @@ internal object GitHubTaskContinuity {
         return "$action:\n\n${request(previous)}"
     }
 
+    /** Recover the original request from the continuation envelopes produced by resolved(). */
+    fun decisionRequestIdentity(text: String): String {
+        var current = request(text)
+        repeat(16) {
+            val original = when {
+                current.startsWith("Continue the following saved request using its retained findings and the user's accepted next step:\n\n") ->
+                    current.substringAfter("\n\n")
+                current.startsWith("Continue the saved engineering task below. Keep its original acceptance criteria, prohibitions, repository identity and completed operation receipts. Apply the latest user instruction as the next-step direction; current repository access and authorization are still required.\n\nLatest instruction:\n") &&
+                    "\n\nOriginal accepted task:\n" in current -> current.substringAfter("\n\nOriginal accepted task:\n")
+                else -> return current
+            }
+            current = request(original)
+        }
+        // Deeply nested input remains distinct instead of collapsing unrelated tasks.
+        return request(text)
+    }
+
     fun reuse(current: String, previous: String): Boolean = previous.isNotBlank() &&
         !conflictingWorkspaceHeaders(previous, current) &&
         (

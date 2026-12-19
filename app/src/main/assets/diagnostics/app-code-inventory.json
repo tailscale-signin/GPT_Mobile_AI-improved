@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d9abcfb787b97b9de514fdbed1003d1f45886cd714b245aeafc138ae9cbf7830",
+  "source_digest": "d2b2e2029b41dfa994181f07e719a6ee31847c33b8a491051078d3355891c4f0",
   "file_count": 4141,
-  "indexed_line_count": 738302,
+  "indexed_line_count": 738328,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 509,
-      "indexed_line_count": 96298
+      "indexed_line_count": 96324
     },
     {
       "id": "research",
@@ -10296,8 +10296,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueInventory.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3e80714282b6bd90368f2176d93db5043d3a726296ab6204737dfc2e5a4105bb",
-      "indexed_lines": 216
+      "sha256": "3b139c1e8aab2dd34fcfc0d0b6544047cb3863c2d94f3b90eacf966a6c80012c",
+      "indexed_lines": 222
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt",
@@ -11010,8 +11010,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "369ba933e82b334e6b96992011bc1c95b68a98b57f1d31e36a819d8d4ac3ad50",
-      "indexed_lines": 1422
+      "sha256": "a51ecd9222289e559c8476f6f9358b9ec5a5f08d09966d6f787c26acb9b5e429",
+      "indexed_lines": 1425
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",
@@ -11402,8 +11402,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-      "indexed_lines": 262
+      "sha256": "b79766d38df64b68eae8c1a8fc4d69b3e961d0b52d0edc1551f9d477ffa5d9bc",
+      "indexed_lines": 279
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",

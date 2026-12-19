@@ -87,6 +87,26 @@ class GitHubReviewBaselineTest {
 
     private fun failed(ref: String, code: String, action: String = "commit") = JsonObject(resolved(ref, success = false, action = action) + ("error_code" to JsonPrimitive(code)))
 
+    @Test fun answeredBaselineSurvivesContinuationEnvelopes() {
+        val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
+        val records = linkedMapOf("status" to context(), "parent" to receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"}]}""")))
+        val question = requireNotNull(GitHubReviewComparison.plan(review, tools + chooser, records)?.nextCall)
+        records[question.callId] = JsonObject(
+            receipt(question.name, question.arguments, json("""{"cancelled":false,"user_answer":"Before this commit (${base.take(12)})"}""")) + mapOf(
+                "call_id" to JsonPrimitive(question.callId),
+                "shared_result" to JsonPrimitive(true),
+                "dispatched" to JsonPrimitive(false)
+            )
+        )
+        val continued = GitHubTaskContinuity.resolved("yes", review)
+        val continuedAgain = GitHubTaskContinuity.resolved("continue the work", continued)
+        for (task in listOf(review, continued, continuedAgain)) {
+            val compare = requireNotNull(GitHubReviewComparison.plan(task, tools + chooser, records, resumeTurn = "12:47")?.nextCall)
+            assertEquals(JsonPrimitive(base), compare.arguments["base_sha"])
+            assertEquals(JsonPrimitive(head), compare.arguments["commit_sha"])
+        }
+    }
+
     @Test fun cancelledBaselineReopensOncePerExplicitTurnAndKeepsThePinnedHead() {
         val chooser = AgentToolDefinition("github_decide", "Choose", json("{}"), capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.USER_DECISION))
         val available = tools + chooser

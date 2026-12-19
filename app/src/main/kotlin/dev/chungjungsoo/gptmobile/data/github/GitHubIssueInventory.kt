@@ -85,6 +85,11 @@ internal class GitHubIssueInventory(
                 }.toString()
             )
             val retained = previous["pending"] as? JsonObject
+            // A replay of page one must not erase pages already retained for this scan.
+            if (page == 1 && args.text("after").isBlank() && retained?.text("first_page_fingerprint") == fingerprint) {
+                outcome = "PAGE_ALREADY_RETAINED"
+                return@update previous
+            }
             if (page > 1 && (retained?.text("last_page_fingerprint") == fingerprint || (previous["complete"] as? JsonObject)?.text("last_page_fingerprint") == fingerprint)) {
                 outcome = "PAGE_ALREADY_RETAINED"
                 return@update previous
@@ -128,6 +133,7 @@ internal class GitHubIssueInventory(
                 put("started_at_ms", pending.getValue("started_at_ms"))
                 put("received_at_ms", now())
                 put("pages", page)
+                put("first_page_fingerprint", if (page == 1) fingerprint else pending.text("first_page_fingerprint"))
                 (total ?: priorTotal)?.let { put("total_count", it) }
                 put("last_page_fingerprint", fingerprint)
                 if (more) {

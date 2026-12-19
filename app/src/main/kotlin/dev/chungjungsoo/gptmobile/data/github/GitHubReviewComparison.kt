@@ -1237,7 +1237,10 @@ internal object GitHubReviewComparison {
         val default = selected.text("default_branch").ifBlank { (selected["repository"] as? JsonObject)?.text("default_branch").orEmpty() }
         val selection = baseline(task)
         if (selection.invalid) return state("BASELINE_REQUIRED", "The supplied baseline is missing, unsupported or ambiguous. Send one literal baseline on its own line: Baseline: <commit, tag or branch>. Saved observations remain retained.")
-        val initialChoiceId = "review-baseline-" + GitHubEvidenceBook.digest("$task|$targetRepository|$head").take(24)
+        // Continuation envelopes change the prompt while retaining the same accepted task.
+        // Bind the question to that task so a saved answer can be consumed after resumption.
+        val decisionTask = GitHubTaskContinuity.decisionRequestIdentity(task)
+        val initialChoiceId = "review-baseline-" + GitHubEvidenceBook.digest("$decisionTask|$targetRepository|$head").take(24)
         val resumeChoiceId = resumeTurn?.takeIf { it.matches(Regex("[0-9]{1,20}:[0-9]{1,20}")) }
             ?.let { "$initialChoiceId-turn-" + GitHubEvidenceBook.digest(it).take(24) }
         val choiceId = resumeChoiceId ?: initialChoiceId

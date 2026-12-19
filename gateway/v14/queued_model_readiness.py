@@ -24,6 +24,22 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
     renewals = 0
     stop = cancelled or threading.Event()
     preparing = False
+    retries = 0
+
+    def retry_observation():
+        nonlocal retries
+        remaining = deadline - time.time()
+        if retries >= 5 or remaining <= 0 or stop.is_set():
+            return False
+        delay = min(8.0, 2.0 ** retries, remaining)
+        retries += 1
+        stop.wait(delay)
+        return True
+
+    def observation_failed():
+        return 503, {'error': {'code': 'selected_model_readiness_unverified',
+                              'message': 'The Gateway could not verify the selected model. Check the configured backend.'}}
+
     while True:
         if stop.is_set():
             return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before model dispatch'}}
@@ -36,10 +52,18 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
         if not preparing:
             try:
                 observed = service.capabilities.selected_model(model, force=True)
-            except ExecutionBindingError:
+            except ExecutionBindingError as error:
+                if error.retryable:
+                    if retry_observation():
+                        continue
+                    return observation_failed()
                 # Existing execution admission retains responsibility for other
                 # metadata failures and backends without router load support.
                 return None
+            if observed.get('retryable') is True and observed.get('modelState') not in {'LOADED', 'UNLOADED', 'SLEEPING', 'LOADING'}:
+                if retry_observation():
+                    continue
+                return observation_failed()
             if observed.get('modelState') not in {'UNLOADED', 'SLEEPING', 'LOADING'}:
                 return None
             preparing = True
@@ -51,10 +75,21 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
             if error.code == 'MODEL_PREPARATION_BUSY':
                 stop.wait(min(2.0, max(0.0, deadline - time.time())))
                 continue
+            if error.retryable and retry_observation():
+                continue
             return error.status, {'error': {'code': error.code, 'message': 'The selected model could not be prepared. Check the Gateway configuration.'}}
         state = receipt.get('state')
         if state == 'METADATA_QUALIFIED' and receipt.get('modelState') == 'LOADED':
-            observed = service.capabilities.selected_model(model, force=True)
+            try:
+                observed = service.capabilities.selected_model(model, force=True)
+            except ExecutionBindingError as error:
+                if error.retryable and retry_observation():
+                    continue
+                return observation_failed()
+            if observed.get('retryable') is True and observed.get('modelState') not in {'LOADED', 'UNLOADED', 'SLEEPING', 'LOADING'}:
+                if retry_observation():
+                    continue
+                return observation_failed()
             if observed.get('modelState') == 'LOADED' and observed.get('limitsVerified') is True:
                 return None
             if observed.get('modelState') in {'UNLOADED', 'SLEEPING'} and renewals < 3:

@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -833,6 +834,75 @@ class OrdinaryLifecycleTests(unittest.TestCase):
     setUp = journal_fixture.JournalTests.setUp
     client = journal_fixture.JournalTests.client
     completion = journal_fixture.JournalTests.completion
+
+    def test_saved_turn_is_admitted_before_model_readiness_and_replays_once(self):
+        entered, release = threading.Event(), threading.Event()
+        job_ids = []
+        payload = conversation_fixture.ConversationHTTPTests.payload(
+            command='cold-model-command', conversation='cold-model-conversation')
+
+        def wait_for_model(runtime, job_id, model, principal, deadline, **kwargs):
+            job_ids.append(job_id)
+            entered.set()
+            if not release.wait(10):
+                raise AssertionError('The test did not release model preparation')
+            return None
+
+        with self.client() as client, ThreadPoolExecutor(max_workers=1) as executor, \
+                patch('v14.queued_model_readiness.await_queued_model', side_effect=wait_for_model), \
+                patch.object(self.runtime, '_process_chat_payload_core', side_effect=self.completion) as model:
+            pending = executor.submit(client.post, '/v1/chat/completions', json=payload)
+            try:
+                self.assertTrue(entered.wait(5), 'The durable worker did not reach model preparation')
+                receipt = self.runtime.gateway_conversations.command('local:single-user', 'cold-model-command')
+                self.assertIsNotNone(receipt)
+                self.assertEqual(job_ids[0], receipt['job_id'])
+                admission = self.runtime.gateway_conversations.pending_generation(job_ids[0])
+                self.assertEqual('queued', admission['dispatch_state'])
+                self.assertEqual('local', json.loads(admission['payload_json'])['model'])
+                model.assert_not_called()
+            finally:
+                release.set()
+            first = pending.result(timeout=10)
+            self.assertEqual(200, first.status_code, first.text)
+            replay = client.post('/v1/chat/completions', json=payload)
+            self.assertEqual(200, replay.status_code, replay.text)
+            self.assertEqual(first.headers['x-gateway-job-id'], replay.headers['x-gateway-job-id'])
+            self.assertEqual(1, model.call_count)
+
+    def test_queued_model_turn_recovers_after_gateway_restart(self):
+        from v14.conversations import admission_context
+        job_id = 'cold-model-restart'
+        payload = conversation_fixture.ConversationHTTPTests.payload(
+            command='restart-command', conversation='restart-conversation')
+        self.assertTrue(self.runtime.init_durable_job_store())
+        marker = admission_context.set({'principal': 'local:single-user', 'command_id': 'restart-command',
+                                        'payload': payload, 'retention': 'full'})
+        try:
+            job = self.runtime.register_gateway_job(job_id, 'local', 'interactive', threading.Event(), threading.Event())
+            generation = job['generation']
+            self.store.claim(job_id, 'local:single-user')
+        finally:
+            admission_context.reset(marker)
+        self.runtime.job_registry.clear()
+        self.runtime.singleflight_workers.clear()
+        self.runtime.durable_job_initialized = False
+        self.assertTrue(self.runtime.init_durable_job_store())
+        self.assertEqual('queued', self.runtime.job_registry[job_id]['status'])
+
+        async def recover(capacity):
+            await capacity.recover_queued(self.runtime)
+            await asyncio.gather(*list(capacity.recovery_tasks))
+            await asyncio.sleep(0)
+
+        with patch.object(self.runtime, '_process_chat_payload_core', side_effect=self.completion) as model, \
+                patch('v14.queued_model_readiness.await_queued_model', return_value=None) as readiness:
+            asyncio.run(recover(self.gateway.service))
+            self.assertEqual(1, readiness.call_count)
+            self.assertEqual(1, model.call_count)
+        self.assertEqual(generation, self.runtime.job_registry[job_id]['generation'])
+        self.assertEqual('completed', self.runtime.job_registry[job_id]['status'])
+        self.assertEqual('finished', self.runtime.gateway_conversations.pending_generation(job_id)['dispatch_state'])
 
     def test_absent_or_none_retention_does_not_create_extra_transcripts_or_task_titles(self):
         jobs = []

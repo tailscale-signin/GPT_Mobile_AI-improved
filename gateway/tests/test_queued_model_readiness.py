@@ -5,9 +5,42 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from v14.queued_model_readiness import await_queued_model
+from v14.execution_binding import ExecutionBindingError
 
 
 class QueuedModelReadinessTest(unittest.TestCase):
+    def test_transient_metadata_failure_retries_without_loading_twice(self):
+        service = Mock()
+        service.capabilities.selected_model.side_effect = [
+            {'modelState': 'UNKNOWN', 'retryable': True},
+            {'modelState': 'UNLOADED'},
+            {'modelState': 'UNKNOWN', 'retryable': True},
+            {'modelState': 'LOADED', 'limitsVerified': True},
+        ]
+        service.prepare.return_value = {'state': 'METADATA_QUALIFIED', 'modelState': 'LOADED'}
+        stop = Mock()
+        stop.is_set.return_value = False
+        runtime = SimpleNamespace(gateway_model_preparation=service, GATEWAY_INFERENCE_PROVIDER='LLAMA')
+        result = await_queued_model(runtime, 'retry-job', 'model', 'owner', time.time() + 30,
+                                    authorized=lambda _: True, draining=lambda: False, cancelled=stop)
+        self.assertIsNone(result)
+        self.assertEqual([1.0, 2.0], [call.args[0] for call in stop.wait.call_args_list])
+        self.assertEqual(1, len({call.args[2] for call in service.prepare.call_args_list}))
+
+    def test_transient_metadata_retries_are_bounded(self):
+        service = Mock()
+        error = ExecutionBindingError('EXECUTION_METADATA_DEADLINE', 'Probe timed out', 503)
+        error.retryable = True
+        service.capabilities.selected_model.side_effect = error
+        stop = Mock()
+        stop.is_set.return_value = False
+        runtime = SimpleNamespace(gateway_model_preparation=service, GATEWAY_INFERENCE_PROVIDER='LLAMA')
+        result = await_queued_model(runtime, 'retry-job', 'model', 'owner', time.time() + 60,
+                                    authorized=lambda _: True, draining=lambda: False, cancelled=stop)
+        self.assertEqual(503, result[0])
+        self.assertEqual(5, stop.wait.call_count)
+        service.prepare.assert_not_called()
+
     def test_reconciles_same_operation_until_ready(self):
         service = Mock()
         service.capabilities.selected_model.side_effect = [

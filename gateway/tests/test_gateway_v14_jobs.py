@@ -48,6 +48,10 @@ class JournalTests(unittest.TestCase):
             'device_store': self.store,
             'gateway_draining': False,
             'gateway_max_queued': 64,
+            # These journal tests replace inference with a fake completion.
+            # No physical model backend is part of this fixture. Tests of
+            # queued model preparation supply their own controlled observer.
+            'gateway_model_preparation': None,
         }.items():
             self.stack.enter_context(patch.object(self.runtime, name, value))
         self.stack.enter_context(patch('v14.identity.device_store', self.store))

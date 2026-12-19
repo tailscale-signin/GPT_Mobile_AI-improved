@@ -136,8 +136,12 @@ internal object ResearchSourceDiversity {
             } else {
                 0.0
             }
-            val changedQualifier = comparePhrases && source.readable && qualifiedSentences(capture, questionTerms).any { (subject, qualifiers) ->
-                observedQualifiers[subject]?.none { it == qualifiers } == true
+            val changedQualifier = if (comparePhrases && source.readable) {
+                qualifiedSentences(capture, questionTerms).any { (subject, qualifiers) ->
+                    observedQualifiers[subject]?.none { it == qualifiers } == true
+                }
+            } else {
+                false
             }
             val nearDuplicate = phraseOverlap >= 0.80 && !changedQualifier
             val wordNovelty = when {

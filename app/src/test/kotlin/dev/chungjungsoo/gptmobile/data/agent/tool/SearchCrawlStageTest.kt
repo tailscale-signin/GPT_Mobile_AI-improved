@@ -97,7 +97,7 @@ class SearchCrawlStageTest {
         assertTrue(second.isEmpty())
     }
 
-    @Test fun `rate limited reader is skipped for later pages on the same host` = runTest {
+    @Test fun `rate limited reader is skipped for later pages on the same host`() = runTest {
         val original = crawler(mutableListOf())
         var attempts = 0
         val limited = original.copy(
@@ -118,7 +118,7 @@ class SearchCrawlStageTest {
         assertEquals(JsonPrimitive(3), result["completedPages"])
     }
 
-    @Test fun `explicit site denial never switches to another reader` = runTest {
+    @Test fun `explicit site denial never switches to another reader`() = runTest {
         val original = crawler(mutableListOf())
         val denied = original.copy(
             tool = object : AgentTool by original.tool {

@@ -76,16 +76,14 @@ internal class AnswerValidationSession(
             publishedDraft = text
             if (replaceDraft != null) visibleDraft = text
         }
-        suspend fun publishOrReport(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage): Boolean {
-            return try {
-                publish(text, lineage)
-                true
-            } catch (_: AnswerRevisionOwnerChanged) {
-                save(publishedDraft, false)
-                emit(ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true))
-                emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
-                false
-            }
+        suspend fun publishOrReport(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage): Boolean = try {
+            publish(text, lineage)
+            true
+        } catch (_: AnswerRevisionOwnerChanged) {
+            save(publishedDraft, false)
+            emit(ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true))
+            emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
+            false
         }
         var active = initial
         var retained = ""

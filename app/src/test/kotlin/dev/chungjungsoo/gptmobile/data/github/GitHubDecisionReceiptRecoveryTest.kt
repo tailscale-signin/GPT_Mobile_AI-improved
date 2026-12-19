@@ -30,8 +30,13 @@ class GitHubDecisionReceiptRecoveryTest {
     @Test fun answeredChoiceSurvivesPendingReceiptAndRestart() = runTest {
         val stored = linkedMapOf<String, JsonObject>()
         fun book() = GitHubEvidenceBook(
-            "decision-test", "owner/repo", "main", setOf("github_context"),
-            now = { 1000L }, load = { stored[it] }, save = { key, value -> stored[key] = value },
+            "decision-test",
+            "owner/repo",
+            "main",
+            setOf("github_context"),
+            now = { 1000L },
+            load = { stored[it] },
+            save = { key, value -> stored[key] = value },
             retainedIds = { stored.filterValues { it["receipt_id"] != null }.keys.toList() }
         )
         val first = book()

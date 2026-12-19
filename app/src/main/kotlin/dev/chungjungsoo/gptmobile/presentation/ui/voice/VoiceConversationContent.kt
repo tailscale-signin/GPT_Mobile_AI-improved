@@ -295,8 +295,8 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
         }
         Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text("Translation", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(display.reply, Modifier.testTag("voice_caption_text"), style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), color = MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = { fullScreen = true }) { Text("Full screen") }
-            Text(display.reply, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), color = MaterialTheme.colorScheme.onSurface)
         }
     } else {
         VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true)

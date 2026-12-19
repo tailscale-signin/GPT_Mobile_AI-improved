@@ -21,7 +21,10 @@ class AdaptiveAnswerLayoutTest {
     @Test
     fun timelinesPreserveLabelsOrderAndNotesAndRejectMalformedRows() {
         val timeline = AnswerDataset(
-            1, "timeline", "Mission events", listOf("Date", "Event"),
+            1,
+            "timeline",
+            "Mission events",
+            listOf("Date", "Event"),
             listOf(listOf("June 2024", "Launch"), listOf("July 2024", "Arrival")),
             notes = listOf("Approximate date", "")
         )

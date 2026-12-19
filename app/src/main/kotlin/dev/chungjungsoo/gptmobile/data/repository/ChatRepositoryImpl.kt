@@ -8488,9 +8488,7 @@ class ChatRepositoryImpl(
                     latestUser?.content.orEmpty(),
                     maximumCharacters = budgetSettings.responseCharacterLimit,
                     finalOutputContract = checkpoint?.acceptedFinalOutput() ?: dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(latestUser?.content.orEmpty()),
-                    bufferInitialDraft = bufferIntelligenceAnswer &&
-                        (chatToolConfig?.github != null ||
-                            !dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(acceptanceRequest)),
+                    bufferInitialDraft = bufferIntelligenceAnswer && (chatToolConfig?.github != null || !dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(acceptanceRequest)),
                     save = { draft, satisfied -> checkpoint?.save(draft, 0, resolvedOutputCap, if (satisfied) "COMPLETED" else "PARTIAL") },
                     observeStructured = { receipt ->
                         dispatchAuthority.validate()

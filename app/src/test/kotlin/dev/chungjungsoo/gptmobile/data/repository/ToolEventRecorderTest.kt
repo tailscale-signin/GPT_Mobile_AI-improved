@@ -1393,6 +1393,7 @@ private class FakeAgentPersistenceDao :
     override suspend fun answerSegments(runId: String): List<dev.chungjungsoo.gptmobile.data.database.entity.AnswerSegment> = emptyList()
     override suspend fun rawAnswerSegments(runId: String): List<dev.chungjungsoo.gptmobile.data.database.entity.AnswerSegment> = emptyList()
     override suspend fun insertAnswerSegments(segments: List<dev.chungjungsoo.gptmobile.data.database.entity.AnswerSegment>) = Unit
+    override suspend fun clearAnswerSegments(runId: String) = Unit
 
     override suspend fun combinedDocumentOwner(messageId: Int): MessageV2? = unused()
     override suspend fun insertCombinedDurableBlocks(blocks: List<dev.chungjungsoo.gptmobile.data.database.entity.CombinedDurableBlock>) = unused<Unit>()

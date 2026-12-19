@@ -268,16 +268,13 @@ internal class GitHubEvidenceBook(
             if (id in records) continue
             val saved = requireNotNull(load(id)) { "Retained task evidence is unavailable" }
             val callId = (saved["call_id"] as? JsonPrimitive)?.contentOrNull
-            check(
-                saved["binding"] == JsonPrimitive(binding) &&
-                    callId != null &&
-                    (id == "ev_" + digest("$binding|$callId").take(24) ||
-                        saved["tool"] == JsonPrimitive("github_decide") &&
-                        saved["shared_result"] == JsonPrimitive(true) &&
-                        saved["dispatched"] == JsonPrimitive(false) &&
-                        saved["error_code"] != JsonPrimitive("GITHUB_CHOICE_PENDING") &&
-                        id == "ev_" + digest("$binding|$callId|decision-terminal").take(24))
-            ) { "Evidence recovery binding changed" }
+            val terminalDecision = saved["tool"] == JsonPrimitive("github_decide") &&
+                saved["shared_result"] == JsonPrimitive(true) &&
+                saved["dispatched"] == JsonPrimitive(false) &&
+                saved["error_code"] != JsonPrimitive("GITHUB_CHOICE_PENDING")
+            val validId = id == "ev_" + digest("$binding|$callId").take(24) ||
+                terminalDecision && id == "ev_" + digest("$binding|$callId|decision-terminal").take(24)
+            check(saved["binding"] == JsonPrimitive(binding) && callId != null && validId) { "Evidence recovery binding changed" }
             val savedEpoch = (saved["epoch"] as? JsonPrimitive)?.longOrNull ?: 0
             if (savedEpoch >= epoch && saved["head_observation"] == JsonPrimitive(true)) {
                 (saved["source_head_sha"] as? JsonPrimitive)?.contentOrNull?.let { observedHead = it }
@@ -325,7 +322,8 @@ internal class GitHubEvidenceBook(
         // pending receipt consume the terminal answer's identity. Remote calls
         // retain their original idempotency key.
         val terminalDecision = call.name == "github_decide" &&
-            result.sharedResult && !result.dispatched &&
+            result.sharedResult &&
+            !result.dispatched &&
             result.errorCode != dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING
         val receiptKey = if (terminalDecision) "$binding|${call.callId}|decision-terminal" else "$binding|${call.callId}"
         val id = "ev_" + digest(receiptKey).take(24)

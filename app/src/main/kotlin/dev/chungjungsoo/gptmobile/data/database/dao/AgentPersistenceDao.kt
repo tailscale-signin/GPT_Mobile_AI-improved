@@ -702,8 +702,13 @@ interface AgentPersistenceDao :
         val prefix = dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.text(segments, runId, message.ownershipFence)
         if (!message.content.startsWith(prefix)) return
         val additions = dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.append(
-            segments, runId, message.ownershipFence, message.content, message.timeline,
-            documentAware = !combined, final = combined || final
+            segments,
+            runId,
+            message.ownershipFence,
+            message.content,
+            message.timeline,
+            documentAware = !combined,
+            final = combined || final
         )
         if (additions.isNotEmpty()) insertAnswerSegments(additions)
     }

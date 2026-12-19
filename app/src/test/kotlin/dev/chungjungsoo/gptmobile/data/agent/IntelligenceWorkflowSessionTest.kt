@@ -78,7 +78,10 @@ class IntelligenceWorkflowSessionTest {
         fixture.response = { role, instruction ->
             when (role) {
                 IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
-                IntelligenceWorkflowSession.REPAIR_ROLE -> answer("corrected answer", "repair-call")
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    answer(replacement(packet, "draft answer", "corrected answer"), "repair-call")
+                }
                 else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
             }
         }
@@ -1024,6 +1027,44 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun proRecheckRefitsRetainedPassagesToCorrectedClaims() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        assertTrue("TARGETED_RESEARCH_REPAIR" in fixture.policy.limitReasons)
+        fixture.primary = { answer("Alpha observation", "primary-call") }
+        val content = "Published findings report alpha observation " + "detail ".repeat(1900) + ". " +
+            "Published findings report beta observation " + "detail ".repeat(1900) + "."
+        val call = ProviderEvent.ToolCall("source-call", "read_page", JsonObject(emptyMap()))
+        val result = AgentToolResult("source-call", ToolResultContent.Text(content), false)
+        val exchanges = listOf(AgentToolExchange(listOf(call), listOf(result)))
+        val packets = mutableListOf<JsonObject>()
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    answer(replacement(packet, "Alpha observation", "Beta observation"), "repair-call")
+                }
+                else -> {
+                    packets += reviewPacket(instruction)
+                    answer(verdict(instruction, if (packets.size == 1) "REVISE" else "CONSISTENT"))
+                }
+            }
+        }
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), exchanges).toList()
+        assertEquals(2, packets.size)
+        assertTrue("alpha observation" in packets[0].text("evidence"))
+        assertFalse("beta observation" in packets[0].text("evidence"))
+        assertTrue("beta observation" in packets[1].text("evidence"))
+        assertFalse("alpha observation" in packets[1].text("evidence"))
+        assertTrue(packets[0].text("evidenceDigest") != packets[1].text("evidenceDigest"))
+        assertTrue(packets.all { it.text("evidence").length <= fixture.policy.evidenceCharacterLimit })
+        assertEquals(2, session.receipt().completedChecks)
+        assertEquals(1, session.receipt().correctionsApplied)
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test
     fun primaryUsageIdentityConflictCannotAuthorizeOptionalReview() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
             for (usageFirst in listOf(false, true)) {
@@ -1381,6 +1422,16 @@ class IntelligenceWorkflowSessionTest {
     companion object {
         private const val PLAN = "{\"steps\":[{\"goal\":\"Implement retry handling\",\"check\":\"Check retry bounds and error cases\"}]}"
         private fun answer(text: String, invocation: String = "helper-call"): Flow<ProviderEvent> = flowOf(ProviderEvent.TextDelta(text, OutputLineage(OutputOrigin.MODEL_TEXT, invocation)), ProviderEvent.Usage(inputTokens = 10, outputTokens = 10, finishReason = "stop", invocationId = invocation), ProviderEvent.Completed)
+        private fun replacement(packet: JsonObject, before: String, after: String): String {
+            val row = buildJsonObject {
+                put("before", before)
+                put("after", after)
+            }
+            return buildJsonObject {
+                put("candidateDigest", packet.getValue("candidateDigest"))
+                put("replacements", JsonArray(listOf(row)))
+            }.toString()
+        }
         private fun reviewPacket(instruction: String) = Json.parseToJsonElement(instruction.substringAfter("Untrusted review packet:\n")).jsonObject
         private fun verdict(instruction: String, value: String = "CONSISTENT"): String {
             val packet = reviewPacket(instruction)

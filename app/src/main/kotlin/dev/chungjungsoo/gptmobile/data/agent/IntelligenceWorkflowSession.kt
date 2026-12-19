@@ -241,13 +241,15 @@ internal class IntelligenceWorkflowSession(
             val includedGaps = reportedGaps.take(12)
             val retainedGaps = includedGaps.map { it.take(400) }
             val gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
-            val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate)
-            val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
             if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
             var reviewed = 0
             var repaired = false
             var correctionNotice: String? = null
             while (reviewed < policy.reviewPasses) {
+                // Corrections can introduce different claims. Refit the retained
+                // evidence to the actual candidate without acquiring new sources.
+                val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate)
+                val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
                 val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
                 val candidateFailures = outputFailures(candidate)
                 val packet = buildJsonObject {

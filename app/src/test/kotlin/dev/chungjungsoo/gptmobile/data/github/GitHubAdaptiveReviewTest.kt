@@ -100,7 +100,18 @@ class GitHubAdaptiveReviewTest {
         assertEquals(JsonPrimitive(true), GitHubAdaptiveReview.advance(pair, listOf(page(4), page(8)))?.arguments?.get("verify_live"))
         assertNull(GitHubAdaptiveReview.advance(pair, listOf(page(4), page(4))))
         assertNull(GitHubAdaptiveReview.advance(pair, listOf(page(4), page(8, "BLOCKED"))))
-        assertNull(GitHubAdaptiveReview.advance(pair, (1..6).map { page(it) }))
+        // The installed-to-observed pair has 24 confirmed files with one
+        // directory still outstanding after nine walks. Only wave ten can
+        // establish all 25 files. Equal or declining progress must stop.
+        val nineWalks = (1..9).map { page(it * 4) }
+        assertEquals(36, GitHubAdaptiveReview.advance(pair, nineWalks)?.directories)
+        assertNull(GitHubAdaptiveReview.advance(pair, nineWalks + page(36)))
+        assertNull(GitHubAdaptiveReview.advance(pair, nineWalks + page(32)))
+        assertNull(GitHubAdaptiveReview.advance(pair, nineWalks + page(37, "COMPLETE")))
+        assertEquals(44, GitHubAdaptiveReview.advance(pair, (1..11).map { page(it * 4) })?.directories)
+        assertNull(GitHubAdaptiveReview.advance(pair, (1..12).map { page(it * 4) }))
+        val malformed = json(page(4).toString().replace("a".repeat(40), "not-a-tree"))
+        assertNull(GitHubAdaptiveReview.advance(pair, listOf(malformed)))
         assertNull(GitHubAdaptiveReview.advance(pair.copy(base = base), listOf(page(4))))
         assertNull(GitHubAdaptiveReview.advance(pair, listOf(page(4), failure(false))))
     }

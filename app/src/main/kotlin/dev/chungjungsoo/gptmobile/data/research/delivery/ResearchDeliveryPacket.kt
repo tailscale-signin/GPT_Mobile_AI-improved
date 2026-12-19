@@ -4,12 +4,14 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
 import dev.chungjungsoo.gptmobile.data.research.applicablePublicationObservations
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.currentReviewRecord
 import dev.chungjungsoo.gptmobile.data.research.hasPublicCaptureProjection
 import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus
 import dev.chungjungsoo.gptmobile.data.research.text
 import java.time.Instant
 import java.time.ZoneOffset
@@ -62,7 +64,14 @@ data class ResearchDeliveryPacket(
         put("discovered", snapshot.sources.size)
         put("readable", snapshot.sources.count { it.readable })
         put("reviewedClaims", claims.count { it.verdict != "Unreviewed" && it.exactQuoteVerified })
-        put("independentReviewClaims", claims.count { it.independentReview && it.exactQuoteVerified })
+        put(
+            "independentReviewClaims",
+            claims.count { claim ->
+                claim.exactQuoteVerified &&
+                    researchIndependentReviewStatus(claim) == ResearchVerificationState.VERIFIED &&
+                    studies.any { it.isRetracted != true && researchClaimMatchesCapture(claim, it) }
+            }
+        )
         put("semanticCoverageVerified", false)
         if (snapshot.numericalFactBindingRequired) put("numericalFactBindingRequired", true)
         put("handoffReviewStatus", snapshot.currentReviewRecord()?.status ?: "UNKNOWN_OR_STALE")
@@ -215,7 +224,10 @@ data class ResearchDeliveryPacket(
             val relevanceTask = if (snapshot.questionScopeRevision > 0) snapshot.questionPlan.joinToString(" ") { it.text } else snapshot.task
             fun identity(source: ResearchSource) = source.equivalenceGroup.ifBlank { source.id }
             val retracted = snapshot.sources.filter { it.isRetracted == true }.map(::identity).toSet()
-            fun retainedReview(source: ResearchSource) = snapshot.claims.count { it.exactQuoteVerified && it.relevance != "Irrelevant" && it.verdict in setOf("Supported", "Contradicted", "Insufficient") && researchClaimMatchesCapture(it, source) }
+            val spaces = Regex("""\s+""")
+            fun identityOf(claim: ResearchClaim) = Triple(claim.questionId, claim.verdict, claim.quote.trim().replace(spaces, " "))
+            val reviewed = snapshot.claims.filter { it.exactQuoteVerified && it.relevance != "Irrelevant" && it.verdict in setOf("Supported", "Contradicted", "Insufficient") }.groupBy { it.sourceId }
+            fun retainedReview(source: ResearchSource) = reviewed[source.id].orEmpty().asSequence().filter { researchClaimMatchesCapture(it, source) }.distinctBy(::identityOf).count()
             val relevant = snapshot.sources.filter { identity(it) !in retracted && relevance(relevanceTask, it.title, it.passage) > 0 }
                 .sortedWith(compareByDescending<ResearchSource> { it.readable }.thenByDescending(::retainedReview).thenByDescending { it.retrievalQuality == "FULL_TEXT" }.thenByDescending { it.retrievedAt })
                 .distinctBy(::identity)
@@ -223,10 +235,16 @@ data class ResearchDeliveryPacket(
                 (snapshot.questionScopeRevision == 0 || claim.questionId in activeQuestions) && claim.quote.length >= 20 && claim.relevance != "Irrelevant" && relevant.any { researchClaimMatchesCapture(claim, it) }
             }
             fun publicationDate(source: ResearchSource) = source.publishedAt.ifBlank { (bibliography(source)["publicationDate"] as? JsonPrimitive)?.content.orEmpty() }.ifBlank { source.publicationYear?.toString().orEmpty() }
+
+            // Preserve contrary evidence and prefer distinct findings over
+            // repeated extraction of the same source text. The original
+            // snapshot and omitted-claim accounting remain intact.
+            val findings = valid.groupBy { it.sourceId }
+                .mapValues { (_, claims) -> claims.distinctBy(::identityOf) }
             val rank = compareByDescending<ResearchSource> { relevance(relevanceTask, it.title) }
                 .thenByDescending { Regex("(?i)randomi[sz]|trial|systematic|meta.analysis").containsMatchIn(it.title + it.publicationType) }
                 .thenByDescending { publicationDate(it) }
-                .thenByDescending { source -> valid.count { it.sourceId == source.id && it.verdict in setOf("Supported", "Contradicted", "Insufficient") } }
+                .thenByDescending { source -> findings[source.id].orEmpty().count { it.verdict in setOf("Supported", "Contradicted", "Insufficient") } }
             val ranked = relevant.filter { source ->
                 if (!source.readable) return@filter false
                 // Cross-authority excerpts intentionally have no inherited title.
@@ -253,9 +271,12 @@ data class ResearchDeliveryPacket(
             for (source in candidates) {
                 if (packet.studies.size >= detail.studyLimit) break
                 val boundClaims = valid.filter { researchClaimMatchesCapture(it, source) }
+                    .sortedWith(compareByDescending<ResearchClaim> { it.exactQuoteVerified }.thenByDescending { it.relevance == "Relevant" })
+                val previous = packet.claims.mapTo(mutableSetOf(), ::identityOf)
+                val novel = boundClaims.distinctBy(::identityOf).filter { identityOf(it) !in previous }
                 val represented = packet.claims.map { it.questionId }.toSet()
                 val questionClaims = snapshot.questionPlan.filter { it.id !in represented }.mapNotNull { question -> boundClaims.firstOrNull { it.questionId == question.id } }
-                val selectedClaims = (questionClaims + boundClaims.filter { it.verdict == "Contradicted" } + boundClaims).distinct().take(6)
+                val selectedClaims = (questionClaims + novel.filter { it.verdict == "Contradicted" } + novel + boundClaims).distinct().take(6)
                 val boundFields = (studyFields["${source.id}:${capturedResearchVersion(source)}"] ?: studyFields[source.id])
                     ?.takeIf { it.text("sourceVersion") == capturedResearchVersion(source) && it.text("passageHash") == researchHash(source.passage) }
                 // Evidence precedes unread leads. Fit exact prefixes while retaining the

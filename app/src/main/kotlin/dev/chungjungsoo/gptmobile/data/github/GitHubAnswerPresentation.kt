@@ -126,10 +126,17 @@ internal object GitHubAnswerPresentation {
             append(if (answerCoverage) "\n\n## Answer coverage\n\n" else "\n\n## Remaining work\n\n")
             if (requirements.isNotEmpty()) append("$verified of ${requirements.size} ${if (answerCoverage) "requested answer items" else "criteria"} verified. ")
             append(if (answerCoverage) "${remaining.size} still need supporting evidence.\n\n" else "${remaining.size} remain unfinished.\n\n")
+            val phases = remaining.groupingBy(GitHubAcceptanceLedger::progress).eachCount()
+            val breakdown = phases.entries.joinToString(" · ") { (phase, count) -> "$count ${phase.label.lowercase()}" }
+            if (requirements.isNotEmpty()) {
+                val attempted = requirements.count { GitHubAcceptanceLedger.attempted(it) }
+                append("Attempted $attempted of ${requirements.size}. ")
+            }
+            append(breakdown).append("\n\n")
             for (row in selected) {
                 val criterion = text(row, "requirement").ifBlank { text(row, "criterion") }
                 val reason = text(row, "acceptance").ifBlank { text(row, "reason") }
-                append("- ").append(short(criterion.ifBlank { "Unverified criterion" }, 160))
+                append("- **").append(GitHubAcceptanceLedger.progress(row).label).append("** · ").append(short(criterion.ifBlank { "Unverified criterion" }, 148))
                 if (reason.isNotBlank()) append(" — ").append(short(reason, 180))
                 append('\n')
             }

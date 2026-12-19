@@ -448,6 +448,11 @@ class GitHubPaginationRuntimeResumeTest {
             assertTrue(rejected.isError)
             assertFalse(rejected.dispatched)
             assertEquals(null, rejected.executionReceipt?.get("issued_cursor_sha256"))
+            val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive(false), body["cursor_issuance_verified"])
+            assertEquals(expected, body.getValue("fresh_query_proposal").jsonObject["arguments"])
+            assertFalse("correction_call" in body)
+            assertFalse(body.toString().contains(token))
         }
         var authorityChecks = 0
         val revoked = GitHubOperationTool(

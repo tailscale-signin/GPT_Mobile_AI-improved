@@ -78,10 +78,17 @@ internal object CombinedFinalCheck {
         policy: CombinedAnswerPolicy,
         passages: List<CombinedPassageRecord> = emptyList(),
         declarations: List<CombinedClaimReview> = emptyList(),
-        revisionId: String = ""
+        revisionId: String = "",
+        verification: CombinedEvidenceVerifier.Window = CombinedEvidenceVerifier.Window()
     ): CombinedFinalAssessment {
         val checks = mutableListOf<CombinedAnswerCheck>()
         checks += duplicateStructureChecks(answer)
+        if (AnswerCompletionChecks.conflictingRecommendations(answer)) {
+            checks += CombinedAnswerCheck("CONFLICTING_RECOMMENDATIONS", "CONSISTENCY", "FAIL", material = true, message = "Resolve opposite recommendations for the same action or state the conditions that distinguish them.")
+        }
+        dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck.failure(answer)?.let { failure ->
+            checks += CombinedAnswerCheck(failure, "CONSISTENCY", "FAIL", material = true, message = "The stated result disagrees with the supplied operands. Recalculate the value or correct the comparison.")
+        }
         // Match a global retrieval statement, not an attributed contributor's
         // failure ("Profile A could not retrieve any sources").
         val sourceDenial = Regex("(?i)^(?:(?:I|we|the synthesis)\\s+)?(?:no (?:live |external |online )?sources? (?:were |was )?(?:retriev\\w*|available)|(?:could not|unable to) (?:retrieve|access|find) any (?:live |external )?sources?)")
@@ -120,7 +127,7 @@ internal object CombinedFinalCheck {
         val destinations = if (passages.isEmpty()) sentencesWithSpans(answer, scoped = scoped) else passages.filter { it.matches(answer) }.flatMap { sentencesWithSpans(answer, it.start, it.end, scoped) }
         if (passages.any { !it.matches(answer) }) checks += CombinedAnswerCheck("STALE_PASSAGE_REVISION", "PROVENANCE", "FAIL", true)
 
-        val sourceAssessments = inventory.associate { claim -> claim.id to CombinedEvidenceVerifier.assess(claim.id, claim.proposition, evidence) }
+        val sourceAssessments = inventory.associate { claim -> claim.id to CombinedEvidenceVerifier.assess(claim.id, claim.proposition, evidence, window = verification) }
         val mappingClaims = inventory.flatMapTo(linkedSetOf()) { claim ->
             claim.candidateIds + claim.id + claim.canonicalId
         }
@@ -132,7 +139,7 @@ internal object CombinedFinalCheck {
             claim.id to if (sourceAssessments[claim.id]?.result == "CONFLICTING_PASSAGES") {
                 destinations.filter { (text, _) ->
                     CombinedClaimMatcher.possibleConflict(CombinedClaimMatcher.fingerprint(claim.proposition), CombinedClaimMatcher.fingerprint(text)) &&
-                        CombinedEvidenceVerifier.assess(claim.id, text, evidence).result == "TEXT_SUPPORTED_WITH_LIMITS"
+                        CombinedEvidenceVerifier.assess(claim.id, text, evidence, window = verification).result == "TEXT_SUPPORTED_WITH_LIMITS"
                 }.map { it.second }
             } else {
                 emptyList()
@@ -146,7 +153,7 @@ internal object CombinedFinalCheck {
                     if (declaration.disposition == "CORRECTED") {
                         aligned &&
                             sourceAssessments[claim.id]?.result == "CONFLICTING_PASSAGES" &&
-                            CombinedEvidenceVerifier.assess(claim.id, text, evidence).result == "TEXT_SUPPORTED_WITH_LIMITS"
+                            CombinedEvidenceVerifier.assess(claim.id, text, evidence, window = verification).result == "TEXT_SUPPORTED_WITH_LIMITS"
                     } else {
                         aligned &&
                             CombinedClaimMatcher.relationRolesCompatible(CombinedClaimMatcher.fingerprint(claim.proposition), CombinedClaimMatcher.fingerprint(text)) &&
@@ -266,17 +273,27 @@ internal object CombinedFinalCheck {
         destinations.forEachIndexed { index, (text, span) ->
             val id = "F${index + 1}"
             val cited = passages.filter { span.startUtf16 >= it.start && span.endUtf16 <= it.end }.flatMapTo(linkedSetOf()) { it.sourceIds }
-            val assessment = CombinedEvidenceVerifier.assess(id, text, evidence, cited)
+            // A table's generated column labels help semantic mapping, but a
+            // receipt must be re-verifiable from the exact displayed span.
+            val assessment = CombinedEvidenceVerifier.assess(id, answer.substring(span.startUtf16, span.endUtf16), evidence, cited, verification)
             edges += assessment.edges
             receipts += CombinedEvidenceVerifier.receipt(answer, revisionId, id, span, assessment)
             checks += assessment.issues.map { CombinedAnswerCheck(it, "EVIDENCE", "FAIL", assessment.material, setOf(id)) }
-            if (assessment.result in setOf("UNVERIFIED", "CITED_UNVERIFIED", "PARTIAL_SUPPORT", "CONFLICTING_PASSAGES") && CombinedClaimSemantics.consequential(text)) {
+            val citedWithoutSupport = assessment.result == "CITED_UNVERIFIED" && !CombinedSourceClaims.structuralHeading(text) && CombinedSourceClaims.material(text)
+            val needsSupport = CombinedClaimSemantics.consequential(text) ||
+                citedWithoutSupport ||
+                policy.requiresCurrentEvidence &&
+                CombinedSourceClaims.material(text) &&
+                !CombinedSourceClaims.structuralHeading(text)
+            if (assessment.result != "TEXT_SUPPORTED_WITH_LIMITS" && needsSupport) {
                 // Hedged, honestly attributed limitations do not become confident conclusions merely because they are delivered.
                 val qualifiers = CombinedClaimSemantics.qualifiers(text)
                 val limited = qualifiers.outcome == "INSUFFICIENT_EVIDENCE" || Regex("(?i)\\b(?:unverified|unable to verify|could not verify|not confirmed|evidence (?:is |remains )?(?:limited|inconsistent|unavailable))\\b").containsMatchIn(text)
                 if (!limited || assessment.material) {
-                    needs += CombinedVerificationNeed(id, text, assessment.issues.joinToString("; ").ifBlank { "Consequential assertion lacks inspected support" }, cited, qualifiers)
-                    checks += CombinedAnswerCheck("CONSEQUENTIAL_CLAIM_NEEDS_EVIDENCE:$id", "EVIDENCE", "NEEDS_VERIFICATION", claimIds = setOf(id))
+                    val missing = if (citedWithoutSupport) "CITED_CLAIM_NEEDS_EVIDENCE" else "CONSEQUENTIAL_CLAIM_NEEDS_EVIDENCE"
+                    val reason = if (citedWithoutSupport) "The cited passages do not establish this assertion" else "Consequential assertion lacks inspected support"
+                    needs += CombinedVerificationNeed(id, text, assessment.issues.joinToString("; ").ifBlank { reason }, cited, qualifiers)
+                    checks += CombinedAnswerCheck("$missing:$id", "EVIDENCE", "NEEDS_VERIFICATION", claimIds = setOf(id))
                 }
             }
         }

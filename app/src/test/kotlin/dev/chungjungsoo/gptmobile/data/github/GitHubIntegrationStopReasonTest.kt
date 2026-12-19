@@ -136,6 +136,31 @@ class GitHubIntegrationStopReasonTest {
         assertFalse(reserve["detail"].toString().contains("candidate reads"))
     }
 
+    @Test fun missingPrerequisitesKeepOnlyIndependentPreparedReadsResumable() {
+        val task = "Test all tools"
+        val checkpoint = json(
+            """{"authorized_catalog":{"complete":true},
+                "capabilities":[
+                  {"id":"github_commit:branch","required":true,"status":"BLOCKED","blocker_code":"FIXTURE_APPROVAL_MODE_REQUIRED"},
+                  {"id":"github_context:branches","status":"UNTESTED","applicability":"READY_UNTESTED","blocker_code":"EXECUTION_NOT_EXERCISED","required":true,"fixture_state":"NOT_APPLICABLE","next_call":{"tool":"github_context","arguments":{"action":"branches"}}}
+                ],
+                "preparation":{"request_digest":"${GitHubEvidenceBook.digest(task)}","schema":"github.integration-preparation.v1","status":"BOUNDED_READS_PREPARED",
+                    "budget":{"acquisition_allowed":true},"ready_read_count":1,
+                    "ready_reads":[{"tool":"github_context","arguments":{"action":"branches"},"plan_only":true}]}}"""
+        )
+        fun stop(request: String = task, tools: List<AgentToolDefinition> = listOf(branches), budget: Int = 8) =
+            GitHubIntegrationReport.stopReason(request, emptyMap(), tools, budget, checkpoint)
+        val candidate = stop()
+        assertEquals(JsonPrimitive("CAPABILITY_PREREQUISITES_MISSING"), candidate["code"])
+        assertEquals(JsonPrimitive("RESUME_UNVERIFIED_REQUIREMENTS"), candidate["recovery_action"])
+        assertEquals(JsonPrimitive(1), candidate["independent_read_candidates"])
+        assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), stop(tools = emptyList())["recovery_action"])
+        assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), stop(request = "Test all tools again")["recovery_action"])
+        val denied = json(checkpoint.toString().replace("EXECUTION_NOT_EXERCISED", "AUTHORIZATION_REQUIRED"))
+        assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), GitHubIntegrationReport.stopReason(task, emptyMap(), listOf(branches), 8, denied)["recovery_action"])
+        assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), stop(budget = 0)["code"])
+    }
+
     @Test fun optionalInventoryCannotHideRequiredFixtureApprovalPrerequisites() {
         val task = "Test all tools with sampled pagination and exercise permitted writes in an owned disposable fixture with verified cleanup."
         val tools = listOf(branches, commits)

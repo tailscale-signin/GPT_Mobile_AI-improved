@@ -50,6 +50,7 @@ internal class CombinedDeliverySession(
     private val repair: suspend (String, List<CombinedContentCoverage.Unit>) -> AgentProviderSession
 ) : AgentProviderSession {
     override val handlesToolsInternally = false
+    private val verification = CombinedEvidenceVerifier.Window()
 
     private data class Candidate(val text: String, val terminal: ProviderEvent?, val decoder: CombinedPassageDecoder?, val assembledLocally: Boolean = false, val usage: CombinedReportedUsage? = null)
     private suspend fun FlowCollector<ProviderEvent>.collectCandidate(
@@ -60,7 +61,7 @@ internal class CombinedDeliverySession(
         publishDraft: Boolean = false
     ): Candidate {
         val text = StringBuilder()
-        val decoder = if (structured) CombinedPassageDecoder(sources, currentEvidence, maxCharacters, strictRecords = recordProtocol) else null
+        val decoder = if (structured) CombinedPassageDecoder(sources, currentEvidence, maxCharacters, strictRecords = recordProtocol, verification = verification) else null
         var terminal: ProviderEvent? = null
         var usage: CombinedReportedUsage? = null
         flow { emitAll(candidate.streamRound(emptyList(), emptyList())) }.catch { error ->
@@ -141,10 +142,10 @@ internal class CombinedDeliverySession(
         val result = if (localConversationAnswer != null && candidate.text == localConversationAnswer && CurrentRequestContract.from(originalRequest).intent in setOf("GREETING", "TEST", "PROVIDER_TEST")) {
             CombinedFinalAssessment(listOf(CombinedAnswerCheck("LOCAL_CONVERSATION_RECEIPTS", "DELIVERY", "PASS")), emptyList(), emptyList(), emptyList(), emptyList())
         } else {
-            CombinedFinalCheck.check(candidate.text, sources, currentEvidence, policy, if (candidate.assembledLocally) emptyList() else candidate.decoder?.passages.orEmpty(), candidate.decoder?.decisions.orEmpty(), currentRevision)
+            CombinedFinalCheck.check(candidate.text, sources, currentEvidence, policy, if (candidate.assembledLocally) emptyList() else candidate.decoder?.passages.orEmpty(), candidate.decoder?.decisions.orEmpty(), currentRevision, verification)
         }
         val checked = result.copy(checks = result.checks + researchQuestionChecks(candidate.text, researchObligations) + layoutContract?.checks(candidate.text).orEmpty())
-        val invalid = checked.receipts.filterNot { CombinedEvidenceVerifier.validateReceipt(candidate.text, currentRevision, currentEvidence, it) }
+        val invalid = checked.receipts.filterNot { CombinedEvidenceVerifier.validateReceipt(candidate.text, currentRevision, currentEvidence, it, verification) }
         if (invalid.isEmpty()) checked else checked.copy(checks = checked.checks + CombinedAnswerCheck("INVALID_REVISION_EVIDENCE_RECEIPT", "PROVENANCE", "FAIL", true, invalid.mapTo(linkedSetOf()) { it.claimId }, "A support receipt did not validate against this answer revision and retained evidence."))
     }
 
@@ -203,7 +204,7 @@ internal class CombinedDeliverySession(
                 else -> "COMPLETED_WITH_ISSUES"
             },
             wordCount = visibleWordCount(candidate.text), issues = issues, writerUsage = candidate.usage,
-            passages = mappedPassages.map { passage -> passage.copy(evidenceStatus = CombinedEvidenceVerifier.assess(passage.passageId, candidate.text.substring(passage.start, passage.end), currentEvidence, passage.sourceIds).result) },
+            passages = mappedPassages.map { passage -> passage.copy(evidenceStatus = CombinedEvidenceVerifier.assess(passage.passageId, candidate.text.substring(passage.start, passage.end), currentEvidence, passage.sourceIds, verification).result) },
             decisions = checked.decisions,
             sourceUnits = coverageResult.total, lexicalMissing = coverageResult.missing.size,
             duplicatePassagesRemoved = candidate.decoder?.duplicatesRemoved ?: 0,
@@ -219,7 +220,7 @@ internal class CombinedDeliverySession(
             verificationStatus = when {
                 checked.checks.any { it.material && it.result == "FAIL" && it.category !in setOf("REQUEST", "SCOPE", "RESEARCH_SCOPE") } -> "CORRECTION_REQUIRED"
                 checked.verificationNeeds.isNotEmpty() -> "NEEDS_VERIFICATION"
-                checked.receipts.any { it.evidenceIds.isNotEmpty() } -> "PASSAGES_CHECKED_WITH_LIMITS"
+                checked.receipts.any { it.result == "TEXT_SUPPORTED_WITH_LIMITS" } -> "PASSAGES_CHECKED_WITH_LIMITS"
                 else -> "UNVERIFIED"
             },
             correctionRequired = material, revisionId = currentRevision,

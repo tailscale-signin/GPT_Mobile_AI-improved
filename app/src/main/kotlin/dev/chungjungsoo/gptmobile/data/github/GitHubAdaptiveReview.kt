@@ -9,7 +9,11 @@ import kotlinx.serialization.json.intOrNull
 /** A live continuation is authorized by a progressing immutable tree checkpoint, never by a local view cursor. */
 internal object GitHubAdaptiveReview {
     val enabled = BuildConfig.GITHUB_ADAPTIVE_REVIEW
-    private const val MAX_WAVES = 6
+
+    // The incident pair touches 37 directories, ten bounded walks at four
+    // pairs each. This ceiling never grants an additional tool allowance.
+    private const val MAX_WAVES = 12
+    private val objectId = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     data class PairScope(val repository: String, val binding: String?, val connection: String?, val base: String, val head: String)
@@ -42,8 +46,7 @@ internal object GitHubAdaptiveReview {
         var trees: Pair<String, String>? = null
         for (row in rows) {
             if (!pair.matches(row)) continue
-            if (++waves >= MAX_WAVES ||
-                row["success"] != JsonPrimitive(true) ||
+            if (row["success"] != JsonPrimitive(true) ||
                 row["dispatched"] != JsonPrimitive(true) ||
                 row["shared_result"] == JsonPrimitive(true) ||
                 row["source_observation_receipt_id"] != null ||
@@ -54,15 +57,15 @@ internal object GitHubAdaptiveReview {
             val result = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: return null)
             val walk = result["tree_walk"] as? JsonObject ?: return null
             val next = (walk["directories_compared"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
-            val objects = result.text("base_tree_sha") to result.text("head_tree_sha")
+            fun treeId(key: String) = (result[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.length == pair.base.length && objectId.matches(it) }
+            val objects = (treeId("base_tree_sha") ?: return null) to (treeId("head_tree_sha") ?: return null)
             if (result.text("comparison_method") != "PINNED_TREE_PAIR" ||
                 result.text("base_sha") != pair.base ||
                 result.text("head_sha") != pair.head ||
                 result["tree_complete"] != JsonPrimitive(false) ||
                 walk.text("status") != "IN_PROGRESS" ||
                 next <= directories ||
-                objects.first.isBlank() ||
-                objects.second.isBlank() ||
+                objects.first == objects.second ||
                 trees != null &&
                 trees != objects ||
                 previous != null &&
@@ -70,6 +73,7 @@ internal object GitHubAdaptiveReview {
             ) {
                 return null
             }
+            if (++waves >= MAX_WAVES) return null
             previous = row
             trees = objects
             directories = next

@@ -1599,9 +1599,11 @@ internal class GitHubEvidenceBook(
                         put("id", GitHubRequestCompletion.id(requirement))
                         put("requirement", requirement)
                         criterionContracts[GitHubRequestCompletion.id(requirement)]?.let { put("criterion_contract", it.json()) }
-                        put("status", if (failureCode == null) "UNTESTED" else "BLOCKED")
-                        put("acceptance_state", if (failureCode == null) "NOT_TESTED" else "BLOCKED")
-                        put("acceptance", if (failureCode == null) "Acceptance verification remains pending; completed API calls do not establish this requirement" else "Workflow interrupted by $failureCode before acceptance verification")
+                        // An interruption belongs to the run. Only scoped proof or a prerequisite
+                        // can establish that an individual criterion was attempted or blocked.
+                        put("status", "UNTESTED")
+                        put("acceptance_state", "NOT_TESTED")
+                        put("acceptance", "Acceptance verification remains pending. Completed API calls alone do not establish this requirement.")
                     }
                 }
             )

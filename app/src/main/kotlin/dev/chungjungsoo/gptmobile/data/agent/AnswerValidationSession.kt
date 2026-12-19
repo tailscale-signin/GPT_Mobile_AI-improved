@@ -345,6 +345,28 @@ internal fun unrestrictedIntelligenceProse(request: String, contract: RequestedF
 
 /** Conservative observable defects, not a universal coherence or factual-accuracy classifier. */
 internal object AnswerCompletionChecks {
+    private val recommendation = Regex("""(?i)^(I|we) (recommend against|recommend avoiding|advise against|do not recommend|recommend) ([\p{L}\p{N}][\p{L}\p{N} /-]{1,120})[.!]?$""")
+    private val qualified = Regex("""(?i)\b(?:if|when|unless|except|before|after|instead|but|avoid|avoiding|against|not|never|might|could)\b""")
+
+    /** Opposed direct recommendations from the same speaker in one paragraph.
+     * Do not infer agreement or conflict across conditions, quotations or sections. */
+    fun conflictingRecommendations(answer: String): Boolean {
+        if (answer.length > 100_000 || !answer.contains("recommend", ignoreCase = true)) return false
+        for (line in answer.lineSequence()) {
+            if (line.length > 4096 || !line.trimStart().startsWith("I ", true) && !line.trimStart().startsWith("we ", true)) continue
+            val seen = mutableMapOf<String, Boolean>()
+            for (sentence in line.trim().split(Regex("""(?<=[.!])\s+"""))) {
+                val match = recommendation.matchEntire(sentence.trim()) ?: continue
+                val (speaker, verb, target) = match.destructured
+                if (qualified.containsMatchIn(target)) continue
+                val positive = verb.equals("recommend", ignoreCase = true)
+                val key = (speaker + " " + target).lowercase(java.util.Locale.ROOT)
+                if (seen.put(key, positive)?.let { it != positive } == true) return true
+            }
+        }
+        return false
+    }
+
     fun failures(request: String, answer: String, finishReason: String? = null, finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request)): List<String> = buildList {
         if (answer.isBlank()) {
             add("EMPTY_ANSWER")
@@ -356,6 +378,7 @@ internal object AnswerCompletionChecks {
         if (finalOutputContract.kind == "FREE_FORM") {
             addAll(dev.chungjungsoo.gptmobile.data.model.AnswerVisualCompletion.failures(request, answer))
             dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck.failure(answer)?.let { add(it) }
+            if (conflictingRecommendations(answer)) add("CONFLICTING_RECOMMENDATIONS")
         }
         val policy = CombinedAnswerPolicy.from(request)
         addAll(policy.violations(answer).filterNot { it == "DUPLICATE_SENTENCES" })

@@ -154,7 +154,8 @@ internal class CombinedPassageDecoder(
     private val sources: List<CombinedModelResponse>,
     private val evidence: CombinedEvidenceLedger,
     private val maxCharacters: Int,
-    private val strictRecords: Boolean = false
+    private val strictRecords: Boolean = false,
+    private val verification: CombinedEvidenceVerifier.Window = CombinedEvidenceVerifier.Window()
 ) {
     private val pending = StringBuilder()
     private val output = StringBuilder()
@@ -413,7 +414,7 @@ internal class CombinedPassageDecoder(
         output.append(separator)
         val start = output.length
         output.append(body)
-        val assessment = CombinedEvidenceVerifier.assess("P${passages.size + 1}", body, evidence, validSources)
+        val assessment = CombinedEvidenceVerifier.assess("P${passages.size + 1}", body, evidence, validSources, verification)
         passages += CombinedPassageRecord(
             start,
             output.length,

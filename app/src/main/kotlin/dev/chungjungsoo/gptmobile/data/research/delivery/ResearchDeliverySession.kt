@@ -241,7 +241,7 @@ internal class ResearchDeliverySession(
             var repairCompleted = false
             var authorizationFailure: ProviderEvent.Failed? = null
             // One text-only repair; no discovery or external action is replayed.
-            val instruction = context(delivery) + "\n" + ResearchReportRepair.instruction(text, delivery, result.issues)
+            val instruction = context(delivery) + "\n" + ResearchReportRepair.instruction(text, delivery, result.issues, result.repairHints)
             try {
                 val finished = withTimeoutOrNull(45_000L) {
                     create(instruction, true).streamRound(emptyList(), emptyList()).transformWhile { event ->

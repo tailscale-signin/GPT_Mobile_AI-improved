@@ -172,6 +172,9 @@ def main():
             "Execution-ledger projections are declared inputs to the new owner; the Android persistence/restart and permission-owner regressions require the regular Android test lane.",
         ])
 
+    owner("GitHubDesignVerification", [
+        declaration("design_criterion_matcher", "github/GitHubDesignVerification.kt", "    private val marker", "    fun criteria("),
+    ])
     owner("GitHubRequestCompletion", [
         declaration("completion_intent", "github/GitHubRequestCompletion.kt", "    private val question", "    /** Only explicit work"),
         declaration("criterion_id", "github/GitHubRequestCompletion.kt", "    fun id(requirement", "\n\n"),

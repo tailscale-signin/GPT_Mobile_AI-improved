@@ -79,16 +79,21 @@ internal object GitHubCriterionIncremental {
             ("latest_pull_source" !in context || selectedSource != null) &&
             source["binding"] == progress["binding"] &&
             source["repository"] == context["repository"]
+        val sourcePaths by lazy {
+            eligible.associateWith { id ->
+                scoped[id]?.takeIf { it["source_head_sha"] == JsonPrimitive(head) }?.let(GitHubCriterionAcceptance::observedSourcePaths).orEmpty()
+            }
+        }
         val completed = linkedSetOf<String>()
         var evaluated = 0
         val result = rows.map { row ->
             val criterion = definitions[row.text("id")]
-            val supported = criterion != null &&
+            val exactContract = criterion != null &&
                 row["criterion_contract"] == criterion.json() &&
                 row.text("requirement") == criterion.text &&
                 row["required"] != JsonPrimitive(false) &&
-                row.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED") &&
-                criterion.proofObligations.isEmpty()
+                row.text("status") !in setOf("OUT_OF_SCOPE", "NOT_REQUESTED")
+            val supported = exactContract && criterion.proofObligations.isEmpty()
             val sourceClause = supported && criterion!!.producer == GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION && inspection.matches(criterion.text.trim())
             val comparisonClause = supported &&
                 criterion!!.producer == GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION &&
@@ -99,13 +104,45 @@ internal object GitHubCriterionIncremental {
                 simpleOperation.containsMatchIn(criterion.text.trim()) &&
                 GitHubOperationAcceptance.supports(criterion.text)
             if (!sourceClause && !comparisonClause && !operationClause) {
-                if (row.state() in passed) completed += row.text("id")
+                if (exactContract) {
+                    val missing = criterion.dependencies.filter { it !in completed }
+                    if (missing.isNotEmpty()) {
+                        return@map JsonObject(
+                            row + buildJsonObject {
+                                put("pending_dependencies", JsonArray(missing.map(::JsonPrimitive)))
+                                if (row.state() in passed) {
+                                    put("acceptance_state", "BLOCKED")
+                                    put("status", "BLOCKED")
+                                    put("acceptance_mismatch", "DEPENDENCIES_INCOMPLETE")
+                                    put("acceptance", "Revalidate the prerequisite evidence before accepting this dependent result.")
+                                }
+                            }
+                        )
+                    }
+                    if (row.state() in passed) completed += row.text("id")
+                    if ((row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) {
+                        return@map JsonObject(
+                            row + buildJsonObject {
+                                put("pending_dependencies", JsonArray(emptyList()))
+                                if (row.text("acceptance_mismatch") == "DEPENDENCIES_INCOMPLETE") {
+                                    put("acceptance_state", "NOT_TESTED")
+                                    put("status", "UNTESTED")
+                                    put("acceptance_mismatch", "ACCEPTANCE_EVIDENCE_MISSING")
+                                    put("acceptance", "Prerequisites are verified. Check the independent evidence for this criterion.")
+                                }
+                            }
+                        )
+                    }
+                }
                 return@map row
             }
             evaluated++
             val exact = requireNotNull(criterion)
             val links = when {
-                sourceClause -> eligible.filterTo(linkedSetOf()) { id -> scoped[id]?.let { it["source_head_sha"] == JsonPrimitive(head) && GitHubCriterionAcceptance.observedSourcePaths(it).isNotEmpty() } == true }
+                sourceClause -> {
+                    val relevant = GitHubCriterionAcceptance.sourceSelector(exact.text)
+                    sourcePaths.filterValues { it.any(relevant) }.keys
+                }
                 operationClause -> eligible + operations
                 else -> eligible.filterTo(linkedSetOf()) { scoped[it]?.get("source_head_sha") == JsonPrimitive(head) }
             }
@@ -145,7 +182,7 @@ internal object GitHubCriterionIncremental {
                 }
             )
         }
-        if (evaluated == 0) return progress
+        if (evaluated == 0 && result == rows) return progress
         return JsonObject(
             progress + buildJsonObject {
                 put("requirements", JsonArray(result))

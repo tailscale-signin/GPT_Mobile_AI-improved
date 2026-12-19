@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -92,8 +94,41 @@ internal object GitHubIntegrationReport {
             val readyReads = preparation?.takeIf {
                 it.text("schema") == "github.integration-preparation.v1" && it.text("status") == "BOUNDED_READS_PREPARED" && it.array("ready_reads").isNotEmpty()
             }?.number("ready_read_count") ?: 0
-            val actionable = schedule == null && reason.first == "RECORDED_OPERATION_BLOCKERS" && readyReads > 0 && remaining != null && remaining > verificationReserve + cleanupReserve
-            put("detail", if (actionable) "${reason.second} The retained preparation lists $readyReads candidate reads. Resume from its issued read recipes after rechecking current permissions and remaining allowance." else reason.second)
+            // Unavailable fixture or workflow inputs need not suspend unrelated
+            // reads. Never override a newer schedule (including a rejected one).
+            val independentReads = if (reason.first == "CAPABILITY_PREREQUISITES_MISSING" &&
+                !graphSharingBlocked &&
+                readyReads > 0 &&
+                checklist["execution_plan"] == null &&
+                preparation?.text("request_digest") == GitHubEvidenceBook.digest(task) &&
+                (preparation["budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true)
+            ) {
+                preparation.array("ready_reads").count { read ->
+                    val args = read["arguments"] as? JsonObject ?: return@count false
+                    val name = read.text("tool")
+                    val tool = tools.singleOrNull { it.name == name && it.modelVisible } ?: return@count false
+                    read["plan_only"] == JsonPrimitive(true) &&
+                        GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
+                        !GitHubAuthorizationBoundary.isBranchSelection(name, args) &&
+                        ToolArgumentValidator.errors(args, tool.inputSchema).isEmpty() &&
+                        unmet.any { row ->
+                            val next = row["next_call"] as? JsonObject
+                            row["required"] == JsonPrimitive(true) &&
+                                row.text("status") == "UNTESTED" &&
+                                row.text("applicability") == "READY_UNTESTED" &&
+                                row.text("blocker_code") == "EXECUTION_NOT_EXERCISED" &&
+                                row.text("fixture_state") == "NOT_APPLICABLE" &&
+                                next?.text("tool") == name &&
+                                next["arguments"] == args
+                        }
+                }
+            } else {
+                0
+            }
+            val candidates = if (reason.first == "RECORDED_OPERATION_BLOCKERS") readyReads else independentReads
+            val actionable = schedule == null && candidates > 0 && remaining != null && remaining > verificationReserve + cleanupReserve
+            if (actionable) put("independent_read_candidates", candidates)
+            put("detail", if (actionable) "${reason.second} The retained preparation lists $candidates candidate reads. Resume from its issued read recipes after rechecking current permissions and remaining allowance." else reason.second)
             if (reason.first == "REVISION_CONTEXT_INVALIDATED") {
                 revision?.get("conflict_reason_codes")?.let { put("revision_conflict_reason_codes", it) }
                 (revision?.get("conflicts") as? JsonArray)?.let { put("revision_conflict_count", it.size) }
@@ -121,7 +156,11 @@ internal object GitHubIntegrationReport {
                     "WAITING_FOR_APPROVAL" -> "RESOLVE_BOUND_APPROVAL"
                     "FIXTURE_CLEANUP_UNVERIFIED" -> if (cleanupStoppedBeforeDispatch) "RECHECK_OWNED_FIXTURE_PREFLIGHT" else "RECONCILE_OWNED_FIXTURE"
                     "TOOL_BUDGET_EXHAUSTED", "VERIFICATION_RESERVE_REACHED" -> "REVIEW_REMAINING_SCOPE_AND_BUDGET"
-                    "CAPABILITY_PREREQUISITES_MISSING" -> if (graphSharingBlocked) GatewayGraphSharing.REPAIR_ACTION else "RESOLVE_CAPABILITY_PREREQUISITE"
+                    "CAPABILITY_PREREQUISITES_MISSING" -> when {
+                        graphSharingBlocked -> GatewayGraphSharing.REPAIR_ACTION
+                        actionable -> "RESUME_UNVERIFIED_REQUIREMENTS"
+                        else -> "RESOLVE_CAPABILITY_PREREQUISITE"
+                    }
                     "RECORDED_OPERATION_BLOCKERS" -> if (actionable) "RESUME_UNVERIFIED_REQUIREMENTS" else "RESOLVE_CAPABILITY_PREREQUISITE"
                     "ACCEPTANCE_COMPLETE" -> "NONE"
                     else -> "RESUME_UNVERIFIED_REQUIREMENTS"
@@ -404,8 +443,12 @@ internal object GitHubIntegrationReport {
             val required = checkpoint.array("capabilities").filter { it["required"] == JsonPrimitive(true) }.mapTo(mutableSetOf()) { it.text("id") }
             val groups = (checkpoint["preparation"] as? JsonObject)?.array("blockers").orEmpty()
             val blocked = groups.firstOrNull { group -> group.text("code") != "EXECUTION_NOT_EXERCISED" && group.strings("capability_ids").any(required::contains) }
-            blocked?.strings("explanations")?.firstOrNull()
-                ?: "Revalidate the saved pending operation's authorization, executable tool schema and required inputs, then resume from the first unverified criterion."
+            if (stop.text("recovery_action") == "RESUME_UNVERIFIED_REQUIREMENTS" && (stop.number("independent_read_candidates") ?: 0) > 0) {
+                "Recheck access and resume the prepared reads. The blocked operations still need their listed prerequisites."
+            } else {
+                blocked?.strings("explanations")?.firstOrNull()
+                    ?: "Revalidate the saved pending operation's authorization, executable tool schema and required inputs, then resume from the first unverified criterion."
+            }
         }
     }
 

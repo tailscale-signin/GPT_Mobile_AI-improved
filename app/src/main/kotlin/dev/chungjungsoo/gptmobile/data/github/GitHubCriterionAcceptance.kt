@@ -14,6 +14,25 @@ internal object GitHubCriterionAcceptance {
     /** The review prerequisite uses the same source proof as explicit inspection criteria. */
     fun observedSourcePaths(receipt: JsonObject): Set<String> = sourceObservations(receipt).mapTo(linkedSetOf()) { it.path }
 
+    /** Index once per observation. A sibling's file cannot count as an attempt on a named path. */
+    fun sourceSelector(requirement: String): (String) -> Boolean {
+        val paths = explicitPath.findAll(requirement).map { it.value }.toSet()
+        val instructions = instructionRequest.containsMatchIn(requirement)
+        val tests = testRequest.containsMatchIn(requirement)
+        return { path ->
+            paths.any { matchesPath(it, path) } ||
+                instructions &&
+                instructionPath(path) ||
+                tests &&
+                testPath.containsMatchIn(path) ||
+                paths.isEmpty() &&
+                !instructions &&
+                !tests
+        }
+    }
+
+    private fun matchesPath(requested: String, actual: String) = actual == requested || '/' !in requested && actual.substringAfterLast('/') == requested
+
     data class ObservedRange(val path: String, val start: Int, val end: Int)
 
     fun observedSourceRanges(receipt: JsonObject): List<ObservedRange> = sourceObservations(receipt).map { ObservedRange(it.path, it.start, it.end) }
@@ -35,7 +54,7 @@ internal object GitHubCriterionAcceptance {
         val observations = linked.flatMap(::sourceObservations).filter { sourceBinding == null || it.revision == sourceBinding.text("head_sha") }
         return when (criterion.producer) {
             GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION -> diffReview(linkedIds, scopedReceipts, comparisonOnly = true, expectedHead = sourceBinding?.text("head_sha"))
-            GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION -> inspection(criterion.text, observations)
+            GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION -> inspection(criterion, observations)
             GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS ->
                 if (observations.any { !instructionPath(it.path) }) passed("The checked finding cites observed source content") else missing("Link the nonempty source windows supporting this correctness finding; an instruction or search inventory alone does not establish a defect")
             GitHubAcceptanceContract.Producer.EVIDENCE_REPORT ->
@@ -128,26 +147,44 @@ internal object GitHubCriterionAcceptance {
         return if (changes.isEmpty()) missing("Link the verified published implementation at the accepted source revision before checking its tests") else passed("The exact published change is observed; validation remains a separate subordinate proof")
     }
 
-    private fun inspection(requirement: String, observations: List<SourceObservation>): GitHubRequestCompletion.Assessment {
+    private fun inspection(criterion: GitHubAcceptanceContract.Criterion, observations: List<SourceObservation>): GitHubRequestCompletion.Assessment {
+        val requirement = criterion.text
         if (observations.isEmpty()) return missing("Link nonempty source windows with exact paths, blob identities and the pinned revision")
         if (GitHubRequestCompletion.implementationCoverageReview(requirement) && observations.none { !instructionPath(it.path) }) {
             return missing("Link the implementation source supporting this coverage assessment at the pinned revision; repository instructions or workflow inventories alone do not establish implemented behavior")
         }
-        if (Regex("(?i)\\binstructions?\\b").containsMatchIn(requirement) && !completeInstructions(observations)) {
+        if (instructionRequest.containsMatchIn(requirement) && !completeInstructions(observations)) {
             return missing("Read the complete applicable repository instructions; another source file cannot satisfy instruction inspection")
         }
-        if (Regex("(?i)\\btests?\\b").containsMatchIn(requirement) && observations.none { testPath.containsMatchIn(it.path) }) {
+        if (testRequest.containsMatchIn(requirement) && observations.none { testPath.containsMatchIn(it.path) }) {
             return missing("Read the relevant test source as well as the requested instructions")
         }
         val paths = explicitPath.findAll(requirement).map { it.value }.toSet()
-        if (paths.any { requested -> observations.none { it.path == requested || '/' !in requested && it.path.substringAfterLast('/') == requested } }) {
+        if (paths.any { requested -> observations.none { matchesPath(requested, it.path) } }) {
             return missing("Every explicitly named source path needs its own observed content; unrelated reads cannot satisfy the criterion")
         }
         if (paths.filter(::instructionPath).any { requested ->
-                !completeInstructions(observations.filter { it.path == requested || '/' !in requested && it.path.substringAfterLast('/') == requested })
+                !completeInstructions(observations.filter { matchesPath(requested, it.path) })
             }
         ) {
             return missing("Every explicitly named instruction file needs complete observed source coverage; another instruction file cannot fill a missing window")
+        }
+        if (criterion.coverage == GitHubAcceptanceContract.Coverage.EXHAUSTIVE) {
+            // A named file has a known denominator. An open collection needs an independently
+            // established inventory. Neither one complete file nor a list of search hits proves it.
+            if (paths.isEmpty() || !closedPathRequest.matches(requirement.trim())) {
+                return missing("Establish the complete source inventory at the accepted revision and verify coverage for every member. Observed windows support scoped findings only.")
+            }
+            val revisions = observations.groupBy { Triple(it.identity.repository, it.identity.binding, it.revision) }
+            if (revisions.values.none { group ->
+                    paths.all { requested ->
+                        val matching = group.filter { matchesPath(requested, it.path) }
+                        matching.map { it.identity }.distinct().size == 1 && completeFile(matching)
+                    }
+                }
+            ) {
+                return missing("Read every remaining line of each named file at one pinned revision. Preserve already observed ranges.")
+            }
         }
         return passed("Observed source content covers the explicitly requested paths and inspection categories")
     }
@@ -192,8 +229,9 @@ internal object GitHubCriterionAcceptance {
         val revision get() = identity.revision
     }
 
-    private fun completeInstructions(observations: List<SourceObservation>): Boolean = observations
-        .filter { instructionPath(it.path) }
+    private fun completeInstructions(observations: List<SourceObservation>): Boolean = completeFile(observations.filter { instructionPath(it.path) })
+
+    private fun completeFile(observations: List<SourceObservation>): Boolean = observations
         .groupBy { it.identity }
         .any { (identity, windows) ->
             var next = 1L
@@ -258,6 +296,10 @@ internal object GitHubCriterionAcceptance {
     }
 
     private val sha = Regex("[a-fA-F0-9]{40}")
+    private val instructionRequest = Regex("""(?i)\binstructions?\b""")
+    private val testRequest = Regex("""(?i)\btests?\b""")
+    private const val NAMED_FILE = "\\x60?[A-Za-z0-9_./-]+\\.(?:kt|kts|java|md|py|js|ts|tsx|yml|yaml|json|xml)\\x60?"
+    private val closedPathRequest = Regex("""(?i)^(?:please\s+)?(?:read|inspect)\s+(?:the\s+)?(?:entire|whole|full|complete|all)\s+(?:source\s+)?files?\s+$NAMED_FILE(?:\s*(?:,|and)\s+$NAMED_FILE)*[.!]?$""")
     private val testPath = Regex("(?i)(?:^|/)(?:tests?|androidTest|testFixtures)(?:/|$)|(?:Test|Tests|Spec)\\.[a-z]+$|(?:^|/)test_[^/]+\\.[a-z]+$")
     private val explicitPath = Regex("[A-Za-z0-9_./-]+\\.(?:kt|kts|java|md|py|js|ts|tsx|yml|yaml|json|xml)\\b")
     private val draftPrefix = Regex("(?i)^(?:please\\s+)?(?:prepare|create)\\s+(?:a |the )?draft (?:pull request|pr)\\b")

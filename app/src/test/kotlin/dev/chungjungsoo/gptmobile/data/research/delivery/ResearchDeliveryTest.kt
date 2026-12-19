@@ -215,6 +215,36 @@ class ResearchDeliveryTest {
         assertEquals(emptyList<String>(), result.issues)
     }
 
+    @Test fun staleQuotesCannotCountOrAppearInTheFallback() {
+        val original = packet()
+        val claim = original.claims.single().copy(quote = "A fabricated result from another capture.", independentReview = true)
+        val changed = original.copy(claims = listOf(claim))
+        val result = ResearchDeliveryValidator.validate("Synthetic scores. [S1]", changed)
+        assertEquals(0, result.coveredClaimCount)
+        assertFalse(result.semanticCoverageVerified)
+        val fallback = ResearchDeliveryValidator.fallback(changed)
+        assertFalse(fallback.contains(claim.quote))
+        assertFalse(fallback.contains("Independent review is recorded"))
+        assertTrue(fallback.contains("20 participants"))
+    }
+
+    @Test fun localRepairChecksRejectWrongArithmeticWithoutRepeatingGlobalObligations() {
+        val report = packet()
+        val checks = ResearchReportRepair.sectionIssues("3 out of 6 (10%) [S1]", report)
+        assertTrue("INCONSISTENT_PROPORTION" in checks)
+        assertFalse(checks.any { it.startsWith("OMITTED_") || it.startsWith("QUESTION_") })
+        assertFalse(ResearchDeliveryValidator.validate("3 out of 6 (10%) [S1]", report).semanticCoverageVerified)
+    }
+
+    @Test fun repeatedExtractsCannotCrowdOutTheDistinctFinding() {
+        val repeated = List(7) { index -> ResearchClaim("Enrollment $index", "S1", "A synthetic randomized trial enrolled 20 participants.", "Supported", exactQuoteVerified = true) }
+        val novel = ResearchClaim("Comparison result", "S1", "Scores were 9 versus 14 points.", "Supported", exactQuoteVerified = true)
+        val selected = ResearchDeliveryPacket.build(packet().snapshot.copy(claims = repeated + novel), ResearchReportDetail.DETAILED)
+        assertTrue(novel in selected.claims)
+        assertTrue(selected.claims.size <= 6)
+        assertEquals(8, selected.claims.size + selected.omitted.getValue("claimsByBudget"))
+    }
+
     @Test fun reportCannotPassWhenAPlannedQuestionHasNoSupportedSourceBoundClaim() {
         val question = dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q1", "What outcome did the trial measure?", "A supported captured claim")
         val packet = ResearchDeliveryPacket.build(

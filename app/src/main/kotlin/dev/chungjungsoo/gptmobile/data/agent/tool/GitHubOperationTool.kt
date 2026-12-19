@@ -554,7 +554,7 @@ internal class GitHubOperationTool(
         } else {
             null
         }
-        fun expiredIssueRestart(): JsonObject? {
+        fun issueRestartProposal(): JsonObject? {
             if (operation != "github_issue" ||
                 native["action"] != JsonPrimitive("list_issues") ||
                 "after" !in arguments ||
@@ -593,21 +593,25 @@ internal class GitHubOperationTool(
             if (restore != null && restore !in setOf("RESTORED", "NOT_NEEDED")) {
                 val issuedIssueCursor = restore == "EXPIRED_ISSUED_ISSUE_CURSOR"
                 val expired = restore == "EXPIRED" || issuedIssueCursor
-                val candidate = pageRestart ?: if (expired) expiredIssueRestart() else null
-                // Scope access may have changed while the protected checkpoint loaded.
-                if (issuedIssueCursor) savedViewAuthorizationFailure(callId)?.let { return it }
+                // A corrupt or unavailable checkpoint cannot authorize replay.
+                // Offer a fresh page-one query with the original filters, never
+                // the opaque cursor. Automatic recovery still requires the
+                // exact native issuance proof in the execution receipt below.
+                val candidate = pageRestart ?: issueRestartProposal()
+                if (issuedIssueCursor || candidate != null) savedViewAuthorizationFailure(callId)?.let { return it }
                 return AgentToolResult(
                     callId,
                     ToolResultContent.Json(
                         buildJsonObject {
                             put("schema", "github.pagination-recovery.v1")
                             put("reason", if (expired) "PAGINATION_CHECKPOINT_EXPIRED" else "PAGINATION_CHECKPOINT_$restore")
+                            if (candidate != null && "after" in arguments) put("cursor_issuance_verified", issuedIssueCursor)
                             put("complete", false)
                             put("has_more", false)
                             put("traversal_state", "INCOMPLETE")
                             candidate?.let { candidate ->
                                 put(
-                                    "correction_call",
+                                    if ("after" in arguments && !expired) "fresh_query_proposal" else "correction_call",
                                     buildJsonObject {
                                         put("tool", definition.name)
                                         put("arguments", candidate)
@@ -631,7 +635,8 @@ internal class GitHubOperationTool(
         val paginationDispatch = pagination.preparePage(operation, native)
         paginationDispatch.completedPage?.let { lastPage ->
             val error = paginationDispatch.errorCode
-            val expiredRestart = if (paginationDispatch.checkpointExpired) expiredIssueRestart() else null
+            val issueProposal = if (error == "GITHUB_PAGINATION_INCOMPLETE") issueRestartProposal() else null
+            val expiredRestart = issueProposal?.takeIf { paginationDispatch.checkpointExpired }
             if (paginationDispatch.issuedExpiredIssueCursor) savedViewAuthorizationFailure(callId)?.let { return it }
             return AgentToolResult(
                 callId,
@@ -641,6 +646,7 @@ internal class GitHubOperationTool(
                         put("last_remote_page", lastPage)
                         put("complete", error == null)
                         if (paginationDispatch.checkpointExpired) {
+                            if (expiredRestart != null) put("cursor_issuance_verified", paginationDispatch.issuedExpiredIssueCursor)
                             put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
                             put("has_more", false)
                         }
@@ -658,9 +664,9 @@ internal class GitHubOperationTool(
                         )
                         put("maximum_pages", dev.chungjungsoo.gptmobile.data.github.GitHubComparisonPage.MAX_COVERAGE_PAGES)
                         if (error == "GITHUB_PAGINATION_INCOMPLETE") {
-                            (expiredRestart ?: pageRestart)?.let { candidate ->
+                            (issueProposal ?: pageRestart)?.let { candidate ->
                                 put(
-                                    "correction_call",
+                                    if (issueProposal != null && expiredRestart == null) "fresh_query_proposal" else "correction_call",
                                     buildJsonObject {
                                         put("tool", definition.name)
                                         put("arguments", candidate)
@@ -897,7 +903,7 @@ internal class GitHubOperationTool(
                 }
                 val expiredIssueCoverage = assessment.data["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED")
                 val repairArguments = if (expiredIssueCoverage) {
-                    expiredIssueRestart()
+                    issueRestartProposal()
                 } else if (operation == "github_issue" && resolved["action"] == JsonPrimitive("list_issues") && gap == JsonPrimitive(1)) {
                     // A cursor belongs to the page it was issued for. Restart
                     // the inventory without it when the first page is missing.

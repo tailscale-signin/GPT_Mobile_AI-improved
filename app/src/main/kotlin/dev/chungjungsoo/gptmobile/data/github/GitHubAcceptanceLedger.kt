@@ -19,6 +19,42 @@ internal object GitHubAcceptanceLedger {
         else -> State.NOT_TESTED
     }
 
+    /** Explanatory progress never feeds the PASS predicate or authorizes execution. */
+    enum class Progress(val label: String) {
+        PASSED("Passed"),
+        FAILED("Failed"),
+        BLOCKED("Blocked"),
+        PARTIAL("Partial"),
+        UNATTEMPTED("Not attempted"),
+        NOT_APPLICABLE("Not applicable")
+    }
+
+    fun progress(row: JsonObject): Progress {
+        val status = row.text("acceptance_state").ifBlank { row.text("state").ifBlank { row.text("status") } }
+        val evidence = listOf("receipt_ids", "evidence_receipt_ids").any { key ->
+            (row[key] as? JsonArray).orEmpty().any { it is JsonPrimitive && it.isString && it.content.isNotBlank() }
+        }
+        return when {
+            row["required"] == JsonPrimitive(false) || row.text("status") in setOf("OUT_OF_SCOPE", "NOT_REQUESTED", "NOT_APPLICABLE") -> Progress.NOT_APPLICABLE
+            state(status) == State.FAIL -> Progress.FAILED
+            (row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty() || row.text("blocker_code").isNotBlank() -> Progress.BLOCKED
+            state(status) == State.PASS -> Progress.PASSED
+            state(status) == State.BLOCKED && row.text("acceptance_mismatch") !in setOf("PINNED_SOURCE_ASSESSMENT_REQUIRED", "SUBORDINATE_PROOF_REQUIRED") -> Progress.BLOCKED
+            evidence || row["attempted"] == JsonPrimitive(true) || ((row["attempted"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 -> Progress.PARTIAL
+            state(status) == State.BLOCKED -> Progress.BLOCKED
+            else -> Progress.UNATTEMPTED
+        }
+    }
+
+    fun attempted(row: JsonObject, phase: Progress = progress(row)): Boolean =
+        phase != Progress.NOT_APPLICABLE &&
+            (
+                phase in setOf(Progress.PASSED, Progress.FAILED, Progress.PARTIAL) ||
+                    row["attempted"] == JsonPrimitive(true) ||
+                    ((row["attempted"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 ||
+                    listOf("receipt_ids", "evidence_receipt_ids").any { (row[it] as? JsonArray).orEmpty().isNotEmpty() }
+                )
+
     fun snapshot(
         requirements: JsonArray = JsonArray(emptyList()),
         capabilities: JsonArray = JsonArray(emptyList()),
@@ -35,7 +71,12 @@ internal object GitHubAcceptanceLedger {
                 row["acceptance_role"]?.let { put("acceptance_role", it) }
                 for (key in listOf("issue_group", "issue_number", "issue_revisions", "issue_test_revision_scope", "issue_phases", "repair_verification", "issue_resolution")) row[key]?.let { put(key, it) }
                 put("criterion", row.text(if (kind == "REQUIREMENT") "requirement" else "scope"))
-                if (kind == "REQUIREMENT") put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement"), row["criterion_contract"] as? JsonObject))
+                if (kind == "REQUIREMENT") {
+                    put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement"), row["criterion_contract"] as? JsonObject))
+                    val phase = progress(row)
+                    put("progress_state", phase.name)
+                    put("attempted", attempted(row, phase))
+                }
                 put("required", !excluded)
                 put("state", state(row.text("acceptance_state").ifBlank { row.text("status") }).name)
                 row.text("evaluation_state").takeIf { it in setOf("EVALUATED", "NOT_REEVALUATED", "INVALIDATED") }?.let { put("evaluation_state", it) }
@@ -45,7 +86,7 @@ internal object GitHubAcceptanceLedger {
                     put("qualification_basis_sha256", GitHubReceiptLedger.fingerprint(basis))
                     (basis["assessed_at_ms"] as? JsonPrimitive)?.takeUnless { it.isString }?.let { put("last_assessed_at_ms", it) }
                 }
-                row.text("acceptance_evaluator_branch").takeIf { it in setOf("STATUS_OBSERVATION", "STATUS_UNCERTAINTY_REPORT", "INFORMATIONAL_CLAIMS", "OPERATION_ACCEPTANCE", "REVISION_TEST_ACCEPTANCE", "ACCEPTANCE_MAPPING_REQUIRED", "CRITERION_SPECIFIC_ACCEPTANCE", "SUBORDINATE_PROOF_ACCEPTANCE") }?.let { put("acceptance_evaluator_branch", it) }
+                row.text("acceptance_evaluator_branch").takeIf { it in setOf("INCREMENTAL_NATIVE_PROOF", "STATUS_OBSERVATION", "STATUS_UNCERTAINTY_REPORT", "INFORMATIONAL_CLAIMS", "OPERATION_ACCEPTANCE", "REVISION_TEST_ACCEPTANCE", "ACCEPTANCE_MAPPING_REQUIRED", "CRITERION_SPECIFIC_ACCEPTANCE", "SUBORDINATE_PROOF_ACCEPTANCE") }?.let { put("acceptance_evaluator_branch", it) }
                 row.text("acceptance_mismatch").takeIf { it in setOf("MATCHING_OBSERVATION_INCOMPLETE", "UNSUPPORTED_CRITERION", "UNRESOLVED_USER_DECISION", "COMPARISON_REQUIRED", "NO_MATCHING_CLAIMS", "LINKED_RECEIPT_INELIGIBLE", "UNSUPPORTED_CLAIMS", "PINNED_SOURCE_ASSESSMENT_REQUIRED", "ACCEPTANCE_EVIDENCE_MISSING", "ACCEPTANCE_MAPPING_REQUIRED", "NO_EXECUTION_PROOF", "DEPENDENCIES_INCOMPLETE", "SUBORDINATE_PROOF_REQUIRED") }?.let { put("acceptance_mismatch", it) }
                 for (key in listOf("eligible_receipt_count", "excluded_receipt_count")) {
                     (row[key] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toIntOrNull()?.takeIf { it in 0..16_000_000 }?.let { put(key, it) }
@@ -63,7 +104,7 @@ internal object GitHubAcceptanceLedger {
                     put("estimate_scope", "REMAINING_INVENTORY_PAGES")
                 }
                 row.text("verification_reserve_state").takeIf { it in setOf("PRESERVED", "EXHAUSTED", "UNKNOWN") }?.let { put("verification_reserve_state", it) }
-                (row["attempted"] as? JsonPrimitive)?.content?.toIntOrNull()?.let { put("attempted", it > 0) }
+                if (kind == "CAPABILITY") (row["attempted"] as? JsonPrimitive)?.content?.toIntOrNull()?.let { put("attempted", it > 0) }
                 put("reason", row.text("acceptance").ifBlank { row.text("blocker").ifBlank { row.text("reason").ifBlank { row.text("next_action") } } })
                 put(
                     "receipt_ids",
@@ -91,10 +132,18 @@ internal object GitHubAcceptanceLedger {
             put("capability_inventory", JsonArray(inventory))
             put("capability_inventory_scope", "Diagnostic observations; these are not task acceptance criteria or prerequisites.")
             // Capability success proves only that API action. It cannot satisfy a product requirement.
-            put("completion_verified", requiredCriteria.isNotEmpty() && requiredCriteria.all { it["state"] == JsonPrimitive(State.PASS.name) })
+            put("completion_verified", requiredCriteria.isNotEmpty() && requiredCriteria.all { it["state"] == JsonPrimitive(State.PASS.name) && (it["pending_dependencies"] as? JsonArray).orEmpty().isEmpty() })
             put("state_counts", buildJsonObject { State.entries.forEach { state -> put(state.name, (required + operations).count { it["state"] == JsonPrimitive(state.name) }) } })
             put("state_counts_scope", "All retained requirement and capability rows, including excluded rows; not an acceptance denominator.")
             put("requirement_counts", counts(required))
+            put(
+                "criterion_progress",
+                buildJsonObject {
+                    put("required", requiredCriteria.size)
+                    put("attempted", requiredCriteria.count { it["attempted"] == JsonPrimitive(true) })
+                    for (phase in Progress.entries) put(phase.name, required.count { it["progress_state"] == JsonPrimitive(phase.name) })
+                }
+            )
             put("capability_counts", counts(operations))
             put("capability_inventory_counts", counts(inventory))
         }

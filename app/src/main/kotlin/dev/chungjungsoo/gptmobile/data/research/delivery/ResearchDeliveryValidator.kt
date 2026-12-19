@@ -1,7 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.research.delivery
 
+import dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
+import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
 import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
+import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
+import dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus
 
 /** Deterministic delivery checks. This is not an entailment model or scientific truth score. */
 internal object ResearchDeliveryValidator {
@@ -24,7 +28,12 @@ internal object ResearchDeliveryValidator {
     private val claimWords = Regex("[\\p{L}\\p{N}]{4,}")
     private val claimStopWords = setOf("about", "after", "against", "among", "also", "been", "before", "being", "between", "both", "could", "does", "each", "from", "have", "into", "more", "most", "other", "over", "same", "some", "such", "than", "that", "their", "them", "then", "there", "these", "they", "this", "those", "through", "under", "using", "very", "were", "what", "when", "where", "which", "while", "with", "within", "without")
 
-    fun validate(text: String, packet: ResearchDeliveryPacket): Result {
+    fun validate(text: String, packet: ResearchDeliveryPacket): Result = inspect(text, packet, sectionOnly = false)
+
+    /** Local replacement eligibility never grants acceptance of the full report. */
+    fun sectionIssues(text: String, packet: ResearchDeliveryPacket): List<String> = inspect(text, packet, sectionOnly = true).issues
+
+    private fun inspect(text: String, packet: ResearchDeliveryPacket, sectionOnly: Boolean): Result {
         val issues = mutableListOf<String>()
         val repairHints = mutableListOf<String>()
         val allIds = ResearchReportReferences.cited(text, packet)
@@ -48,6 +57,7 @@ internal object ResearchDeliveryValidator {
         val known = (packet.studies + packet.unread).associateBy { it.id }
         if (text.isBlank()) issues += "EMPTY_REPORT"
         if (allIds.any { it !in known }) issues += "UNKNOWN_CITATION"
+        NumericalClaimCheck.failure(body)?.let { issues += it }
         if (!packet.snapshot.complete && !Regex("(?i)partial|incomplete|coverage.*limited|limited.*coverage").containsMatchIn(text.take(1200))) issues += "PARTIAL_COVERAGE_NOT_DISCLOSED"
         if (!ResearchReportReviewStatus.hasDisclosure(text)) issues += "REVIEW_STATUS_NOT_DISCLOSED"
         if (packet.detail != ResearchReportDetail.BRIEF) {
@@ -79,6 +89,7 @@ internal object ResearchDeliveryValidator {
         if (urls.any { ResearchReportReferences.canonical(it) !in allowedUrls.filter(String::isNotBlank).map(ResearchReportReferences::canonical) }) issues += "UNREGISTERED_REFERENCE_URL"
         ids.mapNotNull(known::get).filter { source -> source.url !in urls && source.canonicalUrl !in urls && (source.doi.isBlank() || "https://doi.org/${source.doi}" !in urls) }.forEach { issues += "DIRECT_REFERENCE_MISSING:${it.id}" }
 
+        if (sectionOnly) return Result(issues.distinct(), ids)
         val blocks = ResearchReportBlocks.parse(text, packet)
         val coverage = assessResearchCoverage(packet.snapshot.questionPlan, packet.claims, packet.studies)
         coverage.missingQuestionIds.forEach { questionId ->
@@ -88,7 +99,7 @@ internal object ResearchDeliveryValidator {
             repairHints += "Question $questionId lacks a supported, source-bound claim${question?.let { " for: ${it.text.take(300)}" }.orEmpty()}. Preserve it as an explicit research gap; do not infer an answer from metadata or unrelated sources."
         }
         packet.snapshot.questionPlan.forEach { question ->
-            val supporting = packet.claims.filter { it.questionId == question.id }.map { it.sourceId }.toSet()
+            val supporting = coverage.relevantClaims.filter { it.questionId == question.id }.map { it.sourceId }.toSet()
             if (supporting.isNotEmpty() && supporting.none { it in ids }) issues += "QUESTION_EVIDENCE_NOT_CITED:${question.id}"
         }
         val evidenceBearingParagraphs = paragraphs.map { paragraph ->
@@ -102,6 +113,7 @@ internal object ResearchDeliveryValidator {
             it.exactQuoteVerified && it.relevance != "Irrelevant" && it.verdict in setOf("Supported", "Contradicted", "Insufficient")
         }
         val coveredClaims = eligibleClaims.filter { claim ->
+            if (packet.studies.none { it.isRetracted != true && researchClaimMatchesCapture(claim, it) }) return@filter false
             val keyTerms = claimWords.findAll(claim.text.lowercase(java.util.Locale.ROOT))
                 .map { it.value }
                 .filterNot(claimStopWords::contains)
@@ -119,7 +131,8 @@ internal object ResearchDeliveryValidator {
             if (repairHints.isEmpty()) repairHints += "Include the source-bound ${claim.verdict.lowercase()} claim from [${claim.sourceId}] or explicitly identify it as a research gap: ${claim.text.take(320)}"
         }
         if (packet.claims.any { it.verdict == "Contradicted" } && !Regex("(?i)contradict|disagree|mixed|negative|uncertain|no (?:significant|benefit|effect)|not support").containsMatchIn(body)) issues += "COUNTEREVIDENCE_NOT_DISCLOSED"
-        val semanticCoverageVerified = eligibleClaims.isNotEmpty() &&
+        val semanticCoverageVerified = issues.isEmpty() &&
+            eligibleClaims.isNotEmpty() &&
             uncoveredClaims.isEmpty() &&
             coverage.missingQuestionIds.isEmpty() &&
             (packet.detail == ResearchReportDetail.BRIEF || packet.sections.all { section -> text.contains(section, ignoreCase = true) })
@@ -137,8 +150,13 @@ internal object ResearchDeliveryValidator {
         packet.studies.forEach { source ->
             append("### [${source.id}] ${source.title}\n\n")
             append("Source coverage: ${source.retrievalQuality.lowercase().replace('_', ' ')}. ")
-            val claims = packet.claims.filter { it.sourceId == source.id }
-            append(if (claims.any { it.independentReview }) "Independent review is recorded for some claims; this does not establish scientific truth.\n\n" else "Independent review is not established.\n\n")
+            if (!source.readable || source.isRetracted == true) {
+                append("This source is unavailable for evidence.\n\n")
+                return@forEach
+            }
+            val claims = packet.claimsFor(source).filter { it.exactQuoteVerified && it.relevance != "Irrelevant" }
+                .sortedByDescending { it.verdict == "Contradicted" }.distinctBy { it.quote }
+            append(if (claims.any { researchIndependentReviewStatus(it) == ResearchVerificationState.VERIFIED }) "Independent review is recorded for some claims; this does not establish scientific truth.\n\n" else "Independent review is not established.\n\n")
             claims.take(3).forEach { claim -> append("Captured passage [${source.id}] (${claim.verdict.lowercase()}):\n\n> ${claim.quote.replace("\n", "\n> ")}\n\n") }
             if (claims.isEmpty()) append("Unreviewed captured excerpt [${source.id}]:\n\n> ${source.passage.take(1400).replace("\n", "\n> ")}\n\n")
         }

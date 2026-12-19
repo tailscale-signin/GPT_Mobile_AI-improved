@@ -322,8 +322,9 @@ internal object GitHubRequestCompletion {
             val covered = claimsCovered && (!sessionReview || linkedReceiptIds.isNotEmpty()) && (!recommendationRequirement || recommendationClaimed)
             var acceptanceBranch = "ACCEPTANCE_MAPPING_REQUIRED"
             val issueAssessment = GitHubIssueRemediation.obligationAssessment(requirement, task, issueWork, issueResults, citedReceiptIds, receipts)
+            val sourceInspection = criterion.producer == GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION
             val reviewEvidenceRequired = informational &&
-                (implementationCoverageReview(requirement) || GitHubReviewComparison.matches(task)) &&
+                (sourceInspection || implementationCoverageReview(requirement) || GitHubReviewComparison.matches(task)) &&
                 criterion.producer in setOf(
                     GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION,
                     GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION,
@@ -370,13 +371,21 @@ internal object GitHubRequestCompletion {
                 (if (GitHubReviewComparison.comparisonOnly(requirement)) comparisonPrerequisiteMissing else comparisonMissing)
                     ?.takeIf { GitHubReviewComparison.requiresComparison(requirement) }
             }
-            val pendingDependencies = if (informational) emptyList() else criterion.dependencies.filter { it !in completedCriteria }
-            val passed = covered && !unanswered && reviewBlocker == null && pendingDependencies.isEmpty() && (informational && !reviewEvidenceRequired || implementedAndTested)
+            // A pending write still fences the whole task. It cannot erase independently
+            // proven read-only work, or authorize a dependent operation or report.
+            val independentObservation = criterion.producer in setOf(
+                GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION,
+                GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION
+            )
+            val decisionBlocksCriterion = unanswered && !independentObservation
+            val pendingDependencies = criterion.dependencies.filter { it !in completedCriteria }
+            val passed = covered && !decisionBlocksCriterion && reviewBlocker == null && pendingDependencies.isEmpty() && (informational && !reviewEvidenceRequired || implementedAndTested)
             if (passed) completedCriteria += criterion.id
             val state = when {
                 passed -> GitHubAcceptanceLedger.State.PASS
-                unanswered -> GitHubAcceptanceLedger.State.BLOCKED
-                informational -> if (receipts.isEmpty()) GitHubAcceptanceLedger.State.NOT_TESTED else GitHubAcceptanceLedger.State.BLOCKED
+                assessment?.state == GitHubAcceptanceLedger.State.FAIL -> GitHubAcceptanceLedger.State.FAIL
+                decisionBlocksCriterion || reviewBlocker != null || pendingDependencies.isNotEmpty() -> GitHubAcceptanceLedger.State.BLOCKED
+                informational -> if (receipts.isEmpty() || selectedClaims.isEmpty() && allLinkedReceiptIds.isEmpty()) GitHubAcceptanceLedger.State.NOT_TESTED else GitHubAcceptanceLedger.State.BLOCKED
                 assessment?.state == GitHubAcceptanceLedger.State.PASS -> GitHubAcceptanceLedger.State.BLOCKED
                 else -> assessment?.state ?: GitHubAcceptanceLedger.State.NOT_TESTED
             }
@@ -421,7 +430,7 @@ internal object GitHubRequestCompletion {
                     put(
                         "acceptance_mismatch",
                         when {
-                            unanswered -> "UNRESOLVED_USER_DECISION"
+                            decisionBlocksCriterion -> "UNRESOLVED_USER_DECISION"
                             reviewBlocker != null -> "COMPARISON_REQUIRED"
                             proofAssessment?.state != null && proofAssessment.state != GitHubAcceptanceLedger.State.PASS -> "SUBORDINATE_PROOF_REQUIRED"
                             pendingDependencies.isNotEmpty() -> "DEPENDENCIES_INCOMPLETE"
@@ -439,7 +448,7 @@ internal object GitHubRequestCompletion {
                 }
                 put(
                     "acceptance",
-                    if (unanswered) {
+                    if (decisionBlocksCriterion) {
                         "A user decision remains unresolved"
                     } else if (reviewBlocker != null) {
                         reviewBlocker
@@ -469,7 +478,7 @@ internal object GitHubRequestCompletion {
                 acceptance?.get("verification_receipts")?.let { put("verification_receipts", it) }
             }
         }
-        val complete = rows.all { it["status"] == JsonPrimitive("PASSED") }
+        val complete = !unanswered && rows.isNotEmpty() && rows.all { it["status"] == JsonPrimitive("PASSED") }
         return buildJsonObject {
             put("acceptance_contract", GitHubAcceptanceContract.json(task, requirements))
             put("task_kind", if (informational) "READ_ONLY" else "GENERAL")

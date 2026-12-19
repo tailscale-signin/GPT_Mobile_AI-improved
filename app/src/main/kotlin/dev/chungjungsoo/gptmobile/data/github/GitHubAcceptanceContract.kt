@@ -23,6 +23,10 @@ internal object GitHubAcceptanceContract {
         REQUEST_SPECIFIC("ACCEPTED_CLAUSE", null)
     }
 
+    enum class Coverage { TARGETED, EXHAUSTIVE }
+
+    private val exhaustive = Regex("""(?i)\b(?:all|every|each|entire|whole|full|complete|exhaustive|comprehensive)\b(?:\s+(?:the|repository|relevant|applicable|changed|source|test|implementation|code|project|pull request|of|in))*\s+(?:source|code|files?|repository|repo|codebase|paths?|lines?|tests?|changes|diff|issues?|workflows?|checks?|features?|review|audit|inventory)\b|\b(?:repo(?:sitory)?-wide|exhaustively)\b""")
+
     data class Criterion(
         val text: String,
         val sourceStart: Int?,
@@ -32,10 +36,13 @@ internal object GitHubAcceptanceContract {
         val proofObligations: List<ProofObligation> = emptyList()
     ) {
         val id: String get() = GitHubRequestCompletion.id(text)
+        val coverage = if (exhaustive.containsMatchIn(text.replace(quoted, " ")) || producer in setOf(Producer.COMPARISON_OBSERVATION, Producer.DIFF_REVIEW)) Coverage.EXHAUSTIVE else Coverage.TARGETED
 
         fun json(): JsonObject = buildJsonObject {
             put("id", id)
             put("text", text)
+            put("coverage_scope", coverage.name)
+            put("dependency_role", if (dependencies.isEmpty()) "INDEPENDENT" else "DEPENDENT")
             put("acceptance_kind", GitHubAcceptanceKind.fromCriterion(text).name)
             put("evidence_producer", producer.name)
             put(
@@ -203,7 +210,8 @@ internal object GitHubAcceptanceContract {
         if (conditional.containsMatchIn(plain) || proofParts(text).size > 1) return Producer.REQUEST_SPECIFIC
         return when {
             GitHubReviewComparison.comparisonOnly(plain) -> Producer.COMPARISON_OBSERVATION
-            Regex("(?i)^(?:inspect|read)\\b.*\\b(?:instructions?|source|code|tests?|files?)\\b").containsMatchIn(plain) -> Producer.SOURCE_OBSERVATION
+            Regex("""(?i)^(?:inspect|read)\s+(?:the\s+)?\x60?[A-Za-z0-9_./-]+\.(?:kt|kts|java|md|py|js|ts|tsx|yml|yaml|json|xml)\x60?[.!]?$""").matches(text.trim()) -> Producer.SOURCE_OBSERVATION
+            Regex("(?i)^(?:inspect|read)\\b.*\\b(?:instructions?|source|code|codebase|tests?|files?)\\b").containsMatchIn(plain) -> Producer.SOURCE_OBSERVATION
             Regex("(?i)^(?:identify|examine|diagnose|investigate|audit|analy[sz]e)\\b.*\\b(?:issues?|bugs?|defects?|correctness|failures?|diagnostics?)\\b").containsMatchIn(plain) -> Producer.DEFECT_ANALYSIS
             Regex("(?i)^add\\b.*\\b(?:regression|tests?)\\b").containsMatchIn(plain) -> Producer.REGRESSION_AND_TESTS
             Regex("(?i)^(?:implement|fix|repair)\\b").containsMatchIn(plain) -> Producer.REVISION_AND_TESTS
@@ -284,7 +292,7 @@ internal object GitHubAcceptanceContract {
         return oldRows.zip(currentRows).all { (before, after) ->
             before is JsonObject &&
                 after is JsonObject &&
-                JsonObject(before - setOf("evidence_producer", "depends_on", "proof_route", "proof_obligations")) == JsonObject(after - setOf("evidence_producer", "depends_on", "proof_route", "proof_obligations"))
+                JsonObject(before - setOf("evidence_producer", "depends_on", "proof_route", "proof_obligations", "coverage_scope", "dependency_role")) == JsonObject(after - setOf("evidence_producer", "depends_on", "proof_route", "proof_obligations", "coverage_scope", "dependency_role"))
         }
     }
 }

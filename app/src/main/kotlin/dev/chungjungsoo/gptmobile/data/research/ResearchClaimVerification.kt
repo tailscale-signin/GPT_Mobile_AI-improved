@@ -16,7 +16,21 @@ data class ResearchClaimVerification(
     val reviewerIdentity: ResearchVerificationState,
     val independentReview: ResearchVerificationState
 ) {
+    /** Ordinal strength of the captured support. Independent review improves
+     * confidence only for an anchored claim with qualifying source metadata. */
+    val supportScore: Int get() = when {
+        captureBinding != ResearchVerificationState.VERIFIED ||
+            quoteAnchoring != ResearchVerificationState.VERIFIED ||
+            support != "Supported" ||
+            relevance == "Irrelevant" ||
+            sourceSuitability == ResearchRequirementResult.UNSUITABLE -> 0
+        relevance != "Relevant" || sourceSuitability != ResearchRequirementResult.SATISFIED -> 1
+        independentReview == ResearchVerificationState.VERIFIED -> 3
+        else -> 2
+    }
+
     fun json() = buildJsonObject {
+        put("supportScore", supportScore)
         put("captureBinding", captureBinding.name)
         put("quoteAnchoring", quoteAnchoring.name)
         put("support", support)

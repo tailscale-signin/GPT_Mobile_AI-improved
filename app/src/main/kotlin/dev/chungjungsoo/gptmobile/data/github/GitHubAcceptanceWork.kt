@@ -138,7 +138,10 @@ internal object GitHubAcceptanceWork {
         return rows.orEmpty().filterIsInstance<JsonObject>().filter {
             it["required"] != JsonPrimitive(false) &&
                 it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } !in setOf("PASS", "PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED")
-        }.sortedBy { deferred(it) }
+        }.sortedWith(
+            compareBy<JsonObject> { deferred(it) }
+                .thenBy { it.text("progress_state") in setOf("BLOCKED", "FAILED") }
+        )
     }
 
     /** Rehydrate proof for actionable criteria and their prerequisites, including already-passed prerequisites. */
@@ -259,7 +262,11 @@ internal object GitHubAcceptanceWork {
         ) {
             return Step("Read the missing CI observation at the accepted revision and latest workflow attempt. Link only eligible evidence; do not rerun jobs to create proof.", listOf("github_ci"))
         }
-        val producer = (row["criterion_contract"] as? JsonObject)?.text("evidence_producer")
+        val contract = row["criterion_contract"] as? JsonObject
+        val producer = contract?.text("evidence_producer")
+        if (producer == "SOURCE_OBSERVATION" && contract.text("coverage_scope") == "EXHAUSTIVE") {
+            return Step("Establish the full path inventory at the pinned revision, then read only uncovered ranges. Report any gaps alongside scoped findings.", listOf("github_search", "github_read"))
+        }
         return when (producer) {
             "COMPARISON_OBSERVATION", "DIFF_REVIEW" -> Step("Inspect the comparison between the accepted base and head.", listOf("github_pr", "github_context", "github_read"))
             "SOURCE_OBSERVATION", "DEFECT_ANALYSIS" -> Step("Locate and inspect the source range and relevant tests at the selected revision.", listOf("github_search", "github_read"))
@@ -289,6 +296,7 @@ internal object GitHubAcceptanceWork {
                 val criterion = row.text("criterion").ifBlank { row.text("requirement") }
                 if (criterion.isNotBlank() && criterion in acceptedRequest) put("criterion", criterion.take(180))
                 put("deferred", deferred(row))
+                row.text("progress_state").takeIf { it in setOf("PARTIAL", "UNATTEMPTED", "BLOCKED", "FAILED") }?.let { put("progress_state", it) }
                 put("next_step", step?.action ?: "Inspect the matching evidence for this criterion.")
                 nextProof(row)?.let { proof ->
                     put("proof_obligation_id", proof.text("id").take(64))

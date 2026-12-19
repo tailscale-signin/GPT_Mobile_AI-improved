@@ -121,8 +121,12 @@ internal class AndroidResearchWorkflow(
     private fun acquisitionSatisfied(): Boolean {
         val scope = automaticScope() ?: return collectionGoalReached() && coverage().complete
         return collectionWorkCount() >= sourceTarget ||
-            scope.desiredCoverageMet(questions(), state.claims, sources.values.toList(),
-                rootRuntime?.policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT)
+            scope.desiredCoverageMet(
+                questions(),
+                state.claims,
+                sources.values.toList(),
+                rootRuntime?.policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT
+            )
     }
     private fun boundedExtractionPending(captured: List<ResearchSource> = sources.values.toList(), extracted: Set<String> = state.extractedSourceVersions): Boolean =
         options.reviewEvidence &&
@@ -510,11 +514,15 @@ internal class AndroidResearchWorkflow(
                             readPages(callId)
                             if (automaticGoal && acquisitionSatisfied()) break
                         }
-                        if (options.academicSources && (automaticScope()?.effort in setOf(
+                        if (options.academicSources) {
+                            val deepEffort = automaticScope()?.effort in setOf(
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
-                            ) || !automaticGoal && options.intensity == dev.chungjungsoo.gptmobile.data.model.ResearchIntensity.EXHAUSTIVE)
-                        ) expandAcademicCitations(callId)
+                            )
+                            if (deepEffort || !automaticGoal && options.intensity == dev.chungjungsoo.gptmobile.data.model.ResearchIntensity.EXHAUSTIVE) {
+                                expandAcademicCitations(callId)
+                            }
+                        }
                         checkpoint("Reading")
                         readPages(callId)
                         if (options.reviewEvidence && !stopped()) {

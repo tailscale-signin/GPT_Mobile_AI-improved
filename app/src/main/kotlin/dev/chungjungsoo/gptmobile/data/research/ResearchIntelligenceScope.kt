@@ -39,8 +39,11 @@ data class ResearchIntelligenceScope(
         val byId = sources.groupBy { it.id }
         return questions.all { question ->
             val works = coverage.relevantClaims.filter { it.questionId == question.id }.mapNotNull { claim ->
-                if (independent && researchIndependentReviewStatus(claim) != ResearchVerificationState.VERIFIED) null
-                else byId[claim.sourceId]?.firstOrNull { researchClaimMatchesCapture(claim, it) }
+                if (independent && researchIndependentReviewStatus(claim) != ResearchVerificationState.VERIFIED) {
+                    null
+                } else {
+                    byId[claim.sourceId]?.firstOrNull { researchClaimMatchesCapture(claim, it) }
+                }
             }
             works.readableWorkCount() >= desiredWorksPerQuestion
         }

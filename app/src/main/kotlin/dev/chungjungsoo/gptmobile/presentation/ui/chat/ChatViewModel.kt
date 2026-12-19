@@ -1570,7 +1570,9 @@ class ChatViewModel @Inject constructor(
                             val profile = liveProfiles.getValue(selected.profileUids.single())
                             val explicitGatewayChat = requestedConversationMode == ConversationMode.GATEWAY
                             val requiresGateway = dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(
-                                profile, liveFeatures.gatewayExclusiveConnections, explicitGatewayChat
+                                profile,
+                                liveFeatures.gatewayExclusiveConnections,
+                                explicitGatewayChat
                             )
                             if (requiresGateway || explicitGatewayChat) {
                                 val gatewayRoute = knownGatewayProfiles?.matchingRoute(profile, liveProfiles.values.toList())

@@ -377,7 +377,11 @@ class AppAssistedSearchTest {
         val reader = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
             override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("read_url", "Read public page", buildJsonObject {})
             override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult {
-                if (kotlinx.coroutines.withTimeoutOrNull(2_000) { pageStartVisible.await(); true } == true) {
+                val visible = kotlinx.coroutines.withTimeoutOrNull(2_000) {
+                    pageStartVisible.await()
+                    true
+                }
+                if (visible == true) {
                     observedBeforeReturn.incrementAndGet()
                 }
                 return dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(

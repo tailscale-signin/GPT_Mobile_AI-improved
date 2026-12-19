@@ -134,19 +134,19 @@ internal object IntelligenceResearchPacket {
         while (chosen.size < capacity) {
             val next = candidates.asSequence()
                 .filter { it.index !in chosen && observations[it.index].successful }.maxWithOrNull(
-                compareBy<Candidate> {
-                    val relevant = it.relevant.size
-                    val newTerms = it.relevant.count { term -> term !in covered }
-                    val newHosts = it.hosts.count { host -> host !in seenHosts }
-                    // Novelty is bounded and requires a query match; unrelated long pages
-                    // cannot win by accumulating words. A different host is not corroboration.
-                    val newDetails = if (relevant > 0) it.details.count { term -> term !in seenDetails } else 0
-                    if (query.isNotEmpty() && relevant == 0) {
-                        0
-                    } else {
-                        newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2
-                    }
-                }.thenBy { -it.index }
+                    compareBy<Candidate> {
+                        val relevant = it.relevant.size
+                        val newTerms = it.relevant.count { term -> term !in covered }
+                        val newHosts = it.hosts.count { host -> host !in seenHosts }
+                        // Novelty is bounded and requires a query match; unrelated long pages
+                        // cannot win by accumulating words. A different host is not corroboration.
+                        val newDetails = if (relevant > 0) it.details.count { term -> term !in seenDetails } else 0
+                        if (query.isNotEmpty() && relevant == 0) {
+                            0
+                        } else {
+                            newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2
+                        }
+                    }.thenBy { -it.index }
             ) ?: break
             add(next.index)
         }

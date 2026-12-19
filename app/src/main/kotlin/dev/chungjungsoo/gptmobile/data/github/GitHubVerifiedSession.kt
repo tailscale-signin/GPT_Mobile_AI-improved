@@ -3152,9 +3152,10 @@ internal class GitHubVerifiedSession(
             (value as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }.toSet()
         }
         val samePlan = saved != null && saved["context"] == JsonPrimitive(context) && saved["plan"] == JsonPrimitive(plan)
+        val savedIndexes = if (samePlan) emptyMap() else GitHubClaimWindows.uniqueRequirementIndexes(savedRequirementIds)
         val completed = MutableList<JsonObject?>(requests.size) { null }
         requests.forEachIndexed { index, request ->
-            val priorIndex = if (samePlan) index else savedRequirementIds.indexOfFirst { it == request.requirementIds }
+            val priorIndex = if (samePlan) index else savedIndexes[request.requirementIds] ?: -1
             val prior = savedBatches.getOrNull(priorIndex) as? JsonObject ?: return@forEachIndexed
             // Legacy checkpoints have no per-batch intent. Only the exact full
             // plan can establish their identity; matching criterion IDs alone cannot.
@@ -3169,7 +3170,8 @@ internal class GitHubVerifiedSession(
             // Reusing extraction never marks an expired observation as verified.
             if (stillValid) completed[index] = validated
         }
-        fun completedCount() = completed.count { it != null }
+        var completedBatches = completed.count { it != null }
+        fun completedCount() = completedBatches
         val requirementIds = requests.map { it.requirementIds }
         var singleClaimBatch = (saved?.get("single_claim_batch") as? JsonPrimitive)?.intOrNull?.takeIf {
             samePlan && saved["pending"] == JsonPrimitive(true) && it in 1..requests.size && completed[it - 1] == null
@@ -3322,6 +3324,7 @@ internal class GitHubVerifiedSession(
                         )
                         validatePublication()
                         completed[index] = result
+                        completedBatches++
                         batchRepairs[index] = null
                         singleClaimBatch = null
                         saveBatches(pending = true)

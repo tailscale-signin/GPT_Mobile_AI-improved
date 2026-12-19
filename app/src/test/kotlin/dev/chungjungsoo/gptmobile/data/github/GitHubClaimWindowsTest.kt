@@ -15,6 +15,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubClaimWindowsTest {
+    @Test fun retainedRequirementIndexRejectsAmbiguousAndEmptyKeys() {
+        val indexes = GitHubClaimWindows.uniqueRequirementIndexes(
+            listOf(setOf("a"), emptySet(), setOf("b", "c"), setOf("a"), setOf("a"))
+        )
+        org.junit.Assert.assertEquals(mapOf(setOf("b", "c") to 2), indexes)
+    }
+
     private val metadata = buildJsonObject {
         put("binding", "accepted-task")
         put("context", "receipt-snapshot")

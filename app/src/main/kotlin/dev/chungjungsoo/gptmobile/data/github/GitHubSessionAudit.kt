@@ -11,8 +11,16 @@ data class GitHubSessionToolFailure(val toolName: String, val status: String, va
 
 data class GitHubSessionToolCount(val toolName: String, val count: Int)
 
+data class GitHubSessionInvocationCount(
+    val kind: String,
+    val count: Long,
+    val measuredCount: Long,
+    val measuredTokens: Long?
+)
+
 /** Projects safe structured run and operation outcomes without sending the chat to a model. */
 internal object GitHubSessionAudit {
+    private val auditStages = listOf("primary", "github-output-continuation", "github-claim-extraction", "github-task-resume")
     private val safeCode = Regex("[A-Z][A-Z0-9_]{0,79}")
     private val safeTool = Regex("[a-zA-Z0-9_.-]{1,80}")
 
@@ -42,7 +50,8 @@ internal object GitHubSessionAudit {
         failures: List<GitHubSessionToolFailure>,
         journal: RunJournalSnapshot?,
         suggestChanges: Boolean = false,
-        longestRunTools: List<GitHubSessionToolCount> = emptyList()
+        longestRunTools: List<GitHubSessionToolCount> = emptyList(),
+        invocationCounts: List<GitHubSessionInvocationCount>? = null
     ): String = buildString {
         appendLine("# GitHub session audit")
         appendLine()
@@ -110,10 +119,48 @@ internal object GitHubSessionAudit {
                 appendLine("- `$code` · $count journal records${hint?.let { ". $it" }.orEmpty()}")
             }
         }
+        val effort = GitHubSessionEffort.from(events)
+        if (effort.invocations > 0) {
+            appendLine()
+            appendLine("## Retained model effort")
+            appendLine("${effort.invocations} distinct finished invocations were recorded across ${effort.runs} runs in this journal window.")
+            if (effort.measuredTokens != null) {
+                appendLine("Measured usage for ${effort.measuredInvocations} invocations: ${effort.measuredTokens} tokens.")
+            }
+            if (effort.measuredInvocations < effort.invocations) {
+                appendLine("Usage for the remaining invocations is unavailable, estimated or conflicting.")
+            }
+        }
+        val stages = invocationCounts.orEmpty().filter { it.kind in auditStages && it.count > 0 }.sortedBy { auditStages.indexOf(it.kind) }
+        if (stages.isNotEmpty()) {
+            appendLine()
+            appendLine("## Retained GitHub execution stages")
+            for (stage in stages) {
+                val usage = stage.measuredTokens?.let { "$it measured tokens across ${stage.measuredCount} calls" } ?: "measured usage unavailable"
+                appendLine("- `${stage.kind}` · ${stage.count} calls · $usage")
+            }
+            appendLine("Counts describe retained invocation rows for the selected runs. Missing rows do not establish zero usage.")
+        }
         if (suggestChanges) {
             appendLine()
             appendLine("## Suggested GitHub integration changes")
             val suggestions = buildList {
+                val claims = stages.firstOrNull { it.kind == "github-claim-extraction" }
+                if (claims != null && claims.count > 1) {
+                    add("Claim extraction recorded ${claims.count} calls. Check their batch identities and outcomes, then reuse validated batches when the original task and authority still match.")
+                }
+                val continuations = stages.firstOrNull { it.kind == "github-output-continuation" }
+                if (continuations != null && continuations.count > 1) {
+                    add("Output continuation recorded ${continuations.count} calls. Preserve completed sections and inspect the remaining output allowance before starting another segment.")
+                }
+                val discoveryCount = longestRunTools.filter { it.count > 0 && it.toolName.substringBefore("__") == "discover_available_tools" }
+                    .sumOf { it.count.toLong() }
+                if (discoveryCount > 1) {
+                    add("The longest unfinished run recorded $discoveryCount discovery calls. Compare their selectors and catalog revisions; reuse matching authorized results before requesting another discovery.")
+                }
+                if (effort.measuredInvocations > 1 && effort.measuredTokens != null) {
+                    add("Attribute measured usage to the individual execution stages before changing budgets. Reuse settled evidence and measure cost per verified task.")
+                }
                 if ("CONTEXT_CAPACITY_EXCEEDED" in recorded || interrupted.any { it.terminalError?.startsWith("CONTINUATION_CONTEXT_CAPACITY:") == true }) {
                     add("Reserve space for the final report before adding optional tool output. Carry the most relevant findings and their receipt references into the remaining space.")
                 }

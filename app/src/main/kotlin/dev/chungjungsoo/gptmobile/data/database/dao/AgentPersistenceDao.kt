@@ -461,6 +461,24 @@ interface AgentPersistenceDao :
         }.filter { it.count > 0 }.sortedWith(compareByDescending<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolFailure> { it.count }.thenBy { it.toolName }).take(32)
     }
 
+    // Run identity is authoritative even when a recovered task uses a different turn key.
+    @Query(
+        """
+        SELECT kind, COUNT(*) AS count,
+            SUM(CASE WHEN estimated = 0 AND status = 'COMPLETED' AND inputTokenSource IN ('provider_reported', 'runtime_reported', 'gateway_reported', 'mixed_reported')
+                AND outputTokenSource IN ('provider_reported', 'runtime_reported', 'gateway_reported', 'mixed_reported')
+                THEN 1 ELSE 0 END) AS measuredCount,
+            SUM(CASE WHEN estimated = 0 AND status = 'COMPLETED' AND inputTokenSource IN ('provider_reported', 'runtime_reported', 'gateway_reported', 'mixed_reported')
+                AND outputTokenSource IN ('provider_reported', 'runtime_reported', 'gateway_reported', 'mixed_reported')
+                THEN inputTokens + outputTokens ELSE NULL END) AS measuredTokens
+        FROM model_invocations
+        WHERE parentRunId IN (:runIds)
+            AND kind IN ('primary', 'github-output-continuation', 'github-claim-extraction', 'github-task-resume')
+        GROUP BY kind
+        """
+    )
+    suspend fun sessionAuditInvocationCounts(runIds: List<String>): List<dev.chungjungsoo.gptmobile.data.github.GitHubSessionInvocationCount>
+
     @Query("SELECT tool_name AS toolName, COUNT(*) AS count FROM tool_events WHERE run_id = :runId GROUP BY tool_name ORDER BY count DESC, tool_name")
     suspend fun sessionAuditToolCounts(runId: String): List<dev.chungjungsoo.gptmobile.data.github.GitHubSessionToolCount>
 

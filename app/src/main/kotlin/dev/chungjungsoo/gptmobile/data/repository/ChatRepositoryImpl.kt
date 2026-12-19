@@ -2496,8 +2496,19 @@ class ChatRepositoryImpl(
                     val journal = if (ids.isEmpty()) null else dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.snapshot(ids.toSet(), byteLimit = 512 * 1024, eventLimit = 500)
                     val longest = dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.longestInterruptedRun(runs)
                     val counts = longest?.let { agentPersistenceDao.sessionAuditToolCounts(it.runId) }.orEmpty()
+                    val invocationCounts = if (ids.isEmpty()) {
+                        emptyList()
+                    } else {
+                        try {
+                            agentPersistenceDao.sessionAuditInvocationCounts(ids)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
                     Triple(
-                        dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.render(runs, failures, journal, suggestChanges = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sessionAdvice(auditTopic ?: auditUser.content), longestRunTools = counts),
+                        dev.chungjungsoo.gptmobile.data.github.GitHubSessionAudit.render(runs, failures, journal, suggestChanges = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.sessionAdvice(auditTopic ?: auditUser.content), longestRunTools = counts, invocationCounts = invocationCounts),
                         ids,
                         if (ids.isEmpty()) dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.SourceAvailability.EMPTY else dev.chungjungsoo.gptmobile.data.github.GitHubCompoundAnalysis.SourceAvailability.AVAILABLE
                     )

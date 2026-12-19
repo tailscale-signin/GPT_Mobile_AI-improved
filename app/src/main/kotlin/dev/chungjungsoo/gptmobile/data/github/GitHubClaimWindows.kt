@@ -15,6 +15,20 @@ internal object GitHubClaimWindows {
     private const val WINDOW_SCHEMA = "github.claim-extraction-window.v1"
     private val bindingFields = setOf("binding", "context", "plan", "authorization")
 
+    /** Ambiguous or empty requirement sets cannot identify a retained batch. */
+    fun uniqueRequirementIndexes(requirements: List<Set<String>>): Map<Set<String>, Int> {
+        val indexes = mutableMapOf<Set<String>, Int>()
+        val ambiguous = mutableSetOf<Set<String>>()
+        for ((index, ids) in requirements.withIndex()) {
+            if (ids.isEmpty() || ids in ambiguous) continue
+            if (indexes.put(ids, index) != null) {
+                indexes.remove(ids)
+                ambiguous.add(ids)
+            }
+        }
+        return indexes
+    }
+
     /** Scoped to one evidence store. Entries are installed only after their write succeeds. */
     class WindowCache {
         internal data class Entry(val binding: JsonObject, val batches: List<JsonObject?>, val requirements: List<Set<String>>, val reference: JsonObject)

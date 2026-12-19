@@ -115,7 +115,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -3842,7 +3841,7 @@ fun ChatInputBox(
             }
             Surface(
                 modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
-                    .onGloballyPositioned { overlayAnchor.bounds = it.boundsInWindow() }
+                    .onGloballyPositioned { overlayAnchor.bounds = it.composerWindowBounds() }
                     .testTag("chat_input_glass"),
                 shape = inputShape,
                 color = inputBackground,

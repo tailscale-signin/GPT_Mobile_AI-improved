@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -17,9 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -72,6 +75,25 @@ class ComposerControlsInstrumentedTest {
             // Match MainActivity so the editor receives IME insets on API 34 as well.
             composeRule.activity.enableEdgeToEdge()
             composeRule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
+
+    @Test
+    fun composerAnchorRetainsMeasuredSizeWhenAnAncestorClipsIt() {
+        val bounds = AtomicReference<androidx.compose.ui.geometry.Rect>()
+        val expectedWidth = AtomicReference<Float>()
+        composeRule.setContent {
+            val density = LocalDensity.current
+            expectedWidth.set(with(density) { 240.dp.toPx() })
+            Box(Modifier.width(100.dp).height(80.dp).clipToBounds()) {
+                Box(
+                    Modifier.requiredWidth(240.dp).height(60.dp)
+                        .onGloballyPositioned { bounds.set(it.composerWindowBounds()) }
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(expectedWidth.get(), bounds.get().width, 1f)
         }
     }
 

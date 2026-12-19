@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -61,6 +62,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -96,6 +98,10 @@ internal class ComposerOverlayAnchor {
     var restoreEditorFocus: () -> Unit = {}
     var confirmSelection: (() -> Unit)? = null
 }
+
+/** Keep the measured composer size even when an ancestor clips its visible bounds. */
+internal fun LayoutCoordinates.composerWindowBounds(): Rect =
+    Rect(positionInWindow(), Size(size.width.toFloat(), size.height.toFloat()))
 
 internal val LocalComposerOverlayAnchor = staticCompositionLocalOf<ComposerOverlayAnchor?> { null }
 

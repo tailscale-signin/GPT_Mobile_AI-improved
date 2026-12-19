@@ -36,8 +36,8 @@ data class ToolCatalogAcquisition(val connections: List<ToolCatalogConnectionDis
     )
 
     val readinessCode: String? get() = when {
-        connections.any { it.state in setOf(ToolCatalogDiscoveryState.PENDING, ToolCatalogDiscoveryState.NOT_DISCOVERED, ToolCatalogDiscoveryState.STALE) } -> "ACQUISITION_PENDING"
         connections.any { it.state in setOf(ToolCatalogDiscoveryState.FAILED, ToolCatalogDiscoveryState.RECOVERY_BACKOFF, ToolCatalogDiscoveryState.AUTHENTICATION_REQUIRED, ToolCatalogDiscoveryState.CONFIGURATION_REQUIRED) } -> "ACQUISITION_FAILED"
+        connections.any { it.state in setOf(ToolCatalogDiscoveryState.PENDING, ToolCatalogDiscoveryState.NOT_DISCOVERED, ToolCatalogDiscoveryState.STALE) } -> "ACQUISITION_PENDING"
         else -> null
     }
 

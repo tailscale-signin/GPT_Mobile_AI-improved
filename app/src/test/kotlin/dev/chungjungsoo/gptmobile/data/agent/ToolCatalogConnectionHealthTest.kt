@@ -34,6 +34,14 @@ class ToolCatalogConnectionHealthTest {
         assertEquals(JsonPrimitive(true), receipt["ready_tools_remain_usable"])
     }
 
+    @Test fun pendingConnectionsDoNotHideAnExistingFailure() {
+        val pending = ToolCatalogConnectionDiscovery("pending", ToolCatalogDiscoveryState.PENDING, "pending")
+        val failed = ToolCatalogConnectionDiscovery("failed", ToolCatalogDiscoveryState.AUTHENTICATION_REQUIRED, "failed")
+        assertEquals("ACQUISITION_PENDING", ToolCatalogAcquisition(listOf(pending)).readinessCode)
+        assertEquals("ACQUISITION_FAILED", ToolCatalogAcquisition(listOf(pending, failed)).readinessCode)
+        assertEquals("ACQUISITION_FAILED", ToolCatalogAcquisition(listOf(failed, pending)).readinessCode)
+    }
+
     @Test fun cachedSchemaKnowledgeAndLiveDiscoveryRemainSeparateFromExecutionProof() {
         for (state in ToolCatalogDiscoveryState.entries) {
             val known = ToolCatalogAcquisition(listOf(ToolCatalogConnectionDiscovery("connection", state, "revision", knownSchemaCount = 0))).receipt()

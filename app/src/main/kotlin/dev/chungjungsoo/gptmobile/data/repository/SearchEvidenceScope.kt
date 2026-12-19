@@ -14,24 +14,28 @@ internal object SearchEvidenceScope {
             add(JsonPrimitive(chatId))
             add(JsonPrimitive(profile))
             add(JsonPrimitive(authority))
-            add(buildJsonArray {
-                add(JsonPrimitive(policy.version))
-                add(JsonPrimitive(policy.fetchLimitPerEngine))
-                add(JsonPrimitive(policy.reuseIdenticalRequests))
-                add(JsonPrimitive(policy.dedupeUrls))
-                add(JsonPrimitive(policy.contentMode.name))
-                add(JsonPrimitive(policy.snippetThreshold))
-                add(JsonPrimitive(policy.titleThreshold))
-                add(JsonPrimitive(policy.maxCandidates))
-                add(JsonPrimitive(policy.maxContentComparisons))
-                add(JsonPrimitive(policy.recoverTransientReadMembers))
-                add(policy.safeSearch?.name?.let(::JsonPrimitive) ?: JsonNull)
-            })
+            add(
+                buildJsonArray {
+                    add(JsonPrimitive(policy.version))
+                    add(JsonPrimitive(policy.fetchLimitPerEngine))
+                    add(JsonPrimitive(policy.reuseIdenticalRequests))
+                    add(JsonPrimitive(policy.dedupeUrls))
+                    add(JsonPrimitive(policy.contentMode.name))
+                    add(JsonPrimitive(policy.snippetThreshold))
+                    add(JsonPrimitive(policy.titleThreshold))
+                    add(JsonPrimitive(policy.maxCandidates))
+                    add(JsonPrimitive(policy.maxContentComparisons))
+                    add(JsonPrimitive(policy.recoverTransientReadMembers))
+                    add(policy.safeSearch?.name?.let(::JsonPrimitive) ?: JsonNull)
+                }
+            )
             engines.forEach { (selection, authorization) ->
-                add(buildJsonArray {
-                    add(JsonPrimitive(selection))
-                    add(authorization?.let(::JsonPrimitive) ?: JsonNull)
-                })
+                add(
+                    buildJsonArray {
+                        add(JsonPrimitive(selection))
+                        add(authorization?.let(::JsonPrimitive) ?: JsonNull)
+                    }
+                )
             }
         }
         return researchHash(identity.toString())

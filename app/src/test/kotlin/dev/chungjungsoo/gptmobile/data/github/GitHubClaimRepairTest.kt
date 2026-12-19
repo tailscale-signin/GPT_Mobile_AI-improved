@@ -221,8 +221,14 @@ class GitHubClaimRepairTest {
         assertTrue(resumed.prompts.isEmpty())
         for (details in listOf(
             buildJsonObject { put("remote_acceptance", "UNKNOWN") },
-            buildJsonObject { put("remote_acceptance", "YES"); put("requires_reconciliation", true) },
-            buildJsonObject { put("remote_acceptance", "YES"); put("automatic_retry_allowed", false) }
+            buildJsonObject {
+                put("remote_acceptance", "YES")
+                put("requires_reconciliation", true)
+            },
+            buildJsonObject {
+                put("remote_acceptance", "YES")
+                put("automatic_retry_allowed", false)
+            }
         )) {
             val blocked = Harness(request())
             failure { blocked.collect { flowOf(interrupted.copy(failureDetails = details)) } }
@@ -233,10 +239,14 @@ class GitHubClaimRepairTest {
     @Test fun thrownStreamCloseAfterOutputRecoversWithoutPublishingTheFragment() = runBlocking {
         val harness = Harness(request())
         val result = harness.collect {
-            if (it == 1) flow {
-                emit(ProviderEvent.TextDelta("{\"claims\":"))
-                throw java.nio.channels.ClosedChannelException()
-            } else completed(valid)
+            if (it == 1) {
+                flow {
+                    emit(ProviderEvent.TextDelta("{\"claims\":"))
+                    throw java.nio.channels.ClosedChannelException()
+                }
+            } else {
+                completed(valid)
+            }
         }
         assertTrue(result.containsKey("claims"))
         assertEquals(listOf(8, 8), harness.limits())

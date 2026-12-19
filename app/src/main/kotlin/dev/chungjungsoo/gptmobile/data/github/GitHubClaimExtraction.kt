@@ -60,8 +60,8 @@ internal object GitHubClaimExtraction {
     fun canRecoverStream(failure: Failure): Boolean {
         val event = failure.providerFailure ?: return false
         val details = event.failureDetails ?: return false
-        return !event.transportComplete && event.providerLimit == null &&
-            event.errorCode in setOf("CONNECTION_ABORTED", "TRANSPORT_EOF", "STREAM_INTERRUPTED", "INCOMPLETE_PROVIDER_STREAM", "NETWORK_TIMEOUT") &&
+        if (event.transportComplete || event.providerLimit != null) return false
+        return event.errorCode in setOf("CONNECTION_ABORTED", "TRANSPORT_EOF", "STREAM_INTERRUPTED", "INCOMPLETE_PROVIDER_STREAM", "NETWORK_TIMEOUT") &&
             details["remote_acceptance"] in setOf(JsonPrimitive("YES"), JsonPrimitive("ACCEPTED")) &&
             details["generation_completed"] != JsonPrimitive(true) &&
             details["requires_reconciliation"] != JsonPrimitive(true) &&

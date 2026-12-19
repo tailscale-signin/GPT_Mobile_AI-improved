@@ -1,4 +1,5 @@
 """Startup admission observes the journal without calling model or dashboard services."""
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import sys
@@ -38,7 +39,7 @@ class StartupHealthTest(unittest.TestCase):
     def test_initialized_journal_checks_schema_and_write_health(self):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / 'journal.sqlite3')
-            with sqlite3.connect(path) as conn:
+            with closing(sqlite3.connect(path)) as conn, conn:
                 conn.execute('CREATE TABLE gateway_schema (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)')
                 conn.execute('INSERT INTO gateway_schema VALUES (1, 1)')
                 conn.execute('CREATE TABLE gateway_jobs (job_id TEXT PRIMARY KEY)')

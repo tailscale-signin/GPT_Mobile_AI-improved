@@ -2,8 +2,8 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity
-import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
+import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -70,7 +70,9 @@ internal fun researchEvidenceOverview(snapshot: ResearchSnapshot): ResearchEvide
     val coverage = assessResearchCoverage(snapshot.questionPlan, snapshot.claims, snapshot.sources)
     val supported = coverage.relevantClaims.distinctBy { it.text.trim().lowercase() }
     val contradicted = snapshot.claims.filter { claim ->
-        claim.verdict == "Contradicted" && claim.exactQuoteVerified && claim.reviewInvocationId.isNotBlank() &&
+        claim.verdict == "Contradicted" &&
+            claim.exactQuoteVerified &&
+            claim.reviewInvocationId.isNotBlank() &&
             snapshot.sources.any { it.readable && researchClaimMatchesCapture(claim, it) && claim.quote.isNotBlank() && claim.quote in it.passage && claim.reviewedSourceVersion == capturedResearchVersion(it) }
     }.distinctBy { it.text.trim().lowercase() }
     return ResearchEvidenceOverview(

@@ -370,7 +370,8 @@ internal class AndroidResearchWorkflow(
                         ResearchPlanContract(emptyList(), emptyList(), noResearchNeeded = true)
                     } else if (sharedPlan != null) {
                         sharedPlan
-                    } else if (state.questions.isEmpty() && saved?.complete != true &&
+                    } else if (state.questions.isEmpty() &&
+                        saved?.complete != true &&
                         dev.chungjungsoo.gptmobile.data.agent.ResearchEffortAllocation.useDeterministicPlan(acceptedResearchEffort, state.deferredStage != null)
                     ) {
                         ResearchPlanContract.fallback(task, requiresEvidence)
@@ -521,7 +522,10 @@ internal class AndroidResearchWorkflow(
                     if (nextQueries.isEmpty()) {
                         if (assessment != null && coverage().complete && read >= sourceTarget) break
                         nextQueries = dev.chungjungsoo.gptmobile.data.research.researchGapQueries(
-                            questions(), coverage().missingQuestionIds, state.claims, queries
+                            questions(),
+                            coverage().missingQuestionIds,
+                            state.claims,
+                            queries
                         )
                         if (nextQueries.isEmpty()) {
                             state = state.copy(notes = (state.notes + "No unused targeted recovery queries remain. Retained evidence is available for reporting.").distinct().take(20))
@@ -1084,7 +1088,13 @@ internal class AndroidResearchWorkflow(
             // Claim only readers that can start in this admitted wave. Queued
             // required sources stay discoverable instead of aging an unused lease.
             val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritizeForQuestions(
-                relevant, sources.values, questions(), coverage().missingQuestionIds, preferPrimary, state.task, acceptedResearchEffort
+                relevant,
+                sources.values,
+                questions(),
+                coverage().missingQuestionIds,
+                preferPrimary,
+                state.task,
+                acceptedResearchEffort
             )
                 .distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
             val claimed = batch.asSequence()

@@ -33,6 +33,7 @@ class PrivacyEndpointObservationTest {
         assertNull(PrivacyEndpointObservation.evaluate(malformed, "missing/model", OpenRouterProviderRouting(zdr = true)))
         assertNull(PrivacyEndpointObservation.evaluate(rows, "openrouter/auto", OpenRouterProviderRouting(zdr = true)))
     }
+
     @Test fun emptyCatalogIsUnknownAndStaleNegativeIsRefreshedAtMostOncePerInterval() {
         assertNull(PrivacyEndpointObservation.evaluate(JsonArray(emptyList()), "private/model", OpenRouterProviderRouting(zdr = true)))
         assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(false, 29_999))
@@ -40,5 +41,4 @@ class PrivacyEndpointObservationTest {
         assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(true, 90_000))
         assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(null, 90_000))
     }
-
 }

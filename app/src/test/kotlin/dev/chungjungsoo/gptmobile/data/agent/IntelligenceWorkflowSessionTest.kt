@@ -1007,8 +1007,11 @@ class IntelligenceWorkflowSessionTest {
     fun proResearchDoesNotRepeatCompactRetryIfItAlsoReachesOutputLimit() = runBlocking {
         val fixture = Fixture(task = "Research the published findings and explain the sources")
         fixture.response = { role, _ ->
-            if (role == IntelligenceWorkflowSession.PLAN_ROLE) answer(PLAN)
-            else flowOf(ProviderEvent.TextDelta("{"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)
+            if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                answer(PLAN)
+            } else {
+                flowOf(ProviderEvent.TextDelta("{"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)
+            }
         }
         repeat(2) {
             val session = fixture.session()

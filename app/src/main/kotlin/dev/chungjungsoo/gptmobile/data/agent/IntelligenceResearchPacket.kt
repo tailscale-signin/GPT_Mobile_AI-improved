@@ -147,7 +147,7 @@ internal object IntelligenceResearchPacket {
                             newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2
                         }
                     }.thenBy { -it.index }
-            ) ?: break
+                ) ?: break
             add(next.index)
         }
         return chosen

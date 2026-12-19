@@ -432,11 +432,13 @@ internal class IntelligenceWorkflowSession(
                 if (role == REVIEW_ROLE && key.endsWith(":compact")) {
                     require("FOCUSED_EVIDENCE_REVIEW" in policy.limitReasons)
                     require(restoredStages.none { it.text("role") == REVIEW_ROLE && it.text("key").endsWith(":compact") })
-                    require(restoredStages.any {
-                        it.text("key") == key.removeSuffix(":compact") &&
-                            it.text("status") == "FAILED" &&
-                            it.text("rejectionCode") == AdvisoryRejection.REVIEW_OUTPUT_LIMIT.name
-                    })
+                    require(
+                        restoredStages.any {
+                            it.text("key") == key.removeSuffix(":compact") &&
+                                it.text("status") == "FAILED" &&
+                                it.text("rejectionCode") == AdvisoryRejection.REVIEW_OUTPUT_LIMIT.name
+                        }
+                    )
                 }
                 if (status == "COMPLETED") {
                     val output = item.text("output")
@@ -644,7 +646,7 @@ internal class IntelligenceWorkflowSession(
                 }
                 if (best.length <= rowLimit) encoded = best
             }
-            if (encoded.length > remaining - 1) break
+            if (encoded.length > remaining - 1) continue
             toolText.append(encoded).append('\n')
             included++
         }

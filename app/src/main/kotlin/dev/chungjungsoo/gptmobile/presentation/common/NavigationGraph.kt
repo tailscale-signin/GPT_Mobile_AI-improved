@@ -686,7 +686,7 @@ fun NavGraphBuilder.settingNavigation(
             AdvancedSettingsScreen(
                 viewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
-                initialFocus = it.arguments?.getString("focus").orEmpty()
+                initialFocus = entry.arguments?.getString("focus").orEmpty()
             )
         }
         composable(Route.USAGE_STATISTICS) {
@@ -715,7 +715,7 @@ fun NavGraphBuilder.settingNavigation(
                 onNavigationClick = { navController.navigateUp() },
                 onStatisticsClick = { navController.navigate(Route.USAGE_STATISTICS) },
                 onBenchmarksClick = { navController.navigate(Route.PROFILE_BENCHMARKS.replace("{profileUid}", "")) },
-                initialFocus = it.arguments?.getString("focus").orEmpty(),
+                initialFocus = entry.arguments?.getString("focus").orEmpty(),
                 toolConnectionsViewModel = toolConnectionsViewModel,
                 onOpenAuditConnection = { uid -> navController.navigate(Route.AUDIT_CONNECTION_REPAIR.replace("{connectionUid}", android.net.Uri.encode(uid))) },
                 onOpenAuditGatewayProfile = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) }

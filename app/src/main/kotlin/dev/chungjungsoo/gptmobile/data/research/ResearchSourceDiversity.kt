@@ -98,8 +98,11 @@ internal object ResearchSourceDiversity {
             val terms = researchTerms((source.title + " " + source.url + " " + source.passage.take(6000)).take(8000))
             val relevant = overlap(terms, questionTerms)
             val duplicate = workAliases(source).any(knownWorks::contains)
-            val novelty = if (duplicate || terms.isEmpty()) 0.0 else
-                if (knownTerms.isEmpty()) 1.0 else terms.count { it !in knownTerms }.toDouble() / terms.size
+            val novelty = when {
+                duplicate || terms.isEmpty() -> 0.0
+                knownTerms.isEmpty() -> 1.0
+                else -> terms.count { it !in knownTerms }.toDouble() / terms.size
+            }
             val quality = when {
                 source.isRetracted == true -> 0.0
                 source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY -> 1.0

@@ -68,9 +68,14 @@ class ResearchSourceDiversityTest {
         val unrelated = source("S3", "https://other.example/a").copy(title = "Financial market prices", passage = "", status = "Discovered", retrievalQuality = "LEAD")
         val gap = source("S4", "https://new.example/a").copy(title = "Rainfall soil growth", passage = "", status = "Discovered", retrievalQuality = "LEAD", publicationType = "original research")
         val ranked = ResearchSourceDiversity.prioritizeForQuestions(
-            listOf(duplicate, unrelated, gap), listOf(known),
-            listOf(ResearchQuestion("Q1", "Rainfall soil growth")), setOf("Q1"),
-            true, "Research rainfall", IntelligenceEffort.PRO, 2026
+            listOf(duplicate, unrelated, gap),
+            listOf(known),
+            listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
+            setOf("Q1"),
+            true,
+            "Research rainfall",
+            IntelligenceEffort.PRO,
+            2026
         )
         assertEquals(gap, ranked.first())
         assertEquals(setOf(duplicate, unrelated, gap), ranked.toSet())

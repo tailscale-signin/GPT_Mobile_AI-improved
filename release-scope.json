@@ -743,6 +743,8 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProDiscoveryStopPolicy.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProDiscoveryStopPolicyTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedCheckInventory.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrQualification.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPolicyEvidence.kt",

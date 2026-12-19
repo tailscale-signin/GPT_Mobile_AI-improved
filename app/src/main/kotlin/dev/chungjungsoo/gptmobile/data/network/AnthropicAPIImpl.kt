@@ -120,7 +120,7 @@ class AnthropicAPIImpl @Inject constructor(
                 val endpoint = config.buildEndpoint("messages")
 
                 ResilientStreamingClient.executeWithRetry(
-                    config = ResilientStreamingClient.RetryConfig(maxAttempts = 3),
+                    config = ProviderRouteTelemetry.retries(config, ResilientStreamingClient.RetryConfig(maxAttempts = 3)),
                     shouldRetry = { !receivedPayload }
                 ) {
                     // A new physical attempt cannot inherit the previous response's status or ID.

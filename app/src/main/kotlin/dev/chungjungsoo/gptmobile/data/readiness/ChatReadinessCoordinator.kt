@@ -49,7 +49,10 @@ class ChatReadinessCoordinator @Inject constructor(
     private val hardwareAllowed = MutableStateFlow(false)
     private val started = AtomicBoolean()
     private val uiReady = ReadinessHints.uiReady
-    private val selected = combine(ReadinessHints.profiles, ReadinessHints.networkEpoch, ReadinessHints.composerEngaged) { profiles, _, focused -> profiles to focused }
+    private data class Selection(val profiles: List<String>, val networkEpoch: Long, val focused: Boolean, val chat: SelectedModels?)
+    private val selected = combine(ReadinessHints.profiles, ReadinessHints.networkEpoch, ReadinessHints.composerEngaged, ReadinessHints.selectedModels) { profiles, epoch, focused, chat ->
+        Selection(profiles, epoch, focused, chat)
+    }
     fun usableUi() {
         ReadinessHints.usableUi()
     }
@@ -136,13 +139,22 @@ class ChatReadinessCoordinator @Inject constructor(
                     scheduler.cancelSpeculation()
                     memory.clear()
                     val (features, profiles, selection) = state
-                    val (hints, composerEngaged) = selection
-                    if (!availability.first) return@collectLatest
+                    val (hints, networkEpoch, composerEngaged, chat) = selection
+                    if (!availability.first || chat?.byProfile?.isEmpty() == true) return@collectLatest
+                    val stillSelected = {
+                        idle() && ReadinessHints.selectedModels.value == chat && ReadinessInvalidation.epoch == availability.second
+                    }
+                    val networkEligible = {
+                        stillSelected() &&
+                            networkEpoch == ReadinessHints.networkEpoch.value &&
+                            networkAllowed(features.readiness.warmMeteredNetworks) &&
+                            !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+                    }
                     val effective = features.resolveAssistPolicy()
                     val requested = features.localAssistPolicy
                     // Explicit preload is separate from per-task cold loading. Never auto-select/download weights.
                     val target = profiles.firstOrNull { it.uid == requested.profileUid && effective.effective.allowsProcessing(it) }
-                    if (!composerEngaged && effective.enabled && requested.preloadInForeground && requested.preparation == AssistPreparation.PREPARE_AUTOMATICALLY && target != null) {
+                    if (chat == null && !composerEngaged && effective.enabled && requested.preloadInForeground && requested.preparation == AssistPreparation.PREPARE_AUTOMATICALLY && target != null) {
                         scheduler.requestFor("helper:${target.uid}", ::idle, ReadinessResource.LOCAL) {
                             if (!helper.eligible(target, effective.effective.copy(preparation = requested.preparation))) {
                                 helper.recoveryRetryAtMillis?.let { until ->
@@ -153,37 +165,45 @@ class ChatReadinessCoordinator @Inject constructor(
                         }
                     }
                     if (!features.readiness.enabled) return@collectLatest
-                    if (!composerEngaged) delay(500)
-                    if (!idle()) return@collectLatest
+                    if (!composerEngaged) delay(if (chat == null) 500 else 180)
+                    if (!stillSelected()) return@collectLatest
                     val count = when {
-                        composerEngaged -> 4
                         features.readiness.strategy == PreparationStrategy.MINIMAL_RESOURCES -> 1
+                        composerEngaged -> 4
                         else -> 2
                     }
-                    val targets = (hints + features.lastChatProfileUids).distinct().mapNotNull { uid ->
-                        profiles.firstOrNull { it.uid == uid && it.enabled }
+                    val ids = chat?.byProfile?.keys?.toList() ?: (hints + features.lastChatProfileUids).distinct()
+                    val targets = ids.mapNotNull { uid ->
+                        val profile = profiles.singleOrNull { it.uid == uid && it.enabled } ?: return@mapNotNull null
+                        val selected = chat?.byProfile?.get(uid)?.let { profile.copy(model = it) } ?: profile
+                        selected.takeUnless { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, features.gatewayExclusiveConnections) }
                     }.take(count)
-                    scheduler.requestFor("memory-metadata", ::idle, ReadinessResource.LOCAL) { memory.warmMetadata() }
-                    targets.forEach { profile ->
-                        scheduler.requestFor("tool-index:${profile.uid}", ::idle, ReadinessResource.LOCAL) { tools.warmLocalCatalogues(profile.uid) }
+                    val predict = chat != null && features.readiness.strategy == PreparationStrategy.BALANCED
+                    if (chat != null && (composerEngaged || predict) && features.readiness.prepareSelectedLocalModel) {
+                        targets.firstOrNull { it.compatibleType == ClientType.LITERT_LM }?.let { primary ->
+                            scheduler.requestFor("primary:${primary.uid}", stillSelected, ReadinessResource.LOCAL) { helper.preparePrimary(primary) }
+                        }
                     }
-                    if (networkAllowed(features.readiness.warmMeteredNetworks)) {
-                        // Prime the shared inference transport first. Never send a draft, API credential or token.
-                        if (composerEngaged) {
-                            targets.filter { it.compatibleType != ClientType.LITERT_LM }.forEach { profile ->
-                                scheduler.request("provider:${profile.uid}", ::idle) {
-                                    transport.warm(profile.apiUrl, ReadinessHints.networkEpoch.value, ReadinessInvalidation.epoch)
+                    scheduler.requestFor("memory-metadata", stillSelected, ReadinessResource.LOCAL) { memory.warmMetadata() }
+                    targets.forEach { profile ->
+                        scheduler.requestFor("tool-index:${profile.uid}", stillSelected, ReadinessResource.LOCAL) { tools.warmLocalCatalogues(profile.uid) }
+                    }
+                    if (networkEligible()) {
+                        // Only the selected service can warm an inference socket. Gateway lifecycle owns local servers.
+                        if (chat != null && (composerEngaged || predict)) {
+                            targets.filter { configuredInferenceRoute(it.compatibleType, it.apiUrl) == ConfiguredInferenceRoute.CLOUD }.forEach { profile ->
+                                scheduler.request("provider:${profile.uid}", networkEligible) {
+                                    transport.warm(profile.apiUrl, networkEpoch, availability.second)
                                 }
                             }
                         }
                         targets.forEach { profile ->
-                            if (features.remoteMcpConnections) scheduler.request("mcp:${profile.uid}", ::idle) { tools.warmSelectedCatalogues(profile.uid, if (features.readiness.strategy == PreparationStrategy.MINIMAL_RESOURCES) 1 else 4) }
-                        }
-                        if (features.providerModelDiscovery && targets.any { it.compatibleType == ClientType.OPENROUTER && dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(it.apiUrl) }) scheduler.request("public-models", ::idle) { models.fetchModels() }
-                    }
-                    if (composerEngaged && features.readiness.prepareSelectedLocalModel) {
-                        targets.firstOrNull { it.compatibleType == ClientType.LITERT_LM }?.let { primary ->
-                            scheduler.requestFor("primary:${primary.uid}", ::idle, ReadinessResource.LOCAL) { helper.preparePrimary(primary) }
+                            if (features.remoteMcpConnections) scheduler.request("mcp:${profile.uid}", networkEligible) { tools.warmSelectedCatalogues(profile.uid, if (features.readiness.strategy == PreparationStrategy.MINIMAL_RESOURCES) 1 else 4) }
+                            if (profile.compatibleType == ClientType.OPENROUTER && dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(profile.apiUrl)) {
+                                scheduler.request("public-models:${profile.uid}", networkEligible) {
+                                    models.prepareRequestLimits(profile.compatibleType.name, profile.apiUrl, profile.model, profile.openRouterRouting, allowRefresh = features.providerModelDiscovery)
+                                }
+                            }
                         }
                     }
                 }

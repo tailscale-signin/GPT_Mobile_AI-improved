@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Bounded, unauthenticated HEAD to a selected public HTTPS origin. DNS/TLS/connection
@@ -39,7 +39,11 @@ class ProviderTransportWarmer @Inject constructor(private val client: NetworkCli
         if (!admitted.get()) return
         if (attempts.size > 64) attempts.keys.filter { it != key }.take(32).forEach { attempts.remove(it) }
         try {
-            withTimeout(1_800L) {
+            // Keep the origin cooldown when the warmup itself times out. Leaving
+            // the room or changing authorization still cancels immediately.
+            withTimeoutOrNull(1_800L) {
+                if (networkEpoch != ReadinessHints.networkEpoch.value || permissionEpoch != ReadinessInvalidation.epoch) return@withTimeoutOrNull
+                dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
                 val response = client().request(origin) {
                     method = HttpMethod.Head
                     timeout {
@@ -48,7 +52,7 @@ class ProviderTransportWarmer @Inject constructor(private val client: NetworkCli
                         socketTimeoutMillis = 1_500L
                     }
                 }
-                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Readiness", "PROVIDER_ORIGIN_WARMED · host=${URI(origin).host} · httpStatus=${response.status.value} · evidence=HTTP_REACHABILITY_ONLY · apiReady=unknown · authorized=unknown · modelAvailable=unknown")
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Readiness", "PROVIDER_ORIGIN_WARMED · httpStatus=${response.status.value} · evidence=HTTP_REACHABILITY_ONLY · apiReady=unknown · authorized=unknown · modelAvailable=unknown")
             }
         } catch (cancelled: CancellationException) {
             attempts.remove(key, now)

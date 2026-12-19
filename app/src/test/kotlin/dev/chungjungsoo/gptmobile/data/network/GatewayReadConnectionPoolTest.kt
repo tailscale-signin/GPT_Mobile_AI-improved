@@ -22,21 +22,27 @@ class GatewayReadConnectionPoolTest {
         val network = NetworkClient(OkHttp)
         val ordinary = network()
         val reads = network.gatewayReadClient()
+        val search = network.searchClient()
         try {
             val url = "http://127.0.0.1:${server.address.port}/read"
             val ordinaryBefore = ordinary.prepareGet(url).execute { it.bodyAsText() }
             val metadataBefore = reads.prepareGet(url).execute { it.bodyAsText() }
+            val searchBefore = search.prepareGet(url).execute { it.bodyAsText() }
             assertNotEquals(ordinaryBefore, metadataBefore)
+            assertNotEquals(ordinaryBefore, searchBefore)
+            assertNotEquals(metadataBefore, searchBefore)
 
             network.evictIdleConnections()
 
             val ordinaryAfter = ordinary.prepareGet(url).execute { it.bodyAsText() }
             val metadataAfter = reads.prepareGet(url).execute { it.bodyAsText() }
             assertEquals(ordinaryBefore, ordinaryAfter)
+            assertEquals(searchBefore, network.searchClient().prepareGet(url).execute { it.bodyAsText() })
             assertNotEquals(metadataBefore, metadataAfter)
         } finally {
             ordinary.close()
             reads.close()
+            search.close()
             server.stop(0)
         }
     }

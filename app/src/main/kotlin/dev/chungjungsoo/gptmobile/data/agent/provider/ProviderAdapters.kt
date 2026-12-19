@@ -155,6 +155,8 @@ class OpenAIResponsesAdapter @Inject constructor(
     private val api: OpenAIAPI,
     private val attachmentEncoder: ProviderAttachmentEncoder
 ) {
+    private val promptCache = OpenAiPromptCache()
+
     suspend fun openSession(turns: List<ConversationTurn>, platform: PlatformV2, constraints: RequestConstraints = RequestConstraints()): AgentProviderSession {
         val initialInput = attachmentEncoder.responsesInput(turns, platform.uid)
         val candidateKeys = ApiCredentialRotator.keysForNewRequest(platform.providerConnectionUid ?: platform.uid, platform.token)
@@ -207,8 +209,17 @@ class OpenAIResponsesAdapter @Inject constructor(
                     emit(ProviderEvent.Failed("A saved tool call still has an unknown outcome. Reconcile its original execution receipt before continuing.", errorCode = "RECONCILIATION_REQUIRED", taskOutcome = "BLOCKED"))
                     return@flow
                 }
+                val privacy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.currentOrNull()
                 val request = ResponsesRequest(
                     model = platform.model,
+                    promptCacheKey = promptCache.routingKey(
+                        platform.apiUrl,
+                        platform.model,
+                        privacy?.chatId,
+                        privacy?.authority == dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyAuthority.VERIFIED_UNPROTECTED && !privacy.enabled,
+                        dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
+                        constraints
+                    ),
                     maxOutputTokens = effectiveOutputTokens,
                     input = when {
                         last == null -> initialInput
@@ -313,7 +324,7 @@ class OpenAIResponsesAdapter @Inject constructor(
                                 lastFailedCode = lastFailedCode?.takeUnless { it == "UNKNOWN" } ?: partial.errorCode
                                 failureDetails = JsonObject(partial.failureDetails.orEmpty() + failureDetails.orEmpty())
                             }
-                            canRotate = !responseObserved && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(lastFailedMessage.orEmpty(), lastFailedCode) && previousResponseId == null && ApiCredentialRotator.isRotatableError(error)
+                            canRotate = localCircuitRejection == null && permitsCredentialRotation(failureDetails) && !responseObserved && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(lastFailedMessage.orEmpty(), lastFailedCode) && previousResponseId == null && ApiCredentialRotator.isRotatableError(error)
                         }
                         .collect { event ->
                             if (event !is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseErrorEvent && event !is dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponseGatewayMetadataEvent) responseObserved = true
@@ -343,7 +354,7 @@ class OpenAIResponsesAdapter @Inject constructor(
                                             failureDetails = mapped.failureDetails
                                             providerLimit = mapped.providerLimit
                                         }
-                                        canRotate = providerLimit == null && mapped.failureDetails?.get("retryable") != JsonPrimitive(false) && mapped.failureDetails?.get("request_replay_allowed") != JsonPrimitive(false) && !responseObserved && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(lastFailedMessage.orEmpty(), lastFailedCode) && previousResponseId == null && ApiCredentialRotator.containsQuotaOrRateLimitMessage(mapped.message)
+                                        canRotate = providerLimit == null && permitsCredentialRotation(mapped.failureDetails) && !responseObserved && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(lastFailedMessage.orEmpty(), lastFailedCode) && previousResponseId == null && ApiCredentialRotator.containsQuotaOrRateLimitMessage(mapped.message)
                                     }
 
                                     is ProviderEvent.ToolCall -> {
@@ -528,7 +539,9 @@ class OpenAICompatibleAdapter @Inject constructor(
             null
         }
         val parsedRouting = turnRouting?.provider
-        val fallbackModels = turnRouting?.fallbackModels.orEmpty()
+        val fallbackModels = turnRouting?.fallbackModels.orEmpty().takeUnless {
+            dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+        }.orEmpty()
         if (parsedRouting != null) privacyPreflight?.check(platform.apiUrl.orEmpty(), candidateKeys.firstOrNull(), platform.model, parsedRouting)
         val parsedOllamaOptions = if (isOllama && !platform.ollamaOptions.isNullOrBlank()) {
             runCatching { json.decodeFromString<OllamaOptions>(platform.ollamaOptions) }.getOrNull()
@@ -705,14 +718,19 @@ class OpenAICompatibleAdapter @Inject constructor(
         ).let { baseRequest ->
             if (fallbackModels.isNotEmpty() && parsedRouting != null) {
                 val reservedOutput = effectiveOutputTokens?.takeIf { it > 0 } ?: return@let baseRequest
-                val estimate = (json.encodeToString(baseRequest).encodeToByteArray().size / 3 * 5) / 4
+                val bytes = json.encodeToString(baseRequest).encodeToByteArray().size.toLong()
+                val estimate = ((bytes * 5 + 11) / 12 + config.nextToolResultReserveTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val compatible = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.compatibleFallbacks(
                     platform.apiUrl,
                     platform.model,
                     fallbackModels,
                     estimate,
                     reservedOutput,
-                    !requestTools.isNullOrEmpty()
+                    !requestTools.isNullOrEmpty(),
+                    requiresSchema = baseRequest.responseFormat != null,
+                    requiresImages = currentRequestMessages.any { message -> message.content.orEmpty().any { it is dev.chungjungsoo.gptmobile.data.dto.openai.common.ImageContent } },
+                    reasoningEnabled = baseRequest.reasoning?.enabled,
+                    reasoningEffort = baseRequest.reasoning?.effort
                 )
                 if (compatible.isEmpty()) baseRequest else baseRequest.copy(models = compatible, provider = parsedRouting.copy(requireParameters = true))
             } else if (isNativeDeepSeek) {
@@ -1185,7 +1203,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                                         dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule.ExceptionCaptureSite.OPENAI_ADAPTER_STREAM_CATCH
                                     )
                                 }
-                                canRotate = classified.isRetryable && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(lastFailedMessage.orEmpty(), protocolErrorCode) && ApiCredentialRotator.isRotatableError(error)
+                                canRotate = localCircuitRejection == null && permitsCredentialRotation(failureDetails) && classified.isRetryable && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(lastFailedMessage.orEmpty(), protocolErrorCode) && ApiCredentialRotator.isRotatableError(error)
                             }
                             .collect { chunk ->
                                 assembler.observeModel(chunk.reportedModelId)
@@ -1300,7 +1318,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                                     protocolErrorCode = contract?.code ?: error.type?.uppercase()?.takeIf { category -> dev.chungjungsoo.gptmobile.data.network.FreeFailureCategory.entries.any { it.name == category } }
                                         ?: error.code?.takeIf(String::isNotBlank) ?: error.type?.takeIf(String::isNotBlank) ?: protocolErrorCode ?: "PROVIDER_INVOCATION_FAILED"
                                     if (error.failureDetails?.containsKey("failed_stage") == true) protocolErrorCode = contract?.code ?: error.code ?: protocolErrorCode
-                                    canRotate = providerLimitDecision == null && error.retryable != false && contract == null && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(error.message, error.code) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(error.message)
+                                    canRotate = providerLimitDecision == null && permitsCredentialRotation(error.failureDetails) && error.retryable != false && contract == null && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(error.message, error.code) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(error.message)
                                 }
                                 chunk.choices.orEmpty().forEach { choice ->
                                     // Saved terminal failures may still carry useful partial prose.
@@ -1464,7 +1482,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     error is java.io.IOException || error is io.ktor.client.plugins.HttpRequestTimeoutException -> "NETWORK_ERROR"
                     else -> protocolErrorCode
                 }
-                canRotate = error !is dev.chungjungsoo.gptmobile.data.network.ProviderHttpFailure && limit == null && ApiCredentialRotator.isRotatableError(error)
+                canRotate = localCircuitRejection == null && permitsCredentialRotation(caughtEvidence) && error !is dev.chungjungsoo.gptmobile.data.network.ProviderHttpFailure && limit == null && ApiCredentialRotator.isRotatableError(error)
             }
             .collect { chunk ->
                 assembler.observeModel(chunk.model)
@@ -1481,7 +1499,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     caughtEvidence = streamErrorDetails(error.code, error.type, visibleText, finishedText, details = error.failureDetails)
                     protocolErrorCode = error.type?.uppercase()?.takeIf { category -> dev.chungjungsoo.gptmobile.data.network.FreeFailureCategory.entries.any { it.name == category } }
                         ?: error.code ?: error.type ?: protocolErrorCode
-                    canRotate = !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(error.message, error.code) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(error.message)
+                    canRotate = permitsCredentialRotation(error.failureDetails) && !dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.requiresReconciliation(error.message, error.code) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(error.message)
                 } ?: chunk.choices.orEmpty().forEach { choice ->
                     if (choice.finishReason == "stop") finishedText = true
                     reasoningParser.append(
@@ -1794,7 +1812,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                             lastFailure = localCircuitRejection ?: typed?.let {
                                 ProviderEvent.Failed(it.message, errorCode = it.code, failureDetails = it.failureDetails)
                             } ?: anthropicUnclassifiedFailure(providerFailureMessage(error, "Anthropic stream request failed"), deliveredPayload)
-                            canRotate = localCircuitRejection == null && anthropicAllowsCredentialRotation(lastFailure) && ApiCredentialRotator.isRotatableError(error)
+                            canRotate = localCircuitRejection == null && lastFailure.providerLimit == null && permitsCredentialRotation(lastFailure.failureDetails) && ApiCredentialRotator.isRotatableError(error)
                         }
                         .collect { chunk ->
                             if (chunk == dev.chungjungsoo.gptmobile.data.dto.anthropic.response.MessageStopResponseChunk) terminalReceived = true
@@ -1804,7 +1822,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                                     is ProviderEvent.Failed -> {
                                         roundFailed = true
                                         lastFailure = mapped
-                                        canRotate = anthropicAllowsCredentialRotation(mapped) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(mapped.message)
+                                        canRotate = mapped.providerLimit == null && permitsCredentialRotation(mapped.failureDetails) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(mapped.message)
                                     }
                                     else -> {
                                         if (mapped is ProviderEvent.TextDelta || mapped is ProviderEvent.ThinkingDelta || mapped is ProviderEvent.ToolCall) deliveredPayload = true
@@ -1841,11 +1859,6 @@ class AnthropicMessagesAdapter @Inject constructor(
         }
     }
 }
-
-private fun anthropicAllowsCredentialRotation(failure: ProviderEvent.Failed): Boolean =
-    failure.failureDetails?.get("request_replay_allowed") != JsonPrimitive(false) &&
-        failure.failureDetails?.get("logical_continuation_allowed") != JsonPrimitive(false) &&
-        failure.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true)
 
 private fun anthropicUnclassifiedFailure(message: String, partialOutput: Boolean, stage: String = "model_invocation") = ProviderEvent.Failed(
     message,
@@ -2118,7 +2131,7 @@ class GeminiAdapter @Inject constructor(
                                 ?: providerCircuitRejection(error, deliveredPayload)
                             if (localCircuitRejection == null) caughtEvidence = providerAdapterExceptionEvidence(error)
                             lastFailedMessage = providerFailureMessage(error, "Gemini stream request failed")
-                            canRotate = localCircuitRejection == null && ApiCredentialRotator.isRotatableError(error)
+                            canRotate = localCircuitRejection == null && permitsCredentialRotation(caughtEvidence) && ApiCredentialRotator.isRotatableError(error)
                         }
                         .collect { response ->
                             if (response.candidates.orEmpty().any { it.finishReason != null }) terminalReceived = true
@@ -2157,7 +2170,7 @@ class GeminiAdapter @Inject constructor(
                                     if (mapped is ProviderEvent.Failed) {
                                         roundFailed = true
                                         lastFailedMessage = mapped.message
-                                        canRotate = ApiCredentialRotator.containsQuotaOrRateLimitMessage(mapped.message)
+                                        canRotate = mapped.providerLimit == null && permitsCredentialRotation(mapped.failureDetails) && ApiCredentialRotator.containsQuotaOrRateLimitMessage(mapped.message)
                                     } else {
                                         if (mapped is ProviderEvent.TextDelta || mapped is ProviderEvent.ThinkingDelta || mapped is ProviderEvent.ToolCall) deliveredPayload = true
                                         emit(mapped)

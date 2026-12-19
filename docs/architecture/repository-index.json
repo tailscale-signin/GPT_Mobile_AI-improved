@@ -1355,6 +1355,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/NativeTerminalOrdering.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/NativeWorkerTermination.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/NativeWorkerTerminationGate.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/NpuSmokeCheck.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/OptimizationWorkload.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneOptimization.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneWorkloadRecommendation.kt",

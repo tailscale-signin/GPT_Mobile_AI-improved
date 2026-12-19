@@ -244,7 +244,7 @@ class OpenAIAPIImpl @Inject constructor(
                     }
                 } else {
                     ResilientStreamingClient.executeWithRetry(
-                        config = ResilientStreamingClient.RetryConfig(maxAttempts = 3, initialDelayMs = 250, maxDelayMs = 1000),
+                        config = ProviderRouteTelemetry.retries(config, ResilientStreamingClient.RetryConfig(maxAttempts = 3, initialDelayMs = 250, maxDelayMs = 1000)),
                         shouldRetry = { dispatchRetryGuard.mayRetry(receivedAssistantPayload || receivedGatewayToolActivity) },
                         shouldRetryFailure = { failure ->
                             if (!receivedAssistantPayload && !receivedGatewayToolActivity && ResilientStreamingClient.causesNeedNetworkRecovery(failure)) {
@@ -958,7 +958,7 @@ class OpenAIAPIImpl @Inject constructor(
                 endpoint = effectiveConfig.buildEndpoint("responses")
 
                 ResilientStreamingClient.executeWithRetry(
-                    config = ResilientStreamingClient.RetryConfig(maxAttempts = 3, initialDelayMs = 250, maxDelayMs = 1000),
+                    config = ProviderRouteTelemetry.retries(config, ResilientStreamingClient.RetryConfig(maxAttempts = 3, initialDelayMs = 250, maxDelayMs = 1000)),
                     shouldRetry = { dispatchRetryGuard.mayRetry(receivedResponsePayload) },
                     shouldRetryFailure = { failure ->
                         if (!receivedResponsePayload && ResilientStreamingClient.causesNeedNetworkRecovery(failure)) {

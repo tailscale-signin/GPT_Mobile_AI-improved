@@ -68,7 +68,11 @@ data class ResponsesRequest(
 
     @SerialName("text")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val text: JsonObject? = null
+    val text: JsonObject? = null,
+
+    @SerialName("prompt_cache_key")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val promptCacheKey: String? = null
 )
 
 @OptIn(ExperimentalSerializationApi::class)

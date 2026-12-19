@@ -78,7 +78,8 @@ data class RuntimeTrial(
     val appCommit: String = "",
     val historical: Boolean = false,
     val promptTokenBand: Int? = null,
-    val conversationReused: Boolean = false
+    val conversationReused: Boolean = false,
+    val npuDriverDigest: String? = null
 )
 
 @Serializable
@@ -97,8 +98,14 @@ data class RuntimeQualificationResult(
     val qualityEquivalent: Boolean = false,
     val actualBackendConfirmed: Boolean = false,
     val measuredAt: Long = 0,
-    val reason: String? = null
-)
+    val reason: String? = null,
+    val npuDriverDigest: String? = null
+) {
+    /** Legacy qualifications lack a native smoke receipt and must never enable NPU placement. */
+    val hasBackendEvidence: Boolean get() = actualBackendConfirmed &&
+        key.backend == plan.languageBackend &&
+        (key.backend.lowercase() !in setOf("npu", "hexagon", "qualcomm") || key.backend == "npu" && key.suiteVersion >= 2 && npuDriverDigest?.matches(Regex("[a-f0-9]{64}")) == true)
+}
 
 @Serializable
 data class LocalPlanDecision(
@@ -138,7 +145,7 @@ class LocalExecutionPlanner {
             val k = result.key
             val reason = when {
                 result.status != QualificationStatus.QUALIFIED -> result.status.name
-                !result.actualBackendConfirmed || !result.qualityEquivalent -> "Backend or quality unverified"
+                !result.hasBackendEvidence || !result.qualityEquivalent -> "Backend or quality unverified"
                 requested.speculativeDecoding != null && result.plan.speculativeDecoding != requested.speculativeDecoding -> "Explicit MTP policy preserved"
                 result.plan.mode != LocalExecutionMode.SINGLE -> "Experiment requires separate qualification"
                 k.copy(backend = key.backend, speculativeDecoding = key.speculativeDecoding) != key -> "Different device, runtime, artifact or workload"
@@ -168,7 +175,7 @@ class LocalExecutionPlanner {
         }
         return LocalPlanDecision(
             selected = winner?.plan ?: requested,
-            qualification = winner?.status ?: evidence.filter { it.key == key && it.plan.id == requested.id }.maxByOrNull { it.measuredAt }?.status ?: QualificationStatus.NOT_TESTED,
+            qualification = winner?.status ?: evidence.filter { it.key == key && it.plan.id == requested.id }.maxByOrNull { it.measuredAt }?.takeIf { it.status != QualificationStatus.QUALIFIED || it.hasBackendEvidence && it.qualityEquivalent }?.status ?: QualificationStatus.NOT_TESTED,
             profilePreserved = winner == null || winner.plan.id == requested.id,
             candidateIds = candidates.map { it.plan.id },
             rejections = rejected,

@@ -920,13 +920,7 @@ class ChatViewModel @Inject constructor(
                 _chatRoom.distinctUntilChangedBy { listOf(it.id, it.isTemporary, it.parentChatId, it.branchMessageId, it.activePlatform, it.conversationMode) },
                 _enabledPlatformsInApp,
                 nextMessageProfileUid
-            ) { room, profiles, nextUid -> Triple(room, profiles, nextUid) }.collectLatest { (room, profiles, nextUid) ->
-                val available = profiles.filter { it.uid in room.activePlatform && it.enabled }.map { it.uid }
-                if (!leavingConversation) {
-                    dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.selectProfiles(
-                        (listOfNotNull(nextUid).filter { it in available } + available).distinct()
-                    )
-                }
+            ) { _, _, _ -> Unit }.collectLatest {
                 memoryPreview?.clear()
             }
         }
@@ -975,6 +969,7 @@ class ChatViewModel @Inject constructor(
     }
 
     private fun observeSelectedGatewayModels() {
+        dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.openConversation(diagnosticPrivacyOwner)
         viewModelScope.launch {
             combine(_chatRoom, featureSettings) { room, features ->
                 room.id to features.conversationGateway[room.id].takeIf { room.conversationMode == ConversationMode.GATEWAY }
@@ -989,10 +984,20 @@ class ChatViewModel @Inject constructor(
             }.combine(_voiceRoomReady) { profiles, restored -> if (restored) profiles else emptyList() }
                 .combine(_chatToolConfig) { profiles, tools -> profiles to tools.reasoning }
                 .combine(featureSettings) { (profiles, conversationReasoning), settings ->
-                    profiles to profiles.associate { it.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(it.reasoning, settings.profileReasoningPreferences[it.uid], settings.llamaReasoningModes[it.uid], conversationReasoning) }
+                    val ordinary = profiles.filterNot { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, settings.gatewayExclusiveConnections) }
+                    Triple(ordinary, ordinary.associate { it.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(it.reasoning, settings.profileReasoningPreferences[it.uid], settings.llamaReasoningModes[it.uid], conversationReasoning) }, settings.gatewayExclusiveChats.keys)
+                }.combine(_chatRoom) { (profiles, modes, exclusiveChats), room ->
+                    val eligible = room.id > 0 &&
+                        !room.isTemporary &&
+                        !room.privacyModeLocked &&
+                        !room.privacyModeEnabled &&
+                        room.conversationMode != ConversationMode.GATEWAY &&
+                        room.id !in exclusiveChats
+                    profiles.filter { eligible && it.uid in room.activePlatform } to modes
                 }.distinctUntilChanged().collect { (profiles, modes) ->
                     if (!leavingConversation) {
-                        selectedGatewayModels.update(if (_chatRoom.value.conversationMode == ConversationMode.GATEWAY) emptyList() else profiles, modes)
+                        dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.updateConversation(diagnosticPrivacyOwner, profiles.associate { it.uid to it.model })
+                        selectedGatewayModels.update(profiles, modes)
                     }
                 }
         }
@@ -2789,6 +2794,7 @@ class ChatViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.closeConversation(diagnosticPrivacyOwner)
         AttachmentPayloadCache.clear()
         if (!exitOwnsDiagnosticPrivacy) dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.setPrivateSession(diagnosticPrivacyOwner, false)
         super.onCleared()
@@ -4701,6 +4707,7 @@ class ChatViewModel @Inject constructor(
     fun leaveConversation(done: () -> Unit) {
         if (leavingConversation) return
         leavingConversation = true
+        dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.closeConversation(diagnosticPrivacyOwner)
         selectedGatewayModels.clear()
         memoryPreview?.clear()
         val room = _chatRoom.value

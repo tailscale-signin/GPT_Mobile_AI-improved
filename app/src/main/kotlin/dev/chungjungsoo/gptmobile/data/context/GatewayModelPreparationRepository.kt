@@ -63,6 +63,10 @@ class GatewayModelPreparationRepository internal constructor(
         var users = 0
         var state: GatewayModelPreparationState? = null
         var checkedAt = Long.MIN_VALUE
+        var checkedNetwork = Long.MIN_VALUE
+        var permittedLoad = false
+
+        @Volatile var readyGeneration = 0L
         var operationId: String? = null
         var restored = false
 
@@ -99,6 +103,8 @@ class GatewayModelPreparationRepository internal constructor(
                 }
                 )?.also { it.users++ }
         } ?: return GatewayModelPreparationState(profile.uid, profile.model, GatewayModelPreparationPhase.BLOCKED, "Too many unresolved model loads. Recheck an existing selection before starting another.").also(onState)
+        val joinedGeneration = entry.readyGeneration
+        val network = dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.networkEpoch.value
         var retryRequiresUserAction = false
         var failureCode: String? = null
         var transportCode: String? = null
@@ -112,6 +118,9 @@ class GatewayModelPreparationRepository internal constructor(
             ).also {
                 entry.state = it
                 entry.checkedAt = now()
+                entry.checkedNetwork = network
+                entry.permittedLoad = allowLoad
+                if (phase == GatewayModelPreparationPhase.READY) entry.readyGeneration++
                 onState(it)
             }
         try {
@@ -123,10 +132,26 @@ class GatewayModelPreparationRepository internal constructor(
                 }
                 suspend fun observe(): ReasoningCapabilityObservation {
                     validate()
-                    return check(profile, mode).also { validate() }
+                    val result = check(profile, mode)
+                    validate()
+                    check(result.profileUid == profile.uid && result.model == profile.model && result.requested == mode) {
+                        "Model preparation returned an observation for a different selection."
+                    }
+                    return result
                 }
                 validate()
-                entry.state?.takeIf { !forceRefresh && !it.busy && it.observation?.requested == mode && now() - entry.checkedAt in 0 until 20_000L }?.let { return@withLock it.also(onState) }
+                // A Send that arrived during an exact wake can consume its fresh proof.
+                // A read-only check's negative result cannot veto a subsequent authorized load.
+                entry.state?.takeIf {
+                    val joinedWake = entry.readyGeneration != joinedGeneration && it.phase == GatewayModelPreparationPhase.READY
+                    (!forceRefresh || joinedWake) &&
+                        !it.busy &&
+                        it.observation?.requested == mode &&
+                        (!allowLoad || entry.permittedLoad || it.phase == GatewayModelPreparationPhase.READY) &&
+                        entry.checkedNetwork == network &&
+                        network == dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.networkEpoch.value &&
+                        now() - entry.checkedAt in 0 until 20_000L
+                }?.let { return@withLock it.also(onState) }
                 publish(GatewayModelPreparationPhase.CHECKING, "Checking the selected model on the gateway…")
                 var observation: ReasoningCapabilityObservation? = null
                 try {

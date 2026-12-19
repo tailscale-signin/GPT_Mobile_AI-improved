@@ -64,7 +64,10 @@ data class RequestConstraints(
     /** Soft preference, independent of reasoning permissions and task acceptance. */
     val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     /** Accepted voice turns prefer low first-token latency without changing reasoning or profile policy. */
-    val voiceLatencyRouting: Boolean = false
+    val voiceLatencyRouting: Boolean = false,
+    /** Local-only identity for consenting saved, unprotected conversations. Never serialize this value. */
+    val publicSavedChatId: Int? = null,
+    val openAiPromptCacheEpoch: Long? = null
 ) {
     init {
         require(!sourceTranslation || !allowTools && !allowGatewayLocalTools && combined == null) { "Source translation cannot enable tools or Combined execution." }
@@ -89,6 +92,8 @@ data class RequestConstraints(
         val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "intelligence-plan", "intelligence-review") || role.startsWith("github-review") && !role.endsWith("repair")
         return copy(
             requestRole = role,
+            publicSavedChatId = null,
+            openAiPromptCacheEpoch = null,
             // Tool-capable review/research stages can own no Gateway job. The
             // final serializer releases this plan when no callable tool remains.
             nextToolResultReserveTokens = nextToolResultReserveTokens.takeIf { allowTools && role !in setOf("synthesis", "title") } ?: 0,

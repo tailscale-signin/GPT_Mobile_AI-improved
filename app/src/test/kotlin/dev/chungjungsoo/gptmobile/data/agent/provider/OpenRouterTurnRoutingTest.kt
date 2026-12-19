@@ -85,6 +85,9 @@ class OpenRouterTurnRoutingTest {
     @Test fun disabledFailoverAndRouteLocksStayInForce() {
         val disabled = original.copy(allowFallbacks = false)
         assertEquals(disabled.copy(sort = "price"), route(pro, disabled).provider)
+        assertTrue(route(RequestConstraints(), disabled).fallbackModels.isEmpty())
+        assertTrue(route(RequestConstraints(sourceTranslation = true, allowTools = false)).fallbackModels.isEmpty())
+        assertTrue(route(RequestConstraints(requireGatewayConversation = true)).fallbackModels.isEmpty())
         val locked = route(instant.copy(lockSelectedRoute = true), original.copy(allowFallbacks = true))
         assertEquals(disabled, locked.provider)
         assertTrue(locked.fallbackModels.isEmpty())

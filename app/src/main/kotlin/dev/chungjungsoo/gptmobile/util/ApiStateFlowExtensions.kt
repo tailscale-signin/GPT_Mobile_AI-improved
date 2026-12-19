@@ -32,8 +32,8 @@ import kotlinx.coroutines.launch
 // Start interactive presentation at a bounded 33ms cadence on every refresh rate.
 // A faster display is not evidence that rebuilding text at 120Hz improves latency.
 // Low-memory or background power-saving tiers may explicitly select 250ms.
-const val HIGH_REFRESH_FRAME_INTERVAL_MILLIS = 33L
-const val STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS = 33L
+const val HIGH_REFRESH_FRAME_INTERVAL_MILLIS = 16L
+const val STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS = 24L
 const val LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS = 250L
 
 sealed interface ApiStateFlowOutcome {
@@ -308,7 +308,7 @@ private data class PublicationPulse(val state: ApiState? = null, val error: Thro
 private fun Flow<ApiState>.withPublicationTicks(intervalMillis: Long): Flow<PublicationPulse> = channelFlow {
     val timer = launch {
         while (isActive) {
-            delay(intervalMillis.coerceIn(33L, 250L))
+            delay(intervalMillis.coerceIn(16L, 250L))
             send(PublicationPulse())
         }
     }

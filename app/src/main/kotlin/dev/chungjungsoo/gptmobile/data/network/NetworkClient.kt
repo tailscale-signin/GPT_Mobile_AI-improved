@@ -30,7 +30,11 @@ import okhttp3.ConnectionPool
 class NetworkClient @Inject constructor(
     private val httpEngine: HttpClientEngineFactory<*>
 ) {
-    private val idleConnectionPool = ConnectionPool(32, 10, TimeUnit.MINUTES)
+    // Keep the existing 32 idle-socket budget. Search fan-out cannot evict the
+    // selected model's warm socket, and protected requests never inherit it.
+    private val idleConnectionPool = ConnectionPool(20, 10, TimeUnit.MINUTES)
+    private val searchConnectionPool = ConnectionPool(8, 2, TimeUnit.MINUTES)
+    private val maskedConnectionPool = ConnectionPool(4, 2, TimeUnit.MINUTES)
     private val gatewayReadConnectionPool = ConnectionPool(8, 5, TimeUnit.MINUTES)
 
     /** Metadata recovery cannot evict the provider/streaming pool or close TLS sockets on Main. */
@@ -38,19 +42,17 @@ class NetworkClient @Inject constructor(
 
     private val client by lazy { createClient(idleConnectionPool) }
     private val foregroundSearch by lazy {
-        // Isolate search dispatch queues while reusing eligible idle provider sockets.
-        createClient(idleConnectionPool, foregroundSearch = true)
+        createClient(searchConnectionPool, foregroundSearch = true)
     }
 
-    internal suspend fun searchClient(): HttpClient =
-        if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.sequential == true) foregroundSearch else client
+    internal suspend fun searchClient(): HttpClient = foregroundSearch
 
     private val gatewayReads by lazy { createClient(gatewayReadConnectionPool) }
 
     /** Only bounded gateway GETs use this pool; mutations and event streams keep the ordinary client. */
     internal fun gatewayReadClient(): HttpClient = gatewayReads
 
-    private val maskedInference by lazy { createClient(idleConnectionPool, maskedProvider = true) }
+    private val maskedInference by lazy { createClient(maskedConnectionPool, maskedProvider = true) }
 
     internal fun maskedInferenceClient(): HttpClient = maskedInference
 

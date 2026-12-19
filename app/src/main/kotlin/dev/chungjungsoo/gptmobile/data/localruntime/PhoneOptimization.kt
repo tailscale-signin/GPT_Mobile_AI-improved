@@ -55,7 +55,7 @@ internal fun phoneOptimizationSummary(
     val retained = qualifications.filter { result ->
         result.key in keys && result.sourceRunIds.isNotEmpty() && result.sourceRunIds.all { id -> byId[id]?.let { it.key == result.key && it.finished } == true }
     }
-    val qualified = retained.filter { it.status == QualificationStatus.QUALIFIED && it.actualBackendConfirmed && it.qualityEquivalent }
+    val qualified = retained.filter { it.status == QualificationStatus.QUALIFIED && it.hasBackendEvidence && it.qualityEquivalent }
     return PhoneOptimizationSummary(
         completed = matching.count { it.finished && it.completed },
         failed = matching.count { it.finished && !it.completed },

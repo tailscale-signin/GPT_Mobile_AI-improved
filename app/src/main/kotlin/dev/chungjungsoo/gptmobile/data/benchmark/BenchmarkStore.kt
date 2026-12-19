@@ -1152,7 +1152,14 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
             loadLocked()
             val next = (listOf(trial) + mutableRuntimeTrials.value.filterNot { it.id == trial.id }).sortedWith(compareByDescending<RuntimeTrial> { it.timestamp }.thenBy { it.id }).take(MAX_BACKUP_RUNS)
             val retainedIds = next.map { it.id }.toSet()
-            val results = mutableQualifications.value.filter { retainedIds.containsAll(it.sourceRunIds) && trial.id !in it.sourceRunIds }
+            val results = mutableQualifications.value.filter { previous ->
+                // A failed, interrupted or newly unverified NPU comparison supersedes an older pass.
+                val lostNativeProof = trial.key.backend == "npu" &&
+                    trial.key == previous.key &&
+                    previous.status == QualificationStatus.QUALIFIED &&
+                    (!trial.finished || !trial.completed || trial.npuDriverDigest == null || trial.npuDriverDigest != previous.npuDriverDigest)
+                !lostNativeProof && retainedIds.containsAll(previous.sourceRunIds) && trial.id !in previous.sourceRunIds
+            }
             val invalidated = mutableQualifications.value.filterNot { it in results }.map { it.plan.id }
             dao.appendRuntimeTrial(RuntimeTrialRecord(trial.id, trial.timestamp, json.encodeToString(trial)), MAX_BACKUP_RUNS, invalidated)
             mutableRuntimeTrials.value = next
@@ -1164,7 +1171,13 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
         val failures = RuntimeReleaseGates.failures(release, result.plan.mode)
         require(failures.isEmpty()) { failures.joinToString("; ") }
         require(result.completedRuns >= 500 && result.failedRuns <= result.completedRuns / 99) { "Insufficient controlled runtime evidence" }
-        saveQualification(result.copy(status = QualificationStatus.QUALIFIED, actualBackendConfirmed = true, qualityEquivalent = true))
+        val driver = if (result.key.backend == "npu") {
+            load()
+            runtimeTrials.value.filter { it.id in result.sourceRunIds && it.completed }.map { it.npuDriverDigest }.distinct().singleOrNull()
+        } else {
+            null
+        }
+        saveQualification(result.copy(status = QualificationStatus.QUALIFIED, actualBackendConfirmed = true, qualityEquivalent = true, npuDriverDigest = driver))
     }
 
     internal suspend fun saveQualification(result: RuntimeQualificationResult) = withContext(Dispatchers.IO) {
@@ -1174,6 +1187,10 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
             val source = mutableRuntimeTrials.value.filter { it.id in result.sourceRunIds }
             require(source.size == result.sourceRunIds.size && source.all { it.finished && !it.historical && it.key == result.key }) { "Qualification evidence is missing, historical or mismatched" }
             if (result.status == QualificationStatus.QUALIFIED) {
+                require(result.hasBackendEvidence && result.qualityEquivalent) { "Native backend and quality evidence required" }
+                if (result.key.backend == "npu") {
+                    require(source.filter { it.completed }.all { it.npuDriverDigest == result.npuDriverDigest }) { "Native NPU generation or matching driver identity missing" }
+                }
                 require(source.size >= 500 && source.count { it.completed } == result.completedRuns && source.count { !it.completed } == result.failedRuns) { "Qualification counts must match the retained raw trials" }
                 require(source.filter { it.completed }.all { it.nativeMetrics?.isValid == true && it.outputCharacters > 0 && it.plan == result.plan }) { "Completed qualification trials need real native counters and output" }
             }

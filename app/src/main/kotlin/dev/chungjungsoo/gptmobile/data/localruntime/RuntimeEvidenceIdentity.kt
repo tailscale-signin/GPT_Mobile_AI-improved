@@ -16,7 +16,10 @@ internal object RuntimeEvidenceIdentity {
         val artifact = artifactDigest(File(spec.modelPath), cache)
         val artifactRuntime = if (spec.modelPath.endsWith("manifest.json")) dev.chungjungsoo.gptmobile.data.localmodel.ArtifactManifestStore.read(File(spec.modelPath)).runtime else null
         val scope = RuntimeBinaryScope.resolve(artifactRuntime, spec.accelerator, spec.visionAccelerator.takeIf { spec.isVisionEnabled }, BuildConfig.GENIEX_ENABLED)
-        val libraryDirectories = listOfNotNull(context.applicationInfo.nativeLibraryDir, spec.litertDispatchLibDir).distinct()
+        // The selected spec often predates extraction of split APK libraries. Include the actual
+        // dispatch directory and verified inventory, including ABI, in the comparison identity.
+        val qnn = if (scope == RuntimeBinaryScope.LITERT_QNN) QnnEnvironment.prepareForExecution(context) else null
+        val libraryDirectories = listOfNotNull(context.applicationInfo.nativeLibraryDir, qnn?.dispatchDir, spec.litertDispatchLibDir).distinct()
         val dispatch = libraryDirectories.flatMapIndexed { index, path ->
             File(path).listFiles().orEmpty().filter { scope.includesLibrary(it.name) }.map { file ->
                 "$index:${file.name}:" + PackageDigest.journalIdentity(file, cache)
@@ -26,7 +29,8 @@ internal object RuntimeEvidenceIdentity {
             deviceIdentity = hash("${Build.MANUFACTURER}|${Build.MODEL}|${Build.SOC_MODEL}|${android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID)}"),
             firmwareDigest = hash(Build.FINGERPRINT),
             runtimeIdentity = scope.identity(RuntimeBinaryVersions(BuildConfig.LITERT_LM_VERSION, BuildConfig.QAIRT_VERSION, BuildConfig.GENIEX_VERSION, RuntimeCapabilityRegistry.GGUF_REVISION)),
-            dispatchDigest = hash(dispatch),
+            dispatchDigest = if (qnn == null) hash(dispatch) else hash(listOf(dispatch, qnn.processAbi, qnn.libraryDigestStatus, qnn.libraryInventory.sorted()).joinToString("|")),
+            suiteVersion = if (qnn?.isReady == true && qnn.libraryDigestStatus == "TRUSTED_HASH_PASS" && qnn.libraryInventory.isNotEmpty()) 2 else 1,
             artifactDigest = artifact,
             backend = spec.accelerator,
             visionBackend = spec.visionAccelerator.takeIf { spec.isVisionEnabled },

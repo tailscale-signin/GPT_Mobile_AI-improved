@@ -31,9 +31,10 @@ internal fun phoneWorkloadRecommendation(
         val reason = when {
             key.comparisonCohort() != anchor.comparisonCohort() -> "Different sampler, model, device, runtime or workload"
             result == null || result.status != QualificationStatus.QUALIFIED -> "Quality, cancellation and recovery qualification required"
-            !result.actualBackendConfirmed || !result.qualityEquivalent -> "Processor execution or output quality is unverified"
+            !result.hasBackendEvidence || !result.qualityEquivalent -> "Processor execution or output quality is unverified"
             result.plan.mode != LocalExecutionMode.SINGLE -> "This execution mode requires a separate comparison"
             result.sourceRunIds.isEmpty() || result.sourceRunIds.distinct().size != result.sourceRunIds.size || source.any { it == null || it.key != key || it.plan != result.plan } -> "Matching source measurements are unavailable"
+            key.backend == "npu" && source.any { it?.completed == true && it.npuDriverDigest != result.npuDriverDigest } -> "Matching native NPU execution evidence is unavailable"
             source.none { it?.completed == true } -> "No successful source measurement"
             result.plan.artifactDigest != key.artifactDigest || result.plan.contextTokens != key.contextTokens || result.plan.languageBackend != key.backend -> "Plan identity does not match its measurements"
             workload in setOf(OptimizationWorkload.LONG_REPLIES, OptimizationWorkload.BALANCED) && source.none { it?.sustained == true && it.completed } -> "Sustained source measurements required"

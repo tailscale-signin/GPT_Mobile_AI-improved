@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Execute profile reasoning, provider control serialization and frozen dispatch on the host JVM.
 
-Whole policy and receipt owners are compiled. Source-exact declarations supply pure output
-admission and wire DTOs. Ports isolate Android/tool/orchestration types; no Android UI,
+Whole policy, route telemetry, privacy context and receipt owners are compiled. Source-exact
+declarations supply retry configuration, pure output admission and wire DTOs. Ports isolate the
+clock, logging, profile revision and Android/tool/orchestration types. No Android UI,
 provider effectiveness, network dispatch or persisted database behavior is qualified here.
 """
 import argparse
@@ -54,6 +55,8 @@ def main():
         return selected
 
     owners = [
+        'agent/provider/ProviderCredentialRotation', 'network/ProviderRouteTelemetry', 'readiness/ConfiguredInferenceRoute', 'readiness/ReadinessInvalidation', 'privacy/ConversationPrivacyContext',
+        'network/ProviderRouteHealth', 'readiness/ReadinessHints', 'readiness/ReadinessSettings', 'agent/provider/OpenAiPromptCache',
         'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
@@ -70,6 +73,7 @@ def main():
         whole(base + name + '.kt')
     whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/domain/model/OpenRouterSettings.kt')
     tests = [
+        'agent/provider/ProviderCredentialRotationTest', 'network/ProviderRouteTelemetryTest', 'network/ProviderRouteHealthTest', 'readiness/ComposerActivityTest', 'readiness/ReadinessSettingsTest', 'agent/provider/OpenAiPromptCacheTest', 'openrouter/OpenRouterCatalogLimitsTest',
         'openrouter/OpenRouterWorkspaceContractTest', 'openrouter/OpenRouterPresenceTest',
         'github/GitHubMechanicalStageBudgetTest', 'agent/provider/GitHubReasoningPolicyTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest',
         'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
@@ -79,9 +83,15 @@ def main():
     ]
     for name in tests:
         whole(testbase + name + '.kt')
+    whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/StreamPresentationPolicy.kt')
+    whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/StreamPresentationPolicyTest.kt')
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     declarations = {
+        'RetryConfig.kt': header('network') + 'object ResilientStreamingClient {\n' +
+            declaration('network/ResilientStreamingClient.kt', '    data class RetryConfig(', '\n\n') + '\n}\n',
+        'GatewayExclusiveConnectionKey.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.research.researchHash\n' +
+            declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal fun gatewayExclusiveConnectionKey(', '\n\n'),
         'ResponseDetail.kt': header('agent') + declaration('agent/ResponseDetail.kt', '@Serializable\nenum class ResponseDetail {', '\n\n    fun instruction(') + '\n}\n',
         'GatewayExclusiveTurn.kt': header('network.gateway') + declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal class GatewayExclusiveTurn(', '\n/** A successful HTTP response'),
         'GatewayAvailabilityModel.kt': header('network.gateway') + declaration('network/gateway/GatewayAvailability.kt', 'internal fun validGatewayAvailabilityModel(', '\n\n'),
@@ -100,6 +110,7 @@ def main():
     for name, body in declarations.items():
         (source / name).write_text(body)
     ports = {
+        'RouteDiagnosticPort.kt': header('diagnostics') + 'object AppLogRecorder { fun record(tag:String,message:String) {} }\n',
         'DiagnosticPorts.kt': header('diagnostics') + 'object DiagnosticRecordChunks { fun sha256(value:String)=java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) } }\n',
         'GitHubPorts.kt': header('github') + '''
 enum class GitHubIntelligenceLevel { INSTANT, INTELLIGENT, DEEP_ENGINEERING, MAXIMUM_INTELLIGENCE }
@@ -109,6 +120,9 @@ fun String.githubOperationFamily() = this
 ''',
         'ContextPorts.kt': header('context') + '''
 class PlannedContextCapacity
+internal object ConfiguredDispatchAuthority {
+    fun profileRevision(profile:dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2) = profile.hashCode().toString()
+}
 class ConversationTurn
 class ReasoningAdmissionException(val requested:ReasoningMode): IllegalArgumentException()
 object RequestLimitResolver { data class Result(val tokens:Int?); fun output(preferred:Int?, maximum:Int?) = Result(listOfNotNull(preferred, maximum).minOrNull()) }
@@ -125,7 +139,14 @@ data class AgentToolDefinition(val name:String, val description:String="", val i
 interface AgentTool { val definition:AgentToolDefinition }
 sealed interface ToolResultContent { data class Json(val value:JsonElement):ToolResultContent }
 data class AgentToolResult(val callId:String, val content:ToolResultContent, val isError:Boolean=false, val executionReceipt:JsonObject?=null)
-sealed interface ProviderEvent { data class ToolCall(val callId:String,val name:String,val arguments:JsonObject):ProviderEvent; data class Failed(val errorCode:String?=null,val failureDetails:JsonObject?=null):ProviderEvent }
+sealed interface ProviderEvent {
+    data class ToolCall(val callId:String,val name:String,val arguments:JsonObject):ProviderEvent
+    data class ToolResult(val call:ToolCall,val result:AgentToolResult):ProviderEvent
+    data class TextDelta(val text:String):ProviderEvent
+    data class Usage(val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null,val cachedPromptTokens:Int?=null,val advisoryRole:String?=null):ProviderEvent
+    data class Failed(val message:String="",val errorCode:String?=null,val failureDetails:JsonObject?=null):ProviderEvent
+    data object Completed:ProviderEvent
+}
 data class AgentToolExchange(val calls:List<ProviderEvent.ToolCall>,val results:List<AgentToolResult>)
 interface AgentProviderSession { val handlesToolsInternally:Boolean get()=false; val supportsIntelligenceRunControl:Boolean get()=false; val supportsAnswerOnlySynthesis:Boolean get()=false; val handlesToolResultRecovery:Boolean get()=false; fun streamRound(tools:List<AgentToolDefinition>,exchanges:List<AgentToolExchange>):Flow<ProviderEvent> }
 class CombinedExecutionContext(val plan:Plan?=null,val role:String="") { class Plan { fun outputTokens(role:String):Int=4096 } }
@@ -138,7 +159,9 @@ class TaskObjectiveScope: AbstractCoroutineContextElement(Key) { companion objec
         'NetworkPorts.kt': header('network') + '''
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
-data class ProviderRequestConfig(val apiUrl:String, val token:String?, val providerType:String?=null, val selectedModel:String?=null, val profileRevision:String?=null, val configuredProfileReasoning:Boolean?=null, val allowReasoning:Boolean=true, val reasoningMode:ReasoningMode=ReasoningMode.AUTO, val maximizeReasoning:Boolean=false, val requestedIntelligenceEffort:IntelligenceEffort?=null, val reasoningPreferenceSource:String?=null, val reasoningCapabilityRouting:String?=null, val reasoningFallbackCandidatesPresent:Boolean=false, val reasoningControlIntentionallyOmitted:Boolean=false)
+object ProviderElapsedClock { fun now()=System.nanoTime()/1_000_000L }
+data class ProviderResponseTiming(val responseHeadersMs:Long?=null)
+data class ProviderRequestConfig(val apiUrl:String, val token:String?, val providerType:String?=null, val selectedModel:String?=null, val profileRevision:String?=null, val configuredProfileReasoning:Boolean?=null, val allowReasoning:Boolean=true, val reasoningMode:ReasoningMode=ReasoningMode.AUTO, val maximizeReasoning:Boolean=false, val requestedIntelligenceEffort:IntelligenceEffort?=null, val reasoningPreferenceSource:String?=null, val reasoningCapabilityRouting:String?=null, val reasoningFallbackCandidatesPresent:Boolean=false, val reasoningControlIntentionallyOmitted:Boolean=false,val requestRole:String="primary",val requireGatewayConversation:Boolean=false,val gatewayExclusiveLevel:String?=null,val freeProvider:String?=null)
 '''
     }
     for name, body in ports.items():
@@ -155,7 +178,7 @@ data class ProviderRequestConfig(val apiUrl:String, val token:String?, val provi
         (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(compiled.stdout+compiled.stderr)
         return compiled.returncode
-    command = ['java','-ea','-Xmx256m','-cp',os.pathsep.join([str(out/'tests.jar'),cp]),'org.junit.runner.JUnitCore',*['dev.chungjungsoo.gptmobile.data.'+name.replace('/','.') for name in tests]]
+    command = ['java','-ea','-Xmx256m','-cp',os.pathsep.join([str(out/'tests.jar'),cp]),'org.junit.runner.JUnitCore','dev.chungjungsoo.gptmobile.util.StreamPresentationPolicyTest',*['dev.chungjungsoo.gptmobile.data.'+name.replace('/','.') for name in tests]]
     receipt['commands'].append(command)
     tested = subprocess.run(command,capture_output=True,text=True)
     logs=tested.stdout+tested.stderr

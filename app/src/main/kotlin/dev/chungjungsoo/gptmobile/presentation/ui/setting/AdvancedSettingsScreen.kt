@@ -123,8 +123,8 @@ private fun SmartReadinessPanel(settings: dev.chungjungsoo.gptmobile.data.readin
     var expanded by remember { mutableStateOf(false) }
     SettingsPanel("Smart Readiness") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Prepare when typing", Modifier.weight(1f))
-            SettingsHelpIcon("Prepares selected provider connections, tool metadata and memory infrastructure before Send. Draft text is never sent. Optional preparation cannot hold up your message. Metered-network preference is respected.", title = "Smart Readiness")
+            Text("Prepare selected models", Modifier.weight(1f))
+            SettingsHelpIcon("Balanced mode starts preparing selected provider connections when you open a saved chat. Minimal mode waits for typing before warming connections. Draft text stays on your device.", title = "Smart Readiness")
             Switch(settings.enabled, { enabled -> viewModel.updateReadiness { it.copy(enabled = enabled) } })
         }
         androidx.compose.material3.TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide options" else "Options") }
@@ -133,6 +133,11 @@ private fun SmartReadinessPanel(settings: dev.chungjungsoo.gptmobile.data.readin
                 Text("Predict memory while typing", Modifier.weight(1f))
                 SettingsHelpIcon("Read-only, on-device lexical preview. Drafts are not sent to a model or saved by readiness. Existing memory privacy still applies.", title = "Memory preview")
                 Switch(settings.predictMemory, { enabled -> viewModel.updateReadiness { it.copy(predictMemory = enabled) } }, enabled = settings.enabled)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("OpenAI prompt cache routing", Modifier.weight(1f))
+                SettingsHelpIcon("Send a temporary, random routing key with supported OpenAI requests so repeated prefixes in a saved chat can share a cache. Private and temporary chats are excluded. This leaves provider retention settings unchanged.", title = "OpenAI prompt cache routing")
+                Switch(settings.routeOpenAiPromptCache, { enabled -> viewModel.updateReadiness { it.copy(routeOpenAiPromptCache = enabled) } }, enabled = settings.enabled)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Warm on metered networks", Modifier.weight(1f))

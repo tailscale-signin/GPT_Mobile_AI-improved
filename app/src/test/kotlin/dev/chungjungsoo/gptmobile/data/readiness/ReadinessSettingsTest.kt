@@ -13,7 +13,8 @@ class ReadinessSettingsTest {
         assertTrue(legacy.enabled)
         assertFalse(legacy.predictMemory)
         assertFalse(legacy.warmMeteredNetworks)
-        val selected = legacy.copy(enabled = true, predictMemory = true, strategy = PreparationStrategy.MINIMAL_RESOURCES, cacheGeneration = 4)
+        assertFalse(legacy.routeOpenAiPromptCache)
+        val selected = legacy.copy(enabled = true, predictMemory = true, routeOpenAiPromptCache = true, strategy = PreparationStrategy.MINIMAL_RESOURCES, cacheGeneration = 4)
         assertEquals(selected, Json.decodeFromString<ReadinessSettings>(Json.encodeToString(selected)))
     }
 }

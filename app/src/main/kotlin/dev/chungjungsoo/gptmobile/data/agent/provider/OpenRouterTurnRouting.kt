@@ -33,7 +33,14 @@ internal data class OpenRouterTurnRouting(
             }
             val selectedModelOnly = constraints.lockSelectedRoute || requestedSort != null
             val models = configuredModels.takeIf {
-                globalCatalog && !selectedModelOnly && role in setOf("primary", "github-output-continuation")
+                globalCatalog &&
+                    !selectedModelOnly &&
+                    policy.allowFallbacks != false &&
+                    !constraints.sourceTranslation &&
+                    !constraints.requireGatewayConversation &&
+                    constraints.gatewayExclusiveLevel == null &&
+                    constraints.combined == null &&
+                    role in setOf("primary", "github-output-continuation")
             }.orEmpty()
             val fixedModel = model.isNotBlank() &&
                 !model.startsWith("~") &&

@@ -98,7 +98,7 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                         val matching = qualifications.filter { result ->
                             result.plan.id in active.decision?.candidateIds.orEmpty() &&
                                 result.status == dev.chungjungsoo.gptmobile.data.localruntime.QualificationStatus.QUALIFIED &&
-                                result.actualBackendConfirmed &&
+                                result.hasBackendEvidence &&
                                 result.qualityEquivalent &&
                                 result.plan.artifactDigest == active.decision?.selected?.artifactDigest &&
                                 result.plan.contextTokens == active.engineSpec?.maxTokens
@@ -189,13 +189,17 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                 PhoneOptimizationPanel(optimization, hardware, trials, qualifications, comparison == null && !busy, viewModel::startOptimization, viewModel::refresh)
                 comparisonError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 if (trials.isNotEmpty()) {
+                    val recent = trials.filterNot { it.warmup }.take(8)
+                    if (recent.any { it.key.backend == "npu" && it.completed && it.npuDriverDigest == null }) {
+                        Text("NPU requested · Native execution is unverified. These timings describe the response only.", style = MaterialTheme.typography.bodySmall)
+                    }
                     Row(Modifier.fillMaxWidth()) {
-                        Text("Plan", Modifier.weight(1.3f), style = MaterialTheme.typography.labelSmall)
+                        Text("Requested", Modifier.weight(1.3f), style = MaterialTheme.typography.labelSmall)
                         Text("Decode /s", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
                         Text("Prefill /s", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
                         Text("First ms", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
                     }
-                    trials.filterNot { it.warmup }.take(8).forEach { trial ->
+                    recent.forEach { trial ->
                         Row(Modifier.fillMaxWidth()) {
                             Text(
                                 "${trial.key.backend.uppercase()} ${if (trial.key.speculativeDecoding == true) "MTP?" else ""}${if (!trial.finished) {
@@ -213,7 +217,7 @@ internal fun LocalRuntimeSettingsCard(viewModel: LocalRuntimeSettingsViewModel, 
                             Text(trial.firstVisibleAnswerMs?.toString() ?: "—", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text("${trials.count { it.finished && !it.completed }} failed · ${trials.count { it.historical }} historical · ${qualifications.count { it.status == dev.chungjungsoo.gptmobile.data.localruntime.QualificationStatus.QUALIFIED }} qualified plans", style = MaterialTheme.typography.bodySmall)
+                    Text("${trials.count { it.finished && !it.completed }} failed · ${trials.count { it.historical }} historical · ${qualifications.count { it.hasBackendEvidence && it.qualityEquivalent && it.status == dev.chungjungsoo.gptmobile.data.localruntime.QualificationStatus.QUALIFIED }} qualified plans", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = viewModel::clearRuntimeEvidence, enabled = comparison == null && !busy) { Text("Clear runtime evidence") }
                 }
             }

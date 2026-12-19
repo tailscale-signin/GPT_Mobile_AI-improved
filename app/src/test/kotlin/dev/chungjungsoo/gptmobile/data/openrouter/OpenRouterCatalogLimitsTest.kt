@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +9,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenRouterCatalogLimitsTest {
+    @Test fun fallbackKeepsOnlyAuthorizedModelsWithTheCompleteRequestContract() {
+        val ready = OpenRouterModelItem(
+            "a/ready",
+            contextLength = 4096,
+            topProvider = OpenRouterTopProvider(maxCompletionTokens = 1024),
+            supportedParameters = listOf("reasoning", "tools", "structured_outputs"),
+            architecture = Json.parseToJsonElement("""{"input_modalities":["text","image"]}""").jsonObject,
+            reasoning = OpenRouterReasoningCapabilities(supportedEfforts = listOf("high"))
+        )
+        val entries = listOf(
+            ready.copy(id = "primary"),
+            ready.copy(id = "text", architecture = null),
+            ready.copy(id = "no-schema", supportedParameters = listOf("reasoning", "tools")),
+            ready.copy(id = "no-tools", supportedParameters = listOf("reasoning", "structured_outputs")),
+            ready.copy(id = "small", contextLength = 4095),
+            ready.copy(id = "openrouter/auto"),
+            ready.copy(id = "unknown-effort", reasoning = null),
+            ready,
+            ready.copy(id = "b/ready"),
+            ready.copy(id = "not-authorized")
+        )
+        OpenRouterCatalogLimits.remember(entries)
+        val configured = entries.dropLast(1).map { it.id } + ready.id + "unknown"
+        fun eligible(url: String?, input: Int) = OpenRouterCatalogLimits.compatibleFallbacks(
+            url, "primary", configured, input, 1024, requiresTools = true, requiresSchema = true, requiresImages = true, reasoningEffort = "high"
+        )
+        assertEquals(listOf("a/ready", "b/ready"), eligible(null, 3072))
+        assertTrue(eligible("https://custom.example/api/v1", 3072).isEmpty())
+        assertTrue(eligible(null, -1).isEmpty())
+        assertTrue(eligible(null, Int.MAX_VALUE).isEmpty())
+    }
+
     @Test fun generationOverridesPreserveHintsButProviderSelectionAndUnknownOptionsDoNot() {
         OpenRouterCatalogLimits.remember(listOf(OpenRouterModelItem("audit/generation", contextLength = 8192, topProvider = OpenRouterTopProvider(maxCompletionTokens = 2048), supportedParameters = listOf("reasoning"))))
         val generation = "{\"temperature\":0.0,\"stream\":true,\"max_tokens\":768}"

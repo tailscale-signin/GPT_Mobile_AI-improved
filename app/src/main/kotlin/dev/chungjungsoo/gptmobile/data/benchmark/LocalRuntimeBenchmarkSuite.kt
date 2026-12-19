@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferenceMetrics
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalSamplerConfig
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalWorkloadAdmission
+import dev.chungjungsoo.gptmobile.data.localruntime.NpuSmokeCheck
 import dev.chungjungsoo.gptmobile.data.localruntime.QualificationStatus
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeEvidenceIdentity
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeQualificationResult
@@ -159,6 +160,17 @@ class LocalRuntimeBenchmarkSuite @Inject constructor(
         var completed = false
         var failure: String? = null
         var characters = 0
+        var npuDriverDigest: String? = null
+        val npu = key.backend == "npu"
+        var generationStart: Long? = null
+        var previousRequest: String? = null
+        fun checkAdmission() {
+            if (!npu) return
+            check(NpuSmokeCheck.hasHeadroom(LocalWorkloadAdmission.memorySnapshot(context), spec.admissionReserveBytes, dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.reservedBytes)) {
+                "MEMORY_ADMISSION_REJECTED: insufficient headroom for a local inference check"
+            }
+            check(runtime.getHardwareState().allowsOptionalWork) { "Local inference check paused for device pressure" }
+        }
         try {
             withTimeout(120_000) {
                 while (true) {
@@ -169,6 +181,7 @@ class LocalRuntimeBenchmarkSuite @Inject constructor(
                     delay(10_000)
                 }
             }
+            checkAdmission()
             withTimeout(90_000) {
                 wasCold = cold || !runtime.isEngineLoaded(spec)
                 if (cold) runtime.unloadEngine()
@@ -177,6 +190,11 @@ class LocalRuntimeBenchmarkSuite @Inject constructor(
                 runtime.loadEngine(spec)
                 check(runtime.loadedEngineSpec()?.accelerator == spec.accelerator) { "Backend fallback excluded this candidate from the comparison" }
                 loadMs = SystemClock.elapsedRealtime() - loadStart
+            }
+            checkAdmission()
+            previousRequest = runtime.latestExecutionReceipt?.runtimeRequestId
+            generationStart = SystemClock.elapsedRealtime()
+            withTimeout(NpuSmokeCheck.DEADLINE_MS) {
                 runtime.createConversation(
                     LocalConversationConfig(
                         sampler = LocalSamplerConfig(1, 1f, 0f),
@@ -184,34 +202,58 @@ class LocalRuntimeBenchmarkSuite @Inject constructor(
                         initialMessages = emptyList(),
                         maxOutputTokens = minOf(128, (spec.maxTokens / 4).coerceAtLeast(1)),
                         thinkingEnabled = false,
+                        allowAutomaticRecovery = false,
                         speculativeDecoding = spec.speculativeDecoding
                     )
                 )
                 val prompt = "Summarize these observations in plain language, preserving the numbers: " +
                     (1..(band / 16)).joinToString(" ") { "Observation $it: the test collected three samples during the morning and two during the afternoon." }
-                val output = collectLocalBenchmarkOutput(runtime.sendMessage(prompt), onOutputCharacters = { characters = it }) { metrics = it }
+                val output = collectLocalBenchmarkOutput(runtime.sendMessage(prompt), onOutputCharacters = {
+                    characters = it
+                    check(!npu || it <= NpuSmokeCheck.MAX_CHARACTERS) { "Local inference check exceeded its output limit" }
+                }) { metrics = it }
                 completed = output.completed
                 failure = output.failure
                 output.failure?.let { message ->
                     val error = IllegalStateException(message)
-                    if (error.isLocalMemoryAdmissionFailure()) throw error
+                    if (error.isLocalMemoryAdmissionFailure() || npu && warmup) throw error
                 }
             }
         } catch (cancelled: CancellationException) {
-            failure = "Cancelled or timed out"
+            failure = if (generationStart == null) "Preparation or load cancelled or timed out" else "Inference cancelled or timed out"
             throw cancelled
         } catch (error: Exception) {
             failure = error.message ?: "Local inference failed"
             // One rejected native load is sufficient evidence that this configuration
             // cannot benchmark under the current memory budget. Save the failed trial,
             // then stop instead of running eleven identical failed trials.
-            if (error.isLocalMemoryAdmissionFailure()) throw error
+            if (error.isLocalMemoryAdmissionFailure() || npu && warmup) throw error
         } finally {
             val hardware = runtime.getHardwareState()
             withContext(NonCancellable) {
+                val started = generationStart
+                val cleanup = if (npu && started != null) {
+                    val execution = runtime.latestExecutionReceipt
+                    val finished = SystemClock.elapsedRealtime()
+                    val receipt = runtime.cleanupAfterRequest("npu_comparison")
+                    if (!receipt.safeForSuccessor) {
+                        completed = false
+                        failure = "Native cleanup could not be confirmed"
+                        runtime.quarantineAfterUnconfirmedCleanup(requireNotNull(failure))
+                    }
+                    val driver = NpuSmokeCheck.confirmedDriver(key, execution, receipt, previousRequest, started, finished, completed && failure == null, characters)
+                    if (driver != null && RuntimeEvidenceIdentity.key(context, spec, spec.samplerIdentity) == key) {
+                        npuDriverDigest = RuntimeEvidenceIdentity.hash(driver)
+                    }
+                    receipt
+                } else {
+                    runtime.closeConversation()
+                    null
+                }
                 store.saveRuntimeTrial(
                     RuntimeTrial(
                         id = trialId, key = key, plan = plan, timestamp = System.currentTimeMillis(),
+                        npuDriverDigest = npuDriverDigest,
                         completed = completed && failure == null && characters > 0, nativeMetrics = metrics?.native,
                         firstVisibleAnswerMs = metrics?.firstVisibleAnswerMs, loadMs = loadMs, durationMs = SystemClock.elapsedRealtime() - start,
                         failure = failure, thermalState = hardware.thermalState.name, batteryPercent = hardware.batteryPct, charging = hardware.isCharging,
@@ -219,7 +261,7 @@ class LocalRuntimeBenchmarkSuite @Inject constructor(
                         promptTokenBand = band, conversationReused = false, outputCharacters = characters, requestedOutputTokens = minOf(128, (spec.maxTokens / 4).coerceAtLeast(1)), appCommit = BuildConfig.APP_COMMIT
                     )
                 )
-                runtime.closeConversation()
+                check(cleanup?.safeForSuccessor != false) { "Local comparison stopped because native cleanup is unconfirmed" }
             }
         }
     }

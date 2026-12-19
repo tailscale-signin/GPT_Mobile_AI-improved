@@ -115,11 +115,7 @@ class GoogleAPIImpl @Inject constructor(
                 }
 
                 ResilientStreamingClient.executeWithRetry(
-                    config = ResilientStreamingClient.RetryConfig(
-                        maxAttempts = 3,
-                        initialDelayMs = 500L,
-                        maxDelayMs = 4_000L
-                    ),
+                    config = ProviderRouteTelemetry.retries(config, ResilientStreamingClient.RetryConfig(maxAttempts = 3, initialDelayMs = 500L, maxDelayMs = 4_000L)),
                     shouldRetry = { !receivedPayload && !completed },
                     onRetry = { attempt, delayMs, reason ->
                         AppLogRecorder.record(

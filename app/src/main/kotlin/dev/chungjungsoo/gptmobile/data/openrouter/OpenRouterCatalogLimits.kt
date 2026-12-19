@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.data.openrouter
 
 import java.net.URI
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Catalog hints are not confirmation of the eventual routed server settings. */
 internal object OpenRouterCatalogLimits {
@@ -18,7 +20,9 @@ internal object OpenRouterCatalogLimits {
         val reasoningEfforts: Set<String> = emptySet(),
         val reasoningMandatory: Boolean? = null,
         val observedAtMillis: Long = 0,
-        val reasoningObjectAdvertised: Boolean = false
+        val reasoningObjectAdvertised: Boolean = false,
+        val structuredOutputs: Boolean = false,
+        val imageInput: Boolean = false
     )
     const val MAX_AGE_MILLIS = 3_600_000L
 
@@ -50,7 +54,9 @@ internal object OpenRouterCatalogLimits {
                     model.reasoning?.supportedEfforts.orEmpty().filterTo(linkedSetOf()) { it in setOf("none", "minimal", "low", "medium", "high", "xhigh", "max") },
                     model.reasoning?.mandatory,
                     observedAtMillis,
-                    "reasoning" in model.supportedParameters.orEmpty()
+                    "reasoning" in model.supportedParameters.orEmpty(),
+                    "structured_outputs" in model.supportedParameters.orEmpty(),
+                    (model.architecture?.get("input_modalities") as? JsonArray)?.contains(JsonPrimitive("image")) == true
                 )
             }
         )
@@ -63,15 +69,38 @@ internal object OpenRouterCatalogLimits {
         remember(models, observedAtMillis, wallTimeMillis, monotonicMillis)
     }
 
-    fun compatibleFallbacks(url: String?, primary: String, candidates: List<String>, promptTokens: Int, outputTokens: Int, requiresTools: Boolean): List<String> =
-        candidates.distinct().filter { candidate ->
-            val capability = forRequest("OPENROUTER", url, candidate)
+    /** Filter the user's ordered alternatives against one fresh snapshot. No second submission. */
+    fun compatibleFallbacks(
+        url: String?,
+        primary: String,
+        candidates: List<String>,
+        promptTokens: Int,
+        outputTokens: Int,
+        requiresTools: Boolean,
+        requiresSchema: Boolean = false,
+        requiresImages: Boolean = false,
+        reasoningEnabled: Boolean? = null,
+        reasoningEffort: String? = null
+    ): List<String> {
+        if (promptTokens < 0 || outputTokens <= 0 || !officialEndpoint(url)) return emptyList()
+        val current = snapshot
+        if (current.observedAtMillis <= 0 || now() - current.time !in 0..MAX_AGE_MILLIS) return emptyList()
+        return candidates.distinct().filter { candidate ->
+            val capability = current.models[candidate] ?: return@filter false
             candidate != primary &&
-                capability != null &&
+                candidate.isNotBlank() &&
+                !candidate.startsWith("~") &&
+                candidate !in setOf("openrouter/auto", "openrouter/free") &&
                 (capability.context ?: 0) >= promptTokens.toLong() + outputTokens &&
                 (capability.output ?: 0) >= outputTokens &&
-                (!requiresTools || capability.toolsSupported)
+                (!requiresTools || capability.toolsSupported) &&
+                (!requiresSchema || capability.structuredOutputs) &&
+                (!requiresImages || capability.imageInput) &&
+                (reasoningEnabled != false || capability.reasoningMandatory != true) &&
+                (reasoningEnabled == null && reasoningEffort == null || capability.reasoningObjectAdvertised) &&
+                (reasoningEffort == null || reasoningEffort in capability.reasoningEfforts)
         }
+    }
 
     fun forRequest(provider: String, url: String?, model: String, routing: String? = null, monotonicMillis: Long = now()): Limits? = observation(provider, url, model, routing, monotonicMillis).limits
 

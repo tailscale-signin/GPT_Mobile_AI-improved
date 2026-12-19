@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f174b3d4515c93e57e09a23bb8f9add985aaaf48e6133cb05dbb242956fc971b",
+  "source_digest": "0c2c4dd02208607e63bc46a8659d594bf9f8988c0ce64315d2ebfd836be23a36",
   "file_count": 4141,
-  "indexed_line_count": 738413,
+  "indexed_line_count": 738414,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 509,
-      "indexed_line_count": 96365
+      "indexed_line_count": 96366
     },
     {
       "id": "research",
@@ -9918,8 +9918,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "aeb22fad98ba92fbcef7e85585f668ea4510e6b8ad84ef5c8db9d54279fbae1b",
-      "indexed_lines": 1906
+      "sha256": "9ce10fdfba210a019d8ec9a98e1ac0944fcbc8f69bc31a3ca48219e3ad6ebcf2",
+      "indexed_lines": 1907
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceExcerpts.kt",
@@ -22147,7 +22147,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ef36d463b2bc73597f195393d7dfef95f9fcd066bb0f26059f77cb3e414f9c88",
+      "sha256": "cd5ce2d548bf87c642703991d8d427e9aaab71f35befbeab62f2c138dcbde110",
       "indexed_lines": 386
     },
     {

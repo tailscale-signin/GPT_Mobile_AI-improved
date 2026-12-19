@@ -272,8 +272,9 @@ internal class GitHubEvidenceBook(
                 saved["shared_result"] == JsonPrimitive(true) &&
                 saved["dispatched"] == JsonPrimitive(false) &&
                 saved["error_code"] != JsonPrimitive("GITHUB_CHOICE_PENDING")
-            val validId = id == "ev_" + digest("$binding|$callId").take(24) ||
-                terminalDecision && id == "ev_" + digest("$binding|$callId|decision-terminal").take(24)
+            val originalId = "ev_" + digest("$binding|$callId").take(24)
+            val decisionId = "ev_" + digest("$binding|$callId|decision-terminal").take(24)
+            val validId = id == originalId || (terminalDecision && id == decisionId)
             check(saved["binding"] == JsonPrimitive(binding) && callId != null && validId) { "Evidence recovery binding changed" }
             val savedEpoch = (saved["epoch"] as? JsonPrimitive)?.longOrNull ?: 0
             if (savedEpoch >= epoch && saved["head_observation"] == JsonPrimitive(true)) {

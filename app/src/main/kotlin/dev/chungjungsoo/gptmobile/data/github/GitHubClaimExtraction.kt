@@ -56,6 +56,20 @@ internal object GitHubClaimExtraction {
 
     fun rejectedDecision(failure: Failure): ProviderLimitDecision? = failure.providerFailure?.providerLimit?.takeIf { failure.rejectionRecoveryAllowed }
 
+    /** A fresh tool-free extraction can recover one accepted, interrupted stream. */
+    fun canRecoverStream(failure: Failure): Boolean {
+        val event = failure.providerFailure ?: return false
+        val details = event.failureDetails ?: return false
+        return !event.transportComplete && event.providerLimit == null &&
+            event.errorCode in setOf("CONNECTION_ABORTED", "TRANSPORT_EOF", "STREAM_INTERRUPTED", "INCOMPLETE_PROVIDER_STREAM", "NETWORK_TIMEOUT") &&
+            details["remote_acceptance"] in setOf(JsonPrimitive("YES"), JsonPrimitive("ACCEPTED")) &&
+            details["generation_completed"] != JsonPrimitive(true) &&
+            details["requires_reconciliation"] != JsonPrimitive(true) &&
+            details["automatic_retry_allowed"] != JsonPrimitive(false) &&
+            failure.observations?.get("claim_extraction_unexpected_operation") == JsonPrimitive(false) &&
+            failure.observations?.get("claim_extraction_completed") == JsonPrimitive(false)
+    }
+
     /** One claim is the minimum batch; repeating a smaller-batch instruction cannot repair it. */
     fun outputLimitRecovery(observations: JsonObject?): String =
         if ((observations?.get("claim_extraction_max_claims") as? JsonPrimitive)?.intOrNull == 1) {
@@ -106,6 +120,12 @@ internal object GitHubClaimExtraction {
             try {
                 return collect(current, openVerifier, computationDispatcher, attempt)
             } catch (failure: Failure) {
+                if (repair.reserveStreamRecovery(failure)) {
+                    // Persist the allowance before a new invocation. The original
+                    // response stays unverified and no tool actions are replayed.
+                    saveRepair(repair.checkpoint())
+                    continue
+                }
                 if (rejectionRecovery.retry(failure, now, validate, reserve = {
                         repair.reserveRejectionWait()
                         saveRepair(repair.checkpoint())
@@ -145,6 +165,7 @@ internal object GitHubClaimExtraction {
             put("claim_extraction_response_characters", response.length.coerceAtMost(MAX_OUTPUT_CHARACTERS))
             put("claim_extraction_max_claims", request.maxClaims)
             put("claim_extraction_completed", complete)
+            put("claim_extraction_unexpected_operation", unexpectedOperation)
         }
         fun interrupted(event: ProviderEvent.Failed, allowRejection: Boolean = true, code: String = event.errorCode ?: "GITHUB_EXTRACTION_FAILED") = Failure(
             code,
@@ -216,6 +237,9 @@ internal object GitHubClaimExtraction {
                             put("request_replay_allowed", false)
                             put("logical_continuation_allowed", false)
                             put("retryable", false)
+                            // A response delta establishes acceptance of this
+                            // tool-free generation when the adapter has no stronger receipt.
+                            if (provider?.failureDetails?.get("remote_acceptance") == null) put("remote_acceptance", "YES")
                         }
                         if (unknown) {
                             put("retryable", false)
@@ -234,7 +258,9 @@ internal object GitHubClaimExtraction {
         val terminalFailure = failure
         val completedLimit = terminalFailure != null && !repairProhibited
         if (terminalFailure != null && !completedLimit) throw interrupted(terminalFailure)
-        if (!complete && !completedLimit) throw Failure("GITHUB_EXTRACTION_FAILED", incompleteProviderFailure())
+        if (!complete && !completedLimit) {
+            throw interrupted(incompleteProviderFailure(receivedProviderOutput), allowRejection = false)
+        }
         if (unexpectedOperation) {
             val observed = terminalFailure ?: ProviderEvent.Failed("Evidence formatting attempted an operation.", errorCode = "TOOL_PROTOCOL_INVALID_FRAME", transportComplete = true)
             throw Failure(observed.errorCode ?: "GITHUB_EXTRACTION_FAILED", observed)
@@ -308,7 +334,7 @@ internal object GitHubClaimExtraction {
 
     private val JSON_FENCE = Regex("""\A```(?:json)?\r?\n([\s\S]*)\r?\n```\z""", RegexOption.IGNORE_CASE)
 
-    private fun incompleteProviderFailure() = ProviderEvent.Failed(
+    private fun incompleteProviderFailure(accepted: Boolean = false) = ProviderEvent.Failed(
         "Claim extraction ended without a complete response. Saved evidence remains available.",
         errorCode = "INCOMPLETE_PROVIDER_STREAM",
         transportComplete = false,
@@ -317,7 +343,7 @@ internal object GitHubClaimExtraction {
             put("retryable", false)
             put("request_replay_allowed", false)
             put("logical_continuation_allowed", false)
-            put("remote_acceptance", "UNKNOWN")
+            put("remote_acceptance", if (accepted) "YES" else "UNKNOWN")
         }
     )
 

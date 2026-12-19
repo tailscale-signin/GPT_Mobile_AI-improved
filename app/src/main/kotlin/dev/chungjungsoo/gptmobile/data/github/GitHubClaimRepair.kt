@@ -28,6 +28,7 @@ internal class GitHubClaimRepair(
     private var capacityRecoveryUsed = false
     private var inFlightRecoveryUsed = false
     private var inFlightRecoveryEligible = false
+    private var streamRecoveryUsed = false
     var rejectionWaitUsed = false
         private set
     private var kind: String? = null
@@ -46,6 +47,7 @@ internal class GitHubClaimRepair(
             val savedCapacityRecovery = saved["capacity_recovery_used"]
             val savedInFlightRecovery = saved["in_flight_recovery_used"]
             val savedInFlightEligibility = saved["in_flight_recovery_eligible"]
+            val savedStreamRecovery = saved["stream_recovery_used"]
             invalidState = saved["schema"] != JsonPrimitive(SCHEMA) ||
                 savedLimit !in 1..original.maxClaims ||
                 reserved !in 0..MAX_SCHEMA_REPAIRS ||
@@ -58,6 +60,7 @@ internal class GitHubClaimRepair(
                 (savedCapacityRecovery == JsonPrimitive(true) && savedCapacity == null) ||
                 (savedInFlightRecovery != null && savedInFlightRecovery !in setOf(JsonPrimitive(true), JsonPrimitive(false))) ||
                 (savedInFlightEligibility != null && savedInFlightEligibility !in setOf(JsonPrimitive(true), JsonPrimitive(false))) ||
+                (savedStreamRecovery != null && savedStreamRecovery !in setOf(JsonPrimitive(true), JsonPrimitive(false))) ||
                 (savedInFlightEligibility == JsonPrimitive(true) && savedAttempt != "IN_FLIGHT") ||
                 "validation_kind" in saved &&
                 savedKind !in GitHubClaimBatches.invalidKinds ||
@@ -74,6 +77,7 @@ internal class GitHubClaimRepair(
                 capacityRecoveryUsed = savedCapacityRecovery == JsonPrimitive(true)
                 inFlightRecoveryUsed = savedInFlightRecovery == JsonPrimitive(true)
                 inFlightRecoveryEligible = savedInFlightEligibility == JsonPrimitive(true)
+                streamRecoveryUsed = savedStreamRecovery == JsonPrimitive(true)
                 rejectionWaitUsed = saved["rejection_wait_used"] == JsonPrimitive(true)
                 kind = savedKind
                 stage = savedStage
@@ -156,7 +160,7 @@ internal class GitHubClaimRepair(
     fun beginAttempt(): Boolean {
         check(attemptState == "READY" && !invalidState && !exhausted)
         attemptState = "IN_FLIGHT"
-        inFlightRecoveryEligible = correction && schemaRepairs > 0 && !outputReduced && !capacityRecoveryUsed && !inFlightRecoveryUsed
+        inFlightRecoveryEligible = correction && schemaRepairs > 0 && !outputReduced && !capacityRecoveryUsed && !inFlightRecoveryUsed && !streamRecoveryUsed
         return true
     }
 
@@ -166,6 +170,15 @@ internal class GitHubClaimRepair(
         rejectionWaitUsed = true
         inFlightRecoveryEligible = false
         attemptState = "READY"
+    }
+
+    /** Reserve one new read-only invocation for an accepted interrupted stream. */
+    fun reserveStreamRecovery(failure: GitHubClaimExtraction.Failure): Boolean {
+        if (invalidState || exhausted || streamRecoveryUsed || attemptState != "IN_FLIGHT" || !GitHubClaimExtraction.canRecoverStream(failure)) return false
+        streamRecoveryUsed = true
+        inFlightRecoveryEligible = false
+        attemptState = "READY"
+        return true
     }
 
     /** Only locally validated terminal dispositions can reserve a new tool-free extraction. */
@@ -235,6 +248,7 @@ internal class GitHubClaimRepair(
         put("capacity_recovery_used", capacityRecoveryUsed)
         put("in_flight_recovery_used", inFlightRecoveryUsed)
         put("in_flight_recovery_eligible", inFlightRecoveryEligible)
+        put("stream_recovery_used", streamRecoveryUsed)
         put("rejection_wait_used", rejectionWaitUsed)
         kind?.let { put("validation_kind", it) }
         stage?.let { put("validation_stage", it) }

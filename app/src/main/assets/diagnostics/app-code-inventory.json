@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0c2c4dd02208607e63bc46a8659d594bf9f8988c0ce64315d2ebfd836be23a36",
+  "source_digest": "a001e48d3aed6be9f475f41387cd12883e453cb0c6d0b11229ae447a4460e733",
   "file_count": 4141,
-  "indexed_line_count": 738414,
+  "indexed_line_count": 738455,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -103,13 +103,13 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 128,
-      "indexed_line_count": 13579
+      "indexed_line_count": 13580
     },
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 509,
-      "indexed_line_count": 96366
+      "indexed_line_count": 96406
     },
     {
       "id": "research",
@@ -9540,15 +9540,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "8e1092276b1d8736107a69eeeefa5d1174c4adf5332381b847abedb852b4e70d",
-      "indexed_lines": 365
+      "sha256": "2799be58cad875931168ef2bb8d45fd2b64ea1ad2c002b3df0f43d5d6e217a6d",
+      "indexed_lines": 391
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "b866e7e074be4d4a61958047cb3a72180ff4f306be66a52438bf964020f8ddf0",
-      "indexed_lines": 315
+      "sha256": "39ecc5202530d0fdf30e88805240661f5c278237a1314b033112535a496f8bf7",
+      "indexed_lines": 329
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimSourceDelivery.kt",
@@ -13838,8 +13838,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkFailureKind.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "f1898bfee77548f2a36074132fcd1e9a3e9222e7f22fd34fa33950780d5dcd5c",
-      "indexed_lines": 108
+      "sha256": "dd4e5eebb57b4e1262d976ea315bf34d314dfbde53f7676906a2e593e54d4083",
+      "indexed_lines": 109
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkRetryUtils.kt",

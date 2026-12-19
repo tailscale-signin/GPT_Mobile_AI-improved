@@ -184,7 +184,7 @@ class GitHubClaimRepairTest {
         }
     }
 
-    @Test fun acceptedInitialClaimExtractionInterruptionRetainsDispatchOwnership() = runBlocking {
+    @Test fun acceptedInterruptedExtractionCanStartOneFreshToolFreeAttempt() = runBlocking {
         val harness = Harness(request())
         val interrupted = ProviderEvent.Failed(
             "Accepted response interrupted",
@@ -196,17 +196,63 @@ class GitHubClaimRepairTest {
                 put("request_replay_allowed", false)
             }
         )
-        val failed = failure {
-            harness.collect { flowOf(ProviderEvent.ThinkingDelta("partial reasoning"), interrupted) }
+        val result = harness.collect {
+            if (it == 1) flowOf(ProviderEvent.ThinkingDelta("partial reasoning"), interrupted) else completed(valid)
         }
-        assertSame(interrupted, failed.providerFailure)
-        assertEquals("CONNECTION_ABORTED", failed.code)
-        assertEquals(listOf(8), harness.limits())
+        assertTrue(result.containsKey("claims"))
+        assertEquals(listOf(8, 8), harness.limits())
         assertEquals(JsonPrimitive("IN_FLIGHT"), harness.checkpoints.first()["attempt_state"])
-        assertEquals(JsonPrimitive("IN_FLIGHT"), harness.retained?.get("attempt_state"))
+        assertEquals(JsonPrimitive(true), harness.retained?.get("stream_recovery_used"))
+        assertEquals(harness.prompts.first(), harness.prompts.last())
+    }
+
+    @Test fun interruptedExtractionCannotRenewItsRecoveryOrReplayUnknownOutcomes() = runBlocking {
+        val interrupted = ProviderEvent.Failed(
+            "Accepted response interrupted",
+            errorCode = "CONNECTION_ABORTED",
+            failureDetails = buildJsonObject { put("remote_acceptance", "YES") }
+        )
+        val harness = Harness(request())
+        val failed = failure { harness.collect { flowOf(interrupted) } }
+        assertSame(interrupted, failed.providerFailure)
+        assertEquals(listOf(8, 8), harness.limits())
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
         assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { resumed.collect { error("Accepted attempt must not be replayed") } }.code)
         assertTrue(resumed.prompts.isEmpty())
+        for (details in listOf(
+            buildJsonObject { put("remote_acceptance", "UNKNOWN") },
+            buildJsonObject { put("remote_acceptance", "YES"); put("requires_reconciliation", true) },
+            buildJsonObject { put("remote_acceptance", "YES"); put("automatic_retry_allowed", false) }
+        )) {
+            val blocked = Harness(request())
+            failure { blocked.collect { flowOf(interrupted.copy(failureDetails = details)) } }
+            assertEquals(listOf(8), blocked.limits())
+        }
+    }
+
+    @Test fun thrownStreamCloseAfterOutputRecoversWithoutPublishingTheFragment() = runBlocking {
+        val harness = Harness(request())
+        val result = harness.collect {
+            if (it == 1) flow {
+                emit(ProviderEvent.TextDelta("{\"claims\":"))
+                throw java.nio.channels.ClosedChannelException()
+            } else completed(valid)
+        }
+        assertTrue(result.containsKey("claims"))
+        assertEquals(listOf(8, 8), harness.limits())
+        assertEquals(JsonPrimitive(true), harness.retained?.get("stream_recovery_used"))
+    }
+
+    @Test fun prematureEofRecoversOnlyAfterObservedOutput() = runBlocking {
+        val harness = Harness(request())
+        val result = harness.collect {
+            if (it == 1) flowOf(ProviderEvent.TextDelta("{")) else completed(valid)
+        }
+        assertTrue(result.containsKey("claims"))
+        assertEquals(listOf(8, 8), harness.limits())
+        val empty = Harness(request())
+        failure { empty.collect { flowOf() } }
+        assertEquals(listOf(8), empty.limits())
     }
 
     @Test fun completedOutputReductionStillPermitsOneSchemaCorrectionAtTheMinimumSize() = runBlocking {

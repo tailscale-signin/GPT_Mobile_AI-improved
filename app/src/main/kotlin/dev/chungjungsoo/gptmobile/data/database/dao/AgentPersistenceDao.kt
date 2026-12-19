@@ -604,6 +604,9 @@ interface AgentPersistenceDao :
     @Insert
     suspend fun insertAnswerSegments(segments: List<dev.chungjungsoo.gptmobile.data.database.entity.AnswerSegment>)
 
+    @Query("DELETE FROM answer_segments WHERE runId = :runId")
+    suspend fun clearAnswerSegments(runId: String)
+
     @Query("UPDATE answer_segments SET runId = :archivedRunId WHERE runId = :runId")
     suspend fun archiveCombinedSegments(runId: String, archivedRunId: String)
 
@@ -625,6 +628,10 @@ interface AgentPersistenceDao :
         val timeline = current.timeline.filterNot { it.type == dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT } +
             dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT, content = text)
         val replacement = current.copy(content = text, timeline = timeline, ownershipFence = nextFence, revisions = listOfNotNull(previous) + current.revisions, activeRevisionIndex = ACTIVE_REVISION_LATEST)
+        // The old draft is retained in the message revision. Its segment chain
+        // belongs to the old fence and cannot be reused by the replacement.
+        clearAnswerSegments(runId)
+        preserveCombinedPrefix(replacement)
         updateMessage(replacement, dev.chungjungsoo.gptmobile.data.voice.VoiceRevisionInsertion.PREPEND.takeIf { previous != null })
         return replacement
     }
@@ -684,10 +691,20 @@ interface AgentPersistenceDao :
         return replaced
     }
 
-    suspend fun preserveCombinedPrefix(message: MessageV2) {
+    suspend fun preserveCombinedPrefix(message: MessageV2, final: Boolean = false) {
         val runId = message.currentRunId ?: return
-        if (!runId.startsWith("combined-synthesis:") || message.combinedManifest != null) return
-        val additions = dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.append(answerSegments(runId), runId, message.ownershipFence, message.content, message.timeline)
+        if (message.combinedManifest != null || message.content.isBlank()) return
+        val combined = runId.startsWith("combined-synthesis:")
+        val segments = rawAnswerSegments(runId)
+        // A stale or replaced draft cannot extend a committed chain. Ordinary
+        // checkpoints may contain transient provider text before a fenced repair.
+        if (segments.any { it.fence != message.ownershipFence }) return
+        val prefix = dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.text(segments, runId, message.ownershipFence)
+        if (!message.content.startsWith(prefix)) return
+        val additions = dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.append(
+            segments, runId, message.ownershipFence, message.content, message.timeline,
+            documentAware = !combined, final = combined || final
+        )
         if (additions.isNotEmpty()) insertAnswerSegments(additions)
     }
 
@@ -1971,7 +1988,7 @@ interface AgentPersistenceDao :
         require(status != "COMPLETED" || selected.content.isNotBlank()) { "NO_VISIBLE_ANSWER: A terminal success requires an answer body." }
         val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, selected) } ?: selected
         val persisted = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(selected, committed)
-        preserveCombinedPrefix(persisted)
+        preserveCombinedPrefix(persisted, final = status != "WAITING_REMOTE_JOB")
         rawUpdateMessage(persisted)
         publishReply(run, selected, status, completedAt)
         updateRunStatus(runId, status, run.startedAt, completedAt.takeUnless { status == "WAITING_REMOTE_JOB" }, terminalError)

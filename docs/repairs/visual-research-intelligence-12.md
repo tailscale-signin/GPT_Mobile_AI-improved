@@ -26,9 +26,20 @@ evidence reuse, bounded search recovery, targeted PRO corrections, chart
 validation, interactive charts, dataset export and Gateway execution ownership.
 These mechanisms remain in use.
 
+Ordinary answers now retain hash-linked text segments at paragraph and fenced
+block boundaries during checkpoints, with bounded splitting for long blocks.
+Terminal publication flushes the remaining text. Fenced research replacements
+start a new segment chain and retain the previous message revision. The native
+renderer validates visual blocks through the shared document projection.
+
+Deep and Pro source ranking also retains topical changes to numbers and
+negation in otherwise repetitive captures as leads for verification. This
+lexical signal does not establish a factual contradiction.
+
 Host tests cover layout selection, timeline validation and research streaming
-conditions. Android compilation, Compose rendering, Gateway integration and
+conditions. Kotlin regression tests cover segment persistence and source ranking.
+Android compilation, Compose rendering, Gateway integration and
 live-provider latency and quality require their respective CI and device checks.
 The proposed timing and visual-frequency targets have not been measured here.
-The full set of proposed chart types and independently persisted answer segments
-is not implemented by this change.
+The full set of proposed chart types and a standalone serialized document format
+remain outside this implementation. Segment storage retains original Markdown.

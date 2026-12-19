@@ -124,6 +124,24 @@ class ResearchSourceDiversityTest {
         assertEquals(listOf(distinct, mirror), ranked)
     }
 
+    @Test fun changedTopicalNumbersRemainEligibleDespiteSyndication() {
+        val originalText = "Rainfall increased soil growth by 60 percent across the experimental plots. " + article
+        val original = source("S1", "https://one.example/original", originalText, "10.1234/study")
+        val mirror = source("S2", "https://mirror.example/copy", originalText, "10.1234/study")
+        val corrected = source("S3", "https://one.example/corrected", originalText.replace("60 percent", "80 percent"), "10.1234/study")
+        val ranked = ResearchSourceDiversity.prioritizeForQuestions(
+            listOf(mirror, corrected),
+            listOf(original),
+            listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
+            setOf("Q1"),
+            false,
+            "Investigate rainfall",
+            IntelligenceEffort.PRO,
+            2026
+        )
+        assertEquals(listOf(corrected, mirror), ranked)
+    }
+
     @Test fun urlKeywordsAndUnrelatedNoveltyDoNotOutrankTopicalEvidence() {
         val misleading = source("S1", "https://one.example/rainfall-soil-growth", "")
             .copy(title = "Financial market prices", status = "Discovered", retrievalQuality = "LEAD")

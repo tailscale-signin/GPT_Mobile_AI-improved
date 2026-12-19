@@ -54,7 +54,8 @@ data class ResearchProfileStatistics(
     val admissionReasons: Map<String, Int> = emptyMap(),
     val usageAvailable: Boolean = false,
     val missingInvocationRecords: Int = 0,
-    val cachedStages: Int = 0
+    val cachedStages: Int = 0,
+    val distinctSupportedClaimTexts: Int = 0
 )
 
 /** Attribution survives corpus sharing. Missing legacy attribution never becomes invented work. */
@@ -72,6 +73,19 @@ internal fun researchProfileStatistics(root: String, participants: Set<String>, 
     val requestGroups = invocations.filter { it.turnKey == root || it.id in linkedIds }.associateBy { it.id }.values.groupBy { it.profileUid }
     val stageGroups = scopedStages.groupBy { it.profileUid }
     val claims = scopedSessions.flatMap { it.snapshot.claims }.distinctBy { it.json().toString() }
+    // Count only claims that pass the same capture and relevance gates used
+    // for research coverage. Text normalization is conservative and does not
+    // establish semantic independence.
+    val supportedClaims = scopedSessions.flatMap { session ->
+        val snapshot = session.snapshot
+        val questions = snapshot.questionPlan.ifEmpty { snapshot.questions.mapIndexed { index, text -> ResearchQuestion("Q${index + 1}", text) } }
+        snapshot.claims.filter { claim ->
+            if (claim.verdict != "Supported" || claim.relevance != "Relevant" || !claim.exactQuoteVerified) return@filter false
+            val question = questions.firstOrNull { it.id == claim.questionId } ?: return@filter false
+            val source = snapshot.sources.firstOrNull { researchClaimMatchesCapture(claim, it) } ?: return@filter false
+            source.readable && source.isRetracted != true && researchSourceCanAnswer(question, source)
+        }
+    }
     val completedSources = scopedSessions.flatMap { it.snapshot.extractedSourceVersions }.toSet()
     return participants.sorted().map { uid ->
         val requests = requestGroups[uid].orEmpty()
@@ -164,7 +178,9 @@ internal fun researchProfileStatistics(root: String, participants: Set<String>, 
             admissionReasons = localBlocks.groupingBy { it.reason.ifBlank { it.failureCategory.ifBlank { "UNKNOWN" } } }.eachCount().toSortedMap(),
             usageAvailable = counted.isNotEmpty() && (inputTotals + outputTotals).any { it.first > 0 || it.second !in setOf("unknown", "unreported", "not_dispatched", "") },
             missingInvocationRecords = (stages.flatMap { listOfNotNull(it.invocationId) + it.metrics?.invocationIds.orEmpty() }.toSet() - requests.map { it.id }.toSet()).size,
-            cachedStages = stages.count { it.cacheHit }
+            cachedStages = stages.count { it.cacheHit },
+            distinctSupportedClaimTexts = supportedClaims.filter { it.extractionProfileUid == uid || it.extractionInvocationId in invocationIds }
+                .map { it.text.trim().lowercase().replace(Regex("\\s+"), " ") }.filter { it.isNotBlank() }.distinct().size
         )
     }
 }

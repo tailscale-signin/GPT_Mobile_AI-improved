@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.database.dao
 
 import android.app.Application
 import androidx.room.Room
+import dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -21,6 +22,42 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class AnswerDeliveryPersistenceTest {
+    @Test fun ordinaryAnswersPersistCompleteBlocksAndFlushOnCompletion() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
+        try {
+            val message = seed(db)
+            val dao = db.agentPersistenceDao()
+            val first = message.copy(content = "First finding.\n\nSecond")
+            assertTrue(dao.checkpointRunningMessage(first))
+            val segments = dao.rawAnswerSegments("run")
+            assertEquals("First finding.\n\n", AnswerSegmentChain.text(segments, "run", 7))
+            val complete = first.copy(content = "First finding.\n\nSecond finding.")
+            assertTrue(dao.finishRunningWithMessage(complete, "run", AgentRunStatus.COMPLETED, 10, null))
+            val finished = dao.rawAnswerSegments("run")
+            assertEquals(segments, finished.take(segments.size))
+            assertEquals(complete.content, AnswerSegmentChain.text(finished, "run", 7))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun replacementStartsANewFencedSegmentChain() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
+        try {
+            val message = seed(db)
+            val dao = db.agentPersistenceDao()
+            val first = message.copy(content = "Original finding.\n\nMore")
+            assertTrue(dao.checkpointRunningMessage(first))
+            val replacement = requireNotNull(dao.replaceResearchDraft("run", 7, dev.chungjungsoo.gptmobile.data.research.researchHash(first.content), "Corrected finding."))
+            assertEquals(8L, replacement.ownershipFence)
+            assertFalse(dao.checkpointRunningMessage(first))
+            assertTrue(dao.finishRunningWithMessage(replacement, "run", AgentRunStatus.COMPLETED, 10, null))
+            assertEquals(replacement.content, AnswerSegmentChain.text(dao.rawAnswerSegments("run"), "run", 8))
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun terminalPublicationBindsExactlyOneDurableRevisionWithoutRenderingOrReplaying() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
         try {

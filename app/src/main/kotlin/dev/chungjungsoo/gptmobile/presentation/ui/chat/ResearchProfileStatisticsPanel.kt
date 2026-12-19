@@ -58,6 +58,11 @@ internal fun ResearchProfileStatisticsPanel(statistics: List<ResearchProfileStat
                         stats.reportedReasoningTokens?.let { Text("Reported reasoning tokens: $it", style = MaterialTheme.typography.bodySmall) }
                         stats.visibleOutputEstimate?.let { Text("Visible text estimate: $it tokens; tool-call tokens are unreported.", style = MaterialTheme.typography.bodySmall) }
                         Text("Analyzed sources: ${stats.sourcesFullyAnalyzed} complete / ${stats.sourcesPartiallyAnalyzed} partial · ${stats.sourcesInaccessible} inaccessible", style = MaterialTheme.typography.bodySmall)
+                        Text("Distinct supported claim texts: ${stats.distinctSupportedClaimTexts}", style = MaterialTheme.typography.bodySmall)
+                        if (stats.modelDurationMs > 0) {
+                            val rate = stats.distinctSupportedClaimTexts * 1000.0 / stats.modelDurationMs
+                            Text("Claim texts per model second: ${"%.2f".format(java.util.Locale.ROOT, rate)}", style = MaterialTheme.typography.bodySmall)
+                        }
                         stats.lastStage?.let { Text("$it · ${stats.lastStageOutcome.orEmpty()}", style = MaterialTheme.typography.labelSmall) }
                         stats.lastFailureCategory?.let { Text("Last issue: $it", style = MaterialTheme.typography.labelSmall) }
                         stats.lastInvocationId?.let { Text("Invocation: $it", style = MaterialTheme.typography.labelSmall) }

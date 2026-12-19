@@ -624,7 +624,11 @@ private fun ChatMarkdownContent(
                         val visualFence = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.isVisualFence(cleanLang)
                         val pendingCard = visualFence && streaming && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
                         val dataset = remember(cleanLang, code, pendingCard) {
-                            if (visualFence && !pendingCard) dev.chungjungsoo.gptmobile.data.model.AnswerDataset.parse(code) else null
+                            if (visualFence && !pendingCard) {
+                                dev.chungjungsoo.gptmobile.data.model.AnswerDocumentV2.visual(cleanLang, code, code)?.dataset
+                            } else {
+                                null
+                            }
                         }
                         if (pendingCard) {
                             Text("Preparing answer preview…", style = MaterialTheme.typography.bodySmall)

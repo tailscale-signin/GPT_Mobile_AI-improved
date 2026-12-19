@@ -108,6 +108,15 @@ internal object ResearchSourceDiversity {
         val comparePhrases = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
         val knownPhrases = if (comparePhrases) analyzed.flatMap { phraseKeys(it.passage) }.toHashSet() else emptySet()
         val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
+        // A repeated report can contain a changed number or negation. Keep
+        // these topical sentences eligible for inspection even when most of
+        // the surrounding text is syndicated.
+        val observedQualifiers = if (comparePhrases) {
+            analyzed.flatMap { qualifiedSentences(it.passage, questionTerms) }
+                .groupBy({ it.first }, { it.second })
+        } else {
+            emptyMap()
+        }
         val gapTerms = questions.filter { it.id in missingQuestionIds }.flatMap { researchTerms(it.text) }.toSet()
         val fresh = Regex("(?i)\\b(latest|current|today|recent|up[ -]to[ -]date|now)\\b").containsMatchIn(task)
         val requestedYear = Regex("\\b(?:18|19|20)[0-9]{2}\\b").find(task)?.value?.toIntOrNull()
@@ -127,14 +136,19 @@ internal object ResearchSourceDiversity {
             } else {
                 0.0
             }
-            val nearDuplicate = phraseOverlap >= 0.80
+            val changedQualifier = comparePhrases && source.readable && qualifiedSentences(capture, questionTerms).any { (subject, qualifiers) ->
+                observedQualifiers[subject]?.none { it == qualifiers } == true
+            }
+            val nearDuplicate = phraseOverlap >= 0.80 && !changedQualifier
             val wordNovelty = when {
                 terms.isEmpty() -> 0.0
                 knownTerms.isEmpty() -> 1.0
                 else -> terms.count { it !in knownTerms }.toDouble() / terms.size
             }
             val novelty = when {
-                duplicate || nearDuplicate || (questionTerms.isNotEmpty() && relevant == 0.0) -> 0.0
+                questionTerms.isNotEmpty() && relevant == 0.0 -> 0.0
+                changedQualifier -> 0.8
+                duplicate || nearDuplicate -> 0.0
                 phrases.size >= 24 && knownPhrases.isNotEmpty() -> (wordNovelty + 1.0 - phraseOverlap) / 2.0
                 else -> wordNovelty
             }
@@ -153,6 +167,7 @@ internal object ResearchSourceDiversity {
             }
             val primaryBonus = if (preferPrimary && source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY) 0.05 else 0.0
             val duplicatePenalty = when {
+                duplicate && changedQualifier -> 0.25
                 duplicate -> 1.0
                 nearDuplicate -> 0.6
                 else -> 0.0
@@ -162,6 +177,19 @@ internal object ResearchSourceDiversity {
         }
         return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
     }
+
+    private val sentenceBreak = Regex("""(?<=[.!?])\s+|[\r\n]+""")
+    private val negations = setOf("no", "not", "never", "without", "neither", "cannot", "denied", "false")
+
+    /** Lexical matches are leads for review, never evidence of a contradiction. */
+    private fun qualifiedSentences(passage: String, query: Set<String>): List<Pair<String, String>> =
+        passage.take(6000).split(sentenceBreak).take(80).mapNotNull { sentence ->
+            val tokens = words.findAll(sentence.lowercase(Locale.ROOT)).map { it.value }.take(100).toList()
+            if (tokens.size < 6 || query.isNotEmpty() && tokens.none { it in query }) return@mapNotNull null
+            val (qualifiers, subject) = tokens.partition { token -> token.any(Char::isDigit) || token in negations }
+            if (qualifiers.isEmpty() || subject.size < 5) return@mapNotNull null
+            subject.joinToString(" ") to qualifiers.joinToString(" ")
+        }
 
     /** Bounded three-word sequences from captured text, used only for ranking. */
     private fun phraseKeys(passage: String): Set<String> =

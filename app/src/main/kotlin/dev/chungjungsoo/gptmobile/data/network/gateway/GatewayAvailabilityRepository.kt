@@ -459,9 +459,12 @@ class GatewayAvailabilityRepository internal constructor(
             lastObservedStatus = status,
             lastObservedAtMillis = observedAt,
             conversationSyncSupported = capability.supportsFeature("conversation_sync_v1"),
-            canQueueSelectedModel = !readiness.draining && readiness.canQueue == true &&
-                readiness.canAccept == true && readiness.selectedModelAvailable == true &&
-                capability.supportsFeature("conversation_sync_v1") && capability.supportsFeature("queued_model_lifecycle_v1"),
+            canQueueSelectedModel = !readiness.draining &&
+                readiness.canQueue == true &&
+                readiness.canAccept == true &&
+                readiness.selectedModelAvailable == true &&
+                capability.supportsFeature("conversation_sync_v1") &&
+                capability.supportsFeature("queued_model_lifecycle_v1"),
             failureCode = readiness.reasonCode.takeUnless { status in setOf(GatewayAvailabilityStatus.ONLINE, GatewayAvailabilityStatus.BUSY_QUEUE) },
             failedPhase = "gateway_readiness".takeUnless { status in setOf(GatewayAvailabilityStatus.ONLINE, GatewayAvailabilityStatus.BUSY_QUEUE) },
             observationAgeMillis = age

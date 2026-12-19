@@ -15,7 +15,8 @@ import kotlinx.coroutines.withContext
 /** Loading belongs to an accepted, undispatched queue lease, never a passive readiness probe. */
 internal object GatewayQueueModelAdmission {
     fun maySubmit(observation: GatewayAvailability?, now: Long): Boolean = observation != null &&
-        observation.conversationSyncSupported && observation.freshnessRemainingMillis(now) > 0 &&
+        observation.conversationSyncSupported &&
+        observation.freshnessRemainingMillis(now) > 0 &&
         (observation.isOnline || observation.canQueueSelectedModel)
 
     fun mayPrepare(observation: GatewayAvailability?, now: Long): Boolean = observation != null &&

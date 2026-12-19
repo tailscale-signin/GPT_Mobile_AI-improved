@@ -513,8 +513,12 @@ class DurablePromptQueue @Inject constructor(
             }
             validate()
             check(selected.gatewayId != null || selected.instanceId == null || observation?.instanceId == selected.instanceId) { "The original Gateway installation changed." }
-            if ((!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
-                    !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())) || observation?.gatewayProfileUid != selected.profileUid) {
+            if ((
+                    !GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
+                        !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
+                    ) ||
+                observation?.gatewayProfileUid != selected.profileUid
+            ) {
                 return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
             }
             gatewayStore.verifyDestination(selected)
@@ -601,7 +605,9 @@ class DurablePromptQueue @Inject constructor(
                 }
                 if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
                     !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
-                ) return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
+                ) {
+                    return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
+                }
                 if (runId !in submittedRuns) {
                     val profile = profiles.singleOrNull { it.uid == selected.profileUid } ?: return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "The original Gateway profile is unavailable.", runId = runId)
                     gatewayStore.resumedRequest(lease, profile)?.let {

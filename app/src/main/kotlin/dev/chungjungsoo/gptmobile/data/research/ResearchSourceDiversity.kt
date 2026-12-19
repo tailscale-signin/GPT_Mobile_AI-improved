@@ -102,11 +102,17 @@ internal object ResearchSourceDiversity {
             // Shared word order catches lightly edited syndicated copies while
             // retaining each capture for verification and citation.
             val phrases = if (source.readable) phraseKeys(source.passage) else emptySet()
-            val phraseOverlap = if (phrases.size >= 24 && knownPhrases.isNotEmpty())
-                phrases.count { it in knownPhrases }.toDouble() / phrases.size else 0.0
+            val phraseOverlap = if (phrases.size >= 24 && knownPhrases.isNotEmpty()) {
+                phrases.count { it in knownPhrases }.toDouble() / phrases.size
+            } else {
+                0.0
+            }
             val nearDuplicate = phraseOverlap >= 0.80
-            val wordNovelty = if (terms.isEmpty()) 0.0 else
-                if (knownTerms.isEmpty()) 1.0 else terms.count { it !in knownTerms }.toDouble() / terms.size
+            val wordNovelty = when {
+                terms.isEmpty() -> 0.0
+                knownTerms.isEmpty() -> 1.0
+                else -> terms.count { it !in knownTerms }.toDouble() / terms.size
+            }
             val novelty = when {
                 duplicate || nearDuplicate -> 0.0
                 phrases.size >= 24 && knownPhrases.isNotEmpty() -> (wordNovelty + 1.0 - phraseOverlap) / 2.0
@@ -126,8 +132,13 @@ internal object ResearchSourceDiversity {
                 else -> 0.5
             }
             val primaryBonus = if (preferPrimary && source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY) 0.05 else 0.0
+            val duplicatePenalty = when {
+                duplicate -> 1.0
+                nearDuplicate -> 0.6
+                else -> 0.0
+            }
             return 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
-                primaryBonus - (if (duplicate) 1.0 else if (nearDuplicate) 0.6 else 0.0) - (if (source.isRetracted == true) 1.0 else 0.0)
+                primaryBonus - duplicatePenalty - (if (source.isRetracted == true) 1.0 else 0.0)
         }
         return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
     }

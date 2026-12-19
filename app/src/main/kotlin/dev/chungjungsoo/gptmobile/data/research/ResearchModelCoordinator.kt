@@ -228,11 +228,13 @@ internal class ResearchModelCoordinator(
     }
 
     private fun candidates(stage: ResearchModelStage): List<ResearchModelEndpoint> =
-        (when (stage) {
-            ResearchModelStage.REVIEW -> listOfNotNull(reviewer) + workers.takeUnless { requireIndependentReview }.orEmpty()
-            ResearchModelStage.EXTRACT -> listOfNotNull(examiner) + workers
-            else -> workers
-        })
+        (
+            when (stage) {
+                ResearchModelStage.REVIEW -> listOfNotNull(reviewer) + workers.takeUnless { requireIndependentReview }.orEmpty()
+                ResearchModelStage.EXTRACT -> listOfNotNull(examiner) + workers
+                else -> workers
+            }
+        )
             .distinctBy { it.profileUid }.let { routes ->
                 val selected = selectedRoutes[stage]
                 val index = routes.indexOfFirst { it.profileUid == selected }

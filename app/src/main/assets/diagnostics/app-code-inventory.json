@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "dbd859aa4c81df7b2c31d7b45f4d07237b8685c5cabd199088c9b0d7dde4c282",
+  "source_digest": "8f8bbfb963723dd3fd7f48736b6dffd48da04091cf529787539e35a629c2713a",
   "file_count": 4137,
-  "indexed_line_count": 737831,
+  "indexed_line_count": 737844,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 169,
-      "indexed_line_count": 23079
+      "indexed_line_count": 23092
     },
     {
       "id": "memory_and_rag",
@@ -16015,8 +16015,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchModelCoordinator.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "dd9c58af1d6309bc988be7d585e67d5eb139a317a3be9008be48aab02ac09697",
-      "indexed_lines": 643
+      "sha256": "cc0110c794a0643219befbc88e9767cf9d25b2dcfcb2316fa6b6dc9b77706c4e",
+      "indexed_lines": 645
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchOutputAudience.kt",
@@ -16169,8 +16169,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "ca1d6594b0cc93c6e955b38c036f7d270ddbb01b05e104df9f4a8dee17e45a01",
-      "indexed_lines": 164
+      "sha256": "b532fb0d22b5b0d4198254a44bed33d91a2c84a746caa4967e4025450f1e6bd4",
+      "indexed_lines": 175
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt",

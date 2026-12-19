@@ -85,11 +85,20 @@ class ResearchSourceDiversityTest {
     @Test fun lightlyEditedSyndicationRanksBelowDistinctCapturedEvidence() {
         val original = source("S1", "https://one.example/original")
         val mirror = source("S2", "https://mirror.example/copy", article.replaceFirst("experimental", "experimental revised"))
-        val distinct = source("S3", "https://other.example/study",
-            "Rainfall soil growth was assessed through independent watershed measurements. Researchers measured nutrient transport across slopes and observed seasonal differences in root development. The report describes sampling limitations and provides separate estimates for dry and wet locations.")
+        val distinct = source(
+            "S3",
+            "https://other.example/study",
+            "Rainfall soil growth was assessed through independent watershed measurements. Researchers measured nutrient transport across slopes and observed seasonal differences in root development. The report describes sampling limitations and provides separate estimates for dry and wet locations."
+        )
         val ranked = ResearchSourceDiversity.prioritizeForQuestions(
-            listOf(mirror, distinct), listOf(original), listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
-            setOf("Q1"), false, "Investigate rainfall", IntelligenceEffort.PRO, 2026
+            listOf(mirror, distinct),
+            listOf(original),
+            listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
+            setOf("Q1"),
+            false,
+            "Investigate rainfall",
+            IntelligenceEffort.PRO,
+            2026
         )
         assertEquals(listOf(distinct, mirror), ranked)
     }

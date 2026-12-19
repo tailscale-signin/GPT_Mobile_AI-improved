@@ -162,7 +162,8 @@ class GitHubWorkspaceClient(
             { request(it) },
             { root, args -> commitFiles(root, args) },
             { root, args -> reconcileCommit(root, args) },
-            initialRepositoryContext = initialRepositoryContext
+            initialRepositoryContext = initialRepositoryContext,
+            treeCheckpoints = { root -> inventoryCheckpoints(root, "tree-pair") }
         )
     }
     private val executionScope = listOf(durableIdentity, connectionUid, conversationId, taskId).joinToString(":")
@@ -1628,37 +1629,49 @@ class GitHubWorkspaceClient(
         }
     }
 
-    private suspend fun reviewInventory(root: String, number: Int, base: String, head: String): JsonObject {
+    /** Both native inventory paths use the same generation fence and bounded
+     * in-memory fallback. Their checkpoint records have independent keys. */
+    private suspend fun inventoryCheckpoints(root: String, kind: String): GitHubPinnedTreeComparison.Checkpoints {
         val credential = requestCredential()
         val authority = "${apiOrigins.rest}:$durableIdentity:${GitHubRepositoryStateStore.digest(credential.token)}"
         val generation = if (blobCache) immutableDiffCache.captureAuthority(authority, root) else null
         val scope = GitHubRepositoryStateStore.digest("$executionScope|$authority|$generation")
+        return GitHubPinnedTreeComparison.Checkpoints(
+            scope = scope,
+            load = { key ->
+                if (generation == null) synchronized(credentialLock) { reviewCheckpoints["$scope:$kind:$key"] } else repositoryState.read(scope, "source-diff:$kind:$key")
+            },
+            save = { key, value ->
+                if (generation != null) {
+                    repositoryState.write(scope, "source-diff:$kind:$key", value)
+                } else if ("body" in value) {
+                    synchronized(credentialLock) {
+                        require(requestCredential() == credential)
+                        reviewCheckpoints["$scope:$kind:$key"] = value
+                        if (reviewCheckpoints.size > 4) reviewCheckpoints.remove(reviewCheckpoints.keys.first())
+                    }
+                }
+            },
+            checkAuthority = {
+                require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
+                    "The selected GitHub connection changed during inventory collection. Recheck repository access."
+                }
+            }
+        )
+    }
+
+    private suspend fun reviewInventory(root: String, number: Int, base: String, head: String): JsonObject {
+        val checkpoints = inventoryCheckpoints(root, "review")
         val path = "$root/pulls/$number"
-        return GitHubReviewInventory.withCollectionLock("$scope|$path|$base|$head") {
+        return GitHubReviewInventory.withCollectionLock("${checkpoints.scope}|$path|$base|$head") {
             GitHubReviewInventory.collect(
                 root.removePrefix("/repos/"), number, base, head,
                 maxNewPages = 4,
                 metadata = { requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true).jsonObject },
                 page = { page, size -> requestUntracked("$path/files?per_page=$size&page=$page", HttpMethod.Get, null, false, forceLiveRead = true).jsonArray },
-                load = { key ->
-                    if (generation == null) synchronized(credentialLock) { reviewCheckpoints["$scope:$key"] } else repositoryState.read(scope, "source-diff:review:$key")
-                },
-                save = { key, value ->
-                    if (generation != null) {
-                        repositoryState.write(scope, "source-diff:review:$key", value)
-                    } else if ("body" in value) {
-                        synchronized(credentialLock) {
-                            require(requestCredential() == credential)
-                            reviewCheckpoints["$scope:$key"] = value
-                            if (reviewCheckpoints.size > 4) reviewCheckpoints.remove(reviewCheckpoints.keys.first())
-                        }
-                    }
-                },
-                checkAuthority = {
-                    require(!credential.authenticationRejected.get() && requestCredential() == credential && (generation == null || immutableDiffCache.currentAuthority(authority, root) == generation)) {
-                        "The selected GitHub connection changed during inventory collection. Recheck repository access."
-                    }
-                }
+                load = checkpoints.load,
+                save = checkpoints.save,
+                checkAuthority = checkpoints.checkAuthority
             )
         }
     }

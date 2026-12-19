@@ -1,0 +1,81 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import dev.chungjungsoo.gptmobile.BuildConfig
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+
+/** A live continuation is authorized by a progressing immutable tree checkpoint, never by a local view cursor. */
+internal object GitHubAdaptiveReview {
+    val enabled = BuildConfig.GITHUB_ADAPTIVE_REVIEW
+    private const val MAX_WAVES = 6
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+    data class PairScope(val repository: String, val binding: String?, val connection: String?, val base: String, val head: String)
+    data class Advance(val tool: String, val arguments: JsonObject, val directories: Int)
+
+    private fun PairScope.matches(row: JsonObject): Boolean {
+        val args = row["arguments"] as? JsonObject ?: return false
+        return row["trusted"] == JsonPrimitive(true) &&
+            row["verification_eligible"] != JsonPrimitive(false) &&
+            row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+            row.text("repository").equals(repository, true) &&
+            (binding == null || row.text("binding") == binding) &&
+            row.text("tool").githubOperationFamily() == "github_context" &&
+            (connection == null || row.text("tool").substringAfter("__", "") == connection) &&
+            args.text("action") == "changes" &&
+            args.text("base_sha") == base &&
+            args.text("commit_sha") == head &&
+            args["include_patches"] != JsonPrimitive(true) &&
+            "view_cursor" !in args &&
+            (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(1)
+    }
+
+    fun attemptedInventory(pair: PairScope, rows: Collection<JsonObject>) = rows.any { pair.matches(it) }
+
+    fun advance(pair: PairScope, rows: Collection<JsonObject>): Advance? {
+        if (pair.repository.isBlank() || pair.binding.isNullOrBlank() || pair.connection == null || pair.base == pair.head) return null
+        var directories = 0
+        var waves = 0
+        var previous: JsonObject? = null
+        var trees: Pair<String, String>? = null
+        for (row in rows) {
+            if (!pair.matches(row)) continue
+            if (++waves >= MAX_WAVES ||
+                row["success"] != JsonPrimitive(true) ||
+                row["dispatched"] != JsonPrimitive(true) ||
+                row["shared_result"] == JsonPrimitive(true) ||
+                row["source_observation_receipt_id"] != null ||
+                GitHubReviewComparison.inventoryRetryBlocked(row)
+            ) {
+                return null
+            }
+            val result = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: return null)
+            val walk = result["tree_walk"] as? JsonObject ?: return null
+            val next = (walk["directories_compared"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+            val objects = result.text("base_tree_sha") to result.text("head_tree_sha")
+            if (result.text("comparison_method") != "PINNED_TREE_PAIR" ||
+                result.text("base_sha") != pair.base ||
+                result.text("head_sha") != pair.head ||
+                result["tree_complete"] != JsonPrimitive(false) ||
+                walk.text("status") != "IN_PROGRESS" ||
+                next <= directories ||
+                objects.first.isBlank() ||
+                objects.second.isBlank() ||
+                trees != null &&
+                trees != objects ||
+                previous != null &&
+                previous.text("tool") != row.text("tool")
+            ) {
+                return null
+            }
+            previous = row
+            trees = objects
+            directories = next
+        }
+        val last = previous ?: return null
+        val args = last["arguments"] as JsonObject
+        return Advance(last.text("tool"), JsonObject(args + mapOf("include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true))), directories)
+    }
+}

@@ -63,11 +63,12 @@ internal object GitHubInteractionComparison {
                 put("action", "changes")
                 put("base_sha", from)
                 put("commit_sha", head)
-                put("include_patches", true)
+                put("include_patches", !GitHubAdaptiveReview.enabled)
             }
             val delta = receipts.values.lastOrNull { row ->
                 val args = row["arguments"] as? JsonObject
                 matchesTarget(row) &&
+                    (!GitHubAdaptiveReview.enabled || row.text("tool").substringAfter("__", "") == current.text("tool").substringAfter("__", "") && "view_cursor" !in args.orEmpty()) &&
                     row["trusted"] == JsonPrimitive(true) &&
                     row["verification_eligible"] != JsonPrimitive(false) &&
                     row.text("tool").githubOperationFamily() == "github_context" &&
@@ -103,6 +104,11 @@ internal object GitHubInteractionComparison {
                     }
                 )
                 delta?.get("receipt_id")?.let { put("receipt_id", it) }
+                if (GitHubAdaptiveReview.enabled && delta?.get("success") == JsonPrimitive(false) && delta.text("error_code") == "GITHUB_RESPONSE_TOO_LARGE") {
+                    put("failure_class", "LOCAL_RESPONSE_LIMIT")
+                    put("cursor_is_source_evidence", false)
+                    put("request_replay_allowed", false)
+                }
                 if (result != null) {
                     put("paths_in_observation", files.size)
                     put("source_review_verified", false)

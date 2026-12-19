@@ -360,7 +360,7 @@ internal object GitHubReviewComparison {
         val changed = comparisons.flatMap { (data(it)["files"] as? JsonArray).orEmpty() }.filterIsInstance<JsonObject>().flatMap { file ->
             listOfNotNull(file.text("filename").takeIf(String::isNotBlank), file.text("previous_filename").takeIf { it.isNotBlank() && file.text("status") == "renamed" })
         }.toSet()
-        if (changed.isEmpty() && comparisons.any { (data(it)["files_total"] as? JsonPrimitive)?.intOrNull == 0 && data(it)["has_more"] != JsonPrimitive(true) }) return null
+        if (changed.isEmpty() && comparisons.any { (data(it)["files_total"] as? JsonPrimitive)?.intOrNull == 0 && data(it)["has_more"] != JsonPrimitive(true) && data(it)["tree_complete"] != JsonPrimitive(false) && data(it)["complete"] != JsonPrimitive(false) }) return null
         val coverage = checkpoint["comparison_coverage"] as? JsonObject
         val sourceRead = ((coverage?.get("changed_files_with_source_observation") as? JsonPrimitive)?.intOrNull ?: 0) > 0
         return if (sourceRead) null else "The exact comparison is retained, but no relevant changed-source read at the pinned base/head is recorded. Checks and inventories cannot verify a source review."
@@ -413,6 +413,7 @@ internal object GitHubReviewComparison {
         fun targetReceipt(row: JsonObject) = row["repository_role"] != JsonPrimitive("READ_SOURCE") &&
             (targetRepository.isBlank() || row.text("repository").equals(targetRepository, ignoreCase = true)) &&
             (targetBinding == null || row.text("binding") == targetBinding)
+        var verifiedAdvance: JsonObject? = null
         fun call(operation: String, arguments: JsonObject, issuedToolName: String? = null): ProviderEvent.ToolCall? {
             // A retained page belongs to its issued facade and connection, even
             // when another family member accepts the same arguments.
@@ -433,6 +434,7 @@ internal object GitHubReviewComparison {
             }
             schemaObservation = if (tool == null) "SCHEMA_NOT_ADMITTED" else "SCHEMA_ADMITTED"
             if (required != null &&
+                arguments !== verifiedAdvance &&
                 receipts.values.any {
                     targetReceipt(it) &&
                         it["trusted"] == JsonPrimitive(true) &&
@@ -455,7 +457,7 @@ internal object GitHubReviewComparison {
                         (issuedToolName == null || it.name == issuedToolName) &&
                         ToolArgumentValidator.errors(arguments, it.inputSchema).isEmpty()
                 } ?: return null
-                if (receipts.values.any { targetReceipt(it) && it["trusted"] == JsonPrimitive(true) && it.text("tool") == exact.name && it["arguments"] == arguments && it["verification_eligible"] != JsonPrimitive(false) }) return null
+                if (arguments !== verifiedAdvance && receipts.values.any { targetReceipt(it) && it["trusted"] == JsonPrimitive(true) && it.text("tool") == exact.name && it["arguments"] == arguments && it["verification_eligible"] != JsonPrimitive(false) }) return null
                 val acquire = buildJsonObject {
                     put("names", JsonArray(listOf(JsonPrimitive(exact.name))))
                     val action = arguments.text("action")
@@ -513,7 +515,7 @@ internal object GitHubReviewComparison {
                 put("comparison_policy", policy)
                 put("comparison_scope", comparisonScope)
                 pullBaseSha?.let { put("pr_base_sha", it) }
-                if (comparisonScope == "RUNNING_BUILD_DELTA") {
+                if (comparisonScope in setOf("RUNNING_BUILD_DELTA", "RUNNING_BUILD_ACQUISITION")) {
                     put("whole_pr_inventory_verified", false)
                     put("whole_pr_review_verified", false)
                     put("scope_note", "Incident analysis compares the running build with the current PR head. It does not establish an exhaustive review of the whole PR.")
@@ -659,6 +661,15 @@ internal object GitHubReviewComparison {
             )
         }
         fun comparePinned(): Plan {
+            val adaptive = GitHubAdaptiveReview.enabled
+            val pair = GitHubAdaptiveReview.PairScope(targetRepository, targetBinding, targetConnection, base, head)
+            val advance = if (adaptive && acquireSource) GitHubAdaptiveReview.advance(pair, receipts.values) else null
+            if (advance != null) {
+                verifiedAdvance = advance.arguments
+                val next = call("github_context", advance.arguments, advance.tool)
+                verifiedAdvance = null
+                if (next != null) return state("COMPARISON_PAGES_PENDING", "Continue the saved comparison after ${advance.directories} verified directories. Coverage is still partial.", next)
+            }
             comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { row ->
                 val args = args(row)
                 val pinnedInventory = operation(row) == "github_pr" &&
@@ -768,7 +779,7 @@ internal object GitHubReviewComparison {
                     }
                 }
             }
-            val restCeilingTotal = observedRestCeiling?.first ?: pullInventorySize?.takeIf { it > GitHubPullFileInventory.REST_LIMIT }
+            val restCeilingTotal = if (adaptive && policy !in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE")) null else observedRestCeiling?.first ?: pullInventorySize?.takeIf { it > GitHubPullFileInventory.REST_LIMIT }
             val restInventoryCannotCover = restCeilingTotal != null
             if (pull != null &&
                 policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE") &&
@@ -927,7 +938,24 @@ internal object GitHubReviewComparison {
                     GitHubTransportRecovery.provenNoMutation(rejected) &&
                     listOf("retry_at_ms", "retry_not_before_ms").none { key -> ((failure[key] as? JsonPrimitive)?.longOrNull ?: 0) > nowMillis } &&
                     ((failure["retry_after_ms"] as? JsonPrimitive)?.longOrNull ?: 0) == 0L
-                val next = if (recover) call("github_context", comparisonArguments(false), rejected.text("tool")) else null
+                val next = if (recover && (!adaptive || !GitHubAdaptiveReview.attemptedInventory(pair, receipts.values))) call("github_context", comparisonArguments(false), rejected.text("tool")) else null
+                if (adaptive &&
+                    next == null &&
+                    rejected.text("error_code") == "GITHUB_RESPONSE_TOO_LARGE" &&
+                    failure["inventory_retry_blocked"] != JsonPrimitive(true) &&
+                    GitHubTransportRecovery.provenNoMutation(rejected) &&
+                    listOf("retry_at_ms", "retry_not_before_ms").none { key -> ((failure[key] as? JsonPrimitive)?.longOrNull ?: 0) > nowMillis } &&
+                    ((failure["retry_after_ms"] as? JsonPrimitive)?.longOrNull ?: 0) == 0L
+                ) {
+                    sourceWork = GitHubReviewSourceQueue.targeted(task, receipts, base, head, targetRepository, targetBinding)
+                    val batch = sourceCalls(requireNotNull(sourceWork))
+                    return state(
+                        if (batch.isEmpty()) "TARGETED_SOURCE_REQUIRED" else "TARGETED_SOURCE_REVIEW",
+                        "The comparison exceeded the local size limit. Retained revisions ${base.take(12)} and ${head.take(12)} identify the requested endpoints. Only confirmed source ranges can support findings. A full comparison needs an authorized inventory for that pair.",
+                        batch = batch,
+                        failure = failure
+                    )
+                }
                 return state(
                     "COMPARE_REQUIRED",
                     if (next != null) {
@@ -939,7 +967,7 @@ internal object GitHubReviewComparison {
                     failure = failure
                 )
             }
-            return state("COMPARE_REQUIRED", "Compare the pinned revisions before reading changed source.", call("github_context", comparisonArguments(true)))
+            return state("COMPARE_REQUIRED", "Compare the pinned revisions before reading changed source.", call("github_context", comparisonArguments(!adaptive)))
         }
         if (nativeTargets.size > 1) {
             return state("HEAD_REQUIRED", "More than one authorized repository/ref is selected. Select the exact review target before resolving its revisions.", observation = "STATUS_CONNECTION_AMBIGUOUS")
@@ -1140,7 +1168,8 @@ internal object GitHubReviewComparison {
                 // that scoped diagnosis unless the user requested exhaustive review.
                 if (latestPull && requestedPull.baseline == null && !GitHubInteractionComparison.requiresWholePullInventory(task)) {
                     val incident = revisionWork.observations.firstOrNull {
-                        it.text("origin") == "RUNNING_BUILD" && it.text("state") == "PINNED_CHANGE_OBSERVATION"
+                        it.text("origin") == "RUNNING_BUILD" &&
+                            (it.text("state") == "PINNED_CHANGE_OBSERVATION" || GitHubAdaptiveReview.enabled && it.text("state") == "OBSERVATION_UNAVAILABLE")
                     }
                     val installed = incident?.text("base_sha")
                     if (installed != null && installed != head && sha.matches(installed)) {
@@ -1151,11 +1180,11 @@ internal object GitHubReviewComparison {
                                 data(row).text("base_sha") == installed &&
                                 data(row).text("head_sha") == head
                         }
-                        if (coverage?.complete == true) {
+                        if (coverage?.complete == true || GitHubAdaptiveReview.enabled) {
                             pullBaseSha = baseRef.text("sha")
                             base = installed
                             policy = "RUNNING_BUILD_TO_LATEST_PR_HEAD"
-                            comparisonScope = "RUNNING_BUILD_DELTA"
+                            comparisonScope = if (coverage?.complete == true) "RUNNING_BUILD_DELTA" else "RUNNING_BUILD_ACQUISITION"
                             return comparePinned()
                         }
                     }

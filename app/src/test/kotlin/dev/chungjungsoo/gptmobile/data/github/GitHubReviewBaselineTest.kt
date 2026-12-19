@@ -190,7 +190,9 @@ class GitHubReviewBaselineTest {
                 "execution" to execution
             )
         )
-        rows["initial"] = failure(first.arguments, "first")
+        assertEquals(JsonPrimitive(!GitHubAdaptiveReview.enabled), first.arguments["include_patches"])
+        // Rehydrate the pre-migration patch-first attempt, even in inventory-first builds.
+        rows["initial"] = failure(JsonObject(first.arguments + ("include_patches" to JsonPrimitive(true))), "first")
         val narrowed = requireNotNull(plan().nextCall)
         assertEquals(first.name, narrowed.name)
         assertEquals(JsonObject(first.arguments + ("include_patches" to JsonPrimitive(false))), narrowed.arguments)

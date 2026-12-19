@@ -37,11 +37,14 @@ internal class GitHubRepositorySession(
     private val readOperationTimeoutMs: Long = 12_000,
     private val indexBlobTimeoutMs: Long = 4_000,
     private val initialRepositoryContext: GitHubConversationContext? = null,
-    private val taskContextBlobTimeoutMs: Long = 2500
+    private val taskContextBlobTimeoutMs: Long = 2500,
+    private val treeCheckpoints: (suspend (String) -> GitHubPinnedTreeComparison.Checkpoints)? = null,
+    private val adaptiveReview: Boolean = GitHubAdaptiveReview.enabled
 ) {
     private val scope = listOf(accountId, connectionUid, conversationId, taskId).joinToString(":")
     private val conversationScope = listOf(accountId, connectionUid, conversationId).joinToString(":")
     private val executions = GitHubExecutionJournal(store, scope)
+    private val oversizedComparisons = linkedSetOf<String>()
     private val codec = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -165,7 +168,7 @@ internal class GitHubRepositorySession(
         return cachedSource(sourceScope, treeKey)?.takeIf { it.s("tree_sha") == context.treeSha }
     }
 
-    private suspend fun tree(context: GitHubTaskSnapshot, continueDiscovery: Boolean = false, retryDiscovery: Boolean = false): JsonObject {
+    private suspend fun tree(context: GitHubTaskSnapshot, continueDiscovery: Boolean = false, retryDiscovery: Boolean = false, pinnedPathRead: Boolean = false): JsonObject {
         val scope = blobScope(context)
         val key = "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}"
         val bounded = retainedTree(context) ?: run {
@@ -175,7 +178,7 @@ internal class GitHubRepositorySession(
                 // The transport cap also applies to HTTP 200. Start discovery
                 // at the same immutable root. No bytes from the oversized
                 // response are retained or used as an empty tree observation.
-                if (!continueDiscovery) throw tooLarge
+                if (!continueDiscovery && !pinnedPathRead) throw tooLarge
                 return@run PhoneRepositoryTreeDiscovery.initial(
                     buildJsonObject {
                         put("tree", JsonArray(emptyList()))
@@ -473,7 +476,21 @@ internal class GitHubRepositorySession(
                 }
             }
         }
-        val context = if (action in setOf("stage_patch", "commit_staged_patch")) {
+        val context = if (action == "changed_since" && adaptiveReview && requested.s("commit_sha").sha() && requested.s("base").sha()) {
+            // The REST commit endpoint can include an oversized patch list.
+            // Git's metadata resource resolves the exact tree without it and
+            // this historical read never changes the task's selected head.
+            val head = requested.s("commit_sha")
+            val retained = snapshot()?.takeIf { it.owner == owner && it.repo == repo && it.commitSha == head && !forceLiveReads() }
+            retained ?: run {
+                val observed = request("${root(owner, repo)}/git/commits/$head") as? JsonObject ?: GitHubApiContract.invalidField("comparison_head:object")
+                val tree = (observed["tree"] as? JsonObject)?.s("sha").orEmpty()
+                if (observed["sha"] != JsonPrimitive(head) || !tree.sha() || tree.length != head.length || (observed["tree"] as? JsonObject)?.get("sha") != JsonPrimitive(tree)) {
+                    throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head did not identify the requested immutable commit and tree.") })
+                }
+                GitHubTaskSnapshot(accountId, connectionUid, conversationId, taskId, owner, repo, head, head, tree)
+            }
+        } else if (action in setOf("stage_patch", "commit_staged_patch")) {
             patchContext(action, owner, repo, args)
         } else if (readBudget != null) {
             readBudget.run { resolve(owner, repo, requested) } ?: throw GitHubReadValidation(
@@ -2203,7 +2220,10 @@ internal class GitHubRepositorySession(
     private suspend fun read(context: GitHubTaskSnapshot, args: JsonObject): JsonObject {
         val ranges = args["ranges"] as? JsonArray ?: JsonArray(listOf(args))
         require(ranges.size in 1..8) { "Read between one and eight ranges." }
-        val pinnedTree = withRequestedPaths(context, tree(context), ranges.mapNotNull { (it as? JsonObject)?.s("path") })
+        // An oversized recursive tree can still yield exact source ranges.
+        // Resolve only the requested paths using the existing bounded descent.
+        val inventory = tree(context, pinnedPathRead = adaptiveReview && args.s("commit_sha").equals(context.commitSha, true))
+        val pinnedTree = withRequestedPaths(context, inventory, ranges.mapNotNull { (it as? JsonObject)?.s("path") })
         val entries = pinnedTree["tree"]!!.jsonArray.map { it.jsonObject }.associateBy { it.s("path") }
         val treeComplete = pinnedTree["truncated"]?.jsonPrimitive?.booleanOrNull != true
         val resolvedRanges = mutableListOf<JsonObject>()
@@ -2668,15 +2688,56 @@ internal class GitHubRepositorySession(
         if (baseRef.sha() && !baseRef.equals(base.commitSha, true)) {
             throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The base commit returned for the tree comparison differs from the requested SHA.") })
         }
-        val oldTree = tree(base, continueDiscovery = true)
-        val newTree = tree(context, continueDiscovery = true)
-        val before = oldTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
-        val after = newTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
-        val oldComplete = oldTree["truncated"] == JsonPrimitive(false)
-        val newComplete = newTree["truncated"] == JsonPrimitive(false)
-        // A missing path in an unfinished discovery is unknown, not a
-        // deletion or addition. Show only differences supported on both sides.
-        val changes = (before.keys + after.keys).sorted().filter { path ->
+        val adaptive = adaptiveReview && immutableBase && args.s("commit_sha").sha()
+        var oldTree: JsonObject? = null
+        var newTree: JsonObject? = null
+        val checkpoints = if (adaptive) {
+            if (response["sha"] != JsonPrimitive(base.commitSha) || (commit?.get("tree") as? JsonObject)?.get("sha") != JsonPrimitive(base.treeSha)) {
+                GitHubApiContract.invalidField("comparison_base:typed_commit_and_tree_sha")
+            }
+            treeCheckpoints?.invoke(repository) ?: GitHubPinnedTreeComparison.Checkpoints(
+                scope,
+                load = { key -> store.read(scope, "source-diff:tree-pair:$key") },
+                save = { key, value -> store.write(scope, "source-diff:tree-pair:$key", value) },
+                checkAuthority = {}
+            )
+        } else {
+            null
+        }
+        val paired = if (checkpoints != null) {
+            GitHubPinnedTreeComparison.collect(
+                checkpoints,
+                repository,
+                base.commitSha,
+                context.commitSha,
+                base.treeSha,
+                context.treeSha,
+                recursiveComplete = {
+                    val first = tree(base)
+                    oldTree = first
+                    if (!GitHubPinnedTreeComparison.completeRecursive(first, base.treeSha)) {
+                        false
+                    } else {
+                        val second = tree(context)
+                        newTree = second
+                        GitHubPinnedTreeComparison.completeRecursive(second, context.treeSha)
+                    }
+                },
+                fetch = { sha -> request("$repository/git/trees/$sha") }
+            )
+        } else {
+            oldTree = tree(base, continueDiscovery = true)
+            newTree = tree(context, continueDiscovery = true)
+            null
+        }
+        fun index(tree: JsonObject?) = if (paired != null) emptyMap() else requireNotNull(tree)["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
+        val before = index(oldTree)
+        val after = index(newTree)
+        val oldComplete = paired?.complete ?: (oldTree?.get("truncated") == JsonPrimitive(false))
+        val newComplete = paired?.complete ?: (newTree?.get("truncated") == JsonPrimitive(false))
+        // Only paired, complete directory listings can prove an addition or
+        // deletion before the remainder of the tree has been observed.
+        val changes = paired?.files?.map { it.s("filename") } ?: (before.keys + after.keys).sorted().filter { path ->
             (oldComplete || path in before) &&
                 (newComplete || path in after) &&
                 (before[path]?.s("sha") != after[path]?.s("sha") || before[path]?.s("mode") != after[path]?.s("mode"))
@@ -2684,45 +2745,73 @@ internal class GitHubRepositorySession(
         val window = GitHubComparisonPage.window(args, changes.size)
         val page = window.page
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
-        // GitHub compare exposes patches for at most 300 files. Missing/binary patches
-        // remain explicitly unavailable; tree comparison still covers every file.
-        val patches = if (includePatches) {
-            request("${root(context.owner, context.repo)}/compare/${base.commitSha}...${context.commitSha}?per_page=1&page=1")
-                .jsonObject["files"]?.jsonArray.orEmpty().map { it.jsonObject }.associateBy { it.s("filename") }
+        val comparePath = "$repository/compare/${base.commitSha}...${context.commitSha}?per_page=1&page=1"
+        var unavailable = when {
+            !includePatches || !adaptive -> null
+            paired?.complete == false -> "TREE_DISCOVERY_INCOMPLETE"
+            paired != null -> "PINNED_TREE_METADATA_ONLY"
+            synchronized(oversizedComparisons) { comparePath in oversizedComparisons } -> "GITHUB_RESPONSE_TOO_LARGE"
+            else -> null
+        }
+        // A rejected optional patch response must never discard the exact
+        // endpoint inventory or trigger the same oversized GET for every page.
+        val patches = if (includePatches && unavailable == null) {
+            try {
+                val comparison = request(comparePath).jsonObject
+                val mergeBase = (comparison["merge_base_commit"] as? JsonObject)?.get("sha")
+                if (adaptive && mergeBase != null && mergeBase != JsonPrimitive(base.commitSha)) {
+                    unavailable = "DIFFERENT_MERGE_BASE"
+                    emptyMap()
+                } else {
+                    comparison["files"]?.jsonArray.orEmpty().map { it.jsonObject }.associateBy { it.s("filename") }
+                }
+            } catch (failure: GitHubResponseTooLarge) {
+                if (!adaptive) throw failure
+                synchronized(oversizedComparisons) {
+                    oversizedComparisons.add(comparePath)
+                    if (oversizedComparisons.size > 32) oversizedComparisons.remove(oversizedComparisons.first())
+                }
+                unavailable = "GITHUB_RESPONSE_TOO_LARGE"
+                emptyMap()
+            }
         } else {
             emptyMap()
         }
+        checkpoints?.checkAuthority?.invoke()
         return buildJsonObject {
             put("owner", context.owner)
             put("repo", context.repo)
             put("base_sha", base.commitSha)
             put("head_sha", context.commitSha)
-            put("files_total", changes.size)
+            if (adaptive) {
+                put("comparison_method", if (paired != null) "PINNED_TREE_PAIR" else "PINNED_RECURSIVE_TREES")
+                put("base_tree_sha", base.treeSha)
+                put("head_tree_sha", context.treeSha)
+                paired?.let { put("tree_walk", it.progress) }
+                unavailable?.let { put("patches_unavailable_reason", it) }
+            }
+            if (paired?.complete == false) {
+                put("files_observed", changes.size)
+            } else {
+                put("files_total", changes.size)
+                put("total_pages", window.totalPages)
+            }
             put("effective_per_page", window.size)
-            put("total_pages", window.totalPages)
             put(
                 "files",
                 JsonArray(
-                    changes.subList(window.from, window.until).map { path ->
+                    changes.subList(window.from, window.until).mapIndexed { index, path ->
                         buildJsonObject {
-                            put("filename", path)
-                            put(
-                                "status",
-                                if (before[path] == null) {
-                                    "added"
-                                } else if (after[path] == null) {
-                                    "removed"
-                                } else {
-                                    "modified"
-                                }
-                            )
-                            put("sha", after[path]?.get("sha") ?: JsonNull)
-                            put("previous_sha", before[path]?.get("sha") ?: JsonNull)
+                            val row = paired?.files?.get(window.from + index) ?: GitHubPinnedTreeComparison.changedFile(path, before[path], after[path])
+                            row.forEach { (key, value) ->
+                                if (adaptive || key in setOf("filename", "status", "sha", "previous_sha")) put(key, value)
+                            }
                             if (includePatches) {
                                 GitHubPatchEvidence.present(
-                                    patches[path]?.get("patch"),
+                                    patches[path]?.takeIf { !adaptive || "sha" !in it || it["sha"] == (after[path] ?: before[path])?.get("sha") }?.get("patch"),
                                     MAX_EXCERPT_BYTES,
-                                    "GitHub omitted the patch (binary, oversized, or outside its 300-file compare limit). Read the pinned before/after blobs for this file."
+                                    unavailable?.let { "$it. Read the pinned before/after blobs for this file." }
+                                        ?: "GitHub omitted the patch (binary, oversized, or outside its 300-file compare limit). Read the pinned before/after blobs for this file."
                                 ).forEach { (key, value) -> put(key, value) }
                             }
                         }
@@ -2730,16 +2819,20 @@ internal class GitHubRepositorySession(
                 )
             )
             put("page", page)
-            put("has_more", window.hasMore)
-            put("files_truncated", window.hasMore)
+            val hasMore = window.hasMore && paired?.complete != false
+            // Until discovery finishes this is an observation, not the
+            // terminal page of a remote file inventory.
+            if (paired?.progress?.get("status") != JsonPrimitive("IN_PROGRESS")) put("has_more", hasMore)
+            put("files_truncated", window.hasMore || paired?.complete == false)
             put("tree_complete", oldComplete && newComplete)
             if (!oldComplete || !newComplete) {
+                if (paired != null) put("complete", false)
                 put("file_inventory_complete", false)
                 put("files_total_scope", "CONFIRMED_DIFFERENCES_ONLY")
                 put("base_tree_complete", oldComplete)
                 put("head_tree_complete", newComplete)
             }
-            if (window.hasMore) {
+            if (hasMore) {
                 put(
                     "continuation",
                     buildJsonObject {

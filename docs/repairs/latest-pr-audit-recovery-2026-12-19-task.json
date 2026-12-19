@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "parent_pr": 2651,
+  "starting_head": "77a477092c17e470a8aa2e2d169d475e6751b55c",
+  "intent": "Integrate audit reliability improvements while preserving concurrent work; qualify changes with scoped tests and canonical validation.",
+  "task_store": "Versioned development checkpoint; the Android engineering_agent_checkpoints store is unavailable on this host.",
+  "status": "IMPLEMENTED_SCOPED_QUALIFICATION_PENDING",
+  "completed": [
+    "Recheck saved claim evidence freshness on resume",
+    "Reject corrupt legacy claim checkpoints and type write/update IO failures",
+    "Bind commit check summaries to requested head and reject malformed feed fields",
+    "Apply host cooldown to wrapped research timeouts",
+    "Refresh source inventories and retain historical CI evidence"
+  ],
+  "qualification": {
+    "check_summary_jvm": "19 passed, whole source and test",
+    "checkpoint_storage_jvm": "4 passed, Android and vault boundaries stubbed",
+    "android": "Gradle distribution download unavailable on host",
+    "physical_device_windows_provider": "Not run on this host",
+    "publication": "Pending exact-head hosted checks and merged-main verification",
+    "canonical_host": "Passed: 1718 tests, 10 skips; regex and resource checks passed after fetching historical Git objects."
+  }
+}

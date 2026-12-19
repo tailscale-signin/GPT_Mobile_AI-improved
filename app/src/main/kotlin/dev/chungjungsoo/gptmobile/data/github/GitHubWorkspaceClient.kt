@@ -549,7 +549,7 @@ class GitHubWorkspaceClient(
                 val hasMore = (checks["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage ||
                     (status["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage
                 buildJsonObject {
-                    put("state", gitHubCheckSummary(checks, status))
+                    put("state", gitHubCheckSummary(checks, status, expectedHead = target))
                     put("checks", checks["total_count"] ?: JsonNull)
                     put("statuses", status["total_count"] ?: JsonNull)
                     put("observed_checks", (checks["check_runs"] as? JsonArray)?.size ?: 0)
@@ -2545,7 +2545,7 @@ class GitHubWorkspaceClient(
                         checks = { request("$root/commits/$sha/check-runs?per_page=100&page=1").jsonObject },
                         statuses = { request("$root/commits/$sha/status?per_page=100&page=1").jsonObject }
                     )
-                    gitHubCheckSummary(checks, statuses)
+                    gitHubCheckSummary(checks, statuses, expectedHead = sha)
                 }
                 return buildJsonObject {
                     put("status", "no_failed_run")

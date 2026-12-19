@@ -6,14 +6,26 @@
     "ci-identities": {
       "stage": "host",
       "result": "PASS",
-      "scope": "Whole production check summary and independent feed collector with their JVM regressions.",
-      "limitations": "Host JVM tests with controlled feed callbacks. GitHub transport, Android and live CI are unqualified.",
-      "receipt": "docs/repairs/evidence/latest-pr-recovery-2026-12-19/host.json",
+      "scope": "Whole production GitHubCheckSummary and whole GitHubCheckSummaryTest compiled with Kotlin 2.4.20 and run with JUnit 4.13.2.",
+      "limitations": "Controlled host JSON and coroutine callbacks only. Android, live GitHub transport and hosted CI remain unqualified.",
+      "receipt": "docs/repairs/evidence/latest-pr-audit-2026-12-19/ci-identities.json",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "72cdb989ad78111fc57659a2b31a02510ebacf4611bf7a73a451723f37ae0d21",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummaryTest.kt": "f7e7dfd0b22ae467fc1fcfdc423143bc727ffda6628a162608b1abce6c9fa802"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "303178762083529f1eb80c118ea79b2634f9d9d8c1b512e275bb3d476c52ecdd",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummaryTest.kt": "0bf5a46f467d89d381395e8176551fdccaab7a12e8f6957fa2c23f54d8dfa01e"
       },
       "previous_receipts": [
+        {
+          "stage": "host",
+          "result": "PASS",
+          "scope": "Whole production check summary and independent feed collector with their JVM regressions.",
+          "limitations": "Host JVM tests with controlled feed callbacks. GitHub transport, Android and live CI are unqualified.",
+          "receipt": "docs/repairs/evidence/latest-pr-recovery-2026-12-19/host.json",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "72cdb989ad78111fc57659a2b31a02510ebacf4611bf7a73a451723f37ae0d21",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummaryTest.kt": "f7e7dfd0b22ae467fc1fcfdc423143bc727ffda6628a162608b1abce6c9fa802"
+          },
+          "receipt_sha256": "1cc08400e56e84304add549f449c7a06a4f63367dadfeb586017342ab48f487f"
+        },
         {
           "stage": "host",
           "result": "PASS",
@@ -26,7 +38,7 @@
           }
         }
       ],
-      "receipt_sha256": "1cc08400e56e84304add549f449c7a06a4f63367dadfeb586017342ab48f487f"
+      "receipt_sha256": "a44b21b5dc1865dc5ffe09bae5c3a18ad3b81e73e554082f49d64153a5568a9e"
     },
     "public-diagnosis": {
       "stage": "host",

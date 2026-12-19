@@ -151,12 +151,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
 
     suspend fun write(scope: String, key: String, value: JsonObject) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            try {
-                writeLocked(scope, key, value)
-            } catch (failure: java.io.IOException) {
-                if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
-                throw failure
-            }
+            writeWithCheckpointErrors(key) { writeLocked(scope, key, value) }
         }
     }
 
@@ -195,7 +190,18 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     /** Update metadata without losing another session's selected revision or evidence handles. */
     suspend fun update(scope: String, key: String, transform: (JsonObject?) -> JsonObject): JsonObject = withContext(Dispatchers.IO) {
         mutex.withLock {
-            transform(readLocked(scope, key)).also { writeLocked(scope, key, it) }
+            transform(readLocked(scope, key)).also { value ->
+                writeWithCheckpointErrors(key) { writeLocked(scope, key, value) }
+            }
+        }
+    }
+
+    private suspend fun writeWithCheckpointErrors(key: String, write: suspend () -> Unit) {
+        try {
+            write()
+        } catch (failure: java.io.IOException) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+            throw failure
         }
     }
 
@@ -255,9 +261,26 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
             return cached
         }
         val file = directory?.let { File(it, digest(identity) + ".record") } ?: return claimCheckpoint(identity, key)
-        if (!file.isFile || file.length() > MAX_RECORD_BYTES) return claimCheckpoint(identity, key)
-        val raw = file.readBytes()
-        val value = runCatching { json.parseToJsonElement(crypt(identity, raw, false).decodeToString()) as? JsonObject }.getOrNull() ?: return claimCheckpoint(identity, key)
+        if (!file.isFile) return claimCheckpoint(identity, key)
+        if (file.length() !in 1..MAX_RECORD_BYTES.toLong()) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+            return claimCheckpoint(identity, key)
+        }
+        val value = try {
+            val raw = file.readBytes()
+            json.parseToJsonElement(crypt(identity, raw, false).decodeToString()) as? JsonObject
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: java.io.IOException) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.IO, failure)
+            return null
+        } catch (failure: Exception) {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT, failure)
+            return claimCheckpoint(identity, key)
+        } ?: run {
+            if (isClaimCheckpoint(key)) throw GitHubCheckpointStorageFailure(GitHubCheckpointStorageFailure.Reason.CORRUPT)
+            return claimCheckpoint(identity, key)
+        }
         if (isSavedViewKey(key)) {
             // Legacy cache-backed saved results are migrated before LRU pruning.
             writeSavedViewLocked(identity, key, value)
@@ -265,7 +288,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
             // Preserve the encrypted identity/AAD while lazily moving old source caches.
             writeSourceLocked(identity, key, value, value.toString().encodeToByteArray())
         } else {
-            remember(identity, value, raw.size)
+            remember(identity, value, file.length().toInt())
         }
         file.setLastModified(System.currentTimeMillis())
         return value
@@ -537,7 +560,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
                 stream.fd.sync()
             }
             check(temp.length() == plainBytes + if (vault == null) 0L else 28L) { "Saved result ciphertext length mismatch." }
-            check(temp.renameTo(file)) { "Could not atomically preserve the GitHub saved result." }
+            if (!temp.renameTo(file)) throw java.io.IOException("Could not atomically preserve the GitHub saved result.")
             java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use {
                 it.force(true)
             }

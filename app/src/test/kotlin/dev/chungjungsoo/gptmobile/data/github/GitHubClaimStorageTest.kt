@@ -47,4 +47,44 @@ class GitHubClaimStorageTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test fun corruptLegacyCheckpointCannotBeTreatedAsNewWork() = runBlocking {
+        val directory = Files.createTempDirectory("github-claim-corrupt-legacy").toFile()
+        try {
+            val key = "claim_extraction_current_" + "d".repeat(24)
+            val legacy = directory.resolve(GitHubRepositoryStateStore.digest("scope:$key") + ".record")
+            for (contents in listOf("", "not-json", "[]")) {
+                legacy.writeText(contents)
+                var transformed = false
+                val failure = runCatching {
+                    GitHubRepositoryStateStore(directory).update("scope", key) {
+                        transformed = true
+                        buildJsonObject { put("pending", true) }
+                    }
+                }.exceptionOrNull()
+                assertTrue(failure is GitHubCheckpointStorageFailure)
+                assertEquals(GitHubCheckpointStorageFailure.Reason.CORRUPT, (failure as GitHubCheckpointStorageFailure).reason)
+                assertFalse(transformed)
+                assertEquals(contents, legacy.readText())
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun checkpointUpdateReportsUnavailableDirectory() = runBlocking {
+        val directory = Files.createTempDirectory("github-claim-update-io").toFile()
+        try {
+            directory.resolve("claim-checkpoints").writeText("occupied")
+            val failure = runCatching {
+                GitHubRepositoryStateStore(directory).update("scope", "claim_extraction_current_" + "e".repeat(24)) {
+                    buildJsonObject { put("pending", true) }
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is GitHubCheckpointStorageFailure)
+            assertEquals(GitHubCheckpointStorageFailure.Reason.IO, (failure as GitHubCheckpointStorageFailure).reason)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 }

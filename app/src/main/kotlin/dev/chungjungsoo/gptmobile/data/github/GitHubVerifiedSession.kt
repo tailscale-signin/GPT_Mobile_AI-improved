@@ -3160,10 +3160,11 @@ internal class GitHubVerifiedSession(
             // plan can establish their identity; matching criterion IDs alone cannot.
             if (!samePlan && prior["extraction_intent"] != JsonPrimitive(batchIntents[index])) return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
-            val stillValid = samePlan ||
-                withContext(computationDispatcher) {
-                    GitHubEvidencePolicy.canReuseExtractionBatch(validated, receipts, now(), epoch, task)
-                }
+            // An unchanged plan establishes identity, but elapsed time can still
+            // expire mutable observations while the process was stopped.
+            val stillValid = withContext(computationDispatcher) {
+                GitHubEvidencePolicy.canReuseExtractionBatch(validated, receipts, now(), epoch, task)
+            }
             if (stillValid) completed[index] = validated
         }
         fun completedCount() = completed.count { it != null }

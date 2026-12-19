@@ -263,6 +263,9 @@ class ReadUrlTool(
             error(callId, "Read URL failed: the website timed out. Try another source.", true, requestSent = null)
         } catch (exception: Exception) {
             val failure = SearchTransportFailure.from(exception)
+            // Ktor may wrap socket and request timeouts in a transport exception.
+            // Feed those observations into the same host circuit as direct timeouts.
+            if (failure.code == "TIMEOUT") healthLease?.let(health::timeout)
             recordFailure(start, failure.phase, exception.javaClass.simpleName, failure.code)
             error(callId, "Read URL failed: ${failure.message}", failure.requestSent != false, requestSent = failure.requestSent, code = failure.code)
         } finally {

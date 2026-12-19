@@ -12,6 +12,27 @@ class GitHubCheckSummaryTest {
 
     private fun attempt(id: Long, conclusion: String?, state: String = "completed", app: Long = 15368) = """{"id":$id,"name":"Android validation","app":{"id":$app},"status":"$state","conclusion":${conclusion?.let { "\"$it\"" } ?: "null"}}"""
 
+    @Test fun revisionBoundSummaryRejectsMissingOrMismatchedFeedIdentities() {
+        val sha = "a".repeat(40)
+        val other = "b".repeat(40)
+        fun summary(checkSha: String, statusSha: String) = gitHubCheckSummary(
+            Json.parseToJsonElement("""{"total_count":1,"check_runs":[{"head_sha":"$checkSha","status":"completed","conclusion":"success"}]}""").jsonObject,
+            Json.parseToJsonElement("""{"sha":"$statusSha","total_count":1,"state":"success","statuses":[{"context":"build","state":"success"}]}""").jsonObject,
+            expectedHead = sha
+        )
+        assertEquals("PASSED", summary(sha, sha))
+        assertEquals("UNKNOWN", summary(other, sha))
+        assertEquals("UNKNOWN", summary(sha, other))
+        assertEquals("UNKNOWN", summary("", sha))
+        assertEquals("UNKNOWN", summary(sha, ""))
+    }
+
+    @Test fun malformedFeedFieldsRemainUnknown() {
+        assertEquals("UNKNOWN", check("""{"total_count":1,"check_runs":[{"id":{},"status":"completed","conclusion":"success"}]}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":0,"check_runs":[]}""", """{"total_count":{},"state":"success"}"""))
+        assertEquals("UNKNOWN", check("""{"total_count":1,"check_runs":[{"status":{},"conclusion":"success"}]}"""))
+    }
+
     @Test fun ordinarySummaryCannotInferRerunsFromDisplayNamePublisherAndIncreasingId() {
         val cancelled = attempt(122485881782, "cancelled")
         val running = attempt(122494824012, null, "in_progress")

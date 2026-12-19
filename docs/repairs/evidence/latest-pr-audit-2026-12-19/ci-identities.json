@@ -1,0 +1,12 @@
+{
+  "schema": "intelligence.scoped-host-evidence.v1",
+  "scope": "Whole production GitHubCheckSummary and whole GitHubCheckSummaryTest compiled with Kotlin 2.4.20 and run with JUnit 4.13.2.",
+  "limitations": "Controlled host JSON and coroutine callbacks only. Android, live GitHub transport and hosted CI remain unqualified.",
+  "tests_passed": 19,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt": "303178762083529f1eb80c118ea79b2634f9d9d8c1b512e275bb3d476c52ecdd",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummaryTest.kt": "0bf5a46f467d89d381395e8176551fdccaab7a12e8f6957fa2c23f54d8dfa01e"
+  }
+}

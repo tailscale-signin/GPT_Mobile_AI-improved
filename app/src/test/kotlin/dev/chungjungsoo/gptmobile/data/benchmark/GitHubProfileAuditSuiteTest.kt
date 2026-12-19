@@ -16,6 +16,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubProfileAuditSuiteTest {
+    @Test
+    fun organizationAndIssueManagementFixturesUseTheirOwnSelectors() {
+        val cases = GitHubProfileAuditSuite.cases(allActions = true)
+        fun fixture(operation: String, action: String) = requireNotNull(
+            cases.mapNotNull(GitHubProfileAuditSuite::fixture).singleOrNull { it.operation == operation && it.action == action }
+        )
+        val organization = fixture("github_context", "organization_repositories").arguments
+        assertTrue("organization" in organization)
+        assertTrue("owner" !in organization && "repo" !in organization)
+        for (action in listOf("add_dependency", "remove_dependency")) {
+            val arguments = fixture("github_issue", action).arguments
+            assertEquals(64, arguments["expected_dependencies_sha256"]!!.toString().trim('"').length)
+            assertTrue("expected_issue_id" in arguments && "expected_blocking_issue_id" in arguments)
+        }
+    }
 
     @Test fun selectedActionSchemasReachGitHubBenchmarkModelsWithoutWeakeningFixtures() = runBlocking {
         val cases = GitHubProfileAuditSuite.cases(allActions = false)

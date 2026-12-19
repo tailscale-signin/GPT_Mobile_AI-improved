@@ -113,7 +113,7 @@ manifest["boundary_ports"]["AppLogRecorder.kt"] = {"sha256": digest(log_port.enc
 existing_cases = [
     "anotherSelectorCanReacquireAnEvictedActionOnlyAfterAnObservedRead",
     "completedDifferentReadCanReopenAPreviouslyDisplacedPullRequestAction",
-    "successfulSingleNameDiscoveryGetsOneActionScopedRetryWhenTheSchemaIsStillHidden"
+    "successfulSingleNameDiscoveryDoesNotRepeatWithAnActionUnlessTheReceiptExplainsAnExclusion"
 ]
 runner = """import org.junit.runner.JUnitCore
 import org.junit.runner.Request

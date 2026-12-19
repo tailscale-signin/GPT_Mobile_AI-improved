@@ -106,7 +106,6 @@ internal class ToolArgumentRepairBudget {
         val operation = definition.name.githubOperationFamily()
         val expected = when (operation) {
             "github_ci" -> ToolArgumentValidator.jobsReadWithoutCursor(definition.name, original)
-                ?: ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, original)
             "github_read" -> ToolArgumentValidator.boundedReadCorrection(operation, original)
             else -> null
         } ?: return null

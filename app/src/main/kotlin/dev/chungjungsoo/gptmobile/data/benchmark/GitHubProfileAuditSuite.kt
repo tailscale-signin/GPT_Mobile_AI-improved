@@ -94,7 +94,7 @@ internal object GitHubProfileAuditSuite {
         }
 
         action?.let { str("action", it) }
-        if (operation != "github_repository") {
+        if (operation != "github_repository" && !(operation == "github_context" && action == "organization_repositories")) {
             str("owner", "fixture")
             str("repo", "offline")
         }
@@ -124,7 +124,10 @@ internal object GitHubProfileAuditSuite {
                     str("operation_id", "repoop_" + "a".repeat(32))
                 }
             }
-            "github_context" -> if (action == "repositories") str("query", "fixture")
+            "github_context" -> when (action) {
+                "repositories" -> str("query", "fixture")
+                "organization_repositories" -> str("organization", "fixture-org")
+            }
             "github_search" -> str("query", "fixture")
             "github_read" -> if ("ranges" in fields) {
                 put(
@@ -250,7 +253,29 @@ internal object GitHubProfileAuditSuite {
             }
             "github_issue" -> {
                 when (action) {
-                    "headers", "context", "comments", "history" -> num("issue_number", 1)
+                    "headers", "context", "comments", "history", "dependencies", "dependents" -> num("issue_number", 1)
+                    "milestone" -> num("milestone_number", 1)
+                    "create_milestone" -> {
+                        num("expected_repository_id", 1)
+                        str("title", "Fixture milestone")
+                    }
+                    "update_milestone" -> {
+                        num("expected_repository_id", 1)
+                        num("milestone_number", 1)
+                        num("expected_milestone_id", 2)
+                        str("expected_updated_at", "2026-01-01T00:00:00Z")
+                        str("title", "Fixture milestone update")
+                    }
+                    "add_dependency", "remove_dependency" -> {
+                        num("expected_repository_id", 1)
+                        num("issue_number", 1)
+                        num("expected_issue_id", 2)
+                        str("expected_updated_at", "2026-01-01T00:00:00Z")
+                        num("blocking_issue_number", 3)
+                        num("expected_blocking_issue_id", 4)
+                        str("expected_blocking_updated_at", "2026-01-01T00:00:00Z")
+                        str("expected_dependencies_sha256", "a".repeat(64))
+                    }
                     "create" -> str("title", "Fixture")
                     "update" -> {
                         num("issue_number", 1)

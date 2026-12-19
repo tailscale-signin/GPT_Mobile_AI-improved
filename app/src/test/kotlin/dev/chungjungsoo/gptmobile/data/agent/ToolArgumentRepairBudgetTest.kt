@@ -40,13 +40,6 @@ class ToolArgumentRepairBudgetTest {
         val content = (rejection.content as ToolResultContent.Json).value as JsonObject
         val recipe = content["correction_call"] as JsonObject
         assertEquals(JsonObject(mixed - "view_cursor"), recipe["arguments"])
-        val budget = ToolArgumentRepairBudget()
-        val errors = ToolArgumentValidator.errors(mixed, definition.inputSchema)
-        budget.rejection("first", definition, mixed, errors)
-        val handoff = budget.rejection("last", definition, mixed, errors)
-        assertTrue(DiscoveryArgumentProgress.independentReadHandoff(handoff))
-        assertFalse(handoff.dispatched)
-        assertFalse(DiscoveryArgumentProgress.independentReadHandoff(budget.rejection("again", definition, mixed, errors)))
         assertEquals(null, ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, JsonObject(mixed - "head_sha")))
         assertEquals(null, ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, JsonObject(mixed + ("job_id" to JsonPrimitive(12)))))
         assertEquals(null, ToolArgumentValidator.pinnedRunsReadWithoutCursor(definition.name, JsonObject(mixed - "repo")))

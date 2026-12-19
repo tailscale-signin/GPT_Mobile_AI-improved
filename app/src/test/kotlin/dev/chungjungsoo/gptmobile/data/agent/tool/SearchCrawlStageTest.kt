@@ -97,6 +97,44 @@ class SearchCrawlStageTest {
         assertTrue(second.isEmpty())
     }
 
+    @Test fun `rate limited reader is skipped for later pages on the same host` = runTest {
+        val original = crawler(mutableListOf())
+        var attempts = 0
+        val limited = original.copy(
+            modelToolName = "limited",
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    attempts++
+                    return AgentToolResult(callId, ToolResultContent.Text("HTTP 429 rate limit"), true, errorCode = "RATE_LIMITED")
+                }
+            }
+        )
+        val calls = mutableListOf<String>()
+        val fallback = crawler(calls).copy(modelToolName = "fallback")
+        val stage = SearchCrawlStage(listOf(limited, fallback), 3, acquisitionWorkers = 1)
+        val result = stage.execute("search", listOf(source("https://example.org/a"), source("https://example.org/b"), source("https://other.org/c")))
+        assertEquals(2, attempts)
+        assertEquals(3, calls.size)
+        assertEquals(JsonPrimitive(3), result["completedPages"])
+    }
+
+    @Test fun `explicit site denial never switches to another reader` = runTest {
+        val original = crawler(mutableListOf())
+        val denied = original.copy(
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+                    AgentToolResult(callId, ToolResultContent.Text("HTTP 403 Forbidden"), true)
+            }
+        )
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(denied, crawler(calls).copy(modelToolName = "fallback")), 2)
+        val result = stage.execute("search", listOf(source("https://example.org/private")))
+        val repeated = stage.execute("repeat", listOf(source("https://example.org/private")))
+        assertTrue(calls.isEmpty())
+        assertEquals(JsonPrimitive(0), result["completedPages"])
+        assertEquals(JsonPrimitive(0), repeated["completedPages"])
+    }
+
     @Test fun `a stalled reader leaves time for a healthy alternative`() = runTest {
         val slow = object : AgentTool {
             override val definition = AgentToolDefinition(

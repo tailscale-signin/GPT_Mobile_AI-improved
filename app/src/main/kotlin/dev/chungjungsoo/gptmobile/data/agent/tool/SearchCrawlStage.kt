@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.ResearchReaderHealth
+import dev.chungjungsoo.gptmobile.data.agent.ToolOutcome
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache
 import java.util.concurrent.ConcurrentHashMap
@@ -41,6 +43,8 @@ internal class SearchCrawlStage(
     private data class CapturedPage(val page: JsonObject, val reader: ResolvedAgentTool, val retrievedAt: Long, val httpCache: JsonObject?, val cacheEligible: Boolean) {
         fun fresh(now: Long): Boolean = cacheEligible && CrawlHttpCache.reusable(retrievedAt, httpCache, now)
     }
+    private val readerHealth = ResearchReaderHealth(nowMillis)
+    private val deniedPages = ConcurrentHashMap.newKeySet<String>()
     private val cache = ConcurrentHashMap<String, CapturedPage>()
     private val locks = Array(64) { Mutex() }
     private val attemptedPages = AtomicInteger()
@@ -150,6 +154,8 @@ internal class SearchCrawlStage(
     }
 
     private suspend fun read(callId: String, url: String, query: String, acquisitionOnly: Boolean): CapturedPage? {
+        val pageKey = canonicalSearchUrl(url)
+        if (pageKey in deniedPages) return null
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val deadline = (effort?.timeoutMillis ?: 30_000L).coerceIn(1L, 30_000L)
         // Divide the page deadline across alternatives so a stalled reader cannot
@@ -158,6 +164,7 @@ internal class SearchCrawlStage(
         val attemptDeadline = (deadline / candidates.size.coerceAtLeast(1)).coerceAtLeast(1L)
         for (reader in candidates) {
             if (!stillEnabled()) break
+            if (!readerHealth.available(reader.modelToolName, url)) continue
             if (reader.connectionUid == null && reader.realToolName == "read_url" && !nativeDnsAvailable(url)) continue
             if (reader.canReuseResult != null && !reusable(reader)) continue
             val baseArguments = crawlerArguments(reader.tool.definition, url) ?: continue
@@ -172,10 +179,25 @@ internal class SearchCrawlStage(
                 throw cancelled
             } catch (_: Exception) {
                 null
-            } ?: continue
+            }
+            if (result == null) {
+                readerHealth.record(reader.modelToolName, url, ToolOutcome.FAILED, pageFailure = true)
+                continue
+            }
             if (result.errorCode == "PAGE_EFFORT_EXHAUSTED" || result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) break
             if (result.isError) {
-                if (Regex("(?i)HTTP (401|403)|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(result.errorCode.orEmpty() + result.content.toString())) break
+                val outcome = researchReaderOutcome(result, "")
+                readerHealth.record(
+                    reader.modelToolName,
+                    url,
+                    outcome,
+                    billingFailure = researchReaderBillingFailure(result),
+                    pageFailure = outcome != ToolOutcome.RATE_LIMITED
+                )
+                if (Regex("(?i)HTTP (401|403)|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(result.errorCode.orEmpty() + result.content.toString())) {
+                    deniedPages += pageKey
+                    break
+                }
                 continue
             }
             if (reader.canReuseResult != null && !reusable(reader)) continue
@@ -183,7 +205,20 @@ internal class SearchCrawlStage(
             val retained = if (managed && !acquisitionOnly) result.content else result.retainedContent ?: result.content
             val payload = retained.researchPayload()
             val text = pageText(payload).ifBlank { plainPageText(retained) }
-            if (text.isBlank() || looksLikeConsentOrScriptShell(text)) continue
+            val outcome = researchReaderOutcome(result, text)
+            readerHealth.record(
+                reader.modelToolName,
+                url,
+                if (outcome == ToolOutcome.AUTH_FAILED) ToolOutcome.BLOCKED else outcome,
+                pageFailure = true
+            )
+            // A readable login wall is also a target-site denial. Do not route
+            // the same page through another provider after it requests access.
+            if (outcome == ToolOutcome.AUTH_FAILED) {
+                deniedPages += pageKey
+                break
+            }
+            if (outcome != ToolOutcome.SUCCESS) continue
             val envelope = payload as? JsonObject
             val rows = envelope?.get("results") as? JsonArray
             val source = if (envelope?.containsKey("results") == true) rows?.singleOrNull() as? JsonObject else envelope

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ff8e97a0b4603b550d9ec98f4477f2a87f97abb68479d7c6b76b436f5afa9269",
+  "source_digest": "eb704b47717d919af848d1582dceda9860c9afd48201cc0cd067b73447d7851e",
   "file_count": 4138,
-  "indexed_line_count": 738015,
+  "indexed_line_count": 738050,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31519
+      "indexed_line_count": 31554
     },
     {
       "id": "mcp_plugins",
@@ -4227,8 +4227,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStage.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "a375b29e1ffed7332983169d248955b828536bb1dffa0eea71c2dadabd9931d1",
-      "indexed_lines": 263
+      "sha256": "9adf634ba522f5929e24548f2b5371a26419689ec6ab7bae363d9c5f627d75a1",
+      "indexed_lines": 298
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",

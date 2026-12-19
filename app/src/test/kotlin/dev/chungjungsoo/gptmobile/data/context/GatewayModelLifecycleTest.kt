@@ -66,4 +66,59 @@ class GatewayModelLifecycleTest {
         runCurrent()
         assertEquals(2, attempts)
     }
+
+    @Test fun transientSettingsFailureRetriesWithoutLoadingAnAbandonedSelection() = runTest {
+        val settings = mockk<SettingRepository>()
+        var settingsReads = 0
+        coEvery { settings.getFeatureSettings() } coAnswers {
+            settingsReads++
+            if (settingsReads == 1) throw java.io.IOException("temporary")
+            AppFeatureSettings(conversationGateway = emptyMap())
+        }
+        var preparations = 0
+        val repository = GatewayModelPreparationRepository(
+            {
+                preparations++
+                GatewayCapabilities(gatewayVersion = "18.1.6")
+            },
+            { _, _ -> error("Unexpected observation") },
+            { _, _ -> error("Unexpected load") },
+            { testScheduler.currentTime }
+        )
+        val lifecycle = GatewayModelLifecycle(settings, repository, backgroundScope)
+        lifecycle.warm(1, selection)
+        runCurrent()
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(2, settingsReads)
+        assertEquals(0, preparations)
+    }
+
+    @Test fun transientSettingsFailureRecoversTheSelectedModel() = runTest {
+        val settings = mockk<SettingRepository>()
+        var settingsReads = 0
+        coEvery { settings.getFeatureSettings() } coAnswers {
+            settingsReads++
+            if (settingsReads == 1) throw java.io.IOException("temporary")
+            AppFeatureSettings(conversationGateway = mapOf(1 to selection))
+        }
+        coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+        var observations = 0
+        val repository = GatewayModelPreparationRepository(
+            { GatewayCapabilities(gatewayVersion = "18.1.6") },
+            { selected, mode ->
+                observations++
+                ReasoningCapabilityObservation(selected.uid, selected.model, mode, ReasoningCapabilityStatus.SUPPORTED, "revision", "runtime", 1L, null, true, true)
+            },
+            { _, _ -> error("A ready model must not be loaded again") },
+            { testScheduler.currentTime }
+        )
+        val lifecycle = GatewayModelLifecycle(settings, repository, backgroundScope)
+        lifecycle.warm(1, selection)
+        runCurrent()
+        assertEquals(0, observations)
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(1, observations)
+    }
 }

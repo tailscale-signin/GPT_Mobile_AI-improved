@@ -85,6 +85,7 @@ internal class IntelligenceRunControlScope(
     private var deeperAccepted = false
     private var acceptedRevision = 0
     private var resolvedRevision = 0
+    private var completedReviewRevision = 0
 
     @Volatile private var latestAction: IntelligenceRunAction? = null
     private val completedOriginalForReview = AtomicBoolean(false)
@@ -191,8 +192,14 @@ internal class IntelligenceRunControlScope(
                 Boundary.Finalize(IntelligenceRunRequestScope(owner.runId, current.revision, IntelligenceRunAction.THINK_DEEPER, completedAnswer))
             }
             null -> if (answerComplete) {
-                retire()
-                Boundary.Complete
+                synchronized(publicationLock) {
+                    if (retired.get()) return@synchronized Boundary.Stop("The active-run request retired before completion.")
+                    // The runner retires the UI before persisting the terminal review receipt.
+                    // Keep only the exact completed revision, not the live reviewing frame.
+                    if (current.reviewing && !unresolvedOperation) completedReviewRevision = current.revision
+                    retire()
+                    Boundary.Complete
+                }
             } else {
                 Boundary.Continue
             }
@@ -208,7 +215,7 @@ internal class IntelligenceRunControlScope(
             IntelligenceRunAction.FINISH_NOW -> outcome == IntelligenceRunOutcome.FINISHED_PARTIAL
             IntelligenceRunAction.THINK_DEEPER ->
                 outcome == IntelligenceRunOutcome.REVIEW_DECLINED ||
-                    (outcome == IntelligenceRunOutcome.REVIEW_COMPLETED && snapshot()?.reviewing == true)
+                    (outcome == IntelligenceRunOutcome.REVIEW_COMPLETED && completedReviewRevision == acceptedRevision)
             null -> false
         }
         if (!matchesAction) return@withLock false

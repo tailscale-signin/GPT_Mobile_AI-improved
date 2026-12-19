@@ -29,7 +29,11 @@ class AgentRunnerIntelligenceControlTest {
     }
 
     @Test fun deeperUsesTheSameRunnerRoundCounterAndExactRetainedAnswer() = runBlocking {
-        val control = controller()
+        val outcomes = mutableListOf<Pair<Int, IntelligenceRunOutcome>>()
+        val control = IntelligenceRunControlScope(owner, IntelligenceEffort.FAST, { _, _ -> true }, { true }, resolve = { _, revision, outcome ->
+            outcomes += revision to outcome
+            true
+        })
         var requests = 0
         val rounds = mutableListOf<Int>()
         val provider = session(observed = { rounds += it }) { tools, _ ->
@@ -51,6 +55,7 @@ class AgentRunnerIntelligenceControlTest {
         val events = withContext(control) { AgentRunner(AgentRunLimits(maxRounds = 2), diagnosticRunId = owner.runId).run(provider, emptyList()).toList() }
         assertEquals(listOf(1, 2), rounds)
         assertEquals(2, requests)
+        assertEquals(listOf(1 to IntelligenceRunOutcome.REVIEW_COMPLETED), outcomes)
         assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
         assertNull(control.snapshot())
     }

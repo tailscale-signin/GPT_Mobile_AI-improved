@@ -326,8 +326,28 @@ class IntelligenceRunControlTest {
         assertFalse(review.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
         assertTrue(writes.isEmpty())
         assertTrue(review.boundary("Original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
+        assertFalse(review.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
+        assertTrue(writes.isEmpty())
+        assertEquals(IntelligenceRunControlScope.Boundary.Complete, review.boundary("Reviewed", true, false, true, true))
+        assertNull(review.snapshot())
         assertTrue(review.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
+        assertFalse(review.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
         assertEquals(listOf(1 to IntelligenceRunOutcome.REVIEW_COMPLETED), writes)
+
+        for (unresolved in listOf(false, true)) {
+            writes.clear()
+            val abandoned = fresh()
+            assertTrue(abandoned.claim(owner.runId, true))
+            assertTrue(abandoned.request(requireNotNull(abandoned.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+            assertTrue(abandoned.boundary("Original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
+            if (unresolved) {
+                abandoned.boundary("Reviewed", true, true, true, true)
+            } else {
+                abandoned.retire()
+            }
+            assertFalse(abandoned.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
+            assertTrue(writes.isEmpty())
+        }
 
         writes.clear()
         val superseded = fresh()

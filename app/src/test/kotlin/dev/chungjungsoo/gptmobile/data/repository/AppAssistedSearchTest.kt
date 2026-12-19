@@ -360,6 +360,65 @@ class AppAssistedSearchTest {
         assertFalse(events.any { it is ApiState.Error })
     }
 
+    @Test fun parallelPageReadsPublishProgressBeforeWaitingForTheBatch() = runBlocking {
+        val pageStartVisible = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val observedBeforeReturn = java.util.concurrent.atomic.AtomicInteger()
+        val search = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject) =
+                dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                    callId,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(
+                        kotlinx.serialization.json.Json.parseToJsonElement("""{"results":[{"title":"Orion launch","url":"https://192.0.2.1/one","snippet":"Orion launch is scheduled for October 27."},{"title":"Orion test","url":"https://192.0.2.2/two","snippet":"Orion engine testing is complete."}]}""")
+                    ),
+                    false
+                )
+        }
+        val reader = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("read_url", "Read public page", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult {
+                if (kotlinx.coroutines.withTimeoutOrNull(2_000) { pageStartVisible.await(); true } == true) {
+                    observedBeforeReturn.incrementAndGet()
+                }
+                return dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                    callId,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text("Orion launch schedule and engine test results."),
+                    false
+                )
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        val searchStarted = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        val readStarted = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        io.mockk.every { searchStarted.sequence } returns 0
+        io.mockk.every { readStarted.sequence } returns 1
+        io.mockk.coEvery { trace.start(any()) } coAnswers {
+            if (firstArg<dev.chungjungsoo.gptmobile.data.agent.ProviderEvent.ToolCall>().callId.contains(":app-read:")) readStarted else searchStarted
+        }
+        io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+        val tools = listOf(
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(search, "authorized-search", "Search", "web_search", "web_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(reader, null, "Reader", "read_url", "read_url")
+        )
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val events = mutableListOf<ApiState>()
+        val packet = AppAssistedSearch.prepare(
+            listOf(MessageV2(content = "Search online for Orion", platformType = null)),
+            tools,
+            trace,
+            "parallel-progress",
+            8000,
+            {
+                events.add(it)
+                if (it is ApiState.ToolCall && it.toolSequence == 1) pageStartVisible.complete(Unit)
+            },
+            policy
+        )
+        assertTrue(packet != null)
+        assertEquals(2, observedBeforeReturn.get())
+        assertFalse(events.any { it is ApiState.Error })
+    }
+
     @Test fun oversizedFirstCitationDoesNotConsumeTheOnlySourceSlot() {
         val sources = listOf("https://example.org/" + "x".repeat(5000), "https://example.org/ok").map { url ->
             buildJsonObject {

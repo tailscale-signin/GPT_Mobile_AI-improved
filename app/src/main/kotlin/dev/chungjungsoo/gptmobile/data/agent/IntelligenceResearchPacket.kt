@@ -97,29 +97,46 @@ internal object IntelligenceResearchPacket {
     fun select(task: String, observations: List<Observation>, limit: Int = 12): List<Int> {
         if (limit <= 0 || observations.isEmpty()) return emptyList()
         val query = terms(task)
+        data class Candidate(val index: Int, val relevant: Set<String>, val details: Set<String>, val hosts: Set<String>)
         val candidates = observations.take(96).mapIndexed { index, item ->
-            Triple(index, terms(item.text).intersect(query), hosts(item.text))
+            // URL paths and hostnames are provenance hints, not novel factual content.
+            val contentTerms = terms(urls.replace(item.text.take(12_000), " "))
+            Candidate(index, contentTerms.intersect(query), contentTerms - query, hosts(item.text))
         }
         val chosen = mutableListOf<Int>()
         val covered = mutableSetOf<String>()
+        val seenDetails = mutableSetOf<String>()
         val seenHosts = mutableSetOf<String>()
         fun add(index: Int) {
             val candidate = candidates[index]
             chosen += index
-            covered += candidate.second
-            seenHosts += candidate.third
+            // Failed acquisition is a limitation, never coverage of a topic or publisher.
+            if (!observations[index].successful) return
+            covered += candidate.relevant
+            seenDetails += candidate.details
+            seenHosts += candidate.hosts
         }
         // Preserve recent failures so a review cannot mistake missing acquisition for evidence.
-        candidates.filter { !observations[it.first].successful }.take(minOf(2, limit)).forEach { add(it.first) }
+        candidates.filter { !observations[it.index].successful }.take(minOf(2, limit)).forEach { add(it.index) }
         while (chosen.size < minOf(limit, candidates.size)) {
-            val next = candidates.asSequence().filter { it.first !in chosen }.maxWithOrNull(
-                compareBy<Triple<Int, Set<String>, Set<String>>> {
-                    val newTerms = it.second.count { term -> term !in covered }
-                    val newHosts = it.third.count { host -> host !in seenHosts }
-                    newTerms * 4 + it.second.size * 2 + minOf(newHosts, 2) * 3
-                }.thenBy { -it.first }
+            val next = candidates.asSequence().filter { it.index !in chosen }.maxWithOrNull(
+                compareBy<Candidate> {
+                    val relevant = it.relevant.size
+                    val newTerms = it.relevant.count { term -> term !in covered }
+                    val newHosts = it.hosts.count { host -> host !in seenHosts }
+                    // Novelty is bounded and requires a query match; unrelated long pages
+                    // cannot win by accumulating words. A different host is not corroboration.
+                    val newDetails = if (relevant > 0) it.details.count { term -> term !in seenDetails } else 0
+                    if (!observations[it.index].successful) {
+                        -1
+                    } else if (query.isNotEmpty() && relevant == 0) {
+                        0
+                    } else {
+                        newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2
+                    }
+                }.thenBy { -it.index }
             ) ?: break
-            add(next.first)
+            add(next.index)
         }
         return chosen
     }

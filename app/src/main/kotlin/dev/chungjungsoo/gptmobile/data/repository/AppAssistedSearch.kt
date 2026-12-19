@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -848,23 +849,32 @@ internal object AppAssistedSearch {
                 val permits = Semaphore(if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) 4 else 3)
                 val lock = Mutex()
                 val stopped = java.util.concurrent.atomic.AtomicReference<String?>(null)
-                val events = Array(readLimit) { mutableListOf<ApiState>() }
-                val outcomes = selected.mapIndexed { index, sourceIndex ->
-                    async {
-                        permits.withPermit {
-                            if (stopped.get() != null) return@withPermit null
-                            val outcome = enrichPages(
-                                listOf(usable[sourceIndex]), reader, 1, task, contract, policy, trace, runId,
-                                { events[index].add(it) }, indexOffset + sourceIndex, lock, false
-                            )
-                            if (outcome.unresolved != null || outcome.reason in setOf("READER_PERMISSION_DENIED", "PAGE_BUDGET_EXHAUSTED", "JAVA_HEAP_PRESSURE")) {
-                                stopped.compareAndSet(null, outcome.reason)
+                // Workers send bounded updates; only the caller emits into the chat flow.
+                // Do not buffer every tool event until the slowest page has completed.
+                val events = Channel<ApiState>(capacity = 16)
+                val batch = async {
+                    try {
+                        selected.map { sourceIndex ->
+                            async {
+                                permits.withPermit {
+                                    if (stopped.get() != null) return@withPermit null
+                                    val outcome = enrichPages(
+                                        listOf(usable[sourceIndex]), reader, 1, task, contract, policy, trace, runId,
+                                        { events.send(it) }, indexOffset + sourceIndex, lock, false
+                                    )
+                                    if (outcome.unresolved != null || outcome.reason in setOf("READER_PERMISSION_DENIED", "PAGE_BUDGET_EXHAUSTED", "JAVA_HEAP_PRESSURE")) {
+                                        stopped.compareAndSet(null, outcome.reason)
+                                    }
+                                    outcome
+                                }
                             }
-                            outcome
-                        }
+                        }.awaitAll()
+                    } finally {
+                        events.close()
                     }
-                }.awaitAll()
-                events.forEach { batch -> batch.forEach { emit(it) } }
+                }
+                for (event in events) emit(event)
+                val outcomes = batch.await()
                 val updated = usable.toMutableList()
                 outcomes.forEachIndexed { index, outcome ->
                     if (outcome != null) updated[selected[index]] = outcome.sources.first()

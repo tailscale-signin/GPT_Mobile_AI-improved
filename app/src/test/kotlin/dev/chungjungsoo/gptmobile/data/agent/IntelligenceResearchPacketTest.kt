@@ -14,6 +14,40 @@ class IntelligenceResearchPacketTest {
         assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery results", rows, 2))
     }
 
+    @Test fun distinctRelevantDetailsDisplaceRepeatedReportsFromTheSameHost() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity measured 60 watt hours https://a.example/a", true),
+            IntelligenceResearchPacket.Observation("battery study capacity measured 60 watt hours https://a.example/b", true),
+            IntelligenceResearchPacket.Observation("battery study thermal cycling reduced lifetime https://a.example/c", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery study", rows, 2))
+    }
+
+    @Test fun failedAcquisitionDoesNotConsumeTopicOrHostCoverage() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study https://a.example/error", false),
+            IntelligenceResearchPacket.Observation("battery study https://a.example/report", true),
+            IntelligenceResearchPacket.Observation("battery study https://b.example/report", true)
+        )
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery study", rows, 2))
+    }
+
+    @Test fun urlPathsAndUnrelatedLongPagesDoNotCountAsNovelEvidence() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study capacity https://a.example/very-long-path-with-many-words", true),
+            IntelligenceResearchPacket.Observation("battery study thermal https://a.example/two", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery study", rows, 2))
+        val unrelated = listOf(
+            IntelligenceResearchPacket.Observation("battery study", true),
+            IntelligenceResearchPacket.Observation("unrelated material ".repeat(100) + "https://b.example/one https://c.example/two", true)
+        )
+        assertEquals(listOf(0), IntelligenceResearchPacket.select("battery study", unrelated, 1))
+        val many = (0..120).map { IntelligenceResearchPacket.Observation("battery study $it", true) }
+        assertEquals(96, IntelligenceResearchPacket.select("battery study", many, 200).size)
+    }
+
     @Test fun failuresRemainVisibleAndSelectionIsBounded() {
         val rows = listOf(
             IntelligenceResearchPacket.Observation("access denied", false),

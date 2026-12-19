@@ -206,8 +206,9 @@ internal class IntelligenceRunControlScope(
         // Only a review admitted at the completed-answer boundary can report completion.
         val matchesAction = when (latestAction) {
             IntelligenceRunAction.FINISH_NOW -> outcome == IntelligenceRunOutcome.FINISHED_PARTIAL
-            IntelligenceRunAction.THINK_DEEPER -> outcome == IntelligenceRunOutcome.REVIEW_DECLINED ||
-                (outcome == IntelligenceRunOutcome.REVIEW_COMPLETED && snapshot()?.reviewing == true)
+            IntelligenceRunAction.THINK_DEEPER ->
+                outcome == IntelligenceRunOutcome.REVIEW_DECLINED ||
+                    (outcome == IntelligenceRunOutcome.REVIEW_COMPLETED && snapshot()?.reviewing == true)
             null -> false
         }
         if (!matchesAction) return@withLock false

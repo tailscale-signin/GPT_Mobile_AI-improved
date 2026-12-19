@@ -515,7 +515,10 @@ class BenchmarkFixtureRunnerV3Test {
     @Test fun finalRepairCannotHidePrimaryCutoffBehindLaterFinishMarker() = runBlocking {
         val test = BenchmarkCase("repair", "Repair", "tools", "Return the verified confirmation code only.")
         val original = BenchmarkSample(
-            "repair", "Repair", "tools", BenchmarkOutcome.FAILED,
+            "repair",
+            "Repair",
+            "tools",
+            BenchmarkOutcome.FAILED,
             terminalReceived = true,
             finishReason = "stop",
             canonicalAnswer = "The confirmation is ABC123.",
@@ -524,7 +527,11 @@ class BenchmarkFixtureRunnerV3Test {
         val variants = listOf(listOf(null), listOf("stop"), listOf(""), listOf(" LENGTH "), listOf("length", "stop"), listOf(" ", "stop"))
         for (reasons in variants) {
             val receipt = benchmarkRepairFinalAnswer(
-                test, original, "ABC123", true, 5_000,
+                test,
+                original,
+                "ABC123",
+                true,
+                5_000,
                 openSession = { _, tools ->
                     assertTrue(tools.isEmpty())
                     object : AgentProviderSession {

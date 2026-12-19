@@ -40,6 +40,16 @@ class GitHubChecklistGraphScheduleTest {
     private val index = ProviderEvent.ToolCall("graph-preparation-bound", graph.name, json("""{"action":"index","map_source":"phone"}"""))
     private val tags = ProviderEvent.ToolCall("tags", release.name, json("""{"action":"tags"}"""))
 
+    @Test fun breadthEvidenceIsScopedToTheExactToolAndQuery() {
+        val first = json("""{"action":"list","state":"open","page":1,"per_page":30}""")
+        val observation = receipt(release.name, first)
+        assertTrue(GitHubChecklistSchedule.sameInitialRead(observation, release.name, json("""{"action":"list","state":"open","per_page":100}""")))
+        assertFalse(GitHubChecklistSchedule.sameInitialRead(observation, release.name, json("""{"action":"list","state":"closed"}""")))
+        assertFalse(GitHubChecklistSchedule.sameInitialRead(observation, "github_release__other", first))
+        val later = receipt(release.name, json("""{"action":"list","state":"open","page":2}"""))
+        assertFalse(GitHubChecklistSchedule.sameInitialRead(later, release.name, first))
+    }
+
     @Test fun newlyAcquiredGraphPreparationRunsBeforeAnotherActionSchemaDisplacesIt() {
         for (action in listOf(null, "index")) {
             val receipts = linkedMapOf(

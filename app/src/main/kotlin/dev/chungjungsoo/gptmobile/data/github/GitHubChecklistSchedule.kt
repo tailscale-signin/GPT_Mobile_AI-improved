@@ -18,6 +18,16 @@ internal object GitHubChecklistSchedule {
     data class Plan(val next: ProviderEvent.ToolCall?, val snapshot: JsonObject)
     private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
+    /** A first-page observation covers only the same tool connection and query. */
+    internal fun sameInitialRead(receipt: JsonObject, tool: String, arguments: JsonObject): Boolean {
+        val observed = receipt["arguments"] as? JsonObject ?: return false
+        fun subject(args: JsonObject) = JsonObject(args.filterKeys { it !in setOf("page", "per_page") })
+        return receipt["success"] == JsonPrimitive(true) &&
+            receipt.text("tool") == tool &&
+            ((observed["page"] as? JsonPrimitive)?.longOrNull ?: 1L) == 1L &&
+            subject(observed) == subject(arguments)
+    }
+
     // Scheduling hints only. The receipt verifier still evaluates every downstream selector.
     private val dependencies = mapOf(
         ("github_pr" to "list") to setOf("headers", "context", "comments", "reviews", "threads", "agent_merge_status"),
@@ -395,11 +405,7 @@ internal object GitHubChecklistSchedule {
             ) {
                 return false
             }
-            return observations.none { receipt ->
-                receipt["success"] == JsonPrimitive(true) &&
-                    receipt.text("tool").githubOperationFamily() == candidate.name.githubOperationFamily() &&
-                    (receipt["arguments"] as? JsonObject)?.text("action") == action
-            }
+            return observations.none { receipt -> sameInitialRead(receipt, candidate.name, candidate.arguments) }
         }
         val breadthRead = if (breadthPending) ready.firstOrNull(::unobservedRead) else null
         val breadthDiscovery = if (breadthPending && breadthRead == null && discovery != null) {

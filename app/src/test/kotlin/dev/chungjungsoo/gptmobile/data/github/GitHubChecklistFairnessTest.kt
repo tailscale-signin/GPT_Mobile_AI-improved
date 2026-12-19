@@ -204,6 +204,31 @@ class GitHubChecklistFairnessTest {
         assertEquals(page, plan(true, candidates = listOf(page)).next)
     }
 
+    @Test fun breadthKeepsDifferentFiltersAndConnectionsIndependent() {
+        val first = read(issue, "list", 1)
+        val filtered = first.copy(callId = "closed", arguments = JsonObject(first.arguments + ("state" to JsonPrimitive("closed"))))
+        val otherTool = issue.copy(name = "github_issue__other")
+        val other = first.copy(callId = "other", name = otherTool.name)
+        val page = read(issue, "list", 2)
+        val issuer = buildJsonObject {
+            put(
+                "continuation_call",
+                buildJsonObject {
+                    put("tool", page.name)
+                    put("arguments", page.arguments)
+                }
+            )
+        }
+        val receipts = linkedMapOf("first" to receipt(first, issuer))
+        val tools = listOf(issue, otherTool)
+        fun plan() = GitHubChecklistSchedule.select(tools, tools, receipts, listOf(page, filtered, other), page, null, true, preferBreadth = true).next
+        assertEquals(filtered, plan())
+        receipts["filtered"] = receipt(filtered)
+        assertEquals(other, plan())
+        receipts["other"] = receipt(other)
+        assertEquals(page, plan())
+    }
+
     @Test fun reservesAndCurrentAuthorizationStillGateFairDiscovery() {
         val catalog = ProgressiveToolCatalog(listOf(context, issue), "Test all GitHub tools")
         val visible = read(context, "repository")

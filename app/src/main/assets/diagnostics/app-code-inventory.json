@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "451d6e01959c7c6b5c09782d06e303a86be8daeffcf2fad138c08ec93fde0947",
+  "source_digest": "08ddb02c851043e658e463abaccfcc550baff04127390f10a4f358746faef394",
   "file_count": 4141,
-  "indexed_line_count": 738707,
+  "indexed_line_count": 738713,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 509,
-      "indexed_line_count": 96412
+      "indexed_line_count": 96418
     },
     {
       "id": "research",
@@ -9414,8 +9414,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "64f1714a903311e56441c150954fa6a0c304af77e7b159cc662b4331db28471d",
-      "indexed_lines": 542
+      "sha256": "1f2c76d4a8a24d6dd3683293fab71848f8d57721906dcba6417141c1fee39130",
+      "indexed_lines": 548
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt",

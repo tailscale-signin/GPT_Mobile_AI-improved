@@ -131,7 +131,7 @@ fun main() {
         result.failures.forEach { println(it.trace) }
     }
     println("Executed $executed cases; failures=$failures")
-    if (executed != 10 || failures != 0) kotlin.system.exitProcess(1)
+    if (executed != 11 || failures != 0) kotlin.system.exitProcess(1)
 }
 """.replace("METHODS", "listOf(" + ",".join(json.dumps(name) for name in existing_cases) + ")")
 (source / "GraphScheduleHostRunner.kt").write_text(runner)

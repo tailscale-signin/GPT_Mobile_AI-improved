@@ -150,7 +150,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
         }
     }
 
-    fun newChat(onStartChat: (String) -> Unit) {
+    fun newChat(onStartChat: (dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2) -> Unit) {
         if (_state.value.creatingChat) return
         _state.update { it.copy(creatingChat = true, profilePickerVisible = false, creationError = null) }
         creationJob = viewModelScope.launch {
@@ -172,7 +172,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
         }
     }
 
-    fun chooseProfile(profileUid: String, onStartChat: (String) -> Unit) {
+    fun chooseProfile(profileUid: String, onStartChat: (dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2) -> Unit) {
         if (_state.value.creatingChat) return
         val choice = _state.value.profileChoices.singleOrNull { it.profileUid == profileUid } ?: return
         _state.update { it.copy(creatingChat = true, creationError = null) }
@@ -194,21 +194,29 @@ internal class GatewayConversationsViewModel @Inject constructor(
     }
 
     private suspend fun choices(profiles: List<PlatformV2>, connections: List<GatewayMenuConnection>): List<GatewayChatProfileChoice> {
-        val known = profiles.filter { profile -> knownProfiles.remembered(profile) }.map { it.uid }.toSet()
+        val exclusive = settings.getFeatureSettings().gatewayExclusiveConnections
+        val known = profiles.filter { profile ->
+            knownProfiles.remembered(profile) || dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(profile, exclusive)
+        }.map { it.uid }.toSet()
         val revisions = profiles.mapNotNull { profile -> scopes.configurationRevision(profile)?.let { profile.uid to it } }.toMap()
         return GatewayChatProfiles.choices(profiles, known, connections, revisions)
     }
 
-    private suspend fun startChat(choice: GatewayChatProfileChoice, onStartChat: (String) -> Unit) {
+    private suspend fun startChat(choice: GatewayChatProfileChoice, onStartChat: (dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2) -> Unit) {
         try {
-            // New conversations use the common startup composer. Selecting a
-            // profile does not allocate a special room or accept a remote job.
             val profile = settings.fetchPlatformV2s().singleOrNull { it.uid == choice.profileUid }
                 ?: error("The selected Gateway profile is unavailable.")
-            check(choice.selection.validate(profile) == null && knownProfiles.remembered(profile))
+            check(choice.selection.validate(profile) == null)
+            val verified = knownProfiles.verifiedScope(profile)
+            val selection = choice.selection.copy(
+                gatewayId = verified?.gatewayId,
+                principalId = verified?.principalId,
+                instanceId = knownProfiles.rememberedInstance(profile)
+            )
             currentCoroutineContext().ensureActive()
+            val room = withContext(Dispatchers.IO) { chatCreator.create(selection) }
             _state.update { it.copy(profilePickerVisible = false, creationError = null) }
-            onStartChat(profile.uid)
+            onStartChat(room)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

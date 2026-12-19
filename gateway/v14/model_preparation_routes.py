@@ -18,13 +18,13 @@ from v14.conversation_policy import verify_mutation_identity
 from v14.execution_binding import ExecutionBindingError, configured_route, fingerprint
 from v14.inference_capabilities import InferenceCapabilities
 from v14.model_preparation import prepare_model, preparation_receipt
+from v14.model_preparation_states import PENDING
 from v14.state_lock import state_to_thread
 
 MAX_RECORDS = 16384
 MAX_RECEIPT_BYTES = 16384
 RETENTION_SECONDS = 30 * 86400
 PREPARATION_SECONDS = 20
-PENDING = {'PREPARING', 'WAITING_FOR_MODEL', 'LOAD_OUTCOME_UNKNOWN'}
 
 
 class PreparationUnavailable(ExecutionBindingError):

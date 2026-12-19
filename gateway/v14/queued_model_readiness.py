@@ -1,0 +1,59 @@
+"""Prepare the exact local model for a durably accepted generation before dispatch."""
+import os
+import threading
+import time
+import uuid
+
+from v14.execution_binding import ExecutionBindingError
+from v14.model_preparation_states import PENDING
+
+
+def await_queued_model(runtime, job_id, model, principal, deadline, *, authorized, draining, cancelled):
+    """Return a pre-dispatch outcome, or None when inference may proceed.
+
+    The preparation service owns its durable load fence. Reusing the operation
+    identity after a restart reconciles that fence without repeating the load.
+    Remote providers manage their own model lifecycle.
+    """
+    service = getattr(runtime, 'gateway_model_preparation', None)
+    provider = str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or
+                   os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper()
+    if service is None or provider != 'LLAMA':
+        return None
+    operation = uuid.uuid5(uuid.NAMESPACE_URL, 'gptmobile:queued-model:' + job_id).hex
+    stop = cancelled or threading.Event()
+    preparing = False
+    while True:
+        if stop.is_set():
+            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before model dispatch'}}
+        if draining():
+            return 503, {'_gateway_deferred': True, 'error': {'code': 'gateway_restarting', 'message': 'Accepted job retained for restart'}}
+        if not authorized(principal):
+            return 403, {'error': {'code': 'principal_revoked', 'message': 'Execution authority was revoked'}}
+        if time.time() >= deadline:
+            return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'Model readiness exceeded the accepted job deadline'}}
+        if not preparing:
+            try:
+                observed = service.capabilities.selected_model(model, force=True)
+            except ExecutionBindingError:
+                # Existing execution admission retains responsibility for other
+                # metadata failures and backends without router load support.
+                return None
+            if observed.get('modelState') not in {'UNLOADED', 'SLEEPING', 'LOADING'}:
+                return None
+            preparing = True
+            # Recheck authority and cancellation after the physical metadata read.
+            continue
+        try:
+            receipt = service.prepare(principal, model, operation, stop)
+        except ExecutionBindingError as error:
+            if error.code == 'MODEL_PREPARATION_BUSY':
+                stop.wait(min(2.0, max(0.0, deadline - time.time())))
+                continue
+            return error.status, {'error': {'code': error.code, 'message': 'The selected model could not be prepared. Check the Gateway configuration.'}}
+        state = receipt.get('state')
+        if state == 'METADATA_QUALIFIED' and receipt.get('modelState') == 'LOADED':
+            return None
+        if state not in PENDING:
+            return 503, {'error': {'code': 'selected_model_preparation_failed', 'message': 'The selected model could not be qualified. Check the Gateway model configuration.'}}
+        stop.wait(min(2.0, max(0.0, deadline - time.time())))

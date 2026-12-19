@@ -285,11 +285,6 @@ private fun ChatScreenContent(
     val chatToolConfig by observations.conversation.chatToolConfig
     val sendPreparation by observations.composer.sendPreparation
     val gatewayModelPreparation by observations.composer.gatewayModelPreparation
-    var gatewayReadinessOpen by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
-    val gatewayReadiness = remember(gatewayModelPreparation) { gatewayModelPreparation.values.toList() }
-    if (showTopBar && gatewayReadinessOpen && gatewayReadiness.isNotEmpty()) {
-        ChatGatewayReadinessDialog(gatewayReadiness, chatViewModel::recheckGatewayModel) { gatewayReadinessOpen = false }
-    }
     val githubContextForLinks = chatToolConfig.github
     var githubLinkOrigin by remember(githubContextForLinks) { mutableStateOf<String?>(null) }
     LaunchedEffect(githubContextForLinks) {
@@ -912,13 +907,6 @@ private fun ChatScreenContent(
                     },
                     onOutlineClick = { showOutline = true },
                     onStatisticsClick = { showStatistics = true },
-                    gatewayStatus = when {
-                        gatewayReadiness.any { it.phase == dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationPhase.BLOCKED } -> "Needs attention"
-                        gatewayReadiness.any { it.busy } -> "Preparing"
-                        gatewayReadiness.isNotEmpty() -> "Model ready"
-                        else -> null
-                    },
-                    onGatewayStatus = { gatewayReadinessOpen = true },
                     expanded = chatHeaderExpanded,
                     onExpandedChange = { chatHeaderExpanded = it },
                     progress = {
@@ -1278,7 +1266,9 @@ private fun ChatScreenContent(
                         Text(reason, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                gatewayQueueState?.let { queued ->
+                gatewayQueueState?.takeIf {
+                    it.state == dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.BLOCKED
+                }?.let { queued ->
                     item(key = "gateway-queue-state") {
                         androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Column(Modifier.padding(16.dp)) {
@@ -2219,32 +2209,6 @@ private fun ChatExportOptionsDialog(
         onDismiss()
         exportScope.launch { exportChat(context, chatViewModel, format) }
     }
-}
-
-/** Keep dialog composition out of the large transcript method so ART can compile each independently. */
-@Composable
-private fun ChatGatewayReadinessDialog(
-    readiness: List<GatewayModelPreparationState>,
-    onRecheck: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Gateway model readiness") },
-        text = {
-            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                readiness.forEach { state ->
-                    key(state.profileUid) {
-                        dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayModelPreparationContent(
-                            state,
-                            onRecheck = { onRecheck(state.profileUid) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
 }
 
 @Composable
@@ -3256,8 +3220,6 @@ internal fun ChatTopBar(
     onOutlineClick: () -> Unit = {},
     onStatisticsClick: () -> Unit = {},
     privacyLocked: Boolean = false,
-    gatewayStatus: String? = null,
-    onGatewayStatus: () -> Unit = {},
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     startup: Boolean = false,
@@ -3316,11 +3278,6 @@ internal fun ChatTopBar(
                         translationY = (1f - revealProgress) * 16.dp.toPx()
                     }.then(if (revealProgress < 1f) Modifier.clearAndSetSemantics { } else Modifier)
                 ) {
-                    if (gatewayStatus != null) {
-                        IconButton(onClick = onGatewayStatus, enabled = revealProgress >= 1f) {
-                            Icon(Icons.Rounded.Info, "Gateway model status: $gatewayStatus", tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
                     IconButton(
                         onClick = {
                             isDropDownMenuExpanded = false

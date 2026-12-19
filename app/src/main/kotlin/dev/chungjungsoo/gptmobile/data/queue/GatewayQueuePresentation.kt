@@ -50,7 +50,7 @@ data class GatewayQueuedChatState(
 
     val label: String get() = when (state) {
         GatewayQueuedState.SENDING -> "Sending…"
-        GatewayQueuedState.PREPARING -> "Preparing model…"
+        GatewayQueuedState.PREPARING -> "Queued"
         GatewayQueuedState.QUEUED -> "Queued"
         GatewayQueuedState.WAITING_FOR_GATEWAY -> "Queued — awaiting Gateway connection"
         GatewayQueuedState.RUNNING -> "Running"

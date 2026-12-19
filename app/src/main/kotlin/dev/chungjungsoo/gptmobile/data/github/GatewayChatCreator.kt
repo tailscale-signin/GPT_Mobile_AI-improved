@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.context.GatewayModelLifecycle
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -27,7 +28,8 @@ internal class GatewayChatCreator @Inject constructor(
     private val settings: SettingRepository,
     private val knownProfiles: GatewayKnownProfileStore,
     private val scopes: GatewayVerifiedScopeStore,
-    private val database: ChatDatabaseV2
+    private val database: ChatDatabaseV2,
+    private val lifecycle: GatewayModelLifecycle? = null
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val adoption = Mutex()
@@ -57,6 +59,7 @@ internal class GatewayChatCreator @Inject constructor(
                 }
                 current.copy(conversationGateway = current.conversationGateway + (room.id to selection))
             }
+            lifecycle?.warm(room.id, selection)
             return room
         } catch (failure: Throwable) {
             withContext(NonCancellable) {

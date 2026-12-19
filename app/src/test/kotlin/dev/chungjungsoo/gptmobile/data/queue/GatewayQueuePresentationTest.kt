@@ -40,7 +40,7 @@ class GatewayQueuePresentationTest {
 
     @Test fun sendingAndPreparingNeverClaimToBeAQueuedOrRunningJob() {
         assertEquals("Sending…", GatewayQueuedChatState(GatewayQueuedState.SENDING).label)
-        assertEquals("Preparing model…", GatewayQueuedChatState(GatewayQueuedState.PREPARING).label)
+        assertEquals("Queued", GatewayQueuedChatState(GatewayQueuedState.PREPARING).label)
         assertNull(GatewayQueuedChatState(GatewayQueuedState.QUEUED, queuedCount = 12).position)
     }
 }

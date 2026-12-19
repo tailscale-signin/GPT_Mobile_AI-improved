@@ -79,7 +79,7 @@ internal fun GatewayConversationsScreen(
     onBack: () -> Unit,
     onOpenChat: (GatewayConversationAttachment) -> Unit,
     onOpenLocalChat: (ChatRoomV2) -> Unit,
-    onStartChat: (String) -> Unit,
+    onStartChat: (ChatRoomV2) -> Unit,
     onFavorites: () -> Unit,
     onSettings: () -> Unit,
     onManageProfiles: () -> Unit,

@@ -619,7 +619,8 @@
     "Show live Combined profile findings while generation runs, reveal profile tabs after the combined turn settles, place failed profiles last with beginner-friendly explanations, and animate tab entrances. Android behavior qualification remains pending.",
     "Record the existing PRO research presentation source and regression test and the issue-triage checkpoint in the scoped path inventory. Hosted qualification remains pending.",
     "Record the existing delegation failure classification and bounded assistant transition regression paths in the scoped inventory. Hosted qualification remains pending.",
-    "Scope the exact GitHub checklist repository evidence, bounded response reads and cancellation-aware network retries with their focused regressions and Engine 15 qualification ledger. Preserve all existing release gates."
+    "Scope the exact GitHub checklist repository evidence, bounded response reads and cancellation-aware network retries with their focused regressions and Engine 15 qualification ledger. Preserve all existing release gates.",
+    "Save Gateway chats before model readiness, warm selected models in application-owned background work, and reconcile local model loads for durably accepted Gateway jobs. Device and Windows qualification remain pending."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -8897,7 +8898,13 @@
     "scripts/tests/test_intelligence_range_benchmark.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedResponseText.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedResponseTextTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkRetryUtilsTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkRetryUtilsTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/GatewayModelLifecycle.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GatewayModelLifecycleTest.kt",
+    "docs/repairs/gateway-7-silent-lifecycle.md",
+    "gateway/tests/test_queued_model_readiness.py",
+    "gateway/v14/model_preparation_states.py",
+    "gateway/v14/queued_model_readiness.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

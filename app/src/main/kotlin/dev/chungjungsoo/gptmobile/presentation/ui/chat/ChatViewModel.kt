@@ -143,7 +143,8 @@ class ChatViewModel @Inject constructor(
     private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
     private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null,
     private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null,
-    private val designDraftStore: dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceDraftStore? = null
+    private val designDraftStore: dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceDraftStore? = null,
+    private val gatewayModelLifecycle: dev.chungjungsoo.gptmobile.data.context.GatewayModelLifecycle? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
     private var startupGatewaySelection: dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection? = null
@@ -978,6 +979,13 @@ class ChatViewModel @Inject constructor(
 
     private fun observeSelectedGatewayModels() {
         viewModelScope.launch {
+            combine(_chatRoom, featureSettings) { room, features ->
+                room.id to features.conversationGateway[room.id].takeIf { room.conversationMode == ConversationMode.GATEWAY }
+            }.distinctUntilChanged().collect { (chatId, selection) ->
+                if (!leavingConversation && selection != null) gatewayModelLifecycle?.warm(chatId, selection)
+            }
+        }
+        viewModelScope.launch {
             combine(_platformsInApp, _chatPlatformModels, _activePlatformUids, _disabledPlatformUids, nextMessageProfileUid) { profiles, models, active, paused, next ->
                 profiles.filter { it.enabled && it.uid in active && it.uid !in paused && (next == null || it.uid == next) }
                     .mapNotNull { profile -> models[profile.uid]?.takeIf(String::isNotBlank)?.let { profile.copy(model = it) } }
@@ -986,7 +994,9 @@ class ChatViewModel @Inject constructor(
                 .combine(featureSettings) { (profiles, conversationReasoning), settings ->
                     profiles to profiles.associate { it.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forRequest(it.reasoning, settings.profileReasoningPreferences[it.uid], settings.llamaReasoningModes[it.uid], conversationReasoning) }
                 }.distinctUntilChanged().collect { (profiles, modes) ->
-                    if (!leavingConversation) selectedGatewayModels.update(profiles, modes)
+                    if (!leavingConversation) {
+                        selectedGatewayModels.update(if (_chatRoom.value.conversationMode == ConversationMode.GATEWAY) emptyList() else profiles, modes)
+                    }
                 }
         }
         viewModelScope.launch {

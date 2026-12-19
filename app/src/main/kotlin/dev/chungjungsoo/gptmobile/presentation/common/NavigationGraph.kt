@@ -346,8 +346,8 @@ fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNew
             onFavorites = { returnHome(HomeTab.FAVORITES) },
             onSettings = { navController.navigate(Route.SETTING_ROUTE) },
             onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
-            onStartChat = { profileUid ->
-                navController.navigate("${Route.STARTUP_CHAT}&enabled=${android.net.Uri.encode(profileUid)}&mode=${ConversationMode.GATEWAY}") {
+            onStartChat = { chat ->
+                navController.navigate("chat_room/${chat.id}?enabled=${android.net.Uri.encode(chat.enabledPlatform.joinToString(","))}&mode=${ConversationMode.GATEWAY}") {
                     launchSingleTop = true
                 }
             },

@@ -253,6 +253,18 @@ class ServiceState:
                         return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch; start a new reviewed request'}}
                     if not self.authorized(durable['principal']):
                         return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
+                    # Model preparation is owned by the accepted Gateway job.
+                    # No Android connection is required once this job is durable.
+                    from v14.queued_model_readiness import await_queued_model
+                    readiness = await_queued_model(runtime, job_id, payload.get('model'), durable['principal'], durable['deadline'],
+                                                   authorized=self.authorized, draining=lambda: self.draining,
+                                                   cancelled=hard_cancel_event)
+                    if readiness is not None:
+                        return readiness
+                    if not self.authorized(durable['principal']):
+                        return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
+                    if durable.get('binding_fingerprint') != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
+                        return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch'}}
                     with runtime.job_registry_lock:
                         job = runtime.job_registry.get(job_id)
                         if job is None:

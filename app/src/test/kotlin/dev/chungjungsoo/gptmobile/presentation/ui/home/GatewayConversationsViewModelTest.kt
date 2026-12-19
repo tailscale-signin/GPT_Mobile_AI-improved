@@ -113,6 +113,7 @@ class GatewayConversationsViewModelTest {
         val settings = mockk<SettingRepository>()
         every { settings.observePlatformV2s() } returns flowOf(profiles)
         coEvery { settings.fetchPlatformV2s() } returns profiles
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings()
         every { settings.observeFeatureSettings() } returns features
         val scopes = mockk<GatewayVerifiedScopeStore>()
         every { scopes.changes } returns MutableStateFlow(0L)
@@ -121,6 +122,12 @@ class GatewayConversationsViewModelTest {
         val known = mockk<GatewayKnownProfileStore>()
         every { known.changes } returns MutableStateFlow(0L)
         coEvery { known.remembered(any()) } answers { firstArg<PlatformV2>().uid in knownUids }
+        coEvery { known.verifiedScope(any()) } returns null
+        coEvery { known.rememberedInstance(any()) } returns null
+        coEvery { creator.create(any()) } coAnswers {
+            val selection = firstArg<dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection>()
+            ChatRoomV2(id = 42, title = "New Gateway Chat", enabledPlatform = listOf(selection.profileUid), conversationMode = ConversationMode.GATEWAY)
+        }
         val database = mockk<ChatDatabaseV2>()
         every { database.chatRoomDao().observeUnarchivedChats() } returns allRooms
         every { database.chatRoomDao().observeGatewayChats() } returns flowOf(rooms)
@@ -603,19 +610,19 @@ class GatewayConversationsViewModelTest {
         }
     }
 
-    @Test fun oneKnownOfflineProfileOpensTheSharedStartupWithoutAllocatingAChat() = runTest {
+    @Test fun oneKnownOfflineProfileCreatesASavedGatewayChat() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
             val profile = gatewayProfile("one")
             val creator = mockk<GatewayChatCreator>()
             val model = viewModel(listOf(profile), setOf(profile.uid), creator = creator).also { store.put("browser", it) }
-            val opened = CompletableDeferred<String>()
+            val opened = CompletableDeferred<ChatRoomV2>()
             model.newChat { opened.complete(it) }
             assertTrue(model.state.value.creatingChat)
-            assertEquals(profile.uid, opened.await())
+            assertEquals(listOf(profile.uid), opened.await().activePlatform)
             assertFalse(model.state.value.profilePickerVisible)
-            coVerify(exactly = 0) { creator.create(any()) }
+            coVerify(exactly = 1) { creator.create(match { it.profileUid == profile.uid }) }
             coVerify(exactly = 0) { jobs.listConversations(any(), any()) }
         } finally {
             clearFixture(store)
@@ -623,22 +630,22 @@ class GatewayConversationsViewModelTest {
         }
     }
 
-    @Test fun multipleKnownProfilesShowThePickerAndPassOnlyTheChosenProfileToStartup() = runTest {
+    @Test fun multipleKnownProfilesCreateOnlyTheChosenGatewayChat() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
             val profiles = listOf(gatewayProfile("one"), gatewayProfile("two"))
             val creator = mockk<GatewayChatCreator>()
             val model = viewModel(profiles, profiles.map { it.uid }.toSet(), creator = creator).also { store.put("browser", it) }
-            val opened = CompletableDeferred<String>()
+            val opened = CompletableDeferred<ChatRoomV2>()
             model.newChat { opened.complete(it) }
             model.state.first { it.profilePickerVisible && !it.creatingChat }
             assertEquals(listOf("one", "two"), model.state.value.profileChoices.map { it.profileUid })
             assertFalse(opened.isCompleted)
             coVerify(exactly = 0) { creator.create(any()) }
             model.chooseProfile("two") { opened.complete(it) }
-            assertEquals("two", opened.await())
-            coVerify(exactly = 0) { creator.create(any()) }
+            assertEquals(listOf("two"), opened.await().activePlatform)
+            coVerify(exactly = 1) { creator.create(match { it.profileUid == "two" }) }
         } finally {
             clearFixture(store)
             Dispatchers.resetMain()
@@ -684,18 +691,18 @@ class GatewayConversationsViewModelTest {
         }
     }
 
-    @Test fun repeatedNewChatPressesOpenStartupOnceAndNeverCreateDrafts() = runTest {
+    @Test fun repeatedNewChatPressesCreateOneGatewayChat() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
             val profile = gatewayProfile("one")
             val creator = mockk<GatewayChatCreator>()
             val model = viewModel(listOf(profile), setOf(profile.uid), creator = creator).also { store.put("browser", it) }
-            val opened = CompletableDeferred<String>()
+            val opened = CompletableDeferred<ChatRoomV2>()
             model.newChat { opened.complete(it) }
             model.newChat { error("Second click should be ignored") }
-            assertEquals(profile.uid, opened.await())
-            coVerify(exactly = 0) { creator.create(any()) }
+            assertEquals(listOf(profile.uid), opened.await().activePlatform)
+            coVerify(exactly = 1) { creator.create(match { it.profileUid == profile.uid }) }
         } finally {
             clearFixture(store)
             Dispatchers.resetMain()

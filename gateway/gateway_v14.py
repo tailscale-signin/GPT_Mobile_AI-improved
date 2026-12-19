@@ -409,7 +409,9 @@ def capabilities(model=""):
                                     shaBoundMergeApproval=True, engineeringSupervisor=True, repositoryCodeGraph=True,
                                     loopbackBrowserCsrf=config.mode == "loopback", boundedAdmission=True,
                                     versionedJournal=True, mcpCircuitBreakers=True, supervisedShutdown=True,
-                                    selectedModelLimits=True, model_preparation_v1=True, mutation_identity_preconditions_v1=True,
+                                    selectedModelLimits=True, model_preparation_v1=True,
+                                    queued_model_lifecycle_v1=gateway_id is not None,
+                                    mutation_identity_preconditions_v1=True,
                                     retrieval_local_only=True,
                                     copilot_cloud_tasks_v1=gateway_id is not None,
                                     ordinary_conversation_retention_v1=True, durable_benchmarks_v1=gateway_id is not None, **{key: gateway_id is not None for key in FEATURES})})

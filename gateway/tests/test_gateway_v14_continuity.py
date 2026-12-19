@@ -1034,6 +1034,13 @@ class OrdinaryLifecycleTests(unittest.TestCase):
                 ready = readiness(self.runtime, state, 'selected')
                 self.assertTrue(ready['capabilities']['canQueue'])
                 self.assertTrue(ready['capabilities']['canAccept'])
+            with patch('v14.health._backend_readiness.inspect', return_value=dict(
+                    observed, generationReady=False, modelState='UNLOADED', modelLoaded=False)), \
+                    patch.object(self.runtime, 'gateway_model_preparation', object(), create=True):
+                queued = readiness(self.runtime, state, 'selected')
+                self.assertFalse(queued['ready'])
+                self.assertTrue(queued['capabilities']['canQueue'])
+                self.assertTrue(queued['capabilities']['canAccept'])
             for change in ('model_missing', 'journal_failed', 'draining', 'queue_full'):
                 if change == 'queue_full':
                     self.runtime.gateway_conversations.tx(lambda db: db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?,?,?)', ('queued', 'owner', '{}', 'queued', time.time(), time.time() + 60, 'binding')))

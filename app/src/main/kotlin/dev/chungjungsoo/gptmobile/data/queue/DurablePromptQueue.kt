@@ -298,7 +298,9 @@ class DurablePromptQueue @Inject constructor(
                 )
                 return
             }
-            if (!GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())) {
+            if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
+                !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
+            ) {
                 gatewayStore.captureBlocker("GATEWAY_NOT_READY")
                 states.putIfAbsent(chatId, waitingState(observation, counts[chatId] ?: 1))
                 return
@@ -511,26 +513,28 @@ class DurablePromptQueue @Inject constructor(
             }
             validate()
             check(selected.gatewayId != null || selected.instanceId == null || observation?.instanceId == selected.instanceId) { "The original Gateway installation changed." }
-            if (!GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime()) || observation?.gatewayProfileUid != selected.profileUid) {
+            if ((!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
+                    !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())) || observation?.gatewayProfileUid != selected.profileUid) {
                 return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
             }
             gatewayStore.verifyDestination(selected)
-            val preparation = modelPreparations.admission(
-                GatewayQueuedModelPreparation.Request(preparationOwner(lease), request.platform, mode, credentialRevision, checkReadyModel = true),
-                observation,
-                onRejected = { check(gatewayStore.blockModelPreparation(lease)) { "The saved model preparation could not be paused." } }
-            ) {
-                validate()
-                true
+            if (observation?.canQueueSelectedModel != true) {
+                val preparation = modelPreparations.admission(
+                    GatewayQueuedModelPreparation.Request(preparationOwner(lease), request.platform, mode, credentialRevision, checkReadyModel = true),
+                    observation,
+                    onRejected = { check(gatewayStore.blockModelPreparation(lease)) { "The saved model preparation could not be paused." } }
+                ) {
+                    validate()
+                    true
+                }
+                if (preparation != null) {
+                    gatewayStore.captureBlocker("MODEL_PREPARATION")
+                    return preparation.copy(runId = runId, canCancelUnsubmitted = true)
+                }
             }
-            if (preparation != null) {
-                gatewayStore.captureBlocker("MODEL_PREPARATION")
-                return preparation.copy(runId = runId, canCancelUnsubmitted = true)
-            }
-            // The asynchronous preparation only qualifies this exact model. The
-            // owned lease and a fresh conversation admission still gate generation.
+            // The owned lease and fresh route evidence still gate dispatch.
             validate()
-            if (observation?.isOnline != true || observation.freshnessRemainingMillis(android.os.SystemClock.elapsedRealtime()) == 0L) {
+            if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime())) {
                 return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
             }
             coordinator.start(listOf(request))
@@ -595,7 +599,9 @@ class DurablePromptQueue @Inject constructor(
                     modelPreparations.cancel(preparationOwner(lease))
                     return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = blocker, runId = runId, canCancelUnsubmitted = true)
                 }
-                if (!GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())) return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
+                if (!GatewayQueueModelAdmission.maySubmit(observation, android.os.SystemClock.elapsedRealtime()) &&
+                    !GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())
+                ) return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
                 if (runId !in submittedRuns) {
                     val profile = profiles.singleOrNull { it.uid == selected.profileUid } ?: return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "The original Gateway profile is unavailable.", runId = runId)
                     gatewayStore.resumedRequest(lease, profile)?.let {

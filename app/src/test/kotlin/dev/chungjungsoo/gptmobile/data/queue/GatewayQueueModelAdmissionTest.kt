@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
+import dev.chungjungsoo.gptmobile.data.network.gateway.GATEWAY_AVAILABILITY_FRESH_MILLIS
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationRejectedException
@@ -28,6 +29,20 @@ import org.junit.Test
 
 /** Executes queue admission and the real selected-model coordinator; only network/persistence boundaries are fake. */
 class GatewayQueueModelAdmissionTest {
+    @Test
+    fun durableAdmissionDoesNotRequireLoadedModel() {
+        val loading = GatewayAvailability(
+            status = GatewayAvailabilityStatus.MODEL_LOADING,
+            observedAtElapsedMillis = 0,
+            conversationSyncSupported = true,
+            canQueueSelectedModel = true
+        )
+        assertTrue(GatewayQueueModelAdmission.maySubmit(loading, 1))
+        assertFalse(GatewayQueueModelAdmission.maySubmit(loading.copy(canQueueSelectedModel = false), 1))
+        assertFalse(GatewayQueueModelAdmission.maySubmit(loading.copy(conversationSyncSupported = false), 1))
+        assertFalse(GatewayQueueModelAdmission.maySubmit(loading, GATEWAY_AVAILABILITY_FRESH_MILLIS))
+    }
+
     private val profile = PlatformV2(uid = "selected-gateway", name = "Gateway", compatibleType = ClientType.LLAMA, apiUrl = "https://queued-gateway.example/v1", model = "accepted-exact-model")
     private val capabilities = GatewayCapabilities(gatewayVersion = "16.0.0", features = mapOf("model_preparation_v1" to JsonPrimitive(true)))
 

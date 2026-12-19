@@ -69,8 +69,16 @@ internal class ModelRequestPreparation(client: NetworkClient) {
                 "W"
             )
             gatewayObservation?.selectedModelBlocker()?.let { reason ->
-                dispatch?.rejectedBeforeInference(reason)
-                throw SelectedModelUnavailableException(reason, gatewayObservation)
+                val serverOwnsPreparation = config.requireGatewayConversation && config.gatewayConversationSync &&
+                    config.gatewayQueuedModelLifecycle && gatewayObservation?.modelAdvertised == true &&
+                    reason in setOf(
+                        dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.SELECTED_MODEL_LOADING,
+                        dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.SELECTED_MODEL_NOT_LOADED
+                    )
+                if (!serverOwnsPreparation) {
+                    dispatch?.rejectedBeforeInference(reason)
+                    throw SelectedModelUnavailableException(reason, gatewayObservation)
+                }
             }
         }
         val catalog = OpenRouterCatalogLimits.forRequest(config.providerType.orEmpty(), config.apiUrl, model)

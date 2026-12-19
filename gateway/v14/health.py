@@ -196,10 +196,16 @@ def readiness(runtime, state, model=''):
         'toolConnectionCount': None})
     ready = (not service['draining'] and journal in {'ready', 'disabled'} and backend['generationReady'] is True
              and (not model or backend['modelAvailable'] is True))
-    can_queue = bool(ready and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)
+    # Durable admission can precede model loading, but never admits a missing or
+    # unverified model. The worker rechecks the exact route and prepares it.
+    preparable = (bool(model) and backend.get('networkReachable') is True and backend.get('modelAvailable') is True
+                  and backend.get('modelState') in {'UNLOADED', 'LOADING', 'SLEEPING'}
+                  and getattr(runtime, 'gateway_model_preparation', None) is not None
+                  and str(getattr(runtime, 'GATEWAY_INFERENCE_PROVIDER', None) or os.getenv('GATEWAY_INFERENCE_PROVIDER') or 'LLAMA').upper() == 'LLAMA')
+    can_queue = bool(not service['draining'] and (ready or preparable) and journal == 'ready' and getattr(runtime, 'gateway_durable_queue_installed', False)
                      and service.get('queueAvailable') is True)
-    backend.update(canQueue=can_queue, canAccept=bool(ready and (
-        service.get('activeWorkers', 0) < service.get('maxWorkers', 0) or can_queue)))
+    backend.update(canQueue=can_queue, canAccept=bool(can_queue or ready and
+        service.get('activeWorkers', 0) < service.get('maxWorkers', 0)))
     reason = ('GATEWAY_DRAINING' if service['draining'] else
               'DURABLE_STORAGE_WRITE_FAILED' if journal == 'write_failed' else
               'DURABLE_STORAGE_UNAVAILABLE' if journal not in {'ready', 'disabled'} else backend.get('reasonCode'))

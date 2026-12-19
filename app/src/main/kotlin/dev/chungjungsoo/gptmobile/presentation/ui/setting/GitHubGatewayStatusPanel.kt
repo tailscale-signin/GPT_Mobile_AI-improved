@@ -193,6 +193,21 @@ internal fun GitHubGatewayStatusContent(state: GatewayDashboardState, now: Long,
                 return@Column
             }
             state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            state.readiness?.let { readiness ->
+                val modelState = when {
+                    !fresh -> "Last observed"
+                    readiness.draining -> "Paused"
+                    readiness.ready -> "Ready"
+                    readiness.modelLoading == true -> "Loading"
+                    readiness.canQueue == true -> "Queued until ready"
+                    readiness.selectedModelAvailable == false -> "Unavailable"
+                    else -> "Unverified"
+                }
+                GitHubStatusMetricPair(
+                    { GitHubStatusMetric("Selected model", modelState, MaterialTheme.colorScheme.primary, it) },
+                    { GitHubStatusMetric("Queued requests", measuredCount(readiness.queuedWorkers), MaterialTheme.colorScheme.secondary, it) }
+                )
+            }
             GitHubStatusMetricPair(
                 { GitHubStatusMetric("Total tokens", measuredCount(snapshot.outputTokens), MaterialTheme.colorScheme.primary, it) },
                 { GitHubStatusMetric("Today", measuredCount(snapshot.days.lastOrNull()?.outputTokens), MaterialTheme.colorScheme.primary, it) }

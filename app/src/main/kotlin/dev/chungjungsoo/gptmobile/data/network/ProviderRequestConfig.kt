@@ -22,6 +22,8 @@ data class ProviderRequestConfig(
     val onGatewayCommandDispatching: (suspend (String) -> Unit)? = null,
     /** Set only by verified capability negotiation, never from the profile label. */
     val gatewayConversationSync: Boolean = false,
+    /** Set only after the selected Gateway advertises durable queued model preparation. */
+    val gatewayQueuedModelLifecycle: Boolean = false,
     /** Explicit Gateway queue turns require a durable command before inference. */
     val requireGatewayConversation: Boolean = false,
     /** Non-null requires the negotiated Gateway exclusive contract. */

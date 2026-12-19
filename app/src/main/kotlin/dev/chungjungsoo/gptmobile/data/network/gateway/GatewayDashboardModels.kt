@@ -90,7 +90,8 @@ internal data class GatewayReadinessObservation(
     val retryable: Boolean? = null,
     val dependency: String? = null,
     val upstreamStatus: Int? = null,
-    val recoveryAction: String? = null
+    val recoveryAction: String? = null,
+    val queuedWorkers: Long? = null
 )
 
 internal fun parseGatewayReadiness(value: JsonObject, status: Int, model: String?, receivedAtMillis: Long, receivedAtMonotonicMillis: Long? = null): GatewayReadinessObservation {
@@ -144,7 +145,8 @@ internal fun parseGatewayReadiness(value: JsonObject, status: Int, model: String
         ((value["retryable"] ?: capabilities["retryable"]) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull,
         dependency,
         upstream,
-        reason?.let { gatewayDiagnosticRecovery(it) }
+        reason?.let { gatewayDiagnosticRecovery(it) },
+        (value["service"] as? JsonObject)?.optionalCount("queuedWorkers")
     )
 }
 

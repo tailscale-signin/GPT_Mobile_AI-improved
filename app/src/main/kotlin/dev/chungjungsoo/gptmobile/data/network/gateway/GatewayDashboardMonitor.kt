@@ -201,11 +201,12 @@ internal class GatewayDashboardMonitor(private val source: GatewayDashboardSourc
                         val message = when {
                             readiness?.selectedModelAvailable == false -> "Gateway connected. The selected model is unavailable."
                             readiness?.draining == true -> "Gateway connected. New work is paused."
+                            readiness?.canQueue == true && !readiness.ready -> "Gateway connected. Saved requests can queue while the selected model loads."
                             readiness?.ready == false -> "Gateway connected. Generation or durable storage is not ready."
                             readiness == null -> "Gateway connected. Model readiness was not reported."
                             else -> null
                         }
-                        GatewayDashboardState(target, if (readiness?.ready == false) GatewayDashboardPhase.DEGRADED else GatewayDashboardPhase.LIVE, observation, message, readiness)
+                        GatewayDashboardState(target, if (readiness?.ready == false && readiness.canQueue != true) GatewayDashboardPhase.DEGRADED else GatewayDashboardPhase.LIVE, observation, message, readiness)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

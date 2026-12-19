@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d7b8864dbe3d614b29f6cc0ee7f2bd501fd28c83e5811e88df8443033059c5ac",
+  "source_digest": "82ab90eb9f9a0626340eb19a4cfc9716256caeeb96e4429d5662dabdb9f915b1",
   "file_count": 4138,
-  "indexed_line_count": 737994,
+  "indexed_line_count": 737995,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 766,
-      "indexed_line_count": 134239
+      "indexed_line_count": 134240
     },
     {
       "id": "accessibility_and_localization",
@@ -20859,8 +20859,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchAttemptProgressCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6b2883591c86c847f3fb684721d437e230b4bd9a93cd45f508f800782f9526d5",
-      "indexed_lines": 133
+      "sha256": "aafce4f28fe845aa457558c83ae6d4d76101a7b414379f91d6093704efec05b2",
+      "indexed_lines": 136
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchInterruptedReview.kt",
@@ -20894,8 +20894,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4e57bfc3fdae534b33882823a893562152078f399f68920cd77468cd7f932824",
-      "indexed_lines": 266
+      "sha256": "91c515fb0b2fd79a92a4c99cb9a57e171d2f86c726d09045dcf90fbfe9570753",
+      "indexed_lines": 251
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressCounts.kt",
@@ -20908,8 +20908,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressPresentation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c219c783bb34c1266bb6ff5d6d806638cb816dd859661ad804ced8e0f3287523",
-      "indexed_lines": 45
+      "sha256": "9822e4a0c465c85cafcaa4f14ceefb60bd62b041c4d92bad8eee4bc58c5e7b2a",
+      "indexed_lines": 58
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawObserver.kt",

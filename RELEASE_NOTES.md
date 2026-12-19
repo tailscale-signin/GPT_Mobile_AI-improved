@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Adaptive execution and research follow-up
+
+Retain tool and research evidence, deduplicate repeated acquisition, report unavailable connections, preserve composer and activity previews, and repair offline GitHub benchmark fixtures. The scoped release inventory includes the exact related source, test and documentation paths. Hosted CI, device interaction, live providers and signed publication remain unqualified.
+
 ## Gateway Exclusive V2 development
 
 Add opt-in exclusive text execution, durable policy and invocation receipts,

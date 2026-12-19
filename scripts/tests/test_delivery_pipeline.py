@@ -487,6 +487,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertNotIn('|| true', step)
                 self.assertNotRegex(step, r'(?<!\S)-x(?:\s|=)')
         lint = next(i for i, step in enumerate(steps) if ':app:lintVitalNativeSmoke ' in step)
+        self.assertIn('-Xmx6144m', steps[lint])
         package = next(i for i, step in enumerate(steps) if ':app:assembleNativeSmoke ' in step)
         test_package = next(i for i, step in enumerate(steps) if ':app:assembleNativeSmokeAndroidTest ' in step)
         native = next(i for i, step in enumerate(steps) if 'scripts/check_local_runtime_apk.py' in step)

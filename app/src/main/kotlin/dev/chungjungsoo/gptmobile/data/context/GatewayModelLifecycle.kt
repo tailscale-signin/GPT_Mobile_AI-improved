@@ -55,9 +55,12 @@ class GatewayModelLifecycle internal constructor(
                             check(current != null && selection.validate(current) == null)
                         }
                         val result = preparation.prepareSelectedWhile(selected, mode, forceRefresh = false, validateSelection = ::validate)
-                        if (result?.phase == GatewayModelPreparationPhase.READY || result?.retryRequiresUserAction == true ||
+                        if (result?.phase == GatewayModelPreparationPhase.READY ||
+                            result?.retryRequiresUserAction == true ||
                             result?.failureCode in PERMANENT_FAILURES
-                        ) return@launch
+                        ) {
+                            return@launch
+                        }
                         delay(backoff)
                         backoff = (backoff * 2).coerceAtMost(60_000L)
                     }

@@ -23,7 +23,12 @@ var homeSnapshot = new JsonObject
 };
 var home = GatewayHomePresentation.From(homeSnapshot);
 Check(home.RecentDevices == 2 && home.AiStatus == "Available on request" && !home.CanStart, "Home separates online and model readiness");
+homeSnapshot["service"] = new JsonObject { ["preparingModels"] = 1, ["activeWorkers"] = 2, ["maxWorkers"] = 3, ["queuedWorkers"] = 1 };
+Check(GatewayHomePresentation.From(homeSnapshot).AiStatus == "Preparing model" &&
+      GatewayHomePresentation.WorkerSummary(homeSnapshot) == "2 of 3 workers busy · 1 awaiting dispatch", "AI center shows actual worker and model activity");
 homeSnapshot["fresh"] = false;
+Check(GatewayHomePresentation.From(homeSnapshot).AiStatus != "Preparing model" &&
+      GatewayHomePresentation.WorkerSummary(homeSnapshot).StartsWith("Waiting"), "Stale snapshots cannot report active preparation");
 Check(GatewayHomePresentation.From(homeSnapshot).RecentDevices is null, "Stale device observations are unknown");
 homeSnapshot["managerFresh"] = false;
 Check(GatewayHomePresentation.From(homeSnapshot).CanStart && GatewayHomePresentation.From(homeSnapshot).AiStatus == "Status unavailable",
@@ -238,6 +243,27 @@ RejectCapture(mixedCapture, 1, 1, "Extra pixel bytes cannot hide a dimension mis
 RejectCapture([], int.MaxValue, int.MaxValue, "Overflowing bitmap dimensions fail closed");
 
 var queueIdentity=new JsonObject { ["gateway_id"]="pc-a",["principal_id"]="local:desktop" };
+var waitingJob = new JsonObject
+{
+    ["job_kind"]="generation", ["state"]="queued", ["server_now"]=101, ["queue_position"]=2,
+    ["queue_observation"]=new JsonObject { ["scope"]="inference_lane", ["lane"]="background", ["position"]=2,
+        ["observed_at"]=101, ["revision"]="r1", ["resource_id"]="worker" }
+};
+Check(JobQueuePresentation.QueueStage(waitingJob) == "Background model · #2", "Use the scheduler's observed lane rank");
+foreach (string field in new[] { "revision", "resource_id", "observed_at", "position", "lane", "scope" })
+{
+    var incomplete = (JsonObject)waitingJob.DeepClone();
+    incomplete.Object("queue_observation").Remove(field);
+    Check(JobQueuePresentation.QueueStage(incomplete) == "", "No rank without " + field);
+}
+waitingJob["server_now"] = 102;
+Check(JobQueuePresentation.QueueStage(waitingJob) == "", "Old positions do not survive a refresh");
+waitingJob["queue_reason"]="model_preparation";
+waitingJob["phase"]="preparing_model";
+Check(JobQueuePresentation.QueueStage(waitingJob) == "Preparing model" &&
+    JobQueuePresentation.QueueGuidance(waitingJob).Contains("background"), "Background preparation is separate from worker waiting");
+waitingJob["state"]="completed";
+Check(JobQueuePresentation.QueueStage(waitingJob) == "" && JobQueuePresentation.QueueGuidance(waitingJob) == "", "Finished work cannot display pending preparation");
 var hostQueueItem=new JsonObject { ["id"]="eng-original",["principal_id"]="paired:phone-a",["status"]="QUEUED",["revision"]=7,["title"]="owner/repo" };
 var hostQueueRow=JobQueuePresentation.HostRow(hostQueueItem,"engineering",queueIdentity,100);
 Check(JobQueuePresentation.Visible(hostQueueRow,"All",false,false),"A different phone's host job appears in the default queue");

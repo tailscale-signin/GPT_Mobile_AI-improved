@@ -1,0 +1,54 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class UnsentCapacityReplanTest {
+    private val receipt = buildJsonObject {
+        put("attempt_dispatch_state", "NOT_DISPATCHED")
+        put("dispatched", false)
+        put("remote_acceptance", "NO")
+        put("failure_origin", "APPLICATION")
+        put("request_replay_allowed", false)
+        put("prompt_tokens", 6146)
+        put("safety_tokens", 2570)
+        put("output_allowance", 768)
+        put("capacity_tokens", 8273)
+    }
+
+    @Test fun searchDeficitExceedsReplayButAnInputOnlyLimitDoesNotChargeOutput() {
+        assertEquals(0, target(receipt))
+        assertEquals(603, UnsentCapacityReplan.replayTarget("INPUT_CAPACITY_EXCEEDED", receipt, 1110, 4000))
+        assertEquals(725, UnsentCapacityReplan.replayTarget("CONTEXT_CAPACITY_EXCEEDED", receipt, 4000, 2000))
+    }
+
+    @Test fun noCapacityReplanForUnverifiedOrContradictoryAdmission() {
+        for (key in receipt.keys) assertNull(key, target(JsonObject(receipt - key)))
+        for ((key, value) in mapOf(
+            "dispatched" to JsonPrimitive(true),
+            "remote_acceptance" to JsonPrimitive("UNKNOWN"),
+            "failure_origin" to JsonPrimitive("PROVIDER"),
+            "request_replay_allowed" to JsonPrimitive(true),
+            "logical_continuation_allowed" to JsonPrimitive(false),
+            "requires_reconciliation" to JsonPrimitive(true),
+            "partial_output_preserved" to JsonPrimitive(true),
+            "visible_output_preserved" to JsonPrimitive(true),
+            "http_status" to JsonPrimitive(200),
+            "generation_completed" to JsonPrimitive(true),
+            "prompt_tokens" to JsonPrimitive("6146"),
+            "safety_tokens" to JsonPrimitive(-1),
+            "output_allowance" to JsonPrimitive(Long.MAX_VALUE),
+            "capacity_tokens" to JsonPrimitive(10000)
+        )) {
+            assertNull(key, target(JsonObject(receipt + (key to value))))
+        }
+        assertNull(UnsentCapacityReplan.replayTarget("OUTPUT_CAPACITY_EXCEEDED", receipt, 1110, 4000))
+    }
+
+    private fun target(details: JsonObject) = UnsentCapacityReplan.replayTarget("CONTEXT_CAPACITY_EXCEEDED", details, 1110, 4000)
+}

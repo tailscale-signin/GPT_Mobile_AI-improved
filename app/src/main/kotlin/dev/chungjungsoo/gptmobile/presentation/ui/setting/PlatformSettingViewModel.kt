@@ -74,6 +74,7 @@ class PlatformSettingViewModel @Inject constructor(
 
     val platformUid: String = checkNotNull(savedStateHandle["platformUid"])
 
+    val ultraProfiles = settingRepository.observePlatformV2s().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val featureSettings = settingRepository.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.Eagerly, dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
     val pluginInstallations: StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation>> = nativeMarketplaceRegistry?.state ?: MutableStateFlow(emptyMap())
     val effectiveSearchInventory = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine>>(emptyList())

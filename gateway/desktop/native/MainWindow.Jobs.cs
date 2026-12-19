@@ -23,10 +23,13 @@ public partial class MainWindow
         public string State => Data.Text("state");
         public string CancellationStatus { get; private set; } = "";
         public string ReconciliationAction { get; private set; } = "";
+        public string QueueStage => JobQueuePresentation.QueueStage(Data);
         public string Stage
         {
             get
             {
+                string queueStage = QueueStage;
+                if (queueStage.Length > 0) return queueStage;
                 string phase=Data.Text("phase",State).Replace('_',' ');
                 var batch=Data.Object("batch_progress");
                 return batch.Number("completed") is double done && batch.Number("total") is double total
@@ -36,7 +39,9 @@ public partial class MainWindow
         public string Repository => string.Join(" · ", new[] {Data.Text("repository",""),Data.Text("branch","")}.Where(s => s.Length > 0));
         public string Model => Data.Text("profile_name",Data.Text("model","—"));
         public string Next => Data.Flag("cancellation_requested") ? "Cancellation pending · waiting for the job to stop" :
-            CancellationStatus.Length > 0 ? CancellationStatus : Data.Object("progress").Text("message", Data.Text("recovery_action",Data.Text("queue_reason", State switch {
+            CancellationStatus.Length > 0 ? CancellationStatus :
+            JobQueuePresentation.QueueGuidance(Data) is { Length: > 0 } guidance ? guidance :
+            Data.Object("progress").Text("message", Data.Text("recovery_action",Data.Text("queue_reason", State switch {
             "needs_attention" => "Review receipt", "queued" => "Await worker", "running" => "Observe",
             "completed" => "View output", "failed" => "Inspect evidence", _ => "View receipt" }))).Replace('_',' ');
         public string Elapsed => Data.Number("accepted_at") is double start && (Data.Number("finished_at") ?? Data.Number("server_now")) is double end
@@ -143,7 +148,7 @@ public partial class MainWindow
                 hostRows.AddRange(jobs.Where(row => row.HostReceipt).Select(row => (JsonObject)row.Data.DeepClone()));
             }
             if (!JsonNode.DeepEquals(source, identity)) return;
-            catalogObserved = DateTime.UtcNow;
+            if (!catalogOffline) catalogObserved = DateTime.UtcNow;
             queuePressure = observedQueuePressure;
             SyncJobs(rows, hostRows);
         }
@@ -316,7 +321,7 @@ public partial class MainWindow
         void Inspect()
         {
             var row=knownJobs.GetValueOrDefault(focusedJob);
-            string inspectionKey=$"{focusedJob}|{row?.Data.Text("revision")}|{row?.State}|{row?.Next}|{row?.ReconciliationAction}|{inspectorTab}|{string.Join(',',selectedJobs)}|{string.Join(',',pins)}|{jobControlBusy}|{jobCancellationRequests.Count}|{removedJobs.Count}|{jobsFilter}";
+            string inspectionKey=$"{focusedJob}|{row?.Data.Text("revision")}|{row?.State}|{row?.Stage}|{row?.Next}|{catalogOffline}|{row?.ReconciliationAction}|{inspectorTab}|{string.Join(',',selectedJobs)}|{string.Join(',',pins)}|{jobControlBusy}|{jobCancellationRequests.Count}|{removedJobs.Count}|{jobsFilter}";
             if (inspector.Tag as string == inspectionKey) return;
             inspector.Tag=inspectionKey;
             inspector.Children.Clear();
@@ -336,7 +341,12 @@ public partial class MainWindow
             if(inspectorTab=="Compare") foreach(var job in choices) inspector.Children.Add(Ui.Text($"{job.Title} · {job.State} · {job.Next}",13));
             else if(inspectorTab=="Summary")
             {
-                inspector.Children.Add(Ui.Text($"{row.Stage} · {row.Elapsed}\n{row.Next}",14));
+                if (row.State == "queued")
+                {
+                    inspector.Children.Add(Ui.Text(catalogOffline ? "Last known · " + row.Stage : row.Stage, 17, "PrimaryBrush", true));
+                    inspector.Children.Add(Ui.Text(catalogOffline ? "Refresh to check the current queue." : row.Next, 14));
+                }
+                else inspector.Children.Add(Ui.Text($"{row.Stage} · {row.Elapsed}\n{row.Next}",14));
                 if(row.Data.Text("execution_mode","")=="GATEWAY_EXCLUSIVE")
                     inspector.Children.Add(Ui.Text($"Gateway exclusive · {row.Data.Text("requested_intelligence","Unknown")}\nPolicy {row.Data.Text("policy_hash","Unavailable")}",12,"MutedBrush"));
             }

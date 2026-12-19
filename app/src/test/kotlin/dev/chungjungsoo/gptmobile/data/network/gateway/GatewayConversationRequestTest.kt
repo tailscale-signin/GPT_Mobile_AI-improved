@@ -249,4 +249,32 @@ class GatewayConversationRequestTest {
 
     private fun metadata(value: ProviderRequestConfig): JsonObject =
         Json.parseToJsonElement(gatewayConversationPayload(payload, value)).jsonObject.getValue("gateway").jsonObject
+
+    @Test fun blankOrMalformedSavedGatewayModelsStopBeforeReservation() = runTest {
+        var reservations = 0
+        val selected = config.copy(onGatewayCommandPrepared = { reservations++ })
+        for (wire in listOf(JsonPrimitive(""), JsonPrimitive("  "), kotlinx.serialization.json.JsonNull, JsonPrimitive(23), JsonObject(emptyMap()), JsonPrimitive(" model"), JsonPrimitive("m".repeat(513)))) {
+            val request = """{"model":$wire,"messages":[]}"""
+            val failure = runCatching { gatewayConversationRequest(request, selected).beforeDispatch(selected) }.exceptionOrNull()
+            assertTrue(failure is GatewayTurnRejected)
+            assertEquals(GatewayTurnRejected.Reason.MODEL, (failure as GatewayTurnRejected).reason)
+            assertEquals(JsonPrimitive(false), failure.details()["dispatched"])
+            assertEquals(JsonPrimitive("NO"), failure.details()["remote_acceptance"])
+            assertEquals(request, gatewayConversationPayload(request, selected.copy(gatewayConversationSync = false)))
+        }
+        assertEquals(0, reservations)
+    }
+
+    @Test fun lostReservationOwnerDoesNotBecomeAStorageFailure() = runTest {
+        var unsent = 0
+        val selected = config.copy(
+            onGatewayCommandPrepared = { throw IllegalArgumentException("private run data") },
+            onGatewayCommandNotDispatched = { unsent++ }
+        )
+        val failure = runCatching { gatewayConversationRequest(payload, selected).beforeDispatch(selected) }.exceptionOrNull() as GatewayTurnRejected
+        assertEquals(GatewayTurnRejected.Reason.OWNER, failure.reason)
+        assertFalse(failure.message.orEmpty().contains("private"))
+        assertEquals(JsonPrimitive(false), failure.details()["request_replay_allowed"])
+        assertEquals(1, unsent)
+    }
 }

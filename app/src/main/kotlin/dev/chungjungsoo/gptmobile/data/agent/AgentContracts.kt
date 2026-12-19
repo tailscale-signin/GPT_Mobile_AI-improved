@@ -252,6 +252,9 @@ interface AgentTool {
     /** Current native result capacity only; execution still validates permissions and all other limits. */
     val hasIndependentSourceAllowance: Boolean get() = false
 
+    /** Only a native, cumulative result owner can withdraw its spent tools from later rounds. */
+    val ordinaryResultAllowanceSpent: Boolean get() = false
+
     /** The shared budget times execution only; waiting for a user decision must not time out. */
     val managesExecutionBudget: Boolean get() = false
 

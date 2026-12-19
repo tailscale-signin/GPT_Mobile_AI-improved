@@ -155,6 +155,8 @@ def retained_work_request(supervisor, action, payload):
 class UpdateCycle:
     """One release lookup/download at a time. Only the supervisor may switch runtimes."""
 
+    RETRY_DELAYS = (60, 300, 900)
+
     def __init__(self, supervisor, worker):
         self.host = supervisor
         self.worker = worker
@@ -162,6 +164,8 @@ class UpdateCycle:
         self.future = None
         self.staging = False
         self.target = None
+        self.install_digest = None
+        self.retries = 0
         self.mode = None
         self.install = False
         self.candidate = None
@@ -172,30 +176,91 @@ class UpdateCycle:
             try:
                 saved = json.loads(self.ticket.read_text(encoding='utf-8'))
                 current = read_pointer(self.host.root)
+                retries = saved.get('retries', 0) if isinstance(saved, dict) else None
+                if type(retries) is not int or not 0 <= retries <= len(self.RETRY_DELAYS):
+                    raise ValueError('Invalid update retry counter')
+                digest = saved.get('sha256')
+                if digest is not None and (not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest)):
+                    raise ValueError('Invalid update ticket digest')
                 if (saved['from'] == current['version'] and saved['target'] != current.get('failedVersion') and
                         releases.version(saved['target']) > releases.version(current['version'])):
-                    self.target, self.install, self.next_check = saved['target'], True, 0
+                    retry_at = saved.get('retry_at', 0)
+                    if type(retry_at) is not int or not 0 <= retry_at <= time.time() + 100000:
+                        raise ValueError('Invalid update retry time')
+                    self.retries, self.install_digest = retries, digest
+                    self.target, self.install = saved['target'], True
+                    self.next_check = time.monotonic() + max(0, retry_at - time.time()) if retry_at else 0
+                    if retry_at:
+                        self.host.publish(updateState='retrying', availableVersion=self.target, updateRetryAt=retry_at)
                 else:
                     self.ticket.unlink(missing_ok=True)
             except (KeyError, TypeError, ValueError):
                 self.ticket.unlink(missing_ok=True)
 
+    def _save_install(self, retry_at=0):
+        ticket = {'from': read_pointer(self.host.root)['version'], 'target': self.target,
+                  'retries': self.retries, 'retry_at': retry_at, 'sha256': self.install_digest}
+        atomic_json(self.ticket, ticket)
+
+    def _retry_transfer(self, error):
+        # Retry only the read/download path. Runtime activation, validation
+        # failures and ambiguous supervisor writes never enter this path.
+        if not self.install or not self.target or self.retries >= len(self.RETRY_DELAYS):
+            return False
+        if isinstance(error, requests.exceptions.SSLError):
+            return False
+        delay = self.RETRY_DELAYS[self.retries]
+        if isinstance(error, requests.HTTPError):
+            response = error.response
+            if response is None or response.status_code not in {408, 429, 500, 502, 503, 504}:
+                return False
+            retry_after = response.headers.get('Retry-After')
+            if retry_after is not None:
+                if not re.fullmatch('[0-9]{1,5}', retry_after):
+                    return False
+                delay = max(delay, int(retry_after))
+        elif not isinstance(error, (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError)):
+            return False
+        self.retries += 1
+        retry_at = int(time.time()) + delay + 1
+        self._save_install(retry_at)
+        self.staging, self.candidate = False, None
+        self.next_check = time.monotonic() + delay
+        self.host.publish(updateState='retrying', updateError=None, availableVersion=self.target, updateRetryAt=retry_at)
+        return True
+
     def tick(self, action, ident, cfg, recovering):
         now = time.monotonic()
         manual = action in {'check', 'install'}
-        if self.mode is not None and cfg['update_mode'] != self.mode:
+        if self.mode is not None and cfg['update_mode'] != self.mode and not self.retries:
             self.next_check = now
         self.mode = cfg['update_mode']
         if action == 'install' and recovering:
             raise RuntimeError('Install is available when Gateway has recovered')
+        if manual and self.retries:
+            if action == 'install' and self.host._request_payload.get('target') != self.target:
+                raise ValueError('A different Windows package is already queued for retry')
+            if self.future is None and now < self.next_check:
+                self.host.respond({'id': ident, 'accepted': True, 'updateState': 'retrying'})
+                return False
         if action == 'install':
-            self.install = True
-            self.target = self.host._request_payload.get('target')
+            target = self.host._request_payload.get('target')
+            if target is not None and releases.version(target) <= releases.version(read_pointer(self.host.root)['version']):
+                raise ValueError('Select a newer Gateway release')
+            if self.staging and target != self.candidate['version']:
+                raise ValueError('Another Gateway release is already being staged')
+            # A duplicate request can arrive as a saved retry becomes due,
+            # before a catalog refresh has restored the in-memory candidate.
+            if not self.install or target != self.target:
+                digest = self.candidate.get('sha256') if self.candidate and self.candidate['version'] == target else None
+                if target:
+                    atomic_json(self.ticket, {'from': read_pointer(self.host.root)['version'], 'target': target, 'sha256': digest})
+                self.install_digest, self.retries, self.install, self.target = digest, 0, True, target
         if self.future is None and (manual or (self.install or cfg['update_mode'] != 'off') and now >= self.next_check):
             self.next_check = now + cfg['update_interval_hours'] * 3600
             self.candidate = None
             self.next_activate = 0
-            self.host.publish(updateState='checking', updateError=None, availableVersion=None)
+            self.host.publish(updateState='checking', updateError=None, availableVersion=None, updateRetryAt=None)
             self.future = self.worker.submit(releases.check, read_pointer(self.host.root)['version'], cancelled=self.cancelled)
         if manual:
             self.host.respond({'id': ident, 'accepted': True, 'updateState': self.host.status.get('updateState')})
@@ -204,9 +269,15 @@ class UpdateCycle:
                 if not self.future.done():
                     return False
                 completed, self.future = self.future, None
-                result = completed.result()
+                try:
+                    result = completed.result()
+                except requests.RequestException as error:
+                    if self._retry_transfer(error):
+                        return False
+                    raise
                 if self.staging:
                     self.staging = False
+                    self.retries = 0
                     if not self.should_install(cfg, recovering):
                         self.host.publish(updateState='available')
                 else:
@@ -216,13 +287,17 @@ class UpdateCycle:
                     if self.target and (not result or result['version'] != self.target):
                         self.install = False
                         self.target = None
+                        self.install_digest, self.retries = None, 0
+                    if result and self.install_digest and result.get('sha256') != self.install_digest:
+                        raise ValueError('The selected Windows package changed. Review the release again before installation.')
                     if result and cfg['update_mode'] == 'notify' and not self.install:
                         self.host.notify(result['version'])
                     if not result:
                         self.install = False
                     if result and self.install:
                         self.target = result['version']
-                        atomic_json(self.ticket, {'from': read_pointer(self.host.root)['version'], 'target': self.target})
+                        self.install_digest = result.get('sha256')
+                        self._save_install()
                     else:
                         self.ticket.unlink(missing_ok=True)
                     if result and self.should_install(cfg, recovering):
@@ -243,11 +318,17 @@ class UpdateCycle:
                 self.next_activate = now + 60
                 return self.host.activate(self.candidate['version'])
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, requests.RequestException, zipfile.BadZipFile) as error:
-            self.host.log.exception('Gateway update failed')
-            self.host.publish(updateState='error', updateError=str(error)[:500])
+            if isinstance(error, requests.RequestException):
+                self.host.log.warning('Gateway update transfer failed: %s', type(error).__name__)
+                message = 'Gateway could not retrieve the Windows update. Check the connection and try again.'
+            else:
+                self.host.log.exception('Gateway update failed')
+                message = str(error)[:500]
+            self.host.publish(updateState='error', updateError=message, updateRetryAt=None)
             self.next_check = now + 3600
             self.candidate = None
             self.install = self.staging = False
+            self.target, self.install_digest, self.retries = None, None, 0
             self.ticket.unlink(missing_ok=True)
         return False
 

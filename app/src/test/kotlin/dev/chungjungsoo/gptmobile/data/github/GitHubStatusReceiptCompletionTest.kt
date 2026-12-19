@@ -82,6 +82,19 @@ class GitHubStatusReceiptCompletionTest {
         assertFalse(events.any { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall })
     }
 
+    @Test fun expiredEvidenceAtTheCallLimitRetainsAStatusCheckpointWithoutExtraction() = runBlocking {
+        val fixture = fixture()
+        var report: JsonObject? = null
+        val stopped = session(fixture, 0, clock = { NOW + GitHubEvidencePolicy.MAX_AGE_MS + 1 }, publication = { report = it })
+        val events = requireNotNull(stopped.completeFromReceipts(emptyList())).toList()
+        val retained = requireNotNull(report)
+        assertEquals(JsonPrimitive(false), retained["completion_verified"])
+        assertTrue("status_checkpoint" in retained)
+        assertFalse(retained.toString().contains("GITHUB_EXTRACTION_UNAVAILABLE"))
+        assertFalse(events.any { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall })
+        assertTrue(events.last() is ProviderEvent.Failed)
+    }
+
     @Test fun staleStatusDoesNotFinishWithUnusedCallAllowance() = runBlocking {
         val fixture = fixture()
         assertNull(session(fixture, 24, clock = { NOW + GitHubEvidencePolicy.MAX_AGE_MS + 1 }).completeFromReceipts(emptyList()))

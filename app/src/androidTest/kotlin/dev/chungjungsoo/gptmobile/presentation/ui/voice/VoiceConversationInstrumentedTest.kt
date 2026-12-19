@@ -300,12 +300,14 @@ class VoiceConversationInstrumentedTest {
         val longText = "A long dictated translation prompt. ".repeat(80)
         compose.runOnIdle { session.value = session.value.copy(translationPrompt = VoiceTranslationPrompt(2L, longText), reply = "", phase = VoicePhase.THINKING) }
         top.assertTextEquals(longText).assertIsDisplayed()
+        compose.onNodeWithText("Previous translation").assertIsDisplayed()
         bottom.assertTextEquals(translated).assertIsDisplayed()
         val bounds = microphone.fetchSemanticsNode().boundsInRoot
         assertEquals(controls.center.x, bounds.center.x, 1f)
         assertEquals(controls.center.y, bounds.center.y, 1f)
         compose.runOnIdle { session.value = session.value.copy(reply = "Le prochain train arrive.", replyComplete = true) }
         bottom.assertTextEquals("Le prochain train arrive.")
+        compose.onNodeWithText("Previous translation").assertDoesNotExist()
         captionsToggle.performClick().assertIsOff()
         top.assertTextEquals(longText).assertIsDisplayed()
         bottom.assertDoesNotExist()
@@ -615,7 +617,35 @@ class VoiceConversationInstrumentedTest {
         draft = ""
     )
 
-    private fun actions(stop: () -> Unit = {}, select: (String) -> Unit = {}, language: (String) -> Unit = {}, translate: (Boolean) -> Unit = {}, captions: (Boolean) -> Unit = {}) = VoiceConversationActions(
+    @Test fun quickRepliesRequireACompletedTurnAndYieldToDraftsAndTranslation() {
+        val reply = "Esta função processa o texto."
+        val turn = VoiceState(phase = VoicePhase.PAUSED, reply = reply, replyComplete = true, followUpsReady = true)
+        val current = mutableStateOf(state(turn))
+        val sent = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            MaterialTheme {
+                VoiceConversationScreen(current.value, actions(followUp = { answer, prompt -> sent += answer to prompt }))
+            }
+        }
+        compose.onNodeWithText("Expand").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(reply, sent.single().first)
+            assertEquals(voiceQuickReplies(reply).first().prompt, sent.single().second)
+        }
+        for (updated in listOf(
+            state(turn.copy(hasDraft = true)),
+            state(turn.copy(replyComplete = false)),
+            state(turn.copy(phase = VoicePhase.LISTENING, transcript = "new words")),
+            state(turn).copy(quickReplies = false),
+            state(turn).copy(translationMode = true, bilingualTranslation = false)
+        )) {
+            compose.runOnIdle { current.value = updated }
+            compose.onNodeWithTag("voice_quick_replies").assertDoesNotExist()
+        }
+        compose.runOnIdle { assertEquals(1, sent.size) }
+    }
+
+    private fun actions(stop: () -> Unit = {}, select: (String) -> Unit = {}, language: (String) -> Unit = {}, translate: (Boolean) -> Unit = {}, captions: (Boolean) -> Unit = {}, followUp: (String, String) -> Unit = { _, _ -> }) = VoiceConversationActions(
         selectProfile = select,
         openSettings = {},
         showSettings = {},
@@ -633,6 +663,7 @@ class VoiceConversationInstrumentedTest {
         changeReplyLanguage = language,
         changeTranslationMode = translate,
         changeCaptions = captions,
+        sendFollowUp = followUp,
         end = {}
     )
 }

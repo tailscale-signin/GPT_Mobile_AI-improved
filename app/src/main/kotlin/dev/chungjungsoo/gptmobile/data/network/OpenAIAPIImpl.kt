@@ -278,11 +278,13 @@ class OpenAIAPIImpl @Inject constructor(
                         failure
                     }
                 }
-                val reservationFailed = generateSequence<Throwable>(e) { it.cause }.take(16).any { it is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure }
-                val failureCode = if (reservationFailed) "LOCAL_STORAGE_FAILURE" else providerFailure?.code ?: if (transportFailure == NetworkFailureKind.UNKNOWN) "PROVIDER_INVOCATION_FAILED" else transportFailure.code
-                val failureRetryable = !gatewayOutcomeUnknown && e !is LocalServiceUnavailableException && e !is ProviderConnectivityPendingException && dispatchRetryGuard.mayRetry(receivedAssistantPayload || receivedGatewayToolActivity) && (providerFailure?.retryable ?: transportFailure.retryable)
+                val reservationFailure = generateSequence<Throwable>(e) { it.cause }.take(16).filterIsInstance<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure>().firstOrNull()
+                val failureCode = if (reservationFailure != null) "LOCAL_STORAGE_FAILURE" else providerFailure?.code ?: if (transportFailure == NetworkFailureKind.UNKNOWN) "PROVIDER_INVOCATION_FAILED" else transportFailure.code
+                val failureRetryable = reservationFailure == null && !gatewayOutcomeUnknown && e !is LocalServiceUnavailableException && e !is ProviderConnectivityPendingException && dispatchRetryGuard.mayRetry(receivedAssistantPayload || receivedGatewayToolActivity) && (providerFailure?.retryable ?: transportFailure.retryable)
                 val errorMessage = if (gatewayOutcomeUnknown) {
                     "GATEWAY_OUTCOME_UNKNOWN: The connection ended after a request that allows server tools was dispatched. Check the saved gateway job before resuming; the request was not replayed."
+                } else if (reservationFailure != null) {
+                    reservationFailure.message.orEmpty()
                 } else if (providerFailure != null) {
                     providerFailure.message
                 } else if (e.message.orEmpty().startsWith("LOCAL_SERVICE_UNREACHABLE:")) {
@@ -340,8 +342,11 @@ class OpenAIAPIImpl @Inject constructor(
                             retryable = failureRetryable,
                             failureDetails = providerTransportFailureDetails(
                                 details = when {
-                                    reservationFailed -> kotlinx.serialization.json.buildJsonObject {
+                                    !gatewayOutcomeUnknown && reservationFailure != null -> kotlinx.serialization.json.buildJsonObject {
                                         put("failed_stage", kotlinx.serialization.json.JsonPrimitive("local_reservation"))
+                                        put("storage_operation", kotlinx.serialization.json.JsonPrimitive(reservationFailure.operation))
+                                        put("failure_origin", kotlinx.serialization.json.JsonPrimitive("APPLICATION"))
+                                        put("retryable", kotlinx.serialization.json.JsonPrimitive(false))
                                         put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
                                         put("remote_acceptance", kotlinx.serialization.json.JsonPrimitive("NO"))
                                         put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
@@ -989,11 +994,13 @@ class OpenAIAPIImpl @Inject constructor(
                         failure
                     }
                 }
-                val reservationFailed = generateSequence<Throwable>(e) { it.cause }.take(16).any { it is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure }
-                val failureCode = if (reservationFailed) "LOCAL_STORAGE_FAILURE" else providerFailure?.code ?: if (transportFailure == NetworkFailureKind.UNKNOWN) "PROVIDER_INVOCATION_FAILED" else transportFailure.code
-                val failureRetryable = !gatewayOutcomeUnknown && e !is LocalServiceUnavailableException && e !is ProviderConnectivityPendingException && dispatchRetryGuard.mayRetry(receivedResponsePayload) && (providerFailure?.retryable ?: transportFailure.retryable)
+                val reservationFailure = generateSequence<Throwable>(e) { it.cause }.take(16).filterIsInstance<dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure>().firstOrNull()
+                val failureCode = if (reservationFailure != null) "LOCAL_STORAGE_FAILURE" else providerFailure?.code ?: if (transportFailure == NetworkFailureKind.UNKNOWN) "PROVIDER_INVOCATION_FAILED" else transportFailure.code
+                val failureRetryable = reservationFailure == null && !gatewayOutcomeUnknown && e !is LocalServiceUnavailableException && e !is ProviderConnectivityPendingException && dispatchRetryGuard.mayRetry(receivedResponsePayload) && (providerFailure?.retryable ?: transportFailure.retryable)
                 val errorMessage = if (gatewayOutcomeUnknown) {
                     "GATEWAY_OUTCOME_UNKNOWN: The connection ended after a request that allows server tools was dispatched. Check the saved gateway job before resuming; the request was not replayed."
+                } else if (reservationFailure != null) {
+                    reservationFailure.message.orEmpty()
                 } else if (providerFailure != null) {
                     providerFailure.message
                 } else if (e.message.orEmpty().startsWith("LOCAL_SERVICE_UNREACHABLE:")) {
@@ -1027,8 +1034,11 @@ class OpenAIAPIImpl @Inject constructor(
                         },
                         failureDetails = providerTransportFailureDetails(
                             details = when {
-                                reservationFailed -> kotlinx.serialization.json.buildJsonObject {
+                                !gatewayOutcomeUnknown && reservationFailure != null -> kotlinx.serialization.json.buildJsonObject {
                                     put("failed_stage", kotlinx.serialization.json.JsonPrimitive("local_reservation"))
+                                    put("storage_operation", kotlinx.serialization.json.JsonPrimitive(reservationFailure.operation))
+                                    put("failure_origin", kotlinx.serialization.json.JsonPrimitive("APPLICATION"))
+                                    put("retryable", kotlinx.serialization.json.JsonPrimitive(false))
                                     put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
                                     put("remote_acceptance", kotlinx.serialization.json.JsonPrimitive("NO"))
                                     put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))

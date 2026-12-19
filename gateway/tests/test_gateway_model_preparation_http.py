@@ -24,6 +24,7 @@ from v14.config import Config
 from v14.identity import Admission
 from v14.inference_capabilities import InferenceCapabilities
 from v14.model_preparation_routes import ModelPreparationService, PreparationUnavailable, install_model_preparation_routes
+from v14.queued_model_readiness import await_queued_model
 from test_gateway_model_preparation import Response
 
 
@@ -116,6 +117,46 @@ class ModelPreparationHttpTests(unittest.TestCase):
         self.assertEqual(body, self.request(path='/v1/gateway/models/prepare').json())
         self.assertEqual([{'model': 'selected'}], [call[2]['json'] for call in self.mutations()])
         self.assertEqual('no-store', first.headers['cache-control'])
+
+    def test_queued_load_rechecks_authority_and_deadline_after_router_read(self):
+        for reason, expected in [('revocation', 403), ('deadline', 504)]:
+            with self.subTest(reason=reason):
+                self.runtime.gateway_model_preparation = self.service
+                stop, revoked = threading.Event(), threading.Event()
+                clock = [time.monotonic()]
+                def router_read(url, kwargs):
+                    if self.service.running:
+                        if reason == 'revocation':
+                            revoked.set()
+                        else:
+                            clock[0] += 3
+                self.get_hook = router_read
+                with patch('v14.queued_model_readiness.time.monotonic', side_effect=lambda: clock[0]):
+                    result = await_queued_model(self.runtime, reason, 'selected', 'owner', time.time() + 60,
+                        authorized=lambda principal: not revoked.is_set(), draining=lambda: False,
+                        cancelled=stop, expires_at=clock[0] + 2)
+                self.assertEqual(expected, result[0])
+                self.assertEqual([], self.mutations())
+
+    def test_draining_during_router_read_reopens_original_preparation_and_loads_once(self):
+        self.runtime.gateway_model_preparation = self.service
+        draining = threading.Event()
+        def router_read(url, kwargs):
+            if self.service.running:
+                draining.set()
+        self.get_hook = router_read
+        def wait():
+            return await_queued_model(self.runtime, 'same-job', 'selected', 'owner', time.time() + 30,
+                authorized=lambda principal: True, draining=draining.is_set, cancelled=draining)
+        self.assertTrue(wait()[1]['_gateway_deferred'])
+        self.assertEqual([], self.mutations())
+        self.get_hook = None
+        self.runtime.gateway_model_preparation = ModelPreparationService(InferenceCapabilities(self.runtime))
+        draining.clear()
+        self.assertIsNone(wait())
+        self.assertEqual(1, len(self.mutations()))
+        with closing(self.connect()) as db:
+            self.assertEqual(1, db.execute('SELECT COUNT(*) FROM gateway_model_preparation_requests').fetchone()[0])
 
     def test_existing_loaded_and_loading_models_receive_no_mutation(self):
         for state, expected_status, expected_state in [('loaded', 200, 'METADATA_QUALIFIED'), ('loading', 202, 'WAITING_FOR_MODEL')]:

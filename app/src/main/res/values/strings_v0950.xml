@@ -53,7 +53,7 @@
     <string formatted="false" name="v0950_low_sample_10261">Low sample</string>
     <string formatted="false" name="v0950_mcp_upstream_attempts_are_correlated_when_obs_759db">MCP upstream attempts are correlated when observed; other producers may not report them. Discovery and connection checks are not tool uses. A server response does not verify every operation.</string>
     <string formatted="false" name="v0950_measurement_coverage_53769">Measurement coverage</string>
-    <string formatted="false" name="v0950_model_delegation_7637c">Model Delegation</string>
+    <string formatted="false" name="v0950_model_delegation_7637c">ULTRA 1.0</string>
     <string formatted="false" name="v0950_model_details_5ddbc">Model details</string>
     <string formatted="false" name="v0950_model_filters_d4bb9">Model filters</string>
     <string formatted="false" name="v0950_move_up_c66fe">Move up</string>
@@ -104,7 +104,7 @@
     <string formatted="false" name="v0950_the_assigned_helper_may_be_missing_or_unavail_a75af">The assigned helper may be missing or unavailable. Select a profile or choose Automatic explicitly. Cloud selection never grants consent.</string>
     <string formatted="false" name="v0950_the_geniex_apk_is_a_separate_installation_its_dedfc">The GenieX APK is a separate installation. Its data and native libraries are isolated from the standard app.</string>
     <string formatted="false" name="v0950_these_are_curated_evaluation_candidates_with__5dd8b">These are curated evaluation candidates with resolvable packages for this build and chipset. Families appear once, with smaller eligible variants preferred. This is not a benchmark ranking. Runtime verification, memory headroom, licensing and workflow support are checked separately. All models keeps the complete accepted catalog.</string>
-    <string formatted="false" name="v0950_these_controls_apply_to_delegation_the_main_m_2a70c">These controls apply to delegation. The main model\'s output limit is unchanged. When the local budget runs out, the brief identifies omitted evidence.</string>
+    <string formatted="false" name="v0950_these_controls_apply_to_delegation_the_main_m_2a70c">These controls apply to ULTRA. The main model\'s output limit is unchanged. When the local budget runs out, the brief identifies omitted evidence.</string>
     <string formatted="false" name="v0950_these_preferences_apply_to_all_tools_on_this__d85d3">These preferences apply to all tools on this device. Backup restore replaces these statistics; it never adds totals twice.</string>
     <string formatted="false" name="v0950_undo_a8283">Undo</string>
     <string formatted="false" name="v0950_undo_correction_89f4c">Undo correction</string>
@@ -123,11 +123,11 @@
     <string formatted="false" name="v0950_workers_7a1ec">Workers</string>
     <string name="v0950_profile_private_helpers">Private helpers only</string>
     <string name="v0950_profile_private_helpers_description">Restrict this profile to on-device and private-server helpers. Turning this off inherits the global cloud permission.</string>
-    <string name="v0950_delegation_history">Keep delegation activity</string>
+    <string name="v0950_delegation_history">Keep ULTRA activity</string>
     <string name="v0950_delegation_history_description">Retain up to 200 responses for 30 days. Only timing, role, policy revision and reported usage are recorded. Temporary conversations stay in memory.</string>
     <string name="v0950_delegation_history_unavailable">Some activity could not be saved. Displayed history may be incomplete.</string>
     <string name="v0950_export_delegation_history">Export activity</string>
-    <string name="v0950_clear_delegation_history">Clear delegation activity</string>
+    <string name="v0950_clear_delegation_history">Clear ULTRA activity</string>
     <string name="v0950_clear_delegation_description">Remove saved activity records from this device. Conversations and current settings are retained.</string>
     <string name="v0950_delegation_output_not_verified">Returned output is not a completeness or quality guarantee. Run history never triggers another request.</string>
 </resources>

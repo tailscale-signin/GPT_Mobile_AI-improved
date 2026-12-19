@@ -1197,6 +1197,50 @@ class AgentRunnerTest {
     }
 
     @Test
+    fun spentSearchAndPageBudgetsDisappearBeforeAnotherProposalWithoutLosingOtherTools() = runBlocking {
+        for (prepaid in listOf(false, true)) {
+            val policy = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch(IntelligenceEffort.PRO, 1, 1, 5, 1000)
+            if (prepaid) assertTrue(policy.reserveSearch())
+            val limits = AgentRunLimits(maxRounds = 4, maxToolCalls = 64, maxToolOutputBytes = 24_576)
+            val budget = ToolExecutionBudget(limits)
+            fun source(name: String, capability: AgentToolCapability, spend: () -> Boolean) = budget.bind(object : AgentTool {
+                override val definition = AgentToolDefinition(name, "Read source", buildJsonObject {}, capabilities = setOf(capability))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    assertTrue(spend())
+                    return AgentToolResult(callId, ToolResultContent.Text("Retained evidence"), false)
+                }
+            })
+            val search = source("web_search", AgentToolCapability.WEB_SEARCH, policy::reserveSearch)
+            val reader = source("read_url", AgentToolCapability.PAGE_READER, policy::reservePage)
+            val unrelated = budget.bind(tool("unrelated"))
+            val provider = session { offered, exchanges ->
+                flow {
+                    val names = offered.map { it.name }
+                    assertTrue("unrelated" in names)
+                    assertEquals(policy.usedSearches == 0, "web_search" in names)
+                    assertEquals(policy.usedPages == 0, "read_url" in names)
+                    when {
+                        policy.usedSearches == 0 -> emit(toolCall("search", "web_search"))
+                        policy.usedPages == 0 -> emit(toolCall("page", "read_url"))
+                        else -> {
+                            assertTrue(exchanges.all { it.results.all { result -> !result.isError } })
+                            emit(ProviderEvent.TextDelta("Answer using retained evidence"))
+                        }
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val events = kotlinx.coroutines.withContext(policy) {
+                AgentRunner(limits).run(provider, listOf(search, reader, unrelated)).toList()
+            }
+            assertEquals(if (prepaid) 1 else 2, budget.usedCalls())
+            assertEquals(1, policy.usedSearches)
+            assertEquals(1, policy.usedPages)
+            assertEquals(AgentRunEvent.Provider(ProviderEvent.Completed), events.last())
+        }
+    }
+
+    @Test
     fun exhaustedOrdinaryResultsKeepAnAdmittedSourceAvailableIncludingLateDiscovery() = runBlocking {
         for (lateDiscovery in listOf(false, true)) {
             val limits = AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 512)
@@ -1227,6 +1271,7 @@ class AgentRunnerTest {
                                 assertTrue(exchanges.single().results.single().outputBudgetExhausted)
                                 assertEquals(ToolOutputBudgetScope.ORDINARY_RESULTS, exchanges.single().results.single().outputBudgetScope)
                                 assertTrue(tools.any { it.name == "read_url" })
+                                assertFalse(tools.any { it.name == "local_assist_plan" })
                                 emit(toolCall("source", "read_url"))
                             }
                             else -> {

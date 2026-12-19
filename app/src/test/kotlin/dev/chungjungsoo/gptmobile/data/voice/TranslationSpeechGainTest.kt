@@ -23,4 +23,16 @@ class TranslationSpeechGainTest {
         val output = gain.process(floatArrayOf(-1f, 1f))
         assertTrue(output.all { it in -1f..1f })
     }
+
+    @Test fun aLouderSpeakerAfterQuietSpeechKeepsDistinctPeaksAndInvalidSamplesStayLocal() {
+        val gain = TranslationSpeechGain()
+        repeat(25) { gain.process(FloatArray(320) { .014f }) }
+        val phrase = floatArrayOf(.65f, -.82f, .98f, Float.NaN, Float.NEGATIVE_INFINITY)
+        val result = gain.process(phrase)
+        assertTrue(result[0] < -result[1] && -result[1] < result[2])
+        assertTrue(result.all { it.isFinite() && it in -1f..1f })
+        assertEquals(0f, result[3], 0f)
+        assertEquals(0f, result[4], 0f)
+        assertTrue(gain.process(floatArrayOf(.02f)).single().isFinite())
+    }
 }

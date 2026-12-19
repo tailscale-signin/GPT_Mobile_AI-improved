@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** Only a same-call native search receipt establishes a failure or local search precheck. */
 internal object SearchFailureReport {
@@ -22,14 +23,22 @@ internal object SearchFailureReport {
         val directResponse = toolName.substringBefore("__") == "web_search" &&
             receipt["phase"] == JsonPrimitive("PROVIDER_RESPONSE") &&
             (receipt["requestSent"] == JsonPrimitive(true) || receipt["bodyReceived"] == JsonPrimitive(true))
+        // Old effort refusals counted only general budget failures. New receipts
+        // count every refused engine. A cooldown still cannot claim a budget stop.
+        val attempts = (receipt["attemptCount"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        val allEffortRefused = result.errorCode == "SEARCH_EFFORT_EXHAUSTED" &&
+            attempts != null &&
+            attempts in 1..1024 &&
+            receipt["budgetRejectedAttemptCount"] == JsonPrimitive(attempts)
         return when {
             result.errorCode == "CHALLENGE" && result.dispatched && (aggregate || directResponse) -> "UPSTREAM_CHALLENGE"
             aggregate && result.errorCode in setOf("SEARCH_PROVIDERS_UNAVAILABLE", "BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED") -> "NO_ENGINE_SUCCEEDED"
             aggregate &&
+                toolName == "web_search" &&
                 !result.dispatched &&
                 result.errorCode in setOf("PROVIDER_COOLDOWN", "SEARCH_EFFORT_EXHAUSTED") &&
                 receipt["dispatchedAttemptCount"] == JsonPrimitive(0) &&
-                receipt["budgetRejectedAttemptCount"] == JsonPrimitive(0) -> "NO_ENGINE_SUCCEEDED"
+                (receipt["budgetRejectedAttemptCount"] == JsonPrimitive(0) || allEffortRefused) -> "NO_ENGINE_SUCCEEDED"
             else -> null
         }
     }

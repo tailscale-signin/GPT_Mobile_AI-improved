@@ -71,7 +71,7 @@ def main():
         receipt['declaration_slices'][path + '#' + first] = {'source_sha256': digest(raw), 'compiled_sha256': digest(body.encode()), 'start': first, 'end': last}
         return body
 
-    owners = ['model/AdaptiveAnswerLayout.kt', 'agent/tool/ProResearchPresentation.kt', 'research/academic/ResearchConnectivityGate.kt',
+    owners = ['model/AdaptiveAnswerLayout.kt', 'agent/tool/ProResearchPresentation.kt', 'agent/tool/ProDiscoveryStopPolicy.kt', 'research/academic/ResearchConnectivityGate.kt',
               'agent/tool/ReadUrlFailureReceipt.kt', 'model/SearchSafeSearch.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
               'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchRace.kt', 'agent/tool/PassageSelection.kt', 'agent/AdaptiveAnswer.kt', 'benchmark/DiscoveryBenchmark.kt',
               'repository/AppAssistedSearch.kt', 'repository/SearchTaskRecovery.kt', 'research/ScopedSearchEvidenceStore.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
@@ -83,7 +83,7 @@ def main():
         owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
         whole(base + path)
-    for path in ['agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
+    for path in ['agent/tool/ReadUrlFailureReceiptTest.kt', 'research/ScopedSearchEvidenceStoreTest.kt', 'agent/tool/AdaptiveDiscoveryTest.kt', 'agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/ProDiscoveryStopPolicyTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
         whole(testbase + path)
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
@@ -242,7 +242,7 @@ object LocalServiceHealth {
         (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
-    classes = ['dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    classes = ['dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
     if args.provider_transport:
         classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest']
     command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *classes]

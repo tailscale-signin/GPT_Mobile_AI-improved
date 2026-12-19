@@ -67,11 +67,23 @@ internal object GitHubStatusRequest {
                 (arguments["expected_base_sha"] as? JsonPrimitive)?.content.orEmpty()
             )
             val candidates = if (afterReceiptId == null) selectedReceipts.values else selectedReceipts.entries.dropWhile { it.key != afterReceiptId }.map { it.value }
+
+            // A cached observation without a usable source time is an attempt,
+            // never current evidence. Repeating its original read can return
+            // the same cache entry until the user's entire allowance is spent.
+            fun unusableClock(row: JsonObject): Boolean {
+                val at = (row["observed_at_ms"] as? JsonPrimitive)?.longOrNull
+                return row["trusted"] == JsonPrimitive(true) &&
+                    row["verification_eligible"] != JsonPrimitive(false) &&
+                    (epoch == null || row["epoch"] == JsonPrimitive(epoch)) &&
+                    (at == null || at !in 1..now || now - at > GitHubEvidencePolicy.MAX_AGE_MS && GitHubEvidenceOrigin.of(row) == "CACHED")
+            }
             val attempts = candidates.filter {
                 sameOperation((it["tool"] as? JsonPrimitive)?.content.orEmpty(), tool.name) &&
                     (operation != "github_pr" || action != "list" || GitHubStatusEvidence.matchesOpenPullQuery(it["arguments"] as? JsonObject)) &&
                     (
                         fresh(it) ||
+                            unusableClock(it) ||
                             (retainAttemptIdentity && retainedAttemptIdentity(it)) ||
                             it["success"] == JsonPrimitive(false) &&
                             it["verification_eligible"] != JsonPrimitive(false) &&
@@ -96,6 +108,7 @@ internal object GitHubStatusRequest {
                     }
             }
             var retryAt: Long? = null
+            var forceLive = false
             if (attempts.isNotEmpty()) {
                 val last = attempts.last()
                 val retryable = GitHubTransportRecovery.retryable(last) ||
@@ -107,6 +120,17 @@ internal object GitHubStatusRequest {
                         (receipt["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) ||
                             GitHubStatusEvidence.data(receipt)?.get("observationTruncated") == JsonPrimitive(true)
                         )
+                if (unusableClock(last)) {
+                    if (last["success"] != JsonPrimitive(true) ||
+                        (last["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true) ||
+                        last["remote_mutation"] == JsonPrimitive(true) ||
+                        last["requires_reconciliation"] == JsonPrimitive(true) ||
+                        (last["execution"] as? JsonObject)?.get("requires_reconciliation") == JsonPrimitive(true)
+                    ) {
+                        return null
+                    }
+                    forceLive = true
+                }
                 val truncatedSource = truncated(last)
                 // A previous successful page cannot consume the one recovery
                 // attempt for a subsequent truncated refresh at the same offset.
@@ -127,7 +151,7 @@ internal object GitHubStatusRequest {
                     successful.lastOrNull()?.let(GitHubStatusEvidence::data)
                         ?.get("status_availability")?.let { it as? JsonObject }?.get("latest_workflow") == JsonPrimitive("Workflow read was unavailable")
                 val incompleteReview = reviewOnly && last["success"] == JsonPrimitive(true) && !reviewed(last)
-                val recoverableObservation = truncatedSource || incompleteChecks || workflowUnavailable || incompleteReview
+                val recoverableObservation = forceLive || truncatedSource || incompleteChecks || workflowUnavailable || incompleteReview
                 if (!recoverableObservation && (successful.isNotEmpty() || !retryable)) return null
             }
             if (executable == null) {
@@ -153,17 +177,26 @@ internal object GitHubStatusRequest {
                 }
                 return ProviderEvent.ToolCall("status-discovery-$action-${receipts.size}", directory.name, acquire)
             }
+            val selectedArguments = buildJsonObject {
+                arguments.forEach { (key, value) -> put(key, value) }
+                if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("response_detail") == true) put("response_detail", "compact")
+                if (forceLive) put("verify_live", true)
+            }
+            if (forceLive && ToolArgumentValidator.errors(selectedArguments, tool.inputSchema).isNotEmpty()) return null
             val next = ProviderEvent.ToolCall(
                 "status-$action-${receipts.size}" + if (attempts.isEmpty()) "" else "-recovery",
                 tool.name,
-                JsonObject(arguments + if ((tool.inputSchema["properties"] as? JsonObject)?.containsKey("response_detail") == true) mapOf("response_detail" to JsonPrimitive("compact")) else emptyMap())
+                selectedArguments
             )
             if (retryAt == null) return next
             onDeferred(DeferredRead(next, retryAt))
             return null
         }
         call("github_context", buildJsonObject { put("action", "status") })?.let { return it }
-        if (head != null && needsChecks) {
+        // A retained page can have a smaller effective size than the default.
+        // Keep its contiguous inventory and spend the next call on its exact
+        // continuation, never a redundant first page at a different offset.
+        if (head != null && needsChecks && inventory?.complete != true && inventory?.nextPage == null) {
             val scopedChecks = selectedReceipts.values.filter { row ->
                 contextTool != null &&
                     sameOperation((row["tool"] as? JsonPrimitive)?.content.orEmpty(), contextTool.name) &&
@@ -421,8 +454,10 @@ internal object GitHubStatusRequest {
         val checkInventory = selectedHead?.content?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
         val checkBlocker = if (selectedHead != null && checkInventory != null) GitHubStatusEvidence.checkBlocker(selectedReceipts, selectedHead.content, now, epoch, checkInventory) else null
         val onlyChecksMissing = missingObservations == listOf("Checks and statuses for the current commit")
+        val deadlineReached = budget["stop_reason"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
         val code = when {
             complete -> "STATUS_OBSERVATIONS_COMPLETE"
+            deadlineReached -> "ACCEPTED_TASK_DEADLINE_REACHED"
             remaining == 0 -> "TOOL_BUDGET_EXHAUSTED"
             waiting != null -> "GITHUB_TRANSPORT_WAIT"
             next != null -> "STATUS_READ_PENDING"
@@ -467,6 +502,7 @@ internal object GitHubStatusRequest {
                         put("tool", call.name)
                         put("arguments", call.arguments)
                         put("requires_new_allowance", remaining == 0)
+                        if (deadlineReached) put("requires_new_time_window", true)
                         waiting?.let { put("retry_not_before_ms", it.notBefore) }
                     }
                 )
@@ -480,6 +516,7 @@ internal object GitHubStatusRequest {
                         "recovery_action",
                         when {
                             complete -> "NONE"
+                            deadlineReached -> "AUTHORIZE_NEW_TIME_WINDOW"
                             code == "TOOL_BUDGET_EXHAUSTED" -> "REVIEW_REMAINING_SCOPE_AND_BUDGET"
                             waiting != null -> "RESUME_AFTER_TRANSPORT_COOLDOWN"
                             next != null -> "RESUME_UNVERIFIED_REQUIREMENTS"
@@ -493,11 +530,12 @@ internal object GitHubStatusRequest {
                             else -> "RESOLVE_CAPABILITY_PREREQUISITE"
                         }
                     )
-                    if (next == null && policyAccessRequired) put("automatic_retry_allowed", false)
+                    if (deadlineReached || next == null && policyAccessRequired) put("automatic_retry_allowed", false)
                     put(
                         "detail",
                         (
                             when (code) {
+                                "ACCEPTED_TASK_DEADLINE_REACHED" -> "The accepted time window ended. The remaining observations and unused call allowance are saved. Continuing requires a new time window."
                                 "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
                                 "GITHUB_TRANSPORT_WAIT" -> "A read is waiting for its recorded transport retry time. Its exact arguments and the unfinished criteria are saved."
                                 "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."

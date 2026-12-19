@@ -34,6 +34,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun effortPreflightCountsRefusedEnginesWithoutInventingDispatchOrCallDebt() = runBlocking {
+        val search = MultiEngineSearchTool(
+            listOf("a", "b").map { name -> engine(name) { _, _ -> error("An exhausted search cannot dispatch") } }
+        )
+        for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.PRO)) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
+            val result = withContext(policy) {
+                search.execute("spent", buildJsonObject { put("query", "device design alternatives") })
+            }
+            assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
+            assertFalse(result.dispatched)
+            assertFalse(result.toolCallBudgetExhausted)
+            assertFalse(result.outputBudgetExhausted)
+            val receipt = requireNotNull(result.executionReceipt)
+            assertEquals(JsonPrimitive(2), receipt["attemptCount"])
+            assertEquals(JsonPrimitive(2), receipt["budgetRejectedAttemptCount"])
+            assertEquals(JsonPrimitive(0), receipt["dispatchedAttemptCount"])
+            assertEquals(policy.dispatches, policy.usedSearches)
+            assertEquals(0, policy.usedPages)
+        }
+    }
+
     @Test fun sufficientDelayedBackupCancelsOnlyTheOptionalRead() = runBlocking {
         var released = false
         val slow = engine("race-slow") { _, _ ->

@@ -27,6 +27,7 @@ class ServiceState:
         self.lock = threading.RLock()
         self.capacity = threading.Condition(self.lock)
         self.pending = {}
+        self.preparing_models = {}
         self.recovery_tasks = set()
         self.recovering_jobs = set()
         self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
@@ -140,6 +141,7 @@ class ServiceState:
     def snapshot(self):
         with self.lock:
             result = {'draining': self.draining, 'activeWorkers': len(self.workers),
+                      'preparingModels': len(self.preparing_models),
                       'queuedWorkers': len(self.pending), 'activeRequests': self.active_requests,
                       'maxWorkers': self.max_workers, 'maximumQueuedWorkers': self.max_queued, 'rejectedWorkers': self.rejected,
                       'queueAvailable': False}
@@ -164,6 +166,10 @@ class ServiceState:
             stamp = revision(self.instance_id, ordered)
             return {job_id: observation(index + 1, 'generation_workers', self.instance_id, stamp, now, 'generation')
                     for index, job_id in enumerate(ordered) if ordered.count(job_id) == 1}
+
+    def model_preparation_observations(self):
+        with self.capacity:
+            return set() if self.draining else set(self.preparing_models.values())
 
     def install(self, runtime):
         self.runtime = runtime
@@ -244,8 +250,7 @@ class ServiceState:
                 for signal in (cancel_event, hard_cancel_event):
                     if signal is not None:
                         signal.set()
-            timer = threading.Timer(max(.001, expires - time.monotonic()), expire_run)
-            timer.daemon = True
+            timer = None
             try:
                 if durable:
                     from v14.conversations import fingerprint
@@ -262,9 +267,16 @@ class ServiceState:
                     # Model preparation is owned by the accepted Gateway job.
                     # No Android connection is required once this job is durable.
                     from v14.queued_model_readiness import await_queued_model
-                    readiness = await_queued_model(runtime, job_id, payload.get('model'), durable['principal'], durable['deadline'],
-                                                   authorized=self.authorized, draining=lambda: self.draining,
-                                                   cancelled=hard_cancel_event)
+                    def preparing():
+                        with self.capacity:
+                            self.preparing_models[key] = (job_id, admitted_generation)
+                    try:
+                        readiness = await_queued_model(runtime, job_id, payload.get('model'), durable['principal'], durable['deadline'],
+                                                       authorized=self.authorized, draining=lambda: self.draining,
+                                                       cancelled=hard_cancel_event, expires_at=expires, on_preparing=preparing)
+                    finally:
+                        with self.capacity:
+                            self.preparing_models.pop(key, None)
                     if readiness is not None:
                         return readiness
                     if not self.authorized(durable['principal']):
@@ -277,10 +289,14 @@ class ServiceState:
                             raise ValueError('The admitted worker lost its durable job')
                         if job.get('generation') != admitted_generation:
                             return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued worker no longer owns this job generation'}}
+                        if self.draining and durable['dispatch_state'] == 'queued' and not job.get('cancellation_requested'):
+                            return 503, {'_gateway_deferred': True, 'error': {'code': 'gateway_restarting', 'message': 'Accepted job retained for restart'}}
                         if job.get('cancellation_requested') or job.get('status') in {'cancelled', 'canceled'} or hard_cancel_event is not None and hard_cancel_event.is_set():
                             return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
                         if job.get('status') in {'completed', 'failed', 'interrupted'}:
                             return 409, {'error': {'code': 'terminal_job_not_resumable', 'message': 'The admitted job is already terminal'}}
+                        if time.monotonic() >= expires or time.time() >= durable['deadline']:
+                            return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'The accepted job expired during model preparation'}}
                         prior = dict(job)
                         job.update(status='running', stage='starting', queue_reason=None,
                                    started_at=job.get('started_at') or time.time(),
@@ -291,6 +307,15 @@ class ServiceState:
                             job.clear()
                             job.update(prior)
                             raise
+                # Queueing, model preparation and the claim commit all consume
+                # the original budget. Never start a fresh timer for that time.
+                remaining = expires - time.monotonic()
+                if durable:
+                    remaining = min(remaining, durable['deadline'] - time.time())
+                if remaining <= 0:
+                    return 504, {'error': {'code': 'queue_deadline_exceeded', 'message': 'The admitted run deadline expired before dispatch'}}
+                timer = threading.Timer(remaining, expire_run)
+                timer.daemon = True
                 timer.start()
                 if exclusive is None:
                     return original(payload, cancel_event, progress_callback, hard_cancel_event)
@@ -389,7 +414,8 @@ class ServiceState:
                 finally:
                     physical_observer.reset(marker)
             finally:
-                timer.cancel()
+                if timer is not None:
+                    timer.cancel()
                 if expired.is_set():
                     runtime.logger.warning('Gateway run deadline expired; cancellation signals were sent')
                 with self.capacity:

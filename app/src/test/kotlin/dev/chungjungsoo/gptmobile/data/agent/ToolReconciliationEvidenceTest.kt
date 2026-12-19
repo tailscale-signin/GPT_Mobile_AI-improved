@@ -171,4 +171,25 @@ class ToolReconciliationEvidenceTest {
         )
         assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(explicit))
     }
+
+    @Test fun readApprovalCannotOverrideAnUnmatchedReceiptOrMutationDebt() {
+        for (code in ToolResultEnvelope.unknownOutcomeCodes) {
+            val failed = ToolResultEnvelope.error("read", code, "result unavailable", dispatched = true)
+            val read = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+            val bound = ToolFailureMetadata.receipt(read, "read_source")
+            val unknown = !ObservedExecutionOutcome.isReadTransportCode(code)
+            assertEquals(code, unknown, ToolReconciliationEvidence.requiresReconciliation(read, replayableRead = true))
+            assertEquals(code, unknown, ToolReconciliationEvidence.requiresRetainedReconciliation(bound))
+            for (extra in listOf(
+                buildJsonObject { put("mutation_requests", 1) },
+                buildJsonObject { put("state", "UNKNOWN_OUTCOME") },
+                buildJsonObject { put("cause_code", "REMOTE_OUTCOME_UNKNOWN") },
+                buildJsonObject { put("requires_reconciliation", "false") },
+                buildJsonObject { put("reconciliation_original_code", "RECONCILIATION_REQUIRED") }
+            )) {
+                val conflict = read.copy(executionReceipt = JsonObject(read.executionReceipt.orEmpty() + extra))
+                assertTrue(code, ToolReconciliationEvidence.requiresRetainedReconciliation(conflict))
+            }
+        }
+    }
 }

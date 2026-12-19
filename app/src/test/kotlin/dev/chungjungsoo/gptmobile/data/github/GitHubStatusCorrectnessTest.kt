@@ -60,8 +60,21 @@ class GitHubStatusCorrectnessTest {
         val success = mapOf("page" to original)
         assertTrue(GitHubStatusEvidence.checks(success, head, now, 0).complete)
         assertFalse(GitHubStatusEvidence.checks(success + ("refresh" to clipped), head, now, 0).complete)
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(base() + success + ("refresh" to clipped), now, 0))
+        assertFalse(text.contains("PASSED"))
+        assertEquals(JsonPrimitive(false), report.getValue("check_inventory").jsonObject["complete"])
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
         val otherHead = JsonObject(clipped + ("arguments" to JsonObject(arguments + ("commit_sha" to JsonPrimitive(other)))))
         assertTrue(GitHubStatusEvidence.checks(success + ("other" to otherHead), head, now, 0).complete)
+    }
+
+    @Test fun aCheckRunFromAnotherCommitCannotCountAsSuccessOnTheSelectedHead() {
+        val mismatched = JsonObject(checks(1, 1, 1, sha = other) + ("commit_sha" to JsonPrimitive(head)))
+        val row = receipt("github_context", args("checks"), mismatched)
+        val snapshot = GitHubStatusEvidence.checks(mapOf("checks" to row), head, now, 0)
+        assertFalse(snapshot.complete)
+        assertEquals(0, snapshot.observedChecks)
+        assertTrue(snapshot.outcomes.isEmpty())
     }
 
     @Test fun aClippedMiddlePageReacquiresItsSuffixOnceAtTheSelectedSha() {
@@ -755,6 +768,98 @@ class GitHubStatusCorrectnessTest {
             }
         )
         assertEquals(JsonPrimitive(false), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
+    }
+
+    @Test fun aSupersededApprovalCannotBeCitedOrDisplayedAsTheCurrentDecision() {
+        val rows = base(listOf(pull(881)))
+        fun review(revision: String, decision: String) = receipt(
+            "github_pr",
+            buildJsonObject {
+                put("action", "context")
+                put("pull_number", 881)
+                put("include_health", true)
+                put("expected_head_sha", revision)
+                put("expected_base_sha", other)
+            },
+            buildJsonObject {
+                put(
+                    "merge_health",
+                    buildJsonObject {
+                        put("headSha", revision)
+                        put("baseSha", other)
+                        put("review", decision)
+                    }
+                )
+            }
+        )
+        rows["old-pair"] = review("c".repeat(40), "APPROVED")
+        rows["old-decision"] = review(head, "APPROVED")
+        rows["latest"] = review(head, "CHANGES_REQUESTED")
+        val inventory = GitHubStatusEvidence.reviews(rows, now, 0)
+        assertTrue(inventory.complete)
+        assertEquals(setOf("prs", "latest"), inventory.receiptIds)
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, health))
+        assertFalse(text.contains("APPROVED"))
+        assertFalse(report.toString().contains("old-pair"))
+        assertFalse(report.toString().contains("old-decision"))
+        val failed = JsonObject(rows.getValue("latest") + mapOf("success" to JsonPrimitive(false), "error_code" to JsonPrimitive("GITHUB_PR_HEAD_CHANGED")))
+        val coverage = GitHubStatusEvidence.coverage(rows + ("moved" to failed), now, 0, health, GitHubStatusEvidence.CheckInventory())
+        val reviewCoverage = coverage.single { it.item == "Outstanding review decisions" }
+        assertFalse(reviewCoverage.available)
+        assertEquals(setOf("prs"), reviewCoverage.receiptIds)
+        rows["refreshed"] = review(head, "UNKNOWN")
+        val pending = GitHubStatusEvidence.reviews(rows, now, 0)
+        assertFalse(pending.complete)
+        assertEquals(setOf("prs"), pending.receiptIds)
+        assertEquals(881, pending.pending.single().number)
+    }
+
+    @Test fun finalCallFinishesTheRetainedPageSizeInsteadOfStartingOver() {
+        val rows = base()
+        val current = JsonObject(args("checks") + ("per_page" to JsonPrimitive(5)))
+        rows["small"] = receipt("github_context", current, JsonObject(checks(1, 5, 6) + ("has_more" to JsonPrimitive(true))))
+        val next = requireNotNull(GitHubStatusRequest.nextCall(tools, rows, now, 0, remainingCalls = 1))
+        assertEquals(JsonPrimitive(2), next.arguments["page"])
+        assertEquals(JsonPrimitive(5), next.arguments["per_page"])
+        assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
+        rows["last"] = receipt("github_context", next.arguments, checks(2, 1, 6, firstId = 6))
+        assertTrue(GitHubStatusEvidence.checks(rows, head, now, 0).complete)
+        assertNull(GitHubStatusRequest.nextCall(tools, rows, now, 0))
+    }
+
+    @Test fun expiredWindowKeepsTheNextReadButNeverMarksItExecutable() {
+        val rows = base()
+        val report = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0)).second
+        val originalBudget = buildJsonObject {
+            put("remaining_calls", 11)
+            put("acquisition_allowed", true)
+        }
+        val budget = GitHubStatusRequest.budget(GitHubChecklistBudget.afterDeadline(originalBudget))
+        val saved = GitHubStatusRequest.checkpoint(tools, rows, now, 0, "status", null, report, budget)
+        val reason = saved.getValue("stop_reason").jsonObject
+        assertEquals(JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED"), reason["code"])
+        assertEquals(JsonPrimitive("AUTHORIZE_NEW_TIME_WINDOW"), reason["recovery_action"])
+        assertEquals(JsonPrimitive(false), reason["automatic_retry_allowed"])
+        assertEquals(JsonPrimitive(11), reason["remaining_tool_calls"])
+        assertEquals(JsonPrimitive(false), budget["acquisition_allowed"])
+        val next = saved.getValue("next_read").jsonObject
+        assertEquals(JsonPrimitive(true), next["requires_new_time_window"])
+        assertEquals(JsonPrimitive(false), next["requires_new_allowance"])
+        assertEquals(JsonPrimitive(head), next.getValue("arguments").jsonObject["commit_sha"])
+    }
+
+    @Test fun unknownCacheTimeCanTriggerOnlyOneLiveStatusReadAndNeverBecomesProof() {
+        val row = JsonObject(base().getValue("status") - "observed_at_ms" + ("evidence_origin" to JsonPrimitive("CACHED")))
+        val rows = linkedMapOf("cached" to row)
+        val selected = tools.filter { it.name == "github_context" }
+        val live = requireNotNull(GitHubStatusRequest.nextCall(selected, rows, now, 0))
+        assertEquals(JsonPrimitive("status"), live.arguments["action"])
+        assertEquals(JsonPrimitive(true), live.arguments["verify_live"])
+        assertFalse(GitHubStatusEvidence.fresh(row, now, 0))
+        rows["attempt"] = JsonObject(row + ("arguments" to live.arguments))
+        assertNull(GitHubStatusRequest.nextCall(selected, rows, now, 0))
+        rows["attempt"] = JsonObject(base().getValue("status") + ("arguments" to live.arguments))
+        assertEquals(JsonPrimitive("checks"), GitHubStatusRequest.nextCall(selected, rows, now, 0)?.arguments?.get("action"))
     }
 
     @Test fun compactStatusCountsKeepOriginalHashAndDoNotEnumerateAFullPage() {

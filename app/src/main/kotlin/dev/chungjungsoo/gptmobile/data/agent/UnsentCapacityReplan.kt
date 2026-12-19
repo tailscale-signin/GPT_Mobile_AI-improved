@@ -1,0 +1,43 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/** Only local, unsent admission receipts can start a smaller preparation. No request replay. */
+internal object UnsentCapacityReplan {
+    private const val SERIALIZATION_HEADROOM = 64L
+
+    /** Null stops recovery. Zero means there is no room to shrink replay alone. */
+    fun replayTarget(code: String?, details: JsonObject?, replayTokens: Long, replayLimit: Int): Int? {
+        if (details == null) return null
+        fun contradicts(key: String, expected: Boolean) = details[key]?.let { it != JsonPrimitive(expected) } ?: false
+        if (details["attempt_dispatch_state"] != JsonPrimitive("NOT_DISPATCHED") ||
+            details["dispatched"] != JsonPrimitive(false) ||
+            details["remote_acceptance"] != JsonPrimitive("NO") ||
+            details["failure_origin"] != JsonPrimitive("APPLICATION") ||
+            details["request_replay_allowed"] != JsonPrimitive(false) ||
+            contradicts("logical_continuation_allowed", true) ||
+            contradicts("requires_reconciliation", false) ||
+            contradicts("partial_output_preserved", false) ||
+            contradicts("visible_output_preserved", false) ||
+            contradicts("generation_completed", false) ||
+            details["http_status"] != null
+        ) {
+            return null
+        }
+        fun count(key: String) = (details[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+            ?.takeIf { it in 0..Int.MAX_VALUE }
+        val prompt = count("prompt_tokens") ?: return null
+        val safety = count("safety_tokens") ?: return null
+        val ceiling = count("capacity_tokens")?.takeIf { it > 0 } ?: return null
+        val output = when (code) {
+            "INPUT_CAPACITY_EXCEEDED" -> 0L
+            "CONTEXT_CAPACITY_EXCEEDED" -> count("output_allowance") ?: return null
+            else -> return null
+        }
+        val overage = prompt + safety + output - ceiling
+        if (overage <= 0 || replayTokens <= 0 || replayLimit <= 0) return null
+        return (minOf(replayTokens, replayLimit.toLong()) - overage - SERIALIZATION_HEADROOM).coerceAtLeast(0).toInt()
+    }
+}

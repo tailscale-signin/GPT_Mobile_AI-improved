@@ -842,7 +842,7 @@ internal object GitHubEvidencePolicy {
         )
     }
 
-    fun status(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "status", acceptedCriteria: List<String>? = null, acceptedRepository: String? = null): Pair<String, JsonObject>? {
+    fun status(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "status", acceptedCriteria: List<String>? = null, acceptedRepository: String? = null, reportUnavailable: Boolean = false): Pair<String, JsonObject>? {
         val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
         val claims = linkedMapOf<String, JsonObject>()
         val statusPaths = setOf(
@@ -870,7 +870,11 @@ internal object GitHubEvidencePolicy {
                 ?.let { it to receipt.string("tool") }
         }
         val currentSha = currentHead?.first
-        val scopedReceipts = GitHubStatusEvidence.selected(selectedReceipts, acceptedRepository, currentHead?.second).filterValues { receipt ->
+        val connectionReceipts = GitHubStatusEvidence.selected(selectedReceipts, acceptedRepository, currentHead?.second)
+        // Truncation can remove a result SHA. Process the original scoped
+        // requests before narrowing the facts eligible for display.
+        val inventory = GitHubStatusEvidence.checks(connectionReceipts, currentSha?.content.orEmpty(), now, epoch)
+        val scopedReceipts = connectionReceipts.filterValues { receipt ->
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
             val pinned = GitHubStatusEvidence.operation(receipt, "github_context", "checks") || GitHubStatusEvidence.operation(receipt, "github_context", "commits")
@@ -878,15 +882,21 @@ internal object GitHubEvidencePolicy {
             (!pinned || currentSha != null && data?.get("commit_sha") == currentSha) &&
                 (!policy || currentSha != null && ((data?.get("branch") as? JsonObject)?.get("commit") as? JsonObject)?.get("sha") == currentSha)
         }
-        val inventory = GitHubStatusEvidence.checks(scopedReceipts, currentSha?.content.orEmpty(), now, epoch)
-        val currentPullIds = GitHubStatusEvidence.openPullPages(scopedReceipts, now, epoch).keys
+        val coverage = GitHubStatusEvidence.coverage(scopedReceipts, now, epoch, task, inventory)
+        val currentContextIds = coverage.single { it.item == "Selected branch and current commit" }.receiptIds
+        val currentPullIds = coverage.single { it.item == "Open pull requests (draft/ready)" }.receiptIds
+        val currentReviews = coverage.firstOrNull { it.item == "Outstanding review decisions" }?.receiptIds.orEmpty()
         for ((id, receipt) in scopedReceipts.entries.reversed()) {
+            if (GitHubStatusEvidence.operation(receipt, "github_context", "status") && id !in currentContextIds) continue
             if (GitHubStatusEvidence.operation(receipt, "github_pr", "list") && id !in currentPullIds) continue
+            if (GitHubStatusEvidence.operation(receipt, "github_pr", "context") && id !in currentReviews) continue
+            if (GitHubStatusEvidence.operation(receipt, "github_context", "checks") && id !in inventory.receiptIds) continue
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
             val observedFacts = facts(receipt["result"] ?: JsonNull)
             for ((pointer, value) in observedFacts) {
                 if (pointer in setOf("/state", "/data/state") && data?.containsKey("check_details") != true && data?.containsKey("checks") != true) continue
+                if (pointer in setOf("/state", "/data/state") && !inventory.complete && GitHubStatusEvidence.operation(receipt, "github_context", "checks")) continue
                 val pullRequestField = Regex("(?:/data)?/(?:pull_requests|open_pull_requests|items)/[0-9]+/(number|title|state|draft|(?:head|base)/(?:ref|sha))").matches(pointer)
                 if (pullRequestField && receipt.string("tool").githubOperationFamily() != "github_pr") continue
                 val healthField = GitHubStatusRequest.health(task) &&
@@ -909,10 +919,12 @@ internal object GitHubEvidencePolicy {
                 if (fieldKey !in claims && verify(claim, scopedReceipts, now, epoch, observedFacts).string("status") == "VERIFIED") claims[fieldKey] = claim
             }
         }
-        val coverage = GitHubStatusEvidence.coverage(scopedReceipts, now, epoch, task, inventory)
         // An independent, fresh observation (even an empty open-PR list) survives loss
         // of the headline status read. All other criteria retain their own evidence requirements.
-        if (coverage.none { it.available } &&
+        // A stopped status collection can account for every unavailable criterion
+        // deterministically. It has no model draft and needs no claim extraction.
+        if (!reportUnavailable &&
+            coverage.none { it.available } &&
             claims.keys.none { it in setOf("/repository/full_name", "/state") }
         ) {
             return null

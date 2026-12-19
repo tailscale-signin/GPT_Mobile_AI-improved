@@ -45,6 +45,7 @@ class MeasuredAgentTool(
     override val definition = delegate.definition
     override val searchValidationOwner get() = delegate.searchValidationOwner
     override val hasIndependentSourceAllowance get() = delegate.hasIndependentSourceAllowance
+    override val ordinaryResultAllowanceSpent get() = delegate.ordinaryResultAllowanceSpent
     override val managesExecutionBudget = delegate.managesExecutionBudget
     override val coordinatesChildWork = delegate.coordinatesChildWork
     override val executionOwner: AgentToolExecutionOwner =
@@ -74,7 +75,19 @@ class MeasuredAgentTool(
                 )
             }
         }
-        val observed = ObservedExecutionOutcome.attach(ToolFailureMetadata.receipt(result, definition.name, replaySafe = replaySafe), operationEffect, executionOwner.name)
+        // Record the locally bound read effect before generic error metadata
+        // assigns reconciliation to a missing transport response.
+        val measuredResult = if (operationEffect == ToolOperationEffect.READ_ONLY &&
+            result.callId == callId &&
+            result.isError &&
+            ObservedExecutionOutcome.isReadTransportCode(result.errorCode) &&
+            result.executionReceipt?.containsKey(ObservedExecutionOutcome.FIELD) != true
+        ) {
+            ObservedExecutionOutcome.attach(result, operationEffect, executionOwner.name)
+        } else {
+            result
+        }
+        val observed = ObservedExecutionOutcome.attach(ToolFailureMetadata.receipt(measuredResult, definition.name, replaySafe = replaySafe), operationEffect, executionOwner.name)
         val normalized = if (observed.isError) {
             val selected = ObservedExecutionOutcome.tool(observed, operationEffect, executionOwner.name).recovery
             val legacy = if (!approvedReadOnly && operationEffect == ToolOperationEffect.READ_ONLY && selected == ObservedExecutionOutcome.Recovery.RETRY_READ_ELIGIBLE) ObservedExecutionOutcome.Recovery.BLOCKED else selected

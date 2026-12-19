@@ -132,7 +132,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 GitHubOverrideSwitch(
                     "Independent patch review",
                     state.patchReviewerName?.let { "Send up to three staged file excerpts to $it once per task." }
-                        ?: "Select a different named reviewer in Model Delegation.",
+                        ?: "Select a different named reviewer in ULTRA 1.0.",
                     key != null && key == state.profileSettings.primaryPatchReviewConsent,
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = key.takeIf { enabled })) }
@@ -142,7 +142,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 GitHubOverrideSwitch(
                     "Engineering team",
                     state.engineeringTeamDescription?.let { "$it Share selected repository excerpts for analysis and code review in this workspace." }
-                        ?: "Configure eligible helpers and review preferences in Model Delegation.",
+                        ?: "Configure eligible helpers and review preferences in ULTRA 1.0.",
                     key != null && key == state.profileSettings.engineeringTeamConsent,
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(engineeringTeamConsent = key.takeIf { enabled })) }
@@ -448,7 +448,7 @@ private fun GitHubRecoveryConsultSetting(state: GitHubProgrammerState, onChange:
             state.privacyModeLocked == true -> "Private chats use the selected profile for recovery."
             executionUnavailableReason != null -> executionUnavailableReason
             executionProfiles.isNotEmpty() -> "Recovery read sends the request and unfinished criterion to your chosen model. It can select one pinned search or source read. The primary receives the evidence and owns all writes. One invocation per task, up to 256 output tokens within your spend limit."
-            candidates.isEmpty() -> "Open a saved GitHub chat, enable delegation and automatic fallback, and approve a second profile. Network profiles also require remote worker permission."
+            candidates.isEmpty() -> "Open a saved GitHub chat, enable ULTRA and automatic fallback, and approve a second profile. Network profiles also require remote worker permission."
             else -> "For this repository and branch, the on-device advisor can suggest a next step after an empty answer or unfinished criterion. It receives the request and sends a text proposal to the primary profile."
         }
         Text(guidance, style = MaterialTheme.typography.bodySmall)

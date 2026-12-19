@@ -58,6 +58,22 @@ class GitHubPinnedCheckInventoryTest {
         assertEquals(JsonPrimitive("READ_UNAVAILABLE"), unavailable.evidence["state"])
     }
 
+    @Test fun aRejectedPageCannotInflateAnOtherwiseValidPartialInventory() = runBlocking {
+        val result = GitHubPinnedCheckInventory.collect(head, 2) { number ->
+            val data = page(number, 102)
+            if (number == 1) {
+                data
+            } else {
+                val rows = data.getValue("check_runs") as JsonArray
+                JsonObject(data + ("check_runs" to JsonArray(listOf(rows.first(), rows.first()))))
+            }
+        }
+        assertEquals(JsonPrimitive(false), result.evidence["complete"])
+        assertEquals(JsonPrimitive(100), result.evidence["observed"])
+        assertEquals(JsonPrimitive(100), result.evidence.getValue("outcomes").jsonObject["skipped"])
+        assertEquals(null, result.requestedPage)
+    }
+
     @Test fun malformedClassicProtectionCannotEstablishNoRequirements() {
         fun protection(data: String) = buildJsonObject {
             put("available", true)

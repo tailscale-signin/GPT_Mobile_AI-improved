@@ -303,4 +303,31 @@ class ToolRecoveryOwnershipTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test fun restartKeepsFailedSearchSeparateFromUnsettledMutationWithoutReplay() = runBlocking {
+        val directory = Files.createTempDirectory("search-restart").toFile()
+        try {
+            val file = directory.resolve("receipts.json")
+            val journal = ToolBatchCheckpoint(file, "owner")
+            val read = call("read")
+            val write = call("write").copy(name = "update_issue")
+            journal.enqueue(listOf(read, write))
+            for (item in listOf(read, write)) {
+                journal.execute(item) {
+                    val failure = ToolResultEnvelope.error(item.callId, "TIMEOUT_OUTCOME_UNKNOWN", "timed out", dispatched = true)
+                    ObservedExecutionOutcome.attach(failure, if (item === read) ToolOperationEffect.READ_ONLY else ToolOperationEffect.MUTATION)
+                }
+            }
+            journal.compact()
+            val reopened = ToolBatchCheckpoint(file, "owner")
+            val snapshot = reopened.recoverySnapshot()
+            assertEquals(listOf("write"), snapshot.unsettledCalls.map { it.callId })
+            assertEquals(1, snapshot.failedCount)
+            assertEquals(0, snapshot.completedCount)
+            assertTrue(reopened.execute(read) { error("no redispatch") }.isError)
+            assertTrue(reopened.execute(write) { error("no redispatch") }.isError)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 }

@@ -101,7 +101,7 @@ class LocalToolsViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                _error.value = "Could not save delegation settings. Try again."
+                _error.value = "Could not save ULTRA settings. Try again."
             } finally {
                 pendingEdits -= 1
                 _busy.value = pendingEdits > 0

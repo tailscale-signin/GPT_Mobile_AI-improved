@@ -21,7 +21,8 @@ data class ProfileBehaviorSettings(
     val toolPluginStates: Map<String, Boolean> = emptyMap(),
     val researchDepthOverride: Int? = null,
     val researchEnabledOverride: Boolean? = null,
-    val academicSourcesAllowed: Boolean? = null
+    val academicSourcesAllowed: Boolean? = null,
+    val ultra: UltraAgentSettings = UltraAgentSettings()
 ) {
     fun withCrawlersEnabled(enabled: Boolean, nativeReaderAllowed: Boolean): ProfileBehaviorSettings = copy(
         crawlersEnabled = enabled,
@@ -31,7 +32,24 @@ data class ProfileBehaviorSettings(
 
     fun normalized() = copy(
         maxCrawlPages = maxCrawlPages.coerceIn(1, if (crawlerSettingsVersion == 1) 100 else 20),
-        crawlerIntelligence = crawlerIntelligence?.normalized()
+        crawlerIntelligence = crawlerIntelligence?.normalized(),
+        ultra = ultra.normalized()
+    )
+}
+
+/** Older profiles retain their saved helper, permissions and custom plan until the owner opts in. */
+@Serializable
+data class UltraAgentSettings(
+    val enabled: Boolean = false,
+    val plannerUid: String = "",
+    val analystUid: String = "",
+    val criticUid: String = "",
+    val outputTokens: Int = 512,
+    val timeoutSeconds: Int = 120
+) {
+    fun normalized() = copy(
+        outputTokens = outputTokens.coerceIn(128, 4096),
+        timeoutSeconds = timeoutSeconds.coerceIn(30, 3600)
     )
 }
 

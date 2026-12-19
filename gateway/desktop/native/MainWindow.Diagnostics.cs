@@ -156,7 +156,8 @@ public partial class MainWindow
         page.Children.Add(Ui.Card(resources));
         var work = new StackPanel();
         foreach (var row in jobs.Where(j => j.Kind != "host receipt" && j.State is "running" or "queued").Take(3))
-            work.Children.Add(Ui.Button(row.Title + " · " + row.State, () => OpenJobs(row.State, row.Id)));
+            work.Children.Add(Ui.Button(row.Title + " · " + (catalogOffline ? "Last known " + row.State :
+                row.QueueStage.Length > 0 ? row.QueueStage : row.State), () => OpenJobs(row.State, row.Id)));
         if (work.Children.Count == 0)
             work.Children.Add(Ui.Text(catalogObserved == default ? "Job status has not been loaded." : "No active tasks in the loaded catalog.", 14, "MutedBrush"));
         work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));

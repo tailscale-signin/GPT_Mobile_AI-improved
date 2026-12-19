@@ -1159,6 +1159,7 @@ private fun ChatScreenContent(
                                     onContinueClick = { chatViewModel.sendContinueResponse() },
                                     onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt) },
                                     designLearningAllowed = !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
+                                    persistResponseHighlights = chatRoom.id > 0 && !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
                                     gitHubDesignStates = chatViewModel.gitHubDesignStates,
                                     gitHubDesignRuns = designRuns,
                                     gitHubDesignResponses = designResponses,
@@ -2427,6 +2428,7 @@ internal fun ChatMessagePair(
     onContinueClick: () -> Unit = {},
     onActionClick: (String) -> Unit = {},
     designLearningAllowed: Boolean = false,
+    persistResponseHighlights: Boolean = false,
     gitHubDesignRuns: Map<String, AgentRun> = emptyMap(),
     gitHubDesignResponses: Map<Int, MessageV2> = emptyMap(),
     loadGitHubDesignProof: suspend (String, AgentRun, MessageV2) -> Set<String> = { _, _, _ -> emptySet() },
@@ -2942,6 +2944,7 @@ internal fun ChatMessagePair(
                             GitHubChoicePreview(githubChoices, busy = !isIdle, onContinue = onContinueGitHubChoice, onStop = onStopGitHubChoice)
                         },
                         conversationId = selectedAssistantMessage?.chatId,
+                        persistResponseHighlights = persistResponseHighlights && selectedAssistantMessage != null && selectedAssistantMessage.id > 0 && selectedAssistantMessage.chatId == message.chatId,
                         showSourceBar = !isCombinedConversation,
                         combinedWording = if (hasCombinedTabs && selectedProfile == null) {
                             CombinedWordingPresentation(

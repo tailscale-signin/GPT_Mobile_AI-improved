@@ -521,12 +521,54 @@ class GitHubPersistentEvidenceTest {
         assertTrue(failure?.message.orEmpty().contains("github_pr"))
     }
 
+    @Test fun oversizedRecursiveComparisonResumesAtThePinnedDirectoryWithoutInventingADeletion() = runTest {
+        var recursiveReads = 0
+        val client = session(GitHubRepositoryStateStore(), request = { path ->
+            when {
+                path.endsWith("/commits/work") -> commit(head, headTree)
+                path.endsWith("/git/commits/$old") -> gitCommit(old, oldTree)
+                path.endsWith("/git/trees/$oldTree?recursive=1") -> tree(listOf(item("module5/A.kt", sha(30), 1)))
+                path.endsWith("/git/trees/$headTree?recursive=1") -> {
+                    recursiveReads++
+                    throw GitHubResponseTooLarge()
+                }
+                path.endsWith("/git/trees/$headTree") -> JsonObject(
+                    tree(
+                        (1..5).map { index ->
+                            buildJsonObject {
+                                put("path", "module$index")
+                                put("sha", sha(index))
+                                put("type", "tree")
+                                put("mode", "040000")
+                            }
+                        }
+                    ) + ("sha" to JsonPrimitive(headTree))
+                )
+                else -> {
+                    val directory = path.substringAfterLast('/')
+                    require(directory in (1..5).map(::sha))
+                    JsonObject(tree(listOf(item("A.kt", sha(40), 1))) + ("sha" to JsonPrimitive(directory)))
+                }
+            }
+        })
+        val request = args("base" to JsonPrimitive(old))
+        val partial = client.execute("changed_since", "owner", "repo", request).jsonObject
+        assertEquals(JsonPrimitive(false), partial["tree_complete"])
+        assertEquals(JsonPrimitive(false), partial["file_inventory_complete"])
+        assertFalse(partial.getValue("files").jsonArray.any { it.jsonObject["filename"] == JsonPrimitive("module5/A.kt") })
+        val finished = client.execute("changed_since", "owner", "repo", request).jsonObject
+        assertEquals(JsonPrimitive(true), finished["tree_complete"])
+        assertEquals(JsonPrimitive(5), finished["files_total"])
+        assertEquals(JsonPrimitive("modified"), finished.getValue("files").jsonArray.last().jsonObject["status"])
+        assertEquals(1, recursiveReads)
+    }
+
     @Test fun changesPatchesUsePinnedCommitsAndPreserveMissingBinaryFiles() = runTest {
         var compares = 0
         val client = session(GitHubRepositoryStateStore(), request = { path ->
             when {
                 path.endsWith("/commits/work") -> commit(head, headTree)
-                path.endsWith("/commits/$old") -> commit(old, oldTree)
+                path.endsWith("/git/commits/$old") -> gitCommit(old, oldTree)
                 path.contains("/git/trees/$oldTree") -> tree(listOf(item("A.kt", sha(1), 30), item("image.png", sha(2), 30)))
                 path.contains("/git/trees/$headTree") -> tree(listOf(item("A.kt", sha(3), 30), item("image.png", sha(4), 30)))
                 path.contains("/compare/$old...$head?") -> {
@@ -578,6 +620,10 @@ class GitHubPersistentEvidenceTest {
         put("type", "blob")
         put("mode", "100644")
         put("size", size)
+    }
+    private fun gitCommit(sha: String, tree: String) = buildJsonObject {
+        put("sha", sha)
+        put("tree", buildJsonObject { put("sha", tree) })
     }
     private fun commit(sha: String, tree: String) = buildJsonObject {
         put("sha", sha)
@@ -998,7 +1044,7 @@ class GitHubPersistentEvidenceTest {
     @Test fun treeComparisonPagesEveryOneOf350ChangedFiles() = runTest {
         val client = session(GitHubRepositoryStateStore(), request = { path ->
             when {
-                path.endsWith("/commits/$old") -> commit(old, oldTree)
+                path.endsWith("/git/commits/$old") -> gitCommit(old, oldTree)
                 "/commits/" in path -> commit(head, headTree)
                 oldTree in path -> tree((1..350).map { item("src/$it.kt", sha(it), 1) })
                 headTree in path -> tree((1..350).map { item("src/$it.kt", sha(it + 1000), 1) })

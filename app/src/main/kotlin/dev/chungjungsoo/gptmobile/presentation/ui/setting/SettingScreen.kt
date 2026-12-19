@@ -244,7 +244,7 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Behavior", "Tools, memory and recommended service options") {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
-                                SettingsDestination(Icons.Rounded.Psychology, "Model Delegation", { showDelegation = true })
+                                SettingsDestination(Icons.Rounded.Psychology, "ULTRA 1.0", { showDelegation = true })
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
                                 if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
                                     SettingsDestination(Icons.Rounded.Psychology, "Research", { showResearch = true })

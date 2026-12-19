@@ -45,25 +45,42 @@ public partial class MainWindow
         Run(LoadDevices);
     }
 
+    private TextBlock? aiStatus, workerSummary;
+
+    private void RefreshAiCenter()
+    {
+        if (aiStatus is null || workerSummary is null) return;
+        aiStatus.Text = GatewayHomePresentation.From(snapshot).AiStatus;
+        workerSummary.Text = GatewayHomePresentation.WorkerSummary(snapshot);
+    }
+
     private void BuildAiCenter()
     {
-        var body = Ui.Column(Ui.Text("Your AI engine", 24, bold: true),
-            Ui.Text("Gateway manages model requests in the background. Your phone can remain ready while a model loads.", 15, "MutedBrush"));
+        aiStatus = Ui.Text("", 22, "PrimaryBrush", true);
+        workerSummary = Ui.Text("", 18, "SecondaryBrush", true);
+        RefreshAiCenter();
+        var body = Ui.Column(Ui.Text("Your AI engine", 24, bold: true), aiStatus,
+            Ui.Text("Gateway prepares local models in the background. Closing this window leaves accepted jobs on this PC.", 15, "MutedBrush"));
         var model = Ui.Text("Reading the configured AI route…", 16, "SecondaryBrush");
+        var pending = Ui.Text("", 14, "MutedBrush");
         body.Children.Add(model);
+        body.Children.Add(pending);
         body.Children.Add(Ui.Actions(Ui.Button("Open Gateway chat", () => Navigate("Chat"), true),
             Ui.Button("Saved conversations", () => Navigate("Saved")),
             Ui.Button("Model settings", () => Navigate("Settings/Models"))));
         page.Children.Add(Ui.Card(body, true));
-        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("AI performance", 20, bold: true),
-            Ui.Text("The requested intelligence level and execution limits govern work on this PC.", 15, "MutedBrush"),
-            Ui.Button("Execution settings", () => Navigate("Settings/Execution")))));
+        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Chat activity", 20, bold: true), workerSummary,
+            Ui.Text("A job preparing its model can hold a worker while it waits for dispatch.", 14, "MutedBrush"),
+            Ui.Actions(Ui.Button("View queued jobs", () => OpenJobs("queued")), Ui.Button("Execution settings", () => Navigate("Settings/Execution"))))));
         Run(async () =>
         {
             var result = await Call("control-settings-read");
             var effective = result.Object("effective");
-            model.Text = "Configured model · " + effective.Text("model", "Automatic") +
+            string name = effective.Text("model", "").Trim();
+            model.Text = "Configured model · " + (name.Length > 0 ? name : "Selected by each chat") +
                 "  ·  " + effective.Text("backend", "Default route");
+            pending.Text = result.Array("pending").Any(change => change.Text("field") is "backend" or "model")
+                ? "A model setting is pending. Open Model settings to review it." : "";
         });
     }
 

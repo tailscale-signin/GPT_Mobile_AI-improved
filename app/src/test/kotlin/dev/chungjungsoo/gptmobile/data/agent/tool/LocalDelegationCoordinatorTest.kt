@@ -20,6 +20,101 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalDelegationCoordinatorTest {
+    @Test fun ultraDeliversEachRoleOnceWithoutToolsAndRetainsTheCritique() = runTest {
+        val critic = target.copy(uid = "critic", model = "qwen3-8b")
+        val planner = target.copy(uid = "planner", model = "llama-3.2-3b")
+        val pool = listOf(target, critic, planner)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(enabled = true, plannerUid = planner.uid, analystUid = target.uid, criticUid = critic.uid, outputTokens = 256)
+        val active = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config.copy(maxLocalModelCalls = 3), team, source, pool).policy
+        val calls = mutableListOf<String>()
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { active },
+            { pool },
+            { _, _, _ -> error("Team cannot inherit tools") },
+            generateWithProgress = { _, _, _, _, _ -> error("Team cannot inherit tools") },
+            generateTextWithProgress = { worker, task, cap, _, _ ->
+                calls += worker.uid
+                assertTrue(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch] != null)
+                assertEquals(256, cap)
+                when (worker) {
+                    planner -> "Check option constraints"
+                    target -> {
+                        assertTrue(task.contains("Check option constraints"))
+                        "Candidate result"
+                    }
+                    critic -> {
+                        assertTrue(task.contains("Check option constraints"))
+                        assertTrue(task.contains("Candidate result"))
+                        "Corrected finding with an unresolved caveat."
+                    }
+                    else -> error("Unexpected team member")
+                }
+            }
+        )
+        val answer = coordinator.prepare("Analyze the supplied options", listOf(tool()), "team", automatic = true)
+        assertEquals(listOf(planner.uid, target.uid, critic.uid), calls)
+        assertEquals(LocalResearchOutcome.SUCCESS, answer.outcome)
+        assertTrue(answer.handoff.contains("Corrected finding"))
+        assertTrue(runCatching { coordinator.delegate(target, "Repeat", 256, emptyList(), "repeat") }.isFailure)
+        assertEquals(3, calls.size)
+    }
+
+    @Test fun ultraRequiredReviewRejectsTheBriefWithoutReplayingAnyRole() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val analyst = writer.copy(uid = "analyst", model = "gpt-4.1-mini")
+        val critic = writer.copy(uid = "critic", model = "gpt-5")
+        val reviewer = writer.copy(uid = "reviewer", model = "gpt-5-mini")
+        val pool = listOf(analyst, critic, reviewer)
+        val settings = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(enabled = true, analystUid = analyst.uid, criticUid = critic.uid)
+        val input = config.withRemoteWorkersAllowed(true).copy(maxLocalModelCalls = 3, reviewMode = dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED)
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(input, settings, writer, pool).policy
+        val calls = mutableListOf<String>()
+        val coordinator = LocalDelegationCoordinator(
+            writer,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected worker route") },
+            generateTextWithProgress = { worker, _, _, _, _ ->
+                calls += worker.uid
+                "Rejected draft"
+            },
+            generateReviewerWithProgress = { worker, _, _, _, _ ->
+                calls += worker.uid
+                """{"review_score":0,"verdict":"REJECT","issues":["No source"],"corrections":null}"""
+            }
+        )
+        val result = coordinator.prepare("Analyze the options", emptyList(), "review", automatic = true)
+        assertEquals(listOf(analyst.uid, critic.uid, reviewer.uid), calls)
+        assertEquals(LocalResearchOutcome.NO_USEFUL_OUTPUT, result.outcome)
+        assertFalse(result.handoff.contains("Rejected draft"))
+    }
+
+    @Test fun ultraStopsThePlanWhenConsentIsRevokedDuringAnalysis() = runTest {
+        val critic = target.copy(uid = "critic", model = "other-model")
+        val pool = listOf(target, critic)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(enabled = true, analystUid = target.uid, criticUid = critic.uid)
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config, team, source, pool).policy
+        var authorized = true
+        var calls = 0
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected worker route") },
+            generateTextWithProgress = { _, _, _, _, _ ->
+                calls++
+                authorized = false
+                "Discard this late answer"
+            },
+            beforeDispatch = { authorized }
+        )
+        val result = coordinator.prepare("Analyze the options", emptyList(), "revocation", automatic = true)
+        assertEquals(1, calls)
+        assertEquals(LocalResearchOutcome.NO_USEFUL_OUTPUT, result.outcome)
+        assertFalse(result.handoff.contains("Discard this late answer"))
+    }
+
     @Test fun automaticRoutinePreparationDoesNotInspectProfilesOrStartWorkers() = runTest {
         val automatic = config.copy(
             selectionMode = dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.AUTOMATIC,

@@ -263,6 +263,8 @@ internal data class IssueReportContext(
             val observedStage = text("failed_stage", "failedStage", "failurePhase", "phase", "stage")?.lowercase(Locale.ROOT)
             val stage = when (observedStage) {
                 "saved_evidence_dispatch" -> "provider_admission"
+                "local_reservation" -> "application_persistence"
+                "task_verification" -> "verification"
                 else -> observedStage?.takeIf { it in stages || it in acceptanceStages || it in reviewStages || it in admissionStages }
             }
             val recoveryAction = text("recovery_action", "next_action", "recoveryAction", "nextAction")?.uppercase(Locale.ROOT)

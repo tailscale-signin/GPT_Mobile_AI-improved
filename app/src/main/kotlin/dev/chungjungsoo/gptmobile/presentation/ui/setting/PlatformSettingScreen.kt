@@ -127,7 +127,7 @@ fun PlatformSettingScreen(
     activationRequest?.let { ProviderActivationDialog(it, settingViewModel::confirmProviderActivation, settingViewModel::dismissProviderActivation) }
     val features by settingViewModel.featureSettings.collectAsStateWithLifecycle()
     val behavior = features.profileBehavior[settingViewModel.platformUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
-    var profileTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(initialTab.coerceIn(0, 3)) }
+    var profileTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     val scrollState = rememberScrollState()
     val scrollBehavior = pinnedExitUntilCollapsedScrollBehavior(
         canScroll = { scrollState.canScrollForward || scrollState.canScrollBackward }
@@ -229,7 +229,7 @@ fun PlatformSettingScreen(
                         )
                     }
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        SettingsTabs(listOf("Profile", "Tools", "Advanced", "Statistics"), profileTab) { profileTab = it }
+                        SettingsTabs(listOf("Profile", "Tools", "Advanced", "Statistics", stringResource(R.string.ultra_tab)), profileTab) { profileTab = it }
                     }
                     if (profileTab == 0) {
                         val route = configuredInferenceRoute(platformData.compatibleType, platformData.apiUrl)
@@ -409,26 +409,19 @@ fun PlatformSettingScreen(
                                 )
                             }
                         )
-                        PreferenceListSwitch(
-                            title = "Delegation mode",
-                            description = if (features.delegation.enabled) "Allow this profile to use a delegate" else "Enable delegation in Settings to use helpers",
-                            icon = Icons.Rounded.Build,
-                            enabled = platformData.enabled,
-                            isChecked = behavior.delegationEnabled,
-                            onCheckedChange = { enabled -> settingViewModel.updateProfileBehavior { it.copy(delegationEnabled = enabled) } }
+                        SettingItem(
+                            title = stringResource(R.string.ultra_profile_title),
+                            description = stringResource(if (behavior.ultra.enabled) R.string.ultra_team_summary else R.string.ultra_profile_summary),
+                            enabled = platformData.enabled && !isFreePlatform,
+                            onItemClick = { profileTab = 4 },
+                            showTrailingIcon = true,
+                            showLeadingIcon = true,
+                            leadingIcon = { Icon(Icons.Rounded.Build, null) }
                         )
-                        PreferenceListSwitch(
-                            title = stringResource(R.string.v0950_profile_private_helpers),
-                            description = stringResource(R.string.v0950_profile_private_helpers_description),
-                            icon = Icons.Rounded.Build,
-                            enabled = platformData.enabled,
-                            isChecked = behavior.delegationCloudPermission == dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.DENY,
-                            onCheckedChange = { privateOnly ->
-                                settingViewModel.updateProfileBehavior {
-                                    it.copy(delegationCloudPermission = if (privateOnly) dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.DENY else dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.INHERIT)
-                                }
-                            }
-                        )
+                    }
+                    if (profileTab == 4) {
+                        val profiles by settingViewModel.ultraProfiles.collectAsStateWithLifecycle()
+                        UltraProfilePanel(platformData, profiles, features, behavior, settingViewModel::updateProfileBehavior)
                     }
                     if (profileTab == 2) {
                         ProfileSectionTitle(title = stringResource(R.string.advanced_settings))

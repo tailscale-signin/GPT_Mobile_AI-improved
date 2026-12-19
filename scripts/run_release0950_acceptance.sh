@@ -63,6 +63,12 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 privacy_profile_selection_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/bubble-actions-instrumentation.txt"
 bubble_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"
+response_actions_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/interactive-response-instrumentation.txt"
+interactive_response_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
+ultra_profile_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/glass-instrumentation.txt"
 glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-controls-instrumentation.txt"
@@ -216,6 +222,9 @@ if [ "$startup_content_status" -ne 0 ]; then exit "$startup_content_status"; fi
 if [ "$startup_transition_status" -ne 0 ]; then exit "$startup_transition_status"; fi
 if [ "$glass_status" -ne 0 ]; then exit "$glass_status"; fi
 if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
+if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
+if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
+if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
 if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
 if [ "$gateway_profile_card_status" -ne 0 ]; then exit "$gateway_profile_card_status"; fi
 if [ "$privacy_profile_selection_status" -ne 0 ]; then exit "$privacy_profile_selection_status"; fi
@@ -286,6 +295,7 @@ for test in (
     'readablePreviewKeepsItsOpacityAndReaderWhenTimingArrivesAndSameTextReplayStartsFresh',
     'microphoneAndLanguageControlsFollowTheTurnAndPickerState',
     'translationLanguageChoicesKeepEachVoiceAndOfferSourceRecoveryAndPackInstallation',
+    'quickRepliesRequireACompletedTurnAndYieldToDraftsAndTranslation',
     'translationKeepsTheSourceAboveTheResponseAndControlsAcrossCaptures',
     'translationSourceFadesWithinOneSecondAndKeepsItsOpacityOnPartialCorrections',
     'theProfilePickerChangesProfileOnlyBetweenTurns',
@@ -443,6 +453,19 @@ for test in ('openingExistingChat_overridesOldPositionAndShowsTrueBottomOfLongRe
     check_instrumentation(folder / 'chat-bottom-scroll-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest', test)
 for test in ('shortHoldDoesNotOpenMenuAndOneSecondHoldPreservesAction', 'movingToScrollCancelsTheHold'):
     check_instrumentation(folder / 'bubble-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest', test)
+for test in (
+    'shortTapRevealsActionButChildTapAndLongPressDoNot',
+    'markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark',
+):
+    check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
+for test in (
+    'chartTapAndLegendUpdateValuesAndQuestionsRequireExplicitDraftConfirmation',
+    'chartExportRoundTripsPngSvgAndWorkbookForTheSelectedWindow',
+    'designSearchUndoAndImplementationPreserveOnlyMatchesAndTheirDependencies',
+):
+    check_instrumentation(folder / 'interactive-response-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest', test)
+for test in ('profileAssignmentsReachTheSamePlanUsedByOrdinaryChat',):
+    check_instrumentation(folder / 'ultra-profile-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest', test)
 for name in ('picker-light-200-percent.png', 'picker-dark-rtl-200-percent.png', 'glass-off.png', 'glass-40dp.png', 'glass-stacked.png', 'chat-glass-controls.png'):
     assert (folder / name).read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
 for theme in ('light', 'dark'):

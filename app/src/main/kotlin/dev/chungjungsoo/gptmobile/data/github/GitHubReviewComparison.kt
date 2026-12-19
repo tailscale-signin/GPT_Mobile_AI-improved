@@ -666,6 +666,7 @@ internal object GitHubReviewComparison {
                     args["review_inventory"] == JsonPrimitive(true) &&
                     selectedPull?.number?.let { args["pull_number"] == JsonPrimitive(it) } == true
                 targetReceipt(row) &&
+                    (targetConnection == null || row.text("tool").substringAfter("__", "") == targetConnection) &&
                     (pinnedInventory || operation(row) == "github_context" && args.text("action") == "changes") &&
                     data(row).text("base_sha") == base &&
                     data(row).text("head_sha") == head
@@ -880,10 +881,8 @@ internal object GitHubReviewComparison {
                     "The pinned PR exceeds REST file inventory coverage. The REST inventory will not be repeated. Continue with exact requested or observed source paths, or an independently authorized Git/tree comparison at this pair. The coverage gap remains explicit; targeted source reads cannot establish exhaustive PR coverage.",
                     batch = targeted,
                     restInventoryLimit = buildJsonObject {
-                        restCeilingTotal?.let {
-                            put("observed_changed_files_total", it)
-                            put("outside_rest_limit", it - GitHubPullFileInventory.REST_LIMIT)
-                        }
+                        put("observed_changed_files_total", restCeilingTotal)
+                        put("outside_rest_limit", restCeilingTotal - GitHubPullFileInventory.REST_LIMIT)
                         observedRestCeiling?.second?.let { put("rest_prefix_files_verified", it) }
                         put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
                         put("complete", false)
@@ -895,35 +894,52 @@ internal object GitHubReviewComparison {
                     }
                 )
             }
-            return state(
-                "COMPARE_REQUIRED",
-                if (restInventoryCannotCover) {
-                    "The pinned PR exceeds REST file inventory coverage. Do not repeat that inventory. Compare the exact revisions through an authorized route and report any remaining coverage gap."
-                } else {
-                    "Compare the pinned revisions before reading changed source."
-                },
-                call(
-                    "github_context",
-                    buildJsonObject {
-                        put("action", "changes")
-                        put("base_sha", base)
-                        put("commit_sha", head)
-                        put("include_patches", true)
-                    }
-                ),
-                restInventoryLimit = restCeilingTotal?.takeIf {
-                    pull != null && policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE")
-                }?.let { total ->
-                    buildJsonObject {
-                        put("observed_changed_files_total", total)
-                        put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
-                        put("outside_rest_limit", total - GitHubPullFileInventory.REST_LIMIT)
-                        observedRestCeiling?.second?.let { put("rest_prefix_files_verified", it) }
-                        put("complete", false)
-                        put("retry_same_inventory", false)
-                    }
-                }
-            )
+            fun comparisonArguments(patches: Boolean) = buildJsonObject {
+                put("action", "changes")
+                put("base_sha", base)
+                put("commit_sha", head)
+                put("include_patches", patches)
+            }
+            val rejected = receipts.values.lastOrNull { row ->
+                val input = args(row)
+                targetReceipt(row) &&
+                    (targetConnection == null || row.text("tool").substringAfter("__", "") == targetConnection) &&
+                    operation(row) == "github_context" &&
+                    input["action"] == JsonPrimitive("changes") &&
+                    input["base_sha"] == JsonPrimitive(base) &&
+                    input["commit_sha"] == JsonPrimitive(head) &&
+                    (input["page"] ?: JsonPrimitive(1)) == JsonPrimitive(1) &&
+                    "view_cursor" !in input &&
+                    row["trusted"] == JsonPrimitive(true) &&
+                    row["verification_eligible"] != JsonPrimitive(false) &&
+                    row["success"] == JsonPrimitive(false)
+            }
+            if (rejected != null) {
+                val failure = resolutionFailure(rejected)
+                // An optional patch body can exceed the response limit even
+                // when the pinned filenames and blob SHAs fit. Permit one
+                // narrower inventory read on this same authorized connection.
+                val recover = args(rejected)["include_patches"] == JsonPrimitive(true) &&
+                    rejected.text("error_code") in setOf("GITHUB_RESPONSE_TOO_LARGE", "GITHUB_UNEXPECTED_RESPONSE") &&
+                    rejected["dispatched"] == JsonPrimitive(true) &&
+                    rejected["shared_result"] != JsonPrimitive(true) &&
+                    failure["inventory_retry_blocked"] != JsonPrimitive(true) &&
+                    GitHubTransportRecovery.provenNoMutation(rejected) &&
+                    listOf("retry_at_ms", "retry_not_before_ms").none { key -> ((failure[key] as? JsonPrimitive)?.longOrNull ?: 0) > nowMillis } &&
+                    ((failure["retry_after_ms"] as? JsonPrimitive)?.longOrNull ?: 0) == 0L
+                val next = if (recover) call("github_context", comparisonArguments(false), rejected.text("tool")) else null
+                return state(
+                    "COMPARE_REQUIRED",
+                    if (next != null) {
+                        "Collect the pinned file inventory without optional patch bodies, then inspect changed source at both revisions."
+                    } else {
+                        "The pinned comparison could not be read (${failure.text("error_code")}). ${failure.text("recovery_hint")}"
+                    },
+                    next,
+                    failure = failure
+                )
+            }
+            return state("COMPARE_REQUIRED", "Compare the pinned revisions before reading changed source.", call("github_context", comparisonArguments(true)))
         }
         if (nativeTargets.size > 1) {
             return state("HEAD_REQUIRED", "More than one authorized repository/ref is selected. Select the exact review target before resolving its revisions.", observation = "STATUS_CONNECTION_AMBIGUOUS")

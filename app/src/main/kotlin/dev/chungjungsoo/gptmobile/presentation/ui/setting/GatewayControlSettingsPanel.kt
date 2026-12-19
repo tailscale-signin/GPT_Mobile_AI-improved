@@ -330,9 +330,21 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Gateway updates", style = MaterialTheme.typography.titleMedium)
                     Text("Installed ${update.installed} · ${update.state.replace('-', ' ')}")
-                    update.available?.let { Text("Available $it", style = MaterialTheme.typography.bodySmall) }
+                    if (update.state == "retrying") {
+                        val target = update.available?.let { "version $it" } ?: "the selected version"
+                        Text(
+                            if (live) {
+                                "The transfer was interrupted. Gateway will retry $target automatically and wait for active jobs to finish before installing."
+                            } else {
+                                "Gateway scheduled a retry for $target. Reconnect to check its progress."
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        update.available?.let { Text("Available $it", style = MaterialTheme.typography.bodySmall) }
+                    }
                     if ("update_mode" in snapshot.writableFields) {
-                        val ready = live && update.state !in setOf("checking", "downloading", "waiting-for-idle", "validating")
+                        val ready = live && update.state !in setOf("checking", "downloading", "waiting-for-idle", "validating", "retrying")
                         OutlinedButton(onClick = { model.updateGateway(profile) }, enabled = ready) { Text("Check for updates") }
                         if (update.available != null && update.state == "available") {
                             OutlinedButton(onClick = { model.updateGateway(profile, update.available) }, enabled = ready) { Text("Install ${update.available} when idle") }

@@ -19,8 +19,10 @@ internal object ToolReconciliationEvidence {
     private val digest = Regex("[a-f0-9]{64}")
 
     /** Explicit retained debt overrides a static read trait, even when siblings produced useful output. */
-    fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean {
-        val receipt = result.executionReceipt
+    fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean =
+        requiresReconciliation(result.errorCode, result.executionReceipt, replayableRead)
+
+    private fun requiresReconciliation(code: String?, receipt: JsonObject?, replayableRead: Boolean): Boolean {
         val observed = (receipt?.get(ObservedExecutionOutcome.FIELD) as? JsonObject)?.let(ObservedExecutionOutcome::fromJson)
         // A present but unsupported outcome cannot establish settlement. Match
         // the search aggregator's fail-closed behavior across restoration paths.
@@ -31,37 +33,28 @@ internal object ToolReconciliationEvidence {
                     observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE ||
                     (observed.unresolvedOperations ?: 0) > 0
                 )
-        return receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
+        return receipt?.get("requires_reconciliation")?.let { it != JsonPrimitive(false) } == true ||
             (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes ||
             observedDebt ||
-            !replayableRead &&
-            result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
+            code in ToolResultEnvelope.unknownOutcomeCodes &&
+            (
+                !replayableRead ||
+                    !ObservedExecutionOutcome.isReadTransportCode(code) ||
+                    observed != null &&
+                    !ObservedExecutionOutcome.provesReadTransportFailure(code, receipt)
+                )
     }
 
-    /** A typed local read receipt can explain a transport failure without asserting remote success. */
-    fun isProvenReadTransportFailure(result: AgentToolResult): Boolean {
-        val receipt = result.executionReceipt ?: return false
-        val observed = (receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)?.let(ObservedExecutionOutcome::fromJson) ?: return false
-        return ObservedExecutionOutcome.isReadTransportCode(result.errorCode) &&
-            observed.supported &&
-            observed.effect == ToolOperationEffect.READ_ONLY &&
-            observed.recovery != ObservedExecutionOutcome.Recovery.RECONCILE &&
-            (observed.unresolvedOperations ?: 0) == 0 &&
-            receipt["requires_reconciliation"] != JsonPrimitive(true) &&
-            (receipt["reconciliation_original_code"] as? JsonPrimitive)?.content !in ToolResultEnvelope.unknownOutcomeCodes
-    }
+    fun isProvenReadTransportFailure(result: AgentToolResult): Boolean =
+        result.isError && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)
 
-    /** Restored results may use the locally recorded read effect, never a tool name alone. */
-    fun requiresRetainedReconciliation(result: AgentToolResult): Boolean {
-        val observed = (result.executionReceipt?.get(ObservedExecutionOutcome.FIELD) as? JsonObject)
-            ?.let(ObservedExecutionOutcome::fromJson)
-        val provenRead = isProvenReadTransportFailure(result) ||
-            result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
-            observed?.supported == true &&
-            observed.effect == ToolOperationEffect.READ_ONLY
-        return requiresReconciliation(result, replayableRead = provenRead) ||
-            GatewayOutcomeRecovery.requiresReconciliation("", result.errorCode)
-    }
+    /** The durable journal checks the same facts without parsing or resurrecting an evicted body. */
+    fun requiresRetainedReconciliation(code: String?, receipt: JsonObject?, isError: Boolean): Boolean =
+        requiresReconciliation(code, receipt, isError && ObservedExecutionOutcome.provesReadTransportFailure(code, receipt)) ||
+            GatewayOutcomeRecovery.requiresReconciliation("", code)
+
+    fun requiresRetainedReconciliation(result: AgentToolResult): Boolean =
+        requiresRetainedReconciliation(result.errorCode, result.executionReceipt, result.isError)
 
     /** A delivered answer can remain useful while completion is still blocked by operation debt. */
     fun completionFailure(hasUnresolvedOutcome: Boolean, observations: Collection<JsonObject>, transportComplete: Boolean, answerPresent: Boolean): ProviderEvent.Failed? {

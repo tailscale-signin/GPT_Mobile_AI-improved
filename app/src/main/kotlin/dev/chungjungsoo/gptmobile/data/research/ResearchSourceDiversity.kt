@@ -117,12 +117,15 @@ internal object ResearchSourceDiversity {
         } else {
             emptyMap()
         }
-        val gapTerms = questions.filter { it.id in missingQuestionIds }.flatMap { researchTerms(it.text) }.toSet()
+        val gaps = questions.filter { it.id in missingQuestionIds }.associate { it.id to researchTerms(it.text) }
+        val gapTerms = gaps.values.flatten().toSet()
+        val spread = if (comparePhrases && gaps.size > 1) ResearchQuestionSpread(gaps) else null
         val fresh = Regex("(?i)\\b(latest|current|today|recent|up[ -]to[ -]date|now)\\b").containsMatchIn(task)
         val requestedYear = Regex("\\b(?:18|19|20)[0-9]{2}\\b").find(task)?.value?.toIntOrNull()
         fun overlap(terms: Set<String>, target: Set<String>): Double =
             if (target.isEmpty()) 0.0 else terms.count { it in target }.toDouble() / target.size
-        fun score(source: ResearchSource): Double {
+        data class Ranked(val source: ResearchSource, val score: Double, val questions: Set<String>)
+        fun score(source: ResearchSource): Ranked {
             val capture = if (captureLimit > 0) source.passage.take(6000) else ""
             // URL identity is useful for deduplication, not topical evidence.
             val terms = researchTerms((topicalTitle(source) + " " + capture).take(8000))
@@ -176,10 +179,17 @@ internal object ResearchSourceDiversity {
                 nearDuplicate -> 0.6
                 else -> 0.0
             }
-            return 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
+            val value = 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
                 primaryBonus - duplicatePenalty - (if (source.isRetracted == true) 1.0 else 0.0)
+            val matches = if (spread != null && source.isRetracted != true && !duplicate && !nearDuplicate) {
+                spread.matches(terms)
+            } else {
+                emptySet()
+            }
+            return Ranked(source, value, matches)
         }
-        return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
+        val ranked = candidates.map(::score).sortedByDescending { it.score }
+        return (spread?.prioritize(ranked) { it.questions } ?: ranked).map { it.source }
     }
 
     private val sentenceBreak = Regex("""(?<=[.!?])\s+|[\r\n]+""")

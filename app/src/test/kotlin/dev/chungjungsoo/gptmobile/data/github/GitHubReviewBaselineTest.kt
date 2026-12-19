@@ -176,6 +176,35 @@ class GitHubReviewBaselineTest {
         assertEquals(JsonPrimitive(head), comparison.arguments["commit_sha"])
     }
 
+    @Test fun oversizedComparisonHasOneNarrowerReadAtTheOriginalPairAndPreservesItsCause() {
+        val task = "$review\nBaseline: $base"
+        val rows = linkedMapOf("status" to context())
+        fun plan() = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+        val first = requireNotNull(plan().nextCall)
+        val execution = json("""{"schema":"github.dispatch.v1","phase":"READ_FAILED","requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,"rejected_mutations":0,"unknown_mutations":0,"http_status":200}""")
+        fun failure(arguments: JsonObject, id: String) = JsonObject(
+            receipt("github_context", arguments, json("{}"), success = false) + mapOf(
+                "error_code" to JsonPrimitive("GITHUB_RESPONSE_TOO_LARGE"),
+                "call_id" to JsonPrimitive(id),
+                "dispatched" to JsonPrimitive(true),
+                "execution" to execution
+            )
+        )
+        rows["initial"] = failure(first.arguments, "first")
+        val narrowed = requireNotNull(plan().nextCall)
+        assertEquals(first.name, narrowed.name)
+        assertEquals(JsonObject(first.arguments + ("include_patches" to JsonPrimitive(false))), narrowed.arguments)
+        rows["retry"] = failure(narrowed.arguments, "second")
+        assertNull(plan().nextCall)
+        val blocked = GitHubReviewComparison.blockedFailure(plan())
+        assertEquals("GITHUB_RESPONSE_TOO_LARGE", blocked.errorCode)
+        assertEquals(JsonPrimitive("second"), blocked.failureDetails?.get("causal_id"))
+        assertEquals(JsonPrimitive(200), blocked.failureDetails?.get("http_status"))
+        rows.remove("retry")
+        rows["initial"] = JsonObject(rows.getValue("initial") + ("requires_reconciliation" to JsonPrimitive(true)))
+        assertNull(plan().nextCall)
+    }
+
     @Test fun missingHeadPreservesTheCauseOfTheSelectedStatusRead() {
         val status = JsonObject(context() + mapOf("success" to JsonPrimitive(false), "error_code" to JsonPrimitive("NETWORK_TIMEOUT")))
         val plan = requireNotNull(GitHubReviewComparison.plan(review, tools, mapOf("status" to status)))

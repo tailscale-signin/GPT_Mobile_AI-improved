@@ -99,6 +99,54 @@ class AnswerValidationFailureTest {
         assertEquals("A retained partial answer.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
     }
 
+    @Test fun partialEofKeepsTheDraftAndInvocationWithoutReplayingOrRewriting() = runBlocking {
+        var invocations = 0
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                invocations++
+                emit(ProviderEvent.TextDelta("Partial text", OutputLineage(invocationId = "original")))
+                throw java.io.EOFException("private transport detail")
+            }
+        }
+        val events = AnswerValidationSession(provider, "Explain the result", save = { draft, verified -> saved += draft to verified }) { _, _, _ ->
+            error("An interrupted stream cannot request a new writer")
+        }.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, invocations)
+        assertEquals(listOf("Partial text" to false), saved)
+        assertEquals("Partial text", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        val failure = events.last() as ProviderEvent.Failed
+        assertEquals("INCOMPLETE_PROVIDER_STREAM", failure.errorCode)
+        assertEquals("original", failure.invocationId)
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("logical_continuation_allowed"))
+        assertFalse(failure.toString().contains("private transport"))
+        assertFalse(events.contains(ProviderEvent.Completed))
+    }
+
+    @Test fun rejectedBatchReachesTheBoundedRunnerOnlyForAnUntouchedPrimaryAttempt() = runBlocking {
+        val batch = ToolBatchOversizeException("COMPLETE_CALL_COUNT", 9, 8, 9)
+        val tool = AgentToolDefinition("lookup", "Read a source", JsonObject(emptyMap()))
+        fun broken(partial: Boolean) = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                if (partial) emit(ProviderEvent.TextDelta("A partial answer"))
+                throw batch
+            }
+        }
+        val untouched = AnswerValidationSession(broken(false), "Explain the result") { _, _, _ -> error("Do not rewrite") }
+        assertSame(batch, runCatching { untouched.streamRound(listOf(tool), emptyList()).toList() }.exceptionOrNull())
+        val interrupted = AnswerValidationSession(broken(true), "Explain the result") { _, _, _ -> error("Do not rewrite") }
+            .streamRound(listOf(tool), emptyList()).toList()
+        assertEquals("A partial answer", interrupted.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(JsonPrimitive(false), (interrupted.last() as ProviderEvent.Failed).failureDetails?.get("request_replay_allowed"))
+        val rewritten = AnswerValidationSession(session(ProviderEvent.TextDelta(original), ProviderEvent.Completed), request) { _, _, _ ->
+            broken(false)
+        }.streamRound(listOf(tool), emptyList()).toList()
+        assertEquals(original, rewritten.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals("PROVIDER_INVOCATION_FAILED", (rewritten.last() as ProviderEvent.Failed).errorCode)
+    }
+
     @Test fun laterStreamExceptionCannotReplaceAnObservedTypedFailure() = runBlocking {
         val failure = ProviderEvent.Failed("Unavailable", errorCode = "PROVIDER_UNAVAILABLE", invocationId = "original-request")
         val provider = object : AgentProviderSession {

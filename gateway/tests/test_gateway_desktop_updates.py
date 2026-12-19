@@ -9,8 +9,11 @@ import os
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop.configuration import atomic_json
@@ -253,6 +256,113 @@ class UpdateCycleTests(unittest.TestCase):
         self.tick()
         self.assertEqual('available', self.host.status['updateState'])
         self.worker.submit.assert_called_once()
+        self.host.activate.assert_not_called()
+
+    def test_queued_install_survives_network_failure_and_rechecks_digest_after_restart(self):
+        target = {'version': '18.1.6', 'sha256': 'a' * 64}
+        self.host._request_payload = {'target': target['version']}
+        self.cfg['update_mode'] = 'off'
+        self.tick('install')
+        self.future.set_result(target)
+        transfer = Future()
+        self.worker.submit.return_value = transfer
+        self.tick()
+        transfer.set_exception(requests.ConnectionError('private-download-url'))
+        self.tick()
+        self.assertEqual('retrying', self.host.status['updateState'])
+        self.assertNotIn('private-download-url', str(self.host.status))
+        saved = json.loads(self.cycle.ticket.read_text())
+        self.assertEqual((1, target['sha256']), (saved['retries'], saved['sha256']))
+        self.cycle = UpdateCycle(self.host, self.worker)
+        self.tick()
+        self.assertEqual(2, self.worker.submit.call_count)
+        self.cycle.next_check = 0
+        refresh = Future()
+        self.worker.submit.return_value = refresh
+        self.tick()
+        refresh.set_result(dict(target, sha256='b' * 64))
+        self.tick()
+        self.assertEqual('error', self.host.status['updateState'])
+        self.assertIn('package changed', self.host.status['updateError'])
+        self.assertFalse(self.cycle.ticket.exists())
+        self.assertEqual(3, self.worker.submit.call_count)
+        self.host.activate.assert_not_called()
+
+    def test_transient_rate_limit_keeps_the_retry_bound_and_honors_server_delay(self):
+        self.host._request_payload = {'target': '20.0.0'}
+        self.cfg['update_mode'] = 'off'
+        self.tick('install')
+        response = requests.Response()
+        response.status_code = 429
+        response.headers['Retry-After'] = '600'
+        for index in range(3):
+            self.worker.submit.return_value.set_exception(requests.HTTPError('private', response=response))
+            self.tick()
+            self.assertEqual('retrying', self.host.status['updateState'])
+            self.assertGreaterEqual(self.cycle.next_check, time.monotonic() + 599)
+            self.cycle = UpdateCycle(self.host, self.worker)
+            self.tick('check')
+            self.assertEqual(index + 1, self.worker.submit.call_count)
+            self.cycle.next_check = 0
+            self.worker.submit.return_value = Future()
+            self.tick()
+        self.worker.submit.return_value.set_exception(requests.Timeout('private'))
+        self.tick()
+        self.assertEqual('error', self.host.status['updateState'])
+        self.assertNotIn('private', self.host.status['updateError'])
+        self.assertFalse(self.cycle.ticket.exists())
+        self.host.activate.assert_not_called()
+
+    def test_duplicate_install_at_retry_deadline_preserves_the_selected_digest_and_retry_count(self):
+        saved = {'from': '17.0.2', 'target': '18.1.6', 'sha256': 'c' * 64,
+                 'retries': 3, 'retry_at': int(time.time()) - 1}
+        atomic_json(self.cycle.ticket, saved)
+        self.cycle = UpdateCycle(self.host, self.worker)
+        self.host._request_payload = {'target': saved['target']}
+        self.tick('install')
+        self.assertEqual(saved, json.loads(self.cycle.ticket.read_text()))
+        self.future.set_exception(requests.Timeout())
+        self.tick('install')
+        self.assertEqual('error', self.host.status['updateState'])
+        self.assertFalse(self.cycle.ticket.exists())
+        self.worker.submit.assert_called_once()
+        self.host.activate.assert_not_called()
+
+    def test_network_retry_can_finish_an_unchanged_release_and_never_replays_activation(self):
+        self.host._request_payload = {'target': '18.1.6'}
+        self.tick('install')
+        self.future.set_exception(requests.Timeout())
+        self.tick()
+        self.assertEqual('retrying', self.host.status['updateState'])
+        self.cycle.next_check = 0
+        second = self.worker.submit.return_value = Future()
+        self.tick()
+        second.set_result({'version': '18.1.6', 'sha256': 'd' * 64})
+        staging = self.worker.submit.return_value = Future()
+        self.tick()
+        (self.host.root / 'releases/18.1.6').mkdir(parents=True)
+        self.host.activate.side_effect = requests.Timeout()
+        staging.set_result(None)
+        self.tick()
+        self.tick()
+        self.assertEqual('error', self.host.status['updateState'])
+        self.assertFalse(self.cycle.ticket.exists())
+        self.host.activate.assert_called_once_with('18.1.6')
+
+    def test_tls_failure_and_target_change_during_staging_never_retry_or_activate(self):
+        self.host._request_payload = {'target': '18.1.6'}
+        self.tick('install')
+        self.future.set_result({'version': '18.1.6', 'sha256': 'c' * 64})
+        staging = self.worker.submit.return_value = Future()
+        self.tick()
+        self.host._request_payload = {'target': '20.0.0'}
+        with self.assertRaisesRegex(ValueError, 'already being staged'):
+            self.tick('install')
+        self.assertEqual('18.1.6', self.cycle.target)
+        staging.set_exception(requests.exceptions.SSLError('private'))
+        self.tick()
+        self.assertEqual('error', self.host.status['updateState'])
+        self.assertFalse(self.cycle.ticket.exists())
         self.host.activate.assert_not_called()
 
     def test_failed_lookup_reports_retryable_error_and_releases_slot(self):

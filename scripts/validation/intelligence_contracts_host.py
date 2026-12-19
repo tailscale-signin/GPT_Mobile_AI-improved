@@ -2,7 +2,8 @@
 """Execute final-output, bounded reasoning, original failure and repair contracts on the JVM.
 
 Changed pure owners are compiled whole. Source-exact declarations isolate schema validation,
-accepted-ledger consistency and benchmark DTOs from unused Android/provider boundaries.
+accepted-ledger consistency, benchmark cutoffs and tool batch rejection from unused
+Android/provider boundaries. Native exception mapping is outside this fixture.
 The real active-control scope and inherited physical request budget are compiled; their
 provider integration and semantic-policy classification retain separate integration tests.
 This does not qualify Android persistence, full session orchestration, provider behavior or
@@ -67,6 +68,8 @@ def main():
         'agent/BoundedTaskReasoning.kt', 'agent/StructuredTaskVerification.kt', 'benchmark/BenchmarkStructuredVerificationReceipt.kt',
         'agent/tool/FiniteReasoning.kt', 'agent/CompiledToolContract.kt', 'agent/ProviderUsageAccounting.kt', 'agent/ReplayJsonBytes.kt',
         'agent/AnswerOnlySynthesisScope.kt', 'agent/IntelligenceRunControl.kt', 'agent/IntelligenceEffort.kt', 'context/ProfileReasoningPreference.kt',
+        'agent/ResponseDetail.kt', 'network/NetworkFailureKind.kt',
+        'model/AnswerDataset.kt', 'model/VisualSpecV2.kt', 'model/VisualNumericalValidation.kt', 'model/AnswerVisualCompletion.kt', 'model/NumericalClaimCheck.kt',
         'network/WorkerRequestBudget.kt', 'context/RequestDeadlineReceipt.kt',
         'network/ProviderReportedCharge.kt', 'network/ProviderServingRouteEvidence.kt', 'network/ProviderRequestIdentity.kt',
         'github/GitHubFinalOutput.kt', 'github/GitHubRequestMaterial.kt', 'github/GitHubTaskContractJournal.kt', 'workspace/WorkspaceEvidenceConflict.kt', 'benchmark/BenchmarkAnswerContract.kt', 'benchmark/BenchmarkRainConcepts.kt',
@@ -80,6 +83,8 @@ def main():
         whole(testbase + path)
     header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     declarations = {
+        'BenchmarkOutputCutoff.kt': header('benchmark') + declaration('benchmark/BenchmarkOutputBudget.kt', 'internal const val BENCHMARK_OUTPUT_BUDGET_EXHAUSTED', 'internal const val BENCHMARK_VISIBLE_READINESS') + declaration('benchmark/BenchmarkAcceptanceTargets.kt', 'private val benchmarkOutputCutoffReasons', 'internal data class BenchmarkAcceptanceBudgetEvidence'),
+        'ToolBatchOversizeException.kt': header('agent') + declaration('agent/ToolRoundAdmission.kt', 'internal class ToolBatchOversizeException(', '/** Shared streaming-parser'),
         'BenchmarkCase.kt': header('benchmark') + declaration('benchmark/BenchmarkRunner.kt', '@kotlinx.serialization.Serializable\ndata class BenchmarkCase(', '\nfun benchmarkSuite('),
         'SpeedValidation.kt': header('benchmark') + declaration('benchmark/BenchmarkRunner.kt', 'internal fun invalidBenchmarkEnvelope'),
         'QuestionEvidence.kt': declaration('benchmark/BenchmarkIntelligenceEvidence.kt', 'package ', '@Serializable\ndata class BenchmarkIntelligenceSummary'),
@@ -128,6 +133,16 @@ class CombinedAnswerPolicy(val task: Task? = null,val requiredFormat:String?=nul
 }
 object CombinedContentCoverage { fun sentences(answer: String): List<String> = answer.split(Regex("[.!?]")) }
 ''',
+        'ExceptionBoundary.kt': header('agent') + '''
+class ToolDefinitionsRejectedException: Exception()
+object AgentFailureEvidence { fun exception(error: Throwable, partialOutput: Boolean): ProviderEvent.Failed? = error("Native recovery is outside this contract fixture") }
+object ToolExceptionEvidence { fun fields(error: Throwable): JsonObject = error("Private diagnostic reporting is outside this contract fixture") }
+''',
+        'AdmissionFailureBoundary.kt': header('context') + 'class RequestCapacityException: IllegalStateException()\n',
+        'NetworkFailureBoundary.kt': header('network') + '''
+class ErrorDetail(val message: String, val code: String?, val failureDetails: JsonObject?)
+fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDetail? = error("Native admission exception construction is outside this host fixture")
+''',
         'Message.kt': header('database.entity') + 'data class MessageV2(val content: String, val platformType: String? = null)\n',
         'Turns.kt': header('context') + 'import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2\ndata class ConversationTurn(val userMessage: MessageV2, val assistantMessage: MessageV2?, val isCurrentTurn: Boolean)\n',
         'ResearchHash.kt': header('research') + 'internal fun researchHash(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }\n',
@@ -143,10 +158,13 @@ data class BenchmarkRun(val id: String, val profileUid: String, val profileName:
 @Serializable data class BenchmarkPerformanceTrial(val dimension: Dimension = Dimension.TEXT) { enum class Dimension { TEXT } }
 @Serializable enum class BenchmarkEngineeringLane { TEXT }
 @Serializable data class BenchmarkEngineeringBudget(val outputTokensPerGeneration: Int = 1024)
+data class BenchmarkFailure(val code: String?)
+data class BenchmarkRoundMetrics(val finishReason: String?)
 data class BenchmarkSample(val testId: String, val label: String, val category: String, val outcome: BenchmarkOutcome,
     val canonicalAnswer: String? = null, val preview: String = "", val answerTruncated: Boolean = false, val outputCharacters: Int = 0,
     val answerLength: Int? = null, val answerHash: String? = null, val workload: String = "legacy", val intelligenceAnswers: Map<String, Boolean> = emptyMap(),
     val terminalReceived: Boolean? = null, val finishReason: String? = null, val validation: BenchmarkValidationResult? = null, val assistedOutcome: BenchmarkAssistedOutcome? = null,
+    val failure: BenchmarkFailure? = null, val failureCategory: String? = null, val rounds: List<BenchmarkRoundMetrics> = emptyList(),
     val warmup: Boolean = false, val dispositionOnly: Boolean = false, val toolAssessment: BenchmarkToolAssessment? = null,val invocationUsageTracked:Boolean=false) {
     val completed: Boolean get() = outcome in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)
 }

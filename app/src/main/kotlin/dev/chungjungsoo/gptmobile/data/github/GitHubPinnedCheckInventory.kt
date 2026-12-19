@@ -43,23 +43,28 @@ internal object GitHubPinnedCheckInventory {
                 break
             }
             total = count
+            // Stage the entire page. A duplicate, wrong head, or malformed
+            // trailing row invalidates every count on this page.
+            val staged = mutableMapOf<String, String>()
             var valid = true
             for (raw in rows) {
                 val row = raw as? JsonObject
                 val id = (row?.get("id") as? JsonPrimitive)?.takeUnless { it.isString }?.contentOrNull
                 val sha = (row?.get("head_sha") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
                 val status = (row?.get("status") as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-                if (row == null || id == null || id.toLongOrNull()?.let { it > 0 } != true || !head.equals(sha, true) || status.isNullOrBlank() || "conclusion" !in row || !ids.add(id)) {
+                if (row == null || id == null || id.toLongOrNull()?.let { it > 0 } != true || !head.equals(sha, true) || status.isNullOrBlank() || "conclusion" !in row || id in ids || id in staged) {
                     valid = false
                     break
                 }
                 val outcome = if (status != "completed") "in_progress" else (row["conclusion"] as? JsonPrimitive)?.contentOrNull ?: "unknown"
-                outcomes[outcome] = (outcomes[outcome] ?: 0) + 1
+                staged[id] = outcome
             }
-            if (!valid || ids.size > count || rows.size != minOf(PAGE_SIZE, (count - (page - 1) * PAGE_SIZE).coerceAtLeast(0))) {
+            if (!valid || ids.size + staged.size > count || rows.size != minOf(PAGE_SIZE, (count - (page - 1) * PAGE_SIZE).coerceAtLeast(0))) {
                 reason = "INVALID_OR_OVERLAPPING_PAGE"
                 break
             }
+            ids.addAll(staged.keys)
+            for (outcome in staged.values) outcomes[outcome] = (outcomes[outcome] ?: 0) + 1
             if (page == requested) selected = response
             if (ids.size == count) {
                 reason = "COMPLETE"

@@ -103,6 +103,14 @@ class SearchFailureReportTest {
         assertEquals("NO_ENGINE_SUCCEEDED", SearchFailureReport.observation("web_search", "search-call", result))
         assertEquals(mapOf("failed_stage" to "tool_precheck"), SearchFailureReport.recoveryFields("web_search", "search-call", result))
         assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
+        assertNull(SearchFailureReport.observation("web_search__foreign", "search-call", result))
+        fun withRefusals(value: JsonPrimitive) = result.copy(
+            executionReceipt = JsonObject(requireNotNull(result.executionReceipt) + ("budgetRejectedAttemptCount" to value))
+        )
+        assertEquals("NO_ENGINE_SUCCEEDED", SearchFailureReport.observation("web_search", "search-call", withRefusals(JsonPrimitive(3))))
+        for (badCount in listOf(JsonPrimitive(1), JsonPrimitive(4), JsonPrimitive("3"))) {
+            assertNull(SearchFailureReport.observation("web_search", "search-call", withRefusals(badCount)))
+        }
         val context = IssueReportContext.fromFields(
             "TOOL_RESULT",
             SearchFailureReport.recoveryFields("web_search", "search-call", result) + mapOf("operation" to "web_search", "dispatched" to result.dispatched, "retryable" to false),

@@ -1110,7 +1110,7 @@ class AgentToolResolver @Inject constructor(
                 generate = delegate,
                 hardware = { documentContext?.let { dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareGovernor.inspectHardwareState(it) } ?: dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState() }
             )
-            resolved += tool.resolved(null, "Model delegation", tool.definition.name)
+            resolved += tool.resolved(null, "ULTRA 1.0", tool.definition.name)
         }
         if (
             featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.LOCAL_MEMORY) &&

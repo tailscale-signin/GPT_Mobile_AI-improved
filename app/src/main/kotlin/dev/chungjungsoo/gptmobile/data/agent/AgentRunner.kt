@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchAllowanceFinalization
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
@@ -727,6 +729,11 @@ class AgentRunner(
         return snapshot
     }
 
+    private suspend fun spentTools(tools: Map<String, AgentTool>): Set<String> {
+        if (limits.combined != null || limits.researchAcquisition || tools.isEmpty()) return emptySet()
+        return SearchAllowanceFinalization.spentTools(tools, kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch])
+    }
+
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.prepareLoopRound(
         session: AgentProviderSession,
         toolByName: Map<String, AgentTool>,
@@ -746,6 +753,15 @@ class AgentRunner(
         }
         // collectRound catches only upstream provider failures. Cancellation and
         // downstream collector errors must leave the run without retrying or emitting.
+        // App-assisted acquisition can already have spent the search allowance.
+        // A restored batch must still reconcile against its original tool bindings.
+        if (restoredCalls.isEmpty()) {
+            val spent = spentTools(executableToolByName)
+            if (spent.isNotEmpty()) {
+                executableToolByName = executableToolByName - spent
+                exposedDefinitions = exposedDefinitions.filterNot { it.name in spent }
+            }
+        }
         val searchContext = searchRoundContext(toolByName, executableToolByName, exchanges)
         val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
         val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
@@ -889,7 +905,7 @@ class AgentRunner(
             return@with true
         }
         if (round.failure != null) {
-            val recovery = recoverFailedLoopRound(round, session, state, exchanges, admittedReplayLimit, capacityReplans, roundDefinitions, initialSchemaTokens) ?: return@with false
+            val recovery = recoverFailedLoopRound(round, session, state, exchanges, admittedReplayLimit, capacityReplans, roundDefinitions, initialSchemaTokens, toolByName) ?: return@with false
             admittedReplayLimit = recovery.replayLimit
             capacityReplans = recovery.capacityReplans
             return@with true
@@ -1051,7 +1067,8 @@ class AgentRunner(
         admittedReplayLimit: Int,
         capacityReplans: Int,
         roundDefinitions: List<AgentToolDefinition>,
-        initialSchemaTokens: Long
+        initialSchemaTokens: Long,
+        initialTools: Map<String, AgentTool>
     ): FailedLoopRoundRecovery? = with(state) {
         val admission = round.failureDetails
         // Only progressively smaller, safe requests may spend this allowance.
@@ -1073,27 +1090,33 @@ class AgentRunner(
             !session.handlesToolsInternally &&
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
-            admission?.get("logical_continuation_allowed") != JsonPrimitive(false) &&
+            round.taskOutcome !in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL") &&
+            round.providerLimit == null &&
             !round.textEmitted &&
             round.calls.isEmpty() &&
-            exchanges.isNotEmpty() &&
-            round.errorCode in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED") &&
-            (admission?.get("attempt_dispatch_state") as? JsonPrimitive)?.content == "NOT_DISPATCHED"
+            exchanges.isNotEmpty()
         ) {
-            fun count(key: String) = (admission?.get(key) as? JsonPrimitive)?.content?.toLongOrNull()
-                ?.takeIf { it in 0..Int.MAX_VALUE }
-            val prompt = count("prompt_tokens")
-            val safety = count("safety_tokens")
-            val ceiling = count("capacity_tokens")
-            val output = if (round.errorCode == "INPUT_CAPACITY_EXCEEDED") 0L else count("output_allowance") ?: 0L
-            if (prompt != null && safety != null && ceiling != null) {
-                val overage = (prompt + safety + output - ceiling).coerceAtLeast(1)
-                val requested = (minOf(replayTokens, admittedReplayLimit.toLong()) - overage - 64).coerceAtLeast(0).toInt()
-                val fit = prepareReplay(exchanges, requested, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests)
-                if (requested > 0 && fit.compactedTokens <= requested && fit.compactedTokens.toLong() < replayTokens) {
-                    replayTokens = fit.compactedTokens.toLong()
-                    rounds--
-                    return@with FailedLoopRoundRecovery(requested, capacityReplans + 1)
+            val requested = UnsentCapacityReplan.replayTarget(round.errorCode, admission, replayTokens, admittedReplayLimit)
+            if (requested != null) {
+                if (requested > 0) {
+                    val fit = prepareReplay(exchanges, requested, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests)
+                    if (fit.compactedTokens <= requested && fit.compactedTokens.toLong() < replayTokens) {
+                        replayTokens = fit.compactedTokens.toLong()
+                        rounds--
+                        return@with FailedLoopRoundRecovery(requested, capacityReplans + 1)
+                    }
+                }
+                // When even the retained result cannot shrink enough, remove the
+                // *next* tool schemas and reserve. Keep the original result intact
+                // and charge the same one-shot delivery slot as empty-answer recovery.
+                if (roundDefinitions.isNotEmpty() && reserveCapacitySynthesis(session, state, exchanges, initialTools)) {
+                    exposedDefinitions = emptyList()
+                    executableToolByName = emptyMap()
+                    answerOnlySynthesis = true
+                    emptyAnswerRecoveryAttempted = true
+                    finalResponseRequested = true
+                    emit(AgentRunEvent.Notice("The next tool request would exceed the context limit. Preparing an answer from the saved sources with tools disabled.", persistent = false))
+                    return@with FailedLoopRoundRecovery(admittedReplayLimit, capacityReplans + 1)
                 }
             }
         }
@@ -1106,6 +1129,46 @@ class AgentRunner(
             instructFinalResponse(exchanges, consumedCallIds)
         }
         FailedLoopRoundRecovery(admittedReplayLimit, capacityReplans)
+    }
+
+    private suspend fun reserveCapacitySynthesis(
+        session: AgentProviderSession,
+        state: LoopState,
+        exchanges: List<AgentToolExchange>,
+        initialTools: Map<String, AgentTool>
+    ): Boolean = with(state) {
+        if (limits.githubTask ||
+            limits.githubMode ||
+            limits.researchAcquisition ||
+            verificationOnlyRequested ||
+            rounds >= limits.maxRounds ||
+            restoredCalls.isNotEmpty() ||
+            savedPageReading != null ||
+            emptyAnswerRecoveryAttempted ||
+            finalResponseRequested ||
+            savedResultRecovery.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).isNotEmpty()
+        ) {
+            return@with false
+        }
+        val reads = (initialTools + executableToolByName).values.map { it.definition }.filter {
+            AgentToolCapability.WEB_SEARCH in it.capabilities || AgentToolCapability.PAGE_READER in it.capabilities
+        }.mapTo(hashSetOf()) { it.name }
+        if (reads.isEmpty() || exchanges.any { exchange -> exchange.calls.any { it.name !in reads } }) return@with false
+        if (exchanges.none { exchange -> exchange.results.any { !it.isError && it.dispatched } }) return@with false
+        reserveAnswerSynthesis(session)
+    }
+
+    private suspend fun reserveAnswerSynthesis(session: AgentProviderSession): Boolean {
+        val owner = loopAllowanceOwner ?: return false
+        val deadline = kotlinx.coroutines.currentCoroutineContext()[LocalMemoryWaitScope]?.taskDeadlineMillis
+        return limits.combined == null &&
+            session.supportsAnswerOnlySynthesis &&
+            !session.handlesToolsInternally &&
+            !session.handlesToolResultRecovery &&
+            !session.isSourceTranslation &&
+            (remainingTaskMillis?.invoke() ?: Long.MAX_VALUE) > 0 &&
+            (deadline == null || deadline > System.currentTimeMillis()) &&
+            checkpoint?.tryReserveAnswerSynthesis(owner) == true
     }
 
     private fun replayAdmissionFailure(allowance: Int) = AgentRunEvent.Provider(
@@ -2059,20 +2122,12 @@ class AgentRunner(
             return EmptyRoundRecovery(continued, true, false, -1)
         }
         if (round.completed && !round.textEmitted) {
-            val owner = loopAllowanceOwner
-            val deadline = kotlinx.coroutines.currentCoroutineContext()[LocalMemoryWaitScope]?.taskDeadlineMillis
-            val eligible = recoveryEligible &&
-                limits.combined == null &&
+            if (recoveryEligible &&
                 !emptyAnswerRecoveryAttempted &&
                 !finalResponseRequested &&
-                session.supportsAnswerOnlySynthesis &&
-                !session.handlesToolsInternally &&
-                !session.handlesToolResultRecovery &&
-                !session.isSourceTranslation &&
                 exchanges.any { it.results.isNotEmpty() } &&
-                (remainingTaskMillis?.invoke() ?: Long.MAX_VALUE) > 0 &&
-                (deadline == null || deadline > System.currentTimeMillis())
-            if (eligible && owner != null && checkpoint?.tryReserveAnswerSynthesis(owner) == true) {
+                reserveAnswerSynthesis(session)
+            ) {
                 emit(AgentRunEvent.Notice("The model returned no visible answer. Generating one final answer from settled saved results with tools disabled.", persistent = false))
                 return EmptyRoundRecovery(emptyList(), true, true, answerOnlySynthesis = true)
             }
@@ -2450,6 +2505,13 @@ class AgentRunner(
         // Retain successful saved-page admission before replay compaction can evict it.
         savedResultRecovery?.record(calls, executedResults + deferredResults, live = true)
         savedPageRecoveryMemory?.flush()
+        // Dynamic discovery may reintroduce a spent binding. Do not count it as
+        // an available source when deciding whether to request another tool round.
+        val spent = spentTools(executableToolByName)
+        if (spent.isNotEmpty()) {
+            executableToolByName = executableToolByName - spent
+            exposedDefinitions = exposedDefinitions.filterNot { it.name in spent }
+        }
         val savedReadAvailable = savedResultRecovery != null &&
             GitHubReplayRecovery.nextSavedRead(
                 exchanges + AgentToolExchange(calls, executedResults + deferredResults),
@@ -3109,8 +3171,8 @@ class AgentRunner(
         val researchAllowancesExhausted = !limits.githubTask &&
             !limits.githubMode &&
             limits.combined == null &&
-            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch] != null &&
-            dev.chungjungsoo.gptmobile.data.agent.tool.SearchAllowanceFinalization.shouldFinalize(
+            kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch] != null &&
+            SearchAllowanceFinalization.shouldFinalize(
                 exchanges.flatMap { it.results }.map { it.errorCode },
                 allResults
             )
@@ -3209,7 +3271,7 @@ class AgentRunner(
 
         if (mustFinalize && allResults.isNotEmpty()) {
             allResults[allResults.lastIndex] = when {
-                researchAllowancesExhausted -> appendInstruction(allResults.last(), "Both shared research allowances are exhausted. Answer from retained evidence now. Cite observed sources, identify gaps and avoid unsupported claims. Do not request more tools.")
+                researchAllowancesExhausted -> appendInstruction(allResults.last(), "The requested research allowance is exhausted. Answer from retained evidence now. Cite observed sources, identify gaps and avoid unsupported claims. Do not request more tools.")
                 unavailableCallsOnly && repeatLimited -> appendInstruction(allResults.last(), "Repeated identical calls reached their safety limit. This does not establish that GitHub read or write tools are disabled. Report completed work and remaining actions accurately; do not claim edits or commits without successful tool receipts. Finish this response from retained evidence.")
                 unavailableCallsOnly -> appendInstruction(allResults.last(), "These tools are disabled or unavailable. Use successful findings already collected to answer now. Do not request more tools in this response.")
                 argumentRepairStalled -> appendInstruction(allResults.last(), "The same argument constraints remained invalid after the bounded correction attempt. Finish with verified results and identify the unresolved fields from validation_errors. No operation was dispatched for these rejections; do not claim a provider outage or disabled GitHub permissions.")

@@ -240,6 +240,7 @@ fun OpponentChatBubble(
     attachments: List<String> = emptyList(),
     agentRun: AgentRun? = null,
     conversationId: Int? = agentRun?.chatId,
+    persistResponseHighlights: Boolean = false,
     generationTiming: GenerationTiming? = responseGenerationTiming(agentRun),
     runNotices: List<ChatRunNotice> = emptyList(),
     toolEvents: List<ToolEvent> = emptyList(),
@@ -443,7 +444,12 @@ fun OpponentChatBubble(
         add(BubbleAction(retryLabel ?: stringResource(R.string.retry), Icons.Rounded.Refresh, canRetry && !isLoading && !holdGitHubAnswer, onRetryClick))
     }
     val senderLabel = stringResource(R.string.assistant_message)
-    BubbleActionHost(identity = contentIdentity, actions = actions) {
+    ResponseActionHost(
+        identity = contentIdentity,
+        actions = actions,
+        persistentChatId = conversationId?.takeIf { it > 0 && persistResponseHighlights && privacyProtectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
+        allowHighlight = !isLoading && !isError && !holdGitHubAnswer && hasVisibleText
+    ) {
         Column(modifier = modifier.semantics { stateDescription = senderLabel }) {
             AnimatedVisibility(
                 visible = shouldShowBubble,
@@ -837,15 +843,6 @@ fun OpponentChatBubble(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
-                if (!isLoading && !isError && !holdGitHubAnswer && displayedText.isNotBlank()) {
-                    IconButton(onClick = onCopyClick) {
-                        Icon(
-                            ImageVector.vectorResource(R.drawable.ic_copy),
-                            contentDescription = stringResource(R.string.copy_text),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
                 if (!isLoading && showSourceBar) {
                     ChatResponseSources(
                         answer = text,

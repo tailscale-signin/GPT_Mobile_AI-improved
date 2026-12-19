@@ -27,13 +27,13 @@ object LocalMcpPresets {
             setupInstructions = "Enabled for a new Memory. Existing saved choices are preserved. Configure or disable in Settings → Tool connections. Cloud recall, chat scope, review and retention are configurable."
         ),
         McpPreset(
-            id = "builtin-model-delegation", name = "Built-in Model Delegation",
+            id = "builtin-model-delegation", name = "Built-in ULTRA 1.0",
             description = "Let a local helper research, read pages and process tool results before handing compact, cited evidence to your main model.",
             category = McpCategory.DEVELOPMENT, commandOrUrl = "builtin://delegation",
             transportType = McpTransportType.STDIO, iconName = "delegation",
             author = "GPT Mobile", isPreinstalled = true, integratedTool = "delegation",
             toolCapabilities = listOf("Local search planning and bounded page crawling", "Compact cited evidence and tool-result processing", "Control coverage, concurrency, input, output and duration"),
-            setupInstructions = "Configure in Settings → Local models → Delegation. Enable it and choose an enabled on-device or private-server helper. Uses the main profile's selected tools and chat permissions. This is a native implementation; the separate Houtini LM card connects to that package."
+            setupInstructions = "Enable ULTRA 1.0 in Settings, then open AI Profiles and select ULTRA on a profile to set up a team or keep the saved helper. Uses the main profile's selected tools and chat permissions. This is a native implementation; the separate Houtini LM card connects to that package."
         ),
         McpPreset(
             id = "ollama-mcp-bridge", name = "Ollama MCP Bridge", description = "Desktop orchestration bridge for Ollama and MCP servers.",
@@ -66,7 +66,7 @@ object LocalMcpPresets {
             toolCapabilities = listOf("Delegate bounded tasks to models served by LM Studio, Ollama, llama.cpp or cloud APIs."),
             websiteUrl = "https://github.com/houtini-ai/houtini-lm",
             documentationOnly = false,
-            setupInstructions = "Optional external Houtini server. Install @houtini/lm on your computer and set HOUTINI_LM_ENDPOINT_URL to the inference server base URL. Its standard launch uses STDIO; expose it through the HTTP MCP Gateway described in its Docker guide, then paste that Streamable HTTP URL here. Do not enter the llama /v1 API URL as an MCP endpoint. For a phone-native alternative, configure Built-in Model Delegation."
+            setupInstructions = "Optional external Houtini server. Install @houtini/lm on your computer and set HOUTINI_LM_ENDPOINT_URL to the inference server base URL. Its standard launch uses STDIO; expose it through the HTTP MCP Gateway described in its Docker guide, then paste that Streamable HTTP URL here. Do not enter the llama /v1 API URL as an MCP endpoint. For a phone-native alternative, configure Built-in ULTRA 1.0."
         ),
         McpPreset(
             id = "claude-lmstudio-bridge", name = "LM Studio Bridge", description = "Use an LM Studio model through an external MCP bridge.",

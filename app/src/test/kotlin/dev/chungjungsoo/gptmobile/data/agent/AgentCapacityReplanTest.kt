@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind
 import dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails
+import dev.chungjungsoo.gptmobile.data.network.providerTransportFailureDetails
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -36,6 +37,68 @@ class AgentCapacityReplanTest {
             assertTrue(events.providerEvents().any { it is ProviderEvent.Completed })
             assertFalse(events.providerEvents().any { it is ProviderEvent.Failed })
             assertEquals(body, (checkpoint.recoverySnapshot().completedExchanges.single().results.single().content as ToolResultContent.Text).text)
+        }
+    }
+
+    @Test
+    fun serializedSearchOverageReservesOneAnswerOnTheSameSettledSourceAndNeverReplaysATool() = runBlocking {
+        // Incident #4041: 6,146 prompt + 2,570 safety/reserve + 768 output
+        // exceeded 8,273. Even removing all 1,110 tool tokens would not fit.
+        val error = RequestCapacityException("CONTEXT_CAPACITY_EXCEEDED", "Local admission", 6146, 2570, 768, 8273, TokenMeasurementKind.UTF8_ESTIMATE)
+        val rejection = requireNotNull(providerExceptionDetails(error, partialOutput = false))
+        val details = providerTransportFailureDetails(rejection.failureDetails, error, null, false, false, false, false, false, false)
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertFalse(details.containsKey("logical_continuation_allowed"))
+        for (scenario in listOf("settled", "unsupported", "prohibited", "nonSearch", "secondRejection", "alreadySpent")) {
+            val checkpoint = ToolBatchCheckpoint(null, "capacity-$scenario")
+            val catalogs = mutableListOf<List<String>>()
+            var executions = 0
+            val tool = object : AgentTool {
+                override val definition = AgentToolDefinition("lookup", "Read a source", buildJsonObject {}, if (scenario == "nonSearch") emptySet() else setOf(AgentToolCapability.WEB_SEARCH))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    executions++
+                    return AgentToolResult(callId, ToolResultContent.Text("Saved source observation."), isError = false)
+                }
+            }
+            val failed = ProviderEvent.Failed(
+                rejection.message,
+                errorCode = rejection.code,
+                failureDetails = if (scenario == "prohibited") JsonObject(details + ("logical_continuation_allowed" to JsonPrimitive(false))) else details
+            )
+            val provider = object : AgentProviderSession {
+                override val supportsAnswerOnlySynthesis = scenario != "unsupported"
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    catalogs += tools.map { it.name }
+                    when (catalogs.size) {
+                        1 -> {
+                            emit(ProviderEvent.ToolCall("source", "lookup", buildJsonObject {}))
+                            emit(ProviderEvent.Completed)
+                        }
+                        2 -> {
+                            if (scenario == "alreadySpent") assertTrue(checkpoint.tryReserveAnswerSynthesis("accepted"))
+                            emit(failed)
+                        }
+                        3 -> {
+                            assertTrue(tools.isEmpty())
+                            assertTrue(kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null)
+                            assertFalse(checkpoint.tryReserveAnswerSynthesis("accepted"))
+                            assertEquals("Saved source observation.", (exchanges.single().results.single().content as ToolResultContent.Text).text)
+                            if (scenario == "secondRejection") {
+                                emit(failed)
+                            } else {
+                                emit(ProviderEvent.TextDelta("Answer using the retained source."))
+                                emit(ProviderEvent.Completed)
+                            }
+                        }
+                        else -> error("No retry of the final request")
+                    }
+                }
+            }
+            val events = AgentRunner(limits, checkpoint, loopAllowanceOwner = "accepted").run(provider, listOf(tool)).toList()
+            assertEquals(scenario, 1, executions)
+            assertEquals(scenario, if (scenario in setOf("settled", "secondRejection")) 3 else 2, catalogs.size)
+            assertEquals(scenario, scenario == "settled", events.providerEvents().last() == ProviderEvent.Completed)
+            if (scenario != "settled") assertEquals(scenario, rejection.code, events.providerEvents().filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         }
     }
 

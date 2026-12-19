@@ -70,6 +70,14 @@ internal object AgentFailureEvidence {
     }
 
     private fun directException(error: Throwable, partialOutput: Boolean): ProviderEvent.Failed? {
+        if (error is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected) {
+            return ProviderEvent.Failed(
+                error.reason.guidance,
+                errorCode = error.reason.code,
+                taskOutcome = if (partialOutput) "PARTIAL" else "BLOCKED",
+                failureDetails = JsonObject(error.details() + ("partial_output_preserved" to JsonPrimitive(partialOutput)))
+            )
+        }
         if (error is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure) {
             return ProviderEvent.Failed(
                 error.message.orEmpty(),

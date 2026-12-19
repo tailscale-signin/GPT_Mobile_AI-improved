@@ -193,9 +193,11 @@ fun ChatMarkdown(
     adaptiveAnswerLength: Int? = null
 ) {
     val visible = content
-    GitHubLineDocument(contentIdentity, visible) {
-        AdaptiveAnswerTypography(visible, adaptiveAnswerLength) {
-            ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = modifier, minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
+    ResponseDocument(contentIdentity) {
+        GitHubLineDocument(contentIdentity, visible) {
+            AdaptiveAnswerTypography(visible, adaptiveAnswerLength) {
+                ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = modifier, minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
+            }
         }
     }
 }
@@ -777,16 +779,18 @@ private fun ChatMarkdownContent(
                             // cannot acknowledge the whole report or an older prepared tree.
                             val pageDigest = remember(page.text) { dev.chungjungsoo.gptmobile.data.research.researchHash(page.text) }
                             val fallbackContentDrawn = contentDrawCallback(outputTrace, pageDigest, onContentDrawn)
-                            Text(
-                                page,
-                                onTextLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0),
-                                style = answerBodyStyle(),
-                                color = normalTextColor,
-                                modifier = Modifier.drawWithContent {
-                                    drawContent()
-                                    if (size.width > 0 && size.height > 0 && page.isNotBlank()) fallbackContentDrawn()
-                                }
-                            )
+                            ResponsePage("fallback:$index", page, answerBodyStyle()) { marked ->
+                                Text(
+                                    marked,
+                                    onTextLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0),
+                                    style = answerBodyStyle(),
+                                    color = normalTextColor,
+                                    modifier = Modifier.drawWithContent {
+                                        drawContent()
+                                        if (size.width > 0 && size.height > 0 && page.isNotBlank()) fallbackContentDrawn()
+                                    }
+                                )
+                            }
                         }
                         if (!completeContent && visibleFallbackPages < fallbackPages.size) {
                             TextButton(onClick = { visibleFallbackPages++ }) { Text("Show more text · ${fallbackPages.size - visibleFallbackPages} sections remaining") }
@@ -972,15 +976,18 @@ private fun HighlightedCodeContent(
         }
     }
 
-    Text(
-        text = rememberPrivacyProtectedText(highlightedCode, MaterialTheme.colorScheme.surfaceContainerLow, sourceText = code),
-        onTextLayout = rememberGitHubTextLayout("source:$sourceOffset:0", sourceOffset),
-        style = style,
-        softWrap = false,
-        modifier = Modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    )
+    val protectedCode = rememberPrivacyProtectedText(highlightedCode, MaterialTheme.colorScheme.surfaceContainerLow, sourceText = code)
+    ResponsePage("code:$sourceOffset", protectedCode, style) { marked ->
+        Text(
+            text = marked,
+            onTextLayout = rememberGitHubTextLayout("source:$sourceOffset:0", sourceOffset),
+            style = style,
+            softWrap = false,
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        )
+    }
 }
 
 private fun buildHighlightedAnnotatedString(
@@ -1254,7 +1261,9 @@ private fun DefaultParagraph(
             key(index) {
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val reportLayout = rememberGitHubTextLayout("source:$lineOffset:$index", lineOffset + range.first, firstAppearanceAddsLines = index == 0)
-                MarkdownText(page, node, Modifier, style, onTextLayout = { result, _ -> reportLayout(result) }, sourceContent = content)
+                ResponsePage("prose:$lineOffset:$index", page, style) { marked ->
+                    MarkdownText(marked, node, Modifier, style, onTextLayout = { result, _ -> reportLayout(result) }, sourceContent = content)
+                }
             }
         }
         if (!completeContent && visiblePages < pages.size) {

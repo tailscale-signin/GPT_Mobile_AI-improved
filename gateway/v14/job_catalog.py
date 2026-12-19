@@ -150,6 +150,8 @@ def catalog(conversations, engineering, principal, ownership, cursor=None, limit
     now = conversations.now()
     from v14.queue_observation import catalog_observations
     queue_observations = catalog_observations(conversations.runtime, engineering, now)
+    observe_preparation = getattr(getattr(conversations.runtime, 'gateway_service', None), 'model_preparation_observations', None)
+    preparing = observe_preparation() if callable(observe_preparation) else set()
     def read(db):
         gateway_id = conversations.identity(db)
         permissions = [principal.local_admin or 'jobs' in principal.scopes, principal.local_admin or 'engineering' in principal.scopes]
@@ -196,7 +198,12 @@ def catalog(conversations, engineering, principal, ownership, cursor=None, limit
         page = [catalog_row(db, family, jid, principal.id, now) for _, family, jid in page_keys[:limit]]
         for item in page:
             queued = queue_observations.get((item['job_kind'], item['job_id']))
-            if queued and item['state'] in {'queued', 'running'}:
+            # Only the current generation owns this observation. A reserved
+            # worker waiting for a local model has no worker-queue position.
+            if (item['job_kind'] == 'generation' and item['state'] == 'queued' and
+                    item.get('generation') and (item['job_id'], item['generation']) in preparing):
+                item.update(queue_reason='model_preparation', phase='preparing_model')
+            elif queued and item['state'] in {'queued', 'running'}:
                 item.update(queue_position=queued['position'], queue_observation=queued)
                 if queued['scope'] == 'inference_lane':
                     item.update(state='queued', scheduling_state='queued', queue_reason='model_capacity')

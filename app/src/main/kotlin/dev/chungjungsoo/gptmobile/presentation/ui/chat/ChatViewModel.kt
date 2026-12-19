@@ -1585,7 +1585,7 @@ class ChatViewModel @Inject constructor(
                                 val gatewayRoute = knownGatewayProfiles?.matchingRoute(profile, liveProfiles.values.toList())
                                     ?: profile.takeIf { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, liveFeatures.gatewayExclusiveConnections) }
                                 require(gatewayRoute != null) { "Check this Gateway profile's connection before starting. Your draft is kept." }
-                                val model = _chatPlatformModels.value[profile.uid] ?: profile.model
+                                val model = resolvePlatformModel(profile).model
                                 val scope = knownGatewayProfiles?.verifiedScope(requireNotNull(gatewayRoute))
                                 val accepted = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(profile, model, scope?.gatewayId, scope?.principalId, knownGatewayProfiles?.rememberedInstance(gatewayRoute))
                                 // The common composer keeps its normal draft. Only
@@ -1668,7 +1668,7 @@ class ChatViewModel @Inject constructor(
                                 attempt.finish("GATEWAY_WORKFLOW_UNSUPPORTED")
                                 return@launch
                             }
-                            val model = _chatPlatformModels.value[profile.uid] ?: profile.model
+                            val model = resolvePlatformModel(profile).model
                             val originalRoute = routes.getValue(profile.uid)
                             val scope = knownGatewayProfiles.verifiedScope(originalRoute)
                             val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(
@@ -1772,6 +1772,23 @@ class ChatViewModel @Inject constructor(
             }
         }
         val localAcknowledgement = acceptedTools.github != null && attachments.isEmpty() && CurrentRequestContract.from(questionText).conversational
+        if (!gatewayQueued && !localAcknowledgement && acceptedTools.combined == null) {
+            val missingModel = _platformsInApp.value.firstOrNull { profile ->
+                profile.uid in acceptedProfiles &&
+                    profile.uid !in _disabledPlatformUids.value &&
+                    dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.supportsConnection(profile) &&
+                    resolvePlatformModel(profile, acceptedModels).model.isBlank() &&
+                    (
+                        reasoningCapabilities?.recognizesGateway(profile) == true ||
+                            dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl) in featureSettings.value.gatewayExclusiveConnections
+                        )
+            }
+            if (missingModel != null) {
+                _attachmentNotice.value = "Select a model for ${missingModel.name} in AI Profile Settings. Your draft is kept."
+                attempt.finish("VALIDATION_REJECTED")
+                return
+            }
+        }
         val unavailable = if (acceptedTools.combined != null || localAcknowledgement) emptyList() else _platformsInApp.value.filter { it.uid in acceptedProfiles && (acceptedTools.combined != null || it.uid !in _disabledPlatformUids.value) }.map { it.copy(model = acceptedModels[it.uid] ?: it.model) }.filter { rejectUnavailableFreeProfile(it) }
         if (unavailable.isNotEmpty()) {
             attempt.finish("PROFILE_UNAVAILABLE")

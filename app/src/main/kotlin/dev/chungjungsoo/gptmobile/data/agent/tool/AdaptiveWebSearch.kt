@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import java.net.URI
 import java.util.Locale
@@ -235,6 +237,26 @@ internal suspend fun admitSearchTransport(): Boolean {
 internal object SearchAllowanceFinalization {
     private val pageCodes = setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED")
     private val budgetCodes = pageCodes + "SEARCH_EFFORT_EXHAUSTED"
+
+    // A search can spend its last physical request while returning useful evidence.
+    // Remove only exhausted tools before the next proposal. Keep independently funded
+    // readers, unrelated tools and the original receipts available to the answer writer.
+    fun spentTools(tools: Map<String, AgentTool>, policy: AdaptiveWebSearch?): Set<String> {
+        val searchesSpent = policy != null && policy.usedSearches >= policy.dispatches
+        val pagesSpent = policy != null && policy.usedPages >= policy.pages
+        return tools.filterValues { tool ->
+            val capabilities = tool.definition.capabilities
+            val search = AgentToolCapability.WEB_SEARCH in capabilities
+            val reader = AgentToolCapability.PAGE_READER in capabilities
+            when {
+                tool.ordinaryResultAllowanceSpent -> true
+                search && reader -> searchesSpent && pagesSpent
+                search -> searchesSpent
+                reader -> pagesSpent
+                else -> false
+            }
+        }.keys
+    }
 
     fun shouldFinalize(previousCodes: Collection<String?>, current: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolResult>): Boolean {
         if (current.isEmpty() || current.any { !it.isError || it.dispatched || it.errorCode !in budgetCodes }) return false

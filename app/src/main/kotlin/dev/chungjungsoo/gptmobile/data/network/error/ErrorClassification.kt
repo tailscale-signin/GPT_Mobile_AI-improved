@@ -87,6 +87,7 @@ object ErrorClassification {
 
         val localFailure = causes.firstNotNullOfOrNull { cause ->
             when (cause) {
+                is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected -> ErrorCategory.REQUEST_REJECTED to cause.reason.guidance
                 is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure -> ErrorCategory.LOCAL_STORAGE_FAILURE to cause.message.orEmpty()
                 is dev.chungjungsoo.gptmobile.data.network.FreeAttachmentsRejected -> ErrorCategory.REQUEST_REJECTED to cause.message.orEmpty()
                 is dev.chungjungsoo.gptmobile.data.network.QueueHttpRejection -> ErrorCategory.REQUEST_REJECTED to cause.rejection.message()

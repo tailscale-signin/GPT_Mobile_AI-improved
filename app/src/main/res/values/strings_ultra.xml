@@ -1,0 +1,28 @@
+<resources>
+    <string name="ultra_tab">ULTRA</string>
+    <string name="ultra_profile_title">ULTRA 1.0</string>
+    <string name="ultra_profile_summary">Choose specialist models and set execution limits</string>
+    <string name="ultra_team_summary">Review the team, permissions and limits</string>
+    <string name="ultra_description">%1$s writes the final answer. In ordinary chat, a team can analyze the request and challenge the draft before the answer is written.</string>
+    <string name="ultra_participate">Use ULTRA for this profile</string>
+    <string name="ultra_participate_hint">Allow help within global and chat permissions.</string>
+    <string name="ultra_global">Open global settings</string>
+    <string name="ultra_assignments">Agent assignments</string>
+    <string name="ultra_team">Use a specialist team</string>
+    <string name="ultra_team_hint">Run each role in order, once per preparation.</string>
+    <string name="ultra_planner">Planner · optional</string>
+    <string name="ultra_analyst">Analyst · draft a solution</string>
+    <string name="ultra_critic">Critic · check and correct the draft</string>
+    <string name="ultra_skip">Skip planning</string>
+    <string name="ultra_choose">Choose a model</string>
+    <string name="ultra_blocked">Already assigned, unavailable or blocked by policy</string>
+    <string name="ultra_privacy">Each agent receives the task and earlier drafts. Cloud profiles may charge separately. Specialists cannot use tools. A configured independent reviewer checks the final brief.</string>
+    <string name="ultra_inherited">Your saved helper or custom plan stays active when permitted. Turning off the team keeps your assignments.</string>
+    <string name="ultra_limits">Execution limits</string>
+    <string name="ultra_tokens">Output tokens per specialist</string>
+    <string name="ultra_duration">Team deadline in seconds</string>
+    <string name="ultra_tools">Enable the profile and allow ULTRA in Tools.</string>
+    <string name="ultra_master_off">Enable ULTRA in global settings to use this team.</string>
+    <string name="ultra_profile_off">Turn on ULTRA for this profile to use the team.</string>
+    <string name="ultra_preview">Up to %1$d model calls including any review, %2$d tokens per specialist and %3$d seconds total. Model limits may reduce these amounts.</string>
+</resources>

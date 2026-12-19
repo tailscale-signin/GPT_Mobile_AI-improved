@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -16,6 +20,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
+    @Test fun exhaustedBindingsAreRemovedWithoutBorrowingCallsFromAnotherLane() {
+        fun tool(name: String, vararg capabilities: AgentToolCapability, spent: Boolean = false) = object : AgentTool {
+            override val definition = AgentToolDefinition(name, "fixture", buildJsonObject {}, capabilities = capabilities.toSet())
+            override val ordinaryResultAllowanceSpent = spent
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Checking availability must not execute a tool")
+        }
+        val tools = listOf(
+            tool("mcp", spent = true),
+            tool("unrelated"),
+            tool("engine", AgentToolCapability.WEB_SEARCH),
+            tool("reader", AgentToolCapability.PAGE_READER),
+            tool("both", AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)
+        ).associateBy { it.definition.name }
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 1, 1, 10, 1000)
+        assertEquals(setOf("mcp"), SearchAllowanceFinalization.spentTools(tools, null))
+        assertEquals(setOf("mcp"), SearchAllowanceFinalization.spentTools(tools, policy))
+        assertTrue(policy.reserveSearch())
+        assertEquals(setOf("mcp", "engine"), SearchAllowanceFinalization.spentTools(tools, policy))
+        assertTrue(policy.reservePage())
+        assertEquals(setOf("mcp", "engine", "reader", "both"), SearchAllowanceFinalization.spentTools(tools, policy))
+        assertEquals(1, policy.usedSearches)
+        assertEquals(1, policy.usedPages)
+    }
+
     @Test fun exhaustedSearchFinalizesWithoutSpendingUnusedPageAllowance() {
         fun blocked(code: String) = dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error("call", code, "Allowance reached")
         val search = blocked("SEARCH_EFFORT_EXHAUSTED")

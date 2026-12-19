@@ -7,6 +7,46 @@ namespace Gateway.Desktop.Core;
 /// <summary>Keep list visibility separate from host authority and confirmed cancellation.</summary>
 public static class JobQueuePresentation
 {
+    public static string QueueStage(JsonObject row)
+    {
+        if (row.Text("state", "") != "queued" || row.Flag("cancellation_requested")) return "";
+        string kind = row.Text("job_kind", "");
+        if (kind == "generation" && row.Text("phase", "") == "preparing_model" && row.Text("queue_reason", "") == "model_preparation")
+            return "Preparing model";
+        var observation = row.Object("queue_observation");
+        if (observation.Number("observed_at") is not double observed || !double.IsFinite(observed) ||
+            observed != row.Number("server_now") || string.IsNullOrWhiteSpace(observation.Text("revision", "")) ||
+            string.IsNullOrWhiteSpace(observation.Text("resource_id", ""))) return "";
+        string lane = observation.Text("lane", "");
+        string queue = observation.Text("scope", "") switch
+        {
+            "generation_workers" when kind == "generation" => "Chat worker",
+            "engineering_workers" when kind == "engineering" => "Engineering worker",
+            "inference_lane" when lane == "interactive" => "Interactive model",
+            "inference_lane" when lane == "background" => "Background model",
+            "inference_lane" when lane == "verification" => "Verification model",
+            "inference_lane" when lane == "maintenance" => "Maintenance model",
+            _ => ""
+        };
+        if (queue.Length == 0 || observation.Number("position") is not double rank || rank < 1 || rank > int.MaxValue ||
+            rank != Math.Truncate(rank) || row.Number("queue_position") != rank) return "";
+        return $"{queue} · #{rank:0}";
+    }
+
+    public static string QueueGuidance(JsonObject row)
+    {
+        if (row.Text("state", "") != "queued" || row.Flag("cancellation_requested")) return "";
+        string stage = QueueStage(row);
+        if (stage == "Preparing model") return "Gateway is preparing the selected model in the background. You can close this window.";
+        if (stage.Length > 0) return "Position applies to this queue only. Other workers can run in parallel.";
+        if (row.Text("queue_reason", "") == "model_capacity") return "Waiting for model capacity. No single position is available.";
+        if (row.Text("queue_reason", "") == "ci_wait") return "Waiting for repository checks.";
+        if (row.Text("queue_reason", "") == "automatic_retry" && row.Number("provider_retry_at") is double retry &&
+            row.Number("server_now") is double observed && retry > observed && double.IsFinite(retry - observed))
+            return $"Provider cooldown · next attempt in {Math.Ceiling(retry - observed):0} seconds at last refresh.";
+        return "";
+    }
+
     public static bool Terminal(JsonObject row)
     {
         if (row.Text("phase", "").ToUpperInvariant() is "TIMED_OUT" or "RECONCILE_REQUIRED") return false;

@@ -1,0 +1,92 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class ResponseActionsInstrumentedTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val identity = mutableStateOf("revision 1")
+    private var nestedClicks = 0
+    private var actionClicks = 0
+
+    private fun showReply() {
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost(
+                    identity.value,
+                    listOf(BubbleAction("Edit reply", Icons.Rounded.Edit) { actionClicks++ }),
+                    persistentChatId = null,
+                    allowHighlight = true
+                ) {
+                    Column {
+                        ResponseDocument(identity.value) {
+                            ResponsePage("body", AnnotatedString("Word Word"), MaterialTheme.typography.bodyLarge) {
+                                Text(it, Modifier.fillMaxWidth().testTag("body"))
+                            }
+                        }
+                        TextButton(onClick = { nestedClicks++ }) { Text("Citation") }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun shortTapRevealsActionButChildTapAndLongPressDoNot() {
+        showReply()
+        compose.onNodeWithTag("response_actions").assertDoesNotExist()
+        compose.onNodeWithText("Citation").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(1, nestedClicks) }
+        compose.onNodeWithTag("response_actions").assertDoesNotExist()
+        compose.onNodeWithTag("body").performTouchInput {
+            down(center)
+            advanceEventTime(1200)
+            up()
+        }
+        compose.onNodeWithTag("response_actions").assertDoesNotExist()
+        compose.onNodeWithTag("body").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Edit reply").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, actionClicks) }
+        compose.onNodeWithTag("response_actions").assertDoesNotExist()
+    }
+
+    @Test fun markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark() {
+        showReply()
+        compose.onNodeWithTag("body").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Highlight").performClick()
+        compose.onNodeWithTag("response_highlight_editor").performClick()
+            .performSemanticsAction(SemanticsActions.SetSelection) { it(5, 9, false) }
+        compose.onNodeWithText("Highlight").performClick()
+        val marked = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals("Word Word", marked.text)
+        assertEquals(5, marked.spanStyles.single().start)
+        assertEquals(9, marked.spanStyles.single().end)
+        compose.runOnIdle { identity.value = "revision 2" }
+        compose.onNodeWithTag("response_actions").assertDoesNotExist()
+        val clean = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(0, clean.spanStyles.size)
+    }
+}

@@ -221,6 +221,9 @@ internal object ToolReportDiagnostics {
             put("search_failure_observation", observation)
             val receipt = requireNotNull(result.executionReceipt)
             putAll(SearchFailureReport.recoveryFields(event.modelToolName, event.callId, result))
+            if (result.errorCode == "SEARCH_EFFORT_EXHAUSTED" && !result.dispatched) {
+                put("tool_budget_phase", "BEFORE_DISPATCH")
+            }
             if (receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION")) {
                 fun count(key: String) = (receipt[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0..1024 }
                 val attempted = count("attemptCount")

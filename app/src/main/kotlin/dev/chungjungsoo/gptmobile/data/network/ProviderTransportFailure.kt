@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -55,7 +56,31 @@ internal fun providerTransportFailureDetails(
         // remains owned by the caller (for example an observed provider limit).
         val transportAllowsReplay = classification.causeChainComplete && kind != NetworkFailureKind.TLS && kind != NetworkFailureKind.CANCELLED
         put("request_replay_allowed", !requiresReconciliation && transportAllowsReplay && replayAllowed && details?.get("request_replay_allowed") != JsonPrimitive(false))
-        put("logical_continuation_allowed", !requiresReconciliation && kind.retryable && details?.get("logical_continuation_allowed") != JsonPrimitive(false))
+        // An unsent admission failure has no transport retry decision. Preserve the
+        // planner's opportunity to submit a strictly smaller request without ever
+        // granting replay, overriding a producer veto or continuing a partial stream.
+        val localReplan = !dispatched &&
+            !requiresReconciliation &&
+            !receivedPayload &&
+            !receivedVisibleText &&
+            !generationCompleted &&
+            timing == null &&
+            (httpAttempt == null || httpAttempt.phase == HttpAttemptPhase.NOT_OBSERVED) &&
+            classification.causeChainComplete &&
+            kind == NetworkFailureKind.UNKNOWN &&
+            effectiveDispatch == JsonPrimitive(false) &&
+            details != null &&
+            details["attempt_dispatch_state"] == JsonPrimitive("NOT_DISPATCHED") &&
+            details["request_replay_allowed"] == JsonPrimitive(false) &&
+            details["logical_continuation_allowed"] == null &&
+            when (error) {
+                is RequestCapacityException -> error.code in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")
+                is RequestByteLimitException -> details["payload_replan_allowed"] == JsonPrimitive(true)
+                else -> false
+            }
+        if (!localReplan) {
+            put("logical_continuation_allowed", !requiresReconciliation && kind.retryable && details?.get("logical_continuation_allowed") != JsonPrimitive(false))
+        }
         put("partial_output_preserved", receivedPayload)
         put("visible_output_preserved", receivedVisibleText)
         // Dispatch/acceptance are boundary observations. They do not turn an

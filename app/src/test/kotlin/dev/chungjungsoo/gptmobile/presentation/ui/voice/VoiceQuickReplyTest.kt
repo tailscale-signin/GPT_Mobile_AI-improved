@@ -17,4 +17,11 @@ class VoiceQuickReplyTest {
         assertTrue(code.all { it.prompt.contains("Do not take external actions") })
         assertTrue((code.size in 2..5) && (health.size in 2..5))
     }
+
+    @Test fun contextualOptionsWorkAcrossPortugueseAndFrenchTurns() {
+        assertEquals("Show code", voiceQuickReplies("Esta função é útil.")[3].label)
+        assertEquals("Sources", voiceQuickReplies("Les études récentes indiquent…")[3].label)
+        assertEquals("Compare", voiceQuickReplies("Há várias opções.")[3].label)
+        assertEquals("Risks", voiceQuickReplies("Les symptômes sont variables.")[3].label)
+    }
 }

@@ -204,7 +204,7 @@ internal object ToolFailureMetadata {
             put("dispatched", normalized.dispatched)
             put("phase", if (normalized.dispatched) "tool_execution" else "tool_precheck")
             put("retryable", retryable(classified))
-            put("requires_reconciliation", normalized.errorCode in ToolResultEnvelope.unknownOutcomeCodes)
+            put("requires_reconciliation", ToolReconciliationEvidence.requiresRetainedReconciliation(normalized))
             if (observedGitHubPrecheck(classified)) put("failed_stage", "tool_precheck")
         }
         // Domain receipts carry stronger remote-state evidence and must keep every existing field.

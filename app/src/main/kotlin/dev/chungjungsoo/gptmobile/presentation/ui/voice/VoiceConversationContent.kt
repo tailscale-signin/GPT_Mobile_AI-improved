@@ -216,6 +216,10 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                         if (!state.translationMode &&
                             state.quickReplies &&
                             state.session.followUpsReady &&
+                            state.session.replyComplete &&
+                            !state.session.hasDraft &&
+                            !state.session.awaitingReply &&
+                            (state.session.phase == VoicePhase.PAUSED || state.session.transcript.isBlank()) &&
                             state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING)
                         ) {
                             VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp)
@@ -265,7 +269,7 @@ private fun VoiceTranslationSource(prompt: VoiceTranslationPrompt?, timing: Voic
 @Composable
 private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Boolean, modifier: Modifier, visible: Boolean = true) {
     val current = state.session
-    var previous by remember { mutableStateOf<VoiceState?>(null) }
+    var previous by remember(state.translationMode, state.selectedProfileId) { mutableStateOf<VoiceState?>(null) }
     if (current.reply.isNotBlank() && (previous?.reply != current.reply || previous?.readingDetails != current.readingDetails)) {
         SideEffect {
             previous = VoiceState(reply = current.reply, readingDetails = current.readingDetails, replyComplete = true, captionPresentationId = current.captionPresentationId)
@@ -274,6 +278,8 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
     if (!visible) return
     val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
     if (state.translationMode) {
+        val showingPrevious = current.reply.isBlank()
+        val label = if (showingPrevious) "Previous translation" else "Translation"
         var fullScreen by remember { mutableStateOf(false) }
         if (fullScreen) {
             androidx.compose.ui.window.Dialog(
@@ -283,7 +289,8 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
                         TextButton(onClick = { fullScreen = false }) { Text("Close") }
-                        if (state.bilingualTranslation) {
+                        if (showingPrevious) Text(label, style = MaterialTheme.typography.labelMedium)
+                        if (!showingPrevious && state.bilingualTranslation) {
                             state.session.translationPrompt?.text?.let {
                                 Text(it, style = MaterialTheme.typography.bodyLarge)
                             }
@@ -294,7 +301,7 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
             }
         }
         Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-            Text("Translation", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(display.reply, Modifier.testTag("voice_caption_text"), style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), color = MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = { fullScreen = true }) { Text("Full screen") }
         }

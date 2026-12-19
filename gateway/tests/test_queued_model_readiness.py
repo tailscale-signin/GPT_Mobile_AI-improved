@@ -9,6 +9,36 @@ from v14.execution_binding import ExecutionBindingError
 
 
 class QueuedModelReadinessTest(unittest.TestCase):
+    def test_router_read_retry_requires_no_dispatch_and_reuses_new_operation_while_loading(self):
+        service = Mock()
+        service.capabilities.selected_model.side_effect = [
+            {'modelState': 'UNLOADED'},
+            {'modelState': 'LOADING'},
+            {'modelState': 'LOADED', 'limitsVerified': True}
+        ]
+        done = {'state': 'METADATA_QUALIFIED', 'modelState': 'LOADED'}
+        failed = {'state': 'PRECHECK_REJECTED', 'dispatchState': 'NOT_DISPATCHED',
+                  'loadRequests': 0, 'failure': {'retryable': True}}
+        service.prepare.side_effect = [failed, done, done]
+        stop = Mock()
+        stop.is_set.return_value = False
+        runtime = SimpleNamespace(gateway_model_preparation=service, GATEWAY_INFERENCE_PROVIDER='LLAMA')
+        result = await_queued_model(runtime, 'precheck', 'model', 'owner', time.time() + 30,
+                                    authorized=lambda _: True, draining=lambda: False, cancelled=stop)
+        self.assertIsNone(result)
+        first, second, third = [call.args[2] for call in service.prepare.call_args_list]
+        self.assertNotEqual(first, second)
+        self.assertEqual(second, third)
+        for partial in (dict(failed, loadRequests=1), dict(failed, dispatchState='DISPATCHED'),
+                        dict(failed, failure={'retryable': False})):
+            service.prepare.reset_mock()
+            service.prepare.side_effect = [partial]
+            service.capabilities.selected_model.side_effect = [{'modelState': 'UNLOADED'}]
+            result = await_queued_model(runtime, 'precheck', 'model', 'owner', time.time() + 30,
+                                        authorized=lambda _: True, draining=lambda: False, cancelled=stop)
+            self.assertEqual(503, result[0])
+            self.assertEqual(1, service.prepare.call_count)
+
     def test_transient_metadata_failure_retries_without_loading_twice(self):
         service = Mock()
         service.capabilities.selected_model.side_effect = [

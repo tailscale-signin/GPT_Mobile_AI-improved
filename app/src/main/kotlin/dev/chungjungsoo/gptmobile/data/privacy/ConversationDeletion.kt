@@ -25,6 +25,7 @@ class ConversationDeletion @Inject constructor(private val database: ChatDatabas
             var externalFiles = 0
             var failedFiles = 0
             rooms.forEach {
+                if (!dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, it.id)) failedFiles++
                 dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureStorage.deleteChat(context, it.id)
                 settings?.prepareConversationCombinedDeletion(it.id)
                 combinedBudgetStore?.deleteConversation(it.id)

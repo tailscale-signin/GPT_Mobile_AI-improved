@@ -82,6 +82,30 @@ class ResearchSourceDiversityTest {
         assertEquals(duplicate, ranked.last())
     }
 
+    @Test fun deeperRankingGivesUnansweredQuestionsAnEarlyReadWithoutPromotingRetractedLeads() {
+        val questions = listOf(ResearchQuestion("Q1", "Device request limits"), ResearchQuestion("Q2", "Device restart recovery"))
+        val first = ResearchSource("S1", "https://one.example/a", "Device request limits", publicationType = "official documentation")
+        val similar = ResearchSource("S2", "https://two.example/b", "Device request limits", publicationType = "official documentation")
+        val gap = ResearchSource("S3", "https://three.example/c", "Device restart recovery")
+        val retracted = ResearchSource("S4", "https://four.example/d", "Device restart recovery", isRetracted = true)
+        val leads = listOf(first, similar, retracted, gap)
+        for (effort in IntelligenceEffort.entries) {
+            val order = ResearchSourceDiversity.prioritizeForQuestions(
+                leads,
+                emptyList(),
+                questions,
+                setOf("Q1", "Q2"),
+                true,
+                "Compare device behavior",
+                effort,
+                2026
+            )
+            val deep = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
+            assertEquals(if (deep) listOf(first, gap, similar, retracted) else listOf(first, similar, gap, retracted), order)
+            assertEquals(0, order.readableWorkCount())
+        }
+    }
+
     @Test fun fiveLevelsUseMetadataBeforeDeeperCaptureAnalysis() {
         val unrelated = source("S1", "https://one.example/a", "The report documents market prices and financial transactions.")
         val relevant = source("S2", "https://two.example/b", "Rainfall soil growth was measured across independent experimental plots.")

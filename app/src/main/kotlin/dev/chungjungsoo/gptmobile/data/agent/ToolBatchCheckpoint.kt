@@ -122,9 +122,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     @Serializable private data class Result(val body: String, val json: Boolean, val error: Boolean, val dispatched: Boolean, val code: String?, val callLimit: Boolean, val outputLimit: Boolean, val execution: JsonObject? = null, val sourceResultSha256: String? = null, val projectionSha256: String? = null, val outputBudgetScope: ToolOutputBudgetScope = ToolOutputBudgetScope.RUN) {
         private val measuredBodyDigest by lazy { dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body) }
         fun bodyDigest(): String = measuredBodyDigest
-        fun requiresReconciliation(): Boolean = code in ToolResultEnvelope.unknownOutcomeCodes ||
-            execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
-            GatewayOutcomeRecovery.requiresReconciliation("", code)
+        fun requiresReconciliation(): Boolean = ToolReconciliationEvidence.requiresRetainedReconciliation(code, execution, error)
 
         fun canProveDelivery(): Boolean = !error && !requiresReconciliation()
 

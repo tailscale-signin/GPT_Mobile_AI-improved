@@ -332,4 +332,20 @@ class TrustedSearchRecoveryTest {
         } catch (_: CancellationException) { }
         assertEquals(1, calls)
     }
+
+    @Test fun typedReadTimeoutKeepsSuccessfulSiblingWithoutGrantingReplay() = runBlocking {
+        for (effect in ToolOperationEffect.entries) {
+            val calls = AtomicInteger()
+            val timedOut = engine("timeout", effect) { id ->
+                calls.incrementAndGet()
+                val failed = AgentToolResult(id, ToolResultContent.Text("timed out"), true, dispatched = true, errorCode = "TIMEOUT_OUTCOME_UNKNOWN")
+                if (effect == ToolOperationEffect.READ_ONLY) failed else ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+            }
+            val good = engine("healthy") { success(it, "retained") }
+            val merged = MultiEngineSearchTool(listOf(timedOut, good)).execute("search", arguments)
+            assertEquals(1, calls.get())
+            assertTrue(payload(merged).toString().contains("https://example.org/retained"))
+            assertEquals(effect.name, effect != ToolOperationEffect.READ_ONLY, SearchFailureRecovery.requiresReconciliation(merged))
+        }
+    }
 }

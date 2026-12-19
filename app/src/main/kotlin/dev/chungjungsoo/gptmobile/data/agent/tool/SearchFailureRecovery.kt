@@ -48,7 +48,10 @@ internal object SearchFailureRecovery {
         return false
     }
 
-    fun requiresReconciliation(result: AgentToolResult): Boolean {
+    fun requiresReconciliation(result: AgentToolResult, approvedRead: Boolean = false): Boolean {
+        // Only the local engine binding can supply approval. Keep the original
+        // failed result and all retry vetoes even when its siblings can finish.
+        if (approvedRead && result.isError && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)) return false
         if (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes) return true
         val receipt = result.executionReceipt ?: return false
         if (receipt["requires_reconciliation"]?.let { it != JsonPrimitive(false) } == true) return true

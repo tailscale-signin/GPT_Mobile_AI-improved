@@ -719,6 +719,15 @@
     <string name="tool_policy_reads">Trusted read tools, one exact name per line</string>
     <string name="tool_policy_note">Read only blocks unlisted tools. Ask before writes requests approval for unlisted tools. Trusted allows all actions. Server labels alone never grant read access.</string>
     <string name="message_actions">Message actions</string>
+    <string name="response_hide_actions">Hide message actions</string>
+    <string name="response_highlight">Highlight</string>
+    <string name="response_highlight_help">Touch and hold a word, then adjust the selection. Highlights stay on this device.</string>
+    <string name="response_highlight_temporary">Touch and hold a word, then adjust the selection. Highlights are temporary in this chat.</string>
+    <string name="response_erase_highlight">Erase</string>
+    <string name="response_clear_highlights">Clear highlights</string>
+    <string name="response_highlights_load_failed">Could not load saved highlights. Reopen the chat to try again.</string>
+    <string name="response_highlights_save_failed">Could not save this change. Reopen the chat to reload your highlights.</string>
+    <string name="response_highlights_limit">This reply has reached its highlight limit. Erase a highlight to add another.</string>
     <string name="expanded_state">Expanded</string>
     <string name="collapsed_state">Collapsed</string>
     <string name="mcp_input_dialog_label_1">MCP server requests information</string>
@@ -784,7 +793,7 @@
     <string name="free_ai_model">Model: %1$s</string>
     <string name="free_ai_memory_off">Memory is always off</string>
     <string name="free_ai_memory_description">Free profiles do not capture or recall saved facts, workspace knowledge, or connected memory.</string>
-    <string name="free_ai_public_prompts">Use public, non-sensitive prompts. Personal files, location, connected tools, and model delegation stay off. Free availability and limits can change.</string>
+    <string name="free_ai_public_prompts">Use public, non-sensitive prompts. Personal files, location, connected tools, and ULTRA stay off. Free availability and limits can change.</string>
     <string name="free_ai_kilo_description">Automatic free model · up to 200 requests per hour per IP. Public web tools supported.</string>
     <string name="free_ai_pollinations_description">Legacy text chat · replies arrive when complete. One request at a time; availability may change.</string>
     <string name="free_ai_ovh_description">Text chat and public web tools · 2 requests per minute per IP and model.</string>
@@ -831,7 +840,7 @@
     <string name="settings_category_experience">Experience</string>
     <string name="settings_category_data">Diagnostics &amp; Data</string>
     <string name="settings_profiles">AI Profiles</string>
-    <string name="settings_delegation">Model Delegation</string>
+    <string name="settings_delegation">ULTRA 1.0</string>
     <string name="settings_memory">Memory</string>
     <string name="settings_workspace">GitHub Workspace</string>
     <string name="settings_advanced">Advanced Settings</string>

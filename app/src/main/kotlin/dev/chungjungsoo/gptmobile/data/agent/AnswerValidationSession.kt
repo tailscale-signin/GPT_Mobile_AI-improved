@@ -1,5 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
+import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
+import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
+import dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails
+import dev.chungjungsoo.gptmobile.data.network.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -98,14 +103,28 @@ internal class AnswerValidationSession(
             var mixedLineage = false
             try {
                 flow { emitAll(active.streamRound(if (attempt == 0) tools else emptyList(), if (attempt == 0) exchanges else emptyList())) }.catch { error ->
-                    if (error is CancellationException) throw error
+                    if (error is CancellationException || error is VirtualMachineError || error is ThreadDeath) throw error
+                    // The primary runner owns the bounded correction for a rejected
+                    // tool batch. A private rewrite or an interrupted draft never
+                    // acquires a new tool round through this path.
+                    if (failure == null &&
+                        !completed &&
+                        !toolRound &&
+                        text.isEmpty() &&
+                        attempt == 0 &&
+                        control == null &&
+                        tools.isNotEmpty() &&
+                        !active.handlesToolsInternally &&
+                        (error is ToolBatchOversizeException || error is ToolDefinitionsRejectedException)
+                    ) {
+                        throw error
+                    }
                     emit(
-                        failure ?: AgentFailureEvidence.exception(error, text.isNotEmpty()) ?: validationFailure(
-                            "PROVIDER_INVOCATION_FAILED",
-                            "The answer provider could not finish its response. The draft is retained.",
-                            "response_stream",
+                        failure ?: AgentFailureEvidence.exception(error, text.isNotEmpty()) ?: streamFailure(
+                            error,
                             candidateLineage?.takeUnless { mixedLineage }?.invocationId,
-                            error
+                            partial = attempt == 0 && text.isNotEmpty(),
+                            localAdmission = attempt == 0 && control == null && !completed && !toolRound && text.isEmpty()
                         )
                     )
                 }.collect { event ->
@@ -264,11 +283,34 @@ internal class AnswerValidationSession(
         }
     }
 
+    private fun streamFailure(error: Throwable, invocationId: String?, partial: Boolean, localAdmission: Boolean): ProviderEvent.Failed {
+        if (localAdmission && error is RequestCapacityException) {
+            providerExceptionDetails(error, partialOutput = false)?.let {
+                return ProviderEvent.Failed(it.message, errorCode = it.code, failureDetails = it.failureDetails, invocationId = invocationId)
+            }
+        }
+        // Only a typed transport exception can identify why a response ended.
+        // Neither visible text nor an invocation ID authorizes replay.
+        val kind = if (error is java.io.IOException) networkFailureKind(error) else NetworkFailureKind.UNKNOWN
+        val interrupted = kind == NetworkFailureKind.ABORTED
+        val code = when {
+            interrupted -> "INCOMPLETE_PROVIDER_STREAM"
+            kind == NetworkFailureKind.UNKNOWN -> "PROVIDER_INVOCATION_FAILED"
+            else -> kind.code
+        }
+        val message = when {
+            kind != NetworkFailureKind.UNKNOWN -> kind.userMessage(partial, failure = error)
+            partial -> "The answer provider stopped before finishing. The partial draft is retained."
+            else -> "The answer provider stopped before returning an answer. Saved work is retained."
+        }
+        return validationFailure(code, message, "response_stream", invocationId, error, partial)
+    }
+
     private class AnswerValidationCapacityExceeded : IllegalStateException("ANSWER_VALIDATION_CAPACITY")
 
     private class AnswerRevisionOwnerChanged : IllegalStateException("ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved.")
 
-    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null, cause: Throwable? = null) = ProviderEvent.Failed(
+    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null, cause: Throwable? = null, partial: Boolean? = null) = ProviderEvent.Failed(
         message,
         errorCode = code,
         taskOutcome = "PARTIAL",
@@ -280,7 +322,9 @@ internal class AnswerValidationSession(
             // provider response or a dispatched request.
             put("failure_origin", if (stage == "answer_review") "APPLICATION" else "UNKNOWN")
             put("retryable", false)
+            put("request_replay_allowed", false)
             put("logical_continuation_allowed", false)
+            partial?.let { put("partial_output_preserved", it) }
         }
     )
 }

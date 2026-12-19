@@ -70,6 +70,30 @@ class AndroidResearchWorkflowTest {
         assertEquals(listOf("https://first.example/a"), readUrls)
     }
 
+    @Test fun occupiedFirstLeaseDoesNotHideAnotherPageOnTheSameHost() = runBlocking {
+        val releases = mutableListOf<String>()
+        val claims = mutableListOf<String>()
+        val journal = object : Journal() {
+            override fun claimWork(key: String, leaseMillis: Long): Boolean {
+                claims += key
+                return !key.endsWith("/1")
+            }
+            override fun releaseWork(key: String) {
+                releases += key
+            }
+        }
+        val readUrls = mutableListOf<String>()
+        val read = reader { id, args ->
+            readUrls += args.getValue("url").jsonPrimitive.content
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", passage) }), false)
+        }
+        AndroidResearchWorkflow(config(1), listOf(search(2), read), ::model, journal)
+            .run("Research device request limits", "leased-reader")
+        assertEquals(listOf("https://example.org/research/2"), readUrls)
+        assertEquals(listOf("1", "2"), claims.map { it.substringAfterLast('/') })
+        assertEquals(listOf(claims.last()), releases)
+    }
+
     @Test fun acceptedEffortWithoutAnOwnedLedgerStopsBeforeAnyResearchDispatch() = runBlocking {
         val journal = object : ResearchJournal {
             override suspend fun load(): ResearchSnapshot? = null

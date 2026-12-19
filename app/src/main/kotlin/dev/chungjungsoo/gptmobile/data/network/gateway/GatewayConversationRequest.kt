@@ -6,10 +6,31 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** The command ID is frozen together with the metadata that will be sent on this attempt. */
+/** Only application-owned messages cross the provider boundary. */
+internal class GatewayTurnRejected(val reason: Reason, cause: Throwable? = null) : IllegalStateException(reason.guidance, cause) {
+    enum class Reason(val code: String, val guidance: String) {
+        MODEL("SELECTED_MODEL_NOT_AVAILABLE", "Select a model in the Gateway profile before sending. No model request was sent."),
+        OWNER("ENGINEERING_STATE_OR_INPUT_CHANGED", "Reopen the original chat and check its Gateway profile and pending jobs. No model request was sent."),
+        CALLBACK("GATEWAY_UNSUPPORTED_CONTRACT", "Gateway history is unavailable and no model request was sent. Reopen the chat to reconnect.")
+    }
+
+    fun details() = buildJsonObject {
+        put("failed_stage", "conversation_admission")
+        put("failure_origin", "APPLICATION")
+        put("attempt_dispatch_state", "NOT_DISPATCHED")
+        put("dispatched", false)
+        put("remote_acceptance", "NO")
+        put("request_replay_allowed", false)
+        put("logical_continuation_allowed", false)
+        put("retryable", false)
+        put("recovery_action", "RETRY_AFTER_CONFIGURATION_CHANGE")
+    }
+}
+
 internal class GatewayReservationFailure(cause: Throwable? = null, val operation: String = "reserve_command") :
     IllegalStateException(
         "Local reservation failed and no model request was sent. Reopen the chat and retry.",
@@ -40,7 +61,7 @@ internal data class GatewayConversationRequest(val payload: String, val commandI
     suspend fun beforeDispatch(config: ProviderRequestConfig) {
         if (commandId == null) return
         currentCoroutineContext().ensureActive()
-        val reserve = config.onGatewayCommandPrepared ?: throw GatewayReservationFailure()
+        val reserve = config.onGatewayCommandPrepared ?: throw GatewayTurnRejected(GatewayTurnRejected.Reason.CALLBACK)
         try {
             reserve(commandId)
             // A local reservation may finish under a non-cancellable database transaction.
@@ -53,7 +74,11 @@ internal data class GatewayConversationRequest(val payload: String, val commandI
                 runCatching { config.onGatewayCommandNotDispatched?.invoke(commandId) }
             }
             if (failure is kotlinx.coroutines.CancellationException || failure !is Exception) throw failure
-            throw (failure as? GatewayReservationFailure ?: GatewayReservationFailure(failure))
+            when (failure) {
+                is GatewayReservationFailure, is GatewayTurnRejected -> throw failure
+                is java.io.IOException, is android.database.sqlite.SQLiteException -> throw GatewayReservationFailure(failure)
+                else -> throw GatewayTurnRejected(GatewayTurnRejected.Reason.OWNER, failure)
+            }
         }
     }
 }
@@ -72,6 +97,10 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     if (payload == null) return GatewayConversationRequest(serialized)
     val key = config.gatewayConversationKey
     val persistent = gatewayStoresVisibleTurn(config)
+    if (persistent && "model" in payload) {
+        val selected = (payload["model"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        if (!validGatewayAvailabilityModel(selected)) throw GatewayTurnRejected(GatewayTurnRejected.Reason.MODEL)
+    }
     // A changed tool-stage payload gets its own command; transport retries of
     // the same accepted payload retain the exact command identity.
     val commandId = if (persistent) {

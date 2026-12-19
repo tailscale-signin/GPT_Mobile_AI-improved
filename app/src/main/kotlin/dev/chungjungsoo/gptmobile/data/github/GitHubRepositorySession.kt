@@ -169,7 +169,21 @@ internal class GitHubRepositorySession(
         val scope = blobScope(context)
         val key = "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}"
         val bounded = retainedTree(context) ?: run {
-            val response = GitHubRepositoryIndex.checkedTree(request("${root(context.owner, context.repo)}/git/trees/${context.treeSha}?recursive=1").jsonObject, context.treeSha)
+            val response = try {
+                GitHubRepositoryIndex.checkedTree(request("${root(context.owner, context.repo)}/git/trees/${context.treeSha}?recursive=1").jsonObject, context.treeSha)
+            } catch (tooLarge: GitHubResponseTooLarge) {
+                // The transport cap also applies to HTTP 200. Start discovery
+                // at the same immutable root. No bytes from the oversized
+                // response are retained or used as an empty tree observation.
+                if (!continueDiscovery) throw tooLarge
+                return@run PhoneRepositoryTreeDiscovery.initial(
+                    buildJsonObject {
+                        put("tree", JsonArray(emptyList()))
+                        put("truncated", true)
+                    },
+                    context.treeSha
+                )
+            }
             PhoneRepositoryTreeDiscovery.initial(response, context.treeSha).also { store.write(scope, key, it) }
         }
         if (!continueDiscovery) return bounded
@@ -2640,9 +2654,17 @@ internal class GitHubRepositorySession(
 
     private suspend fun changed(context: GitHubTaskSnapshot, args: JsonObject): JsonObject {
         val baseRef = args.s("base").also { require(it.isNotBlank()) }
-        val response = request("${root(context.owner, context.repo)}/commits/${GitHubWorkspaceClient.segment(baseRef)}").jsonObject
-        val base = context.copy(commitSha = response.s("sha"), treeSha = response["commit"]!!.jsonObject["tree"]!!.jsonObject.s("sha"))
-        require(base.commitSha.sha() && base.treeSha.sha())
+        val repository = root(context.owner, context.repo)
+        // Git's immutable commit resource excludes the REST commit's file
+        // patches, which can overflow the read cap on large merges.
+        val immutableBase = baseRef.sha()
+        val endpoint = if (immutableBase) "git/commits" else "commits"
+        val response = request("$repository/$endpoint/${GitHubWorkspaceClient.segment(baseRef)}") as? JsonObject
+            ?: GitHubApiContract.invalidField("comparison_base:object")
+        val commit = if (immutableBase) response else response["commit"] as? JsonObject
+        val treeSha = (commit?.get("tree") as? JsonObject)?.s("sha").orEmpty()
+        val base = context.copy(commitSha = response.s("sha"), treeSha = treeSha)
+        if (!base.commitSha.sha() || !base.treeSha.sha()) GitHubApiContract.invalidField("comparison_base:commit_and_tree_sha")
         if (baseRef.sha() && !baseRef.equals(base.commitSha, true)) {
             throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The base commit returned for the tree comparison differs from the requested SHA.") })
         }
@@ -2650,7 +2672,15 @@ internal class GitHubRepositorySession(
         val newTree = tree(context, continueDiscovery = true)
         val before = oldTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
         val after = newTree["tree"]!!.jsonArray.map { it.jsonObject }.filter { it.s("type") in setOf("blob", "commit") }.associateBy { it.s("path") }
-        val changes = (before.keys + after.keys).sorted().filter { before[it]?.s("sha") != after[it]?.s("sha") || before[it]?.s("mode") != after[it]?.s("mode") }
+        val oldComplete = oldTree["truncated"] == JsonPrimitive(false)
+        val newComplete = newTree["truncated"] == JsonPrimitive(false)
+        // A missing path in an unfinished discovery is unknown, not a
+        // deletion or addition. Show only differences supported on both sides.
+        val changes = (before.keys + after.keys).sorted().filter { path ->
+            (oldComplete || path in before) &&
+                (newComplete || path in after) &&
+                (before[path]?.s("sha") != after[path]?.s("sha") || before[path]?.s("mode") != after[path]?.s("mode"))
+        }
         val window = GitHubComparisonPage.window(args, changes.size)
         val page = window.page
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
@@ -2702,7 +2732,13 @@ internal class GitHubRepositorySession(
             put("page", page)
             put("has_more", window.hasMore)
             put("files_truncated", window.hasMore)
-            put("tree_complete", oldTree["truncated"] == JsonPrimitive(false) && newTree["truncated"] == JsonPrimitive(false))
+            put("tree_complete", oldComplete && newComplete)
+            if (!oldComplete || !newComplete) {
+                put("file_inventory_complete", false)
+                put("files_total_scope", "CONFIRMED_DIFFERENCES_ONLY")
+                put("base_tree_complete", oldComplete)
+                put("head_tree_complete", newComplete)
+            }
             if (window.hasMore) {
                 put(
                     "continuation",

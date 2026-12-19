@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.research.EvidenceGainPolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchJournal
 import dev.chungjungsoo.gptmobile.data.research.ResearchPlanContract
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
+import dev.chungjungsoo.gptmobile.data.research.ResearchReaderWave
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.data.research.ResearchToolEvent
@@ -73,7 +74,6 @@ internal class AndroidResearchWorkflow(
     private var options = plan.settings.copy(maxPages = plan.sourceGoal)
     private var effortAllocation = plan.allocation(null)
     private var acceptedResearchEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
-    private var readerClaimLimit = Int.MAX_VALUE
     private var rootRuntime: dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntime? = null
 
     // Charge each logical provider/tool operation once; internal physical retries remain
@@ -326,7 +326,6 @@ internal class AndroidResearchWorkflow(
             )
             options = options.copy(reviewEvidence = accepted.verification || accepted.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT)
         }
-        readerClaimLimit = if (acceptedEffort == null) Int.MAX_VALUE else effortAllocation.readerConcurrency
         budget.ledger?.beginActive(monotonicMs())
         try {
             return journal?.withTaskLock(task) { runLocked(task, callId) } ?: runLocked(task, callId)
@@ -1154,15 +1153,23 @@ internal class AndroidResearchWorkflow(
                 state.task,
                 acceptedResearchEffort
             )
-                .distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
-            val claimed = batch.asSequence()
-                .filter { journal?.claimWork(it.equivalenceGroup.ifBlank { it.url }, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }
-                .take(readerClaimLimit).toList()
-            if (claimed.isEmpty()) break
-            checkpoint("Reading")
+            val wave = ResearchReaderWave(minOf(remaining, effortAllocation.readerConcurrency))
+            val claimed = mutableListOf<ResearchSource>()
             val completedAttempts = java.util.concurrent.ConcurrentLinkedQueue<AgentToolResult>()
             val completedEvents = java.util.concurrent.ConcurrentLinkedQueue<ResearchToolEvent>()
             try {
+                // Limit successful claims, not candidates. A sibling can own the
+                // highest-ranked work while an equally eligible lead is still free.
+                for (source in batch) {
+                    if (wave.full || journal?.stopRequested() == true) break
+                    val host = runCatching { URI(source.url).host }.getOrNull().orEmpty()
+                    val key = source.equivalenceGroup.ifBlank { source.url }
+                    if (wave.admit(host, key) { journal?.claimWork(it, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }) {
+                        claimed += source
+                    }
+                }
+                if (claimed.isEmpty()) break
+                checkpoint("Reading")
                 operation {
                     dev.chungjungsoo.gptmobile.data.research.completionPool(claimed, effortAllocation.readerConcurrency) { source ->
                         if (stopped() || !collecting()) return@completionPool

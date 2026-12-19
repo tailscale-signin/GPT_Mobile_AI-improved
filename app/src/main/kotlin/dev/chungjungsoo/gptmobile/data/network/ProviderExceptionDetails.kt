@@ -40,6 +40,15 @@ internal fun providerExceptionDetails(
 }
 
 private fun providerExceptionDetailsDirect(error: Exception, partialOutput: Boolean, nowMillis: Long, monotonicMillis: Long): ErrorDetail? {
+    if (error is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected) {
+        return ErrorDetail(
+            message = error.reason.guidance,
+            type = "local_admission",
+            code = error.reason.code,
+            retryable = false,
+            failureDetails = error.details()
+        )
+    }
     if (error is RequestByteLimitException) {
         return ErrorDetail(
             message = requireNotNull(error.message),

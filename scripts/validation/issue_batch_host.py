@@ -39,7 +39,7 @@ def whole(path, kind):
 def port(name, text):
     (src / name).write_text(text)
     receipt['ports'][name] = sha(text.encode())
-for name in ['IssueReport', 'IssueReportBatch', 'IssueReportOutbox', 'IssueReportRoute', 'IssueReportContext', 'IssueReportCodes', 'SearchFailureReport', 'RepositoryOperationReportContract', 'IssueReportGitHubSubmission']:
+for name in ['IssueReport', 'IssueReportBatch', 'IssueReportOutbox', 'IssueReportRoute', 'IssueReportContext', 'IssueReportCodes', 'SearchFailureReport', 'RepositoryOperationReportContract', 'IssueReportGrouping', 'IssueReportGitHubSubmission']:
     whole(base + name + '.kt', 'production_sha256')
 for name in ['IssueReportBatchTest', 'IssueReportBatchSubmissionTest', 'SearchFailureReportTest']:
     whole(tests + name + '.kt', 'test_sha256')
@@ -94,6 +94,10 @@ class AtomicFile(val baseFile: File) {
  fun delete() { baseFile.delete(); File(baseFile.path + ".bak").delete() }
 }
 ''')
+path = base + 'IssueReportDiagnostics.kt'
+raw = (root / path).read_text()
+voice_feature = next(line for line in raw.splitlines() if line.strip().startswith('const val VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE = '))
+receipt['slices'][path] = {'source_sha256': sha(raw.encode()), 'compiled_sha256': sha(voice_feature.encode()), 'scope': 'Exact voice feature name used for report service capability negotiation.'}
 port('DiagnosticPorts.kt', '''package dev.chungjungsoo.gptmobile.data.diagnostics
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -102,6 +106,7 @@ import kotlinx.serialization.json.*
  fun requiredServiceFeatures(): Set<String> = emptySet()
  fun requiredReporterVersion(): Int = 0
  companion object {
+''' + voice_feature + '''
   val modelPreparationReasonCodes: Set<String> = emptySet()
   fun fromJson(value: JsonElement?): IssueReportDiagnostics? { check(value == null || value == JsonNull) { "Extended diagnostics are outside this host scope" }; return null }
   fun fromFields(source: String, fields: Map<String, Any?>, occurredAtMillis: Long): IssueReportDiagnostics? { check("diagnostic_area" !in fields) { "Extended diagnostics are outside this host scope" }; return null }

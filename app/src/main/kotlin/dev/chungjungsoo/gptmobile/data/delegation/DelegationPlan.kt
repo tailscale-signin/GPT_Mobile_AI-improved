@@ -81,10 +81,19 @@ data class DelegationPlanStep(
 
 /** Plans grant no tools or destinations. The existing admission policy remains authoritative. */
 @Serializable
-data class DelegationTaskPlan(val version: Int = 1, val steps: List<DelegationPlanStep> = emptyList()) {
+data class DelegationTaskPlan(val version: Int = 1, val steps: List<DelegationPlanStep> = emptyList(), val ultra: Boolean = false) {
     fun validate() {
         require(version == 1 && steps.size <= 12) { "Unsupported plan version or more than 12 steps" }
         require(steps.map { it.id }.distinct().size == steps.size) { "Duplicate step IDs" }
+        if (ultra) {
+            val roles = steps.map { it.id }
+            require(roles == listOf("analyst", "critic") || roles == listOf("planner", "analyst", "critic")) { "Invalid ULTRA roles" }
+            require(steps.map { it.workerUid }.distinct().size == steps.size)
+            steps.forEachIndexed { index, step ->
+                require(step.workerUid.isNotBlank() && step.dependsOn == roles.take(index))
+                require(step.role == DelegationTemplate.Role.STRUCTURED_COMPARISON && step.contract.evidenceInputs.isEmpty())
+            }
+        }
         steps.forEach { step ->
             step.contract.validate()
             require(step.id.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Invalid step ID" }

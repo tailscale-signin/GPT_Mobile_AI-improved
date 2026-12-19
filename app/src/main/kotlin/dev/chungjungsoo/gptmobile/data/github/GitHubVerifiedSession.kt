@@ -2063,16 +2063,17 @@ internal class GitHubVerifiedSession(
         }
     }
 
-    private suspend fun renderPublicationStatus(receipts: Map<String, JsonObject>, epoch: Long): Pair<String, JsonObject>? = if (GitHubStatusRequest.matches(task)) {
+    private suspend fun renderPublicationStatus(receipts: Map<String, JsonObject>, epoch: Long, stopped: Boolean = false, deadlineReached: Boolean = false): Pair<String, JsonObject>? = if (GitHubStatusRequest.matches(task)) {
         val acceptedContract = evidence.acceptedPromptContract()
         val acceptedCriteria = (acceptedContract?.get("acceptance_criteria") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         val acceptedRepository = (acceptedContract?.get("repository") as? JsonPrimitive)?.contentOrNull
-        val budget = GitHubStatusRequest.budget(evidence.stageBudget(receipts, remainingToolCalls(), 0))
+        val baseBudget = evidence.stageBudget(receipts, remainingToolCalls(), 0)
+        val budget = GitHubStatusRequest.budget(if (deadlineReached) GitHubChecklistBudget.afterDeadline(baseBudget) else baseBudget)
         withContext(computationDispatcher) {
-            GitHubEvidencePolicy.status(receipts, now(), epoch, task, acceptedCriteria, acceptedRepository)?.let { (text, report) ->
+            GitHubEvidencePolicy.status(receipts, now(), epoch, task, acceptedCriteria, acceptedRepository, reportUnavailable = stopped && receipts.isNotEmpty())?.let { (text, report) ->
                 val checkpoint = GitHubStatusRequest.checkpoint(statusPlanTools.ifEmpty { authorizedTools }, receipts, now(), epoch, task, acceptedRepository, report, budget, evidence.readProofMode == GitHubNextActionMode.ACTIVE, evidence.readProofMode != GitHubNextActionMode.LEGACY)
                 val stop = checkpoint.getValue("stop_reason") as JsonObject
-                val notice = if (stop["code"] == JsonPrimitive("TOOL_BUDGET_EXHAUSTED")) {
+                val notice = if (stop["code"] == JsonPrimitive("TOOL_BUDGET_EXHAUSTED") || stop["code"] == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) {
                     val needed = (checkpoint["minimum_check_page_reads"] as? JsonPrimitive)?.intOrNull
                     val cost = needed?.let { " The remaining check inventory needs at least $it more page read" + if (it == 1) "." else "s." }.orEmpty()
                     "\n\n**Collection stopped:** ${(stop["detail"] as JsonPrimitive).content}$cost"
@@ -2318,7 +2319,12 @@ internal class GitHubVerifiedSession(
             verificationPhase = GitHubVerificationFault.Phase.RECEIPT_RENDERING
             val ciObservation = renderCiObservation(receipts, epoch) ?: if (stopped) renderCiObservation(receipts, epoch, checkSnapshotOnly = true) else null
             val lookupObservation = renderLookupObservation(receipts, epoch)
-            val status = renderPublicationStatus(receipts, epoch)
+            val status = renderPublicationStatus(
+                receipts,
+                epoch,
+                stopped,
+                deadlineReached = originalFailure?.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")
+            )
             val fixturePreflight = if (GitHubTestChecklist.integration(task)) evidence.fixtureApprovalPreflight() else null
             val coverage = renderPublicationCoverage(receipts, epoch, originalFailure, fixturePreflight)
             verificationPhase = GitHubVerificationFault.Phase.CLAIM_PLANNING

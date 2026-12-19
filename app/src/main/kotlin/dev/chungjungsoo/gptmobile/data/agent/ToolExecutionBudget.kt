@@ -208,6 +208,8 @@ class ToolExecutionBudget(
         override val definition = definitionOverride ?: tool.definition
         override val progressiveCatalog get() = tool.argumentCatalog()
         override val searchValidationOwner get() = tool.searchValidationOwner
+        override val ordinaryResultAllowanceSpent: Boolean
+            get() = !independentResults && outputByteLimit.get() > 0 && remainingBytes.get() <= 0
         override val hasIndependentSourceAllowance: Boolean
             get() = sourceProjection &&
                 independentResults &&

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesign
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist
@@ -61,8 +63,8 @@ internal fun GitHubDesignCard(
     var showCustom by remember(storageKey) { mutableStateOf(false) }
     var preview by remember(storageKey) { mutableStateOf(false) }
     var compare by remember(storageKey) { mutableStateOf(false) }
-    var proof by remember(storageKey) { mutableStateOf(emptySet<String>()) }
     val deliveredResponse = response?.takeIf { run?.completedAt != null }
+    var proof by remember(storageKey, run?.runId, run?.ownershipFence, run?.status, deliveredResponse) { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(storageKey, run?.runId, run?.ownershipFence, run?.status, deliveredResponse) {
         proof = if (run != null && deliveredResponse != null) loadProof(storageKey, run, deliveredResponse) else emptySet()
     }
@@ -88,27 +90,36 @@ internal fun GitHubDesignCard(
                 TextButton(onClick = { update(GitHubDesignChecklist.change(current, GitHubDesignChecklist.initial(current.design).selected)) }) { Text("Reset") }
             }
             if (features.size > 6) {
-                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search features") }, singleLine = true)
+                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().testTag("github_design_search"), label = { Text("Search features") }, singleLine = true)
             }
             val filtered = features.filter { query.isBlank() || "${it.title} ${it.description} ${it.category} ${it.id}".contains(query, ignoreCase = true) }
             filtered.take(visibleCount).groupBy { it.category }.forEach { (category, group) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(category, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { update(GitHubDesignChecklist.change(current, current.selected + features.filter { it.category == category }.map { it.id })) }) { Text("Select group") }
+                    TextButton(onClick = { update(GitHubDesignChecklist.change(current, current.selected + filtered.filter { it.category == category }.map { it.id })) }) {
+                        Text(if (query.isBlank()) "Select group" else "Select matches")
+                    }
                 }
                 group.forEach { feature ->
                     val open = feature.id in expanded
                     Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = feature.id in current.selected,
-                                onCheckedChange = { update(GitHubDesignChecklist.toggle(current, feature.id)) },
-                                enabled = !feature.mandatory
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(feature.title, style = MaterialTheme.typography.bodyLarge)
-                                if (feature.recommended || feature.mandatory) {
-                                    Text(if (feature.mandatory) "Required" else "Recommended", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            val checked = feature.id in current.selected
+                            Row(
+                                Modifier.weight(1f).testTag("github_design_feature_${feature.id}").toggleable(
+                                    value = checked,
+                                    enabled = !feature.mandatory,
+                                    role = Role.Checkbox,
+                                    onValueChange = { update(GitHubDesignChecklist.toggle(current, feature.id)) }
+                                ).padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = null, enabled = !feature.mandatory)
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(feature.title, style = MaterialTheme.typography.bodyLarge)
+                                    if (feature.recommended || feature.mandatory) {
+                                        Text(if (feature.mandatory) "Required" else "Recommended", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                             TextButton(onClick = { expanded = if (open) expanded - feature.id else expanded + feature.id }) {

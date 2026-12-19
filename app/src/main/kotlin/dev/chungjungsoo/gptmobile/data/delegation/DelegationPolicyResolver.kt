@@ -100,7 +100,7 @@ object DelegationPolicyResolver {
             }
             appendLine(
                 if (!policy.enabled) {
-                    "Delegation is off."
+                    "ULTRA is off."
                 } else if (selected == null) {
                     "Blocked: choose an eligible helper."
                 } else {
@@ -113,7 +113,7 @@ object DelegationPolicyResolver {
             appendLine("Logical research operations: ${policy.maxCallsPerTurn} requested → ${policy.effectiveResearchCalls()} ceiling")
             appendLine("Physical model sessions: ${policy.maxLocalModelCalls} requested → ${policy.effectiveLocalModelCalls()} ceiling")
             val research = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(policy.deepResearch)
-            appendLine("Research depth: ${policy.deepResearch.effort}; effective source goal: ${research.sourceGoal}; legacy delegation depth: ${policy.strategy}. Source collection does not imply question coverage.")
+            appendLine("Research depth: ${policy.deepResearch.effort}; effective source goal: ${research.sourceGoal}; helper depth: ${policy.strategy}. Source collection does not imply question coverage.")
             appendLine("Output: ${policy.maxOutputTokens} tokens; provider/profile may lower this.")
             appendLine("Preparation: ${policy.preparationTimeoutSeconds}s; retries share the deadline.")
             appendLine("Tools: intersection of parent, profile, conversation and current authorization.")

@@ -36,6 +36,15 @@ def imports(s):
     return '\n'.join(l for l in s.splitlines() if l.startswith('package ') or l.startswith('import '))+'\n'
 for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolMetadataBudget','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint','SavedPageReadingIntegrity']:
     add(base+'agent/'+n+'.kt')
+add(base+'agent/ResponseDetail.kt')
+add(base+'github/GitHubRequestMaterial.kt')
+for owner in ('PassageSelection', 'ProResearchPresentation', 'ClaimEvidenceGraph'):
+    add(base+'agent/tool/'+owner+'.kt')
+def recovery_predicate(s):
+    constants=s[s.index("internal object GatewayOutcomeRecovery"):s.index("    class UnreconciledTask")]
+    predicate=s[s.index("    fun requiresReconciliation("):s.index("    /** Read persisted task identity")]
+    return s.splitlines()[0]+'\n'+constants+predicate+'}\n'
+add(base+'agent/GatewayOutcomeRecovery.kt', recovery_predicate)
 add(base+'permissions/ScopedToolGrant.kt')
 add(base+'model/SearchSafeSearch.kt')
 add(base+'retrieval/RetrievalDeadline.kt')
@@ -276,7 +285,6 @@ class RobolectricTestRunner(testClass: Class<*>): org.junit.runners.BlockJUnit4C
 ''')
 port('CheckpointPorts.kt','''package dev.chungjungsoo.gptmobile.data.agent
 import kotlinx.serialization.json.*
-object GatewayOutcomeRecovery { fun requiresReconciliation(name: String, code: String?): Boolean { check(name.isEmpty() && code == null); return false } }
 class ProviderRecoveryFailure(val code: String, val correlation: JsonObject = JsonObject(emptyMap())): IllegalStateException(code) {
  companion object { fun require(value: Boolean, code: String, correlation: JsonObject) { if (!value) throw ProviderRecoveryFailure(code, correlation) } }
 }
@@ -288,6 +296,7 @@ internal object GitHubProviderReplayEvidence {
  fun settledHandoffDigest(checkpoint: JsonObject, receipts: List<ToolHandoffReceipt>): String? = error("Provider wait outside fixture")
 }
 internal object SavedPageReading {
+ fun recoverValidReading(value: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>): JsonObject? = error("Saved page repair outside fixture")
  fun validate(value: JsonObject, identities: Map<String, String>, delivered: Map<String, String>): Unit = error("Saved page outside fixture")
  fun recoverAuthorizedSources(value: JsonObject, identities: Map<String, String>, delivered: Map<String, String>): SavedPageReadingRecovery = error("Saved page quarantine outside fixture")
  fun requireAppend(previous: JsonObject?, next: JsonObject, ids: Set<String>): Unit = error("Saved page outside fixture")

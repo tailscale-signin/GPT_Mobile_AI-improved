@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
+import dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityDiscoveryException
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence
 import java.io.EOFException
@@ -14,6 +16,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderTransportFailureTest {
+    @Test fun onlyAnUnsentAdmissionWithoutAnExplicitVetoCanConsiderASmallerRequest() {
+        val error = RequestCapacityException("CONTEXT_CAPACITY_EXCEEDED", "Admission", 6146, 2570, 768, 8273, TokenMeasurementKind.UTF8_ESTIMATE)
+        for (case in listOf("unsent", "explicitDenial", "dispatched", "partial", "visible", "completed", "httpStarted", "reconcile", "opaque")) {
+            val receipt = buildJsonObject {
+                put("attempt_dispatch_state", "NOT_DISPATCHED")
+                put("dispatched", false)
+                put("request_replay_allowed", false)
+                put("failure_origin", "APPLICATION")
+                if (case == "explicitDenial") put("logical_continuation_allowed", false)
+            }
+            val details = providerTransportFailureDetails(
+                receipt,
+                if (case == "opaque") IllegalArgumentException("unknown") else error,
+                timing = null,
+                dispatched = case == "dispatched",
+                receivedPayload = case == "partial",
+                receivedVisibleText = case == "visible",
+                generationCompleted = case == "completed",
+                replayAllowed = true,
+                requiresReconciliation = case == "reconcile",
+                httpAttempt = HttpAttemptEvidence(HttpAttemptPhase.CALL_STARTED).takeIf { case == "httpStarted" }
+            )
+            assertEquals(case, JsonPrimitive(false), details["request_replay_allowed"])
+            assertEquals(case, JsonPrimitive(false).takeUnless { case == "unsent" }, details["logical_continuation_allowed"])
+        }
+    }
+
     @Test fun capabilityTimeoutDoesNotGrantReplayOrContinuation() {
         val error = GatewayCapabilityDiscoveryException("PRIVATE", java.net.SocketTimeoutException("PRIVATE"))
         val details = providerTransportFailureDetails(

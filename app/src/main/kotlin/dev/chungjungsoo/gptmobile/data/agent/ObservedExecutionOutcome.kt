@@ -131,6 +131,41 @@ internal data class ObservedExecutionOutcome(
         fun isReadTransportCode(code: String?): Boolean =
             code in setOf("TIMEOUT_OUTCOME_UNKNOWN", "DISPATCH_OUTCOME_UNKNOWN", "TOOL_OUTCOME_UNKNOWN")
 
+        /** A failed read has no write to reconcile. This is never retry or delivery authority. */
+        fun provesReadTransportFailure(code: String?, receipt: JsonObject?): Boolean {
+            if (!isReadTransportCode(code) || receipt == null) return false
+            val raw = receipt[FIELD] as? JsonObject ?: return false
+            val observed = fromJson(raw)
+            if (!observed.supported ||
+                observed.effect != ToolOperationEffect.READ_ONLY ||
+                observed.originalCode != code ||
+                observed.recovery !in setOf(Recovery.BLOCKED, Recovery.RETRY_READ_ELIGIBLE) ||
+                raw["unresolved_operations"]?.let { it != JsonPrimitive(0) } == true
+            ) {
+                return false
+            }
+            if (listOf("requires_reconciliation", "mutation", "command_outcome_unknown", "remote_outcome_unknown").any { key ->
+                    key in receipt && receipt[key] != JsonPrimitive(false)
+                }
+            ) {
+                return false
+            }
+            if (listOf("mutation_requests", "accepted_mutations", "unknown_mutations").any { key -> key in receipt && receipt[key] != JsonPrimitive(0) }) return false
+            if ("reconciliation_original_code" in receipt ||
+                receipt["read_only"] == JsonPrimitive(false) ||
+                receipt["mutation_state"]?.let { it != JsonPrimitive("NOT_APPLICABLE_READ_ONLY") } == true
+            ) {
+                return false
+            }
+            if (listOf("phase", "state", "execution_state").any { key ->
+                    (receipt[key] as? JsonPrimitive)?.content in setOf("UNKNOWN_OUTCOME", "UNKNOWN_REMOTE_OUTCOME", "WAITING_FOR_RECEIPT_RECONCILIATION", "RECONCILIATION_REQUIRED")
+                }
+            ) {
+                return false
+            }
+            return listOf("error_code", "errorCode", "cause_code").all { key -> key !in receipt || receipt[key] == JsonPrimitive(code) }
+        }
+
         fun tool(result: AgentToolResult, effect: ToolOperationEffect, owner: String? = null): ObservedExecutionOutcome {
             val receipt = result.executionReceipt
             // A locally proven read cannot leave its own mutation outcome unknown.

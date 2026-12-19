@@ -166,7 +166,7 @@ internal data class AnswerDataset(
         return csvRows(listOf(header) + records)
     }
 
-    private fun exportColumns(): List<String> = columns.mapIndexed { index, name ->
+    internal fun exportColumns(): List<String> = columns.mapIndexed { index, name ->
         val unit = if (index == 0) xUnit else valueUnit
         if (unit.isBlank()) name else "$name ($unit)"
     }

@@ -12,7 +12,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from fastapi import FastAPI
@@ -570,6 +570,82 @@ class ConversationHTTPTests(unittest.TestCase):
         finally:
             admission_context.reset(marker)
         return payload
+
+    def test_shutdown_during_model_preparation_retains_the_admission_for_one_restart(self):
+        job_id = 'queued-restart-loading'
+        payload = self.register_pending_generation(job_id)
+        payload['_gateway_job_id'] = job_id
+        job = self.runtime.job_registry[job_id]
+        preparation = Mock()
+        preparation.capabilities.selected_model.return_value = {'modelState': 'UNLOADED'}
+        capacity = ServiceState(1)
+        principal = SimpleNamespace(id='local:single-user', local_admin=True, scopes={'jobs'})
+        def public_row():
+            page = catalog(self.runtime.gateway_conversations, self.gateway.engineering, principal, self.store, kind='generation')
+            return page['items'][0]
+        def interrupted(*args, **kwargs):
+            row = public_row()
+            self.assertEqual('model_preparation', row['queue_reason'])
+            self.assertEqual('preparing_model', row['phase'])
+            self.assertIsNone(row['queue_position'])
+            capacity.begin_drain()
+            return {'state': 'WAITING_FOR_MODEL'}
+        preparation.prepare.side_effect = interrupted
+        with patch.object(self.runtime, 'process_chat_payload') as model, patch.object(self.runtime, 'gateway_service', capacity), \
+                patch.object(self.runtime, 'gateway_model_preparation', preparation):
+            capacity.install(self.runtime)
+            code, result = self.runtime.process_chat_payload(payload, job['_cancel_event'], lambda event: None, job['_hard_cancel_event'])
+            self.runtime.finish_gateway_job(job_id, code, result, expected_generation=job['generation'])
+            self.assertTrue(result['_gateway_deferred'])
+            self.assertEqual('queued', self.runtime.gateway_conversations.pending_generation(job_id)['dispatch_state'])
+            self.assertNotEqual('model_preparation', public_row()['queue_reason'])
+            self.assertFalse(capacity.preparing_models)
+            model.assert_not_called()
+
+        self.runtime.job_registry.clear()
+        self.runtime.singleflight_workers.clear()
+        self.runtime.durable_job_initialized = False
+        self.runtime.init_durable_job_store()
+        restarted = ServiceState(1)
+        async def recover():
+            await restarted.recover_queued(self.runtime)
+            await asyncio.gather(*list(restarted.recovery_tasks))
+            await restarted.recover_queued(self.runtime)
+        preparation.capabilities.selected_model.return_value = {'modelState': 'LOADED', 'limitsVerified': True}
+        with patch.object(self.runtime, 'process_chat_payload', side_effect=self.completion) as model, \
+                patch.object(self.runtime, 'gateway_model_preparation', preparation):
+            restarted.install(self.runtime)
+            asyncio.run(recover())
+            model.assert_called_once()
+        self.assertEqual('finished', self.runtime.gateway_conversations.pending_generation(job_id)['dispatch_state'])
+        self.assertEqual('completed', self.runtime.job_registry[job_id]['status'])
+
+    def test_preparation_time_is_debited_before_the_inference_timer_starts(self):
+        for seconds, status in ((30, 200), (2000, 504)):
+            job_id = 'loading-budget-' + str(seconds)
+            payload = self.register_pending_generation(job_id)
+            payload['_gateway_job_id'] = job_id
+            job = self.runtime.job_registry[job_id]
+            budget = self.runtime.gateway_conversations.pending_generation(job_id)['deadline'] - time.time()
+            clock = [time.monotonic()]
+            def delayed(*args, **kwargs):
+                clock[0] += seconds
+            with patch.object(self.runtime, 'process_chat_payload', side_effect=self.completion) as model, \
+                    patch('v14.queued_model_readiness.await_queued_model', side_effect=delayed), \
+                    patch('v14.service.time.monotonic', side_effect=lambda: clock[0]), \
+                    patch('v14.service.threading.Timer') as timer:
+                capacity = ServiceState(1)
+                capacity.install(self.runtime)
+                code, result = self.runtime.process_chat_payload(payload, job['_cancel_event'], lambda event: None, job['_hard_cancel_event'])
+                self.assertEqual(status, code, result)
+                if status == 200:
+                    self.assertAlmostEqual(budget - seconds, timer.call_args.args[0], delta=2)
+                    model.assert_called_once()
+                else:
+                    model.assert_not_called()
+                    timer.assert_not_called()
+                    self.assertEqual('queued', self.runtime.gateway_conversations.pending_generation(job_id)['dispatch_state'])
+                self.assertFalse(capacity.workers)
 
     def test_queued_stop_commits_before_acknowledgment_and_never_runs_after_restart(self):
         job_id = 'queued-stop-before-restart'

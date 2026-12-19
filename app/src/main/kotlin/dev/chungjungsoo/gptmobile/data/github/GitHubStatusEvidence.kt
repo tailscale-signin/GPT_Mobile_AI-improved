@@ -224,12 +224,16 @@ internal object GitHubStatusEvidence {
                         return@forEachIndexed
                     }
                     val identity = row.text("id").takeIf(String::isNotBlank)
-                    if (identity != null && identity.toLongOrNull()?.let { it > 0 } != true) intact = false
-                    if (identity == null && pages.size > 1) intact = false
+                    if ((identity != null && identity.toLongOrNull()?.let { it > 0 } != true) ||
+                        (identity == null && pages.size > 1) ||
+                        (check && (row.text("status").isBlank() || "conclusion" !in row || row.text("head_sha").let { it.isNotBlank() && it != head })) ||
+                        (!check && row.text("state").isBlank())
+                    ) {
+                        intact = false
+                        return@forEachIndexed
+                    }
                     val key = identity ?: "$page:$index"
                     if (target.putIfAbsent(key, row) != null) intact = false
-                    if (check && (row.text("status").isBlank() || "conclusion" !in row || row.text("head_sha").let { it.isNotBlank() && it != head })) intact = false
-                    if (!check && row.text("state").isBlank()) intact = false
                 }
                 return intact
             }
@@ -245,7 +249,7 @@ internal object GitHubStatusEvidence {
         val checkFeedComplete = checkIntact && contiguous && totalChecks == runs.size
         val legacyStatusFeedComplete = statusIntact && contiguous && totalStatuses == statuses.size
         val complete = terminal && checkFeedComplete && legacyStatusFeedComplete
-        val outcomes = if (runs.values.all { it.text("status").isNotBlank() && "conclusion" in it }) {
+        val outcomes = if (checkIntact && contiguous && checkTotals.size == 1) {
             runs.values.groupingBy { if (it.text("status") != "completed") "running" else it.text("conclusion").ifBlank { "unknown" } }.eachCount()
         } else {
             emptyMap()
@@ -374,18 +378,32 @@ internal object GitHubStatusEvidence {
             val base = (pull["base"] as? JsonObject)?.text("sha")?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return@mapNotNull null
             PendingReview(number, head, base)
         }
-        val reviews = receipts.filterValues {
-            operation(it, "github_pr", "context") &&
-                it["success"] == JsonPrimitive(true) &&
-                fresh(it, now, epoch) &&
-                (it["arguments"] as? JsonObject)?.get("include_health") == JsonPrimitive(true)
-        }
-        val pending = revisions.filter { pull ->
-            reviews.values.none { receipt ->
-                (receipt["arguments"] as? JsonObject)?.integer("pull_number") == pull.number && hasReviewDecision(data(receipt), pull.head, pull.base)
+        // A refresh can supersede both the membership and the revision of an
+        // open PR. Cite only the latest decision for each current pair. A newer
+        // unreadable health observation must not resurrect an earlier approval.
+        val currentByNumber = revisions.associateBy { it.number }
+        val decisions = mutableMapOf<Int, String>()
+        for ((id, row) in receipts) {
+            if (!operation(row, "github_pr", "context") || !fresh(row, now, epoch)) continue
+            val args = row["arguments"] as? JsonObject ?: continue
+            if (args["include_health"] != JsonPrimitive(true)) continue
+            val pull = currentByNumber[args.integer("pull_number") ?: continue] ?: continue
+            if (args["expected_head_sha"]?.let { it != JsonPrimitive(pull.head) } == true ||
+                args["expected_base_sha"]?.let { it != JsonPrimitive(pull.base) } == true
+            ) {
+                continue
             }
+            val observed = data(row)
+            val metadata = observed?.get("pull_request") as? JsonObject
+            val valid = row["success"] == JsonPrimitive(true) &&
+                observed?.get("observationTruncated") != JsonPrimitive(true) &&
+                (row["result"] as? JsonObject)?.get("observationTruncated") != JsonPrimitive(true) &&
+                metadata?.get("number")?.let { it != JsonPrimitive(pull.number) } != true &&
+                hasReviewDecision(observed, pull.head, pull.base)
+            if (valid) decisions[pull.number] = id else decisions.remove(pull.number)
         }
-        return ReviewInventory(pulls.keys + reviews.keys, pending, pending.size.takeIf { inventoryComplete && revisions.size == pullRows.size })
+        val pending = revisions.filter { it.number !in decisions }
+        return ReviewInventory(pulls.keys + decisions.values, pending, pending.size.takeIf { inventoryComplete && revisions.size == pullRows.size })
     }
 
     fun coverage(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, checks: CheckInventory): List<Coverage> {
@@ -478,7 +496,9 @@ internal object GitHubStatusEvidence {
             "Recent failed workflows on $branch: $count captured in the requested recent page" + if (data?.get("has_more") == JsonPrimitive(true)) "; older failures remain outside this page." else "."
         }.orEmpty()
         rows += Coverage("Recent failures", selected && failures.isNotEmpty(), failures.keys, summary = failureSummary)
-        val reviews = reviews(current, now, epoch)
+        // A newer failed refresh at the same pair can invalidate an earlier
+        // decision. Let reviews inspect those failures as well as successes.
+        val reviews = reviews(receipts, now, epoch)
         rows += Coverage("Outstanding review decisions", reviews.complete, reviews.receiptIds, if (reviews.complete) "" else "Every observed open PR needs a current head/base-matching review decision and the open-PR inventory must be complete.")
         return rows
     }

@@ -20,15 +20,15 @@ internal data class VoiceQuickReply(val label: String, val prompt: String)
 /** Local suggestions never delay playback or dispatch actions on their own. */
 internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
     if (answer.isBlank()) return emptyList()
-    val text = answer.lowercase()
+    val text = java.text.Normalizer.normalize(answer.take(8_192), java.text.Normalizer.Form.NFC).lowercase()
     val contextual = when {
-        Regex("\\b(code|function|programming|implementation|algorithm)\\b").containsMatchIn(text) ->
+        Regex("(?<![\\p{L}\\p{M}\\p{N}_])(code|function|programming|implementation|algorithm|código|função|programação|algoritmo|fonction|algorithme)(?![\\p{L}\\p{M}\\p{N}_])").containsMatchIn(text) ->
             listOf("Show code" to "Show a practical code example for your previous answer.", "Explain the code" to "Explain the technical steps in your previous answer.")
-        Regex("\\b(health|medical|treatment|benefits|risks|symptoms)\\b").containsMatchIn(text) ->
+        Regex("(?<![\\p{L}\\p{M}\\p{N}_])(health|medical|treatment|benefits|risks|symptoms|saúde|tratamento|sintomas|riscos|santé|traitement|risques|symptômes)(?![\\p{L}\\p{M}\\p{N}_])").containsMatchIn(text) ->
             listOf("Risks" to "Explain the risks and limitations of what you just described.", "Alternatives" to "What alternatives should I consider?")
-        Regex("\\b(source|research|study|evidence|studies)\\b").containsMatchIn(text) ->
+        Regex("(?<![\\p{L}\\p{M}\\p{N}_])(sources?|research|study|evidence|studies|fontes?|pesquisa|estudos?|evidência|recherche|études?)(?![\\p{L}\\p{M}\\p{N}_])").containsMatchIn(text) ->
             listOf("Sources" to "Provide relevant supporting sources and explain their limitations.", "Background" to "Explain the research background in more detail.")
-        Regex("\\b(compare|versus|options|difference)\\b").containsMatchIn(text) ->
+        Regex("(?<![\\p{L}\\p{M}\\p{N}_])(compare|versus|options|difference|comparar|opções|diferença|comparer|différence)(?![\\p{L}\\p{M}\\p{N}_])").containsMatchIn(text) ->
             listOf("Compare" to "Compare the options in your previous answer in more detail.", "Trade-offs" to "Explain the main trade-offs.")
         else -> listOf("Why?" to "Explain why the points in your previous answer are true.", "Examples" to "Give relevant examples of what you just described.")
     }

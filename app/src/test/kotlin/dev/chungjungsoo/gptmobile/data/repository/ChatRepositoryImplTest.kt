@@ -895,15 +895,27 @@ class ChatRepositoryImplTest {
                 reads.incrementAndGet()
                 return testFiles.root
             }
+
+            override fun getNoBackupFilesDir(): File {
+                assertFalse("noBackupFilesDir must resolve on IO", Thread.currentThread() === caller)
+                return testFiles.root
+            }
         }
         val runs = mockk<dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao>(relaxed = true)
         coEvery { runs.getReadableByChatId(any()) } returns emptyList()
         val repository = createRepository(contextOverride = context, runsOverride = runs)
         val room = dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2(id = 42, title = "Cleanup fixture")
+        fun highlights() = dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore(testFiles.root, room.id, "reply")
+        val page = dev.chungjungsoo.gptmobile.data.conversation.responsePageKey("document", "page", "Hello")
+        val selection = listOf(dev.chungjungsoo.gptmobile.data.conversation.ResponseMark(page, 0, 5))
+        highlights().save(emptyList(), selection)
         repository.deleteChatsV2(listOf(room))
+        assertTrue(highlights().load().isEmpty())
         val deletionReads = reads.get()
         assertTrue(deletionReads > 0)
+        highlights().save(emptyList(), selection)
         repository.updateTemporary(room, true)
+        assertTrue(highlights().load().isEmpty())
         assertTrue(reads.get() > deletionReads)
     }
 

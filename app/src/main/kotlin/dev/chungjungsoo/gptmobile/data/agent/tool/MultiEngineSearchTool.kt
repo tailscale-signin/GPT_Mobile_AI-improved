@@ -84,6 +84,7 @@ class MultiEngineSearchTool(
     override val managesExecutionBudget = true
     override val coordinatesChildWork = true
     override val hasIndependentSourceAllowance get() = selected.any { it.tool.hasIndependentSourceAllowance }
+    override val ordinaryResultAllowanceSpent get() = selected.isNotEmpty() && selected.all { it.tool.ordinaryResultAllowanceSpent }
     override val definition = AgentToolDefinition(
         "web_search",
         "Search all selected compatible engines concurrently with shared permissions/budgets. Sources are interleaved in selected-engine order and retain attribution. maxResults is the per-engine contribution cap (1–10). totalResults is the final source count (1–100); request 20 for a new search. If omitted, the legacy per-engine ceiling applies. Slow or failed engines do not discard sibling evidence.",
@@ -169,12 +170,12 @@ class MultiEngineSearchTool(
             val retained = if (reusable) retainedEngines[key].orEmpty().filterValues { now - it.first in 0 until ttl } else emptyMap()
             val result = search(callId, arguments, retained.mapValues { it.value.second }, effort) { initial ->
                 if (reusable &&
-                    initial.none { SearchFailureRecovery.requiresReconciliation(it.result) } &&
+                    initial.none { it.needsReconciliation } &&
                     initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited") }
                 ) {
                     val checkedAt = clock.millis()
                     val successes = initial.mapIndexedNotNull { index, response ->
-                        if (response.outcome != "success" || !AuthoritativeSearchEvidence.cacheable(resultSources(response.result)) || SearchFailureRecovery.requiresReconciliation(response.result) || response.result.outputBudgetExhausted || response.result.toolCallBudgetExhausted) return@mapIndexedNotNull null
+                        if (response.outcome != "success" || !AuthoritativeSearchEvidence.cacheable(resultSources(response.result)) || response.needsReconciliation || response.result.outputBudgetExhausted || response.result.toolCallBudgetExhausted) return@mapIndexedNotNull null
                         index to (retained[index] ?: (checkedAt to response))
                     }.toMap()
                     if (successes.isNotEmpty()) {
@@ -207,7 +208,9 @@ class MultiEngineSearchTool(
         }
     }
 
-    private data class Response(val result: AgentToolResult, val outcome: String, val effectiveCount: Int)
+    private data class Response(val result: AgentToolResult, val outcome: String, val effectiveCount: Int, val approvedRead: Boolean = false) {
+        val needsReconciliation: Boolean get() = SearchFailureRecovery.requiresReconciliation(result, approvedRead)
+    }
     private data class Prepared(val invoke: suspend () -> AgentToolResult, val effectiveCount: Int)
 
     private suspend fun search(callId: String, arguments: JsonObject, previousEngines: Map<Int, Response> = emptyMap(), effort: AdaptiveWebSearch? = null, onInitial: (List<Response>) -> Unit = {}): AgentToolResult = supervisorScope {
@@ -469,7 +472,7 @@ class MultiEngineSearchTool(
                     emptyPausedUntil.remove(key)
                 }
             }
-            return Response(if (outcome == "malformed_response") result.copy(isError = true, errorCode = result.errorCode ?: "PARSE_FAILED") else result, outcome, ready.effectiveCount)
+            return Response(if (outcome == "malformed_response") result.copy(isError = true, errorCode = result.errorCode ?: "PARSE_FAILED") else result, outcome, ready.effectiveCount, result.callId == id && selected[index].operationEffect == ToolOperationEffect.READ_ONLY)
         }
         suspend fun queuedAttempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false, onDispatch: () -> Unit = {}): Response {
             val queuedAt = nanoTime()
@@ -566,7 +569,7 @@ class MultiEngineSearchTool(
                             matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes)
                         }
                     }
-                    fun terminal(response: Response) = SearchFailureRecovery.requiresReconciliation(response.result) ||
+                    fun terminal(response: Response) = response.needsReconciliation ||
                         response.result.toolCallBudgetExhausted ||
                         response.result.outputBudgetExhausted ||
                         response.result.combinedWorkBudgetExhausted
@@ -626,7 +629,7 @@ class MultiEngineSearchTool(
                 query,
                 initial.filterNot { it.result.isError }.flatMap { resultSources(it.result) }
             )
-        if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
+        if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { it.needsReconciliation }) {
             for (index in selected.indices) {
                 val prior = initial[index]
                 if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
@@ -663,7 +666,7 @@ class MultiEngineSearchTool(
         }
         var merged = merge()
         val refillResponses = mutableMapOf<Int, Response>()
-        if (!focused && merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024 && allAttempts.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
+        if (!focused && merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024 && allAttempts.none { it.needsReconciliation }) {
             val eligible = selected.indices.filter { index ->
                 val response = initial[index]
                 !response.result.isError &&
@@ -764,7 +767,7 @@ class MultiEngineSearchTool(
             }
         }
         val crawlStarted = nanoTime()
-        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages) && allAttempts.none { SearchFailureRecovery.requiresReconciliation(it.result) }
+        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages) && allAttempts.none { it.needsReconciliation }
         val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty()) {
             try {
                 withTimeoutOrNull(minOf(30_000L, callerDeadline?.optionalMillis() ?: Long.MAX_VALUE)) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
@@ -866,7 +869,7 @@ class MultiEngineSearchTool(
                     put(
                         "budgetRejectedAttemptCount",
                         allAttempts.count {
-                            !it.result.dispatched && it.result.isError && it.result.errorCode in setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED")
+                            !it.result.dispatched && it.result.isError && it.result.errorCode in setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED", "RESULT_BYTE_PREFLIGHT", "SEARCH_EFFORT_EXHAUSTED")
                         }
                     )
                 }
@@ -874,7 +877,7 @@ class MultiEngineSearchTool(
                 // Partial sources do not settle an uncertain child operation.
                 // Keep its original receipt in the body and its barrier here so
                 // durable tool/answer owners cannot mistake aggregation for settlement.
-                if (allAttempts.any { SearchFailureRecovery.requiresReconciliation(it.result) }) put("requires_reconciliation", true)
+                if (allAttempts.any { it.needsReconciliation }) put("requires_reconciliation", true)
                 put("retryable", errorCode != null && searchFailureRetryable(errorCode) && allAttempts.none { SearchFailureRecovery.blocked(it.result) })
                 put("childCallIds", JsonArray(allAttempts.map { JsonPrimitive(it.result.callId) }))
                 bytesAvailable?.let { put("tool_budget_bytes_available", it) }
@@ -902,7 +905,7 @@ class MultiEngineSearchTool(
             !aggregated.combinedWorkBudgetExhausted
         ) {
             val settledBuckets = initial.mapIndexed { index, response ->
-                if (SearchFailureRecovery.requiresReconciliation(response.result)) emptyList() else candidates(index, response)
+                if (response.needsReconciliation) emptyList() else candidates(index, response)
             }
             val context = currentCoroutineContext()
             val settled = SearchResultMerger.merge(settledBuckets, maxResults, target, policy) { context.ensureActive() }.sources

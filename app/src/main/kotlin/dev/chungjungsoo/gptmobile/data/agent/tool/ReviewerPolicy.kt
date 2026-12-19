@@ -20,7 +20,11 @@ internal fun reservedReviewer(config: ModelDelegationSettings, profiles: List<Pl
     if (config.reviewerProfileUid.isNotBlank()) return profiles.firstOrNull { it.uid == config.reviewerProfileUid }
     val workers = DelegationPolicyResolver.ranked(profiles, config, source)
     val worker = workers.firstOrNull { it.uid == config.targetProfileUid } ?: workers.firstOrNull() ?: return null
-    return profiles.firstOrNull { reviewerEligible(it, config, source) && CanonicalModelIdentity.independence(it, worker) == ModelIndependence.DIFFERENT }
+    val assigned = if (config.taskPlan.ultra) workers else listOf(worker)
+    return profiles.firstOrNull { candidate ->
+        reviewerEligible(candidate, config, source) &&
+            assigned.all { CanonicalModelIdentity.independence(candidate, it) == ModelIndependence.DIFFERENT }
+    }
 }
 
 internal fun reviewerEligible(candidate: PlatformV2, config: ModelDelegationSettings, source: PlatformV2): Boolean =

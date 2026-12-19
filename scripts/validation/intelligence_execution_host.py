@@ -4,6 +4,9 @@
 Compiles the complete changed policy, workflow, turn binding, effort, profile preference,
 active controls, request budget, output/answer wrappers and AgentContracts owners.
 Source-exact output-lineage and reasoning-mode declarations are included.
+Network exception classification, the local replan calculation, tool stream admission
+and reviewer patching are compiled whole. Native admission exception construction,
+workflow failure attribution and private exception diagnostics are separate boundaries.
 Unused Android/provider DTOs are explicit shape-only ports; providers, storage, shared
 budget admission and the clock are controlled callback fixtures. This exercises stage
 ordering, durable reservations, retries, candidate binding, output publication and the
@@ -55,11 +58,12 @@ def main() -> int:
         if not jar.is_file() or sha(jar) not in pins.get(jar.name, set()):
             raise ValueError('Dependency differs from repository pins: ' + jar.name)
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
-    tests = ['IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest',
+    tests = ['IntelligenceResearchPacketTest', 'IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest', 'ProviderFailureFallbackTest', 'UnsentCapacityReplanTest', 'ResearchAnswerPatchTest',
              'BoundedTaskReasoningTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
-    network_tests = ['ProviderReportedChargeTest']
+    network_tests = ['ProviderReportedChargeTest', 'NetworkFailureKindTest']
     owners = ['agent/ResponseDetail.kt', 'model/AnswerDataset.kt', 'model/VisualSpecV2.kt', 'model/VisualNumericalValidation.kt', 'model/AnswerVisualCompletion.kt', 'model/NumericalClaimCheck.kt', 'agent/IntelligenceResearchPacket.kt', 'agent/IntelligenceEffort.kt', 'agent/IntelligenceExecutionPolicy.kt', 'agent/IntelligenceWorkflowSession.kt', 'agent/IntelligenceCheckpointJournal.kt',
               'agent/IntelligenceTurnExecution.kt', 'agent/AgentContracts.kt',
+              'agent/UnsentCapacityReplan.kt', 'agent/ToolRoundAdmission.kt', 'network/NetworkFailureKind.kt', 'agent/ResearchAnswerPatch.kt',
               'context/ProfileReasoningPreference.kt', 'agent/AnswerValidationSession.kt', 'agent/ProviderFailureFallback.kt',
               'agent/AnswerOnlySynthesisScope.kt', 'agent/IntelligenceRunControl.kt', 'network/WorkerRequestBudget.kt', 'context/RequestDeadlineReceipt.kt',
               'network/ProviderReportedCharge.kt', 'network/ProviderServingRouteEvidence.kt', 'network/ProviderRequestIdentity.kt',
@@ -124,10 +128,26 @@ internal object OutputContinuationFailure {
     fun annotate(error: ProviderEvent.Failed, saved: Int, count: Int, cap: Int?) = error
 }
 object GatewayOutcomeRecovery { const val ERROR_CODE = "TOOL_OUTCOME_UNKNOWN"; fun requiresReconciliation(message: String, code: String?) = code == "TOOL_OUTCOME_UNKNOWN" }
-class ToolRoundAdmission { val rejection: Exception? = null; fun admit(call: ProviderEvent.ToolCall): Boolean = error("Output-wrapper tool admission is outside this host fixture") }
+fun toolRepeatKey(call: ProviderEvent.ToolCall): String = error("Tool execution is outside this host fixture")
 fun kotlinx.coroutines.flow.Flow<ProviderEvent>.stopAtUnknownGatewayOutcome() = this
 fun kotlinx.coroutines.flow.Flow<ProviderEvent>.withAssistantTextMarkupGuard(validateSearchClaims: Boolean) = this
 fun isRecoverableStreamFailure(message: String) = false
+''',
+        'NativeExceptionBoundary.kt': header('agent') + '''
+object AgentFailureEvidence {
+    fun exception(error: Throwable, partialOutput: Boolean): ProviderEvent.Failed? {
+        check(error is java.io.IOException || error is IllegalStateException)
+        return null
+    }
+}
+object ToolExceptionEvidence {
+    fun fields(error: Throwable) = kotlinx.serialization.json.JsonObject(emptyMap())
+}
+''',
+        'AdmissionFailureBoundary.kt': header('context') + 'class RequestCapacityException: IllegalStateException()\n',
+        'NetworkFailureBoundary.kt': header('network') + '''
+class ErrorDetail(val message: String, val code: String?, val failureDetails: kotlinx.serialization.json.JsonObject?)
+fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDetail? = error("Native admission exception construction is outside this host fixture")
 ''',
         'LoggingBoundary.kt': header('diagnostics') + 'object AppLogRecorder { fun record(tag: String, message: String, level: String = "I") {} }\n',
         'OutputLimitBoundary.kt': header('agent.tool') + 'fun isProviderOutputLimitFailure(value: String) = value.contains("output limit", true)\n',
@@ -148,7 +168,7 @@ fun isRecoverableStreamFailure(message: String) = false
         'dependency_sha256': {jar.name: sha(jar) for jar in jars + [plugin]},
         'test_cases': {name: re.findall(r'@Test\s+fun (\w+)\(', (source / (name + '.kt')).read_text()) for name in tests + network_tests},
         'commands': [],
-        'not_run': ['Live provider quality or latency comparison', 'Real shared task ledger admission and accounting', 'Repository and dispatcher integration', 'Combined semantic coverage and JSON schema validation', 'Gateway recovery, transport markup, tool admission and continuation error classification', 'Android storage, lifecycle, rendering and full build', 'InvocationLedgerTest (requires full application test dependencies)']
+        'not_run': ['Live provider quality or latency comparison', 'Real shared task ledger admission and accounting', 'Repository and dispatcher integration', 'Combined semantic coverage and JSON schema validation', 'Gateway recovery, transport markup, full runner admission, native exception metadata and continuation error classification', 'Android storage, lifecycle, rendering and full build', 'InvocationLedgerTest (requires full application test dependencies)']
     }
     cp = os.pathsep.join(map(str, jars))
 

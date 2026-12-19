@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -223,6 +224,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                         190.dp
                     }
                 )
+                    .testTag("answer_chart_plot")
                     .semantics {
                         contentDescription = if (VisualPreferences.enabled(store, "accessibility")) {
                             "Interactive $mode chart. Drag horizontally or use the observation slider and series controls for exact values."
@@ -425,6 +427,8 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                     if (data.interaction.pan) TextButton(onClick = { start = (safeStart - windowSize).coerceAtLeast(0) }, enabled = safeStart > 0) { Text("Previous") }
                     if (data.interaction.pan) TextButton(onClick = { start = (safeStart + windowSize).coerceAtMost(data.rows.size - windowSize) }, enabled = indices.last() < data.rows.lastIndex) { Text("Next") }
                     TextButton(onClick = {
+                        relative = false
+                        logarithmic = false
                         windowSize = data.rows.size.coerceAtMost(12)
                         start = 0
                         selected = 0
@@ -461,7 +465,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                     TextButton(onClick = { runCatching { handler.openUri(source.url) } }) { Text(source.title) }
                 }
             }
-            if (!logarithmic && mode in setOf("grouped-bar", "line", "step", "sparkline", "lollipop")) ChartExportController(data, mode)
+            if (!logarithmic && mode in setOf("grouped-bar", "line", "step", "sparkline", "lollipop")) ChartExportController(data, mode, indices, active)
             AskAboutChartPoint(data, selectedIndex)
             DatasetRowNote(data, selectedIndex)
         }

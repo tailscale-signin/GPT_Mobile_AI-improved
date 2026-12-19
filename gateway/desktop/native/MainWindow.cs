@@ -281,8 +281,9 @@ public partial class MainWindow : Window
         {
             var previous = OverviewData(snapshot);
             try { snapshot = await Call("snapshot"); }
-            catch { snapshot["fresh"] = false; }
+            catch { snapshot["fresh"] = false; snapshot["managerFresh"] = false; }
             RefreshUpdateCard();
+            if (selectedPage == "AI center") RefreshAiCenter();
             bool activeWork = snapshot.Object("service").Number("activeWorkers") > 0 || jobs.Any(job => job.State is "running" or "queued");
             int catalogInterval = catalogOffline ? 30 : selectedPage == "Jobs" || activeWork ? 8 : 45;
             if (selectedPage is "Jobs" or "Overview" or "Diagnostics" && (DateTime.UtcNow - catalogAttempt).TotalSeconds >= catalogInterval)
@@ -309,7 +310,7 @@ public partial class MainWindow : Window
         data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
         data.Object("manager")["recoveryAttempt"]?.DeepClone(), data.Object("manager")["recoveryRetryAt"]?.DeepClone(),
         data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(), data["measurements"]?.DeepClone(), data["devices"]?.DeepClone(),
-        data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
+        data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(), data.Object("service")["preparingModels"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 
     private void RefreshOverview()
@@ -350,6 +351,7 @@ public partial class MainWindow : Window
             "checking" => "Checking published Gateway releases…",
             "available" => $"Version {available} is available.",
             "downloading" => $"Downloading and verifying version {available}…",
+            "retrying" => $"Connection interrupted. Gateway will retry version {available} at {TimeOf(manager.Number("updateRetryAt"))}.",
             "waiting-for-idle" => $"Version {available} will install when current work finishes.",
             "validating" => $"Starting version {available} and checking its health…",
             "installed" => "Update installed and runtime health confirmed.",
@@ -358,10 +360,10 @@ public partial class MainWindow : Window
             "error" => manager.Text("updateError", "Update failed. Check the Gateway log and retry."),
             _ => "Updates have not been checked yet."
         };
-        updateInfo.Text = $"Installed {installed}  ·  {detail}";
-        bool ready = !requestingUpdate && manager.Text("state") == "running" && state is not ("checking" or "downloading" or "validating" or "waiting-for-idle");
+        updateInfo.Text = snapshot.Flag("managerFresh") ? $"Installed {installed}  ·  {detail}" : "Waiting for the Gateway supervisor to confirm update status.";
+        bool ready = !requestingUpdate && snapshot.Flag("managerFresh") && manager.Text("state") == "running" && state is not ("checking" or "downloading" or "validating" or "waiting-for-idle" or "retrying");
         checkUpdate.IsEnabled = ready;
-        installUpdate.IsEnabled = ready && state == "available";
+        installUpdate.IsEnabled = ready && state == "available" && !string.IsNullOrWhiteSpace(available);
     }
 
     private async Task RequestUpdate(string action)

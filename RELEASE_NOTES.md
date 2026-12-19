@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 19 · ULTRA, research and response controls
+
+- Assign a planner, analyst and critic in AI Profile Settings. ULTRA checks model access and spending limits before dispatch and sends specialist findings to the primary model for synthesis.
+- Tap a response to reveal actions, select text to highlight it and choose whether to export the visible chart data or all rows. Private and temporary highlights stay in memory.
+- Preserve partial responses after a stream interruption. When a search budget runs out, use the evidence already collected. GitHub checks keep track of which revision and pages they cover.
+- Show queued work during Gateway model loading and restore the remaining wait after a restart. Voice replies now recognize French and Portuguese prompts.
+
+Android device testing, live provider checks and Windows installation and update testing remain open. The Gateway 20 qualification ledger still requires ten scenario passes. The Windows release candidate remains 18.1.6.
+
 ## Adaptive execution and research follow-up
 
 Retain tool and research evidence, deduplicate repeated acquisition, report unavailable connections, preserve composer and activity previews, and repair offline GitHub benchmark fixtures. The scoped release inventory includes the exact related source, test and documentation paths. Hosted CI, device interaction, live providers and signed publication remain unqualified.

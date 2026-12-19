@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a39c6a019955d3c232f09ddf7b19c6f742032db8367e7a2a9ec5d19ad29ad246",
+  "source_digest": "5c984de0f40b20ba397fd193a7d9e94e3a10a71eef49c055dc94687402332856",
   "file_count": 4141,
-  "indexed_line_count": 738544,
+  "indexed_line_count": 738546,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31572
+      "indexed_line_count": 31574
     },
     {
       "id": "mcp_plugins",
@@ -3401,8 +3401,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "0a8b0f71a9b73a1c091d98c31b10fc09e8c108b1da96497506d653ab7126ff48",
-      "indexed_lines": 1507
+      "sha256": "5a6ab5d4d721e3ee18cf7a4fb55250e73b97d4dace51735f1286347c52d15b1b",
+      "indexed_lines": 1509
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/BraveSearchParameters.kt",

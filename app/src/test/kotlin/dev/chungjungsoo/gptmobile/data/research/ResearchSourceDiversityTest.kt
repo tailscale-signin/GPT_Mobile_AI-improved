@@ -197,6 +197,14 @@ class ResearchSourceDiversityTest {
         }
     }
 
+    @Test fun queryAdmissionDeduplicatesAcrossCasingAndWhitespaceBeforeLimiting() {
+        val proposals = listOf("  DEVICE   limits ", "new evidence", "NEW  evidence", "other evidence")
+        assertEquals(
+            listOf("new evidence", "other evidence"),
+            unusedResearchQueries(proposals, listOf("device limits"), 2)
+        )
+    }
+
     @Test fun gapRecoveryPrioritizesMissingQuestionsAndDoesNotRepeatQueries() {
         val questions = listOf(ResearchQuestion("Q1", "Rainfall effects"), ResearchQuestion("Q2", "Soil composition"))
         val conflict = ResearchClaim("Claim", "S1", "Quote", verdict = "Contradicted", questionId = "Q2", exactQuoteVerified = true)

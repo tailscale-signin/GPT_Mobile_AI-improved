@@ -107,7 +107,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt":"f6060233733f3ddcee19dc08f2f5e43175ef2623",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AirbnbNativeTool.kt":"00cfe99935318056787a2700f39f9c8d0afda222",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AmazonNativeTool.kt":"de981054a54b7a8791c42f4b9862b15395a5b84b",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt":"5aaa43a7578972904569c9317158f60ac4f993bd",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt":"722e69e167b085d69184503409ff0e99d011069d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CalculatorTool.kt":"9930fee9feccacc8ba834da7557fa73b47665c10",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecall.kt":"b920a1b42ddf640cd32a8c28e5aaa4719d90c15d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ConnectedMemoryRecallConsent.kt":"3b1b89e13ad72a0aa05956234432b7e095e0e3b6",

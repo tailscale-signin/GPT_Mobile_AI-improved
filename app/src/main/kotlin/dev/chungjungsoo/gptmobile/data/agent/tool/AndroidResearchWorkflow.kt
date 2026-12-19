@@ -509,8 +509,10 @@ internal class AndroidResearchWorkflow(
                         checkpoint("Searching")
                         for (query in nextQueries.map(String::trim).filter { it.length in 3..500 }.distinct()) {
                             if (exhausted || stopped() || !acquiring()) break
+                            val resumingQuery = query in state.frontierCursors
+                            if (!resumingQuery && unusedResearchQueries(listOf(query), queries, 1).isEmpty()) continue
                             val newlyDispatched = queries.add(query)
-                            if (!newlyDispatched && query !in state.frontierCursors) continue
+                            if (!newlyDispatched && !resumingQuery) continue
                             checkpoint()
                             if (newlyDispatched && options.contentScope != dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.PAPERS_ONLY) search(query, "$callId:r$round:q${queries.size}")
                             if (options.academicSources && !stopped()) searchPapers(query, "$callId:r$round:papers${queries.size}")

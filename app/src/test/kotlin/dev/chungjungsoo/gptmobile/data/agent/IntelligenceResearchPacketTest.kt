@@ -53,9 +53,36 @@ class IntelligenceResearchPacketTest {
             IntelligenceResearchPacket.Observation("access denied", false),
             IntelligenceResearchPacket.Observation("thermal results", true)
         )
-        assertTrue(0 in IntelligenceResearchPacket.select("thermal results", rows, 1))
+        assertEquals(listOf(1), IntelligenceResearchPacket.select("thermal results", rows, 1))
         assertTrue(IntelligenceResearchPacket.select("thermal", rows, 0).isEmpty())
         assertEquals(2, IntelligenceResearchPacket.select("thermal", rows, 1000).distinct().size)
+    }
+
+    @Test fun failedReadsCannotCrowdOutEvidenceOrRepeatWithoutBound() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("timeout", false),
+            IntelligenceResearchPacket.Observation("DNS failed", false),
+            IntelligenceResearchPacket.Observation("rate limited", false),
+            IntelligenceResearchPacket.Observation("battery results capacity", true),
+            IntelligenceResearchPacket.Observation("battery results durability", true)
+        )
+        assertEquals(listOf(3), IntelligenceResearchPacket.select("battery results", rows, 1))
+        assertEquals(listOf(0, 3, 4), IntelligenceResearchPacket.select("battery results", rows, 3))
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery", rows.take(3), 12))
+    }
+
+    @Test fun shortNumericFindingsContributeNovelty() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery capacity 60 https://a.example/a", true),
+            IntelligenceResearchPacket.Observation("battery capacity 60 https://a.example/b", true),
+            IntelligenceResearchPacket.Observation("battery capacity 80 https://a.example/c", true)
+        )
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery capacity", rows, 2))
+    }
+
+    @Test fun boundedScanDoesNotPresentAnIncompleteCorrection() {
+        val text = "Battery estimate was 80 percent. Correction: " + "unrelated ".repeat(5000)
+        assertEquals("", IntelligenceResearchPacket.excerpt("battery estimate", text, 100))
     }
 
     @Test fun multilingualTermsAndStableTiesAreSupported() {

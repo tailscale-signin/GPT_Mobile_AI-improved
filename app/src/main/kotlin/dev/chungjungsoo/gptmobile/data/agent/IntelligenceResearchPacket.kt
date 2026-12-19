@@ -11,7 +11,7 @@ import java.util.Locale
 internal object IntelligenceResearchPacket {
     data class Observation(val text: String, val successful: Boolean)
 
-    private val words = Regex("[\\p{L}\\p{N}]{3,}")
+    private val words = Regex("[\\p{L}\\p{N}]{3,}|\\p{N}+")
     private val urls = Regex("""https?://[^\s"<>]+""", RegexOption.IGNORE_CASE)
     private val stop = setOf("the", "and", "for", "with", "that", "this", "from", "what", "which", "about", "please")
 
@@ -45,6 +45,15 @@ internal object IntelligenceResearchPacket {
         var end = iterator.next()
         while (end != BreakIterator.DONE) {
             val sentence = bounded.substring(start, end).trim()
+            // The bounded scan may end in the middle of a sentence. Never
+            // pass that fragment off as a complete source statement.
+            if (end == bounded.length && bounded.length < text.length) {
+                if (correction.containsMatchIn(sentence)) {
+                    sawCorrection = true
+                    if (passages.isNotEmpty()) passages.removeAt(passages.lastIndex)
+                }
+                break
+            }
             if (sentence.isNotEmpty()) {
                 val isCorrection = correction.containsMatchIn(sentence)
                 sawCorrection = sawCorrection || isCorrection
@@ -61,7 +70,7 @@ internal object IntelligenceResearchPacket {
         val ranked = passages.withIndex()
             .filter { it.value.length <= limit }
             .map { passage ->
-                val passageTerms = terms(passage.value)
+                val passageTerms = terms(urls.replace(passage.value, " "))
                 val queryHits = passageTerms.count(query::contains)
                 val candidateHits = passageTerms.count(candidateTerms::contains)
                 // Prefer evidence that can check the draft's actual claims. Keep
@@ -81,7 +90,7 @@ internal object IntelligenceResearchPacket {
         }
         if (selected.isEmpty()) {
             // Avoid presenting an unpaired statement when a correction was seen.
-            if (sawCorrection) return ""
+            if (sawCorrection || bounded.length < text.length) return ""
             return safePrefix(text, limit)
         }
         return selected.values.joinToString(separator)
@@ -116,10 +125,15 @@ internal object IntelligenceResearchPacket {
             seenDetails += candidate.details
             seenHosts += candidate.hosts
         }
-        // Preserve recent failures so a review cannot mistake missing acquisition for evidence.
-        candidates.filter { !observations[it.index].successful }.take(minOf(2, limit)).forEach { add(it.index) }
-        while (chosen.size < minOf(limit, candidates.size)) {
-            val next = candidates.asSequence().filter { it.index !in chosen }.maxWithOrNull(
+        // Preserve bounded limitation receipts, but reserve capacity for actual
+        // evidence whenever it exists. A one-slot packet must not be all failure.
+        val capacity = minOf(limit, candidates.size)
+        val hasEvidence = candidates.any { observations[it.index].successful }
+        val failureSlots = minOf(2, if (hasEvidence) capacity / 2 else capacity)
+        candidates.filter { !observations[it.index].successful }.take(failureSlots).forEach { add(it.index) }
+        while (chosen.size < capacity) {
+            val next = candidates.asSequence()
+                .filter { it.index !in chosen && observations[it.index].successful }.maxWithOrNull(
                 compareBy<Candidate> {
                     val relevant = it.relevant.size
                     val newTerms = it.relevant.count { term -> term !in covered }
@@ -127,9 +141,7 @@ internal object IntelligenceResearchPacket {
                     // Novelty is bounded and requires a query match; unrelated long pages
                     // cannot win by accumulating words. A different host is not corroboration.
                     val newDetails = if (relevant > 0) it.details.count { term -> term !in seenDetails } else 0
-                    if (!observations[it.index].successful) {
-                        -1
-                    } else if (query.isNotEmpty() && relevant == 0) {
+                    if (query.isNotEmpty() && relevant == 0) {
                         0
                     } else {
                         newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2

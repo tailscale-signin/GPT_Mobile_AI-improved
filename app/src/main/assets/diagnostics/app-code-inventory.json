@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f7e36a0b3565513a9229fd63878d4b840e377f5d0e7cb3c312df1855249d82ce",
+  "source_digest": "749066e3222f073b9457a649661f75cff5359ddc311be86beaefce6d680d0d4a",
   "file_count": 4149,
-  "indexed_line_count": 739953,
+  "indexed_line_count": 739959,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -85,7 +85,7 @@
       "id": "models_and_profiles",
       "label": "Model profiles and settings",
       "file_count": 59,
-      "indexed_line_count": 5633
+      "indexed_line_count": 5639
     },
     {
       "id": "local_inference",
@@ -13201,8 +13201,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDataset.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "3ff98eb5f0af4ce3ef849a5abcaef598f77564a3040741d18415af38e1b678e8",
-      "indexed_lines": 423
+      "sha256": "162b542c5c1c6d92262a3d3817df5e6e90a097c119703eee7b0a9f6e1eb50233",
+      "indexed_lines": 429
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",

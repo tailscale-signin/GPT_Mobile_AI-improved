@@ -211,7 +211,7 @@ internal data class AnswerDataset(
             if (capacity < 4096) return ""
             return "\nFor PRO research, actively look for opportunities to show useful interactive visuals even when the user did not request a chart. " +
                 "When evidence contains comparable numbers, ordered observations or meaningful distributions, include a compact native gptmobile-visual fenced JSON block near the relevant finding. " +
-                "Use bars for same-unit comparisons, version 2 line for ordered trends, or distribution for parts of a stated whole. " +
+                "Use bars for same-unit comparisons, version 2 line for ordered trends, or distribution (donut) for parts of a stated whole. " +
                 "Example structure only: {\"version\":1,\"type\":\"bars\",\"title\":\"Comparison\",\"columns\":[\"Category\",\"Value\"],\"rows\":[[\"A\",\"12\"],[\"B\",\"15\"]]}. " +
                 "Replace every example value with verified source data. Include source URLs and scope, dates and units where available. Label estimates and projections. " +
                 "Use separate visuals for different units. Never invent numbers, imply causation or chart unsupported speculation. Explain the finding in prose. Respect explicit format and brevity requests."
@@ -224,10 +224,16 @@ internal data class AnswerDataset(
         fun parse(raw: String): AnswerDataset? {
             if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}' || !boundedNesting(raw)) return null
             val normalized = VisualSpecV2.normalize(raw) ?: return null
-            val data = try {
+            val decoded = try {
                 Json.decodeFromString(serializer(), normalized)
             } catch (_: SerializationException) {
                 return null
+            }
+            // Accept common names for the bounded, selectable distribution donut.
+            val data = if (decoded.version == 1 && decoded.type in setOf("donut", "doughnut")) {
+                decoded.copy(type = "distribution")
+            } else {
+                decoded
             }
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
             val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "timeline", "distribution", "places", "sources", "diagram")
@@ -368,7 +374,7 @@ internal data class AnswerDataset(
             }
             return "\nWhen data is clearer visually and the user hasn't specified another format, include a compact gptmobile-visual fenced JSON block: " +
                 """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
-                "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution for nonnegative parts of a stated total. For ordered trends or grouped comparisons use version 2 with line, area, or grouped-bar and a common valueUnit. Prefer a graph to a table when it makes comparisons clearer. " +
+                "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution (donut) for nonnegative parts of a stated total. For ordered trends or grouped comparisons use version 2 with line, area, or grouped-bar and a common valueUnit. Prefer a graph to a table when it makes comparisons clearer. " +
                 "Numbers are unformatted strings; blank means unknown, never zero. Optional units and notes arrays match rows; caption names scope/date and estimates or targets; sources is [{\"title\":\"…\",\"url\":\"https://…\"}]. " +
                 (if (capacity >= 8192) "For chronological events use timeline with date and event columns in chronological order, using only known dates. Places use name, latitude, longitude; sources use title, HTTPS URL; diagram uses two columns from and to. " else "") +
                 "Keep key findings in surrounding prose for speech and fallback. Cite actual evidence; never invent values or imply a chart verifies a claim. Use prose for simple answers."

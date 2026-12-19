@@ -103,4 +103,12 @@ class VisualIntelligenceTest {
         assertFalse(VisualNumericalValidation.matches(data.copy(rows = data.rows.dropLast(1) + listOf(listOf("Difference", "6.9"))), calculation))
         assertFalse(VisualNumericalValidation.matches(data.copy(rows = listOf(listOf("A", "0")) + data.rows.drop(1)), calculation.copy(operation = "relative-change")))
     }
+
+    @Test fun donutNamesUseValidatedDistributionData() {
+        val spec = """{"version":1,"type":"donut","title":"Shares","columns":["Group","Value"],"rows":[["A","60"],["B","40"]]}"""
+        assertEquals("distribution", AnswerDataset.parse(spec)?.type)
+        assertEquals("distribution", AnswerDataset.parse(spec.replace("donut", "doughnut"))?.type)
+        assertNull(AnswerDataset.parse(spec.replace("60", "-60")))
+        assertNull(AnswerDataset.parse(spec.replace("60", "")))
+    }
 }

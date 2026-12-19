@@ -10,7 +10,10 @@ from v14.queued_model_readiness import await_queued_model
 class QueuedModelReadinessTest(unittest.TestCase):
     def test_reconciles_same_operation_until_ready(self):
         service = Mock()
-        service.capabilities.selected_model.return_value = {"modelState": "UNLOADED"}
+        service.capabilities.selected_model.side_effect = [
+            {"modelState": "UNLOADED"},
+            {"modelState": "LOADED", "limitsVerified": True},
+        ]
         service.prepare.side_effect = [
             {'state': 'WAITING_FOR_MODEL'},
             {'state': 'METADATA_QUALIFIED', 'modelState': 'LOADED'},
@@ -25,6 +28,21 @@ class QueuedModelReadinessTest(unittest.TestCase):
         first, second = service.prepare.call_args_list
         self.assertEqual(first.args, second.args)
         self.assertEqual(first.args[:2], ('owner', 'exact-model'))
+
+    def test_stale_qualified_receipt_requires_fresh_load_identity(self):
+        service = Mock()
+        service.capabilities.selected_model.side_effect = [
+            {'modelState': 'UNLOADED'},
+            {'modelState': 'SLEEPING'},
+            {'modelState': 'LOADED', 'limitsVerified': True},
+        ]
+        service.prepare.return_value = {'state': 'METADATA_QUALIFIED', 'modelState': 'LOADED'}
+        result = await_queued_model(SimpleNamespace(gateway_model_preparation=service, GATEWAY_INFERENCE_PROVIDER='LLAMA'),
+                                    'job', 'model', 'owner', time.time() + 30,
+                                    authorized=lambda _: True, draining=lambda: False, cancelled=threading.Event())
+        self.assertIsNone(result)
+        first, second = service.prepare.call_args_list
+        self.assertNotEqual(first.args[2], second.args[2])
 
     def test_revocation_cancellation_and_shutdown_never_prepare(self):
         for revoked, stopped, draining, expected in [(True, False, False, 403), (False, True, False, 499), (False, False, True, 503)]:

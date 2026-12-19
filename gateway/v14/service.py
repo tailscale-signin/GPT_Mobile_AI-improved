@@ -253,6 +253,12 @@ class ServiceState:
                         return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch; start a new reviewed request'}}
                     if not self.authorized(durable['principal']):
                         return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
+                    with runtime.job_registry_lock:
+                        retained = runtime.job_registry.get(job_id) or {}
+                        if retained.get('generation') != admitted_generation or retained.get('status') in {'completed', 'failed', 'interrupted'}:
+                            return 409, {'error': {'code': 'job_generation_changed', 'message': 'The queued job no longer owns this generation'}}
+                        if retained.get('cancellation_requested') or retained.get('status') in {'cancelled', 'canceled'}:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Cancelled before dispatch'}}
                     # Model preparation is owned by the accepted Gateway job.
                     # No Android connection is required once this job is durable.
                     from v14.queued_model_readiness import await_queued_model

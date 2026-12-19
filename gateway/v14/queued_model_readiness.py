@@ -21,6 +21,7 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
     if service is None or provider != 'LLAMA':
         return None
     operation = uuid.uuid5(uuid.NAMESPACE_URL, 'gptmobile:queued-model:' + job_id).hex
+    renewals = 0
     stop = cancelled or threading.Event()
     preparing = False
     while True:
@@ -53,7 +54,16 @@ def await_queued_model(runtime, job_id, model, principal, deadline, *, authorize
             return error.status, {'error': {'code': error.code, 'message': 'The selected model could not be prepared. Check the Gateway configuration.'}}
         state = receipt.get('state')
         if state == 'METADATA_QUALIFIED' and receipt.get('modelState') == 'LOADED':
-            return None
+            observed = service.capabilities.selected_model(model, force=True)
+            if observed.get('modelState') == 'LOADED' and observed.get('limitsVerified') is True:
+                return None
+            if observed.get('modelState') in {'UNLOADED', 'SLEEPING'} and renewals < 3:
+                # A completed operation cannot load again. Derive the next
+                # identity from it so restart reconciles the same sequence.
+                operation = uuid.uuid5(uuid.NAMESPACE_URL, operation + ':reload').hex
+                renewals += 1
+                continue
+            return 503, {'error': {'code': 'selected_model_readiness_unverified', 'message': 'The selected model readiness could not be confirmed.'}}
         if state not in PENDING:
             return 503, {'error': {'code': 'selected_model_preparation_failed', 'message': 'The selected model could not be qualified. Check the Gateway model configuration.'}}
         stop.wait(min(2.0, max(0.0, deadline - time.time())))

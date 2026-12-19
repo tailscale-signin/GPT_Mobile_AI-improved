@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "86a27f3b109664a95df0bbbd4b179fd5aade2625fd501967bbacd0f7b1197b87"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "578ac64413478dfbc8d4ad3aeef5ee11bcc791350d1ae91930f5ae2daabea8ab"
-    val fileCount: Int = 4152
-    val lineCount: Int = 740889
+    val sourceDigest: String = "1eeaa4128d416d46b8aeb60cd184e81f232b98320ecc58b6e0446bf73b230497"
+    val fileCount: Int = 4153
+    val lineCount: Int = 740954
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -30,8 +30,8 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9443),
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 768, 134579),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 210, 9514),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 359, 70952),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 129, 31602),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 359, 70985),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 130, 31614),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5205),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 80, 11513),
@@ -42,7 +42,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("github", "GitHub and engineering workspace", 512, 97312),
         AppAuditSourceArea("research", "Research and source acquisition", 170, 23275),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5295),
-        AppAuditSourceArea("persistence", "Databases, backup and storage", 117, 17487),
+        AppAuditSourceArea("persistence", "Databases, backup and storage", 117, 17507),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 145, 23248),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 198, 35646),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 60, 8816),

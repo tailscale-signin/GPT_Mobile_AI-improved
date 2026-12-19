@@ -1262,9 +1262,29 @@ internal object AppAssistedSearch {
             if (result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted) {
                 return ProReview(additional, budgetExhausted = true, attempts = attempts)
             }
-            if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED")) break
+            if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED") ||
+                policy.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+                result.errorCode == "SEARCH_EFFORT_EXHAUSTED"
+            ) {
+                break
+            }
             if (directions.isNotEmpty() && graph.conflicts > 0 && !checkedConflict) continue
             val corroborated = !contract.shouldSeekCorroboration(initial + additional)
+            // PRO can move to page reading after a low-gain follow-up once
+            // multiple publisher groups and useful distinct claims are present.
+            // Conflicting evidence still gets its targeted correction search.
+            if (policy.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+                dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicy.readyForReading(
+                    round,
+                    gain,
+                    graph.coverage,
+                    graph.conflicts,
+                    corroborated,
+                    (initial + additional).mapNotNull(SearchEvidenceContract::publisher).distinct().size
+                )
+            ) {
+                break
+            }
             // Two successive searches with no additional coverage leave the
             // remaining allowance for reading and synthesis. Keep the longer
             // review window when a conflict still needs investigation.

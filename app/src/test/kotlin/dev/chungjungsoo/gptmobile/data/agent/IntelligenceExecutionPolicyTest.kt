@@ -57,7 +57,7 @@ class IntelligenceExecutionPolicyTest {
                 val balanced = accept(IntelligenceEffort.BALANCED, task)
                 assertEquals(1, balanced.reviewPasses)
                 val pro = accept(IntelligenceEffort.PRO, task)
-                assertTrue(task, pro.planningEnabled)
+                assertEquals(task, kind != IntelligenceTaskKind.RESEARCH, pro.planningEnabled)
                 assertEquals(2, pro.reviewPasses)
                 assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
                 assertEquals(pro.receipt(), IntelligenceExecutionPolicy.restore(pro.receipt()).receipt())
@@ -112,6 +112,32 @@ class IntelligenceExecutionPolicyTest {
                 assertEquals(policy.receipt(), IntelligenceExecutionPolicy.restore(policy.receipt()).receipt())
             }
         }
+    }
+
+    @Test
+    fun proClinicalRiskQuestionsReceiveResearchChecks() {
+        for (task in listOf("Risks for mature mothers 40+", "What are the benefits and disadvantages of induction for women 40+ at 40 weeks?")) {
+            val pro = accept(IntelligenceEffort.PRO, task)
+            assertEquals(IntelligenceTaskKind.RESEARCH, pro.taskKind)
+            assertTrue(pro.reviewPasses > 0)
+            assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+            assertFalse(accept(IntelligenceEffort.FAST, task).taskKind == IntelligenceTaskKind.RESEARCH)
+        }
+    }
+
+    @Test
+    fun proSingleResearchStartsWithoutAnAdvisoryPlan() {
+        val task = "Research pregnancy risks for mothers over 40"
+        val pro = accept(IntelligenceEffort.PRO, task)
+        assertFalse(pro.planningEnabled)
+        assertTrue("PRO_RESEARCH_PLAN_SKIPPED" in pro.limitReasons)
+        assertEquals(2, pro.reviewPasses)
+        val largerOutput = IntelligenceExecutionPolicy.accept(task, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, "pinned", 32, 8_192, 4, 1_000L)
+        assertEquals(2_048, largerOutput.outputFor(IntelligenceWorkflowSession.REVIEW_ROLE))
+        assertEquals(1_024, pro.outputFor(IntelligenceWorkflowSession.REVIEW_ROLE))
+        assertEquals(pro.receipt(), IntelligenceExecutionPolicy.restore(pro.receipt()).receipt())
+        assertTrue(accept(IntelligenceEffort.DEEP, task).planningEnabled)
+        assertTrue(accept(IntelligenceEffort.PRO, "Research pregnancy risks? What are the treatment options?").planningEnabled)
     }
 
     @Test

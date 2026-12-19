@@ -435,7 +435,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt":"fe5632ced6bac4dc086ef55c82d716eb9bf0c1fd",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt":"e309587a095b9eae4f6867d41b3a80fc89640fa1",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ChatReadinessCoordinator.kt":"5b90f7c34c9b6f2bd4726eb2304b63764e8c234a",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt":"0ad98fa7ef44322f373d1bbbb1293d88adbbc236",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt":"f13d4d6a09d8440a3df7f26d9e3b200d51c23ac3",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepository.kt":"afcbe6aabae0c962d550adf719648769de7882db",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt":"f136ffea0d19305690f342986cb5f3fb42d385cd",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/LocalModelRepositoryImpl.kt":"713479ccb7ab402699d1647f156273897a888e72",

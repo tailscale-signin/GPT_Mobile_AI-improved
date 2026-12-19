@@ -97,6 +97,7 @@ internal class IntelligenceExecutionPolicy private constructor(
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
                 "CONCISE_REVIEW_ENVELOPE" in limitReasons -> when {
                     "ATOMIC_REVIEW_COMPACT" in limitReasons -> 1_536
+                    "PRO_RESEARCH_COMPACT_REVIEW" in limitReasons -> 2_048
                     "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> 4_096
                     effort == IntelligenceEffort.PRO -> 4_096
                     else -> 2_048
@@ -174,6 +175,22 @@ internal class IntelligenceExecutionPolicy private constructor(
         private val atomicSubject = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]{0,119}""")
         private val compoundSubject = Regex("""(?i)\b(?:and|or|but|if|unless|whether|also|then|with|without|explain|send|post|edit|delete|because|why|how|when|where|who|what|which|versus|vs|not|safe|to|after|before|during)\b""")
 
+        private val clinicalTopic = Regex("""(?i)\b(?:pregnan\w*|maternal|mothers?|induction|clinical|patients?|symptoms?|diagnos\w*)\b""")
+        private val clinicalQuestion = Regex("""(?i)\b(?:risks?|benefits?|disadvantages?|complications?|safety)\b""")
+
+        private fun classifyForEffort(task: String, effort: IntelligenceEffort?): IntelligenceTaskKind {
+            val kind = classify(task)
+            return if (effort == IntelligenceEffort.PRO &&
+                kind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.FACT_LOOKUP) &&
+                clinicalTopic.containsMatchIn(task) &&
+                clinicalQuestion.containsMatchIn(task)
+            ) {
+                IntelligenceTaskKind.RESEARCH
+            } else {
+                kind
+            }
+        }
+
         fun classify(task: String): IntelligenceTaskKind {
             val text = task.trim()
             return when {
@@ -223,7 +240,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         }
 
         fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int): Boolean {
-            val kind = classify(task)
+            val kind = classifyForEffort(task, effort)
             return effort != null && owner == IntelligenceExecutionOwner.ORDINARY && complex(task, kind) && outputTokens >= 256 && maxAdvisoryCalls > 0 && desiredReviews(effort, kind) > 0
         }
 
@@ -240,7 +257,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             effectiveToolCalls: Int? = null,
             hardDeadlineMillis: Long? = null,
             reasoningPreference: String = "FOLLOW_SLIDER",
-            taskKind: IntelligenceTaskKind = classify(task)
+            taskKind: IntelligenceTaskKind = classifyForEffort(task, effort)
         ): IntelligenceExecutionPolicy {
             require(hardToolCalls >= 0 && requiredToolCalls >= 0 && maxAdvisoryCalls >= 0)
             require(outputTokens > 0 && acceptedAtMillis >= 0)
@@ -254,8 +271,21 @@ internal class IntelligenceExecutionPolicy private constructor(
                 taskKind == IntelligenceTaskKind.REASONING &&
                 callLimit >= 3
             val planningRequested = eligible && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
-            val planning = planningRequested && !atomicVitalStatusLookup(lookupQuery(task), taskKind)
-            if (planningRequested && !planning) reasons += "ATOMIC_FACT_PLAN_SKIPPED"
+            val atomicLookup = atomicVitalStatusLookup(lookupQuery(task), taskKind)
+            // PRO research already builds a bounded discovery plan from the task.
+            // Simple single-question research can start acquisition immediately.
+            val researchPlanSkipped = effort == IntelligenceEffort.PRO &&
+                taskKind == IntelligenceTaskKind.RESEARCH &&
+                task.length <= 300 &&
+                task.none { it == '\n' || it == '\r' } &&
+                !material.containsMatchIn(task) &&
+                !additionalQuestion.containsMatchIn(task)
+            val planning = planningRequested && !atomicLookup && !researchPlanSkipped
+            if (planningRequested && atomicLookup) {
+                reasons += "ATOMIC_FACT_PLAN_SKIPPED"
+            } else if (planningRequested && researchPlanSkipped) {
+                reasons += "PRO_RESEARCH_PLAN_SKIPPED"
+            }
             val desiredReviews = if (eligible) desiredReviews(effort, taskKind) else 0
             val reviews = minOf(desiredReviews, (callLimit - if (planning) 1 else 0).coerceAtLeast(0))
             val effectiveTools = effectiveToolCalls ?: IntelligenceEffortController.toolAllowance(effort, hardToolCalls, requiredToolCalls)
@@ -268,7 +298,10 @@ internal class IntelligenceExecutionPolicy private constructor(
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0) reasons += "CONCISE_REVIEW_ENVELOPE"
-            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "FOCUSED_EVIDENCE_REVIEW"
+            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) {
+                reasons += "FOCUSED_EVIDENCE_REVIEW"
+                reasons += "PRO_RESEARCH_COMPACT_REVIEW"
+            }
             if (reviews > 0 && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += if (effort == IntelligenceEffort.PRO) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
                 if (effort == IntelligenceEffort.PRO) reasons += "TARGETED_RESEARCH_REPAIR"

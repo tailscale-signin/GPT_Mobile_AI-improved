@@ -71,6 +71,10 @@ def plan(manifest):
 
 def score(schedule, observations):
     expected = {(r["task_id"], r["repeat"], r["level"]): r for r in schedule["trials"]}
+    if len(expected) != len(schedule["trials"]):
+        raise ValueError("Duplicate planned trial")
+    if any(key[2] not in LEVELS for key in expected):
+        raise ValueError("Unknown planned intelligence level")
     seen = {}
     for row in observations:
         key = (row["task_id"], row["repeat"], row["level"])
@@ -111,11 +115,16 @@ def qualify(schedule, observations, previous_schedule, previous):
         if score(plan, rows)["missing_trials"] or not rows or len(rows) != len(plan["trials"]):
             raise ValueError("Incomplete matched benchmark")
         samples = {}
+        trial_groups = {}
         for r in rows:
             if r.get("cohort") not in ("direct", "lookup", "research"):
                 raise ValueError("Missing cohort")
             if any(type(r.get(k)) is not bool for k in ("warm", "cache_hit", "correct", "provider_failed")):
                 raise ValueError("Missing reviewed flags")
+            group = (r["task_id"], r["repeat"])
+            condition = (r["cohort"], r["warm"])
+            if trial_groups.setdefault(group, condition) != condition:
+                raise ValueError("Mismatched cohort or warm state within matched trial")
             if any(type(r.get(k)) is not int or r[k] < 0 for k in
                    ("elapsed_ms", "first_ms", "words", "optional_tokens", "unnecessary_words")):
                 raise ValueError("Invalid measurement")

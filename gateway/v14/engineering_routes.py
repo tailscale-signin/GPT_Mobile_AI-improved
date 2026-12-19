@@ -12,7 +12,7 @@ import requests
 import sqlite3
 import time
 from pathlib import Path
-from v14 import VERSION, engineering_ci_failure, repository_providers
+from v14 import VERSION, engineering_ci_failure, mirror_comparison, repository_providers
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
@@ -248,7 +248,7 @@ def install_engineering_routes(app, service):
             return {**capabilities, 'diagnostic_protocol': 1, 'ci_attempt_diagnosis_v1': True, 'enabled': readiness['ready'], 'readiness': readiness, 'duration_hours': [3, 6, 12, 24, 0], 'until_complete_limit_hours': 72,
                     'default_duration_hours': DEFAULT_DURATION_HOURS, 'execution_budget_defaults': dict(DEFAULT_EXECUTION_BUDGET), 'execution_budget_limits': dict(EXECUTION_BUDGET_LIMITS),
                     'instance_id': getattr(getattr(service.store.runtime, 'gateway_service', None), 'instance_id', None),
-                    'task_scope_protocol': 1, 'task_scopes': ['read', 'plan', 'implement'], 'features': dict({key: bool(service.store.runtime.GATEWAY_DURABLE_JOBS) for key in FEATURES}, mutation_identity_preconditions_v1=True, repository_lifecycle_v1=repository_operations['enabled']), **{key: bool(service.store.runtime.GATEWAY_DURABLE_JOBS) for key in FEATURES},
+                    'task_scope_protocol': 1, 'task_scopes': ['read', 'plan', 'implement'], 'features': dict({key: bool(service.store.runtime.GATEWAY_DURABLE_JOBS) for key in FEATURES}, mutation_identity_preconditions_v1=True, read_only_compare_v1=mirror_comparison.enabled(), repository_lifecycle_v1=repository_operations['enabled']), **{key: bool(service.store.runtime.GATEWAY_DURABLE_JOBS) for key in FEATURES},
                     'repository_operations': repository_operations,
                     'agent_workspace': {'schema_version': 1, 'supported': True,
                                         'commands_require_explicit_user_action': True,
@@ -762,6 +762,19 @@ def install_engineering_routes(app, service):
             value = await thread_call(source_page, service, principal(request), job_id, head_sha, path, start_line, line_count)
             return _result_page(request, value)
         return await execute(run)
+
+    @app.get('/gateway/engineering/jobs/{job_id}/workspace/comparison')
+    @app.get('/v1/gateway/engineering/jobs/{job_id}/workspace/comparison')
+    async def workspace_comparison(job_id: str, request: Request, base_sha: str, head_sha: str,
+                                   mode: str = 'merge_base', prefix: str = '', scope: str = 'all',
+                                   offset: int = 0, limit: int = 100, detail: str = 'inventory',
+                                   manifest_sha256: str = None):
+        async def run():
+            value = await thread_call(mirror_comparison.page, service, principal(request), job_id, base_sha, head_sha,
+                                      mode=mode, prefix=prefix, scope=scope, offset=offset, limit=limit,
+                                      detail=detail, expected_manifest=manifest_sha256)
+            return _result_page(request, value)
+        return await execute(run, github_read_rate=True)
 
     @app.get('/gateway/engineering/jobs/{job_id}/workspace/tree')
     @app.get('/v1/gateway/engineering/jobs/{job_id}/workspace/tree')

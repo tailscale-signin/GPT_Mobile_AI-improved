@@ -186,3 +186,13 @@ full-base delta writer. Ordered `--parent` verification and restore also read
 those archives, including mixed-format chains. A receipt's `archive_format`
 identifies the encoding. Do not combine `--base` and `--parent`; both writers
 require the same Gateway installation identity and protected encryption key.
+
+### Read-only comparisons of authorized mirrors
+
+Set `GATEWAY_READ_ONLY_COMPARE=1` on the host and restart Gateway to opt in. Unset it and restart to roll back. Check `features.read_only_compare_v1` in `GET /v1/gateway/engineering/capabilities` independently of general service health. This flag advertises the protocol. Each read still needs an existing engineering job, its owner, current GitHub Contents access to both commits and a host-approved bare mirror for that repository. The authenticated GitHub connection verifies access. Git receives no credentials, performs no fetch and runs no repository code.
+
+Request `GET /v1/gateway/engineering/jobs/{job_id}/workspace/comparison` with the job’s full lowercase `base_sha` and `head_sha`. The default `mode=merge_base` compares the unique merge base to the head. Use `mode=direct` to include changes on the base side. A literal `prefix` narrows tree traversal. The default `scope=all` includes generated files. The optional `generated` and `exclude_generated` scopes classify a change by either path under build, dist, generated, node_modules, .gradle or out directories.
+
+The first page has `offset=0`. Pass the response’s `next_offset` and `manifest_sha256` to continue. A page has at most 100 rows. The temporary SQLite index is reconstructed for each authorized read and removed on exit. `inventory_complete` describes the local comparison, while `files_complete` indicates whether the response contains every selected row. A retained PR count is comparable only for the same verified PR revision and full merge-base scope. A local comparison cannot certify current PR state.
+
+The default `detail=inventory` sends metadata only. Use `detail=tree` with an optional directory prefix for up to 200 immediate children, or `detail=stat` and `detail=patch` for separate output on the first selected row, capped at 64 KiB. Submodule IDs and Git LFS pointers remain references. Incomplete or inconsistent reads fail without returning a partial inventory. An unsupported comparison returns 501, denied access 403, unverified inputs or history 409, saturated capacity 429 and unavailable storage 503.

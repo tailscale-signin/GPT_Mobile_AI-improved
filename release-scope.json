@@ -628,7 +628,8 @@
     "Bind retained GitHub claim extraction batches to the task, candidate and criterion contract before reusing independently revalidated receipts. Legacy checkpoints without intent require fresh extraction.",
     "Preserve verified claim windows across missing checkpoints, retain claim state durably and evaluate independent CI feeds conservatively. Device, live provider and release qualification remain pending.",
     "Use per-profile ULTRA specialist assignments and review limits. Keep partial answers, reconcile read failures, limit research retries and verify GitHub comparisons against the requested revisions. Add response highlights, export controls and Gateway queue recovery.",
-    "Recover oversized interaction reviews with revision-bound metadata, paired tree traversal and explicit partial coverage."
+    "Recover oversized interaction reviews with revision-bound metadata, paired tree traversal and explicit partial coverage.",
+    "Add opt-in, authorized, read-only Gateway comparisons for pinned commits in local mirrors. Require unchanged inventory manifests on continuation."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -8984,7 +8985,9 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAdaptiveReview.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedTreeComparison.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAdaptiveReviewTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedTreeComparisonTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedTreeComparisonTest.kt",
+    "gateway/tests/test_gateway_mirror_comparison.py",
+    "gateway/v14/mirror_comparison.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

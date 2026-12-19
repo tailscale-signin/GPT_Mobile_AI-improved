@@ -44,6 +44,32 @@ class RepositoryLifecycleHTTPTests(unittest.TestCase):
         self.client.close()
         fixtures.RepositoryLifecycleTests.tearDown(self)
 
+    def test_read_only_comparison_requires_explicit_capability_and_live_engineering_scope(self):
+        import os
+        from unittest.mock import patch
+        url = '/gateway/engineering/jobs/fixture/workspace/comparison'
+        args = {'base_sha': 'a' * 40, 'head_sha': 'b' * 40}
+        with patch.dict(os.environ, GATEWAY_READ_ONLY_COMPARE='0'):
+            capability = self.client.get('/gateway/engineering/capabilities', headers=self.headers).json()
+            self.assertFalse(capability['features']['read_only_compare_v1'])
+            self.assertEqual(501, self.client.get(url, headers=self.headers, params=args).status_code)
+        with patch.dict(os.environ, GATEWAY_READ_ONLY_COMPARE='1'):
+            capability = self.client.get('/gateway/engineering/capabilities', headers=self.headers).json()
+            self.assertTrue(capability['features']['read_only_compare_v1'])
+            self.assertEqual(403, self.client.get(url, headers=self.headers, params=args).status_code)
+            with patch('v14.mirror_comparison.page', return_value={'files_total': 8}) as page:
+                reader = {'Tailscale-User-Login': 'reader@example.test'}
+                self.assertEqual(403, self.client.get(url, headers=reader, params=args).status_code)
+                page.assert_not_called()
+                first = self.client.get(url, headers=self.headers, params=args)
+                self.assertEqual(200, first.status_code, first.text)
+                self.assertIn('no-store', first.headers['cache-control'])
+                self.assertEqual(('tailnet:owner', 'fixture', args['base_sha'], args['head_sha']), page.call_args.args[1:])
+                cached = self.client.get('/v1' + url, params=args,
+                                         headers=dict(self.headers, **{'If-None-Match': first.headers['etag']}))
+                self.assertEqual(304, cached.status_code)
+                self.assertEqual(2, page.call_count)
+
     def test_capability_only_advertises_configured_host_clone_and_history_import(self):
         response = self.client.get('/gateway/engineering/capabilities', headers=self.headers)
         self.assertEqual(200, response.status_code, response.text)

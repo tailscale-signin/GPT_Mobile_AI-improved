@@ -392,12 +392,16 @@ def git_prefix(git):
             '-c', 'protocol.https.allow=always', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
 
 
-def check_mirror(git, repository, mirror, *, cancel=None, origins=PUBLIC_GITHUB):
+def check_mirror(git, repository, mirror, *, cancel=None, origins=PUBLIC_GITHUB, offline=False):
     mirror_path(str(mirror))
     if not mirror.is_dir():
         raise ValueError('Mirror is missing. Choose Prepare & save to create it.')
     prefix = git_prefix(git) + ['--git-dir=' + str(mirror)]
     env = git_environment()
+    if offline:
+        env = dict(host_environment(mirror.parent), GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_NO_LAZY_FETCH='1', GIT_NO_REPLACE_OBJECTS='1', GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='')
+        prefix += ['-c', 'protocol.https.allow=never']
     config = run(prefix + ['config', '--no-includes', '--local', '--list'], env=env, cancel=cancel, label='Read mirror configuration')
     for line in config.splitlines():
         key, _, value = line.partition('=')

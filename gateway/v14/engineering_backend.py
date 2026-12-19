@@ -1078,7 +1078,8 @@ class GitHubEngineeringBackend:
         root = self.root(job)
         if type(actor) is not int or actor <= 0:
             raise PermissionError('Local source requires the verified job actor')
-        metadata = self.api(root, job=job, expected_actor=actor, expected_credential_digest=credential_digest)
+        extra = {'read_only': True} if job.get('_evidence_inspection') else {}
+        metadata = self.api(root, job=job, expected_actor=actor, expected_credential_digest=credential_digest, **extra)
         if (str(metadata.get('full_name', '')).lower() != job['request']['repository'].lower()
                 or metadata.get('permissions', {}).get('pull') is not True):
             raise PermissionError('Local source requires current access to the exact repository')
@@ -1089,7 +1090,7 @@ class GitHubEngineeringBackend:
             # Use a separate Contents-read endpoint, not the failed tree/blob
             # endpoint. Its response must identify the exact immutable commit.
             observed = self.api(root + '/commits/' + revision + '?per_page=1&page=1',
-                                job=job, expected_actor=actor, expected_credential_digest=credential_digest)
+                                job=job, expected_actor=actor, expected_credential_digest=credential_digest, **extra)
             tree = (observed.get('commit', {}).get('tree') or {}).get('sha')
             if observed.get('sha') != revision or not isinstance(tree, str) or not re.fullmatch('[a-f0-9]{40}', tree):
                 raise PermissionError('The current GitHub credential did not establish exact Contents access')

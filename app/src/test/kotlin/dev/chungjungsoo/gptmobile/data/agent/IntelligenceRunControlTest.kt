@@ -306,6 +306,49 @@ class IntelligenceRunControlTest {
         assertEquals(listOf(Triple(owner, 1, IntelligenceRunOutcome.REVIEW_DECLINED)), outcomes)
     }
 
+    @Test fun outcomesCannotCrossAcceptedActionOrCompleteAnUnadmittedReview() = runBlocking {
+        val writes = mutableListOf<Pair<Int, IntelligenceRunOutcome>>()
+        fun fresh() = IntelligenceRunControlScope(
+            owner,
+            IntelligenceEffort.FAST,
+            { _, _ -> true },
+            { true },
+            resolve = { _, revision, outcome ->
+                writes += revision to outcome
+                true
+            }
+        )
+
+        val review = fresh()
+        assertTrue(review.claim(owner.runId, true))
+        assertTrue(review.request(requireNotNull(review.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+        assertFalse(review.resolveOutcome(IntelligenceRunOutcome.FINISHED_PARTIAL))
+        assertFalse(review.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
+        assertTrue(writes.isEmpty())
+        assertTrue(review.boundary("Original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
+        assertTrue(review.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
+        assertEquals(listOf(1 to IntelligenceRunOutcome.REVIEW_COMPLETED), writes)
+
+        writes.clear()
+        val superseded = fresh()
+        assertTrue(superseded.claim(owner.runId, true))
+        assertTrue(superseded.request(requireNotNull(superseded.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+        assertTrue(superseded.request(requireNotNull(superseded.snapshot()), IntelligenceRunAction.FINISH_NOW))
+        assertFalse(superseded.resolveOutcome(IntelligenceRunOutcome.REVIEW_COMPLETED))
+        assertFalse(superseded.resolveOutcome(IntelligenceRunOutcome.REVIEW_DECLINED))
+        assertTrue(writes.isEmpty())
+        assertTrue(superseded.resolveOutcome(IntelligenceRunOutcome.FINISHED_PARTIAL))
+        assertEquals(listOf(2 to IntelligenceRunOutcome.FINISHED_PARTIAL), writes)
+
+        writes.clear()
+        val declined = fresh()
+        assertTrue(declined.claim(owner.runId, true))
+        assertTrue(declined.request(requireNotNull(declined.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+        assertTrue(declined.boundary("Original", true, true, true, true) is IntelligenceRunControlScope.Boundary.ReviewRefused)
+        assertTrue(declined.resolveOutcome(IntelligenceRunOutcome.REVIEW_DECLINED))
+        assertEquals(listOf(1 to IntelligenceRunOutcome.REVIEW_DECLINED), writes)
+    }
+
     @Test fun onePhysicalAttemptAlsoChargesTheInheritedRequestOwner() {
         val count = java.util.concurrent.atomic.AtomicInteger()
         val inherited = dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget(60_000, count, requestLimit = 4)

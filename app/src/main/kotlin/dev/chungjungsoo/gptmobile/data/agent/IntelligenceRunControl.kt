@@ -202,6 +202,15 @@ internal class IntelligenceRunControlScope(
     /** Intent and actual review outcome are distinct; a refusal never becomes successful review. */
     suspend fun resolveOutcome(outcome: IntelligenceRunOutcome): Boolean = mutex.withLock {
         if (acceptedRevision == 0 || resolvedRevision == acceptedRevision || !validate()) return@withLock false
+        // A superseding Finish now revision cannot inherit a stale review outcome.
+        // Only a review admitted at the completed-answer boundary can report completion.
+        val matchesAction = when (latestAction) {
+            IntelligenceRunAction.FINISH_NOW -> outcome == IntelligenceRunOutcome.FINISHED_PARTIAL
+            IntelligenceRunAction.THINK_DEEPER -> outcome == IntelligenceRunOutcome.REVIEW_DECLINED ||
+                (outcome == IntelligenceRunOutcome.REVIEW_COMPLETED && snapshot()?.reviewing == true)
+            null -> false
+        }
+        if (!matchesAction) return@withLock false
         withContext(NonCancellable) {
             if (!resolve(owner, acceptedRevision, outcome)) return@withContext false
             resolvedRevision = acceptedRevision

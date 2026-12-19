@@ -124,7 +124,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt":"37efe729a1976b9707ca96ba34c50683acc915c9",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt":"c380223a5f438a0839bc06a05eb9a68dac6abd9d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueAvailability.kt":"67bd28bd6ddb35369c2bae9bbb02a72985f082aa",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt":"a7a4e974d1365ab0187a85d978f93c3f46197e0a",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt":"14d95205d360c53faf86db85096f20b80bc26686",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestScope.kt":"26234c2c6509f83a3065c52c717e8e17b8c869cd",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpToolMapper.kt":"2d268ed166c00fcf1af04d48712c98b16c4a76a2",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationTool.kt":"7a19a8c33b0eb5e490fecf1567f721e8b7fe01b5",

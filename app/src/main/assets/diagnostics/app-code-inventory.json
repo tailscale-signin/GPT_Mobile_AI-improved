@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a1f7749bd1213f91dcb09ea16326e93b9f1d215607a126c1ede1fa939db9b98c",
+  "source_digest": "8224be1f565cb93fc2c9bdad2d804c760e30e4f6ec91bd27a179d44bf4473bd1",
   "file_count": 4137,
-  "indexed_line_count": 737491,
+  "indexed_line_count": 737494,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,13 +61,13 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31445
+      "indexed_line_count": 31447
     },
     {
       "id": "mcp_plugins",
       "label": "MCP connections and tool catalogues",
       "file_count": 32,
-      "indexed_line_count": 5204
+      "indexed_line_count": 5205
     },
     {
       "id": "marketplace_plugins",
@@ -3849,8 +3849,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
       "area_id": "mcp_plugins",
       "kind": "source",
-      "sha256": "e66a828105ba041671c5575e575ca38e3c3127037536cc664b61cb786269d393",
-      "indexed_lines": 1511
+      "sha256": "aad788173c2b84299489c31fa005ced916ccb37ba61d5cfee387f62ff529a752",
+      "indexed_lines": 1512
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevision.kt",
@@ -4234,8 +4234,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "8e643b5d4c596b6069b9bce8dc3348d9905b4406baf80c237019aae2dfee6e8e",
-      "indexed_lines": 271
+      "sha256": "ec91c3c4e435900b600cf19291302e2a1e2c8a18144ffe81651a721321c026f9",
+      "indexed_lines": 273
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",

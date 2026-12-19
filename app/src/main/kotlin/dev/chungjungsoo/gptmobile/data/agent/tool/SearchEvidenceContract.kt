@@ -194,7 +194,9 @@ internal data class SearchEvidenceContract(
     /** Retained previews can settle the lead without satisfying this run's discovery objective. */
     fun shouldExpandSearch(sources: List<JsonObject>, reusedEvidence: Boolean, reusedDiscovery: Boolean): Boolean =
         shouldSeekCorroboration(sources) ||
-            discoveryDirections.isNotEmpty() && !reusedDiscovery && (reusedEvidence || !acquisitionReady(sources))
+            discoveryDirections.isNotEmpty() &&
+            !reusedDiscovery &&
+            (reusedEvidence || !acquisitionReady(sources))
 
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 

@@ -1,0 +1,392 @@
+{
+  "schema": "engine16.1",
+  "seed": 16,
+  "warmup_per_level": 24,
+  "sources": [
+    {
+      "base_commit": "c789d72128322d60c21287f3c7b2351dba159107",
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt": "eec98c1f6679c76d0711a205ac1a4d6c9259e1721070995fdf643b0bae96cd40",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "c139773cbe8d20ec37c5dcb8ded2b2560ad72be984311f0b9f51cb5e310e3820",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceResearchPacket.kt": "18af9894f52c94b34d4d2618d0ccdd4c2261a04bac246e7bf0965b8fba2c0ac1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicy.kt": "42a10b1a3dc93686cbe201b7816d6e5e2b784788fb51d7d1cb4408c705220223",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt": "39297c7ff7713d1940e853a32d7b628884f135174eef00011d4aa33c7cbfc601",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "1b4f4956ceb3fa178cd0eb4fecfe79cd6a4888c1e7478ad13b474426787a5dff"
+      },
+      "bridge_sha256": "ea9f1d484f3259ce5fee834d5801a85acb08aa474c0e4a6b9dae2644b6683b82",
+      "inputs_modified": false
+    },
+    {
+      "base_commit": "4240139b3df727145871ab2f65ee12c90fbb9f55",
+      "source_sha256": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt": "f040ed1f67d91259991d463a583892e4067f53a82c92134c4b9152525be9a6ec",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "c139773cbe8d20ec37c5dcb8ded2b2560ad72be984311f0b9f51cb5e310e3820",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceResearchPacket.kt": "2b8edfe5358827bdcfc4117d2255abe874770ef3c79ed1022224319fe59fe39b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveIntelligenceController.kt": "4f5fc28c82223f2b22455fee352b3d4d146b1fd62423460e0de6c3360199d2a5",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicy.kt": "257aa6e69da75ff050541bca09c0c31225fac48127dd85b3a14ef07abf358dd1",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt": "ba6951c399adddd1ca3dd52fa438122ca196c580e75a82ab73b6a927fab32802",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "01a85fe2c8ee2b68e8fcad35f78a0ccd58384a23413ecf026835dccf57463e43"
+      },
+      "bridge_sha256": "7e4057ad130196a535b109869e39bcf5b1fe5f0a5db7acebf3ba9559fdfa9134",
+      "inputs_modified": false
+    }
+  ],
+  "trial_sha256": "38b79218bcaf2704a588127d1c1ffd1b8fae5856018e1f7b4318dcf2748beed4",
+  "runner_sha256": "ffddc98e6cc700af552b413b96c2ac0534fa2f8eebb4770f9726fa4aae0dfd7a",
+  "schedule_sha256": "5399956562c745ca376f8e21ef762fab609aa72760141abdacb1fa2210a40b2b",
+  "host_scope": "JVM admission, restore, research packet integrity and optional ULTRA handoff with fixture drafts. No device, provider or tool dispatch.",
+  "host": {
+    "INSTANT": {
+      "before": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.278698,
+        "p95_ms": 0.400388,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "after": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.2576835,
+        "p95_ms": 0.757862,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "regressions": [
+        "p95_ms"
+      ],
+      "quality_passed": true,
+      "targets_met": {}
+    },
+    "ULTRA": {
+      "before": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.345259,
+        "p95_ms": 0.623421,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "after": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.3671275,
+        "p95_ms": 0.870065,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "regressions": [
+        "p95_ms"
+      ],
+      "quality_passed": true,
+      "targets_met": {}
+    },
+    "FAST": {
+      "before": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.308065,
+        "p95_ms": 0.577755,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "after": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.278982,
+        "p95_ms": 0.671108,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "regressions": [],
+      "quality_passed": true,
+      "targets_met": {}
+    },
+    "PRO": {
+      "before": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.344658,
+        "p95_ms": 0.590983,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "after": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.313259,
+        "p95_ms": 0.807158,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "regressions": [
+        "p95_ms"
+      ],
+      "quality_passed": true,
+      "targets_met": {}
+    },
+    "DEEP": {
+      "before": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.2970145,
+        "p95_ms": 0.728803,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "after": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.273703,
+        "p95_ms": 0.678649,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "regressions": [],
+      "quality_passed": true,
+      "targets_met": {}
+    },
+    "BALANCED": {
+      "before": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.315967,
+        "p95_ms": 0.506131,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "after": {
+        "samples": 100,
+        "completed": 100,
+        "correct": 100,
+        "completion": 1.0,
+        "only_number_matches": null,
+        "accuracy": 1.0,
+        "median_ms": 0.2743295,
+        "p95_ms": 0.744381,
+        "tokens": null,
+        "tokens_per_correct": null,
+        "tool_attempts": null,
+        "tool_success": null,
+        "failures": {}
+      },
+      "regressions": [
+        "p95_ms"
+      ],
+      "quality_passed": true,
+      "targets_met": {}
+    }
+  },
+  "allocations": {
+    "INSTANT": [
+      {
+        "searches": 2,
+        "reads": 2,
+        "parallelism": 1,
+        "answer_ceiling": 768,
+        "optional_deadline_ms": 5000,
+        "review_passes": 0,
+        "plan": false,
+        "review_ceiling": 0
+      },
+      {
+        "searches": 1,
+        "reads": 1,
+        "parallelism": 1,
+        "answer_ceiling": 384,
+        "optional_deadline_ms": 3000,
+        "review_passes": 0,
+        "plan": false,
+        "review_ceiling": 0
+      }
+    ],
+    "ULTRA": [
+      {
+        "searches": 32,
+        "reads": 100,
+        "parallelism": 6,
+        "answer_ceiling": 16384,
+        "optional_deadline_ms": 900000,
+        "review_passes": 2,
+        "plan": false,
+        "review_ceiling": 2048
+      },
+      {
+        "searches": 3,
+        "reads": 5,
+        "parallelism": 4,
+        "answer_ceiling": 1536,
+        "optional_deadline_ms": 45000,
+        "review_passes": 2,
+        "plan": false,
+        "review_ceiling": 1024
+      }
+    ],
+    "FAST": [
+      {
+        "searches": 3,
+        "reads": 4,
+        "parallelism": 2,
+        "answer_ceiling": 1536,
+        "optional_deadline_ms": 15000,
+        "review_passes": 1,
+        "plan": false,
+        "review_ceiling": 1536
+      },
+      {
+        "searches": 1,
+        "reads": 2,
+        "parallelism": 2,
+        "answer_ceiling": 512,
+        "optional_deadline_ms": 7000,
+        "review_passes": 1,
+        "plan": false,
+        "review_ceiling": 512
+      }
+    ],
+    "PRO": [
+      {
+        "searches": 32,
+        "reads": 100,
+        "parallelism": 6,
+        "answer_ceiling": 16384,
+        "optional_deadline_ms": 900000,
+        "review_passes": 2,
+        "plan": false,
+        "review_ceiling": 2048
+      },
+      {
+        "searches": 3,
+        "reads": 5,
+        "parallelism": 4,
+        "answer_ceiling": 1536,
+        "optional_deadline_ms": 45000,
+        "review_passes": 2,
+        "plan": false,
+        "review_ceiling": 1024
+      }
+    ],
+    "DEEP": [
+      {
+        "searches": 12,
+        "reads": 12,
+        "parallelism": 4,
+        "answer_ceiling": 8192,
+        "optional_deadline_ms": 180000,
+        "review_passes": 1,
+        "plan": true,
+        "review_ceiling": 2048
+      },
+      {
+        "searches": 2,
+        "reads": 4,
+        "parallelism": 4,
+        "answer_ceiling": 1024,
+        "optional_deadline_ms": 25000,
+        "review_passes": 1,
+        "plan": false,
+        "review_ceiling": 768
+      }
+    ],
+    "BALANCED": [
+      {
+        "searches": 6,
+        "reads": 5,
+        "parallelism": 3,
+        "answer_ceiling": 4096,
+        "optional_deadline_ms": 45000,
+        "review_passes": 1,
+        "plan": true,
+        "review_ceiling": 2048
+      },
+      {
+        "searches": 2,
+        "reads": 3,
+        "parallelism": 3,
+        "answer_ceiling": 768,
+        "optional_deadline_ms": 13000,
+        "review_passes": 1,
+        "plan": false,
+        "review_ceiling": 640
+      }
+    ]
+  }
+}

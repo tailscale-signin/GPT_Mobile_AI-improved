@@ -635,7 +635,8 @@
     "Adapt research and review effort to the task. Reuse authorized evidence, preserve uncertainty and run bounded opt-in ULTRA specialists in AI Profile Settings.",
     "Distinguish readable evidence from export stage collection, report intelligence health, and add reproducible offline mode and exact-revision trials.",
     "Show data-rich answers as native charts and tables. Retain mixed projection notes, keep validated visuals together across inline pages, and label focused trend scales and exact values in shared charts.",
-    "Report the verified PR and build identities as partial findings when the installed inventory cannot be acquired. Keep denials and unresolved writes blocked."
+    "Report the verified PR and build identities as partial findings when the installed inventory cannot be acquired. Keep denials and unresolved writes blocked.",
+    "Bind 500 Engine 20 work items to their observed source and regression targets, keep the benchmark regression evidence and document independent rollback controls."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -9055,7 +9056,12 @@
     "scripts/validation/engine16_loopback.py",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MeasuredMarkdownTableRow.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ChartTransformsTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/VisualPresentationPolicyTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/VisualPresentationPolicyTest.kt",
+    "docs/architecture/engine20-coverage.csv",
+    "docs/repairs/engine20-qualification.md",
+    "docs/repairs/evidence/engine20-2026-12-19/matched-host.json",
+    "docs/repairs/evidence/engine20-2026-12-19/matched-loopback.json",
+    "scripts/tests/test_engine20_coverage.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -227,7 +227,7 @@ internal class AnswerValidationSession(
                 return@flow
             }
             save(candidate, false)
-            emit(ProviderEvent.Notice("Checking the answer found ${defects.joinToString()}. Rewriting once to satisfy the request.", false))
+            emit(ProviderEvent.Notice("Checking the draft against your request. Preparing one correction.", false))
             active = try {
                 rewrite(candidate, defects, exchanges)
             } catch (cancelled: CancellationException) {

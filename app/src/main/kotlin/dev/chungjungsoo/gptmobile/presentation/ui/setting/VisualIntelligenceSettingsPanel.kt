@@ -44,7 +44,7 @@ internal fun VisualIntelligenceSettingsPanel() {
         Text("Factual chart data is always validated.", style = MaterialTheme.typography.bodySmall)
         listOf("theme" to VisualPreferences.themes, "frequency" to VisualPreferences.frequencies).forEach { (key, options) ->
             Text(if (key == "theme") "Graph colour theme" else "Visualization frequency", style = MaterialTheme.typography.titleSmall)
-            val selected = remember(revision, key) { store.getString(key, "Adaptive") }
+            val selected = remember(revision, key) { store.getString(key, if (key == "frequency") "Rich" else "Adaptive") }
             options.forEach { option ->
                 FilterChip(selected = selected == option, onClick = { store.edit().putString(key, option).apply() }, label = { Text(option) })
             }

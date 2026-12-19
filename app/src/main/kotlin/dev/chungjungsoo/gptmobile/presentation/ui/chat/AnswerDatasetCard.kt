@@ -43,7 +43,7 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
-    val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "distribution", "places")
+    val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "timeline", "distribution", "places")
     var visual by rememberSaveable(data) { mutableStateOf(hasVisual && data.type != "table") }
     val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
     val ordered = remember(data, indices) { indices.map(data.rows::get) }
@@ -70,6 +70,8 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
                 if (openFailed) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
             } else if (visual && data.type == "metrics") {
                 AnswerMetricCards(data, indices)
+            } else if (visual && data.type == "timeline") {
+                AnswerTimeline(data, indices)
             } else if (visual && data.type == "overview") {
                 AnswerOverview(data, indices)
             } else if (visual && data.type == "distribution") {
@@ -128,7 +130,7 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
                     }
                 }
             }
-            if (limit < ordered.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
+            if (limit < ordered.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "timeline", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 if (hasVisual && data.interaction.tableView) {
                     TextButton(onClick = { visual = !visual }) {
@@ -139,6 +141,8 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
                                 "View map"
                             } else if (data.type == "metrics") {
                                 "View metrics"
+                            } else if (data.type == "timeline") {
+                                "View timeline"
                             } else if (data.type == "overview") {
                                 "View overview"
                             } else if (data.type == "diagram") {

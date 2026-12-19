@@ -230,7 +230,7 @@ internal data class AnswerDataset(
                 return null
             }
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
-            val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram")
+            val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "timeline", "distribution", "places", "sources", "diagram")
             val series = data.version == 2 && data.type in seriesTypes
             val statistical = data.version == 2 && data.type in setOf("scatter", "bubble", "box", "candlestick", "bullet", "interval", "band", "forest")
             if ((!legacy && !series && !statistical) || !label(data.title, 120)) return null
@@ -305,6 +305,12 @@ internal data class AnswerDataset(
                 return null
             }
             if (data.type == "overview" && (data.columns.size != 2 || data.rows.size > 12 || data.rows.any { !label(it[0], 80) })) return null
+            if (data.type == "timeline" &&
+                (data.columns.size != 2 || data.rows.size !in 2..12 ||
+                    data.rows.any { !label(it[0], 80) || !label(it[1], 200) })
+            ) {
+                return null
+            }
             if (data.type == "distribution" &&
                 (data.columns.size != 2 || data.rows.size > 12 || data.units.distinct().size > 1 || data.rows.any { !label(it[0], 80) || (number(it[1])?.signum() ?: -1) < 0 })
             ) {
@@ -369,7 +375,7 @@ internal data class AnswerDataset(
                 """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
                 "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution for nonnegative parts of a stated total. For ordered trends or grouped comparisons use version 2 with line, area, or grouped-bar and a common valueUnit. Prefer a graph to a table when it makes comparisons clearer. " +
                 "Numbers are unformatted strings; blank means unknown, never zero. Optional units and notes arrays match rows; caption names scope/date and estimates or targets; sources is [{\"title\":\"…\",\"url\":\"https://…\"}]. " +
-                (if (capacity >= 8192) "Places use name, latitude, longitude; sources use title, HTTPS URL; diagram uses two columns from and to. " else "") +
+                (if (capacity >= 8192) "For chronological events use timeline with date and event columns in chronological order, using only known dates. Places use name, latitude, longitude; sources use title, HTTPS URL; diagram uses two columns from and to. " else "") +
                 "Keep key findings in surrounding prose for speech and fallback. Cite actual evidence; never invent values or imply a chart verifies a claim. Use prose for simple answers."
         }
 

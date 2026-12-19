@@ -26,14 +26,24 @@ internal object VisualPreferences {
 
     fun instruction(context: Context, request: String, capacity: Int, pro: Boolean = false): String {
         val store = store(context)
+        val layout = if (enabled(store, "automatic") && capacity >= 2048) {
+            AdaptiveAnswerLayout.instruction(request)
+        } else {
+            ""
+        }
+        return layout + visualInstruction(store, request, capacity, pro)
+    }
+
+    private fun visualInstruction(store: SharedPreferences, request: String, capacity: Int, pro: Boolean): String {
         val explicit = AnswerDataset.requiresGraph(request)
         if (!explicit && !enabled(store, "automatic")) return ""
         val base = AnswerDataset.instruction(request, capacity)
         val useProVisual = pro &&
             !explicit &&
+            base.isNotBlank() &&
             enabled(store, "preferGraphs") &&
             AnswerDataset.allowsAutomaticVisuals(request) &&
-            store.getString("frequency", "Adaptive") != "Minimal"
+            store.getString("frequency", "Rich") != "Minimal"
         val proVisual = if (useProVisual) {
             AnswerDataset.proVisualInstruction(capacity)
         } else {
@@ -46,7 +56,7 @@ internal object VisualPreferences {
         }
         if (explicit) return base + VisualIntentPlanner.instruction(request) + verification
         if (base.isBlank()) return proVisual
-        val frequency = store.getString("frequency", "Adaptive")
+        val frequency = store.getString("frequency", "Rich")
         return when {
             frequency == "Minimal" -> ""
             frequency == "Rich" && capacity >= 4096 -> base + proVisual + "\nWhen supported by the evidence, prefer an interactive chart or comparison dashboard. Use separate compact visual blocks for distinct units."

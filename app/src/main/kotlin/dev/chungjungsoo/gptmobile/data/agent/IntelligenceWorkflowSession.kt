@@ -140,7 +140,7 @@ internal class IntelligenceWorkflowSession(
             }
             // Only free-form, tool-free research with retained context can stream
             // before the optional review. Structured outputs remain atomic.
-            val streamResearch = "PRO_STREAM_RESEARCH" in policy.limitReasons &&
+            val streamResearch = policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
                 tools.isEmpty() &&
                 finalOutputContract.kind == "FREE_FORM" &&
                 !scalarCodeOnly &&

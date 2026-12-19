@@ -73,6 +73,26 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun supportedResearchStreamsAcrossReviewLevelsAndWaitsWhenEvidenceIsMissing() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (hasGap in listOf(false, true)) {
+                val fixture = Fixture(effort, "Research the published findings and explain the sources")
+                if (hasGap) fixture.gaps = listOf("PAGE_UNAVAILABLE")
+                var firstTextBeforeReview = false
+                var sawText = false
+                fixture.session().streamRound(emptyList(), emptyList()).collect { event ->
+                    if (event is ProviderEvent.TextDelta && !sawText) {
+                        sawText = true
+                        firstTextBeforeReview = IntelligenceWorkflowSession.REVIEW_ROLE !in fixture.trace
+                    }
+                }
+                assertTrue(sawText)
+                assertEquals(!hasGap, firstTextBeforeReview)
+            }
+        }
+    }
+
+    @Test
     fun freeFormProResearchStreamsBeforeReviewAndLabelsCorrections() = runBlocking {
         val fixture = Fixture(task = "Research the published findings and explain the sources")
         fixture.response = { role, instruction ->

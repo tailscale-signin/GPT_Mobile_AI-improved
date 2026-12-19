@@ -109,11 +109,11 @@ class AnswerVisualDataTest {
     }
 
     @Test fun graphMentionsDoNotRequireGraphsForProgrammingOrExplanations() {
-        for (task in listOf("Explain how graph code works", "How to plot data in Kotlin", "Fix the chart renderer")) {
+        for (task in listOf("Explain how graph code works", "How to plot data in Kotlin", "Fix the chart renderer", "Show chart code")) {
             assertFalse(task, AnswerDataset.requiresGraph(task))
             assertEquals(task, "", AnswerDataset.instruction(task, 2048))
         }
-        for (task in listOf("Show a graph of revenue", "A bar chart of revenue", "Plot revenue by month")) {
+        for (task in listOf("Show a graph of revenue", "A bar chart of revenue", "Plot revenue by month", "Show a graph of code errors")) {
             assertTrue(task, AnswerDataset.requiresGraph(task))
             assertTrue(task, AnswerDataset.instruction(task, 2048).contains("gptmobile-visual"))
         }

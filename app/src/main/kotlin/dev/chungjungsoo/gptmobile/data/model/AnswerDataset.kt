@@ -202,7 +202,7 @@ internal data class AnswerDataset(
             // Only direct deliverables, not requests to design, implement or explain chart code.
             val direct = Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:plot|graph|chart)\s+\S""").containsMatchIn(current)
             return (direct || graphNounRequest.containsMatchIn(current) || Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|provide|give|draw|plot|graph|chart|generate|create|make|include)\b[^\n.!?]{0,180}\b(?:charts?|graphs?|plots?)\b""").containsMatchIn(current)) &&
-                !Regex("""(?i)\b(?:code|implementation|design plan|how to|example code|chart library|renderer)\b""").containsMatchIn(current)
+                !Regex("""(?i)\b(?:how to|design plan|example code)\b|\b(?:chart|graph|plot)s?\s+(?:code|library|libraries|renderer|implementation|component|widget)\b|\b(?:code|implementation|renderer|library)\s+(?:for|of|to)\b""").containsMatchIn(current)
         }
 
         fun allowsAutomaticVisuals(task: String): Boolean = !textOnly.containsMatchIn(task.take(4096))

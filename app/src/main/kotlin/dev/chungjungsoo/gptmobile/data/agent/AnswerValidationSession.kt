@@ -76,6 +76,17 @@ internal class AnswerValidationSession(
             publishedDraft = text
             if (replaceDraft != null) visibleDraft = text
         }
+        suspend fun publishOrReport(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage): Boolean {
+            return try {
+                publish(text, lineage)
+                true
+            } catch (_: AnswerRevisionOwnerChanged) {
+                save(publishedDraft, false)
+                emit(ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true))
+                emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
+                false
+            }
+        }
         var active = initial
         var retained = ""
         var retainedLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
@@ -215,8 +226,8 @@ internal class AnswerValidationSession(
             // A native tool round may validate its final answer, but does not
             // acquire a replacement writer or turn malformed JSON into public text.
             if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound) {
+                if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null) && !publishOrReport(retained, retainedLineage)) return@flow
                 save(retained, false)
-                if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null)) publish(retained, retainedLineage)
                 emit(
                     failure ?: validationFailure(
                         "ANSWER_REQUEST_UNSATISFIED",
@@ -233,7 +244,7 @@ internal class AnswerValidationSession(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (!streamInitialDraft) publish(candidate, lineage)
+                if (!streamInitialDraft && !publishOrReport(candidate, lineage)) return@flow
                 emit(validationFailure("ANSWER_REWRITE_UNAVAILABLE", "The answer rewrite could not be prepared. The original draft is retained.", invocationId = lineage.invocationId))
                 return@flow
             }

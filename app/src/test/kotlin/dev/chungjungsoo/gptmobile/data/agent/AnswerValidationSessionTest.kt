@@ -61,6 +61,28 @@ class AnswerValidationSessionTest {
         assertEquals(0, rewrites)
     }
 
+    @Test fun rejectedOwnerDuringPartialDeliveryPreservesThePublishedDraft() = runBlocking {
+        var round = 0
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                if (round++ == 0) {
+                    emit(ProviderEvent.TextDelta("Original answer."))
+                    emit(ProviderEvent.Completed)
+                } else {
+                    emit(ProviderEvent.TextDelta("Interrupted replacement."))
+                    emit(ProviderEvent.Failed("Connection lost", errorCode = "CONNECTION_ABORTED"))
+                }
+            }
+        }
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val validation = AnswerValidationSession(provider, "Explain", save = { text, complete -> saved += text to complete }, replaceDraft = { _, _ -> false }, bufferInitialDraft = true) { _, _, _ -> error("No rewrite") }
+        assertEquals(ProviderEvent.Completed, validation.streamRound(emptyList(), emptyList()).toList().last())
+        val events = validation.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("ANSWER_REVISION_OWNER_CHANGED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertEquals("Original answer." to false, saved.last())
+        assertFalse(events.contains(ProviderEvent.Completed))
+    }
+
     @Test fun cancellationSavesDraftAndPropagatesWithoutFailureOrRewrite() = runBlocking {
         var saved = ""
         var rewrites = 0

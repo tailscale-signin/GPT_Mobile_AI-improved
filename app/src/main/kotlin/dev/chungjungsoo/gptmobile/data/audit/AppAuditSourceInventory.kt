@@ -8,11 +8,11 @@ data class AppAuditSourceArea(val id: String, val label: String, val fileCount: 
 
 object AppAuditSourceInventory {
     val schemaVersion: Int = 1
-    const val VALIDATOR_SOURCE_DIGEST: String = "6aaec9a7ce5e0cc6f3ec01e3d429af2f35fb889977f1c0c1fdeb4eb1cc85bc27"
+    const val VALIDATOR_SOURCE_DIGEST: String = "86a27f3b109664a95df0bbbd4b179fd5aade2625fd501967bbacd0f7b1197b87"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "54e0ef7d65c3797506e10487ae05519f8c0deba89f9e8d06406f77c6cd518b17"
+    val sourceDigest: String = "cadf17968e738b7ec7d7439031e0ba367ad25ceb51454b8975f083217e849565"
     val fileCount: Int = 4141
-    val lineCount: Int = 738548
+    val lineCount: Int = 738602
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -30,7 +30,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9341),
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 767, 134313),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 210, 9514),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 359, 70872),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 359, 70925),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 129, 31574),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5205),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
@@ -39,7 +39,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 116, 15239),
         AppAuditSourceArea("gateway_client", "Android gateway client", 53, 9286),
         AppAuditSourceArea("network", "Networking and readiness", 128, 13580),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 509, 96411),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 509, 96412),
         AppAuditSourceArea("research", "Research and source acquisition", 170, 23244),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5295),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 117, 17460),

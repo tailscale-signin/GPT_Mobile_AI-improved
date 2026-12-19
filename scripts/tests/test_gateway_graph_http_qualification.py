@@ -4,10 +4,21 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'validation'))
-from qualify_gateway_graph_http import provider_wait_seconds
+from qualify_gateway_graph_http import provider_wait_seconds, status_delay
 
 
 class GraphQualificationWaitTests(unittest.TestCase):
+    def test_status_poll_tracks_progress_and_persisted_worker_wait(self):
+        self.assertEqual([15, 30, 60, 120, 120], [status_delay({}, 15, n, 100) for n in range(5)])
+        self.assertEqual(300, status_delay({'retry_at': 400}, 15, 2, 100))
+        self.assertEqual(15, status_delay({'retry_at': 90}, 15, 0, 100))
+        self.assertEqual(180, status_delay({}, 180, 200, 100))
+        for bad in [True, '400', float('nan')]:
+            with self.assertRaises(ValueError):
+                status_delay({'retry_at': bad}, 15, 0, 100)
+        with self.assertRaises(ValueError):
+            status_delay({}, 0, 0, 100)
+
     def test_initial_wait_respects_provider_and_minimum(self):
         self.assertEqual(1, provider_wait_seconds(99, 100, 0))
         self.assertEqual(25, provider_wait_seconds(125, 100, 0))

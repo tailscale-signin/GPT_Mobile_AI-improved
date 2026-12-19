@@ -140,9 +140,10 @@ internal object ToolArgumentValidator {
         val receipt = rejectionReceipt(operation, arguments, schema, validationErrors, selector, prConstraints)
         val jobRead = if (selector?.field == "job_id") ciJobDiscovery(arguments) else null
         val selectJobRead = jobRead != null && errors(jobRead, schema).isNotEmpty()
+        val savedView = canonicalSavedViewCorrection(toolName, arguments, schema)
         val correction = when {
             selectors.isNotEmpty() -> null
-            canonicalSavedViewCorrection(toolName, arguments, schema) != null -> canonicalSavedViewCorrection(toolName, arguments, schema)
+            savedView != null -> savedView
             selectJobRead -> buildJsonObject {
                 put("names", JsonArray(listOf(JsonPrimitive(toolName))))
                 put("action", requireNotNull(jobRead).getValue("action"))
@@ -400,6 +401,10 @@ internal object ToolArgumentValidator {
     internal fun canonicalSavedViewCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
         val cursor = (arguments["view_cursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         if (GitHubSavedReadProgress.cursor(cursor) == null) return null
+        // A model may fill a missing handle with an explicit placeholder.
+        // Never promote that marker into a saved-page proposal. The separate
+        // CI recipe still requires a pinned SHA or an observed positive run ID.
+        if (cursor.substringBefore(':').lowercase(java.util.Locale.ROOT) in setOf("unknown", "unissued", "unverified", "missing", "null", "undefined", "none")) return null
         val properties = schema["properties"] as? JsonObject ?: return null
         if ("view_cursor" !in properties || arguments.keys.all { it in setOf("view_cursor", "view_query") }) return null
         // No decoding, casing, numeric coercion or newly invented cursor. The

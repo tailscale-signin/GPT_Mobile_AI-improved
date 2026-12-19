@@ -203,7 +203,8 @@ internal object GitHubChecklistSchedule {
             // changed between discovery and execution). Give that exact action
             // one targeted acquisition before treating the catalog as stale.
             // `scopedAttempted` below makes this a single recovery, not a loop.
-            val needsActionScope = supportsAction &&
+            val needsActionScope = !graphPreparation(call) &&
+                supportsAction &&
                 scopedArguments.getValue(call) != (prior?.get("arguments") as? JsonObject)
             val targetedRecovery = (priorNames?.size ?: 0) > 1 || consumedAt[call] != null || displacedPreparation || needsActionScope
             val projectedElsewhere = attemptsFor(call.name).lastOrNull()?.value?.let { receipt ->

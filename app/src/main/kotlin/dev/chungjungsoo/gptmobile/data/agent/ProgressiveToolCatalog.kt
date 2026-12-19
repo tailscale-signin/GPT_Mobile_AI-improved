@@ -611,44 +611,78 @@ class ProgressiveToolCatalog(
         val plan = (checkpoint["execution_plan"] ?: (checkpoint["test_checklist"] as? JsonObject)?.get("execution_plan")) as? JsonObject ?: return false
         if (plan["schema"] != JsonPrimitive("github.checklist-schedule.v1")) return false
         val rows = (plan["candidates"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        val pending = rows.sortedBy { it["discovery_selected"] != JsonPrimitive(true) }.firstOrNull { row ->
-            row["admission"] in setOf(JsonPrimitive("EXACT_SCHEMA_DISCOVERY_REQUIRED"), JsonPrimitive("ACTION_SCHEMA_DISCOVERY_REQUIRED"), JsonPrimitive("SCHEMA_BUDGET_RECOVERY_REQUIRED"), JsonPrimitive("SCHEMA_AND_OPERATION_BUDGET_REQUIRED")) &&
-                (row["tool"] as? JsonPrimitive)?.content?.let { name ->
-                    val action = ((row["arguments"] as? JsonObject)?.get("action") as? JsonPrimitive)?.content ?: return@let false
-                    val tool = candidates[name] ?: return@let false
-                    ActionContract(name, contractFingerprint(tool), action) in acquiredActions
-                } == true
-        } ?: return false
-        val name = (pending["tool"] as JsonPrimitive).content
-        val args = pending["arguments"] as? JsonObject ?: return false
-        val action = (args["action"] as? JsonPrimitive)?.content ?: return false
-        val tool = candidates[name] ?: return false
-        // Current runner authorization is intersected again in selected(). A
-        // cached schema cannot authorize a foreign, changed or revoked executor.
-        if (!dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
-            !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isLocalGraphIndexing(name, args)
-        ) {
-            return false
+        if (rows.any { it["selected"] == JsonPrimitive(true) }) return false
+        val recoverable = setOf(
+            "EXACT_SCHEMA_DISCOVERY_REQUIRED",
+            "ACTION_SCHEMA_DISCOVERY_REQUIRED",
+            "SCHEMA_BUDGET_RECOVERY_REQUIRED",
+            "SCHEMA_AND_OPERATION_BUDGET_REQUIRED",
+            "DISCOVERY_TOOL_NOT_ADVERTISED",
+            "DISCOVERY_SCHEMA_REJECTED",
+            "TOOL_NOT_ADVERTISED_AFTER_DISCOVERY"
+        )
+        for (row in rows.sortedBy { it["discovery_selected"] != JsonPrimitive(true) }) {
+            if ((row["admission"] as? JsonPrimitive)?.content !in recoverable) continue
+            val name = (row["tool"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            val args = row["arguments"] as? JsonObject ?: continue
+            val action = (args["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            val tool = candidates[name]?.takeIf { it.modelVisible } ?: continue
+            val contract = contractFingerprint(tool)
+            if (ActionContract(name, contract, action) !in acquiredActions) continue
+            // A cached projection only changes the next schema window. Live
+            // authorization, call budget and argument admission still apply.
+            if (!dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
+                !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isLocalGraphIndexing(name, args)
+            ) {
+                continue
+            }
+            val projected = schemaProjections.project(tool, action) ?: continue
+            if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty()) continue
+            val previous = actionSelections.put(name, contract to action)
+            val selected = window(listOf(tool) + active.mapNotNull(candidates::get))
+            if (selected.none { it.name == name }) {
+                if (previous == null) actionSelections.remove(name) else actionSelections[name] = previous
+                continue
+            }
+            pendingDiscovery = PendingDiscovery(name, contract, action)
+            active.clear()
+            active.addAll(selected.map { it.name })
+            return true
         }
-        val projected = schemaProjections.project(tool, action) ?: return false
-        if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty()) return false
-        actionSelections[name] = contractFingerprint(tool) to action
-        pendingDiscovery = PendingDiscovery(name, contractFingerprint(tool), action)
-        val selected = window(listOf(tool) + active.mapNotNull(candidates::get))
-        active.clear()
-        active.addAll(selected.map { it.name })
-        return name in active
+        return false
     }
 
     /** Project the current proof action from existing authorized contracts; discovery and admission remain independent. */
     @Synchronized
     internal fun focusRequirement(checkpoint: JsonObject?, mode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE): Boolean {
-        if (conversational || scopedRead) return false
+        if (conversational || lookup != null) return false
         if (checkpoint == null) return invalidateRequirementProjection()
-        if (integrationPreset && reuseChecklistAction(checkpoint)) return true
         val previousOffers = requirementOfferNames
-        val requirementFocus = GitHubRequirementToolFocus.next(checkpoint)
         val decision = if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint) else null
+        // A retained plan can coexist with a newer stop, verification or
+        // reconciliation decision. Consult that decision before reusing a slot.
+        if (integrationPreset &&
+            (
+                decision?.action in setOf(GitHubNextActionPolicy.Action.ACQUIRE, GitHubNextActionPolicy.Action.DISCOVER) ||
+                    decision?.reason == "CHECK_RETAINED_EVIDENCE"
+                ) &&
+            reuseChecklistAction(checkpoint)
+        ) {
+            invalidateRequirementProjection()
+            return true
+        }
+        // Status requests may advance a CI read already in scope or close
+        // their offers for delivery. Never import another engineering phase.
+        if (scopedGitHubStatus &&
+            decision?.action != GitHubNextActionPolicy.Action.RECONCILE &&
+            decision?.reason !in setOf("DELIVER_VERIFIED_RESULT", "FINAL_OUTPUT_VALIDATION")
+        ) {
+            val target = decision?.focus
+            val action = target?.actions?.get("github_ci")
+            if (target?.operations != listOf("github_ci") || action !in setOf("runs", "jobs", "logs", "workflows")) {
+                return invalidateRequirementProjection()
+            }
+        }
         reconciliationOnly = decision?.action == GitHubNextActionPolicy.Action.RECONCILE
         val wasOutputPending = verifiedOutputPending
         val complete = decision?.reason in setOf("DELIVER_VERIFIED_RESULT", "FINAL_OUTPUT_VALIDATION")
@@ -666,7 +700,7 @@ class ProgressiveToolCatalog(
             // against the full accepted ledger before returning a delivery state.
             decision?.focus
         } else {
-            requirementFocus
+            GitHubRequirementToolFocus.next(checkpoint)
         }
         if (focus == null) {
             // WAIT/VERIFY has no acquisition target. Retire its old action projection
@@ -867,7 +901,7 @@ class ProgressiveToolCatalog(
             val unique = names.distinct()
             if (exact && unique.size in 1..12) normalized["names"] = JsonArray(unique)
         }
-        if (githubMode) {
+        if (githubMode && normalized["catalog_only"] == JsonPrimitive(true)) {
             (normalized["repository_hint"] as? JsonObject)?.let { RepositoryToolHint.normalize(it) }?.let {
                 normalized["repository_hint"] = it
             }
@@ -1014,11 +1048,17 @@ class ProgressiveToolCatalog(
                 .map { it to AuthorizedToolNames.resolve(it, candidates.keys) }.filter { it.second.ambiguous }
         }
         if (ambiguous.isNotEmpty()) {
+            // Local inspection can enumerate visible alternatives without
+            // choosing a connection, acquiring a schema or changing the window.
+            val inspect = arguments["catalog_only"] == JsonPrimitive(true) &&
+                arguments.keys == setOf("names", "query", "catalog_only") &&
+                (arguments["names"] as? JsonArray)?.size == 1 &&
+                (arguments["query"] as? JsonPrimitive)?.content?.isNotBlank() == true
             return AgentToolResult(
                 callId,
                 ToolResultContent.Json(
                     buildJsonObject {
-                        put("state", "PRECHECK_REJECTED")
+                        put("state", if (inspect) "LOCAL_ALTERNATIVES" else "PRECHECK_REJECTED")
                         put("reason_code", "TOOL_FACADE_AMBIGUOUS")
                         put("dispatched", false)
                         put("retryable", false)
@@ -1028,19 +1068,20 @@ class ProgressiveToolCatalog(
                             "ambiguous_selectors",
                             JsonArray(
                                 ambiguous.map { (requested, resolution) ->
+                                    val visible = resolution.alternatives.filter { candidates[it]?.modelVisible == true }
                                     buildJsonObject {
                                         put("requested_name", requested)
-                                        put("alternatives", JsonArray(resolution.alternatives.take(4).map(::JsonPrimitive)))
-                                        put("alternative_count", resolution.alternatives.size)
-                                        put("alternatives_complete", resolution.alternatives.size <= 4)
+                                        put("alternatives", JsonArray(visible.take(4).map(::JsonPrimitive)))
+                                        put("alternative_count", visible.size)
+                                        put("alternatives_complete", visible.size <= 4)
                                     }
                                 }
                             )
                         )
                     }
                 ),
-                true,
-                errorCode = "AMBIGUOUS_TOOL_FACADE",
+                !inspect,
+                errorCode = "AMBIGUOUS_TOOL_FACADE".takeUnless { inspect },
                 dispatched = false
             )
         }

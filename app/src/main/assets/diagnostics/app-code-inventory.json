@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f3ed38393d7abd872448a559e8744663e04240aff802801e93441b8d85ead2d5",
+  "source_digest": "bda000437deb6562bd0620f5c707d5008ad6d7571168a6f75d9cb352b2e27e2e",
   "file_count": 4141,
-  "indexed_line_count": 738722,
+  "indexed_line_count": 738726,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -103,7 +103,7 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 128,
-      "indexed_line_count": 13589
+      "indexed_line_count": 13593
     },
     {
       "id": "github",
@@ -13845,8 +13845,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/NetworkRetryUtils.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "27789dcc924f79489a3e6a211d4fc23ec4fedd0456400a5ad60f8fe556a501c2",
-      "indexed_lines": 87
+      "sha256": "9c4c3877276500ca7aa2cafbeb1d0a9b369d9351a7990cb70fac4417c21ea0a8",
+      "indexed_lines": 91
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPI.kt",

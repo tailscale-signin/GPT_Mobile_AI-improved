@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "df709699ba1d36e23d8def3250a9ff0ee266d6f028f9169254042057d3d3c647",
-  "file_count": 4136,
-  "indexed_line_count": 737446,
+  "source_digest": "a1f7749bd1213f91dcb09ea16326e93b9f1d215607a126c1ede1fa939db9b98c",
+  "file_count": 4137,
+  "indexed_line_count": 737491,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 359,
-      "indexed_line_count": 70697
+      "indexed_line_count": 70703
     },
     {
       "id": "agent_tools",
@@ -126,8 +126,8 @@
     {
       "id": "persistence",
       "label": "Databases, backup and storage",
-      "file_count": 116,
-      "indexed_line_count": 17395
+      "file_count": 117,
+      "indexed_line_count": 17434
     },
     {
       "id": "diagnostics_and_export",
@@ -15609,8 +15609,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "b01fd7d2835cb319c9dcb412188a75c0692c071d779130ab35613595e4cda2c9",
-      "indexed_lines": 11572
+      "sha256": "42f738be48a0e9e6b02daf06caedcc8ad4355576e1e39cb3980d63861d7ad56b",
+      "indexed_lines": 11578
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -15723,6 +15723,13 @@
       "kind": "source",
       "sha256": "5c050e7f978f6096703139b904a34ee733fd28e35de20587e6c5299b0a0efc31",
       "indexed_lines": 73
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchEvidenceScope.kt",
+      "area_id": "persistence",
+      "kind": "source",
+      "sha256": "9d4a3965f7d6395f93488dff89bd503f6849d2f4e152c78cb661a2150d548913",
+      "indexed_lines": 39
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchTaskRecovery.kt",

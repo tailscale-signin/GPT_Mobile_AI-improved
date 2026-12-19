@@ -3422,7 +3422,13 @@ class ChatRepositoryImpl(
                                     searchEngines.isNotEmpty() &&
                                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null
                             }?.let { user ->
-                                val scope = "$searchPolicy:${user.chatId}:${platform.uid}:${dispatchAuthority.revision}:${searchEngines.joinToString { it.selectionId() + ":" + it.authorizationIdentity.orEmpty() }}"
+                                val scope = SearchEvidenceScope.create(
+                                    user.chatId,
+                                    platform.uid,
+                                    dispatchAuthority.revision,
+                                    searchEngines.map { it.selectionId() to it.authorizationIdentity },
+                                    searchPolicy
+                                )
                                 AppAssistedSearch.CacheAccess(scope, chatId = user.chatId, store = searchEvidenceStore) {
                                     dispatchAuthority.validate()
                                     val room = agentPersistenceDao.getChatRoom(user.chatId)

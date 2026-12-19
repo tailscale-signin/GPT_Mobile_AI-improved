@@ -5,7 +5,7 @@ import java.math.BigDecimal
 /** Check explicit, standalone answer-format instructions. Ambiguous prose has no numeric contract. */
 internal object RequestedNumericAnswer {
     private val instruction = Regex(
-        """(?i)(?:^|[?.!\n]\s*)(?:(?:answer|reply|respond|return)(?: with)? (?:only (?:with )?(?:the |a )?(number|integer|reduced fraction)|(?:the |a )?(number|integer|reduced fraction) only)|(?:responda|responde) (?:apenas|solo) (?:com |con )?(?:o |el )?número|réponds (?:uniquement|seulement) (?:avec |par )?(?:le |un )?nombre)[.!]?\s*$"""
+        """(?i)(?:^|[?.!\n]\s*)(?:(?:answer|reply|respond|return|output)(?: with)? (?:only (?:with )?(?:the |a |an )?(number|integer|reduced fraction)|(?:the |a |an )?(number|integer|reduced fraction) only)|(?:responda|responde) (?:apenas|solo) (?:com |con )?(?:o |el )?número|réponds (?:uniquement|seulement) (?:avec |par )?(?:le |un )?nombre)[.!]?\s*$"""
     )
     private val wholeNumber = Regex("""(?i)(?:^|[?.!\n]\s*)(?:return|give|answer with|reply with) (?:a |the )?whole number in digits(?:,? without (?:a |any )?units? or other text)?[.!]?\s*$""")
     private val decimal = Regex("""[+-]?[0-9]{1,64}(?:[.,][0-9]{1,32})?""")
@@ -15,6 +15,9 @@ internal object RequestedNumericAnswer {
     private val integer = Regex("""[+-]?[0-9]{1,64}""")
     private val fraction = Regex("""([+-]?[0-9]{1,32})/([1-9][0-9]{0,31})""")
     private val expression = Regex("""(?i)\s*(?:(?:what is|calculate|compute)\s+)?([+-]?[0-9]{1,18}(?:[.,][0-9]{1,12})?)\s*([+*×−-])\s*([+-]?[0-9]{1,18}(?:[.,][0-9]{1,12})?)\s*""")
+
+    fun formatRequested(request: String): Boolean = request.length <= 4096 &&
+        (instruction.containsMatchIn(request) || wholeNumber.containsMatchIn(request) || quantityInstruction.containsMatchIn(request))
 
     fun failure(request: String, answer: String): String? {
         if (request.length > 4096) return null

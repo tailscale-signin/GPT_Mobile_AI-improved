@@ -59,11 +59,17 @@ internal data class SearchEvidenceContract(
                     IntelligenceEffort.PRO -> 20000
                     else -> 1600
                 },
-                target,
+                maxOf(target, requestedCount(task, pageCount)),
                 pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
                 discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
             )
         }
+
+        private val pageCount = Regex("""(?i)\b(\d{1,4})\s+(?:(?:independent|different|distinct|separate)\s+)?pages?\b""")
+        private val sourceCount = Regex("""(?i)\b(\d{1,4})\s+(?:(?:independent|different|distinct|separate)\s+)?(?:sources?|publishers?|articles?|papers?)\b""")
+        private val independentCount = Regex("""(?i)\b(\d{1,4})\s+(?:independent|different|separate)\s+(?:sources?|publishers?)\b""")
+        private fun requestedCount(task: String, pattern: Regex) =
+            pattern.findAll(task.take(4000)).maxOfOrNull { it.groupValues[1].toInt() } ?: 0
 
         private val materialClaim = Regex("""(?i)\b(?:dead|die|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
 
@@ -129,6 +135,8 @@ internal data class SearchEvidenceContract(
         private fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     }
 
+    val requestedSources = requestedCount(task, sourceCount)
+    val requestedPublishers = requestedCount(task, independentCount)
     val discoveryDirections: List<String> = when (effort) {
         IntelligenceEffort.PRO -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
         IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
@@ -158,10 +166,16 @@ internal data class SearchEvidenceContract(
         val reasons = buildList {
             if (sources.isEmpty()) add("NO_SOURCES")
             if (distinctPages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
+            if (requestedSources > 0 &&
+                distinctEvidence(task, sources).count { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() } < requestedSources
+            ) {
+                add("REQUESTED_SOURCE_COUNT_UNMET")
+            }
+            if (requestedPublishers > 0 && supportedPublishers(sources) < requestedPublishers) add("CORROBORATING_PUBLISHER_MISSING")
             if (effort == IntelligenceEffort.INSTANT && distinctPages > 0 && !InstantSourceSelection.enough(task, sources)) {
                 add("RELEVANT_PAGE_EVIDENCE_MISSING")
             }
-            if (requiresCorroboration && supportedPublishers(sources) < 2) add("CORROBORATING_PUBLISHER_MISSING")
+            if (requiresCorroboration && requestedPublishers < 2 && supportedPublishers(sources) < 2) add("CORROBORATING_PUBLISHER_MISSING")
             if (requiresCorroboration &&
                 minimumPageReads >= 2 &&
                 supportedPublishers(sources.filter { it.text("pageText").isNotBlank() }) < 2
@@ -194,6 +208,10 @@ internal data class SearchEvidenceContract(
     /** Retained previews can settle the lead without satisfying this run's discovery objective. */
     fun shouldExpandSearch(sources: List<JsonObject>, reusedEvidence: Boolean, reusedDiscovery: Boolean): Boolean =
         shouldSeekCorroboration(sources) ||
+            requestedSources > 0 &&
+            distinctEvidence(task, sources).size < requestedSources ||
+            requestedPublishers > 0 &&
+            supportedPublishers(sources) < requestedPublishers ||
             discoveryDirections.isNotEmpty() &&
             !reusedDiscovery &&
             (reusedEvidence || !acquisitionReady(sources))

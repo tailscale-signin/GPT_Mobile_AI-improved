@@ -45,6 +45,8 @@ class UltraProfileInstrumentedTest {
             }
         }
         compose.onNodeWithTag("ultra_team").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(behavior.ultra.useSelectedForUnassigned) }
+        compose.onNodeWithTag("ultra_selected").performScrollTo().performClick()
         compose.onNodeWithTag("ultra_analyst").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText(first.name).performScrollTo().performClick()
         compose.onNodeWithTag("ultra_critic").performScrollTo().performClick()

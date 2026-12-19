@@ -10,6 +10,20 @@ import org.junit.Test
 
 class IntelligenceLatencyHistoryTest {
     @Test
+    fun instantCompactionUsesQualifiedConsistentSlowHistoryAndRollsBackAfterFailure() {
+        val history = IntelligenceLatencyHistory(clockMillis = { 10L })
+        listOf(2500L, 3100L, 3200L, 3400L, 3500L).forEach { history.record("slow", it) }
+        listOf(2500L, 2900L, 3200L, 3400L, 6500L).forEach { history.record("variable", it) }
+        val slow = WriterLatencyHint(requireNotNull(history.forecast(history.begin("slow"))))
+        val variable = WriterLatencyHint(requireNotNull(history.forecast(history.begin("variable"))))
+        org.junit.Assert.assertTrue(slow.compactInstantLookup())
+        org.junit.Assert.assertFalse(variable.compactInstantLookup())
+        history.recordCommittedOutcome(history.begin("slow"), AgentRunStatus.PARTIAL, false, 1000L)
+        org.junit.Assert.assertFalse(slow.compactInstantLookup())
+        assertNull(history.forecast(history.begin("slow")))
+    }
+
+    @Test
     fun insufficientOrDifferentCohortIsUnknown() {
         val history = IntelligenceLatencyHistory(clockMillis = { 10L })
         repeat(4) { history.record("A", 2000L) }

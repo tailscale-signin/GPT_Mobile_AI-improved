@@ -36,6 +36,7 @@ data class IntelligenceLatencyEstimate(val minimumMillis: Long, val maximumMilli
 /** A frozen advisory bound with live, process-local qualification; never serialized. */
 class IntelligenceLatencyForecast internal constructor(
     internal val initialEstimate: IntelligenceLatencyEstimate,
+    internal val consistentlySlow: Boolean = false,
     private val stillQualified: () -> Boolean
 ) {
     internal fun currentEstimate(): IntelligenceLatencyEstimate? = initialEstimate.takeIf { stillQualified() }
@@ -45,7 +46,7 @@ class IntelligenceLatencyForecast internal constructor(
 internal class WriterLatencyHint(private val forecast: IntelligenceLatencyForecast) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<WriterLatencyHint>
     fun compactInstantLookup(): Boolean = forecast.currentEstimate()?.minimumMillis?.let {
-        it > IntelligenceEffort.INSTANT.targetSeconds.last * 1000L
+        it > IntelligenceEffort.INSTANT.targetSeconds.last * 1000L || forecast.consistentlySlow
     } == true
 }
 
@@ -306,7 +307,11 @@ internal class IntelligenceLatencyHistory(
         admission.forecastEvaluated = true
         val original = currentCohortEstimate(admission) ?: return null
         val samples = cohorts[admission.key]?.observations?.toList() ?: return null
-        return IntelligenceLatencyForecast(original) { qualifiesForecast(admission, original, samples) }.also {
+        // Tune only the existing 256→192 optional writer cap on an eligible Instant lookup.
+        // One outlier cannot trigger compaction. Freeze the vote with the samples so later
+        // failures, evictions or revoked privacy invalidate it just like the forecast.
+        val slow = samples.size >= 5 && samples.count { it.durationMillis > 3_000L } * 5 >= samples.size * 4
+        return IntelligenceLatencyForecast(original, slow) { qualifiesForecast(admission, original, samples) }.also {
             admission.frozenForecast = it
         }
     }

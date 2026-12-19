@@ -37,6 +37,22 @@ class ReadUrlCrawlerPolicyTest {
         servers.forEach { it.stop(0) }
     }
 
+    @Test fun paymentRequiredIsRememberedOnlyForThisPageInTheCurrentReader() = runBlocking {
+        val requests = AtomicInteger()
+        val page = server { exchange ->
+            requests.incrementAndGet()
+            if (exchange.requestURI.path == "/subscriber") exchange.respond(402, "subscriber-only material") else exchange.respond(200, "Public release")
+        }
+        val reader = reader()
+        val paid = args(url(page, "/subscriber"))
+        assertEquals("SOURCE_PAYMENT_REQUIRED", reader.execute("paid", paid).errorCode)
+        val skipped = reader.execute("repeat", paid)
+        assertFalse(skipped.dispatched)
+        assertEquals("SOURCE_PAYMENT_REQUIRED", skipped.errorCode)
+        assertFalse(reader.execute("other", args(url(page, "/release"))).isError)
+        assertEquals(2, requests.get())
+    }
+
     @Test fun completeRobotsTransportIgnoresDisplayExcerptAndUsesMatchingIdentity() = runBlocking {
         var userAgent: String? = null
         val policyBody = "# ${"x".repeat(520 * 1024)}\nUser-agent: GPTMobileCrawler\nDisallow: /private\n"

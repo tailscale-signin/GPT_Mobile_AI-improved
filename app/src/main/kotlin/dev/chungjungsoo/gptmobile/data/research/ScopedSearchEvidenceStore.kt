@@ -22,6 +22,9 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
 
     private val lock = Mutex()
     private val revoked = mutableSetOf<Int>()
+    internal val shared = UniversalEvidenceMemory(vault, lock, revoked)
+    private val generations = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    internal fun generation(chatId: Int) = generations[chatId] ?: 0L
     private val json = Json { ignoreUnknownKeys = true }
     private fun reference(chatId: Int) = "search_evidence_v1_$chatId"
 
@@ -76,7 +79,7 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
         lock.withLock {
             if (chatId in revoked || !allowed()) return@withLock
             val now = System.currentTimeMillis()
-            if (!entry.eligible()) {
+            if (!entry.eligible() || now - entry.capturedAt !in 0..300_000L) {
                 removeLocked(chatId, entry.key)
                 return@withLock
             }
@@ -89,7 +92,9 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
                 encoded = encode(candidates)
             }
             try {
-                if (candidates.isNotEmpty() && allowed()) {
+                if (candidates.isEmpty()) {
+                    removeLocked(chatId, entry.key)
+                } else if (allowed()) {
                     vault.put(reference(chatId), encoded)
                     if (!allowed()) vault.delete(reference(chatId))
                 }
@@ -115,12 +120,13 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
                 bytes.fill(0)
             }
         }
-        Unit
     }
 
     suspend fun forgetChat(chatId: Int) = lock.withLock {
         revoked.add(chatId)
+        generations[chatId] = generation(chatId) + 1L
         vault.delete(reference(chatId))
+        shared.forgetLocked(chatId)
     }
 
     suspend fun allowChat(chatId: Int) = lock.withLock { revoked.remove(chatId) }

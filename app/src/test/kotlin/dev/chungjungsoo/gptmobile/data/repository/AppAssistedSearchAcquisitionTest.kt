@@ -16,6 +16,8 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun proPacketSharesCapacityAndPreservesDisputedFigures() = cases().proPacketSharesCapacityAndPreservesDisputedFigures()
 
+    @Test fun instantPreviewsReachProAfterRestartWithoutGrantPromotion() = runBlocking { cases().instantPreviewsReachProAfterRestartWithoutGrantPromotion() }
+
     @Test fun randomizedEffortOrderRecoversOnlyEligibleEvidence() = runBlocking { cases().randomizedEffortOrderRecoversOnlyEligibleEvidence() }
 
     @Test fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() = runBlocking { cases().preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() }
@@ -33,6 +35,12 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun aggregatePreservesDeclaredSourceOriginForAcquisitionAssessment() = runBlocking { cases().aggregatePreservesDeclaredSourceOriginForAcquisitionAssessment() }
 
     @Test fun appOwnsLegacyAcquisitionWithoutAnEffortOverride() = runBlocking { cases().appOwnsLegacyAcquisitionWithoutAnEffortOverride() }
+
+    @Test fun exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() = runBlocking { cases().exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() }
+
+    @Test fun proInvestigatesPageOnlyConflictsOnceAndKeepsTheDispute() = runBlocking { cases().proInvestigatesPageOnlyConflictsOnceAndKeepsTheDispute() }
+
+    @Test fun proStopsRepeatedCopiesWithoutCountingThemAsIndependent() = runBlocking { cases().proStopsRepeatedCopiesWithoutCountingThemAsIndependent() }
 
     @Test fun taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() = runBlocking { cases().taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() }
 

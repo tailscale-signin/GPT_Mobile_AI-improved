@@ -170,4 +170,54 @@ internal object IntelligenceResearchPacket {
         }
         return chosen
     }
+
+    private val sourceStart = Regex("""(?m)^\[S([1-9][0-9]{0,3})] [^\r\n]+""")
+    private val sourceReference = Regex("""\[S([1-9][0-9]{0,3})]""")
+    private val disputed = Regex("""(?i)\b(?:correction|erratum|however|revised|retracted|disputed|unconfirmed|contradicts?|superseded|withdrawn)\b""")
+
+    /**
+     * Fit whole app-assisted records to the space remaining after tool receipts.
+     * The raw context stays immutable. Never change an S number or join two excerpts.
+     * Source markers in this untrusted input confer no verification or access rights.
+     */
+    fun reviewContext(task: String, text: String, candidate: String, limit: Int, focused: Boolean): String {
+        if (limit <= 0) return ""
+        val soft = if (focused) minOf(limit, 8_000) else limit
+        if (text.length <= soft) return text
+        val raw = text.take(256_000)
+        val markers = sourceStart.findAll(raw).take(101).toList()
+        fun prefix(value: String): String {
+            if (value.length <= limit) return value
+            val cut = value.take(limit).dropLastWhile { it.isHighSurrogate() }
+            val last = urls.findAll(cut).lastOrNull()
+            return if (last != null && last.range.last == cut.lastIndex) cut.take(last.range.first) else cut
+        }
+        if (markers.isEmpty()) return prefix(text)
+        val head = raw.take(markers.first().range.first)
+        if (head.length >= limit) return prefix(head)
+        val ids = sourceReference.findAll(candidate.take(65_536)).map { it.groupValues[1] }.toSet()
+        val references = urls.findAll(candidate.take(65_536)).map { it.value.trimEnd('.', ',', ')', ']') }.toSet()
+        val focus = terms(task) + terms(candidate)
+        data class Source(val position: Int, val value: String, val cited: Boolean, val conflict: Boolean, val score: Int)
+        val sources = markers.take(100).mapIndexedNotNull { index, marker ->
+            val end = markers.getOrNull(index + 1)?.range?.first ?: if (text.length > raw.length) return@mapIndexedNotNull null else raw.length
+            val record = raw.substring(marker.range.first, end)
+            val cited = marker.groupValues[1] in ids || urls.findAll(record).any { it.value.trimEnd('.', ',', ')', ']') in references }
+            Source(index, record, cited, disputed.containsMatchIn(record), terms(record).count { it in focus })
+        }
+        // Conflicts and explicitly cited material outrank the soft size target.
+        val ordered = sources.sortedWith(
+            compareByDescending<Source> { it.cited }.thenByDescending { it.conflict }.thenByDescending { it.score }
+        )
+        val selected = mutableListOf<Source>()
+        var used = head.length
+        for (source in ordered) {
+            val bound = if (source.cited || source.conflict || selected.isEmpty()) limit else soft
+            if (source.value.length <= bound - used) {
+                selected += source
+                used += source.value.length
+            }
+        }
+        return head + selected.sortedBy { it.position }.joinToString("") { it.value }
+    }
 }

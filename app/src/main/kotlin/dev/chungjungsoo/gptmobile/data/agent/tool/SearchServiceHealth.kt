@@ -36,6 +36,10 @@ data class EffectiveSearchEngine(val id: String, val name: String, val authorize
 
 /** Shared scheduling rules for authorized engines. Observations never grant authority. */
 internal object SearchRoutingPolicy {
+    private val recentQuery = Regex("""(?i)\b(?:today|latest|news|recent|yesterday|breaking|updated|this week)\b""")
+
+    fun timeSensitive(query: String): Boolean = recentQuery.containsMatchIn(query.take(1400))
+
     data class Performance(
         val latencyMillis: Long,
         val observedAt: Long,

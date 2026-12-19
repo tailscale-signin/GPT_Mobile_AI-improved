@@ -65,8 +65,16 @@ object DelegationPolicyResolver {
                 CanonicalModelIdentity.resolve(first).deployment == CanonicalModelIdentity.resolve(second).deployment
             )
 
+    /** An admitted self-check can use the exact primary deployment. All other restrictions remain live. */
+    internal fun workerReasons(candidate: PlatformV2, config: ModelDelegationSettings, primary: PlatformV2?, reviewer: PlatformV2? = null): List<DelegationBlockReason> {
+        val reasons = reasons(candidate, config, primary, reviewer)
+        if (primary == null || !config.taskPlan.usesSelectedProfile(candidate.uid, primary.uid)) return reasons
+        if (CanonicalModelIdentity.resolve(candidate).deployment != CanonicalModelIdentity.resolve(primary).deployment) return reasons
+        return reasons - DelegationBlockReason.PRIMARY_CONFLICT
+    }
+
     fun ranked(profiles: List<PlatformV2>, config: ModelDelegationSettings, primary: PlatformV2? = null, reviewer: PlatformV2? = null): List<PlatformV2> =
-        profiles.filter { reasons(it, config, primary, reviewer).isEmpty() }.sortedWith(
+        profiles.filter { workerReasons(it, config, primary, reviewer).isEmpty() }.sortedWith(
             compareBy<PlatformV2> { config.approvedWorkerUids?.indexOf(it.uid)?.takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
                 .thenBy {
                     if (it.compatibleType == ClientType.LITERT_LM) {

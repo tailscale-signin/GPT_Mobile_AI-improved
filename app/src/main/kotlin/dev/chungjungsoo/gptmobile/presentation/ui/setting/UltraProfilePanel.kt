@@ -43,7 +43,10 @@ internal fun UltraProfilePanel(
     val team = behavior.ultra.normalized()
     val editable = primary.enabled && !primary.excludesMemory()
     val policy = features.delegationFor(primary.uid).normalized()
-    val preview = remember(policy, team, primary, profiles) { UltraAgentPolicy.resolve(policy, team, primary, profiles) }
+    val exclusive = remember(profiles, features.gatewayExclusiveConnections) {
+        profiles.filter { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, features.gatewayExclusiveConnections) }.map { it.uid }.toSet()
+    }
+    val preview = remember(policy, team, primary, profiles, exclusive) { UltraAgentPolicy.resolve(policy, team, primary, profiles, exclusiveProfiles = exclusive) }
     val blockedLabel = stringResource(R.string.ultra_blocked)
     var showGlobal by rememberSaveable(primary.uid) { mutableStateOf(false) }
     fun edit(change: (UltraAgentSettings) -> UltraAgentSettings) = update { it.copy(ultra = change(it.ultra)) }
@@ -81,9 +84,24 @@ internal fun UltraProfilePanel(
                 onCheckedChange = { enabled -> edit { it.copy(enabled = enabled) } }
             )
             if (team.enabled) {
+                PreferenceListSwitch(
+                    modifier = Modifier.testTag("ultra_selected"),
+                    title = stringResource(R.string.ultra_selected),
+                    description = stringResource(R.string.ultra_selected_hint),
+                    icon = Icons.Rounded.AutoAwesome,
+                    enabled = editable,
+                    isChecked = team.useSelectedForUnassigned,
+                    onCheckedChange = { enabled -> edit { it.copy(useSelectedForUnassigned = enabled) } }
+                )
+                if (team.useSelectedForUnassigned) Text(stringResource(R.string.ultra_self_check, primary.name), style = MaterialTheme.typography.bodySmall)
                 val roles = listOf(
                     Triple("planner", R.string.ultra_planner, team.plannerUid),
+                    Triple("researcher", R.string.ultra_researcher, team.researcherUid),
+                    Triple("crawler", R.string.ultra_crawler, team.crawlerUid),
+                    Triple("tools", R.string.ultra_tools_agent, team.toolUid),
                     Triple("analyst", R.string.ultra_analyst, team.analystUid),
+                    Triple("code_review", R.string.ultra_code_review, team.codeReviewUid),
+                    Triple("resolver", R.string.ultra_resolver, team.resolverUid),
                     Triple("critic", R.string.ultra_critic, team.criticUid)
                 )
                 roles.forEach { (role, label, selected) ->
@@ -91,12 +109,17 @@ internal fun UltraProfilePanel(
                         profiles = profiles,
                         selectedProfileUid = selected,
                         enabled = editable,
-                        automaticLabel = stringResource(if (role == "planner") R.string.ultra_skip else R.string.ultra_choose),
+                        automaticLabel = when {
+                            team.useSelectedForUnassigned && role != "resolver" -> stringResource(R.string.ultra_default_model, primary.name)
+                            role in setOf("analyst", "critic") -> stringResource(R.string.ultra_choose)
+                            else -> stringResource(R.string.ultra_skip)
+                        },
                         roleLabel = stringResource(label),
                         testTag = "ultra_" + role,
                         blockedReason = { candidate ->
                             blockedLabel.takeIf {
                                 candidate.model.isBlank() ||
+                                    candidate.uid in exclusive ||
                                     DelegationPolicyResolver.reasons(candidate, policy, primary).isNotEmpty() ||
                                     policy.reviewerEnabled &&
                                     DelegationPolicyResolver.sameModel(candidate, profiles.firstOrNull { it.uid == policy.reviewerProfileUid }) ||
@@ -110,6 +133,11 @@ internal fun UltraProfilePanel(
                             edit {
                                 when (role) {
                                     "planner" -> it.copy(plannerUid = uid)
+                                    "researcher" -> it.copy(researcherUid = uid)
+                                    "crawler" -> it.copy(crawlerUid = uid)
+                                    "tools" -> it.copy(toolUid = uid)
+                                    "code_review" -> it.copy(codeReviewUid = uid)
+                                    "resolver" -> it.copy(resolverUid = uid)
                                     "analyst" -> it.copy(analystUid = uid)
                                     else -> it.copy(criticUid = uid)
                                 }
@@ -117,6 +145,14 @@ internal fun UltraProfilePanel(
                         }
                     )
                 }
+                PreferenceListSwitch(
+                    modifier = Modifier.testTag("ultra_reads"),
+                    title = stringResource(R.string.ultra_reads),
+                    icon = Icons.Rounded.Build,
+                    enabled = editable,
+                    isChecked = team.allowReadOnlyTools,
+                    onCheckedChange = { enabled -> edit { it.copy(allowReadOnlyTools = enabled) } }
+                )
                 Text(stringResource(R.string.ultra_privacy), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(stringResource(R.string.ultra_inherited), style = MaterialTheme.typography.bodySmall)
@@ -124,6 +160,9 @@ internal fun UltraProfilePanel(
         }
         if (team.enabled) {
             SettingsPanel(stringResource(R.string.ultra_limits)) {
+                val counts = (2..8).toList()
+                Text(stringResource(R.string.ultra_agent_count), style = MaterialTheme.typography.labelLarge)
+                SettingsTabs(counts.map { it.toString() }, counts.indexOf(team.maxAgents), editable) { index -> edit { it.copy(maxAgents = counts[index]) } }
                 val tokens = listOf(128, 256, 512, 1024, 2048, 4096)
                 val times = listOf(30, 60, 120, 180, 300, 600)
                 Text(stringResource(R.string.ultra_tokens), style = MaterialTheme.typography.labelLarge)

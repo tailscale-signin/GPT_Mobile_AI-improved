@@ -45,11 +45,20 @@ data class UltraAgentSettings(
     val analystUid: String = "",
     val criticUid: String = "",
     val outputTokens: Int = 512,
-    val timeoutSeconds: Int = 120
+    val timeoutSeconds: Int = 120,
+    val researcherUid: String = "",
+    val crawlerUid: String = "",
+    val toolUid: String = "",
+    val allowReadOnlyTools: Boolean = false,
+    val resolverUid: String = "",
+    val codeReviewUid: String = "",
+    val useSelectedForUnassigned: Boolean = analystUid.isBlank() && criticUid.isBlank(),
+    val maxAgents: Int = 8
 ) {
     fun normalized() = copy(
         outputTokens = outputTokens.coerceIn(128, 4096),
-        timeoutSeconds = timeoutSeconds.coerceIn(30, 3600)
+        timeoutSeconds = timeoutSeconds.coerceIn(30, 3600),
+        maxAgents = maxAgents.coerceIn(2, 8)
     )
 }
 

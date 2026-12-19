@@ -33,7 +33,8 @@ class FactVaultRepository @Inject constructor(
     private val persistentGraph: MemoryGraphRepository? = null,
     private val semantic: LocalSemanticMemory? = null,
     private val scopes: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver? = null,
-    private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null
+    private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null,
+    private val searchEvidence: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null
 ) {
     private val mutex = Mutex()
     private val enrichmentMutex = Mutex()
@@ -181,7 +182,14 @@ class FactVaultRepository @Inject constructor(
         persist(current.copy(facts = current.facts - removed.toSet(), topics = current.topics.filterNot { it.scope == scope || it.scope.startsWith("$scope:branch:") }, suppressedIds = current.suppressedIds + removed.map { it.id }, suppressedEvidence = current.suppressedEvidence + removed.filter { it.evidenceHash.isNotBlank() }.map { "$scope:${it.evidenceHash}" }))
     }
 
-    suspend fun clear() = mutex.withLock {
+    suspend fun clear() {
+        clearFacts()
+        // Evidence authorization reads recall consent, so never hold the
+        // fact mutex while waiting for the evidence vault.
+        searchEvidence?.shared?.clear()
+    }
+
+    private suspend fun clearFacts() = mutex.withLock {
         if (durable != null) loadLocked()
         // Keep deletion markers so an older backup cannot silently resurrect erased memory.
         val previous = _state.value

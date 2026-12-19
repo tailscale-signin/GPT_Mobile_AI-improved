@@ -263,7 +263,23 @@ class MultiEngineSearchTool(
             return@supervisorScope invalid("Use valid host names and a recency within the supported calendar range.")
         }
         val focused = effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(query)
-        val order = if (effort == null) selected.indices.toList() else selected.indices.map { it to rank(it) }.sortedBy { it.second }.map { it.first }
+        val order = if (effort == null) {
+            selected.indices.toList()
+        } else {
+            // Keep health and policy authoritative. Prefer a compatible native filter
+            // when engines are otherwise tied, without rewriting the user's scope.
+            val timeSensitive = recencyDays != null || SearchRoutingPolicy.timeSensitive(query)
+            selected.indices.map { index ->
+                val engine = selected[index]
+                val adapter = WebSearchEngineAdapter.forTool(engine.realToolName, engine.tool.definition)
+                val fit = if (timeSensitive && adapter != null && adapter.supportsRecencyFor(recencyDays ?: 1)) {
+                    if (adapter.approximateRecency) 1 else 2
+                } else {
+                    0
+                }
+                Triple(index, rank(index), fit)
+            }.sortedWith(compareBy<Triple<Int, Long, Int>> { it.second }.thenByDescending { it.third }).map { it.first }
+        }
         effort?.plannedEngines(minOf(order.count { blocked(it) == null }, (effort.dispatches - effort.usedSearches).coerceAtLeast(0)))
         val target = minOf(totalResults ?: (selected.size * maxResults), effort?.sources ?: Int.MAX_VALUE)
         val fetchCount = if (focused) maxResults else policy.fetchLimitPerEngine

@@ -146,6 +146,8 @@ for path in (context / "sources").glob("*.kt"):
         shutil.copyfile(path, source / path.name)
 
 for name in [
+    "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
+    "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",
     "repository/AppAssistedSearch", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
     "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
@@ -206,6 +208,8 @@ path = base + "agent/tool/AgentToolResolver.kt"
 sliced(path, header("agent.tool") + "import dev.chungjungsoo.gptmobile.data.agent.*\n" + between(read(path), "data class ResolvedAgentTool(", "class AgentToolResolver"))
 path = base + "permissions/ScopedToolGrant.kt"
 sliced(path, header("permissions") + "import java.security.MessageDigest\ninternal object ScopedToolGrant {\n" + block(read(path), "fun canonicalHash(") + "\n}\n")
+path = base + "security/SecretVault.kt"
+sliced(path, header("security") + block(read(path), "interface SecretVault {"))
 path = base + "research/ResearchEvidence.kt"
 sliced(path, header("research") + "import java.security.MessageDigest\n" + line(read(path), "fun researchHash("))
 path = base + "audit/AppAuditSourceInventory.kt"
@@ -435,7 +439,7 @@ for component in metadata.findall(".//v:component", ns):
             key = artifact.attrib["name"]
             pins[key] = sha.attrib["value"]
             coordinates[key] = (component.attrib["group"], component.attrib["name"], component.attrib["version"])
-names = ["kotlin-compiler-embeddable-2.4.20", "kotlin-stdlib-2.4.20", "kotlin-reflect-2.4.10", "kotlin-script-runtime-2.4.20", "kotlinx-coroutines-core-jvm-1.11.0", "kotlinx-serialization-core-jvm-1.11.0", "kotlinx-serialization-json-jvm-1.11.0", "annotations-23.0.0", "junit-4.13.2", "hamcrest-core-1.3", "mockk-jvm-1.14.11", "mockk-core-jvm-1.14.11", "mockk-dsl-jvm-1.14.11", "mockk-agent-jvm-1.14.11", "mockk-agent-api-jvm-1.14.11", "byte-buddy-1.18.2", "byte-buddy-agent-1.18.2", "objenesis-3.4"]
+names = ["javax.inject-1", "kotlin-serialization-compiler-plugin-embeddable-2.4.20", "kotlin-compiler-embeddable-2.4.20", "kotlin-stdlib-2.4.20", "kotlin-reflect-2.4.10", "kotlin-script-runtime-2.4.20", "kotlinx-coroutines-core-jvm-1.11.0", "kotlinx-serialization-core-jvm-1.11.0", "kotlinx-serialization-json-jvm-1.11.0", "annotations-23.0.0", "junit-4.13.2", "hamcrest-core-1.3", "mockk-jvm-1.14.11", "mockk-core-jvm-1.14.11", "mockk-dsl-jvm-1.14.11", "mockk-agent-jvm-1.14.11", "mockk-agent-api-jvm-1.14.11", "byte-buddy-1.18.2", "byte-buddy-agent-1.18.2", "objenesis-3.4"]
 jars = []
 for name in names:
     path = dependencies / (name + ".jar")
@@ -457,7 +461,7 @@ if args.sources_only:
     save_receipt("SOURCES_ONLY")
     raise SystemExit(0)
 classpath = ":".join(map(str, jars))
-manifest["compile_command"] = ["java", "-Xmx640m", "-cp", classpath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-classpath", classpath, "-d", str(output / "tests.jar"), *map(str, sorted(source.glob("*.kt")))]
+manifest["compile_command"] = ["java", "-Xmx640m", "-cp", classpath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-Xplugin=" + str(dependencies / "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar"), "-classpath", classpath, "-d", str(output / "tests.jar"), *map(str, sorted(source.glob("*.kt")))]
 save_receipt("COMPILING")
 compiled = subprocess.run(manifest["compile_command"], capture_output=True, text=True, timeout=180)
 (output / "compile.log").write_text(compiled.stdout + compiled.stderr)

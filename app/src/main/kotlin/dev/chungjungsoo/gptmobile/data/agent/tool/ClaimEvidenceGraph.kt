@@ -38,6 +38,21 @@ internal class ClaimEvidenceGraph(task: String) {
     private val vocabulary = mutableSetOf<String>()
     val findings = mutableListOf<Finding>()
     val conflicts get() = findings.count { it.disputed }
+
+    // A source number ("study 2") is not itself a disputed measurement.
+    // Preserve the wider similarity warnings, but escalate comparable, material claims only.
+    val materialConflict: Boolean
+        get() {
+            val bySubject = findings.filter { it.disputed }.groupBy { it.terms }
+            return bySubject.values.any { group ->
+                if (group.size < 2) return@any false
+                val assertions = group.flatMap { finding ->
+                    val qualified = finding.qualifiers.any { polarity.matches(it) || it.endsWith('%') || unit.matches(it) }
+                    finding.support.filter { it.page }.map { it.url to (qualified || measured.containsMatchIn(it.passage)) }
+                }
+                assertions.any { it.second } && assertions.distinctBy { it.first }.size >= 2
+            }
+        }
     val pageFindings get() = findings.count { finding -> finding.support.any { it.page } }
 
     fun coverageReceipt() = dev.chungjungsoo.gptmobile.data.diagnostics.SearchClaimCoverage(
@@ -176,6 +191,7 @@ internal class ClaimEvidenceGraph(task: String) {
         private fun termsOf(text: String) = PassageSelection.words(contraction.replace(text, "not")).asSequence()
             .filterNot { it in articles }.map { aliases[it] ?: it }.toSet()
 
+        private val measured = Regex("""(?i)\b\d+(?:[.,]\d+)?\s*(?:percent|million|billion|participants|subjects|patients|people|cases|days|years|hours|votes|deaths)\b""")
         private val unit = Regex("""kg|mg|ml|km|usd|cad|eur""")
         private val polarity = Regex("""not|no|never|denied|false|without|unconfirmed|may|might|could|possible|possibly|allegedly|roughly""")
         private val qualifier = Regex("""\b(?:not|no|never|denied|false|without|unconfirmed|pas|não|jamais|nunca|sans|sin|sem|may|might|could|possible|possibly|allegedly|roughly|approximately|environ|aproximadamente|at least|at most|more than|less than|up to|kg|mg|ml|km|usd|cad|eur)\b|n['’]t\b|[<>≤≥+−$€£-]?\d+(?:[.,]\d+)*%?""")

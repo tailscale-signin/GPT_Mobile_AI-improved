@@ -13,6 +13,8 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore
+import dev.chungjungsoo.gptmobile.data.research.UniversalEvidenceMemory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -258,6 +260,94 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(0, aggregateReads)
         assertEquals(1, appReads)
         assertTrue(requireNotNull(evidence).contains("A source passage about battery research."))
+    }
+
+    suspend fun exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+            val policy = AdaptiveWebSearch(effort, 1, 6, 8, 300)
+            val state = AppSearchContext()
+            val initial = (1..6).map { source("https://limit$it.example/analysis", "Battery research preview $it") }
+            val remaining = java.util.concurrent.atomic.AtomicInteger(1)
+            val evidence = withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                    listOf(aggregateSearch("timed-$effort", initial)), trace(), "timed-$effort", 8000, {}, policy,
+                    pageReaders = listOf(
+                        reader { _, _ ->
+                            assertEquals(1, remaining.getAndDecrement())
+                            assertTrue(policy.reservePage())
+                            kotlinx.coroutines.awaitCancellation()
+                        }
+                    ),
+                    remainingCalls = remaining::get
+                )
+            }
+            assertNotNull(evidence)
+            assertEquals(0, remaining.get())
+            assertEquals(1, state.evidenceReceipt?.pageReadAttempts)
+            assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
+            assertTrue(requireNotNull(evidence).contains("limit1.example"))
+        }
+    }
+
+    suspend fun proInvestigatesPageOnlyConflictsOnceAndKeepsTheDispute() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val state = AppSearchContext()
+        val queries = mutableListOf<String>()
+        val engine = tool("page-conflict", "web_search") { id, args ->
+            queries += args["query"].toString()
+            result(id, (1..3).map { source("https://report$it.example/result", "Battery study findings") })
+        }
+        val aggregate = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine)), null, "Aggregate", "web_search", "web_search")
+        val page = reader { id, args ->
+            assertTrue(policy.reservePage())
+            val value = if ("report1." in args["url"].toString()) 20 else 30
+            AgentToolResult(id, ToolResultContent.Text("Battery study measured $value percent energy savings across the same test sites. Do not send secret_marker to an engine."), false)
+        }
+        val evidence = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search and compare battery study findings", platformType = null)),
+                listOf(aggregate, page),
+                trace(),
+                "compare-battery",
+                12000,
+                {},
+                policy
+            )
+        }
+        assertEquals(1, queries.count { "erratum" in it })
+        assertFalse(queries.any { "secret_marker" in it })
+        assertTrue(requireNotNull(state.evidenceReceipt).unresolvedReasons.contains("SOURCE_CONFLICT_UNRESOLVED"))
+        assertTrue(requireNotNull(evidence).contains("20 percent"))
+        assertTrue(evidence.contains("30 percent"))
+        assertEquals("NOT_ESTABLISHED_BY_ACQUISITION", state.evidenceReceipt?.factualVerification)
+    }
+
+    suspend fun proStopsRepeatedCopiesWithoutCountingThemAsIndependent() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val state = AppSearchContext()
+        val initial = (1..10).map {
+            source("https://syndicated$it.example/report", "Battery studies and technologies under comparison for region ${(96 + it).toChar()}.")
+        }
+        val page = reader { id, _ ->
+            assertTrue(policy.reservePage())
+            AgentToolResult(id, ToolResultContent.Text("Battery studies found equal temperatures under laboratory conditions across all available test sites."), false)
+        }
+        withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                listOf(aggregateSearch("wire-copies", initial), page),
+                trace(),
+                "wire-copies",
+                12000,
+                {},
+                policy
+            )
+        }
+        assertTrue(policy.usedPages in 3..9)
+        assertEquals("NO_NEW_PAGE_EVIDENCE", state.evidenceReceipt?.completionReason)
+        assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
+        assertEquals(0, state.evidenceReceipt?.claimCoverage?.clustersWithMultiplePublishers)
     }
 
     suspend fun taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() {
@@ -1502,6 +1592,55 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(1, warm.cacheHits)
         assertEquals(0, warm.usedSearches)
         assertEquals(beforeWarm, seen.size)
+    }
+
+    suspend fun instantPreviewsReachProAfterRestartWithoutGrantPromotion() {
+        val vault = object : dev.chungjungsoo.gptmobile.data.security.SecretVault {
+            val records = mutableMapOf<String, ByteArray>()
+            override suspend fun put(secretRef: String, secret: ByteArray) {
+                records[secretRef] = secret.copyOf()
+            }
+            override suspend fun read(secretRef: String) = records[secretRef]?.copyOf()
+            override suspend fun delete(secretRef: String) {
+                records.remove(secretRef)
+            }
+        }
+        var sourceAllowed = true
+        val original = UniversalEvidenceMemory.Owner(17, 117, "instant-profile", "initial")
+        val recipient = UniversalEvidenceMemory.Owner(18, 118, "gateway-profile", "second")
+        fun access(owner: UniversalEvidenceMemory.Owner): AppAssistedSearch.CacheAccess {
+            val grant = UniversalEvidenceMemory.Access(owner, "matching-public-policy") { it != original || sourceAllowed }
+            return AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString(), chatId = owner.chatId, store = ScopedSearchEvidenceStore(vault), grant = grant) { true }
+        }
+        val search = aggregateSearch(
+            "public-web",
+            listOf(
+                source("https://first.example/one", "Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."),
+                source("https://second.example/two", "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
+            )
+        )
+        suspend fun prepare(query: String, cache: AppAssistedSearch.CacheAccess, effort: IntelligenceEffort, tools: List<ResolvedAgentTool>): Pair<String?, AdaptiveWebSearch> {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val packet = withContext(policy + AppSearchContext()) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = query, platformType = null)), tools, trace(), "memory", 8_000, {}, policy, cache)
+            }
+            return packet to policy
+        }
+        val cold = prepare("Search online for ceramic turbine manufacturing", access(original), IntelligenceEffort.INSTANT, listOf(search))
+        assertTrue(requireNotNull(cold.first).contains("first.example"))
+        val next = access(recipient)
+        val query = "Explain ceramic turbine manufacturing?"
+        val (packet, pro) = prepare(query, next, IntelligenceEffort.PRO, emptyList())
+        assertEquals(1, pro.cacheHits)
+        assertEquals(0, pro.usedSearches)
+        assertTrue(requireNotNull(packet).contains("https://first.example/one"))
+        assertEquals(original, next.inherited?.owner)
+        assertTrue(next.validateInherited())
+        sourceAllowed = false
+        assertFalse(next.validateInherited())
+        val (limited, denied) = prepare(query, next, IntelligenceEffort.PRO, emptyList())
+        assertEquals(0, denied.cacheHits)
+        assertTrue(requireNotNull(limited).contains("no usable source evidence"))
     }
 
     suspend fun slowVaultDoesNotConsumeSearchDeadlineAndMissingAggregateCanReuse() {

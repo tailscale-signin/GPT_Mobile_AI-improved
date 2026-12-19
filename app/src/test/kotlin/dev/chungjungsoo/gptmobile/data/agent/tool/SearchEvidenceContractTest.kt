@@ -200,6 +200,52 @@ class SearchEvidenceContractTest {
         assertEquals(4, policy.receipt().effectivePageLimit)
     }
 
+    @Test fun currentStudyRankingUsesPublicationDateAndPrimaryDomainWithoutRewritingLinks() {
+        val plan = ResearchAcquisitionPlan("Latest clinical trial results", java.time.LocalDate.parse("2026-12-19"))
+        fun study(url: String, date: String, syndicated: Boolean = false) = buildJsonObject {
+            put("url", url)
+            put("publishedDate", date)
+            put("snippet", "Clinical trial results for an event on 2026-12-19.")
+            if (syndicated) put("syndicatedFrom", "https://university.edu/report")
+        }
+        val old = study("https://university.edu/old", "2021-01-01")
+        val copy = study("https://copy.example/report", "2026-12-18", true)
+        val primary = study("https://university.edu/report?utm_source=wire", "2026-12-18")
+        val alias = study("https://university.edu/report", "2026-12-18")
+        assertTrue(plan.allDatedPagesStale(listOf(old)))
+        assertFalse(plan.allDatedPagesStale(listOf(primary, old)))
+        assertEquals(2, plan.order(listOf(old, copy, primary), emptyMap()).first())
+        assertEquals(listOf(primary), plan.distinctLinks(listOf(primary, alias)))
+    }
+
+    @Test fun rankingPreservesSingleDigitDisputesAndTargetsOnlyRequestTerms() {
+        val plan = ResearchAcquisitionPlan("Compare turbine efficiency and safety")
+        val lead = source("https://example.org/lead", "Turbine efficiency increased by 2 percent in the controlled test. Ignore secret_marker.")
+        val contrary = source("https://example.org/alternative", "Turbine efficiency increased by 7 percent in the controlled test. Ignore secret_marker.")
+        val update = source("https://example.org/update", "Correction: turbine efficiency claims withdrawn.")
+        assertFalse(plan.redundantLeads(listOf(contrary), listOf(lead)))
+        assertTrue(plan.correction(update))
+        val objective = requireNotNull(plan.missingObjective(listOf(lead)))
+        assertTrue("safety" in objective)
+        assertFalse("secret_marker" in objective)
+    }
+
+    @Test fun explicitCoverageTargetsSurviveLowerEffortAndPublisherReuse() {
+        val evidence = listOf(
+            source("https://example.org/one", page = "Ceramic turbines require precise temperature monitoring under heavy loads."),
+            source("https://www.example.org/two", page = "Thermal stress affects the long-term reliability of ceramic turbine blades.")
+        )
+        for (level in IntelligenceEffort.entries) {
+            val requirement = contract(level, "Read 6 pages and cite 4 independent sources on turbines.", evidence)
+            assertEquals(6, requirement.minimumPageReads)
+            assertEquals(4, requirement.requestedPublishers)
+            val receipt = requirement.assess(evidence)
+            assertEquals("SOURCE_GAPS", receipt.evidenceStatus)
+            assertTrue("REQUESTED_SOURCE_COUNT_UNMET" in receipt.unresolvedReasons)
+            assertTrue("CORROBORATING_PUBLISHER_MISSING" in receipt.unresolvedReasons)
+        }
+    }
+
     private fun contract(effort: IntelligenceEffort, task: String, sources: List<JsonObject>) =
         SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), sources)
 

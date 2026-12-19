@@ -81,16 +81,35 @@ data class DelegationPlanStep(
 
 /** Plans grant no tools or destinations. The existing admission policy remains authoritative. */
 @Serializable
-data class DelegationTaskPlan(val version: Int = 1, val steps: List<DelegationPlanStep> = emptyList(), val ultra: Boolean = false) {
+data class DelegationTaskPlan(val version: Int = 1, val steps: List<DelegationPlanStep> = emptyList(), val ultra: Boolean = false, val ultraReads: Boolean = false, val ultraPrimaryUid: String = "") {
+    fun usesSelectedProfile(candidateUid: String, primaryUid: String): Boolean =
+        ultra &&
+            primaryUid.isNotBlank() &&
+            ultraPrimaryUid == primaryUid &&
+            candidateUid == primaryUid &&
+            steps.any { it.workerUid == candidateUid }
+
     fun validate() {
         require(version == 1 && steps.size <= 12) { "Unsupported plan version or more than 12 steps" }
         require(steps.map { it.id }.distinct().size == steps.size) { "Duplicate step IDs" }
+        require(ultra || !ultraReads && ultraPrimaryUid.isEmpty())
         if (ultra) {
             val roles = steps.map { it.id }
-            require(roles == listOf("analyst", "critic") || roles == listOf("planner", "analyst", "critic")) { "Invalid ULTRA roles" }
-            require(steps.map { it.workerUid }.distinct().size == steps.size)
+            val order = listOf("planner", "researcher", "crawler", "tools", "analyst", "code_review", "resolver", "critic")
+            require(roles.lastOrNull() == "critic" && "analyst" in roles && roles == order.filter { it in roles }) { "Invalid ULTRA roles" }
+            require(ultraPrimaryUid.isEmpty() || usesSelectedProfile(ultraPrimaryUid, ultraPrimaryUid))
+            val external = steps.map { it.workerUid }.filter { it != ultraPrimaryUid }
+            require(external.distinct().size == external.size)
+            var paired = false
             steps.forEachIndexed { index, step ->
-                require(step.workerUid.isNotBlank() && step.dependsOn == roles.take(index))
+                require(step.workerUid.isNotBlank())
+                val predecessors = roles.take(index)
+                if (step.dependsOn != predecessors) {
+                    // At most two independent specialists. The analyst and critic always wait.
+                    require(!paired && predecessors.lastOrNull() in setOf("researcher", "crawler") && steps[index - 1].workerUid != step.workerUid)
+                    require(step.id in setOf("crawler", "tools") && step.dependsOn == predecessors.dropLast(1))
+                    paired = true
+                }
                 require(step.role == DelegationTemplate.Role.STRUCTURED_COMPARISON && step.contract.evidenceInputs.isEmpty())
             }
         }
@@ -117,7 +136,9 @@ data class DelegationTaskPlan(val version: Int = 1, val steps: List<DelegationPl
 }
 
 @Serializable
-enum class PlanStepState { PENDING, RUNNING, COMPLETE, FAILED, INTERRUPTED, RECONCILIATION_REQUIRED }
+enum class PlanStepState { PENDING, RUNNING, COMPLETE, FAILED, INTERRUPTED, RECONCILIATION_REQUIRED, NOT_NEEDED }
+
+internal fun DelegationStepCheckpoint.satisfied(): Boolean = status == PlanStepState.COMPLETE || id == "resolver" && status == PlanStepState.NOT_NEEDED
 
 @Serializable
 data class DelegationStepCheckpoint(
@@ -128,7 +149,8 @@ data class DelegationStepCheckpoint(
     val evidenceIds: List<String> = emptyList(),
     val workerIdentity: String = "",
     val reason: String? = null,
-    val evidenceReferences: List<SharedEvidenceReference> = emptyList()
+    val evidenceReferences: List<SharedEvidenceReference> = emptyList(),
+    val elapsedMillis: Long = 0
 )
 
 @Serializable
@@ -145,7 +167,7 @@ data class DelegationPlanCheckpoint(
         require(version == 1 && fingerprint.matches(Regex("[a-f0-9]{64}")) && reservedCalls in 0..48)
         require(failedTokens >= 0 && canceledTokens >= 0)
         require(steps.map { it.id } == plan.ordered().map { it.id })
-        require(steps.all { it.attempts in 0..48 && it.output.length <= 32768 && it.evidenceIds.size <= 2400 && it.evidenceReferences.size <= 64 })
+        require(steps.all { it.attempts in 0..48 && it.elapsedMillis >= 0 && it.output.length <= 32768 && it.evidenceIds.size <= 2400 && it.evidenceReferences.size <= 64 })
         steps.flatMap { it.evidenceReferences }.forEach(SharedEvidenceReference::validate)
     }
     fun interrupted() = copy(steps = steps.map { if (it.status == PlanStepState.RUNNING) it.copy(status = PlanStepState.INTERRUPTED, reason = "PROCESS_INTERRUPTED") else it })

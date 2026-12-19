@@ -83,7 +83,7 @@ def main():
     selected(base + 'data/model/AppFeatureSettings.kt', 'AppFeatureSettings.kt', app, 'Exact factory-consumed enclosing field declarations, permissions and plugin identities; unrelated settings remain preserved by actual FeatureSettingsJson.')
 
     def delegation(value):
-        names = ['enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly', 'reviewerEnabled', 'reviewerProfileUid', 'targetProfileUid', 'reviewMode']
+        names = ['enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly', 'reviewerEnabled', 'reviewerProfileUid', 'targetProfileUid', 'reviewMode', 'taskPlan']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
         consent = value[value.index('    fun remoteWorkersAllowed()'):value.index('    /** Research depth changes')]
         locality = value[value.index('fun dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2.isPrivateDestination()'):value.index('/** UI workload presets')]
@@ -111,8 +111,9 @@ internal suspend fun <T : Any> withAssistAttemptDeadline(generationMillis: Long,
     port('LegacyRankingPort.kt', 'data.delegation', '''
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
+@kotlinx.serialization.Serializable data class DelegationTaskPlan(val ultra: Boolean = false)
 object DelegationPolicyResolver { fun ranked(profiles: List<PlatformV2>, config: ModelDelegationSettings, source: PlatformV2): List<PlatformV2> = error("Legacy automatic reviewer ranking outside frozen routes fixture") }
-''', 'Explicit frozen routes must never call automatic ranking. Actual reserved-reviewer short circuit executes.')
+''', 'Explicit frozen routes must never call automatic ranking. Actual reserved-reviewer short circuit executes. The unused plan port supplies the ULTRA mode flag only.')
     port('ProviderMetadataPorts.kt', 'data.network', '''
 import kotlinx.serialization.Serializable
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2

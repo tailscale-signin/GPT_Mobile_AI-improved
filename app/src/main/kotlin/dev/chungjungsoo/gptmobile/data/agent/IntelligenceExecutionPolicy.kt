@@ -67,6 +67,7 @@ internal class IntelligenceExecutionPolicy private constructor(
     val id: String = digest(payload().toString())
     val active: Boolean get() = owner == IntelligenceExecutionOwner.ORDINARY && (planningEnabled || reviewPasses > 0)
     val candidateCharacterLimit: Int get() = (outputTokens.toLong() * 6L).coerceIn(4_096L, 65_536L).toInt()
+    private val simpleLookup: Boolean get() = "BOUNDED_FACT_REVIEW" in limitReasons
     val evidenceCharacterLimit: Int get() = if (effort == IntelligenceEffort.PRO) 32_000 else 8_000
 
     init {
@@ -94,6 +95,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         IntelligenceWorkflowSession.REVIEW_ROLE -> minOf(
             outputTokens,
             when {
+                simpleLookup -> AdaptiveIntelligenceController.simpleAllocation(effort.name).reviewTokens.coerceAtLeast(256)
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
                 "CONCISE_REVIEW_ENVELOPE" in limitReasons -> when {
                     "ATOMIC_REVIEW_COMPACT" in limitReasons -> 1_536
@@ -280,7 +282,14 @@ internal class IntelligenceExecutionPolicy private constructor(
                 task.none { it == '\n' || it == '\r' } &&
                 !material.containsMatchIn(task) &&
                 !additionalQuestion.containsMatchIn(task)
-            val planning = planningRequested && !atomicLookup && !researchPlanSkipped
+            val demand = AdaptiveIntelligenceController.classify(task)
+            // Freeze the decision in new policies. Older checkpoints retain their original limits.
+            val boundedFact = owner == IntelligenceExecutionOwner.ORDINARY &&
+                demand.simple &&
+                taskKind in setOf(IntelligenceTaskKind.FACT_LOOKUP, IntelligenceTaskKind.RESEARCH) &&
+                !material.containsMatchIn(task) &&
+                !atomicLookup
+            val planning = planningRequested && !atomicLookup && !researchPlanSkipped && !boundedFact
             if (planningRequested && atomicLookup) {
                 reasons += "ATOMIC_FACT_PLAN_SKIPPED"
             } else if (planningRequested && researchPlanSkipped) {
@@ -308,7 +317,13 @@ internal class IntelligenceExecutionPolicy private constructor(
             }
             if (reviews > 0 && effort == IntelligenceEffort.PRO && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
-            val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)
+            val optionalMillis = if (boundedFact) {
+                reasons += "BOUNDED_FACT_REVIEW"
+                AdaptiveIntelligenceController.allocate(demand, effort.name).targetMillis.toLong()
+            } else {
+                effort.targetSeconds.last * 1_000L
+            }
+            val target = acceptedAtMillis + minOf(optionalMillis, Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)
             if (deadline < target) reasons += "TASK_DEADLINE"
             return IntelligenceExecutionPolicy(effort, owner, taskKind, digest(task), digest(routeKey), reasoningPreference, hardToolCalls, requiredToolCalls, effectiveTools, outputTokens, callLimit, planning, reviews, acceptedAtMillis, deadline, reasons)
@@ -330,6 +345,6 @@ internal class IntelligenceExecutionPolicy private constructor(
             return restored
         }
 
-        internal fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        internal fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).toHexString()
     }
 }

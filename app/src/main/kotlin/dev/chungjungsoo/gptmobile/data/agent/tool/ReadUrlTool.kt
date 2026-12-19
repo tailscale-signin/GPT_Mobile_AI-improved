@@ -225,12 +225,13 @@ class ReadUrlTool(
             // authorized scope must be evaluated again rather than treated as missing.
             val refusal = exception.redirectRefusal
             if ((refusal != null && refusal != RedirectRefusal.DOMAIN_SCOPE) ||
-                exception.httpStatus in setOf(404, 405, 410) ||
+                exception.httpStatus in setOf(402, 404, 405, 410) ||
                 exception.message.orEmpty().contains("binary")
             ) {
                 unavailableUrls += start.toASCIIString()
             }
             val status = exception.httpStatus
+            if (status == 402) unavailableStatuses[start.toASCIIString()] = status
             if (status in setOf(401, 403, 407, 404, 405, 410) || status in setOf(429, 503) && exception.retryAfterAtMillis != null) {
                 val now = System.currentTimeMillis()
                 val duration = when (status) {
@@ -676,6 +677,7 @@ class ReadUrlTool(
 
     private fun sourceUnavailable(callId: String, detail: String, observation: String, status: Int? = null): AgentToolResult {
         val code = when (status) {
+            402 -> "SOURCE_PAYMENT_REQUIRED"
             429 -> "RATE_LIMITED"
             503 -> "SOURCE_SERVER_ERROR"
             else -> "SOURCE_UNAVAILABLE"
@@ -879,6 +881,9 @@ private fun androidHtmlToText(html: String): String {
             """<$tag\b[^>]*>.*?</$tag\s*>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         ).replace(visibleHtml, " ")
+    }
+    StructuredPageText.extract(visibleHtml)?.let { visible ->
+        return (articleBodies + visible).filter { it.isNotBlank() }.distinct().joinToString("\n\n")
     }
     // Prefer article/main content so navigation and consent text cannot consume the output cap.
     val article = Regex("""<(?:article|main)\b[^>]*>(.*?)</(?:article|main)\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

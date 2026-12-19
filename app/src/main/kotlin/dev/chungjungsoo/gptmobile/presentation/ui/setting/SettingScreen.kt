@@ -229,7 +229,7 @@ fun SettingScreen(
                     if (query.isBlank()) {
                         item {
                             SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
-                                SettingsDestination(Icons.Rounded.SmartToy, "AI Profiles", onNavigateToAiPlatforms)
+                                SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
                                 SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Windows Gateways", { showGateway = true })
                                 GatewayExclusiveModeSettings()

@@ -59,7 +59,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("memory.controls", "Memory Controls", "Plugins › Memory › Settings", SettingsSearchDestination.MEMORY, "Controls", "confidence sensitivity semantic angurvadal recall cloud"),
         SettingsSearchEntry("local.library", "Local Models", "AI › Local Models › Library", SettingsSearchDestination.LOCAL_MODELS, "library", "downloaded on device models litert qnn genie"),
         SettingsSearchEntry("local.runtime", "Runtime Settings", "AI › Local Models › Settings", SettingsSearchDestination.LOCAL_MODELS, "runtime", "threads cache cpu gpu npu fallback speculative idle"),
-        SettingsSearchEntry("profiles", "AI Profiles", "AI › Profiles", SettingsSearchDestination.PROFILES, keywords = "platform providers connections remote free models labels"),
+        SettingsSearchEntry("profiles", "AI Profile Settings", "AI › Profiles", SettingsSearchDestination.PROFILES, keywords = "AI Profiles ULTRA agents platform providers connections remote free models labels"),
         SettingsSearchEntry("tools", "Plugins & Tools", "Plugins & Tools", SettingsSearchDestination.TOOLS, keywords = "tool connections marketplace mcp endpoint permissions revoke data access"),
         SettingsSearchEntry("delegation", "ULTRA 1.0", "Plugins › ULTRA 1.0", SettingsSearchDestination.DELEGATION, keywords = "delegation agents profile team planner critic analyst reviewer local assist worker budget research cloud recall"),
         SettingsSearchEntry("privacy", "Privacy & Storage", "Advanced Settings › Privacy & Storage", SettingsSearchDestination.ADVANCED, "privacy", "biometric device unlock screenshots cleanup storage"),

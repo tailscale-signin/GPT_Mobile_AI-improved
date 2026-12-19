@@ -115,6 +115,241 @@ class LocalDelegationCoordinatorTest {
         assertFalse(result.handoff.contains("Discard this late answer"))
     }
 
+    @Test fun ultraSpecialistSharesOneObservedReadWithReasoningAndCritique() = runTest {
+        val reader = target.copy(uid = "reader", model = "reader-model", apiUrl = "http://192.168.1.3:8080")
+        val critic = target.copy(uid = "critic", model = "critic-model")
+        val pool = listOf(target, reader, critic)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(
+            enabled = true,
+            analystUid = target.uid,
+            criticUid = critic.uid,
+            crawlerUid = reader.uid,
+            allowReadOnlyTools = true
+        )
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config.copy(maxLocalModelCalls = 4), team, source, pool).policy
+        val reads = mutableListOf<String>()
+        val scores = mutableListOf<Int>()
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected fallback") },
+            generateWithProgress = { worker, _, _, _, _ ->
+                reads += worker.uid
+                val scope = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch])
+                scope.retain("read_url", "Observed sample contained 41 people.")
+                assertTrue(scope.reserveAnswer())
+                "Finding: sample | 41 | Observed sample contained 41 people."
+            },
+            generateTextWithProgress = { _, task, _, _, _ ->
+                assertTrue(task.contains("Observed crawler result"))
+                "The reported sample included 41 people."
+            },
+            onEvent = { event -> event.contributionScore?.let(scores::add) }
+        )
+        val read = tool().copy(
+            connectionUid = null,
+            shareableReadOnly = true,
+            realToolName = "read_url",
+            operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
+        )
+        val result = coordinator.prepare("Inspect the provided article", listOf(read), "read", automatic = true)
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertEquals(listOf(reader.uid), reads)
+        assertEquals(3, scores.size)
+        assertTrue(scores.first() > scores.last())
+    }
+
+    @Test fun ultraOnlySchedulesReserveForOpenObjectives() = runTest {
+        val reserve = target.copy(uid = "reserve", model = "reconciliation-model")
+        val critic = target.copy(uid = "critic", model = "checking-model")
+        val pool = listOf(target, reserve, critic)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(
+            enabled = true,
+            analystUid = target.uid,
+            criticUid = critic.uid,
+            resolverUid = reserve.uid
+        )
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config.copy(maxLocalModelCalls = 3), team, source, pool).policy
+        for (open in listOf(true, false)) {
+            val workers = mutableListOf<String>()
+            val coordinator = LocalDelegationCoordinator(
+                source,
+                { policy },
+                { pool },
+                { _, _, _ -> error("Unexpected fallback") },
+                generateTextWithProgress = { worker, task, _, _, _ ->
+                    workers += worker.uid
+                    if (worker == reserve) assertTrue(task.contains("Open objective: Missing date"))
+                    if (worker == target && open) "Gap: Missing date" else "Supported finding with limitations."
+                }
+            )
+            val result = coordinator.prepare("Check this date", emptyList(), "reserve", automatic = true)
+            assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+            assertEquals(if (open) listOf(target.uid, reserve.uid, critic.uid) else listOf(target.uid, critic.uid), workers)
+        }
+    }
+
+    @Test fun cancellationOfParallelSpecialistsLeavesNoRunningWorkersOrCritic() = runTest {
+        val researcher = target.copy(uid = "search", model = "search-model", apiUrl = "http://192.168.1.3:8080")
+        val reader = researcher.copy(uid = "reader", model = "reading-model", apiUrl = "http://192.168.1.4:8080")
+        val critic = target.copy(uid = "critic", model = "checking-model")
+        val pool = listOf(researcher, reader, target, critic)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(
+            enabled = true,
+            analystUid = target.uid,
+            criticUid = critic.uid,
+            researcherUid = researcher.uid,
+            crawlerUid = reader.uid
+        )
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(
+            config.copy(maxLocalModelCalls = 4, maxConcurrentDelegates = 2),
+            team,
+            source,
+            pool,
+            dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.Demand(suppliedPage = true)
+        ).policy
+        val started = mutableSetOf<String>()
+        val stopped = mutableSetOf<String>()
+        val both = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected fallback") },
+            generateTextWithProgress = { worker, _, _, _, _ ->
+                started += worker.uid
+                if (started.size == 2) both.complete(Unit)
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    stopped += worker.uid
+                }
+            }
+        )
+        val job = async { coordinator.prepare("Study https://example.org", emptyList(), "cancel-pair", automatic = true) }
+        kotlinx.coroutines.withTimeout(1000) { both.await() }
+        job.cancel()
+        job.join()
+        assertEquals(setOf("search", "reader"), started)
+        assertEquals(started, stopped)
+    }
+
+    @Test fun ultraPairsDistinctGatewayRoutesOnlyWhenIndependentAndPermitted() = runTest {
+        val researcher = target.copy(uid = "search", model = "search-model", apiUrl = "http://192.168.1.3:8080")
+        val reader = researcher.copy(uid = "reader", model = "reading-model", apiUrl = "http://192.168.1.4:8080")
+        val critic = target.copy(uid = "critic", model = "checking-model")
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(
+            enabled = true,
+            analystUid = target.uid,
+            criticUid = critic.uid,
+            researcherUid = researcher.uid,
+            crawlerUid = reader.uid
+        )
+        val demand = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.Demand(suppliedPage = true)
+        for (mode in listOf("independent", "limited", "same-route", "needs-discovery")) {
+            val pool = listOf(target, researcher, if (mode == "same-route") reader.copy(apiUrl = researcher.apiUrl) else reader, critic)
+            val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(
+                config.copy(maxLocalModelCalls = 4, maxConcurrentDelegates = if (mode == "limited") 1 else 2),
+                team,
+                source,
+                pool,
+                demand.copy(suppliedPage = mode != "needs-discovery")
+            ).policy
+            policy.taskPlan.validate()
+            var inFlight = 0
+            var peak = 0
+            val finished = mutableListOf<String>()
+            val coordinator = LocalDelegationCoordinator(
+                source,
+                { policy },
+                { pool },
+                { _, _, _ -> error("Unexpected fallback") },
+                generateTextWithProgress = { worker, prompt, _, _, _ ->
+                    inFlight++
+                    peak = maxOf(peak, inFlight)
+                    if (worker == target) {
+                        assertTrue(prompt.indexOf("search contribution") >= 0)
+                        assertTrue(prompt.indexOf("reader contribution") > prompt.indexOf("search contribution"))
+                        assertEquals(2, finished.size)
+                    }
+                    delay(if (worker.uid == "search") 100 else 10)
+                    inFlight--
+                    finished += worker.uid
+                    worker.uid + " contribution to this task."
+                }
+            )
+            val result = coordinator.prepare("Research https://example.org", emptyList(), "pair", automatic = true)
+            assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+            assertEquals(mode, if (mode == "independent") 2 else 1, peak)
+            assertEquals(4, finished.distinct().size)
+            assertEquals("critic", finished.last())
+        }
+    }
+
+    @Test fun ultraSelectedProfileCanPerformBoundedSelfChecksWithoutDelegatingToAnotherProfile() = runTest {
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(enabled = true, maxAgents = 2)
+        val pool = listOf(target)
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config, team, target, pool).policy
+        val stages = mutableListOf<String>()
+        val coordinator = LocalDelegationCoordinator(
+            target,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected fallback") },
+            generateTextWithProgress = { worker, _, _, _, _ ->
+                assertEquals(target, worker)
+                val scope = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch])
+                stages += scope.role
+                "Bounded feedback for the writer."
+            }
+        )
+        assertTrue(coordinator.researchAvailable())
+        val result = coordinator.prepare("Check the solution", emptyList(), "same-profile", automatic = true)
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertEquals(listOf("analyst", "critic"), stages)
+        assertTrue(result.handoff.contains("not independent verification"))
+        assertTrue(coordinator.reviewerScoresSnapshot().isEmpty())
+    }
+
+    @Test fun ultraFailedOptionalReaderReassignsTheGapAndKeepsTheUsefulBrief() = runTest {
+        val reader = target.copy(uid = "reader", model = "reading-model")
+        val reserve = target.copy(uid = "reserve", model = "gap-model")
+        val critic = target.copy(uid = "critic", model = "critic-model")
+        val pool = listOf(target, reserve, reader, critic)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(
+            enabled = true,
+            analystUid = target.uid,
+            criticUid = critic.uid,
+            crawlerUid = reader.uid,
+            resolverUid = reserve.uid
+        )
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config.copy(maxLocalModelCalls = 4), team, source, pool).policy
+        val invoked = mutableListOf<String>()
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected fallback") },
+            generateTextWithProgress = { profile, prompt, _, _, _ ->
+                invoked += profile.uid
+                when (profile) {
+                    reader -> "[UNVERIFIED] No readable source."
+                    reserve -> {
+                        assertTrue(prompt.contains("Missing crawler deliverable"))
+                        "Report the gap without repeating the read."
+                    }
+                    else -> "The available evidence supports a partial answer."
+                }
+            }
+        )
+        val result = coordinator.prepare("Inspect the source", emptyList(), "partial", automatic = true)
+        assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, result.outcome)
+        assertEquals(listOf(reader.uid, target.uid, reserve.uid, critic.uid), invoked)
+        assertTrue(result.handoff.contains("crawler"))
+        assertTrue(result.handoff.contains("partial answer"))
+    }
+
     @Test fun automaticRoutinePreparationDoesNotInspectProfilesOrStartWorkers() = runTest {
         val automatic = config.copy(
             selectionMode = dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.AUTOMATIC,

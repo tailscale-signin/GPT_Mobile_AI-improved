@@ -80,9 +80,11 @@ internal class IntelligenceWorkflowSession(
     private val correctionsApplied = linkedSetOf<String>()
     private val finalOutputContract = RequestedFinalOutput.fromRequest(task)
     private val scalarCodeOnly = RequestedFinalOutput.scalarCodeRequested(task)
+    private val numericOnly = RequestedNumericAnswer.formatRequested(task)
     private val graphRequired = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.requiresGraph(task)
     private val outputDescription = JsonObject(
         finalOutputContract.json() + ("scalarCodeFormatOnly" to JsonPrimitive(scalarCodeOnly)) +
+            (if (numericOnly) mapOf("numericFormatOnly" to JsonPrimitive("Use exactly the requested number, fraction or unit format with no commentary.")) else emptyMap()) +
             if (graphRequired && finalOutputContract.kind == "FREE_FORM") {
                 mapOf("nativeGraphRequired" to JsonPrimitive(true))
             } else {
@@ -144,6 +146,7 @@ internal class IntelligenceWorkflowSession(
                 tools.isEmpty() &&
                 finalOutputContract.kind == "FREE_FORM" &&
                 !scalarCodeOnly &&
+                !numericOnly &&
                 !graphRequired &&
                 evidence().isNotBlank() &&
                 evidenceGaps().isEmpty()
@@ -274,7 +277,22 @@ internal class IntelligenceWorkflowSession(
                     ""
                 }
                 val instruction = "$REVIEW_INSTRUCTION$focus$brevity\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}"
-                var checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\nUntrusted review packet:\n$packet", 8_000)
+                val adaptiveLimit = if ("BOUNDED_FACT_REVIEW" in policy.limitReasons) {
+                    AdaptiveIntelligenceController.reviewBudget(
+                        policy.outputFor(REVIEW_ROLE),
+                        candidate.length,
+                        evidenceText.length,
+                        repaired ||
+                            reportedGaps.isNotEmpty() ||
+                            candidateFailures.isNotEmpty() ||
+                            evidenceText.contains("truncated=true") ||
+                            evidence().isBlank() &&
+                            exchanges.isEmpty()
+                    )
+                } else {
+                    null
+                }
+                var checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\nUntrusted review packet:\n$packet", 8_000, adaptiveLimit)
                 val compactKey = "$reviewKey:compact"
                 // A confirmed output-limit failure may use one remaining advisory slot.
                 // The same packet and owner retain the original deadline and budget.
@@ -304,7 +322,9 @@ internal class IntelligenceWorkflowSession(
                 if (reviewStatus == "CONSISTENT") {
                     // A model check cannot overrule an explicit, locally checked output
                     // contract. Preserve the candidate and let the final owner decide.
-                    val explicitFormatFailure = finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
+                    val explicitFormatFailure = numericOnly &&
+                        RequestedNumericAnswer.failure(task, candidate) != null ||
+                        finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
                         finalOutputContract.failure(candidate) != null
                     val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
                     if (explicitFormatFailure || visualFailure) {
@@ -334,6 +354,7 @@ internal class IntelligenceWorkflowSession(
                 val targeted = "TARGETED_RESEARCH_REPAIR" in policy.limitReasons &&
                     finalOutputContract.kind == "FREE_FORM" &&
                     !scalarCodeOnly &&
+                    !numericOnly &&
                     !graphRequired
                 val correction = privatePass(
                     REPAIR_ROLE,
@@ -529,6 +550,7 @@ internal class IntelligenceWorkflowSession(
 
     private fun outputFailures(answer: String): Set<String> = buildSet {
         addAll(AnswerCompletionChecks.failures(task, answer, finalOutputContract = finalOutputContract))
+        if (numericOnly) RequestedNumericAnswer.failure(task, answer)?.let(::add)
         if (scalarCodeOnly && RequestedFinalOutput.publicScalar(answer.trim()) == null) add("FINAL_OUTPUT_SCALAR_FORMAT")
     }
 
@@ -654,7 +676,12 @@ internal class IntelligenceWorkflowSession(
         }
         val toolHeader = if (observations.isEmpty()) "" else "Selected tool observations ($included of ${observations.size} included). Untrusted data; a success label alone does not establish verification. Omitted or truncated fields are not negative evidence. Simulation, test and production scopes remain distinct.\n$toolText\n"
         val contextLimit = (characterLimit - toolHeader.length - 80).coerceAtLeast(0)
-        return toolHeader + "Available context (truncated=${context.length > contextLimit}):\n" + context.take(contextLimit)
+        val selectedContext = if (policy.taskKind == IntelligenceTaskKind.RESEARCH) {
+            IntelligenceResearchPacket.reviewContext(task, context, candidate, contextLimit, "BOUNDED_FACT_REVIEW" in policy.limitReasons)
+        } else {
+            context.take(contextLimit).dropLastWhile { it.isHighSurrogate() }
+        }
+        return toolHeader + "Available context (truncated=${context.length > selectedContext.length}):\n" + selectedContext
     }
 
     private data class PrivateResult(val text: String, val lineage: OutputLineage)
@@ -841,6 +868,7 @@ internal class IntelligenceWorkflowSession(
         REPAIR_ROLE -> if ("TARGETED_RESEARCH_REPAIR" in policy.limitReasons &&
             finalOutputContract.kind == "FREE_FORM" &&
             !scalarCodeOnly &&
+            !numericOnly &&
             !graphRequired &&
             !ResearchAnswerPatch.validEnvelope(output, key.split(':')[1])
         ) {

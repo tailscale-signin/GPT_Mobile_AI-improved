@@ -77,9 +77,12 @@ def header(package):
 
 
 for path in [
-    'agent/tool/ReadUrlTool.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ReadUrlFailureReceipt.kt',
+    'agent/tool/ReadUrlTool.kt', 'agent/tool/StructuredPageText.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ReadUrlFailureReceipt.kt',
     'agent/tool/DocumentExtractionHandoff.kt', 'agent/tool/SearchFailureReceipt.kt',
     'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchUrlIdentity.kt',
+    'agent/tool/PassageSelection.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchEvidenceContract.kt',
+    'agent/tool/ProResearchPresentation.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt',
+    'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'model/SearchSafeSearch.kt', 'research/ResearchTimeouts.kt',
     'agent/IntelligenceEffort.kt', 'agent/ResearchBudget.kt', 'agent/ToolOperationEffect.kt',
     'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
     'retrieval/RetrievalPageAdmission.kt', 'research/ResearchDocumentResult.kt', 'research/academic/ResearchConnectivityGate.kt',
@@ -88,6 +91,7 @@ for path in [
     whole(base + path)
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlCrawlerPolicyTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt')
+whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/StructuredPageTextTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceiptTest.kt')
 declarations = {
     'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
@@ -131,7 +135,7 @@ object JavaHeapWorkGate { suspend fun <T> run(operation: String, block: suspend 
 ''',
     'HttpPluginPort.kt': header('telemetry.tool') + 'val ToolStatisticsHttpPlugin = io.ktor.client.plugins.api.createClientPlugin("HostStatisticsPort") {}\n',
     'ExternalGatePort.kt': header('network') + 'val PrivateExternalServiceGate = io.ktor.client.plugins.api.createClientPlugin("HostExternalGatePort") {}\n',
-    'CrawlPagePort.kt': header('crawl') + 'data class CrawlPage(val retrievedAt: Long, val httpCache: JsonObject?)\n',
+    'CrawlPagePort.kt': header('crawl') + 'data class CrawlPage(val url: String, val finalUrl: String = url, val retrievedAt: Long, val httpCache: JsonObject?)\n',
     'DocumentPort.kt': '''package dev.chungjungsoo.gptmobile.util
 object DocumentTextExtractor {
     data class Result(val text: String, val note: String? = null, val warnings: List<String> = emptyList(), val nextPage: Int? = null, val firstPage: Int? = null, val lastPage: Int? = null, val totalPages: Int? = null)
@@ -156,7 +160,7 @@ if completed.returncode:
 else:
     command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp,
                'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in
-                                             ['ReadUrlCrawlerPolicyTest', 'ReadUrlOriginTest', 'ReadUrlFailureReceiptTest']]]
+                                             ['ReadUrlCrawlerPolicyTest', 'ReadUrlOriginTest', 'ReadUrlFailureReceiptTest', 'StructuredPageTextTest']]]
     receipt['test_command'] = command
     completed = subprocess.run(command, capture_output=True, text=True, timeout=90)
     (out / 'test.log').write_text(completed.stdout + completed.stderr)

@@ -631,7 +631,8 @@
     "Recover oversized interaction reviews with revision-bound metadata, paired tree traversal and explicit partial coverage.",
     "Add opt-in, authorized, read-only Gateway comparisons for pinned commits in local mirrors. Require unchanged inventory manifests on continuation.",
     "Continue independent acceptance criteria, bind verification to individual claims and preserve a bounded review across large, changing trees.",
-    "Prepare selected models asynchronously, bound provider recovery and verify accelerator identity with local smoke evidence."
+    "Prepare selected models asynchronously, bound provider recovery and verify accelerator identity with local smoke evidence.",
+    "Adapt research and review effort to the task. Reuse authorized evidence, preserve uncertainty and run bounded opt-in ULTRA specialists in AI Profile Settings."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -9022,7 +9023,23 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRouteTelemetryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ComposerActivityTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/ReadinessSettingsTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/StreamPresentationPolicyTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/StreamPresentationPolicyTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveIntelligenceController.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ResearchAcquisitionPlan.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/StructuredPageText.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationActivity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraToolSession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraWorkspace.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchEvidenceGrant.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/UniversalEvidenceMemory.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveIntelligenceControllerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/StructuredPageTextTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraToolSessionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchEvidenceGrantTest.kt",
+    "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/ResearchHash.kt.txt",
+    "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/TemplateRole.kt.txt",
+    "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json",
+    "docs/repairs/ultra-engine-16.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1b045d4d975a53749ee29446e90aa229a7e86a36e7dc6a4a624376594c314622",
+  "source_digest": "dbd859aa4c81df7b2c31d7b45f4d07237b8685c5cabd199088c9b0d7dde4c282",
   "file_count": 4137,
   "indexed_line_count": 737831,
   "line_coverage_available": false,
@@ -16015,7 +16015,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchModelCoordinator.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "888530927f4d51cf04bca658cae5586e8c159c44db367c4c8284e4335ffd2d3c",
+      "sha256": "dd9c58af1d6309bc988be7d585e67d5eb139a317a3be9008be48aab02ac09697",
       "indexed_lines": 643
     },
     {

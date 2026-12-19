@@ -193,11 +193,11 @@ internal class ResearchModelCoordinator(
     /** Restore rejected configurations, never invent permission or a completed stage from telemetry. */
     fun restoreProviderFailures(events: List<ResearchModelEvent>) {
         val scope = healthScope ?: return
-        val endpoints = (workers + listOfNotNull(reviewer)).associateBy { it.profileUid }
+        val endpoints = workers + listOfNotNull(reviewer, examiner)
         events.filter { it.metrics?.rootWorkId == scope }.forEach { event ->
-            val target = endpoints[event.profileUid] ?: return@forEach
-            if (event.model == target.model &&
-                event.requestDigest.isNotBlank() &&
+            val target = endpoints.filter { it.profileUid == event.profileUid && it.model == event.model }
+                .distinctBy { it.modelKey }.singleOrNull() ?: return@forEach
+            if (event.requestDigest.isNotBlank() &&
                 (event.providerOutcome == ProviderOutcome.INVALID_REQUEST || event.failureCategory in setOf("REQUEST_INVALID", "STRUCTURED_OUTPUT"))
             ) {
                 rejectedRequests.add("${target.profileUid}:${target.modelKey}:${event.stage}:${event.requestDigest}")

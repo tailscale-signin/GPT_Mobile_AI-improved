@@ -533,6 +533,30 @@ class ResearchModelCoordinatorTest {
         assertEquals(3, calls)
     }
 
+    @Test fun invalidExaminerRequestIsNotRepeatedAfterCheckpointRestore() = runTest {
+        var calls = 0
+        val examiner = endpoint("examiner") {
+            calls++
+            throw java.io.IOException("HTTP 422 invalid request")
+        }
+        val first = ResearchModelCoordinator(emptyList(), healthScope = "examiner-restore-test", examiner = examiner)
+        assertNull(first.generate(ResearchModelStage.EXTRACT, "original", 512))
+        assertEquals("REQUEST_INVALID", first.events.single().failureCategory)
+
+        val restored = ResearchModelCoordinator(emptyList(), healthScope = "examiner-restore-test", examiner = examiner)
+        restored.restoreProviderFailures(first.events)
+        assertNull(restored.generate(ResearchModelStage.EXTRACT, "original", 512))
+        assertEquals(1, calls)
+        assertEquals("REQUEST_CONFIGURATION_REJECTED", restored.events.single().reason)
+        assertNull(restored.generate(ResearchModelStage.EXTRACT, "corrected", 512))
+        assertEquals(2, calls)
+
+        val other = ResearchModelCoordinator(emptyList(), healthScope = "examiner-other-turn", examiner = examiner)
+        other.restoreProviderFailures(first.events)
+        assertNull(other.generate(ResearchModelStage.EXTRACT, "original", 512))
+        assertEquals(3, calls)
+    }
+
     @Test fun rejectedConfigurationsCannotLeakAcrossAcceptedTurns() = runTest {
         val broken = endpoint("broken") { throw java.io.IOException("HTTP 400 invalid request") }
         val first = ResearchModelCoordinator(listOf(broken), healthScope = "turn-one")

@@ -202,23 +202,44 @@ internal object GitHubReviewComparison {
             pendingInventory -> "GITHUB_TASK_INCOMPLETE"
             else -> "GITHUB_REVIEW_COMPARISON_REQUIRED"
         }
+        // These observations identify the deployment and the observed pull. They
+        // do not prove the contents of either tree or the state of a later head.
+        val scopedIncident = GitHubAdaptiveReview.enabled &&
+            checkpoint.text("comparison_scope") == "RUNNING_BUILD_ACQUISITION" &&
+            checkpoint.text("state") == "TARGETED_SOURCE_REQUIRED" &&
+            checkpoint.text("head_observation_receipt_id").isNotBlank() &&
+            code == "GITHUB_RESPONSE_TOO_LARGE" &&
+            original?.get("inventory_retry_blocked") != JsonPrimitive(true) &&
+            original?.get("requires_reconciliation") != JsonPrimitive(true) &&
+            plan.nextCalls.isEmpty() &&
+            (checkpoint["pull_number"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } == true &&
+            listOf("pr_base_sha", "base_sha", "head_sha").all { sha.matches(checkpoint.text(it)) }
         val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" &&
             code in resumableInventoryCodes &&
             original?.get("inventory_retry_blocked") != JsonPrimitive(true) &&
             original?.get("requires_reconciliation") != JsonPrimitive(true)
         return ProviderEvent.Failed(
-            checkpoint.text("detail"),
+            if (scopedIncident) {
+                "The running build recorded ${checkpoint.text("base_sha").take(12)}. PR #${checkpoint.text("pull_number")} was observed at ${checkpoint.text("head_sha").take(12)} with PR base ${checkpoint.text("pr_base_sha").take(12)}. The installed-to-head inventory exceeded the read limit. Its file count is unknown. Provide exact source paths for a scoped check or restore authorized tree access for this pair."
+            } else {
+                checkpoint.text("detail")
+            },
             errorCode = code,
             transportComplete = original == null || original["transport_complete"] == JsonPrimitive(true),
             taskOutcome = when {
                 userCancelled -> "PAUSED"
                 needsInput -> "WAITING_FOR_USER"
-                pendingInventory -> "PARTIAL"
+                pendingInventory || scopedIncident -> "PARTIAL"
                 else -> "BLOCKED"
             },
             failureDetails = JsonObject(
                 checkpoint + original.orEmpty() + buildJsonObject {
                     put("failed_stage", "review_comparison")
+                    if (scopedIncident) {
+                        put("partial_scope", "OBSERVED_PR_AND_BUILD_IDENTITIES")
+                        put("completion_verified", false)
+                        put("inventory_total_known", false)
+                    }
                     put("inference_dispatched", false)
                     if (userCancelled || needsInput) {
                         put("task_state", if (userCancelled) "PAUSED_USER_CANCELLED" else "WAITING_FOR_USER")

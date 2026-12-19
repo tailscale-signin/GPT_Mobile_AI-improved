@@ -2182,9 +2182,21 @@ internal class GitHubVerifiedSession(
             if (partial) {
                 put("completion_verified", false)
                 val blockedOutcomes = setOf("BLOCKED", "WAITING_FOR_APPROVAL")
-                val outcome = originalFailure?.taskOutcome?.takeIf { it in blockedOutcomes }
-                    ?: (report["task_outcome"] as? JsonPrimitive)?.content?.takeIf { it in blockedOutcomes }
-                    ?: "PARTIAL"
+                val scopedIdentities = originalFailure?.failureDetails?.get("partial_scope") == JsonPrimitive("OBSERVED_PR_AND_BUILD_IDENTITIES") &&
+                    originalFailure.taskOutcome == "PARTIAL" &&
+                    trustFailures.isEmpty() &&
+                    retentionComplete &&
+                    !evidenceAdvanced &&
+                    GitHubPendingApproval.snapshot(publicationReceipts).isEmpty() &&
+                    publicationReceipts.values.none { it["requires_reconciliation"] == JsonPrimitive(true) } &&
+                    report["task_outcome"] != JsonPrimitive("WAITING_FOR_APPROVAL")
+                val outcome = if (scopedIdentities) {
+                    "PARTIAL"
+                } else {
+                    originalFailure?.taskOutcome?.takeIf { it in blockedOutcomes }
+                        ?: (report["task_outcome"] as? JsonPrimitive)?.content?.takeIf { it in blockedOutcomes }
+                        ?: "PARTIAL"
+                }
                 put("task_outcome", outcome)
             }
             put("model_round_finished", draft != null || originalFailure?.failureDetails?.get("draft_retained") == JsonPrimitive(true))
@@ -2506,7 +2518,11 @@ internal class GitHubVerifiedSession(
                 (executionLedger?.get("pending_approvals") as? JsonArray).isNullOrEmpty() &&
                 retentionComplete
             val cause = originalFailure?.let {
-                val heading = if (it.failureDetails?.get("stop_reason") == kotlinx.serialization.json.JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) "Time limit reached" else "Task paused"
+                val heading = when {
+                    it.failureDetails?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED") -> "Time limit reached"
+                    it.failureDetails?.get("partial_scope") == JsonPrimitive("OBSERVED_PR_AND_BUILD_IDENTITIES") -> "Partial review"
+                    else -> "Task paused"
+                }
                 "**$heading.** ${it.message}\n\n"
             }.orEmpty()
             val packagingEvidence = if (GitHubCiObservationReport.matches(task) && effectivePartial) {

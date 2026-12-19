@@ -26,6 +26,14 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             score(schedule, [dict(rows[0], fixture_sha256="d" * 64)])
 
+    def test_rejects_duplicate_and_unknown_planned_trials(self):
+        schedule = plan(self.manifest)
+        with self.assertRaisesRegex(ValueError, "Duplicate planned trial"):
+            score(dict(schedule, trials=schedule["trials"] + schedule["trials"][:1]), [])
+        bad = dict(schedule["trials"][0], level="UNKNOWN")
+        with self.assertRaisesRegex(ValueError, "Unknown planned intelligence level"):
+            score(dict(schedule, trials=[bad] + schedule["trials"][1:]), [])
+
     def test_reviewed_quality_dimensions_support_legacy_pairs(self):
         schedule = plan(self.manifest)
         dims = dict.fromkeys(QUALITY_WEIGHTS, 100)
@@ -64,6 +72,13 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
 
         before = sample("a")
         schedule, rows = sample("b")
+        # Even identical mislabeling in both revisions cannot create a matched trial.
+        for field, value in (("warm", True), ("cohort", "lookup")):
+            def mismatched(items):
+                return [dict(r, **{field: value}) if r["task_id"] == "direct"
+                        and r["repeat"] == 0 and r["level"] == "PRO" else r for r in items]
+            with self.assertRaisesRegex(ValueError, "Mismatched cohort or warm state"):
+                qualify(schedule, mismatched(rows), before[0], mismatched(before[1]))
         report = qualify(schedule, rows, *before)
         self.assertEqual(30, len(report))
         evidence = report["PRO/research/warm"]["after"]

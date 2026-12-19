@@ -111,7 +111,8 @@ internal object ResearchSourceDiversity {
             if (target.isEmpty()) 0.0 else terms.count { it in target }.toDouble() / target.size
         fun score(source: ResearchSource): Double {
             val capture = if (captureLimit > 0) source.passage.take(6000) else ""
-            val terms = researchTerms((source.title + " " + source.url + " " + capture).take(8000))
+            // URL identity is useful for deduplication, not topical evidence.
+            val terms = researchTerms((source.title + " " + capture).take(8000))
             val relevant = overlap(terms, questionTerms)
             val duplicate = workAliases(source).any(knownWorks::contains)
             // Shared word order catches lightly edited syndicated copies while
@@ -129,7 +130,7 @@ internal object ResearchSourceDiversity {
                 else -> terms.count { it !in knownTerms }.toDouble() / terms.size
             }
             val novelty = when {
-                duplicate || nearDuplicate -> 0.0
+                duplicate || nearDuplicate || (questionTerms.isNotEmpty() && relevant == 0.0) -> 0.0
                 phrases.size >= 24 && knownPhrases.isNotEmpty() -> (wordNovelty + 1.0 - phraseOverlap) / 2.0
                 else -> wordNovelty
             }

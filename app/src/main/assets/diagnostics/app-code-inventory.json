@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "214a241b7ba2e534479226ad305e64f3f0d2fbc10b3b480ed956d4083849bb89",
+  "source_digest": "036c6f020f8e4d4a3e365da99df91dcefe6f4be548ffbfdaa97a7e7eef98f107",
   "file_count": 4137,
-  "indexed_line_count": 737859,
+  "indexed_line_count": 737860,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 169,
-      "indexed_line_count": 23107
+      "indexed_line_count": 23108
     },
     {
       "id": "memory_and_rag",
@@ -16169,8 +16169,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "a076e21aab8e512af44c334bcd4f8e6b2f528d13512f15f6a1baeb6f5aa8b171",
-      "indexed_lines": 190
+      "sha256": "a92131cb60e8cac9195b9e4702625787f38ee42e7a6724eb11ca8ebbc2e789ab",
+      "indexed_lines": 191
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt",

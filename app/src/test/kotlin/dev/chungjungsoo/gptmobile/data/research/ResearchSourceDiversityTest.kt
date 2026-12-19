@@ -124,6 +124,29 @@ class ResearchSourceDiversityTest {
         assertEquals(listOf(distinct, mirror), ranked)
     }
 
+    @Test fun urlKeywordsAndUnrelatedNoveltyDoNotOutrankTopicalEvidence() {
+        val misleading = source("S1", "https://one.example/rainfall-soil-growth", "")
+            .copy(title = "Financial market prices", status = "Discovered", retrievalQuality = "LEAD")
+        val topical = source("S2", "https://two.example/report", "")
+            .copy(title = "Rainfall soil growth", status = "Discovered", retrievalQuality = "LEAD")
+        val unrelated = source("S3", "https://three.example/report", "")
+            .copy(title = "Astronomy telescope discoveries", status = "Discovered", retrievalQuality = "LEAD")
+        val candidates = listOf(misleading, unrelated, topical)
+        for (effort in IntelligenceEffort.entries) {
+            val ranked = ResearchSourceDiversity.prioritizeForQuestions(
+                candidates,
+                emptyList(),
+                listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
+                setOf("Q1"),
+                false,
+                "Investigate rainfall",
+                effort,
+                2026
+            )
+            assertEquals(listOf(topical, misleading, unrelated), ranked)
+        }
+    }
+
     @Test fun historicalRankingUsesRequestedYearAndLegacyOrderingIsPreserved() {
         val older = source("S1", "https://one.example/a").copy(publicationYear = 1890)
         val recent = source("S2", "https://two.example/b").copy(publicationYear = 2025)

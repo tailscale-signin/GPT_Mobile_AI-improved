@@ -58,7 +58,10 @@ data class ToolCatalogAcquisition(val connections: List<ToolCatalogConnectionDis
         put(
             "connections",
             JsonArray(
-                connections.sortedBy { it.connectionUid }.take(16).map { connection ->
+                connections.sortedWith(
+                    compareBy<ToolCatalogConnectionDiscovery> { it.state == ToolCatalogDiscoveryState.READY }
+                        .thenBy { it.connectionUid }
+                ).take(16).map { connection ->
                     buildJsonObject {
                         put("connection_id", connection.connectionUid.replace(Regex("[^A-Za-z0-9_.:-]"), "_").take(128))
                         put("state", connection.state.name)

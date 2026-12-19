@@ -21,7 +21,12 @@ class ToolCatalogConnectionHealthTest {
         assertEquals(JsonPrimitive(20), receipt["ready_connections"])
         assertEquals(JsonPrimitive(2), receipt["not_ready_connections"])
         assertEquals(JsonPrimitive(true), receipt["details_truncated"])
-        assertTrue(receipt.getValue("connections").jsonArray.all { it.jsonObject["state"] == JsonPrimitive("READY") })
+        val details = receipt.getValue("connections").jsonArray
+        assertEquals(16, details.size)
+        assertEquals(setOf("z-memory", "z-search"), details.map { it.jsonObject.getValue("connection_id").toString().trim('"') }.take(2).toSet())
+        assertEquals(JsonPrimitive("CONNECT_TIMEOUT"), details.first().jsonObject["error_code"])
+        assertEquals(JsonPrimitive(5000), details[1].jsonObject["retry_at_epoch_ms"])
+        assertTrue(details.drop(2).all { it.jsonObject["state"] == JsonPrimitive("READY") })
         val counts = receipt.getValue("connection_state_counts").jsonObject
         assertEquals(JsonPrimitive(1), counts["FAILED"])
         assertEquals(JsonPrimitive(1), counts["RECOVERY_BACKOFF"])

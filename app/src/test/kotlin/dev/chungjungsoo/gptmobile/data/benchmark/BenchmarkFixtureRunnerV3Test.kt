@@ -502,5 +502,43 @@ class BenchmarkFixtureRunnerV3Test {
         val test = BenchmarkCase("length", "Length", "speed", "Write 180 to 220 words about rain.")
         val sample = BenchmarkSample("length", "Length", "speed", BenchmarkOutcome.FAILED, terminalReceived = true, finishReason = "length", canonicalAnswer = "water ".repeat(160), validation = BenchmarkValidationResult("v4", false, factualCorrect = true, lengthCompliant = false))
         assertNull(benchmarkFinalRepairKind(test, sample, false))
+        for (reason in listOf("", " ", " LENGTH ", "max_tokens", "output_limit")) {
+            assertNull(benchmarkFinalRepairKind(test, sample.copy(finishReason = reason), false))
+        }
+        val complete = sample.copy(finishReason = "stop")
+        assertEquals("LENGTH", benchmarkFinalRepairKind(test, complete, false))
+        assertEquals("LENGTH", benchmarkFinalRepairKind(test, complete.copy(finishReason = null), false))
+        val cutoffRound = BenchmarkRoundMetrics(0, 10, 768, false, "length", true)
+        assertNull(benchmarkFinalRepairKind(test, complete.copy(rounds = listOf(cutoffRound)), false))
+    }
+
+    @Test fun finalRepairCannotHidePrimaryCutoffBehindLaterFinishMarker() = runBlocking {
+        val test = BenchmarkCase("repair", "Repair", "tools", "Return the verified confirmation code only.")
+        val original = BenchmarkSample(
+            "repair", "Repair", "tools", BenchmarkOutcome.FAILED,
+            terminalReceived = true,
+            finishReason = "stop",
+            canonicalAnswer = "The confirmation is ABC123.",
+            validation = BenchmarkValidationResult("v4", false, factualCorrect = true, formatCompliant = false)
+        )
+        val variants = listOf(listOf(null), listOf("stop"), listOf(""), listOf(" LENGTH "), listOf("length", "stop"), listOf(" ", "stop"))
+        for (reasons in variants) {
+            val receipt = benchmarkRepairFinalAnswer(
+                test, original, "ABC123", true, 5_000,
+                openSession = { _, tools ->
+                    assertTrue(tools.isEmpty())
+                    object : AgentProviderSession {
+                        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                            emit(ProviderEvent.TextDelta("ABC123"))
+                            reasons.forEach { emit(ProviderEvent.Usage(finishReason = it)) }
+                            emit(ProviderEvent.Completed)
+                        }
+                    }
+                },
+                now = { 0L }
+            )
+            val expected = if (reasons == listOf(null) || reasons == listOf("stop")) "PASSED" else "FAILED"
+            assertEquals(reasons.toString(), expected, receipt?.outcome)
+        }
     }
 }

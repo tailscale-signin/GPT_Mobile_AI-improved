@@ -190,9 +190,13 @@ def assistance_receipt_consistent(assisted):
             return False
         if passed:
             reason = repair.get("finishReason")
+            validation = repair.get("validation")
+            grade = validation.get("gradePassed") if isinstance(validation, dict) else None
             return (repair.get("terminalReceived") is True and repair.get("requestDispatched") is True
-                    and (reason is None or isinstance(reason, str)
+                    and (reason is None or isinstance(reason, str) and bool(reason.strip())
                          and reason.strip().lower() not in ("length", "max_tokens", "output_limit"))
+                    and repair.get("failureCode") is None
+                    and (validation is None or isinstance(validation, dict) and (grade is None or grade is True))
                     and digest is not None and digest == repair.get("answerHash"))
         return digest is None
     if policy == "benchmark-assisted-public-scalar-v2":
@@ -1398,7 +1402,8 @@ def sample_qualification_projection(sample):
                                           "publicField", "sourceReceiptIds", "failureCode") if key in assisted},
          "correctedFormat": assisted.get("correctedFormat", False),
          "repair": ({key: assisted["repair"].get(key) for key in
-                     ("kind", "outcome", "terminalReceived", "requestDispatched", "finishReason", "answerHash")}
+                     ("kind", "outcome", "terminalReceived", "requestDispatched", "finishReason", "answerHash",
+                      "failureCode", "validation")}
                     if isinstance(assisted.get("repair"), dict) else assisted.get("repair"))}
         if isinstance(assisted, dict) else assisted)
     projection["intelligenceSemantics"] = semantic_qualification_projection(sample.get("intelligenceSemantics"))
@@ -1715,7 +1720,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v5",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v4",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
-            "cohortPolicyEvidence": "retained-execution-policy-consistency-v3",
+            "cohortPolicyEvidence": "retained-execution-policy-consistency-v4",
             "unitEvidencePolicy": "retained-semantic-observation-v4",
             "workflowEvidencePolicy": "retained-workflow-inventory-v7",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",

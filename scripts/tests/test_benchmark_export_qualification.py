@@ -418,6 +418,41 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertIsNone(result["runs"]["i"]["checks"]["executionPolicyEvidence"])
         self.assertNotEqual("MET", result["benchmarkTargetStatus"])
 
+    def test_positive_repair_cannot_contradict_finish_grade_or_failure_evidence(self):
+        digest = "a" * 64
+        repair = dict(kind="FORMAT", outcome="PASSED", terminalReceived=True,
+                      requestDispatched=True, answerHash=digest,
+                      finishReason="stop", validation={"gradePassed": True})
+        assisted = dict(verifiedWorkflow=True, deliveredAnswerMatches=True, correctedFormat=True,
+                        taskValidationPassed=True, correctedAnswerDigest=digest, repair=repair)
+        self.assertTrue(qualification.assistance_receipt_consistent(assisted))
+        for field, value in (("finishReason", ""), ("finishReason", " "),
+                             ("finishReason", " LENGTH "), ("validation", {"gradePassed": False}),
+                             ("validation", {"gradePassed": 1}), ("validation", []),
+                             ("failureCode", "NO_PROGRESS_UNCHANGED_ANSWER"), ("failureCode", "")):
+            with self.subTest(field=field, value=value):
+                invalid = dict(assisted, repair=dict(repair, **{field: value}))
+                self.assertFalse(qualification.assistance_receipt_consistent(invalid))
+                reports = copy.deepcopy(self.three)
+                sample = reports[2]["runs"][0]["samples"][0]
+                sample["assistedOutcome"] = invalid
+                original = copy.deepcopy(reports)
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["i"]["checks"]["executionPolicyEvidence"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                self.assertEqual(original, reports)
+        # Historical absence is not contradictory evidence.
+        for validation in (None, {}, {"gradePassed": None}, {"gradePassed": True}):
+            self.assertTrue(qualification.assistance_receipt_consistent(
+                dict(assisted, repair=dict(repair, validation=validation))))
+        reports = copy.deepcopy(self.three)
+        reports[2]["runs"][0]["samples"][0]["assistedOutcome"] = assisted
+        self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        changed = copy.deepcopy(reports[2])
+        changed["runs"][0]["samples"][0]["assistedOutcome"]["repair"]["validation"] = None
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(reports + [changed])
+
     def test_policy_conflicts_bind_completed_exports_and_withhold_repeat_cohorts(self):
         reports = self.three + [self.report("STANDARD", qualification.NATIVE, "r2")]
         self.assertEqual(1, len(self.qualify(reports)["matchedRepeatReliability"]))

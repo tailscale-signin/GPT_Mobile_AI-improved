@@ -874,7 +874,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
         val expected = listOf(3600, 4800, 12_000, 28_000, 80_000)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
-            assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))
+            assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
+            assertEquals(minOf(expected[index], 33_333), AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))
             val budget = AppAssistedSearch.evidenceCharacterBudget(effort, 6000)
             assertEquals(2000, budget)
             assertTrue("漢".repeat(budget).toByteArray(Charsets.UTF_8).size <= 6000)
@@ -1094,7 +1095,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
             assertTrue(state.preparedEvidence.contains("https://apnews.com/unresolved"))
             assertEquals(0, optionalReads)
-            assertEquals(2, state.sourceCount)
+            // Instant keeps a single preview even when the parent is blocked.
+            assertEquals(1, state.sourceCount)
             assertEquals(null, state.cachedStatus)
             assertEquals(0, policy.cacheHits)
         }
@@ -1247,7 +1249,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(2, policy.usedPages)
             assertEquals(2, state.evidenceReceipt?.pageReadAttempts)
             assertEquals(1, state.evidenceReceipt?.pagesRead)
-            assertEquals(0, state.evidenceReceipt?.verificationSearches)
+            // The two zero-gain searches precede page admission. The later
+            // unresolved page must not erase spent verification attempts.
+            assertEquals(2, state.evidenceReceipt?.verificationSearches)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
             assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
             assertEquals(JsonPrimitive("$runId:app-read:1"), failure.failureDetails?.get("causal_id"))

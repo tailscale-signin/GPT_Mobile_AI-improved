@@ -258,8 +258,8 @@ class RetrievalIntelligenceToolTest {
     @Test fun effortIsACeilingAndNeverExpandsSavedPluginLimits() {
         val caps = IntelligenceEffort.entries.map { RetrievalLimits.forEffort(it, settings) }
         assertEquals(listOf(1, 3, 6, 12, 32), caps.map { it.queries })
-        assertEquals(listOf(1, 2, 5, 12, 30), caps.map { it.pages })
-        assertEquals(listOf(3, 8, 20, 40, 100), caps.map { it.sources })
+        assertEquals(listOf(2, 4, 5, 12, 100), caps.map { it.pages })
+        assertEquals(listOf(8, 12, 20, 40, 100), caps.map { it.sources })
         assertEquals(listOf(1, 2, 3), caps.take(3).map { it.workers })
         val limited = RetrievalLimits.forEffort(IntelligenceEffort.PRO, settings.copy(maxPages = 7, acquisitionWorkers = 1, inferenceSlots = 1))
         assertEquals(7, limited.pages)

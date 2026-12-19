@@ -1265,7 +1265,16 @@ internal object AppAssistedSearch {
             if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED")) break
             if (directions.isNotEmpty() && graph.conflicts > 0 && !checkedConflict) continue
             val corroborated = !contract.shouldSeekCorroboration(initial + additional)
-            if (stale >= 2 && round >= minOf(4, directions.size.coerceAtLeast(1)) || directions.isEmpty() && corroborated) break
+            // Two successive searches with no additional coverage leave the
+            // remaining allowance for reading and synthesis. Keep the longer
+            // review window when a conflict still needs investigation.
+            if (stale >= 2 &&
+                (graph.conflicts == 0 || round >= minOf(4, directions.size.coerceAtLeast(1))) ||
+                directions.isEmpty() &&
+                corroborated
+            ) {
+                break
+            }
             // Avoid repeating a focused search after finding a second origin.
             // Continue with page acquisition even when search discovery stops.
             if (round >= minOf(4, directions.size.coerceAtLeast(1)) &&

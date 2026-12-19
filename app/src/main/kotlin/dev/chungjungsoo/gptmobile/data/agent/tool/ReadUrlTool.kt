@@ -144,9 +144,12 @@ class ReadUrlTool(
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
+                if (missing.status == 429) {
+                    return sourceUnavailable(callId, "This host is rate-limited. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
+                }
                 return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
             } else {
-                missingUntil.remove(url)
+                if (missing != null) missingUntil.remove(url, missing)
                 return executeOnce(callId, arguments)
             }
         }
@@ -262,7 +265,7 @@ class ReadUrlTool(
             executionReceipt = result.executionReceipt?.let { receipt ->
                 JsonObject(
                     receipt + buildMap {
-                        if (receipt["state"] == JsonPrimitive("UNKNOWN_OUTCOME")) {
+                        if (receipt["transport_state"] == JsonPrimitive("UNKNOWN_OUTCOME") || receipt["state"] == JsonPrimitive("UNKNOWN_OUTCOME")) {
                             put("priorResponseReceived", JsonPrimitive(true))
                         } else {
                             put("requestSent", JsonPrimitive(true))
@@ -658,7 +661,12 @@ class ReadUrlTool(
         result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("reader_refusal" to JsonPrimitive(observation))))
 
     private fun sourceUnavailable(callId: String, detail: String, observation: String, status: Int? = null): AgentToolResult {
-        val result = error(callId, "Read URL failed: $detail", code = "SOURCE_UNAVAILABLE")
+        val code = when (status) {
+            429 -> "RATE_LIMITED"
+            503 -> "SOURCE_SERVER_ERROR"
+            else -> "SOURCE_UNAVAILABLE"
+        }
+        val result = error(callId, "Read URL failed: $detail", code = code)
         return result.copy(
             executionReceipt = JsonObject(
                 result.executionReceipt.orEmpty() + buildMap {

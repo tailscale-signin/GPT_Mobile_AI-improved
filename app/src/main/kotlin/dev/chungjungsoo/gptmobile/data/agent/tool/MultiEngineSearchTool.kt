@@ -388,7 +388,7 @@ class MultiEngineSearchTool(
             // Give a cold engine a realistic first window. A fallback can spend
             // the entire unexpired balance, including time saved by early failure.
             val deadline = if (effort?.instant == true && effort.usedSearches == 0 && order.count { blocked(it) == null } > 1) {
-                (recentPerformance(index)?.latencyMillis?.times(2L) ?: 1_800L).coerceIn(900L, 1_800L)
+                (recentPerformance(index)?.latencyMillis?.times(2L) ?: 2_000L).coerceIn(900L, 2_000L)
             } else {
                 engineTimeoutMillis
             }

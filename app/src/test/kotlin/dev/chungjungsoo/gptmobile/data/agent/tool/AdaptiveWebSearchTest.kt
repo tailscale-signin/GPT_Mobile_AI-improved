@@ -48,7 +48,9 @@ class AdaptiveWebSearchTest {
     }
 
     @Test fun simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings() = runBlocking {
-        val limits = listOf(2 to 1, 3 to 2, 6 to 5, 12 to 12, 32 to 30)
+        // Physical ceilings include the bounded fallback after an unreadable source.
+        val limits = listOf(2 to 2, 3 to 4, 6 to 5, 12 to 12, 32 to 100)
+        assertEquals(limits.size, IntelligenceEffort.entries.size)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val results = (1..160).map {

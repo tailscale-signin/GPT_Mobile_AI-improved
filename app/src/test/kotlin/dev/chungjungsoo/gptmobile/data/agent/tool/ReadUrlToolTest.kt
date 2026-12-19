@@ -262,6 +262,12 @@ class ReadUrlToolTest {
         val second = tool(allowTestLoopback = true).execute("second", arguments)
         assertTrue(second.isError)
         assertTrue(second.text().contains("rate-limited"))
+        assertEquals("RATE_LIMITED", second.errorCode)
+        assertEquals(JsonPrimitive(429), second.executionReceipt?.get("sourceHttpStatus"))
+        assertEquals(JsonPrimitive(true), second.executionReceipt?.get("retryable"))
+        assertEquals(null, second.executionReceipt?.get("httpStatus"))
+        assertFalse(second.dispatched)
+        assertEquals(JsonPrimitive(false), second.executionReceipt?.get("requestSent"))
         assertEquals(1, requests)
     }
 
@@ -295,8 +301,14 @@ class ReadUrlToolTest {
 
     private val servers = mutableListOf<HttpServer>()
 
+    @org.junit.Before
+    fun resetNetworkFixture() {
+        dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.reset()
+    }
+
     @After
     fun stopServers() {
+        resetNetworkFixture()
         servers.forEach { it.stop(0) }
     }
 

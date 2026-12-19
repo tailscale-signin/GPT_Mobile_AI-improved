@@ -112,6 +112,24 @@ internal object IntelligenceResearchPacket {
             val contentTerms = terms(urls.replace(item.text.take(12_000), " "))
             Candidate(index, contentTerms.intersect(query), contentTerms - query, hosts(item.text))
         }
+        // When query-matching evidence exists, do not fill the packet with
+        // unrelated pages. Keep the fallback for paraphrases when no page
+        // shares query terms. Identical reports from the same host add no evidence.
+        val hasRelevant = candidates.any { observations[it.index].successful && it.relevant.isNotEmpty() }
+        val seenReports = mutableSetOf<Pair<Set<String>, String>>()
+        val eligible = candidates.filter { candidate ->
+            if (!observations[candidate.index].successful) {
+                false
+            } else if (hasRelevant && candidate.relevant.isEmpty()) {
+                false
+            } else if (candidate.hosts.isEmpty()) {
+                true
+            } else {
+                val report = urls.replace(observations[candidate.index].text.take(12_000), " ")
+                    .lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+                report.isEmpty() || seenReports.add(candidate.hosts to report)
+            }
+        }.mapTo(mutableSetOf()) { it.index }
         val chosen = mutableListOf<Int>()
         val covered = mutableSetOf<String>()
         val seenDetails = mutableSetOf<String>()
@@ -128,12 +146,12 @@ internal object IntelligenceResearchPacket {
         // Preserve bounded limitation receipts, but reserve capacity for actual
         // evidence whenever it exists. A one-slot packet must not be all failure.
         val capacity = minOf(limit, candidates.size)
-        val hasEvidence = candidates.any { observations[it.index].successful }
+        val hasEvidence = eligible.isNotEmpty()
         val failureSlots = minOf(2, if (hasEvidence) capacity / 2 else capacity)
         candidates.filter { !observations[it.index].successful }.take(failureSlots).forEach { add(it.index) }
         while (chosen.size < capacity) {
             val next = candidates.asSequence()
-                .filter { it.index !in chosen && observations[it.index].successful }.maxWithOrNull(
+                .filter { it.index !in chosen && it.index in eligible }.maxWithOrNull(
                     compareBy<Candidate> {
                         val relevant = it.relevant.size
                         val newTerms = it.relevant.count { term -> term !in covered }

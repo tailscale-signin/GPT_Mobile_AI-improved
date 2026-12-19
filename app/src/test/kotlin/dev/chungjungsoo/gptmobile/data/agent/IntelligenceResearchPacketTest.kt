@@ -71,6 +71,31 @@ class IntelligenceResearchPacketTest {
         assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery", rows.take(3), 12))
     }
 
+    @Test fun unrelatedAndDuplicateReportsDoNotFillRemainingSlots() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/two", true),
+            IntelligenceResearchPacket.Observation("unrelated travel guide https://b.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study thermal results https://c.example/one", true)
+        )
+        assertEquals(setOf(0, 3), IntelligenceResearchPacket.select("battery study", rows, 8).toSet())
+    }
+
+    @Test fun identicalReportsFromDifferentHostsRemainAvailableForReview() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/one", true),
+            IntelligenceResearchPacket.Observation("battery study capacity 60 https://b.example/one", true)
+        )
+        assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery study", rows, 2))
+    }
+
+    @Test fun paraphrasedEvidenceRemainsEligibleWhenNoQueryTermsMatch() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("storage measured sixty watt hours https://a.example/one", true)
+        )
+        assertEquals(listOf(0), IntelligenceResearchPacket.select("battery capacity", rows, 2))
+    }
+
     @Test fun shortNumericFindingsContributeNovelty() {
         val rows = listOf(
             IntelligenceResearchPacket.Observation("battery capacity 60 https://a.example/a", true),

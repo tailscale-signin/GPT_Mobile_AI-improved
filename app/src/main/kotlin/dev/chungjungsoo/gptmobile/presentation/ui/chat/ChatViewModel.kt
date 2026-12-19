@@ -1541,11 +1541,10 @@ class ChatViewModel @Inject constructor(
                             val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
                             require(unavailable == null) { unavailable?.message.orEmpty() }
                         }
-                        if (selected.mode != NewChatType.SINGLE && knownGatewayProfiles != null) {
+                        if (selected.mode != NewChatType.SINGLE) {
                             val gatewayParticipant = selected.profileUids.any { uid ->
                                 val profile = liveProfiles.getValue(uid)
-                                dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(profile, liveFeatures.gatewayExclusiveConnections) ||
-                                    knownGatewayProfiles.matchingRoute(profile, liveProfiles.values.toList()) != null
+                                dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(profile, liveFeatures.gatewayExclusiveConnections)
                             }
                             require(!gatewayParticipant) {
                                 "This workflow requires Gateway-owned execution. Your draft is kept until a compatible Gateway workflow is available."
@@ -1569,9 +1568,13 @@ class ChatViewModel @Inject constructor(
                         }
                         if (selected.mode == NewChatType.SINGLE) {
                             val profile = liveProfiles.getValue(selected.profileUids.single())
-                            val gatewayRoute = knownGatewayProfiles?.matchingRoute(profile, liveProfiles.values.toList())
-                                ?: profile.takeIf { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, liveFeatures.gatewayExclusiveConnections) }
-                            if (requestedConversationMode == ConversationMode.GATEWAY || gatewayRoute != null) {
+                            val explicitGatewayChat = requestedConversationMode == ConversationMode.GATEWAY
+                            val requiresGateway = dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(
+                                profile, liveFeatures.gatewayExclusiveConnections, explicitGatewayChat
+                            )
+                            if (requiresGateway || explicitGatewayChat) {
+                                val gatewayRoute = knownGatewayProfiles?.matchingRoute(profile, liveProfiles.values.toList())
+                                    ?: profile.takeIf { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, liveFeatures.gatewayExclusiveConnections) }
                                 require(gatewayRoute != null) { "Check this Gateway profile's connection before starting. Your draft is kept." }
                                 val model = _chatPlatformModels.value[profile.uid] ?: profile.model
                                 val scope = knownGatewayProfiles?.verifiedScope(requireNotNull(gatewayRoute))
@@ -1638,13 +1641,11 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     try {
                         val exclusiveConnections = settingRepository.getFeatureSettings().gatewayExclusiveConnections
-                        val routes = candidates.mapNotNull { candidate ->
-                            (
-                                knownGatewayProfiles.matchingRoute(candidate, _platformsInApp.value)
-                                    ?: candidate.takeIf { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, exclusiveConnections) }
-                                )
-                                ?.let { candidate.uid to it }
-                        }.toMap()
+                        val routes = candidates.filter { candidate ->
+                            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(candidate, exclusiveConnections)
+                        }.associate { candidate ->
+                            candidate.uid to (knownGatewayProfiles.matchingRoute(candidate, _platformsInApp.value) ?: candidate)
+                        }
                         val gatewayProfiles = candidates.filter { it.uid in routes }
                         if (leavingConversation || _chatRoom.value.id != room.id || question.text.toString() != composer || _selectedAttachments.value != attachments) {
                             attempt.finish("DRAFT_CHANGED_DURING_GATEWAY_ROUTING")

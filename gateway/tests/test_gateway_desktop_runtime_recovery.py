@@ -47,6 +47,7 @@ class RuntimeRecoveryTests(TestCase):
         self.assertEqual('15.0.1', read_pointer(self.root)['version'])
         self.assertNotIn('pending', read_pointer(self.root))
         self.assertEqual('RUNTIME_ADMISSION_UNCONFIRMED', manager.status['recoveryCause'])
+        self.assertEqual(1, manager.status['recoveryAttempt'])
         manager.discard_failed_start.assert_not_called()
         manager.child.terminate.assert_not_called()
         self.assertTrue(self.observe())
@@ -144,9 +145,12 @@ class RuntimeRecoveryTests(TestCase):
         manager.publish = Mock(wraps=lambda **values: Supervisor.publish(manager, **values))
         manager.start_desktop_observer = Mock()
         manager.respond = Mock()
-        clock, starts = [0.0], []
+        clock, starts, configurations = [0.0], [], []
+        manager.cfg = dict(update_mode='off', port=8090)
+        repaired_config = dict(update_mode='off', port=8091)
         def spawn(number):
             starts.append((clock[0], number))
+            configurations.append(manager.cfg.copy())
             if len(starts) == 1:
                 raise OSError(errno.EADDRINUSE, 'private listener details')
             manager.child = Mock()
@@ -157,11 +161,12 @@ class RuntimeRecoveryTests(TestCase):
             clock[0] += seconds
         manager.spawn.side_effect = spawn
         with patch('desktop.control_settings.Controller', return_value=Mock(restart_requested=False)), \
-                patch('desktop.manager.load', return_value=dict(update_mode='off')), \
+                patch('desktop.manager.load', return_value=repaired_config), \
                 patch('desktop.manager.time.monotonic', side_effect=lambda: clock[0]), \
                 patch('desktop.manager.time.sleep', side_effect=sleep):
             self.assertEqual(0, manager.run())
         self.assertEqual([(0.0, '15.0.0'), (2.0, '15.0.0')], starts)
+        self.assertEqual([8090, 8091], [config['port'] for config in configurations])
         self.assertTrue(any(call.kwargs.get('recoveryCause') == 'RUNTIME_PORT_IN_USE'
                             and call.kwargs.get('recoveryAction') == 'RETRY_RETAINED_RUNTIME'
                             for call in manager.publish.call_args_list))

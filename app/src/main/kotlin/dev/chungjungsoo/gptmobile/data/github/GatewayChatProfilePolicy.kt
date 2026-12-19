@@ -11,6 +11,10 @@ internal object GatewayChatProfilePolicy {
     fun explicitlyExclusive(profile: PlatformV2, connections: Set<String>): Boolean =
         configured(profile) && dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl) in connections
 
+    /** Discovery is not consent: only an explicit Gateway chat or saved opt-in owns a new turn. */
+    fun requiresGatewayOwnership(profile: PlatformV2, connections: Set<String>, explicitGatewayChat: Boolean = false): Boolean =
+        configured(profile) && (explicitGatewayChat || explicitlyExclusive(profile, connections))
+
     /** Gateway speaks the local OpenAI-compatible protocol through these profile types. */
     fun supportsConnection(profile: PlatformV2): Boolean = profile.enabled &&
         profile.uid.isNotBlank() &&

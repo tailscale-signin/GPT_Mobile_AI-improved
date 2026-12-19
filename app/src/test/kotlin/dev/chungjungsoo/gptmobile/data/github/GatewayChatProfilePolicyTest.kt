@@ -28,6 +28,16 @@ class GatewayChatProfilePolicyTest {
         }
     }
 
+    @Test fun discoveryDoesNotGrantExclusiveOwnership() {
+        assertTrue(GatewayChatProfilePolicy.eligible(listOf(gateway), setOf(gateway.uid)).isNotEmpty())
+        assertFalse(GatewayChatProfilePolicy.requiresGatewayOwnership(gateway, emptySet()))
+        assertTrue(GatewayChatProfilePolicy.requiresGatewayOwnership(gateway, emptySet(), explicitGatewayChat = true))
+        val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(gateway.uid, gateway.apiUrl)
+        assertTrue(GatewayChatProfilePolicy.requiresGatewayOwnership(gateway, setOf(key)))
+        assertFalse(GatewayChatProfilePolicy.requiresGatewayOwnership(gateway.copy(apiUrl = "http://192.168.1.5:8090"), setOf(key)))
+        assertFalse(GatewayChatProfilePolicy.requiresGatewayOwnership(gateway.copy(enabled = false), setOf(key), explicitGatewayChat = true))
+    }
+
     @Test fun knownProfilesRemainEligibleWithoutAReadinessObservation() {
         val second = gateway.copy(uid = "second", name = "Second gateway", compatibleType = ClientType.OLLAMA)
         assertEquals(listOf(gateway, second), GatewayChatProfilePolicy.eligible(listOf(gateway, second), setOf(gateway.uid, second.uid)))

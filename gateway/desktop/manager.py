@@ -728,10 +728,15 @@ class Supervisor:
                         or response['service'].get('draining') is not False):
                     raise ValueError('Runtime admission was not confirmed')
         except (requests.RequestException, OSError, ValueError, TypeError):
+            attempts = pending.get('attempts', 0) + 1
+            pending['attempts'] = attempts
+            delay = min(30, 2 ** min(5, attempts))
+            self._resume_retry_at = time.monotonic() + delay
             try:
                 self.publish(state='recovering', version=pending['version'],
                              recoveryCause='RUNTIME_ADMISSION_UNCONFIRMED',
-                             recoveryAction='OBSERVE_ORIGINAL_RUNTIME', recoveryRetryAt=time.time() + 2)
+                             recoveryAction='OBSERVE_ORIGINAL_RUNTIME', recoveryAttempt=attempts,
+                             recoveryRetryAt=time.time() + delay)
             except OSError:
                 self.log.warning('Runtime admission observation could not be published; retaining the original process')
             return False
@@ -899,6 +904,10 @@ class Supervisor:
                 now = time.monotonic()
                 if retry_at is not None and now >= retry_at:
                     try:
+                        # A user may repair the bind address or port while the
+                        # engine is down. Never retry with the startup snapshot
+                        # forever, and never change a live child's identity.
+                        self.cfg = load(self.root)
                         result = self.boot()
                     except (OSError, ValueError, RuntimeError, requests.RequestException) as error:
                         # Restart failures only return to the watchdog when the

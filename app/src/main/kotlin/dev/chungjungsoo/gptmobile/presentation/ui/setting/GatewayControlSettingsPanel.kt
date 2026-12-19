@@ -675,7 +675,11 @@ private fun GatewayExclusiveModeRow(
             Text(profile.name.take(120), style = MaterialTheme.typography.titleSmall)
             Text(
                 if (configured) {
-                    "Run this profile on Gateway. Queue messages while it is offline."
+                    if (key in connections) {
+                        "Gateway-only tools and execution. New messages queue while offline."
+                    } else {
+                        "Phone-first tools and plugins. Gateway execution is optional."
+                    }
                 } else {
                     "Choose a Gateway model for this profile first."
                 },
@@ -686,7 +690,7 @@ private fun GatewayExclusiveModeRow(
         Switch(
             checked = key in connections,
             onCheckedChange = { onChange(profile, it) },
-            enabled = configured && !busy,
+            enabled = !busy && (configured || key in connections),
             modifier = Modifier.testTag("gateway_exclusive_${profile.uid}")
         )
     }
@@ -701,7 +705,7 @@ internal fun GatewayExclusiveModeSettings(model: GatewayControlViewModel = hiltV
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Gateway Exclusive Mode", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Use your Windows Gateway for a phone AI profile. New messages wait locally when it is offline.",
+            "Off by default: use phone tools and plugins first. Turn on for Gateway-only execution. Existing Gateway jobs keep their original route.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

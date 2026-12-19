@@ -5,7 +5,7 @@
   "baseBranch": "main",
   "workingBranch": "feature/windows-native-benchmark-kit",
   "implementationParent": "027918f9a95711700ccc3246a8382f4e338df038",
-  "intent": "Review open reports 3964\u20133983, repair local recovery and privacy admission where supported by evidence, and record verification and closure actions.",
+  "intent": "Review open reports 3964–3983, repair local recovery and privacy admission where supported by evidence, and record verification and closure actions.",
   "status": "HOST_VALIDATED_ANDROID_PENDING",
   "issues": [
     {
@@ -127,6 +127,114 @@
       "area": "Privacy admission",
       "action": "Refreshed stale negative ZDR catalogs with a bounded interval; empty catalogs are unknown. Provider requests retain the selected privacy policy.",
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPrivacyPreflight.kt"
+    },
+    {
+      "issue": 3984,
+      "area": "Network and capacity",
+      "action": "Reviewed DNS, timeout, source restrictions and context admission paths. Existing bounded recovery preserves partial evidence; live connectivity remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3985,
+      "area": "Output limit",
+      "action": "Reviewed bounded output continuation and length recovery. Unfinished output remains marked incomplete.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt"
+    },
+    {
+      "issue": 3986,
+      "area": "Mixed source failures",
+      "action": "Reviewed URL access, payment and transport handling and bounded search recovery. Restricted sources retain their access requirements.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3987,
+      "area": "Privacy and payment",
+      "action": "Reviewed privacy admission and provider payment classification. Bounded catalog refresh was added for stale negative ZDR metadata; policy remains enforced.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPrivacyPreflight.kt"
+    },
+    {
+      "issue": 3988,
+      "area": "Storage and source failures",
+      "action": "Reviewed storage failure classification and source recovery; storage availability remains a device prerequisite.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ErrorClassification.kt"
+    },
+    {
+      "issue": 3989,
+      "area": "Privacy and payment",
+      "action": "Reviewed privacy admission and provider payment classification. Bounded catalog refresh was added for stale negative ZDR metadata; policy remains enforced.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPrivacyPreflight.kt"
+    },
+    {
+      "issue": 3990,
+      "area": "Mixed source failures",
+      "action": "Reviewed URL access, payment and transport handling and bounded search recovery. Restricted sources retain their access requirements.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3991,
+      "area": "Provider quota",
+      "action": "Reviewed provider billing classification and retained explicit quota recovery guidance. External provider funding remains required.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ErrorClassification.kt"
+    },
+    {
+      "issue": 3992,
+      "area": "Network and capacity",
+      "action": "Reviewed DNS, timeout, source restrictions and context admission paths. Existing bounded recovery preserves partial evidence; live connectivity remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3993,
+      "area": "Network and capacity",
+      "action": "Reviewed DNS, timeout, source restrictions and context admission paths. Existing bounded recovery preserves partial evidence; live connectivity remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3994,
+      "area": "Network and capacity",
+      "action": "Reviewed DNS, timeout, source restrictions and context admission paths. Existing bounded recovery preserves partial evidence; live connectivity remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3995,
+      "area": "Network and capacity",
+      "action": "Reviewed DNS, timeout, source restrictions and context admission paths. Existing bounded recovery preserves partial evidence; live connectivity remains unverified.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3996,
+      "area": "Mixed source failures",
+      "action": "Reviewed URL access, payment and transport handling and bounded search recovery. Restricted sources retain their access requirements.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt"
+    },
+    {
+      "issue": 3997,
+      "area": "Output continuation",
+      "action": "Reviewed bounded no-progress handling and retained output. A continuation with no new visible content remains incomplete.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt"
+    },
+    {
+      "issue": 3998,
+      "area": "Search availability",
+      "action": "Reviewed same-call search failure attribution and bounded authorized recovery. Unavailable engines remain explicitly unavailable.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+    },
+    {
+      "issue": 3999,
+      "area": "Result byte allowance",
+      "action": "Reviewed local byte preflight and retained budget receipts. The guard prevents dispatch when the result cannot be admitted.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
+    },
+    {
+      "issue": 4000,
+      "area": "Search availability",
+      "action": "Reviewed same-call search failure attribution and bounded authorized recovery. Unavailable engines remain explicitly unavailable.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReport.kt"
+    },
+    {
+      "issue": 4001,
+      "area": "Result byte allowance",
+      "action": "Reviewed local byte preflight and retained budget receipts. The guard prevents dispatch when the result cannot be admitted.",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt"
     }
   ],
   "validation": {

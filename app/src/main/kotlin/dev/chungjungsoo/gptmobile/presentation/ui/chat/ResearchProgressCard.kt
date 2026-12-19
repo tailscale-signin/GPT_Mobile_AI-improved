@@ -62,7 +62,7 @@ internal fun ResearchProgressCard(
     val active = collecting || writing
     val displayedValidity = deliveryReceipt?.displayValidityFor(deliveryRevisionText)
     val readable = snapshot.sources.readableWorkCount()
-    val counts = researchProgressCounts(snapshot)
+    val counts = remember(snapshot) { researchProgressCounts(snapshot) }
     val complete = deliveryComplete ?: (displayedValidity == dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED)
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -93,23 +93,8 @@ internal fun ResearchProgressCard(
             if (active && !paused) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
-                val checked = snapshot.claims.count { claim ->
-                    val source = snapshot.sources.firstOrNull { it.id == claim.sourceId }
-                    claim.exactQuoteVerified &&
-                        source?.readable == true &&
-                        claim.quote.isNotBlank() &&
-                        source.passage.contains(claim.quote) &&
-                        claim.reviewedSourceVersion == dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source)
-                }
-                val independent = snapshot.claims.count { claim ->
-                    val source = snapshot.sources.firstOrNull { it.id == claim.sourceId }
-                    dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus(claim) == dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState.VERIFIED &&
-                        claim.exactQuoteVerified &&
-                        source?.readable == true &&
-                        claim.quote.isNotBlank() &&
-                        source.passage.contains(claim.quote) &&
-                        claim.reviewedSourceVersion == dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source)
-                }
+                val checked = counts.reviewedClaims
+                val independent = counts.independentClaims
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("$readable readable ${if (readable == 1) "source" else "sources"}", style = MaterialTheme.typography.labelMedium)
                     Text("$checked ${if (checked == 1) "claim" else "claims"} checked against passages", style = MaterialTheme.typography.labelMedium)
@@ -139,6 +124,8 @@ internal fun ResearchProgressCard(
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Description, contentDescription = null)
                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_sources), modifier = Modifier.padding(start = 6.dp))
                 }
+                val cancel = onStop ?: cancelWriting
+                if ((active || paused) && cancel != null) OutlinedButton(onClick = cancel) { Text("Stop") }
                 androidx.compose.material3.TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
                 if (collecting && !paused) {
                     OutlinedButton(onClick = { activeSessions.forEach { stop(it.runId) } }) {
@@ -148,8 +135,6 @@ internal fun ResearchProgressCard(
                 }
                 if (active && !paused && onPause != null) OutlinedButton(onClick = onPause) { Text("Pause") }
                 if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
-                val cancel = onStop ?: cancelWriting
-                if ((active || paused) && cancel != null) OutlinedButton(onClick = cancel) { Text("Stop") }
                 if (!active && !complete && onRecovery != null) {
                     if (writerFailure != null || deliveryReceipt?.retryEligible == true) OutlinedButton(onClick = { onRecovery("Retry writing") }) { Text("Retry writing") }
                     if (!snapshot.complete || readable < snapshot.targetSources) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }

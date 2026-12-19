@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
 import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchOperationalReceipt
 
 internal fun researchAttemptTitle(state: ResearchAttemptState): String = when (state) {
@@ -22,12 +24,23 @@ internal fun researchAttemptTitle(state: ResearchAttemptState): String = when (s
     ResearchAttemptState.INTERRUPTED -> "Research interrupted"
 }
 
+/** Adaptive targets guide collection; they are not mandatory completion quotas. */
+internal fun researchSourceProgressDetail(readable: Int, target: Int, effort: IntelligenceEffort?): String = when {
+    target <= 0 -> "$readable readable sources retained"
+    effort != null -> "$readable readable sources retained · adaptive target: $target"
+    else -> "$readable of $target readable sources retained"
+}
+
 internal fun researchProgressPresentation(execution: ResearchExecutionRecord): TaskProgressPresentation {
     val attempt = execution.attempt
-    val goal = execution.accepted.targetSources.takeIf { it > 0 }
+    val accepted = execution.accepted
+    val policy = accepted.researchIntelligencePolicyJson?.let { raw ->
+        runCatching { ResearchIntelligencePolicy.decode(raw) }.getOrNull()
+    }
+    val adaptiveEffort = policy?.takeIf { it.enabled }?.automaticEffortFor(accepted.taskText)
     return TaskProgressPresentation(
         headline = researchAttemptTitle(attempt.state),
-        detail = if (goal == null) "${attempt.readableSources} readable sources retained" else "${attempt.readableSources} of $goal readable sources retained",
+        detail = researchSourceProgressDetail(attempt.readableSources, accepted.targetSources, adaptiveEffort),
         working = attempt.state in setOf(ResearchAttemptState.SEARCHING, ResearchAttemptState.FETCHING, ResearchAttemptState.ANALYZING, ResearchAttemptState.SYNTHESIZING, ResearchAttemptState.VALIDATING),
         needsAttention = attempt.state in setOf(ResearchAttemptState.BLOCKED_CONFIGURATION, ResearchAttemptState.PARTIAL, ResearchAttemptState.FAILED_NO_EVIDENCE, ResearchAttemptState.FAILED_DELIVERY, ResearchAttemptState.INTERRUPTED),
         showCollapsed = true

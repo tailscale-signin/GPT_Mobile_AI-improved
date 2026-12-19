@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttempt
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
@@ -47,6 +48,20 @@ class ResearchProgressPresentationTest {
         assertEquals("Partial research report delivered", partial.headline)
         assertFalse(partial.working)
         assertEquals(ResearchAttemptState.entries.size, ResearchAttemptState.entries.map(::researchAttemptTitle).distinct().size)
+    }
+
+    @Test fun adaptiveTargetsAreNotDisplayedAsMandatoryQuotasAtAnyEffort() {
+        IntelligenceEffort.entries.forEach { effort ->
+            assertEquals("3 readable sources retained · adaptive target: 5", researchSourceProgressDetail(3, 5, effort))
+        }
+        assertEquals("3 of 5 readable sources retained", researchSourceProgressDetail(3, 5, null))
+        assertEquals("3 readable sources retained", researchSourceProgressDetail(3, 0, IntelligenceEffort.PRO))
+    }
+
+    @Test fun unreadableAcceptedPolicyKeepsLegacySourceGoalPresentation() {
+        val record = execution()
+        val invalid = record.copy(accepted = record.accepted.copy(researchIntelligencePolicyJson = "invalid"))
+        assertEquals("3 of 5 readable sources retained", researchProgressPresentation(invalid).detail)
     }
 
     @Test fun receiptHistoryPreservesAllStagesWithoutCopyingRawProviderDiagnostics() {

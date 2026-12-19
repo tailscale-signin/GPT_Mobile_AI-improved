@@ -55,9 +55,12 @@ internal fun ResearchAttemptProgressCard(
         if (paused) Text("Paused · captured evidence and prior charges are retained", style = MaterialTheme.typography.bodySmall)
         val latestSnapshot = sourceSessions.maxByOrNull { it.snapshot.updatedAt }?.snapshot
         latestSnapshot?.let { latest ->
-            val collected = latest.copy(sources = sourceSessions.flatMap { it.snapshot.sources }, claims = sourceSessions.flatMap { it.snapshot.claims })
+            val collected = remember(sourceSessions, latest) {
+                latest.copy(sources = sourceSessions.flatMap { it.snapshot.sources }, claims = sourceSessions.flatMap { it.snapshot.claims })
+            }
+            val counts = remember(collected) { researchProgressCounts(collected) }
             PublicActivitySummary(
-                text = researchProgressCounts(collected).summary,
+                text = counts.summary,
                 animateEntry = !attempt.state.terminal,
                 lineIdentity = "research-counts:" + execution.accepted.taskId,
                 sourceOwned = false
@@ -104,11 +107,11 @@ internal fun ResearchAttemptProgressCard(
             TextButton(onClick = onReviewScope, modifier = Modifier.testTag("research_review_scope")) { Text("Narrow research questions") }
         }
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!attempt.state.terminal) OutlinedButton(onClick = onStop) { Text("Stop") }
             TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
             if (!attempt.state.terminal && !paused && onPause != null) OutlinedButton(onClick = onPause) { Text("Pause") }
             if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
             if (!attempt.state.terminal && !paused && onFinishNow != null) OutlinedButton(onClick = onFinishNow) { Text("Finish now") }
-            if (!attempt.state.terminal) OutlinedButton(onClick = onStop) { Text("Stop") }
             if (canRetry) {
                 OutlinedButton(onClick = onRetry, enabled = !needsReconciliation) {
                     Text(if (attempt.nextAction == ResearchNextAction.RETRY_DELIVERY) "Retry writing" else "Retry research")

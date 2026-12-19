@@ -15,7 +15,7 @@ namespace Gateway.Desktop;
 
 public partial class MainWindow : Window
 {
-    internal static readonly string[] Pages = ["Overview", "Chat", "Saved", "Jobs", "Tools", "Benchmarks", "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings"];
+    internal static readonly string[] Pages = ["Overview", "Devices", "AI center", "Setup", "Chat", "Saved", "Jobs", "Tools", "Benchmarks", "Android controls", "Diagnostics", "Settings", "Connect phone", "Advanced settings"];
     private readonly string root;
     private readonly BridgeClient bridge;
     private StackPanel page = new();
@@ -40,22 +40,17 @@ public partial class MainWindow : Window
     private readonly TextBlock connection = Ui.Text("Connecting", 13, "MutedBrush");
     private readonly ScrollViewer pageScroll;
     private readonly Dictionary<string, Button> navigation = [];
-    private Button? moreNavigation;
-    private bool expandedNavigation, compactNavigation;
-    private void UpdateNavigationVisibility()
+    private bool compactNavigation;
+    private static string PageTitle(string name) => name switch
     {
-        foreach (var (name, button) in navigation)
-        {
-            bool secondary = name is "Saved" or "Tools" or "Diagnostics" or "Connect phone";
-            button.Visibility = !secondary || expandedNavigation || name == selectedPage
-                ? Visibility.Visible : Visibility.Collapsed;
-        }
-        if (moreNavigation is null) return;
-        moreNavigation.ContentTemplate = null;
-        moreNavigation.Content = Ui.NavigationLabel("\uE712", compactNavigation ? null : expandedNavigation ? "Less" : "More");
-        moreNavigation.ToolTip = expandedNavigation ? "Show fewer pages" : "Show more pages";
-        System.Windows.Automation.AutomationProperties.SetName(moreNavigation, moreNavigation.ToolTip.ToString()!);
-    }
+        "Overview" => "Home", "Jobs" => "Activity", "AI center" => "AI", _ => name
+    };
+    private static string NavigationPage(string name) => name switch
+    {
+        "Chat" or "Saved" => "AI center", "Setup" => "Overview", "Connect phone" or "Android controls" => "Devices",
+        "Diagnostics" or "Benchmarks" => "Jobs", "Tools" => "Settings", _ => name
+    };
+    private void UpdateNavigationVisibility() { }
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly double openedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
     private JsonObject snapshot = [];
@@ -107,8 +102,8 @@ public partial class MainWindow : Window
         var rail = Ui.Column(brand);
         var glyphs = new Dictionary<string, string>
         {
-            ["Overview"] = "\uE80F", ["Chat"] = "\uE8F2", ["Saved"] = "\uE734", ["Jobs"] = "\uE9F9",
-            ["Diagnostics"] = "\uE9D9", ["Tools"] = "\uE90F", ["Settings"] = "\uE713", ["Connect phone"] = "\uE8CC"
+            ["Overview"] = "\uE80F", ["Devices"] = "\uE8CC", ["AI center"] = "\uE945",
+            ["Jobs"] = "\uE9F9", ["Settings"] = "\uE713"
         };
         bool compact = Width < 1000;
         var collapse = new Button();
@@ -119,7 +114,6 @@ public partial class MainWindow : Window
         {
             compact = small;
             compactNavigation = small;
-            UpdateNavigationVisibility();
             layout.ColumnDefinitions[0].Width = new GridLength(small ? 80 : 202);
             rail.Margin = new Thickness(small ? 10 : 14, 18, small ? 10 : 14, 14);
             brand.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
@@ -129,7 +123,7 @@ public partial class MainWindow : Window
             collapse.Padding = new Thickness(8);
             foreach (var (name, button) in navigation)
             {
-                string title = name == "Overview" ? "Home" : name;
+                string title = PageTitle(name);
                 button.ContentTemplate = null;
                 button.Content = Ui.NavigationLabel(glyphs[name], small ? null : title);
                 button.HorizontalContentAlignment = small ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -139,15 +133,11 @@ public partial class MainWindow : Window
         }
         foreach (string name in glyphs.Keys)
         {
-            var button = Ui.Button(name == "Overview" ? "Home" : name, () => Navigate(name));
+            var button = Ui.Button(PageTitle(name), () => Navigate(name == "Settings" ? "Settings/General" : name));
             button.Margin = new Thickness(0, 2, 0, 2);
             navigation[name] = button;
             rail.Children.Add(button);
         }
-        moreNavigation = Ui.Button("More", () => { expandedNavigation = !expandedNavigation; UpdateNavigationVisibility(); });
-        moreNavigation.Margin = new Thickness(0, 8, 0, 2);
-        rail.Children.Add(moreNavigation);
-        UpdateNavigationVisibility();
         SizeChanged += (_, e) =>
         {
             if ((e.PreviousSize.Width < 1000) != (e.NewSize.Width < 1000)) SetRail(e.NewSize.Width < 1000);
@@ -180,7 +170,7 @@ public partial class MainWindow : Window
         timer.Tick += async (_, _) => { PollWindowRequests(); if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot(); };
         Closing += (_, e) =>
         {
-            if (!allowWindowExit && preferences.Flag("tray") && !args.Contains("--smoke-ui")) {e.Cancel=true;Hide();return;}
+            if (!allowWindowExit && (!preferences.ContainsKey("tray") || preferences.Flag("tray")) && !args.Contains("--smoke-ui")) {e.Cancel=true;Hide();return;}
             if (sending && !detachSafe && MessageBox.Show(this,
                     "Gateway has not confirmed that this send can continue without its connection. Close the window and check its saved receipt later?",
                     "Send still connecting", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -214,7 +204,7 @@ public partial class MainWindow : Window
 
     private void Navigate(string name)
     {
-        name = name switch { "Advanced settings" => "Settings/Advanced", "Android controls" => "Settings/Devices",
+        name = name switch { "Activity" => "Jobs", "AI" => "AI center", "Advanced settings" => "Settings/Advanced", "Android controls" => "Settings/Devices",
             "Benchmarks" => "Diagnostics/Benchmarks", "Home" => "Overview", _ => name };
         if(selectedPage=="Jobs" && Section!="Schedules") RememberJobsPosition(Section);
         var parts = name.Split('/', 2);
@@ -232,15 +222,15 @@ public partial class MainWindow : Window
         bool repeat = next == route;
         route = next; epoch++; selectedPage = destination;
         UpdateNavigationVisibility();
-        heading.Text = destination == "Overview" ? "Home" : destination;
+        heading.Text = PageTitle(destination);
         foreach (var (key, button) in navigation)
         {
-            bool active = key == destination || key == "Settings" && destination == "Connect phone";
+            bool active = key == NavigationPage(destination);
             button.SetResourceReference(BackgroundProperty, active ? "RaisedBrush" : "PanelBrush");
             button.SetResourceReference(ForegroundProperty, active ? "PrimaryBrush" : "MutedBrush");
         }
         sections.Children.Clear();
-        foreach (string tab in options ?? [])
+        foreach (string tab in destination == "Settings" ? Array.Empty<string>() : options ?? [])
         {
             var button = Ui.Button(tab, () => Navigate(destination + "/" + tab), tab == section);
             button.Padding = new Thickness(12, 6, 12, 6); button.MinHeight = 36;
@@ -260,6 +250,9 @@ public partial class MainWindow : Window
             switch (destination)
             {
                 case "Overview": BuildOverview(); break;
+                case "Devices": BuildDevicesCenter(); break;
+                case "Setup": BuildSetup(); break;
+                case "AI center": BuildAiCenter(); break;
                 case "Chat": BuildChat(); break;
                 case "Saved": BuildSaved(); break;
                 case "Jobs": if (section == "Schedules") BuildSchedules(); else BuildJobs(); break;
@@ -294,7 +287,8 @@ public partial class MainWindow : Window
             if (selectedPage == "Chat") Run(RefreshChatActivity);
             if (selectedPage == "Diagnostics") RefreshDiagnosticValues();
             // Detailed readiness is loaded by its own settings/diagnostic surfaces.
-            connection.Text = snapshot.Flag("managerFresh") ? "●  " + snapshot.Object("manager").Text("state", "unknown") : "○  Gateway status unavailable";
+            connection.Text = snapshot.Flag("managerFresh") && snapshot.Object("manager").Text("state") == "running"
+                ? "●  Online" : "○  " + (snapshot.Flag("managerFresh") ? "Gateway unavailable" : "Status unavailable");
             if (selectedPage == "Overview")
             {
                 overviewRefreshPending |= !JsonNode.DeepEquals(previous, OverviewData(snapshot));
@@ -311,7 +305,7 @@ public partial class MainWindow : Window
         data.Object("manager")["state"]?.DeepClone(), data.Object("manager")["backend"]?.DeepClone(),
         data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
         data.Object("manager")["recoveryAttempt"]?.DeepClone(), data.Object("manager")["recoveryRetryAt"]?.DeepClone(),
-        data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
+        data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(), data["measurements"]?.DeepClone(), data["devices"]?.DeepClone(),
         data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 

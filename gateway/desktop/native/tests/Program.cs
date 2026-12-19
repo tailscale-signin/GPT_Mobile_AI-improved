@@ -1,4 +1,5 @@
 using Gateway.Desktop.Core;
+using Gateway.Desktop;
 using System.Text.Json.Nodes;
 
 int count = 0;
@@ -380,6 +381,22 @@ try
 }
 finally { Directory.Delete(historyDirectory,true); }
 
+Check(GatewayPalette.Names.Length == 10, "Nine palettes and Windows synchronization");
+foreach (string name in GatewayPalette.Names)
+{
+    var palette = GatewayPalette.Resolve(name, "", false, false);
+    Check(palette.Count == 8 && palette.Values.All(color => color.StartsWith('#')), "Complete palette: " + name);
+}
+Check(GatewayPalette.Resolve("System", "", false, true)["CanvasBrush"] ==
+    GatewayPalette.Resolve("Daylight", "", false, false)["CanvasBrush"], "System light follows Windows");
+Check(GatewayPalette.Resolve("Dark", "", false, false)["CanvasBrush"] ==
+    GatewayPalette.Resolve("Midnight", "", false, false)["CanvasBrush"], "Legacy dark migration");
+Check(GatewayPalette.Resolve("Light", "", false, false)["CanvasBrush"] ==
+    GatewayPalette.Resolve("Daylight", "", false, false)["CanvasBrush"], "Legacy light migration");
+Check(!GatewayPalette.ValidAccent("#123456\n") && !GatewayPalette.ValidAccent("#xyz"), "Invalid accent rejected");
+Check(GatewayPalette.Resolve("Midnight", "#000000", false, false)["PrimaryTextBrush"] == "#FFFFFF", "Dark accent readable");
+Check(GatewayPalette.Resolve("Midnight", "#FFFFFF", true, false)["PrimaryTextBrush"] == "#10131A", "Light accent readable");
+Check(GatewayPalette.Resolve("Midnight", "", true, false)["PanelBrush"].StartsWith("#F2"), "Panel transparency");
 Console.WriteLine($"{count} native bridge contract assertions passed.");
 
 sealed class RepeatedReader(int count) : TextReader

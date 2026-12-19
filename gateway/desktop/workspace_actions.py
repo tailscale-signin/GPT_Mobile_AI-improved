@@ -190,6 +190,25 @@ def repositories(root, action, args):
     raise ValueError('Unknown repository action.')
 
 
+def setup_plan(root):
+    """Observe the recommended private interface without changing configuration."""
+    current = connection(root, 'connection-read', {})['settings']
+    from desktop.gateway_setup import hardware, network_plan
+    plan = network_plan(current, configuration.setup_interface())
+    plan['hardware'] = hardware()
+    return plan
+
+
+def setup_apply(root, args):
+    """Apply only the currently detected private interface, with an optimistic fence."""
+    if set(args) != {'original', 'recommended_host'}:
+        raise ValueError('Review the recommended connection before applying it.')
+    from desktop.gateway_setup import reviewed_network_change
+    current = connection(root, 'connection-read', {})['settings']
+    changes = reviewed_network_change(args['original'], args['recommended_host'], current, configuration.setup_interface())
+    return connection(root, 'connection-save', {'original': current, 'changes': changes})
+
+
 def dispatch(root, name, args):
     if name.startswith('schedule-'):
         return schedules(root, name, args)
@@ -197,6 +216,12 @@ def dispatch(root, name, args):
         from desktop.workspace_reports import report
         return report(root, name, args)
     action = name.removeprefix('workspace-')
+    if action == 'setup-plan':
+        if args:
+            raise ValueError('Unexpected setup arguments.')
+        return setup_plan(root)
+    if action == 'setup-apply':
+        return setup_apply(root, args)
     if action in {'agent-config-load', 'agent-config-save'}:
         from desktop.workspace_client import host_configuration
         return host_configuration(root, action, args)

@@ -34,6 +34,7 @@ public partial class App : Application
         {
             if (args.PropertyName == nameof(SystemParameters.HighContrast) || Appearance=="System") ApplyContrast();
         };
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         try
         {
             MainWindow = new MainWindow(e.Args);
@@ -46,25 +47,32 @@ public partial class App : Application
         }
     }
 
-    internal string Appearance { get; set; } = "Dark";
+    private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs args)
+    {
+        if (Appearance == "System") Dispatcher.BeginInvoke(new Action(() => ApplyContrast()));
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        base.OnExit(e);
+    }
+
+    internal string Appearance { get; set; } = "Midnight";
+    internal string CustomAccent { get; set; } = "";
+    internal bool Translucent { get; set; }
 
     internal void ApplyContrast(bool? highContrast = null)
     {
-        var colors = new Dictionary<string, string>
-        {
-            ["CanvasBrush"] = "#17191D", ["PanelBrush"] = "#202329", ["RaisedBrush"] = "#2A2E35",
-            ["PrimaryBrush"] = "#8BB8FF", ["PrimaryTextBrush"] = "#17191D", ["SecondaryBrush"] = "#A9C7FF", ["TextBrush"] = "#F0F1F4",
-            ["MutedBrush"] = "#ADB3BF", ["LineBrush"] = "#383D46"
-        };
-        bool light = Appearance=="Light" || Appearance=="System" && Microsoft.Win32.Registry.GetValue(
-            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is int v && v!=0;
-        if(light) {
-            colors["CanvasBrush"]="#F4F5F7";colors["PanelBrush"]="#FFFFFF";colors["RaisedBrush"]="#E8EDF5";
-            colors["PrimaryBrush"]="#2459A6";colors["PrimaryTextBrush"]="#FFFFFF";colors["SecondaryBrush"]="#375E9B";
-            colors["TextBrush"]="#20242C";colors["MutedBrush"]="#505967";colors["LineBrush"]="#C5CBD4";
-        }
-        foreach (var (key, color) in colors)
+        var palette = GatewayPalette.Resolve(Appearance, CustomAccent, Translucent,
+            Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) is int value && value != 0);
+        foreach (var (key, color) in palette)
             Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        var panel = ((SolidColorBrush)Resources["PanelBrush"]).Color;
+        var raised = ((SolidColorBrush)Resources["RaisedBrush"]).Color;
+        Resources["HeroBrush"] = new LinearGradientBrush(panel, raised, 18);
         if (!(highContrast ?? SystemParameters.HighContrast)) return;
         foreach (var key in new[] { "CanvasBrush", "PanelBrush", "RaisedBrush" }) Resources[key] = SystemColors.WindowBrush;
         foreach (var key in new[] { "TextBrush", "MutedBrush" }) Resources[key] = SystemColors.WindowTextBrush;
@@ -72,5 +80,6 @@ public partial class App : Application
         Resources["PrimaryTextBrush"] = SystemColors.HighlightTextBrush;
         Resources["SecondaryBrush"] = SystemColors.HighlightBrush;
         Resources["LineBrush"] = SystemColors.WindowTextBrush;
+        Resources["HeroBrush"] = SystemColors.WindowBrush;
     }
 }

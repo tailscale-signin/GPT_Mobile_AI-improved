@@ -34,6 +34,17 @@ CONTROL_ACTIONS = {
 UTILITY_VIEWS = {'Overview', 'Chat', 'Saved', 'Jobs', 'Tools', 'Benchmarks'}
 
 
+def invitation_qr(link):
+    """Render the exact short-lived invitation locally. Never send it to a QR service."""
+    try:
+        import segno
+        png = io.BytesIO()
+        segno.make(bound_text(link, 8192), micro=False).save(png, kind='png', scale=4, border=4)
+        return base64.b64encode(png.getvalue()).decode('ascii')
+    except (ImportError, ValueError):
+        return None
+
+
 def emit(event, value, output):
     output.write(json.dumps({'protocol': PROTOCOL, 'event': event, 'value': value}, ensure_ascii=False) + '\n')
     output.flush()
@@ -305,18 +316,10 @@ def control(root, action, args):
                 raise ValueError('The settings response did not confirm the original command. Read its receipt before retrying.')
         if action == 'control-settings-read' and pending:
             result = dict(result, native_pending=pending)
-        if action in {'control-connect-create', 'control-pairing-create'}:
-            # Render the canonical one-time invitation locally. The copyable
-            # link remains available when the optional source-build QR package
-            # is absent; never create or redeem another invitation to render it.
-            try:
-                import segno
-                link = bound_text(result.get('link'), 8192)
-                png = io.BytesIO()
-                segno.make(link, micro=False).save(png, kind='png', scale=4, border=4)
-                result = dict(result, qr_png_base64=base64.b64encode(png.getvalue()).decode('ascii'))
-            except (ImportError, ValueError):
-                pass
+        if action in {'control-connect-create', 'control-pairing-create', 'control-connect-address'}:
+            link = result.get('address') if action == 'control-connect-address' else result.get('link')
+            if qr := invitation_qr(link):
+                result = dict(result, qr_png_base64=qr)
         return result
     finally:
         lock.release()

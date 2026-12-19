@@ -61,9 +61,25 @@ The installer cannot guarantee a flawless installation on every PC. Interactive 
 
 ## Desktop dashboard and taskbar icon
 
-The running supervisor adds the app's robot icon to the Windows notification area. Click it to open **Gateway Dashboard**; right-click for settings, restart and stop. Its tooltip shows observed clients and open jobs. The dashboard has its own matching taskbar icon and Start menu shortcut; setup also offers an optional desktop shortcut. Closing the dashboard leaves the gateway running.
+The native dashboard opens **Home**, **Devices**, **AI**, **Activity** and
+**Settings**. Home shows observed Gateway state, resource history and current
+work. Devices opens private-network pairing and trusted-device management. AI
+opens the configured model route and chat. Activity opens retained jobs.
+Technical controls remain available under **Settings → Advanced options**.
 
-The packaged dashboard is a native WPF workspace using GPT Mobile's dark teal, cyan and purple palette, rounded controls, keyboard focus indicators and system high contrast colors. The sidebar opens **Home**, **Chat**, **Saved**, **Jobs** and **Settings**. Home shows the connection, recent activity, open jobs and measured usage. Settings groups tools, benchmarks, device access, diagnostics and runtime preferences under **Advanced**. Jobs contains actual saved chat, Engineering and Copilot work; recent tool operations and observed devices remain separate observations. Missing measurements and stale snapshots stay visibly unavailable.
+Use **Guided setup** on Home to review the detected computer and private
+connection, authorize the scoped firewall rule if needed, and pair your phone.
+The pairing screen can display a short-lived QR code rendered locally. Keep the
+code and its copied link private. Existing settings remain in place until you
+approve a change. Windows policy may require administrator approval for the
+firewall rule. A model server remains a separate prerequisite.
+
+Settings → Appearance offers Midnight, AMOLED, Aurora, Glacier, Crimson,
+Daylight, Royal, Graphite and Sunset, plus Windows theme synchronization,
+custom accents, panel transparency and reduced motion. High contrast follows
+Windows accessibility settings. Closing the window hides it by default while
+the supervisor continues. Pausing requests a safe stop and is refused while
+work is active. The notification-area icon belongs to the supervisor.
 
 Chat uses the exact selected model and principal-bound Gateway conversation API. **Save draft** retains the composer on this PC; a send persists its original command before dispatch. **Check send** reads that command after an interruption without resubmitting it. Saved provides conversation search, favorites, archive and message bookmarks. Benchmark runs and evidence use the existing Gateway-owned service, so closing the window does not transfer execution into the desktop. Copilot cloud tasks retain their GitHub URL and report when remote cancellation is unsupported.
 

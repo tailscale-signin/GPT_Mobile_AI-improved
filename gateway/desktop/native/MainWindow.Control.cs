@@ -185,6 +185,8 @@ public partial class MainWindow
         var form = Ui.Column(Ui.Text("Connect your phone", 22, bold: true));
         var hint = Ui.Text("Checking this PC's private connection…", 15, "MutedBrush");
         form.Children.Add(hint);
+        if (setupStep == 1)
+            form.Children.Add(Ui.Button("Continue setup after pairing", () => { setupStep = 2; Navigate("Setup"); }));
         page.Children.Add(Ui.Card(form, true));
         Run(async () =>
         {
@@ -205,6 +207,7 @@ public partial class MainWindow
                 address.IsReadOnly = true;
                 address.FontSize = 20;
                 address.MinHeight = 48;
+                form.Children.Add(Ui.Button("Show pairing QR code", () => PairAtHost(host), true));
                 form.Children.Add(Ui.Button("Copy Tailscale address", () =>
                 {
                     Clipboard.SetText(direct);
@@ -253,7 +256,7 @@ public partial class MainWindow
 
         string SelectedHost() => adapter?.SelectedItem?.ToString() ?? host;
         string Address() => new UriBuilder("http", SelectedHost(), port, "v1").Uri.AbsoluteUri;
-        hint.Text = "Enter this PC’s IP in Gateway settings on your phone. On Wi-Fi, the same saved GitHub personal access token on both devices enables settings and Engineering.";
+        hint.Text = "Scan the pairing code in GPT Mobile AI. You can also copy the PC address for a basic connection.";
         var address = Ui.Field(form, "PC address", Address());
         address.IsReadOnly = true;
         address.FontSize = 20;
@@ -263,8 +266,9 @@ public partial class MainWindow
         copy.ContentTemplate = null;
         copy.Content = Ui.NavigationLabel("\uE8C8", "Copy PC address");
         copy.MinHeight = 48;
+        form.Children.Add(Ui.Button("Show pairing QR code", () => PairAtHost(SelectedHost()), true));
         form.Children.Add(copy);
-        var alternative = Ui.Column(Ui.Text("Use this link if this phone has a different GitHub credential.", 15, "MutedBrush"));
+        var alternative = Ui.Column(Ui.Text("Use a private, short-lived link if scanning is unavailable.", 15, "MutedBrush"));
         form.Children.Add(new Expander { Header = "Other connection options", Content = alternative });
         alternative.Children.Add(Ui.Button("Copy secure phone link", () => Run(async () =>
         {

@@ -73,9 +73,9 @@ public partial class MainWindow
         bool running = state == "running";
         string title = state switch
         {
-            "running" => "Gateway is running",
+            "running" => "Your Gateway is online",
             "starting" or "restarting" => "Starting Gateway",
-            "recovering" => "Gateway is recovering",
+            "recovering" => "Gateway needs attention",
             "stopped" => "Gateway is stopped",
             "rollback" => "Gateway update rolled back",
             _ => "Gateway status unavailable"
@@ -92,11 +92,23 @@ public partial class MainWindow
             "RUNTIME_PROTOCOL_MISMATCH" => "The runtime and supervisor versions do not match. Repair or update Gateway.",
             "RUNTIME_ADMISSION_UNCONFIRMED" => "The existing runtime has not confirmed it can accept work. Retrying checks the same process without replacing it.",
             _ => "The supervisor is retrying startup. Open Diagnostics if recovery continues."
-        } : running ? "Connect a phone or open a chat to get started." : "Check the connection settings or start the Gateway supervisor.";
+        } : running ? "Your computer is available for Gateway requests." : "Check the connection settings or start the Gateway supervisor.";
         var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
             Ui.Text(title, 26, bold: true), Ui.Text(guidance, 15, "MutedBrush"));
         hero.Children.Add(Ui.Actions(Ui.Button("Connect phone", () => Navigate("Connect phone"), true),
-            Ui.Button("Open chat", () => Navigate("Chat")), Ui.Button("Jobs", () => Navigate("Jobs"))));
+            Ui.Button("AI center", () => Navigate("AI center")),
+            Ui.Button(running ? "Pause Gateway" : "Start Gateway", () => Run(async () =>
+            {
+                if (running)
+                {
+                    if (!Confirm("Pause Gateway? The supervisor will refuse while work is active.")) return;
+                    await Call("runtime-control", new JsonObject { ["action"] = "stop" });
+                }
+                else await Call("runtime-start");
+                await RefreshSnapshot();
+            }))));
+        if (!preferences.Flag("setupComplete"))
+            hero.Children.Add(Ui.Button("Guided setup", () => { setupStep = 0; Navigate("Setup"); }));
         if (!running)
             hero.Children.Add(Ui.Actions(Ui.Button("Refresh status", () => Run(RefreshSnapshot)),
                 Ui.Button("Connection settings", () => Navigate("Settings/Connection")),
@@ -113,9 +125,26 @@ public partial class MainWindow
                 await RefreshSnapshot();
             }), true));
         }
-        if (state is "stopped" or "unknown")
-            hero.Children.Add(Ui.Button("Start Gateway", () => Run(async () => { await Call("runtime-start"); await RefreshSnapshot(); })));
         page.Children.Add(Ui.Card(hero, true));
+        var observed = snapshot.Flag("fresh");
+        var metrics = snapshot.Array("measurements").OfType<JsonObject>().TakeLast(24).ToArray();
+        var cpu = metrics.Select(m => m.Number("cpuPercent")).ToArray();
+        var memory = metrics.Select(m => m.Number("memoryGiB")).ToArray();
+        var adapters = metrics.LastOrDefault()?.Array("adapters").OfType<JsonObject>().ToArray() ?? [];
+        var resources = Ui.Column(Ui.Text("Your computer", 20, bold: true));
+        resources.Children.Add(Ui.Text(observed ? "Live observations from this PC" : "Waiting for a fresh observation", 13, "MutedBrush"));
+        resources.Children.Add(Ui.Text("CPU · " + (cpu.LastOrDefault()?.ToString("0.#") ?? "—") + "%", 16, "PrimaryBrush", true));
+        resources.Children.Add(Trend(cpu, "CPU utilization history"));
+        resources.Children.Add(Ui.Text("Memory · " + (memory.LastOrDefault()?.ToString("0.##") ?? "—") + " GiB", 16, "SecondaryBrush", true));
+        resources.Children.Add(Trend(memory, "Memory usage history"));
+        if (adapters.Length > 0)
+            resources.Children.Add(Ui.Text(string.Join(" · ", adapters.Select(g => g.Text("name") + " " + g.Text("gpuPercent") + "%")), 14, "MutedBrush"));
+        page.Children.Add(Ui.Card(resources));
+        int recent = snapshot.Array("devices").OfType<JsonObject>()
+            .Count(d => d.Text("state") is "active" or "recent");
+        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Devices", 20, bold: true),
+            Ui.Text(observed ? $"{recent} recently observed network connections" : "Connection observations unavailable", 15, "MutedBrush"),
+            Ui.Button("Manage devices", () => Navigate("Devices")))));
         var work = new StackPanel();
         foreach (var row in jobs.Where(j => j.Kind != "host receipt" && j.State is "running" or "queued").Take(3))
             work.Children.Add(Ui.Button(row.Title + " · " + row.State, () => OpenJobs(row.State, row.Id)));
@@ -123,8 +152,8 @@ public partial class MainWindow
             work.Children.Add(Ui.Text(catalogObserved == default ? "Job status has not been loaded." : "No active tasks in the loaded catalog.", 14, "MutedBrush"));
         work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));
         page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Current work", 18, bold: true), work)));
-        page.Children.Add(Ui.Actions(Ui.Button("Connection settings", () => Navigate("Settings/Connection")),
-            Ui.Button("Diagnostics", () => Navigate("Diagnostics")), Ui.Button("Updates", () => Navigate("Settings/Updates"))));
+        page.Children.Add(Ui.Actions(Ui.Button("Devices", () => Navigate("Devices")),
+            Ui.Button("Diagnostics", () => Navigate("Diagnostics"))));
     }
 
     private Border UsageCard()

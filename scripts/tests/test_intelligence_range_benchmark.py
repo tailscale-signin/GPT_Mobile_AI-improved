@@ -1,5 +1,5 @@
 import unittest
-from scripts.benchmark_intelligence_range import LEVELS, plan, score
+from scripts.benchmark_intelligence_range import LEVELS, QUALITY_WEIGHTS, plan, score
 
 
 class IntelligenceRangeBenchmarkTest(unittest.TestCase):
@@ -26,6 +26,25 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             score(schedule, [dict(rows[0], fixture_sha256="d" * 64)])
 
+    def test_reviewed_quality_dimensions_support_legacy_pairs(self):
+        schedule = plan(self.manifest)
+        dims = dict.fromkeys(QUALITY_WEIGHTS, 100)
+        dims["factual_accuracy"] = 0
+        rows = [
+            dict(r, source_sha=schedule["source_sha"], outcome="SUPPORTED",
+                 **({"quality_dimensions": dims} if r["level"] == "PRO" else {"quality": 0.5}))
+            for r in schedule["trials"]
+        ]
+        result = score(schedule, rows)
+        self.assertEqual(0.75, result["levels"]["PRO"]["mean_quality"])
+        self.assertEqual(0.25, result["mean_quality_difference"])
+        pro = next(r for r in rows if r["level"] == "PRO")
+        for invalid in ({}, dict(dims, factual_accuracy=True), dict(dims, evidence_quality=101)):
+            with self.assertRaises(ValueError):
+                score(schedule, [dict(pro, quality_dimensions=invalid)])
+        with self.assertRaises(ValueError):
+            score(schedule, [dict(pro, quality=0.5)])
+
     def test_qualification_rejects_fast_errors_and_longer_duplicates(self):
         from scripts.benchmark_intelligence_range import dashboard, qualify
         tasks = [dict(self.manifest["tasks"][0], id=c) for c in ("direct", "lookup", "research")]
@@ -39,13 +58,20 @@ class IntelligenceRangeBenchmarkTest(unittest.TestCase):
                                  cohort=trial["task_id"], warm=bool(trial["repeat"]), correct=True,
                                  provider_failed=False, cache_hit=False, first_ms=50, words=30,
                                  elapsed_ms=100 if sha == "b" else 150, optional_tokens=20,
-                                 unnecessary_words=2, claims=claims, supported=claims, cited=claims))
+                                 unnecessary_words=2, claims=claims, supported=claims, cited=claims,
+                                 retrieved_findings=claims + ["unused", "unused"]))
             return schedule, rows
 
         before = sample("a")
         schedule, rows = sample("b")
         report = qualify(schedule, rows, *before)
         self.assertEqual(30, len(report))
+        evidence = report["PRO/research/warm"]["after"]
+        self.assertEqual(1, evidence["evidence_utilization_samples"])
+        self.assertEqual(3, evidence["evidence_retrieved"])
+        self.assertAlmostEqual(2 / 3, evidence["evidence_utilization"])
+        with self.assertRaises(ValueError):
+            qualify(schedule, [dict(r, retrieved_findings=[]) for r in rows], *before)
         self.assertIn("PRO/research/warm", dashboard(report))
         self.assertIn("150 → 100", dashboard(report))
         for change in (dict(correct=False), dict(provider_failed=True), dict(first_ms=90),

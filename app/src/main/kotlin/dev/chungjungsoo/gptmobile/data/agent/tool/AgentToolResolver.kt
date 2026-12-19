@@ -585,7 +585,9 @@ class AgentToolResolver @Inject constructor(
                 try {
                     val livePreflight = repositoryPreflight && connection.requiresGitHubRepositoryPreflight(chatToolConfig?.github?.connectionUid)
                     val requestedPreflight = cachedCataloguesOnly && connection.connectionUid in requestedCatalogs
-                    suspend fun load(cached: Boolean, awaitRequestedSource: Boolean = false) = resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cached, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel, awaitRequestedSource = awaitRequestedSource)
+                    suspend fun load(cached: Boolean, awaitRequestedSource: Boolean = false) = withMcpDiscoveryTimeoutIsolation {
+                        resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cached, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel, awaitRequestedSource = awaitRequestedSource)
+                    }
                     val tools = if (requestedPreflight && !livePreflight) {
                         // The manager retains its application-owned producer;
                         // this interactive wait cannot stall ready native tools.
@@ -729,7 +731,9 @@ class AgentToolResolver @Inject constructor(
                         val connection = requireNotNull(group.first().connection)
                         val requestedRevision = mcpClientManager.catalogueDiscovery(connection.connectionUid).revision
                         try {
-                            resolveMcpTools(connection, group, live, profileUid, userMessage = userMessage, workspaceContext = chatToolConfig?.github, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel)
+                            withMcpDiscoveryTimeoutIsolation {
+                                resolveMcpTools(connection, group, live, profileUid, userMessage = userMessage, workspaceContext = chatToolConfig?.github, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel)
+                            }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (changed: DispatchPolicyChangedException) {

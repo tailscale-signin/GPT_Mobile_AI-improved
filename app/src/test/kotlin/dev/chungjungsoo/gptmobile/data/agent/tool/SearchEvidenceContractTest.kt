@@ -46,6 +46,21 @@ class SearchEvidenceContractTest {
         assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
     }
 
+    @Test fun reusedLeadDoesNotCountAsCompletedContextDiscovery() {
+        val task = "Explain the history of ceramic turbine manufacturing"
+        val sources = listOf(
+            source("https://first.example/item", page = "Early ceramic turbine prototypes used silicon nitride for high-temperature operations."),
+            source("https://second.example/item", page = "Later manufacturing research focused on thermal stress and production tolerances.")
+        )
+        val pro = contract(IntelligenceEffort.PRO, task, sources)
+        assertTrue(pro.acquisitionReady(sources))
+        assertFalse(pro.shouldExpandSearch(sources, reusedEvidence = false, reusedDiscovery = false))
+        assertTrue(pro.shouldExpandSearch(sources, reusedEvidence = true, reusedDiscovery = false))
+        assertFalse(pro.shouldExpandSearch(sources, reusedEvidence = true, reusedDiscovery = true))
+        val instant = contract(IntelligenceEffort.INSTANT, task, sources)
+        assertFalse(instant.shouldExpandSearch(sources, reusedEvidence = true, reusedDiscovery = false))
+    }
+
     @Test fun instantSelectsOneRelevantPublisherAndRejectsInvalidUrls() {
         val sources = listOf(
             source("https://en.wikipedia.org/wiki/Titan", "Titan is the largest moon of Saturn."),

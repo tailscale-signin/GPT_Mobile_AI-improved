@@ -90,7 +90,10 @@ class McpBackoffException(
     val retryAtMs: Long
 ) : IllegalStateException("MCP connection is backing off until $retryAtMs.")
 
-internal class McpCatalogueTimeoutException(timeout: Long) : IllegalStateException("MCP catalogue discovery exceeded $timeout ms; saved catalogue and connection settings retained. Retry discovery or check server load.")
+internal class McpCatalogueTimeoutException(timeout: Long? = null) : IllegalStateException(
+    (timeout?.let { "MCP catalogue discovery exceeded $it ms." } ?: "MCP catalogue discovery timed out.") +
+        " Saved catalogue and connection settings retained. Retry discovery or check server load."
+)
 
 internal class McpCatalogInvalidatedException : IllegalStateException("MCP tools changed during discovery. Refresh the affected connection to use its complete current catalogue.")
 

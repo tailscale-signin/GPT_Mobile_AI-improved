@@ -521,11 +521,11 @@ internal object AppAssistedSearch {
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
         val discovery = contract.discoveryDirections.isNotEmpty()
-        val needsSearch = contract.shouldSeekCorroboration(validSources) ||
-            discovery &&
-            policy != null &&
-            !(result.sharedResult && state?.discoveryReused == true) &&
-            !contract.acquisitionReady(validSources)
+        val needsSearch = contract.shouldExpandSearch(
+            validSources,
+            reusedEvidence = result.sharedResult,
+            reusedDiscovery = state?.discoveryReused == true
+        )
         // A cache hit needs no search allowance. Admit only genuinely missing
         // follow-up work against the current turn's reader and live tool budget.
         if (reconciliation == null &&

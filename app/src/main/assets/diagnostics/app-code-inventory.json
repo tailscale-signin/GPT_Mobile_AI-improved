@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9ba798becb8a7b47ed4b647afbc18bf638e57b82546c125dcfe3dee77d573ede",
+  "source_digest": "df709699ba1d36e23d8def3250a9ff0ee266d6f028f9169254042057d3d3c647",
   "file_count": 4136,
-  "indexed_line_count": 737390,
+  "indexed_line_count": 737446,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,13 +61,13 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31436
+      "indexed_line_count": 31445
     },
     {
       "id": "mcp_plugins",
       "label": "MCP connections and tool catalogues",
       "file_count": 32,
-      "indexed_line_count": 5192
+      "indexed_line_count": 5204
     },
     {
       "id": "marketplace_plugins",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 395,
-      "indexed_line_count": 140442
+      "indexed_line_count": 140477
     },
     {
       "id": "authentication_service",
@@ -3331,8 +3331,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "1b60efaf8c4703a63ba43d60a17072df32f351e487330b1011c6ef3dfea6c5cc",
-      "indexed_lines": 3117
+      "sha256": "c8844fa60bf218ebefb6e6892da587c22af9a4828b6c3178055d5efd7615e141",
+      "indexed_lines": 3121
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AirbnbMcpResultTool.kt",
@@ -3849,8 +3849,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
       "area_id": "mcp_plugins",
       "kind": "source",
-      "sha256": "da8eab5af0f29916377d22e487d3a0251c5dd616de5c261dfb30e46bdca1bd11",
-      "indexed_lines": 1508
+      "sha256": "e66a828105ba041671c5575e575ca38e3c3127037536cc664b61cb786269d393",
+      "indexed_lines": 1511
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConfigurationRevision.kt",
@@ -3954,8 +3954,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpReadRecovery.kt",
       "area_id": "mcp_plugins",
       "kind": "source",
-      "sha256": "5ea9562cc8114a9fc5f7af58d64bd867c77f1761a4d7a147d70e890c6e0d6f44",
-      "indexed_lines": 86
+      "sha256": "b44cce15b0c225ca2fa1ee229adf642f219f80901983656924fc8ee90b97e74c",
+      "indexed_lines": 95
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpStreamDeadline.kt",
@@ -4234,8 +4234,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "6aad8c0f3d19f91891d08d5853fee06282e814d93d8b55579d3d13fdd2d4603f",
-      "indexed_lines": 266
+      "sha256": "8e643b5d4c596b6069b9bce8dc3348d9905b4406baf80c237019aae2dfee6e8e",
+      "indexed_lines": 271
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
@@ -15567,7 +15567,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "e2281c40b3f4b69751a0f02f43815205142f80448b194c7be7e1f8093fb63b87",
+      "sha256": "1afa01afecdfc9c3bffbaf5c7f2df116351b4863ce2f5bc148268768130ca4da",
       "indexed_lines": 1469
     },
     {
@@ -26431,8 +26431,8 @@
       "path": "gateway/desktop/manager.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f0b9edb332f009b1f528d1d2821ddf8a5258467ea000e931852ac57010a746da",
-      "indexed_lines": 1058
+      "sha256": "25efe213f3359b27df2302f177a2a5470eae7ee39ad10863e86b5b579a5ba78e",
+      "indexed_lines": 1080
     },
     {
       "path": "gateway/desktop/metrics.py",
@@ -26578,8 +26578,8 @@
       "path": "gateway/desktop/native/MainWindow.Diagnostics.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "5e50f4a85c9a452938765f397863b4839c36d4987f1105eda6fbbbf7a1b64416",
-      "indexed_lines": 271
+      "sha256": "611c1ec60815992ef619893940bda5e3502a5e8cbe2b95816aad433f1cd7b1b4",
+      "indexed_lines": 283
     },
     {
       "path": "gateway/desktop/native/MainWindow.Engineering.cs",
@@ -26641,8 +26641,8 @@
       "path": "gateway/desktop/native/MainWindow.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "de8bd070b44c58e65f3850a124676165d1ec19e8097428d5ec17ae7c854960be",
-      "indexed_lines": 590
+      "sha256": "7483903994ece8f8d55c9b6727f81ad2a453fc10d504ba9114621375dc15c71d",
+      "indexed_lines": 591
     },
     {
       "path": "gateway/desktop/native/Ui.cs",
@@ -26655,7 +26655,7 @@
       "path": "gateway/desktop/native_bridge.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e7df302a7a0d9f89ed82c910c304a968079a352fff574ae18fcd7c24cb85621b",
+      "sha256": "219770daae241627b89e40739278cf74961816ed6a0d68af6b2175c5d41a8d21",
       "indexed_lines": 726
     },
     {

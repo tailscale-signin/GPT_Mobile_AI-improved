@@ -8,6 +8,33 @@ from pathlib import Path
 
 LEVELS = ("INSTANT", "FAST", "BALANCED", "DEEP", "PRO")
 SCHEMA = "gptmobile.intelligence-range.v1"
+QUALITY_WEIGHTS = {
+    "factual_accuracy": 25,
+    "question_resolution": 20,
+    "unique_relevant_context": 20,
+    "evidence_quality": 10,
+    "response_efficiency": 10,
+    "completeness": 5,
+    "presentation_quality": 5,
+    "recovery_reliability": 5,
+}
+
+
+def reviewed_quality(row):
+    """Normalize reviewed 0–100 dimension scores to the existing 0–1 scale."""
+    dimensions = row.get("quality_dimensions")
+    if dimensions is None:
+        quality = row.get("quality")
+        if quality is not None and (type(quality) not in (int, float) or not 0 <= quality <= 1):
+            raise ValueError("Quality must be a reviewed score between zero and one")
+        return quality
+    if row.get("quality") is not None:
+        raise ValueError("Supply dimensions or a legacy quality score")
+    if not isinstance(dimensions, dict) or dimensions.keys() != QUALITY_WEIGHTS.keys():
+        raise ValueError("Expected all eight reviewed quality dimensions")
+    if any(type(value) not in (int, float) or not 0 <= value <= 100 for value in dimensions.values()):
+        raise ValueError("Quality dimensions must be scores between zero and 100")
+    return sum(dimensions[key] * weight for key, weight in QUALITY_WEIGHTS.items()) / 10_000
 
 
 def identity(value):
@@ -53,10 +80,7 @@ def score(schedule, observations):
             raise ValueError("Trial identity mismatch")
         if row.get("outcome") not in {"SUPPORTED", "PARTIAL", "FAILED", "PROVIDER_UNAVAILABLE"}:
             raise ValueError("Unknown outcome")
-        quality = row.get("quality")
-        if quality is not None and (type(quality) not in (int, float) or not 0 <= quality <= 1):
-            raise ValueError("Quality must be a reviewed score between zero and one")
-        seen[key] = row
+        seen[key] = dict(row, quality=reviewed_quality(row))
     levels = {}
     for level in LEVELS:
         rows = [r for key, r in seen.items() if key[2] == level]
@@ -104,8 +128,16 @@ def qualify(schedule, observations, previous_schedule, previous):
                     raise ValueError("Missing curated claim judgments")
             claims = set(r["claims"])
             useful = claims.intersection(r["supported"], r["cited"])
+            retrieved = r.get("retrieved_findings")
+            if retrieved is not None and (
+                not isinstance(retrieved, list) or any(not isinstance(v, str) or not v.strip() for v in retrieved)
+            ):
+                raise ValueError("Invalid reviewed retrieved findings")
+            retrieved = None if retrieved is None else set(retrieved)
+            if retrieved is not None and r["cohort"] != "direct" and not useful <= retrieved:
+                raise ValueError("Used finding is missing from the reviewed retrieval inventory")
             key = tuple(r[k] for k in ("task_id", "repeat", "level", "provider_sha256", "fixture_sha256", "cohort", "warm"))
-            samples[key] = dict(r, useful=useful, duplicates=len(r["claims"]) - len(claims),
+            samples[key] = dict(r, useful=useful, retrieved=retrieved, duplicates=len(r["claims"]) - len(claims),
                                 unsupported=len(claims.difference(r["supported"])),
                                 incorrect_citations=len(claims.difference(r["cited"])),
                                 complete=r["outcome"] == "SUPPORTED",
@@ -119,7 +151,12 @@ def qualify(schedule, observations, previous_schedule, previous):
         result = {k: sum(r[k] for r in rows) for k in ("duplicates", "unsupported", "incorrect_citations",
                   "complete", "failed", "cache_hit", "words", "optional_tokens", "unnecessary_words")}
         result["findings"] = sum(len(r["useful"]) for r in rows)
+        measured = [r for r in rows if r["retrieved"] is not None]
+        retrieved = sum(len(r["retrieved"]) for r in measured)
+        used = sum(len(r["retrieved"] & r["useful"]) for r in measured)
         return dict(result, runs=len(rows), latency=percentiles("elapsed_ms"), first=percentiles("first_ms"),
+                    evidence_utilization_samples=len(measured), evidence_retrieved=retrieved,
+                    evidence_utilization=used / retrieved if retrieved else None,
                     density=100*result["findings"]/max(1, result["words"]),
                     accuracy=sum(r["correct"] and r["complete"] for r in rows)/len(rows))
 

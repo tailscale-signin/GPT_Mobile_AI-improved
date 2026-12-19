@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6aaec9a7ce5e0cc6f3ec01e3d429af2f35fb889977f1c0c1fdeb4eb1cc85bc27"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "9ba798becb8a7b47ed4b647afbc18bf638e57b82546c125dcfe3dee77d573ede"
+    val sourceDigest: String = "df709699ba1d36e23d8def3250a9ff0ee266d6f028f9169254042057d3d3c647"
     val fileCount: Int = 4136
-    val lineCount: Int = 737390
+    val lineCount: Int = 737446
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -31,8 +31,8 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 766, 134127),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 210, 9514),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 359, 70697),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 129, 31436),
-        AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5192),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 129, 31445),
+        AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5204),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 80, 11494),
         AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 57, 5534),
@@ -49,7 +49,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("voice_and_media", "Voice and media", 293, 51070),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 395, 140442),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 395, 140477),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3362),
         AppAuditSourceArea("external_integrations", "External integration servers", 66, 7580),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2909)

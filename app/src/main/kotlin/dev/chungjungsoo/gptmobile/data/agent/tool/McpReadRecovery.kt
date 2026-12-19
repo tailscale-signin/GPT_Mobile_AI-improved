@@ -84,3 +84,12 @@ internal suspend fun <T> withMcpRequestDeadline(timeout: Long, method: String, a
     currentCoroutineContext().ensureActive()
     throw McpRequestTimeoutException(method, timeout)
 }
+
+/** A nested discovery deadline is local to the connection. Parent cancellation still propagates. */
+internal suspend fun <T> withMcpDiscoveryTimeoutIsolation(action: suspend () -> T): T = try {
+    action()
+} catch (timeout: TimeoutCancellationException) {
+    currentCoroutineContext().ensureActive()
+    // The presentation layer propagates cancellation causes, so omit the completed child deadline.
+    throw McpCatalogueTimeoutException()
+}

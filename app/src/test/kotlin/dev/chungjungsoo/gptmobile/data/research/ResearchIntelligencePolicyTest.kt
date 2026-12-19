@@ -38,6 +38,18 @@ class ResearchIntelligencePolicyTest {
         assertEquals(20, policy.completionReservePercent)
     }
 
+    @Test fun automaticEffortIsFrozenWithoutChangingLegacyPolicyEncoding() {
+        val legacy = freeze()
+        assertFalse(legacy.serializedJson().contains("automaticEffort"))
+        val policy = legacy.copy(automaticEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        assertEquals(policy, ResearchIntelligencePolicy.decode(policy.serializedJson()))
+        assertEquals(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, policy.automaticEffortFor("Investigate historical studies"))
+        for (task in listOf("Use 10 peer-reviewed sources", "Use 100+ sources", "Papers: 20", "Compare five studies")) {
+            assertTrue(hasExplicitResearchSourceGoal(task))
+            assertNull(policy.automaticEffortFor(task))
+        }
+    }
+
     @Test fun legacyHasExplicitCompatibilityIdentityAndDoesNotInstallNewRouting() {
         val policy = freeze(null)
         assertFalse(policy.enabled)

@@ -125,7 +125,8 @@ internal class ResearchModelCoordinator(
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val healthScope: String? = null,
     private val retainPartial: (suspend (String, String, String) -> String?)? = null,
-    private val requireIndependentReview: Boolean = false
+    private val requireIndependentReview: Boolean = false,
+    private val examiner: ResearchModelEndpoint? = null
 ) {
     private data class CircuitKey(val profileUid: String, val modelKey: String, val stage: ResearchModelStage)
     private data class FailureState(val count: Int, val retryAt: Long, val probe: Boolean = false)
@@ -213,7 +214,7 @@ internal class ResearchModelCoordinator(
         }
     }
 
-    val hasCandidates: Boolean get() = workers.isNotEmpty() || reviewer != null
+    val hasCandidates: Boolean get() = workers.isNotEmpty() || reviewer != null || examiner != null
 
     /** Compile for the selected route. An optional smaller helper cannot shrink another route's packet. */
     fun requestBudget(stage: ResearchModelStage, requested: Int): ResearchModelRequestBudget {
@@ -227,7 +228,11 @@ internal class ResearchModelCoordinator(
     }
 
     private fun candidates(stage: ResearchModelStage): List<ResearchModelEndpoint> =
-        (if (stage == ResearchModelStage.REVIEW) listOfNotNull(reviewer) + workers.takeUnless { requireIndependentReview }.orEmpty() else workers)
+        (when (stage) {
+            ResearchModelStage.REVIEW -> listOfNotNull(reviewer) + workers.takeUnless { requireIndependentReview }.orEmpty()
+            ResearchModelStage.EXTRACT -> listOfNotNull(examiner) + workers
+            else -> workers
+        })
             .distinctBy { it.profileUid }.let { routes ->
                 val selected = selectedRoutes[stage]
                 val index = routes.indexOfFirst { it.profileUid == selected }

@@ -88,6 +88,7 @@ internal object ResearchSourceDiversity {
         val readable = observed.filter { it.readable }
         val knownWorks = readable.flatMap(::workAliases).toHashSet()
         val knownTerms = readable.flatMap { researchTerms(it.passage.take(6000)) }.toHashSet()
+        val knownPhrases = readable.flatMap { phraseKeys(it.passage) }.toHashSet()
         val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
         val gapTerms = questions.filter { it.id in missingQuestionIds }.flatMap { researchTerms(it.text) }.toSet()
         val fresh = Regex("(?i)\\b(latest|current|today|recent|up[ -]to[ -]date|now)\\b").containsMatchIn(task)
@@ -98,10 +99,18 @@ internal object ResearchSourceDiversity {
             val terms = researchTerms((source.title + " " + source.url + " " + source.passage.take(6000)).take(8000))
             val relevant = overlap(terms, questionTerms)
             val duplicate = workAliases(source).any(knownWorks::contains)
+            // Shared word order catches lightly edited syndicated copies while
+            // retaining each capture for verification and citation.
+            val phrases = if (source.readable) phraseKeys(source.passage) else emptySet()
+            val phraseOverlap = if (phrases.size >= 24 && knownPhrases.isNotEmpty())
+                phrases.count { it in knownPhrases }.toDouble() / phrases.size else 0.0
+            val nearDuplicate = phraseOverlap >= 0.80
+            val wordNovelty = if (terms.isEmpty()) 0.0 else
+                if (knownTerms.isEmpty()) 1.0 else terms.count { it !in knownTerms }.toDouble() / terms.size
             val novelty = when {
-                duplicate || terms.isEmpty() -> 0.0
-                knownTerms.isEmpty() -> 1.0
-                else -> terms.count { it !in knownTerms }.toDouble() / terms.size
+                duplicate || nearDuplicate -> 0.0
+                phrases.size >= 24 && knownPhrases.isNotEmpty() -> (wordNovelty + 1.0 - phraseOverlap) / 2.0
+                else -> wordNovelty
             }
             val quality = when {
                 source.isRetracted == true -> 0.0
@@ -118,10 +127,15 @@ internal object ResearchSourceDiversity {
             }
             val primaryBonus = if (preferPrimary && source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY) 0.05 else 0.0
             return 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
-                primaryBonus - (if (duplicate) 1.0 else 0.0) - (if (source.isRetracted == true) 1.0 else 0.0)
+                primaryBonus - (if (duplicate) 1.0 else if (nearDuplicate) 0.6 else 0.0) - (if (source.isRetracted == true) 1.0 else 0.0)
         }
         return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
     }
+
+    /** Bounded three-word sequences from captured text, used only for ranking. */
+    private fun phraseKeys(passage: String): Set<String> =
+        words.findAll(passage.take(6000).lowercase(Locale.ROOT)).map { it.value }
+            .take(600).toList().windowed(3).mapTo(hashSetOf()) { it.joinToString(" ") }
 
     internal fun workAliases(source: ResearchSource): Set<String> = buildSet {
         addAll(SourceIdentity.create(source.url, source.title, doi = source.doi, pmid = source.pmid, pmcid = source.pmcid, publicationYear = source.publicationYear).workAliases)

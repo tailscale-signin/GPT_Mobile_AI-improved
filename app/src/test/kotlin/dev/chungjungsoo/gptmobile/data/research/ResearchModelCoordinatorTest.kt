@@ -19,6 +19,26 @@ class ResearchModelCoordinatorTest {
     private fun endpoint(id: String, key: String = id, available: suspend () -> Boolean = { true }, generate: suspend () -> String) =
         ResearchModelEndpoint(id, id, key, id == "local", available) { _, _, _ -> ResearchModelReply(generate(), key, "inv-$id") }
 
+    @Test fun extractionPrefersAcceptedExaminerAndFallsBackToWorker() = runTest {
+        var examinerCalls = 0
+        var workerCalls = 0
+        val examiner = endpoint("examiner") {
+            examinerCalls++
+            if (examinerCalls > 1) throw java.io.IOException("unavailable")
+            """{"claims":[]}"""
+        }
+        val worker = endpoint("worker") {
+            workerCalls++
+            """{"claims":[]}"""
+        }
+        val coordinator = ResearchModelCoordinator(listOf(worker), examiner = examiner)
+        assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "first", 512))
+        assertEquals(1, examinerCalls)
+        assertEquals(0, workerCalls)
+        assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "second", 512))
+        assertEquals(1, workerCalls)
+    }
+
     @Test fun wrappedLocalRejectionsAndCooldownsAreNotMisreportedAsTransportFailures() {
         fun wrapped(message: String) = dev.chungjungsoo.gptmobile.data.agent.tool.DelegateGenerationException(
             dev.chungjungsoo.gptmobile.data.agent.tool.DelegateFailureKind.TRANSPORT_FAILURE,

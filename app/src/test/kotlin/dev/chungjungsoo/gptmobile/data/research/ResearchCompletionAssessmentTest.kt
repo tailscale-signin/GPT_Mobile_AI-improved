@@ -30,6 +30,20 @@ class ResearchCompletionAssessmentTest {
         assertFalse(assess(attached = false).complete)
     }
 
+    @Test fun automaticTargetsYieldToCoverageButPreserveAllCompletionGates() {
+        fun automatic(snapshot: ResearchSnapshot? = evidence(), accepted: Boolean = true, attached: Boolean = true) =
+            assessResearchCompletion(snapshot, 50, true, accepted, attached, automaticSourceGoal = true)
+        assertTrue(automatic().complete)
+        assertFalse(assess(goal = 50).complete)
+        assertFalse(automatic(null).complete)
+        assertFalse(automatic(evidence().copy(sources = emptyList())).complete)
+        assertFalse(automatic(evidence().copy(questionPlan = evidence().questionPlan + ResearchQuestion("Q2", "Unknown outcome?"))).complete)
+        assertFalse(automatic(evidence().copy(claims = listOf(claim.copy(independentReview = false)))).complete)
+        assertFalse(automatic(evidence().copy(complete = false)).complete)
+        assertFalse(automatic(accepted = false).complete)
+        assertFalse(automatic(attached = false).complete)
+    }
+
     @Test fun duplicateRepresentationsAndChangedCaptureCannotCompleteTheTask() {
         val html = source.copy(doi = "10.1234/same-work", url = "https://publisher.example/paper")
         val pdf = source.copy(id = "S2", doi = "10.1234/same-work", url = "https://publisher.example/paper.pdf", versionId = "v2")

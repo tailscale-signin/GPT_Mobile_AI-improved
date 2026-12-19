@@ -146,7 +146,11 @@ internal object DirectResearchModelFactory {
                                 turnId,
                                 acceptedPolicy,
                                 envelope,
-                                if (stage == ResearchModelStage.REVIEW) ResearchModelRole.REVIEWER else ResearchModelRole.WORKER,
+                                when {
+                                    stage == ResearchModelStage.REVIEW -> ResearchModelRole.REVIEWER
+                                    stage == ResearchModelStage.EXTRACT && acceptedPolicy.examiner.profileUid == target.uid -> ResearchModelRole.EXAMINER
+                                    else -> ResearchModelRole.WORKER
+                                },
                                 identity,
                                 admission = {
                                     cacheAdmission(stage)
@@ -211,6 +215,7 @@ internal object DirectResearchModelFactory {
             retainPartial = retainPartial,
             requireIndependentReview = acceptedPolicy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT,
             workers = workers,
+            examiner = acceptedPolicy?.takeIf { it.enabled && it.examiner.profileUid != it.worker.profileUid }?.examiner?.let(::acceptedEndpoint),
             reviewer = if (acceptedPolicy != null) acceptedPolicy.takeIf { it.enabled }?.reviewer?.let(::acceptedEndpoint) else reviewer?.let { endpoint(it) },
             stillEnabled = stillEnabled,
             onEvent = { event ->

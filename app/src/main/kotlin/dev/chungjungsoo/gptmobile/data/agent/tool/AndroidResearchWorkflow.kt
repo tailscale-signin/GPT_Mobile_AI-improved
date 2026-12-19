@@ -82,7 +82,12 @@ internal class AndroidResearchWorkflow(
     private var state = ResearchSnapshot("")
     private var lastModelReply: dev.chungjungsoo.gptmobile.data.research.ResearchModelReply? = null
     private var lastRouteRecompile = false
-    private val sourceTarget: Int get() = state.targetSources.takeIf { it > 0 } ?: options.maxPages
+    private val automaticGoal: Boolean
+        get() = rootRuntime?.policy?.automaticEffortFor(state.task) != null
+    private val sourceTarget: Int
+        get() = state.targetSources.takeIf { it > 0 } ?: rootRuntime?.policy?.automaticEffortFor(state.task)?.let {
+            minOf(options.maxPages, dev.chungjungsoo.gptmobile.data.agent.ResearchIntelligenceGuidance.forEffort(it).suggestedSources.last)
+        } ?: options.maxPages
 
     @Volatile private var exhausted = false
 
@@ -105,6 +110,8 @@ internal class AndroidResearchWorkflow(
     private fun questions() = enforcePublicationPolicy(state.questionPlan.ifEmpty { state.questions.mapIndexed { index, text -> ResearchQuestion("Q${index + 1}", text) } })
     private fun collectionWorkCount() = sources.values.filter { !featurePolicy.peerReviewedOnly || it.reviewStatus.equals("peer_reviewed", true) && it.isPreprint != true && it.isRetracted != true }.readableWorkCount()
     private fun coverage() = assessResearchCoverage(questions(), state.claims, sources.values.toList(), rootRuntime?.policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT)
+    private fun collectionGoalReached(): Boolean =
+        collectionWorkCount() >= sourceTarget || automaticGoal && collectionWorkCount() > 0 && coverage().complete
     private fun boundedExtractionPending(captured: List<ResearchSource> = sources.values.toList(), extracted: Set<String> = state.extractedSourceVersions): Boolean =
         options.reviewEvidence &&
             modelCoordinator?.requestBudget(dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.EXTRACT, minOf(config.maxOutputTokens, 3072))?.bounded == true &&
@@ -458,7 +465,7 @@ internal class AndroidResearchWorkflow(
                     if (exhausted || stopped() || !acquiring()) break
                     state = state.copy(round = round)
                     val resumingGaps = state.deferredStage?.checkpoint?.stage == "FIND_GAPS"
-                    if (!resumingGaps && collectionWorkCount() >= sourceTarget && coverage().complete && !boundedAnalysisPending()) break
+                    if (!resumingGaps && collectionGoalReached() && coverage().complete && !boundedAnalysisPending()) break
                     if (!resumingGaps) {
                         checkpoint("Searching")
                         for (query in nextQueries.map(String::trim).filter { it.length in 3..500 }.distinct()) {
@@ -478,9 +485,8 @@ internal class AndroidResearchWorkflow(
                             reviewedThisRun = true
                         }
                     }
-                    val read = collectionWorkCount()
                     val stagnant = evidenceGain.shouldStop(sources.filterValues { it.readable }.keys.toSet(), supportedClaimIdentities())
-                    if (stopped() || !acquiring() || !resumingGaps && read >= sourceTarget) break
+                    if (stopped() || !acquiring() || !resumingGaps && collectionGoalReached() && !boundedAnalysisPending()) break
                     if (!resumingGaps && stagnant) {
                         state = state.copy(notes = state.notes + "Stopped after two rounds added no new readable evidence or supported claims.")
                         break
@@ -520,7 +526,7 @@ internal class AndroidResearchWorkflow(
                         continue
                     }
                     if (nextQueries.isEmpty()) {
-                        if (assessment != null && coverage().complete && read >= sourceTarget) break
+                        if (assessment != null && coverage().complete && collectionGoalReached()) break
                         nextQueries = dev.chungjungsoo.gptmobile.data.research.researchGapQueries(
                             questions(),
                             coverage().missingQuestionIds,
@@ -551,9 +557,9 @@ internal class AndroidResearchWorkflow(
                     "Not needed"
                 } else if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available()) {
                     "Waiting for network"
-                } else if (sources.values.any { it.status == "Deferred" } && collectionWorkCount() < sourceTarget) {
+                } else if (sources.values.any { it.status == "Deferred" } && !collectionGoalReached()) {
                     "Reader recovery needed"
-                } else if (exhausted || !collecting() || collectionWorkCount() < sourceTarget) {
+                } else if (exhausted || !collecting() || !collectionGoalReached()) {
                     if (exhausted || !collecting()) {
                         "Processing allowance or elapsed-time limit reached"
                     } else {
@@ -572,7 +578,7 @@ internal class AndroidResearchWorkflow(
                 } else {
                     "Complete"
                 },
-                complete = !exhausted && collecting() && !stopped() && (noResearchNeeded || collectionWorkCount() >= sourceTarget && coverage().complete && !boundedAnalysisPending())
+                complete = !exhausted && collecting() && !stopped() && (noResearchNeeded || collectionGoalReached() && coverage().complete && !boundedAnalysisPending())
             )
         } catch (cancelled: CancellationException) {
             val cancellation = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.DelegationCancellationContext]
@@ -597,7 +603,7 @@ internal class AndroidResearchWorkflow(
         if (options.maxPages == 0) notes += "Quick mode discovers leads only; full pages were not read."
         if (sources.isEmpty()) notes += "No usable sources were discovered."
         val acceptedCount = collectionWorkCount()
-        if (acceptedCount < sourceTarget) notes += "PARTIAL_COVERAGE: $acceptedCount/$sourceTarget readable sources. Discovery was exhausted, blocked or stopped within the recorded run limits."
+        if (!collectionGoalReached()) notes += "PARTIAL_COVERAGE: $acceptedCount/$sourceTarget readable sources. Discovery was exhausted, blocked or stopped within the recorded run limits."
         if (acceptedCount == 0) notes += "NO_READABLE_SOURCES: search results and abstracts are discovery leads only."
         return LocalResearchResult(
             dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(state.copy(notes = notes), dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail.BRIEF, config.handoffTokens).let { "Research evidence brief. Unreviewed passages are unverified; preserve source IDs, uncertainty and review status.\n" + it.json() },
@@ -894,9 +900,10 @@ internal class AndroidResearchWorkflow(
             val remaining = sourceTarget - collectionWorkCount()
             if (remaining <= 0) return
             val batch = sources.values.filter { it.paperId.isNotBlank() && it.status == "Metadata only" }
-                .take(remaining)
+                .take(if (automaticGoal) minOf(remaining, effortAllocation.readerConcurrency) else remaining)
             if (batch.isEmpty()) return
             dev.chungjungsoo.gptmobile.data.research.completionPool(batch, effortAllocation.readerConcurrency) { source -> readAcademicSource(source, callId, reader) }
+            if (automaticGoal) return
             // Other profiles may own remaining leases; avoid spinning while they fetch.
             if (batch.all { it.status == sources.values.firstOrNull { saved -> saved.id == it.id }?.status }) return
         }
@@ -1186,6 +1193,7 @@ internal class AndroidResearchWorkflow(
                 }
                 withContext(NonCancellable) { checkpoint() }
             }
+            if (automaticGoal) break
         }
     }
 

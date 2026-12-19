@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.research
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.CanonicalModelIdentity
@@ -13,6 +14,8 @@ import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalProfileResolver
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -69,10 +72,17 @@ data class ResearchIntelligencePolicy(
     val privateSourcesOnly: Boolean = false,
     val cloudProcessingAllowed: Boolean = false,
     val settingsOrigin: String = "VERSIONED_DEFAULT",
-    val unsupportedSettingsDigest: String? = null
+    val unsupportedSettingsDigest: String? = null,
+    // Omit the new default so old accepted policy digests remain unchanged.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val automaticEffort: IntelligenceEffort? = null
 ) {
     fun serializedJson(): String = codec.encodeToString(this)
     fun digest(): String = researchHash(serializedJson())
+
+    internal fun automaticEffortFor(task: String): IntelligenceEffort? =
+        automaticEffort?.takeUnless { hasExplicitResearchSourceGoal(task) }
     fun routeForRole(role: ResearchModelRole): ResearchAcceptedRoute? = when (role) {
         ResearchModelRole.WORKER -> worker
         ResearchModelRole.EXAMINER -> examiner
@@ -189,4 +199,11 @@ data class ResearchIntelligencePolicy(
             )
         }
     }
+}
+
+/** Explicit source counts remain binding when the intelligence slider is selected. */
+internal fun hasExplicitResearchSourceGoal(task: String): Boolean {
+    val count = "(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|fifty|hundred)"
+    val noun = "(?:sources?|papers?|studies|references?|citations?|publications?)"
+    return Regex("(?i)\\b$count(?:\\s*\\+)?\\s+(?:[\\w-]+\\s+){0,2}$noun\\b|\\b$noun\\s*[:=]\\s*[0-9]+\\b").containsMatchIn(task)
 }

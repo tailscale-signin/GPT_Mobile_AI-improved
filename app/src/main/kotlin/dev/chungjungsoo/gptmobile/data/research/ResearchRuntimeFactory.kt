@@ -68,11 +68,16 @@ class ResearchRuntimeFactory @Inject constructor(
                 acceptanceCapability(profile)?.let { verified[profile.uid] = it }
             }
         }
+        val researchDefaults = features.delegationFor(active.uid)
+        val researchSettings = (tools.research?.applyTo(researchDefaults) ?: researchDefaults).deepResearch
+        val automaticEffort = tools.intelligenceEffort?.takeIf {
+            selected?.enabled == true && researchSettings.customSourceTarget == null && tools.combined?.requested?.acceptedResearch == null
+        }
         return ResearchIntelligencePolicy.freeze(
             selected, active, profiles, verified.keys, acceptedAtMillis, permissionRevision, sourceGoal,
             privateSourcesOnly = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active(), gatewayCapabilityRevisions = verified,
-            cloudProcessingAllowed = features.delegationFor(active.uid).remoteWorkersAllowed(), settingsOrigin = resolved.origin.name
-        )
+            cloudProcessingAllowed = researchDefaults.remoteWorkersAllowed(), settingsOrigin = resolved.origin.name
+        ).copy(automaticEffort = automaticEffort)
     }
 
     internal suspend fun verifyGateway(profile: PlatformV2, expectedCapabilityRevision: String? = null): Boolean = gatewayCapability(profile)?.let { expectedCapabilityRevision == null || it == expectedCapabilityRevision } == true
@@ -103,7 +108,11 @@ class ResearchRuntimeFactory @Inject constructor(
             val live = settings.getFeatureSettings()
             if (!live.researchFeature.enabled || !live.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) throw PhysicalAttemptRejected("RESEARCH_AUTHORIZATION_REVOKED")
             val policy = runtime.policy
-            val role = role(kind)
+            val role = if (kind == "research-extract" && profileUid == policy.examiner.profileUid && profileUid != policy.worker.profileUid) {
+                ResearchModelRole.EXAMINER
+            } else {
+                role(kind)
+            }
             val expected = policy.routeForRole(role) ?: if (role == ResearchModelRole.REVIEWER && policy.reviewRequirement != ResearchReviewRequirement.REQUIRED_INDEPENDENT) policy.worker else null
             val routes = listOfNotNull(expected, policy.fallback.takeIf { role == ResearchModelRole.WORKER })
             val profiles = settings.fetchPlatformV2s()

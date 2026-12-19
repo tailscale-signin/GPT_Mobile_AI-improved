@@ -62,6 +62,10 @@ def main():
     ]:
         whole(base + path)
 
+    selected(base + 'data/agent/IntelligenceEffort.kt', 'IntelligenceEffort.kt',
+             lambda value: value[:value.index('    internal val budget:')].replace('import kotlin.coroutines.AbstractCoroutineContextElement\n', '').replace('import kotlin.coroutines.CoroutineContext\n', '') + '}\n',
+             'Exact persisted intelligence enum names and constructor values; budget and coroutine helpers are outside this policy fixture.')
+
     def app(value):
         names = ['edgeFades', 'researchFeature', 'conversationResearch', 'delegation', 'profileBehavior', 'pluginExecution', 'toolPluginStates']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]

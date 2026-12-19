@@ -1134,7 +1134,8 @@ class AgentRunCoordinator @Inject constructor(
                 accepted.targetSources,
                 policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT,
                 reportAccepted,
-                message.id > 0 && checkpoint != null && message.content.isNotBlank()
+                message.id > 0 && checkpoint != null && message.content.isNotBlank(),
+                automaticSourceGoal = policy?.automaticEffortFor(accepted.taskText) != null
             )
             if (receipt != null && message.id > 0) store.acknowledgeReport(lifecycle.rootWorkId, request.runId, lifecycle.attempt, message.id, receipt.revisionId, drawn = false, persistent = lifecycle.persistent)
             val state = when {

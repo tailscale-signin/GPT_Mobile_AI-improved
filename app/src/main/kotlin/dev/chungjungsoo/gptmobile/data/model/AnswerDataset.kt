@@ -193,8 +193,17 @@ internal data class AnswerDataset(
         private val seriesTypes = setOf("line", "area", "grouped-bar", "step", "sparkline", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall", "survival")
         private val graphNounRequest = Regex("""(?i)^(?:please\s+)?(?:an?\s+)?(?:(?:bar|line|scatter|area|pie)\s+)?(?:chart|graph|plot)\s+(?:of|showing|comparing)\s+\S""")
         private val numericLiteral = Regex("""-?\d{1,24}(?:\.\d{1,12})?""")
-        private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|report|results|performance|dashboard)\b""")
-        private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|text[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don't\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?))\b""")
+        private val request = Regex("""(?i)\b(?:charts?|graphs?|tabulate|tables?|plots?|map|sources|diagram|flowchart|timeline|compare|comparison|versus|vs|difference between|metrics?|counts?|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|reports?|results|performance|dashboard|rankings?|rates?|percentages?|prices|costs|growth|decline|projections?|forecasts?|depopulation|population|over time|time series|by (?:year|month|quarter|country|region)|year[ -]over[ -]year|correlation|scatter|relationship between|proportions?|market shares?|composition|heat ?map|capability matrix|key (?:figures|numbers)|exact values|chronology|historical change)\b""")
+        private val measurement = Regex("""(?<![\w.])[-+−]?\d{1,24}(?:\.\d{1,12})?%?(?!\w|\.\d)""")
+        private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|(?:text|prose)[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don['’]t\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?|markdown))\b""")
+        private val restrictedFormat = Regex("""(?i)\b(?:(?:as|in|return|output|only|use)\s+(?:valid\s+)?(?:json|csv|tsv|yaml|xml)|(?:json|csv|tsv|yaml|xml|code|bullets?)\s+only|(?:in|as|use)\s+(?:a\s+)?(?:markdown\s+)?table|(?:single|one|1)\s+(?:sentence|word|line)|exactly\s+[\d,]+\s+words?|(?:bullet(?:ed)?|numbered)\s+(?:points?|list))\b""")
+        private const val STATUS_HINT = "For version 2, omit dataStatus or use only observed, estimated, projected, calculated, illustrative or target. Put projection dates, assumptions and mixed status in caption."
+
+        fun hasDataCue(task: String): Boolean {
+            val current = task.take(4096)
+            return request.containsMatchIn(current) ||
+                (current.any(Char::isLetter) && measurement.findAll(current).take(3).count() == 3)
+        }
 
         fun requiresGraph(task: String): Boolean {
             val current = task.trim().take(4096)
@@ -205,21 +214,32 @@ internal data class AnswerDataset(
                 !Regex("""(?i)\b(?:how to|design plan|example code)\b|\b(?:chart|graph|plot)s?\s+(?:code|library|libraries|renderer|implementation|component|widget)\b|\b(?:code|implementation|renderer|library)\s+(?:for|of|to)\b""").containsMatchIn(current)
         }
 
-        fun allowsAutomaticVisuals(task: String): Boolean = !textOnly.containsMatchIn(task.take(4096))
+        fun allowsAutomaticVisuals(task: String): Boolean {
+            val current = task.take(4096)
+            return !textOnly.containsMatchIn(current) && !restrictedFormat.containsMatchIn(current)
+        }
 
         fun proVisualInstruction(capacity: Int): String {
             if (capacity < 4096) return ""
-            return "\nFor PRO research, actively look for opportunities to show useful interactive visuals even when the user did not request a chart. " +
-                "When evidence contains comparable numbers, ordered observations or meaningful distributions, include a compact native gptmobile-visual fenced JSON block near the relevant finding. " +
-                "Use bars for same-unit comparisons, version 2 line for ordered trends, or distribution (donut) for parts of a stated whole. " +
-                "Example structure only: {\"version\":1,\"type\":\"bars\",\"title\":\"Comparison\",\"columns\":[\"Category\",\"Value\"],\"rows\":[[\"A\",\"12\"],[\"B\",\"15\"]]}. " +
-                "Replace every example value with verified source data. Include source URLs and scope, dates and units where available. Label estimates and projections. " +
-                "Use separate visuals for different units. Never invent numbers, imply causation or chart unsupported speculation. Explain the finding in prose. Respect explicit format and brevity requests."
+            return "\nFor PRO research, place each gptmobile-visual beside its finding. Include verified source URLs, dates and scope when available. Label projections and uncertainty. Never chart speculation."
         }
 
         fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual")
 
         fun number(text: String): BigDecimal? = text.takeIf(numericLiteral::matches)?.toBigDecimalOrNull()
+
+        // A mixed historical/projected series can have more than one status. Keep the
+        // supplied scope visible as plain text, never as a verification badge or link.
+        private val statusKind = Regex("""(?i)\b(?:observed|calculated|estimated?|estimates|illustrative|target|projected|projections?|forecasts?|forecasted)\b""")
+        private val authorityClaim = Regex("""(?i)\b(?:verified|validated|certified|guaranteed|confirmed|proven)\b""")
+
+        private fun validStatus(status: String): Boolean = status.isEmpty() ||
+            (
+                status.length <= 160 &&
+                    status.all { it.isLetterOrDigit() || it in " .,:;()/%+–—-'’" } &&
+                    statusKind.containsMatchIn(status) &&
+                    !authorityClaim.containsMatchIn(status)
+                )
 
         fun parse(raw: String): AnswerDataset? {
             if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}' || !boundedNesting(raw)) return null
@@ -287,7 +307,7 @@ internal data class AnswerDataset(
                 return null
             }
             if (legacy && (data.datasetId.isNotEmpty() || data.seriesColors.isNotEmpty() || data.xLabel.isNotEmpty() || data.yLabel.isNotEmpty() || data.yMin != null || data.yMax != null || data.interaction != VisualSpecV2.Interaction() || data.rowSources.isNotEmpty())) return null
-            if (data.valueUnit.length > 24 || data.valueUnit.any(Char::isISOControl) || data.dataStatus !in setOf("", "observed", "calculated", "estimated", "illustrative", "target")) return null
+            if (data.valueUnit.length > 24 || data.valueUnit.any(Char::isISOControl) || !validStatus(data.dataStatus)) return null
             if (legacy && (data.valueUnit.isNotEmpty() || data.dataStatus.isNotEmpty())) return null
             if (data.xUnit.isNotEmpty() && (data.type !in setOf("scatter", "bubble") || !label(data.xUnit, 24))) return null
             if (data.intervalLabel.isNotEmpty() && (data.type !in setOf("interval", "band", "forest") || !label(data.intervalLabel, 80))) return null
@@ -358,26 +378,22 @@ internal data class AnswerDataset(
             if (requiresGraph(currentTask) && capacity >= 2048) {
                 return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
                     """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
-                    "Types: line, step, sparkline or area for ordered trends; stacked-bar or stacked-area for additive same-unit series; lollipop for category comparisons; heatmap for a numeric matrix; radar for comparable nonnegative metrics; histogram for pre-binned counts; waterfall for additive changes; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; bubble uses numeric X,Y,positive size; candlestick uses date, open, high, low, close; bullet uses label, actual, target, minimum, maximum; survival uses ordered time and nonincreasing probabilities from 0 to 1; box uses category, minimum, Q1, median, Q3, maximum; forest uses interval columns; interval or band uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI); band requires ordered categories and at least two rows. Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
+                    "Types: line, step, sparkline or area for ordered trends; stacked-bar or stacked-area for additive same-unit series; lollipop for category comparisons; heatmap for a numeric matrix; radar for comparable nonnegative metrics; histogram for pre-binned counts; waterfall for additive changes; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; bubble uses numeric X,Y,positive size; candlestick uses date, open, high, low, close; bullet uses label, actual, target, minimum, maximum; survival uses ordered time and nonincreasing probabilities from 0 to 1; box uses category, minimum, Q1, median, Q3, maximum; forest uses interval columns; interval or band uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI); band requires ordered categories and at least two rows. Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose. $STATUS_HINT Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
             }
-            if (capacity < 4096) return ""
-            if (!request.containsMatchIn(currentTask)) {
-                if (capacity < 16384 || currentTask.trim().length < 32) return ""
-                return "\nIf retrieved evidence contains useful comparative data, an optional native visual can use a gptmobile-visual fence: " +
-                    """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
-                    "Use metrics for at most six numeric pairs or bars for same-unit numbers. Keep the answer in prose; never invent values or override the requested format."
+            if (capacity < 4096 || !allowsAutomaticVisuals(currentTask)) return ""
+            val relevant = hasDataCue(currentTask)
+            if (!relevant && (capacity < 16384 || currentTask.trim().length < 32)) return ""
+            if (!relevant) {
+                return "\nIf retrieved evidence contains comparable records, include a compact gptmobile-visual fenced JSON table: " +
+                    """{"version":1,"type":"table","title":"…","columns":["Item","Value"],"rows":[["…","…"]]}. """ +
+                    "Use only supported data. Honor the requested format and keep simple answers in prose."
             }
-            if (capacity < 8192) {
-                return "\nOptional data visual: gptmobile-visual fence with " +
-                    """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
-                    "Use metrics for up to six numeric pairs or bars for same-unit comparisons. Numbers are strings; blank means unknown, never zero. Never invent values. Explain the finding and sources in prose; honor the requested format."
-            }
-            return "\nWhen data is clearer visually and the user hasn't specified another format, include a compact gptmobile-visual fenced JSON block: " +
-                """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
-                "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution (donut) for nonnegative parts of a stated total. For ordered trends or grouped comparisons use version 2 with line, area, or grouped-bar and a common valueUnit. Prefer a graph to a table when it makes comparisons clearer. " +
-                "Numbers are unformatted strings; blank means unknown, never zero. Optional units and notes arrays match rows; caption names scope/date and estimates or targets; sources is [{\"title\":\"…\",\"url\":\"https://…\"}]. " +
-                (if (capacity >= 8192) "For chronological events use timeline with date and event columns in chronological order, using only known dates. Places use name, latitude, longitude; sources use title, HTTPS URL; diagram uses two columns from and to. " else "") +
-                "Keep key findings in surrounding prose for speech and fallback. Cite actual evidence; never invent values or imply a chart verifies a claim. Use prose for simple answers."
+            return "\nFor a meaningful comparison, trend or structured lookup, include a compact gptmobile-visual fenced JSON block beside the finding. " +
+                """Example shape: {"version":2,"type":"line","title":"Trend","columns":["Year","Value"],"rows":[["2023","12"],["2024","15"]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
+                "Replace all example labels and values. Use version 2 line for ordered trends or grouped-bar for comparable series with a common valueUnit. $STATUS_HINT " +
+                "Use version 1 without valueUnit or dataStatus for table (exact records or mixed units), bars (same-unit comparisons), metrics (up to six numeric pairs), or distribution (nonnegative parts of a stated whole). " +
+                (if (capacity >= 8192) "For version 1 use overview for label/text pairs, timeline for dated events, places for name/latitude/longitude or diagram for explicit from/to edges. Optional units and notes arrays match the rows. Sources use title and HTTPS url. " else "") +
+                "Numbers are unformatted strings. A blank means unknown, never zero. Never invent values. Cite evidence and explain the finding in prose. Honor the requested format. Use prose alone for simple answers."
         }
 
         private fun csvRows(rows: List<List<String>>): String = rows.joinToString("\r\n", postfix = "\r\n") { row ->

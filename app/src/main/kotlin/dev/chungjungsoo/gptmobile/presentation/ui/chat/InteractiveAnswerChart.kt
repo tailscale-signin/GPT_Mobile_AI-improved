@@ -42,8 +42,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -125,12 +127,13 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
     val scale = remember(data, mode, stackScale) {
         if (mode in setOf("stacked-bar", "stacked-area")) {
             stackScale
-        } else if (data.supportsSeriesChart) {
-            data.seriesScale()
         } else {
-            data.barScale()
+            ChartTransforms.linearScale(data, mode)
         }
     }
+    val positions = remember(data, mode, indices) { ChartTransforms.xPositions(data, mode, indices) }
+    fun nearest(fraction: Float): Int = indices[positions.indices.minBy { abs(positions[it] - fraction) }]
+    val summary = remember(data, mode, indices) { ChartTransforms.trendSummary(data, mode, indices.first(), indices.last()) }
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val palette = ChartAppearance.colors(store.getString("theme", "Adaptive").orEmpty(), dark)
     val colors = if (data.seriesColors.isNotEmpty()) data.seriesColors.map { Color(("FF" + it.drop(1)).toLong(16)) } else palette
@@ -151,6 +154,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
     @Composable
     fun Body(full: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (summary != null) TrendComparison(summary)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 modes.forEach { option ->
                     FilterChip(
@@ -203,16 +207,12 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                     ((kotlin.math.ln(value.toDouble()) - logMin) / (logMax - logMin)).toFloat().coerceIn(0f, 1f)
                 }
             val scaleLabel = if (logValues.isEmpty()) {
-                "${scale.minimum.toPlainString()} to ${scale.maximum.toPlainString()}"
+                ChartTransforms.scaleLabel(scale, data.valueUnit)
             } else {
                 val positives = data.rows.flatMap { it.drop(1).mapNotNull { cell -> AnswerDataset.number(cell) } }
-                "${positives.minOrNull()?.toPlainString()} to ${positives.maxOrNull()?.toPlainString()}"
+                "Log scale: ${positives.minOrNull()?.toPlainString()} to ${positives.maxOrNull()?.toPlainString()} ${data.valueUnit}".trimEnd()
             }
-            Text(
-                (if (logValues.isEmpty()) "Scale: " else "Log scale: ") + scaleLabel +
-                    if (data.valueUnit.isBlank()) "" else " ${data.valueUnit}",
-                style = MaterialTheme.typography.labelSmall
-            )
+            Text(scaleLabel, style = MaterialTheme.typography.labelSmall)
             if (data.yLabel.isNotBlank()) Text(data.yLabel, style = MaterialTheme.typography.labelSmall)
             Canvas(
                 Modifier.fillMaxWidth().height(
@@ -254,26 +254,20 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                             }
                         }
                     }
-                    .pointerInput(indices, mode) {
+                    .pointerInput(data, indices, positions) {
                         if (VisualPreferences.enabled(store, "gestures") && data.interaction.tooltip) {
                             detectTapGestures { touch ->
-                                val fraction = (touch.x / size.width).coerceIn(0f, 0.99999f)
-                                val local = if (mode == "grouped-bar") {
-                                    (fraction * indices.size).toInt()
-                                } else {
-                                    ((fraction * indices.size) - 0.5f).roundToInt()
-                                }
-                                selected = indices[local.coerceIn(indices.indices)]
+                                if (size.width <= 0) return@detectTapGestures
+                                selected = nearest(touch.x / size.width)
                                 if (store.getBoolean("haptics", false)) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
                     }
-                    .pointerInput(indices) {
+                    .pointerInput(data, indices, positions) {
                         if (VisualPreferences.enabled(store, "gestures") && data.interaction.tooltip) {
                             detectHorizontalDragGestures { change, _ ->
                                 if (size.width > 0) {
-                                    val fraction = (change.position.x / size.width).coerceIn(0f, 0.99999f)
-                                    selected = indices[(fraction * indices.size).toInt().coerceIn(indices.indices)]
+                                    selected = nearest(change.position.x / size.width)
                                     change.consume()
                                 }
                             }
@@ -284,11 +278,13 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                 val bottom = size.height - 9.dp.toPx()
                 val height = (bottom - top).coerceAtLeast(1f)
                 val cell = size.width / indices.size
-                fun x(i: Int) = (i + 0.5f) * cell
+                fun x(i: Int) = positions[i] * size.width
                 fun y(value: Float) = bottom - value * height
                 val zero = y(if (logValues.isEmpty()) scale.zero else 0f)
                 for (i in 0..4) drawLine(grid, Offset(0f, y(i / 4f)), Offset(size.width, y(i / 4f)), strokeWidth = 0.7.dp.toPx())
-                drawLine(baseline, Offset(0f, zero), Offset(size.width, zero), strokeWidth = 1.dp.toPx())
+                if (logValues.isEmpty() && ChartTransforms.includesZero(scale)) {
+                    drawLine(baseline, Offset(0f, zero), Offset(size.width, zero), strokeWidth = 1.dp.toPx())
+                }
                 val selX = x(indices.indexOf(selectedIndex))
                 drawLine(foreground.copy(alpha = 0.45f), Offset(selX, top), Offset(selX, bottom), strokeWidth = 1.dp.toPx())
                 active.forEachIndexed { seriesIndex, column ->
@@ -385,7 +381,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
             if (data.xLabel.isNotBlank()) Text(data.xLabel, style = MaterialTheme.typography.labelSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(data.rows[indices.first()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                if (indices.size > 1) Text(data.rows[indices.last()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                if (indices.size > 1) Text(data.rows[indices.last()][0], modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, maxLines = 2)
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (1 until data.columns.size).forEach { column ->
@@ -465,7 +461,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
                     TextButton(onClick = { runCatching { handler.openUri(source.url) } }) { Text(source.title) }
                 }
             }
-            if (!logarithmic && mode in setOf("grouped-bar", "line", "step", "sparkline", "lollipop")) ChartExportController(data, mode, indices, active)
+            if (!logarithmic && mode in setOf("grouped-bar", "line", "step", "sparkline", "lollipop")) ChartExportController(data, mode, indices, active, scale)
             AskAboutChartPoint(data, selectedIndex)
             DatasetRowNote(data, selectedIndex)
         }
@@ -476,9 +472,26 @@ internal fun InteractiveAnswerChart(original: AnswerDataset) {
             Surface(Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Text(data.title, style = MaterialTheme.typography.titleLarge)
+                    if (original.dataStatus.isNotBlank()) Text(original.dataStatus, style = MaterialTheme.typography.bodySmall)
                     Body(true)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TrendComparison(summary: ChartTransforms.TrendSummary) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary.description },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(summary.interval, style = MaterialTheme.typography.labelMedium)
+            Text(summary.values, style = MaterialTheme.typography.titleLarge)
+            Text(summary.change, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

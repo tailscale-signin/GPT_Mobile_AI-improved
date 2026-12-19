@@ -3,8 +3,10 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,9 +25,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
 import dev.chungjungsoo.gptmobile.data.model.VisualPreferences
@@ -46,10 +56,9 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
     val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "timeline", "distribution", "places")
     var visual by rememberSaveable(data) { mutableStateOf(hasVisual && data.type != "table") }
     val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
-    val ordered = remember(data, indices) { indices.map(data.rows::get) }
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(data.title, style = MaterialTheme.typography.titleMedium)
+            Text(data.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             if (data.caption.isNotBlank()) Text(data.caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (data.dataStatus.isNotBlank()) Text("Data status: ${data.dataStatus}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (visual && data.type == "places") {
@@ -62,7 +71,8 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
             } else if (data.type == "sources") {
                 val handler = androidx.compose.ui.platform.LocalUriHandler.current
                 var openFailed by remember(data) { mutableStateOf(false) }
-                ordered.take(limit).forEach { row ->
+                indices.take(limit).forEach { index ->
+                    val row = data.rows[index]
                     TextButton(onClick = { openFailed = runCatching { handler.openUri(row[1]) }.isFailure }) {
                         Text("${row[0]} · ${AnswerDataset.sourceHost(row[1])}")
                     }
@@ -91,46 +101,15 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
             } else if (visual) {
                 AnswerBars(data, indices.take(limit))
             } else {
-                Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    Row {
-                        data.columns.forEachIndexed { index, label ->
-                            val state = when {
-                                column != index -> "Unsorted"
-                                descending -> "Descending"
-                                else -> "Ascending"
-                            }
-                            TextButton(
-                                onClick = {
-                                    descending = column == index && !descending
-                                    column = index
-                                },
-                                modifier = Modifier.width(136.dp).semantics { stateDescription = state }
-                            ) { Text(label + if (column == index) (if (descending) " ↓" else " ↑") else "") }
-                        }
-                    }
-                    indices.take(limit).forEach { index ->
-                        HorizontalDivider()
-                        Row {
-                            data.rows[index].forEachIndexed { cell, value ->
-                                Text(
-                                    if (data.supportsStatisticalChart) {
-                                        data.statisticalValue(index, cell)
-                                    } else if (cell > 0 && data.supportsSeriesChart) {
-                                        data.seriesValue(index, cell)
-                                    } else if (cell == 1 && data.units.isNotEmpty()) {
-                                        data.displayedValue(index)
-                                    } else {
-                                        value.ifBlank { "Not available" }
-                                    },
-                                    Modifier.width(136.dp).padding(6.dp)
-                                )
-                            }
-                        }
-                        DatasetRowNote(data, index)
-                    }
+                val compareValues = VisualPreferences.enabled(store, "automatic") &&
+                    VisualPreferences.enabled(store, "preferGraphs") &&
+                    store.getString("frequency", "Rich") != "Minimal"
+                AnswerDataTable(data, indices.take(limit), column, descending, compareValues) { index ->
+                    descending = column == index && !descending
+                    column = index
                 }
             }
-            if (limit < ordered.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "timeline", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
+            if (limit < indices.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "timeline", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${indices.size - limit} remaining)") }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 if (hasVisual && data.interaction.tableView) {
                     TextButton(onClick = { visual = !visual }) {
@@ -176,6 +155,109 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
                     }
                 }
                 if (openFailed) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** One scroll container keeps headers and values aligned, including at large font scales. */
+@Composable
+internal fun AnswerDataTable(
+    data: AnswerDataset,
+    indices: List<Int>,
+    sortColumn: Int,
+    descending: Boolean,
+    compareValues: Boolean,
+    onSort: (Int) -> Unit
+) {
+    val numeric = remember(data) {
+        data.columns.indices.map { column ->
+            val values = data.rows.map { it[column] }.filter(String::isNotBlank)
+            values.isNotEmpty() && values.all { AnswerDataset.number(it) != null }
+        }
+    }
+    val series = remember(data) { data.supportsSeriesChart }
+    val statistical = remember(data) { data.supportsStatisticalChart }
+    // Compare only a single common-unit column. Sorting and pagination never change the domain.
+    val scale = remember(data, compareValues) {
+        if (compareValues && data.supportsBarChart && data.rows.count { it[1].isNotBlank() } >= 2) data.barScale() else null
+    }
+    val colors = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
+        val minWidth = 112.dp * fontScale.coerceIn(1f, 2f)
+        val cellWidth = if (constraints.hasBoundedWidth) maxOf(minWidth, maxWidth / data.columns.size) else minWidth
+        val rowWidth = cellWidth * data.columns.size
+        Column(Modifier.horizontalScroll(rememberScrollState())) {
+            Row(Modifier.width(rowWidth).background(colors.primaryContainer)) {
+                data.columns.forEachIndexed { index, label ->
+                    val state = when {
+                        sortColumn != index -> "Unsorted"
+                        descending -> "Descending"
+                        else -> "Ascending"
+                    }
+                    TextButton(
+                        onClick = { onSort(index) },
+                        modifier = Modifier.width(cellWidth).semantics {
+                            heading()
+                            stateDescription = state
+                        }
+                    ) {
+                        val arrow = when {
+                            sortColumn != index -> ""
+                            descending -> " ↓"
+                            else -> " ↑"
+                        }
+                        Text(
+                            label + arrow,
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = if (numeric[index]) TextAlign.End else TextAlign.Start
+                        )
+                    }
+                }
+            }
+            indices.forEachIndexed { position, index ->
+                val tint = if (position % 2 == 0) colors.surfaceContainerLow else colors.surfaceContainerHigh
+                Column(Modifier.width(rowWidth).background(tint)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        data.rows[index].forEachIndexed { cell, raw ->
+                            val value = when {
+                                statistical -> data.statisticalValue(index, cell)
+                                cell > 0 && series -> data.seriesValue(index, cell)
+                                cell == 1 && data.units.isNotEmpty() -> data.displayedValue(index)
+                                else -> raw.ifBlank { "Not available" }
+                            }
+                            val bar = if (cell == 1 && scale != null) AnswerDataset.number(raw) else null
+                            val decoration = if (bar != null && scale != null) {
+                                val start = scale.zero
+                                val end = scale.position(bar)
+                                val color = if (bar.signum() < 0) colors.tertiary else colors.primary
+                                Modifier.drawBehind {
+                                    val left = minOf(start, end) * size.width
+                                    val extent = kotlin.math.abs(end - start) * size.width
+                                    drawRect(color.copy(alpha = 0.13f), Offset(left, 0f), Size(extent, size.height))
+                                    val x = start * size.width
+                                    drawLine(colors.outline, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                                }
+                            } else {
+                                Modifier
+                            }
+                            Text(
+                                value,
+                                modifier = Modifier.width(cellWidth).then(decoration).padding(horizontal = 10.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (cell == 0) FontWeight.Medium else FontWeight.Normal,
+                                color = if (raw.isBlank()) colors.onSurfaceVariant else colors.onSurface,
+                                textAlign = if (numeric[cell]) TextAlign.End else TextAlign.Start
+                            )
+                        }
+                    }
+                    if (!data.notes.getOrNull(index).isNullOrBlank()) {
+                        Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) { DatasetRowNote(data, index) }
+                    }
+                }
             }
         }
     }

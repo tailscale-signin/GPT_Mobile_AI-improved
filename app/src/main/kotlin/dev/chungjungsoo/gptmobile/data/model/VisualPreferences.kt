@@ -8,7 +8,7 @@ internal object VisualPreferences {
     val themes = listOf("Adaptive", "Vibrant", "Professional", "Neon", "Pastel", "Monochrome", "Colourblind Accessible")
     val frequencies = listOf("Minimal", "Adaptive", "Rich")
     val switches = listOf(
-        "automatic" to "Automatically generate relevant graphs",
+        "automatic" to "Automatically show relevant tables and charts",
         "preferGraphs" to "Prefer graphs for numeric comparisons",
         "gestures" to "Enable chart gestures",
         "animations" to "Enable chart animations",
@@ -26,42 +26,65 @@ internal object VisualPreferences {
 
     fun instruction(context: Context, request: String, capacity: Int, pro: Boolean = false): String {
         val store = store(context)
-        val layout = if (enabled(store, "automatic") && capacity >= 2048) {
-            AdaptiveAnswerLayout.instruction(request)
-        } else {
-            ""
-        }
-        return layout + visualInstruction(store, request, capacity, pro)
+        return instruction(
+            request,
+            capacity,
+            pro,
+            enabled(store, "automatic"),
+            store.getString("frequency", "Rich") ?: "Rich",
+            enabled(store, "preferGraphs"),
+            enabled(store, "verification")
+        )
     }
 
-    private fun visualInstruction(store: SharedPreferences, request: String, capacity: Int, pro: Boolean): String {
+    internal fun instruction(
+        request: String,
+        capacity: Int,
+        pro: Boolean,
+        automatic: Boolean,
+        frequency: String,
+        preferGraphs: Boolean,
+        verification: Boolean
+    ): String {
         val explicit = AnswerDataset.requiresGraph(request)
-        if (!explicit && !enabled(store, "automatic")) return ""
+        if (!explicit && (!automatic || frequency == "Minimal" || !AnswerDataset.allowsAutomaticVisuals(request))) return ""
         val base = AnswerDataset.instruction(request, capacity)
-        val useProVisual = pro &&
-            !explicit &&
-            base.isNotBlank() &&
-            enabled(store, "preferGraphs") &&
-            AnswerDataset.allowsAutomaticVisuals(request) &&
-            store.getString("frequency", "Rich") != "Minimal"
-        val proVisual = if (useProVisual) {
-            AnswerDataset.proVisualInstruction(capacity)
-        } else {
-            ""
+        val layout = if (!explicit && capacity >= 2048) AdaptiveAnswerLayout.instruction(request) else ""
+        if (base.isBlank()) return layout
+        return buildString {
+            append(layout)
+            append(base)
+            if (explicit || preferGraphs) {
+                append(VisualIntentPlanner.instruction(request))
+            } else {
+                append("\nPrefer tables for numeric comparisons.")
+            }
+            if (!explicit && pro) append(AnswerDataset.proVisualInstruction(capacity))
+            if (!explicit && frequency == "Rich" && capacity >= 8192 && AnswerDataset.hasDataCue(request)) {
+                append("\nAdd a second compact visual only for a distinct insight, such as a small change obscured by a long trend. Do not repeat the same data as a table.")
+            }
+            if (verification && capacity >= 4096) {
+                append("\nRecalculate differences and percentages from displayed values. Preserve denominators, populations and uncertainty.")
+            }
         }
-        val verification = if (enabled(store, "verification") && capacity >= 4096) {
-            "\nRecalculate differences and percentages from the displayed values, state denominators and units, and preserve study populations and uncertainty. Label estimates and conflicts."
-        } else {
-            ""
-        }
-        if (explicit) return base + VisualIntentPlanner.instruction(request) + verification
-        if (base.isBlank()) return proVisual
-        val frequency = store.getString("frequency", "Rich")
-        return when {
-            frequency == "Minimal" -> ""
-            frequency == "Rich" && capacity >= 4096 -> base + proVisual + "\nWhen supported by the evidence, prefer an interactive chart or comparison dashboard. Use separate compact visual blocks for distinct units."
-            !enabled(store, "preferGraphs") -> base
-            else -> base + proVisual + VisualIntentPlanner.instruction(request) + verification + "\nChoose line for ordered trends, grouped bars for comparisons and distribution for parts of a whole. Use prose when data is insufficient."
+    }
+
+    /** The short writer has no room for a full chart schema alongside the answer. */
+    fun instantInstruction(context: Context, request: String, outputTokens: Int): String {
+        val store = store(context)
+        if (!enabled(store, "automatic") || store.getString("frequency", "Rich") == "Minimal") return ""
+        return instantInstruction(request, outputTokens)
+    }
+
+    internal fun instantInstruction(request: String, outputTokens: Int): String {
+        if (!AnswerDataset.allowsAutomaticVisuals(request)) return ""
+        val layout = AdaptiveAnswerLayout.instruction(request)
+        if (outputTokens < 512 || !AnswerDataset.hasDataCue(request) || AnswerDataset.requiresGraph(request)) return layout
+        val table = "\nIf several reliable values benefit from comparison, use one compact Markdown table with units. Never invent missing data."
+        return when (AdaptiveAnswerLayout.plan(request)) {
+            AdaptiveAnswerLayout.Layout.TIMELINE -> layout
+            AdaptiveAnswerLayout.Layout.COMPARISON -> table
+            else -> layout + table
         }
     }
 }

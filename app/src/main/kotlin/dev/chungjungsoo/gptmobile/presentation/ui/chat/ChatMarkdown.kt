@@ -82,6 +82,7 @@ import com.mikepenz.markdown.model.rememberMarkdownState
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
+import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
 import dev.chungjungsoo.gptmobile.ui.component.SandboxedArtifactView
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
@@ -101,6 +102,7 @@ import kotlinx.coroutines.withContext
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownTokenTypes
 
+private const val VISUAL_PENDING = "Preparing visual…"
 private const val CLIPBOARD_LABEL_CODE = "code"
 private const val STREAM_FADE_DURATION_MS = 1_000L
 private const val STREAM_FADE_TICK_MS = 50L
@@ -561,6 +563,15 @@ private fun ChatMarkdownContent(
                 var visibleRows by remember(tableSource, model.node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) tableLines.size else 12) }
                 val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
                 val firstPageEnd = remember(tableLines, model.node.startOffset) { model.node.startOffset + tableLines.take(14).sumOf { it.length + 1 } }
+                val bandedRows = remember(tableLines, model.node.startOffset, visibleRows) {
+                    val offsets = mutableSetOf<Int>()
+                    var offset = model.node.startOffset
+                    for (index in 0 until minOf(tableLines.size, visibleRows + 2)) {
+                        if (index >= 3 && index % 2 == 1) offsets.add(offset)
+                        offset += tableLines[index].length + 1
+                    }
+                    offsets
+                }
                 val remainingRows = (tableLines.count { it.isNotBlank() } - 2 - visibleRows).coerceAtLeast(0)
                 val settings = annotatorSettings(
                     LocalMarkdownTypography.current.textLink,
@@ -581,7 +592,7 @@ private fun ChatMarkdownContent(
                         },
                         rowBlock = { tableContent, row, tableWidth, style ->
                             if (row.startOffset < visibleEnd) {
-                                MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, firstAppearanceAddsLines = row.startOffset < firstPageEnd)
+                                MeasuredMarkdownTableRow(tableContent, row, tableWidth, style, settings, firstAppearanceAddsLines = row.startOffset < firstPageEnd, banded = row.startOffset in bandedRows)
                             }
                         }
                     )
@@ -624,18 +635,34 @@ private fun ChatMarkdownContent(
                         val cleanLang = language?.trim()?.lowercase()
                         val isHtmlOrSvg = cleanLang == "html" || cleanLang == "htm" || cleanLang == "svg"
                         val visualFence = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.isVisualFence(cleanLang)
-                        val pendingCard = visualFence && streaming && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
-                        val dataset = remember(cleanLang, code, pendingCard) {
-                            if (visualFence && !pendingCard) {
+                        val unfinished = visualFence && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
+                        val dataset = remember(cleanLang, code, unfinished) {
+                            if (visualFence && !unfinished) {
                                 dev.chungjungsoo.gptmobile.data.model.AnswerDocumentV2.visual(cleanLang, code, code)?.dataset
                             } else {
                                 null
                             }
                         }
-                        if (pendingCard) {
-                            Text("Preparing answer preview…", style = MaterialTheme.typography.bodySmall)
+                        if (unfinished && streaming) {
+                            Text(VISUAL_PENDING, style = MaterialTheme.typography.bodySmall)
                         } else if (dataset != null) {
                             AnswerDatasetCard(dataset)
+                        } else if (visualFence) {
+                            var showOriginal by remember(code) { mutableStateOf(false) }
+                            Column {
+                                Text(
+                                    if (unfinished) "The visual is incomplete." else "This visual could not be displayed.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                TextButton(onClick = { showOriginal = !showOriginal }) {
+                                    Text(if (showOriginal) "Hide original data" else "Show original data")
+                                }
+                                if (showOriginal) {
+                                    CodeBlockWithCopy(code = code, language = language, onCopyCode = copyCodeToClipboard) {
+                                        HighlightedCodeContent(code, language, style, isDarkTheme, it.node.startOffset)
+                                    }
+                                }
+                            }
                         } else if (isHtmlOrSvg) {
                             SandboxedArtifactView(
                                 title = cleanLang.uppercase(),
@@ -768,7 +795,10 @@ private fun ChatMarkdownContent(
 
             Box(Modifier.heightIn(min = if (awaitingContent) minimumPendingHeight else 0.dp), propagateMinConstraints = true) {
                 if (formattingFailed || parserTimedOut || parserFailed) {
-                    val fallbackContent = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                    val fallbackContent = remember(content, streaming) {
+                        val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                        if (streaming) AnswerDatasetProjection.streamingPreview(source, VISUAL_PENDING) else AnswerDatasetProjection.markdown(source)
+                    }
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
                     val fallbackPages = remember(fallbackContent) { paragraphPageRanges(fallbackContent) }
                     var visibleFallbackPages by remember(contentIdentity, completeContent) { mutableIntStateOf(if (completeContent) fallbackPages.size else 1) }
@@ -803,7 +833,10 @@ private fun ChatMarkdownContent(
                         if (awaitingContent && streaming && content.isNotBlank()) {
                             // Show the current display text while the Markdown parser prepares
                             // the same snapshot. Never display provider reasoning here.
-                            val visible = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                            val visible = remember(content) {
+                                val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                                AnswerDatasetProjection.streamingPreview(source, VISUAL_PENDING)
+                            }
                             val plain = rememberPrivacyProtectedText(
                                 remember(visible) { AnnotatedString(visible) },
                                 sourceText = visible

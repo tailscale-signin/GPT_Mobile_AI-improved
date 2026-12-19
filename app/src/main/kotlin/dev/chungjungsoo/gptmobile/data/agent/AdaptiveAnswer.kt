@@ -27,11 +27,6 @@ internal object AdaptiveAnswer {
     }
 
     fun precision(request: String): String {
-        val layout = dev.chungjungsoo.gptmobile.data.model.AdaptiveAnswerLayout.instruction(request)
-        return precisionHint(request) + layout
-    }
-
-    private fun precisionHint(request: String): String {
         val target = when {
             request.length > 240 || request.count { it == '?' } > 1 -> return ""
             comparison.containsMatchIn(request) -> "100–250"

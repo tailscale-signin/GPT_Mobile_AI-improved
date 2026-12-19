@@ -14,6 +14,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -47,6 +49,26 @@ class InteractiveResponseInstrumentedTest {
         valueUnit = "ms",
         datasetId = java.util.UUID.randomUUID().toString()
     )
+
+    @Test fun mixedProjectionFencesBecomeTwoPlotsAndATableWithSortableValues() {
+        val history = """{"version":2,"type":"line","title":"Population","columns":["Year","Estimate"],"rows":[["1950","2.49"],["2024","8.16"],["2080","10.28"]],"valueUnit":"billion people","dataStatus":"estimated through 2024; UN medium projection from 2025 onward"}"""
+        val projection = """{"version":2,"type":"line","title":"After the peak","columns":["Year","People"],"rows":[["2080","10.28"],["2100","10.19"]],"valueUnit":"billion people","dataStatus":"UN medium projection; approximate rounded values"}"""
+        val reply = "Growth\n\n```gptmobile-visual\n$history\n```\n\nDecline\n\n```gptmobile-visual\n$projection\n```"
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { ChatMarkdown(reply, animateStreaming = false) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("answer_chart_plot").fetchSemanticsNodes().size == 2 }
+        compose.onNodeWithText("Data status: UN medium projection; approximate rounded values").assertExists()
+        compose.onNodeWithText("gptmobile-visual", substring = true).assertDoesNotExist()
+        compose.onAllNodesWithText("View table")[1].performScrollTo().performClick()
+        compose.onNodeWithText("People").performScrollTo().performClick()
+        compose.onNodeWithText("People ↑").assertExists()
+        compose.onNodeWithText("10.19 billion people").assertExists()
+        compose.onNodeWithText("View chart").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("answer_chart_plot").fetchSemanticsNodes().size == 2 }
+    }
 
     @Test fun chartTapAndLegendUpdateValuesAndQuestionsRequireExplicitDraftConfirmation() {
         var draft: String? = null

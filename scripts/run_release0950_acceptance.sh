@@ -459,6 +459,7 @@ for test in (
 ):
     check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
 for test in (
+    'mixedProjectionFencesBecomeTwoPlotsAndATableWithSortableValues',
     'chartTapAndLegendUpdateValuesAndQuestionsRequireExplicitDraftConfirmation',
     'chartExportRoundTripsPngSvgAndWorkbookForTheSelectedWindow',
     'designSearchUndoAndImplementationPreserveOnlyMatchesAndTheirDependencies',

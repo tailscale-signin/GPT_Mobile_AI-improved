@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments
 import dev.chungjungsoo.gptmobile.data.agent.CombinedMarkdownFrame
-import dev.chungjungsoo.gptmobile.data.agent.CombinedMarkdownPaging
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -155,7 +154,7 @@ internal fun BoundedInlineAssistantDocument(
                     // Compare attribution off the UI thread. A changed full-answer
                     // string or palette does not invalidate unchanged page bytes.
                     val passageRevision = (prior?.passageRevision ?: 0) + if (prior?.wording?.passages != presentation?.passages) 1 else 0
-                    InlineDocumentSnapshot(body, CombinedMarkdownPaging.frames(body, ASSISTANT_RENDER_PAGE_CHARACTERS).toList(), presentation, replacement, passageRevision).also { prior = it }
+                    InlineDocumentSnapshot(body, inlineAssistantFrames(body), presentation, replacement, passageRevision).also { prior = it }
                 }
             }.collect { value = it }
         }

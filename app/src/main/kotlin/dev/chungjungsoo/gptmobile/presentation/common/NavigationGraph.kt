@@ -536,8 +536,8 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
 // A destination can still be composed during a pop after its graph owner has
 // been removed. Accessing its ViewModelStore then throws on the main thread.
 @androidx.compose.runtime.Composable
-private fun settingsGraphViewModel(navController: NavHostController): SettingViewModelV2? {
-    val owner = remember(navController) {
+private fun settingsGraphViewModel(navController: NavHostController, entry: androidx.navigation.NavBackStackEntry): SettingViewModelV2? {
+    val owner = remember(navController, entry) {
         runCatching { navController.getBackStackEntry(Route.SETTING_ROUTE) }.getOrNull()
     } ?: return null
     val lifecycleState by owner.lifecycle.currentStateFlow.collectAsState()
@@ -561,8 +561,8 @@ fun NavGraphBuilder.settingNavigation(
                 onDiagnostics = { navController.navigate(Route.DEBUG_DIAGNOSTICS) }
             )
         }
-        composable(Route.SETTINGS) {
-            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
+        composable(Route.SETTINGS) { entry ->
+            val settingViewModel = settingsGraphViewModel(navController, entry) ?: return@composable
             val toolState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()
             val githubConnection = dev.chungjungsoo.gptmobile.presentation.ui.setting.gitHubModeConnection(toolState)
             SettingScreen(
@@ -681,8 +681,8 @@ fun NavGraphBuilder.settingNavigation(
                 initialTab = entry.arguments?.getString("tab")?.toIntOrNull() ?: 0
             )
         }
-        composable(Route.ADVANCED_SETTINGS + "?focus={focus}", arguments = listOf(navArgument("focus") { defaultValue = "" })) {
-            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
+        composable(Route.ADVANCED_SETTINGS + "?focus={focus}", arguments = listOf(navArgument("focus") { defaultValue = "" })) { entry ->
+            val settingViewModel = settingsGraphViewModel(navController, entry) ?: return@composable
             AdvancedSettingsScreen(
                 viewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
@@ -708,8 +708,8 @@ fun NavGraphBuilder.settingNavigation(
                 onOpenAuditGatewayProfile = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) }
             )
         }
-        composable(Route.DEBUG_DIAGNOSTICS + "?focus={focus}", arguments = listOf(navArgument("focus") { defaultValue = "" })) {
-            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
+        composable(Route.DEBUG_DIAGNOSTICS + "?focus={focus}", arguments = listOf(navArgument("focus") { defaultValue = "" })) { entry ->
+            val settingViewModel = settingsGraphViewModel(navController, entry) ?: return@composable
             DebugDiagnosticsScreen(
                 settingViewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
@@ -721,8 +721,8 @@ fun NavGraphBuilder.settingNavigation(
                 onOpenAuditGatewayProfile = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) }
             )
         }
-        composable(Route.AI_PLATFORMS) {
-            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
+        composable(Route.AI_PLATFORMS) { entry ->
+            val settingViewModel = settingsGraphViewModel(navController, entry) ?: return@composable
             AiPlatformsScreen(
                 settingViewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
@@ -744,7 +744,7 @@ fun NavGraphBuilder.settingNavigation(
             Route.PROVIDER_CONNECTION_SETTINGS,
             arguments = listOf(navArgument("connectionUid") { type = NavType.StringType })
         ) { backStackEntry ->
-            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
+            val settingViewModel = settingsGraphViewModel(navController, backStackEntry) ?: return@composable
             ProviderConnectionSettingsScreen(
                 connectionUid = backStackEntry.arguments?.getString("connectionUid").orEmpty(),
                 settingViewModel = settingViewModel,
@@ -753,8 +753,8 @@ fun NavGraphBuilder.settingNavigation(
                 onOpenProfile = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", uid)) }
             )
         }
-        composable(Route.ADD_PLATFORM) {
-            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
+        composable(Route.ADD_PLATFORM) { entry ->
+            val settingViewModel = settingsGraphViewModel(navController, entry) ?: return@composable
             val providerConnections by settingViewModel.providerConnections.collectAsStateWithLifecycle()
             val profiles by settingViewModel.platformState.collectAsStateWithLifecycle()
             val reusableLabels = remember(profiles) {
@@ -853,7 +853,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.MCP_MARKETPLACE) { entry ->
-            val settings = settingsGraphViewModel(navController) ?: return@composable
+            val settings = settingsGraphViewModel(navController, entry) ?: return@composable
             val profiles by settings.platformState.collectAsStateWithLifecycle()
             var installedName by remember { mutableStateOf<String?>(null) }
             val uiState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()

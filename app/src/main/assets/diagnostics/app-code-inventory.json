@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a399440fb636d8a57303c4d66aaf024f80af36210d58c066417debd40f11fff1",
+  "source_digest": "3c8c1898357aabca40b7869c557e487f3c3d639008181410877ec5a9d1e0944c",
   "file_count": 4136,
   "indexed_line_count": 737328,
   "line_coverage_available": false,
@@ -19207,7 +19207,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "cf3046a7d3ade161b0ffbb6ff7990555251aafdf40e43564412da90d2d4de279",
+      "sha256": "66ae647988f57077e0811c96261a475462c03bff754a866a11f7f12646496ff6",
       "indexed_lines": 1021
     },
     {

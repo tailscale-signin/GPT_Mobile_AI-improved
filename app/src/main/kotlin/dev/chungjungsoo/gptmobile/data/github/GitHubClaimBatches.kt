@@ -18,6 +18,22 @@ internal object GitHubClaimBatches {
 
     data class Request(val payload: String, val requirementIds: Set<String>, val maxClaims: Int = MAX_CLAIMS)
 
+    /** Bind reusable model work to its task, candidate and criterion contract.
+     * Receipt freshness is checked separately before a saved batch is reused.
+     * Catalog size and window position can change as unrelated evidence arrives.
+     */
+    fun intentDigest(request: Request): String {
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject
+            ?: error("Invalid claim extraction request")
+        val intentFields = setOf(
+            "task", "requirements", "candidate", "candidate_role", "candidate_policy",
+            "review_state", "review_state_policy", "claim_selection", "claim_limit", "specialist_advice"
+        )
+        val intent = JsonObject(payload.filterKeys { it in intentFields }.toSortedMap())
+        val ids = JsonArray(request.requirementIds.sorted().map(::JsonPrimitive))
+        return GitHubEvidenceBook.digest("github.claim-intent.v1|" + request.maxClaims + "|" + ids + "|" + intent)
+    }
+
     internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
     internal val invalidKinds = setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED")
 

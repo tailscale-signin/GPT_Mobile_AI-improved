@@ -14,6 +14,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubClaimBatchesTest {
+    @Test fun intentIdentityTracksTaskCandidateAndCriteriaButNotUnrelatedEvidence() {
+        fun digest(payload: String, limit: Int = 8) =
+            GitHubClaimBatches.intentDigest(GitHubClaimBatches.Request(payload, setOf("r"), limit))
+        val original = """{"task":"Review PR","candidate":"Claim A","requirements":[{"id":"r","text":"Check head"}],"catalog":[{"id":"old"}],"batch":1}"""
+        val moreEvidence = original.replace("old", "new").replace("batch", "window")
+        assertEquals(digest(original), digest(moreEvidence))
+        assertFalse(digest(original) == digest(original.replace("Claim A", "Claim B")))
+        assertFalse(digest(original) == digest(original.replace("Review PR", "Publish PR")))
+        assertFalse(digest(original) == digest(original.replace("Check head", "Check base")))
+        assertFalse(digest(original) == digest(original, 1))
+    }
+
     @Test fun schemaCorrectionPreservesRequirementsCatalogAndCandidateWithoutQuotingInvalidOutput() {
         val payload = Json.parseToJsonElement("""{"claim_limit":1,"requirements":[{"id":"r"}],"catalog":[{"receipt_id":"exact","result":{"value":43}}],"candidate":"Unverified text"}""").jsonObject
         val original = GitHubClaimBatches.Request(payload.toString(), setOf("r"), maxClaims = 1)

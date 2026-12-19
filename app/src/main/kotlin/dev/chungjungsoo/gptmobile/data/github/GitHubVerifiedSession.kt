@@ -3141,6 +3141,7 @@ internal class GitHubVerifiedSession(
         }
         val saved = evidence.retainedClaimExtraction()
         val savedBatches = (saved?.get("batches") as? JsonArray).orEmpty()
+        val batchIntents = requests.map(GitHubClaimBatches::intentDigest)
         val savedRequirementIds = (saved?.get("batch_requirement_ids") as? JsonArray).orEmpty().map { value ->
             (value as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }.toSet()
         }
@@ -3149,6 +3150,9 @@ internal class GitHubVerifiedSession(
         requests.forEachIndexed { index, request ->
             val priorIndex = if (samePlan) index else savedRequirementIds.indexOfFirst { it == request.requirementIds }
             val prior = savedBatches.getOrNull(priorIndex) as? JsonObject ?: return@forEachIndexed
+            // Legacy checkpoints have no per-batch intent. Only the exact full
+            // plan can establish their identity; matching criterion IDs alone cannot.
+            if (!samePlan && prior["extraction_intent"] != JsonPrimitive(batchIntents[index])) return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
             val stillValid = samePlan ||
                 withContext(computationDispatcher) {
@@ -3164,7 +3168,12 @@ internal class GitHubVerifiedSession(
         val batchRepairs = requests.mapIndexed { index, request ->
             if (completed[index] != null) null else GitHubClaimRepair.retained(request, saved?.get("batch_repairs"), index, requests.size, samePlan)
         }.toMutableList()
-        suspend fun saveBatches(pending: Boolean) = evidence.retainClaimBatches(context, plan, draft, completed, requirementIds, pending, singleClaimBatch, batchRepairs)
+        suspend fun saveBatches(pending: Boolean) {
+            val bound = completed.mapIndexed { index, batch ->
+                batch?.let { JsonObject(it + ("extraction_intent" to JsonPrimitive(batchIntents[index]))) }
+            }
+            evidence.retainClaimBatches(context, plan, draft, bound, requirementIds, pending, singleClaimBatch, batchRepairs)
+        }
         val attempt = GitHubClaimExtraction.Attempt()
         suspend fun failed(
             code: String,

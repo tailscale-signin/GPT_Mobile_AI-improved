@@ -2835,7 +2835,7 @@ class GitHubVerifiedSessionTest {
         assertTrue((events.last() as ProviderEvent.Failed).errorCode != "GITHUB_EXTRACTION_OUTPUT_LIMIT")
     }
 
-    @Test fun currentSessionReviewReusesVerifiedClaimsAndReextractsOnlyStalePrCiBatch() = runBlocking {
+    @Test fun legacyReviewWithoutBatchIntentReextractsBeforeReusingClaims() = runBlocking {
         var clock = 1_000L
         val stored = mutableMapOf<String, JsonObject>()
         val book = GitHubEvidenceBook(
@@ -2907,10 +2907,13 @@ class GitHubVerifiedSessionTest {
             evidence = book,
             task = task,
             inputLimit = { 16_384 },
-            openVerifier = { prompt ->
+            openVerifier = verifier@{ prompt ->
                 val request = Json.parseToJsonElement(prompt).jsonObject
                 extractedBatches += (request["batch"] as JsonPrimitive).content.toInt()
-                require(extractedBatches.last() == 2) { "Only the stale PR/CI batch should be extracted again" }
+                if (extractedBatches.last() == 1) {
+                    return@verifier answer("""{"claims":[{"kind":"fact","receipt_id":"$freshPrId","pointer":"/data/number","value":42}],"requirement_claims":{},"acceptance":{},"questions":[]}""")
+                }
+                require(extractedBatches.last() == 2)
                 answer(
                     """{"claims":[{"kind":"fact","receipt_id":"$freshPrId","pointer":"/data/title","value":"Current title"},{"kind":"fact","receipt_id":"$freshCiId","pointer":"/data/workflow_runs/0/conclusion","value":"success"}],"requirement_claims":{},"acceptance":{},"questions":[]}"""
                 )
@@ -2924,7 +2927,7 @@ class GitHubVerifiedSessionTest {
 
         session.streamRound(emptyList(), emptyList()).toList()
 
-        assertEquals(listOf(2), extractedBatches)
+        assertEquals(listOf(1, 2), extractedBatches)
         val retained = requireNotNull(book.retainedClaimExtraction())
         val batches = retained.getValue("batches").jsonArray
         assertEquals("/data/number", batches[0].jsonObject.getValue("claims").jsonArray.single().jsonObject.getValue("pointer").toString().trim('"'))

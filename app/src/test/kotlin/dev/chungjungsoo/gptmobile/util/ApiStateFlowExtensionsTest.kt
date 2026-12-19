@@ -535,16 +535,16 @@ class ApiStateFlowExtensionsTest {
         assertEquals("## New findings\n\nApproval is still required.", dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.text(answer))
     }
 
-    @Test fun longGithubWorkKeepsABoundedProgressPresentation() = runBlocking {
+    @Test fun longGithubWorkKeepsEveryProgressPreviewWithStableIds() = runBlocking {
         var timeline = emptyList<AssistantTimelineItem>()
         flow {
             emit(ApiState.GitHubRoundStarted)
             repeat(200) { emit(ApiState.ProgressCheckpoint("Step $it " + "x".repeat(5000))) }
             emit(ApiState.Error("Stopped"))
         }.collectApiStateUpdates(onUpdate = { _, _, items -> timeline = items })
-        assertEquals(48, timeline.count { it.progressCheckpoint })
+        assertEquals(200, timeline.count { it.progressCheckpoint })
         assertTrue(timeline.filter { it.progressCheckpoint }.all { it.content.length <= 4000 })
-        assertEquals(48, timeline.filter { it.progressCheckpoint }.mapNotNull { it.progressId }.distinct().size)
+        assertEquals(200, timeline.filter { it.progressCheckpoint }.mapNotNull { it.progressId }.distinct().size)
     }
 
     @Test fun typedProviderLimitSurvivesReducerWithoutLosingPartialOutput() = runBlocking {

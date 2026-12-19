@@ -429,13 +429,17 @@ private class StreamingMessageBuffer(
                 previous != null && previous.content == item.content.take(1200) && previous.modelAuthored == item.modelAuthored && previous.outputLineage == item.outputLineage
             }
             if (!duplicate) {
-                timeline += item.copy(content = item.content.take(1200), progressCheckpoint = true, progressSequence = ++progressSequence)
+                timeline += item.copy(
+                    content = item.content.take(1200),
+                    progressCheckpoint = true,
+                    progressId = item.progressId ?: java.util.UUID.randomUUID().toString(),
+                    progressSequence = ++progressSequence
+                )
                 timelineVersion++
             }
             chunk.preview?.takeIf(String::isNotBlank)?.let { preview ->
                 appendProgress(preview, modelAuthored = false)
             }
-            boundGitHubProgress()
         } else {
             val existing = timeline.indexOfFirst { it.statusSummary }
             if (existing < 0) {
@@ -464,7 +468,13 @@ private class StreamingMessageBuffer(
         for (index in timeline.indices) {
             val item = timeline[index]
             if (item.type == AssistantTimelineItemType.TEXT) {
-                timeline[index] = item.copy(type = AssistantTimelineItemType.NOTICE, content = item.content.take(4000), progressCheckpoint = true, modelAuthored = true)
+                timeline[index] = item.copy(
+                    type = AssistantTimelineItemType.NOTICE,
+                    content = item.content.take(4000),
+                    progressCheckpoint = true,
+                    progressId = item.progressId ?: java.util.UUID.randomUUID().toString(),
+                    modelAuthored = true
+                )
             }
         }
         contentSnapshot = null
@@ -473,7 +483,6 @@ private class StreamingMessageBuffer(
         hasPrivacyReceipt = false
         contentLineage.reset()
         githubRoundAwaitingAnswer = false
-        boundGitHubProgress()
         timelineVersion++
     }
 
@@ -487,17 +496,6 @@ private class StreamingMessageBuffer(
         if (!githubProgress) return
         flushTimelineText()
         timelineVersion++
-    }
-
-    private fun boundGitHubProgress() {
-        if (!githubProgress) return
-        // Keep complete activity previews available when the conversation is restored.
-        for (index in timeline.indices) {
-            val item = timeline[index]
-            if (item.progressCheckpoint && item.progressId == null) {
-                timeline[index] = item.copy(progressId = java.util.UUID.randomUUID().toString())
-            }
-        }
     }
 
     fun appendDelegation(chunk: ApiState.DelegationText) {
@@ -627,7 +625,6 @@ private class StreamingMessageBuffer(
             if (previous?.content == current && previous.progressSequence == progressSequence) return
             val item = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = current, progressCheckpoint = true, progressId = liveKey, progressSequence = ++progressSequence)
             if (index < 0) timeline += item else timeline[index] = item
-            boundGitHubProgress()
             timelineVersion++
             return
         }
@@ -645,10 +642,10 @@ private class StreamingMessageBuffer(
                 content = if (githubProgress) text.take(4000) else text,
                 progressCheckpoint = true,
                 modelAuthored = modelAuthored,
+                progressId = if (githubProgress) java.util.UUID.randomUUID().toString() else null,
                 progressSequence = if (githubProgress) ++progressSequence else null
             )
         }
-        boundGitHubProgress()
         timelineVersion += 1
     }
 

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "20d190a0154a8018bb3eebcbb1f93de0812e9a0fb88a7159e10743488382e26d",
+  "source_digest": "54e0ef7d65c3797506e10487ae05519f8c0deba89f9e8d06406f77c6cd518b17",
   "file_count": 4141,
-  "indexed_line_count": 738551,
+  "indexed_line_count": 738548,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -37,7 +37,7 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 78,
-      "indexed_line_count": 9344
+      "indexed_line_count": 9341
     },
     {
       "id": "chat_ui",
@@ -24121,8 +24121,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/ApiStateFlowExtensions.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "0925b8ad8a4ae832d7e7b9b4c201077be8423f5e2828e5c4f2171a16906834d8",
-      "indexed_lines": 956
+      "sha256": "5828e2f609523a67e3af8c6c3302135b02e25f7c3a50448802de72e47d73f82c",
+      "indexed_lines": 953
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AssistantMessageUtils.kt",

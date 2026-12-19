@@ -10058,7 +10058,20 @@ class ChatRepositoryImpl(
                         runEvent.result.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
                         !runEvent.result.dispatched
                     val choiceProgress = "Choice saved. Waiting for your decision."
-                    dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_RESULT, successful = if (waitingForChoice) null else !runEvent.result.isError, toolCallId = runEvent.call.callId.takeIf { it == runEvent.result.callId })
+                    val toolOutcome = dev.chungjungsoo.gptmobile.data.diagnostics.classifyJournalToolOutcome(
+                        identityMatches = runEvent.call.callId == runEvent.result.callId,
+                        pending = waitingForChoice,
+                        dispatched = runEvent.result.dispatched,
+                        error = runEvent.result.isError,
+                        budgetExhausted = runEvent.result.outputBudgetExhausted || runEvent.result.toolCallBudgetExhausted || runEvent.result.combinedWorkBudgetExhausted
+                    )
+                    dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(
+                        runId,
+                        dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_RESULT,
+                        successful = toolOutcome.successful,
+                        toolCallId = runEvent.call.callId.takeIf { it == runEvent.result.callId },
+                        toolOutcome = toolOutcome
+                    )
                     trace.finish(runEvent.call, runEvent.result)?.let { emit(it) }
                     if (waitingForChoice) {
                         emit(ApiState.ProgressCheckpoint(choiceProgress))

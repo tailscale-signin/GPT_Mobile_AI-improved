@@ -46,4 +46,20 @@ class RunJournalToolCoverageTest {
         assertEquals(1L, snapshot.unidentifiedEvents)
         assertTrue(snapshot.identityLimitReached)
     }
+
+    @Test
+    fun outcomesDistinguishDeferredAndBudgetStopsFromSuccessfulTransport() {
+        fun outcome(identity: Boolean = true, pending: Boolean = false, dispatched: Boolean = true, error: Boolean = false, budget: Boolean = false) =
+            classifyJournalToolOutcome(identity, pending, dispatched, error, budget)
+        assertEquals(JournalToolOutcome.SUCCEEDED, outcome())
+        assertEquals(true, outcome().successful)
+        assertEquals(JournalToolOutcome.IDENTITY_MISMATCH, outcome(identity = false))
+        assertEquals(JournalToolOutcome.PENDING, outcome(pending = true, dispatched = false))
+        assertEquals(JournalToolOutcome.NOT_DISPATCHED, outcome(dispatched = false))
+        assertEquals(null, outcome(dispatched = false).successful)
+        assertEquals(JournalToolOutcome.BUDGET_EXHAUSTED, outcome(budget = true))
+        assertEquals(false, outcome(budget = true).successful)
+        assertEquals(JournalToolOutcome.FAILED, outcome(error = true))
+        assertEquals(false, outcome(error = true).successful)
+    }
 }

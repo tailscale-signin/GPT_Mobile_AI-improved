@@ -86,7 +86,8 @@ data class RunDiagnosticEvent(
     val taskProgress: TaskProgressObservation? = null,
     val searchEffort: SearchEffortReceipt? = null,
     /** Run-scoped hash of the tool call ID. Historical events have no correlation. */
-    val toolCallDigest: String? = null
+    val toolCallDigest: String? = null,
+    val toolOutcome: String? = null
 )
 
 const val RUN_EVENT_SCHEMA = 10
@@ -404,7 +405,8 @@ internal class RunDiagnosticJournal(
         outputOrigin: OutputOrigin = OutputOrigin.UNKNOWN,
         taskProgress: TaskProgressObservation? = null,
         searchEffort: SearchEffortReceipt? = null,
-        toolCallId: String? = null
+        toolCallId: String? = null,
+        toolOutcome: JournalToolOutcome? = null
     ): RunDiagnosticEvent? {
         if (!enabled && kind !in minimalKinds && searchEffort == null) {
             disabledSuppressed.incrementAndGet()
@@ -470,6 +472,7 @@ internal class RunDiagnosticJournal(
             observeInvocationActivity(runId, kind, invocationId)
             val event = RunDiagnosticEvent(
                 eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = System.nanoTime(), kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort,
+                toolOutcome = toolOutcome?.name?.takeIf { kind == RunDiagnosticKind.TOOL_RESULT },
                 toolCallDigest = toolCallId
                     ?.takeIf { kind in setOf(RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT) && it.isNotBlank() && it.length <= 512 }
                     ?.let { crashIdentityHash("tool_call:$runId", it) }

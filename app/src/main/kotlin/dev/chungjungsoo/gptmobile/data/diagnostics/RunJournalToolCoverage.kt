@@ -2,6 +2,39 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import kotlinx.serialization.Serializable
 
+/** Execution outcome is independent of whether a tool returned a transport response. */
+@Serializable
+internal enum class JournalToolOutcome {
+    SUCCEEDED,
+    FAILED,
+    BUDGET_EXHAUSTED,
+    NOT_DISPATCHED,
+    PENDING,
+    IDENTITY_MISMATCH;
+
+    val successful: Boolean?
+        get() = when (this) {
+            SUCCEEDED -> true
+            FAILED, BUDGET_EXHAUSTED -> false
+            NOT_DISPATCHED, PENDING, IDENTITY_MISMATCH -> null
+        }
+}
+
+internal fun classifyJournalToolOutcome(
+    identityMatches: Boolean,
+    pending: Boolean,
+    dispatched: Boolean,
+    error: Boolean,
+    budgetExhausted: Boolean
+): JournalToolOutcome = when {
+    !identityMatches -> JournalToolOutcome.IDENTITY_MISMATCH
+    pending -> JournalToolOutcome.PENDING
+    budgetExhausted -> JournalToolOutcome.BUDGET_EXHAUSTED
+    error -> JournalToolOutcome.FAILED
+    !dispatched -> JournalToolOutcome.NOT_DISPATCHED
+    else -> JournalToolOutcome.SUCCEEDED
+}
+
 /** Correlates retained journal observations only. Missing events do not establish execution failure. */
 @Serializable
 internal data class RunJournalToolCoverageSnapshot(

@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageReadHealthTest {
+    @Test fun halfOpenAllowsOneProbeAndIgnoresLateResultsFromEarlierReaders() {
+        var time = -1000L
+        val health = PageReadHealth { time }
+        val early = requireNotNull(health.acquire("example"))
+        val late = requireNotNull(health.acquire("example"))
+        health.timeout(early)
+        health.timeout(late)
+        // Two failures from the closed circuit open it.
+        time = 19_000
+        val probe = requireNotNull(health.acquire("EXAMPLE"))
+        assertFalse(health.available("example"))
+        assertEquals(null, health.acquire("example"))
+        health.success(late, 100)
+        assertFalse(health.available("example"))
+        health.timeout(probe)
+        health.release(probe)
+        assertFalse(health.available("example"))
+        time = 59_000
+        val recovery = requireNotNull(health.acquire("example"))
+        health.success(recovery, 100)
+        health.release(recovery)
+        assertTrue(health.available("example"))
+    }
+
     @Test fun timeoutsOpenOnlyTheAffectedHostAndRecoverAfterCooldown() {
         var time = 0L
         val health = PageReadHealth { time }

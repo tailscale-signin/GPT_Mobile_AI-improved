@@ -137,7 +137,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt":"1d213dd5771ef28c75c846d910a71642d48e7f3e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt":"67550e55fb76ca89a111894f6f76ceeba0654b3a",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt":"22717ecbddf6179d39034e5fa3d21f204fc45d6b",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt":"10941afadb3f6de0b3bca38f72aa3928843cf211",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt":"1df3719703709a633ac188dd65fad21efed7bfa4",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt":"f684c136b41affb50e45a5a15c152a65e968efbf",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolCallBroker.kt":"07765cb89ed51f56aac3a2ddc006f81e5796b649",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedToolRetention.kt":"20a0f92ace4bfdff65a2758c1557594355bb20d1",

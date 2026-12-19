@@ -167,12 +167,21 @@ class ReadUrlTool(
             return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
         }
         val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
-        if (!health.available(start.host)) return sourceUnavailable(callId, "This host has timed out repeatedly. Choose another source.", "HOST_COOLDOWN", null)
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
+        // A content read may need a nested robots lookup on the same host.
+        // Its parent already owns the recovery probe.
+        val healthLease = if (metadata) {
+            null
+        } else {
+            health.acquire(start.host)
+                ?: return sourceUnavailable(callId, "This host is cooling down or already has a recovery probe. Choose another source.", "HOST_COOLDOWN", null)
+        }
         if (!metadata && policy?.reservePage() == false) {
+            healthLease?.let(health::release)
             return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
         }
         if (!metadata && !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
+            healthLease?.let(health::release)
             return AgentToolResult(callId, ToolResultContent.Text("Shared retrieval page allowance reached."), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
         }
         var responseReceived = false
@@ -200,9 +209,9 @@ class ReadUrlTool(
                 }
             }
             if (acquired == null) {
-                health.timeout(start.host)
+                healthLease?.let(health::timeout)
             } else if (!acquired.isError) {
-                health.success(start.host, (System.nanoTime() - started) / 1_000_000)
+                healthLease?.let { health.success(it, (System.nanoTime() - started) / 1_000_000) }
             }
             acquired ?: error(callId, "Read URL failed: page deadline reached. Choose another source.", true, requestSent = null)
         } catch (exception: CancellationException) {
@@ -249,13 +258,15 @@ class ReadUrlTool(
             recordFailure(start, "dns", exception.javaClass.simpleName, null)
             error(callId, "Read URL failed: DNS lookup could not resolve the hostname. Check the URL and network connection.")
         } catch (exception: java.net.SocketTimeoutException) {
-            health.timeout(start.host)
+            healthLease?.let(health::timeout)
             recordFailure(start, "timeout", exception.javaClass.simpleName, null)
             error(callId, "Read URL failed: the website timed out. Try another source.", true, requestSent = null)
         } catch (exception: Exception) {
             val failure = SearchTransportFailure.from(exception)
             recordFailure(start, failure.phase, exception.javaClass.simpleName, failure.code)
             error(callId, "Read URL failed: ${failure.message}", failure.requestSent != false, requestSent = failure.requestSent, code = failure.code)
+        } finally {
+            healthLease?.let(health::release)
         }
         if (!responseReceived || !result.isError) return result
         // A later redirect precheck cannot undo a completed request or refund its work.

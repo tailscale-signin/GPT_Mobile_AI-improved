@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1af9d2f1ad15d55df3ac39ddf42dd87402458b94fe4d78d8f341f194a58aefb2",
+  "source_digest": "451d6e01959c7c6b5c09782d06e303a86be8daeffcf2fad138c08ec93fde0947",
   "file_count": 4141,
-  "indexed_line_count": 738665,
+  "indexed_line_count": 738707,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31582
+      "indexed_line_count": 31593
     },
     {
       "id": "mcp_plugins",
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 170,
-      "indexed_line_count": 23244
+      "indexed_line_count": 23275
     },
     {
       "id": "memory_and_rag",
@@ -4157,8 +4157,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "133633c8c486054ffabba724bf499470356ad2b0ed70305db0bc6757295c25de",
-      "indexed_lines": 941
+      "sha256": "16cc7054bf101812571ca3a1ec2121652d532a264722a8e459ac1d994cf50bf3",
+      "indexed_lines": 952
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/RecoveryBindingGrant.kt",
@@ -16267,8 +16267,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTimeouts.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "29919353e3a2d93e005fb2a17d1a32f256cd4d789cd787f6456d8f1b0e0dc268",
-      "indexed_lines": 91
+      "sha256": "fb2a71a77d72f2d74d6c9a63d1287d1938e19088a8448fc3bd65bd4f947ab5c2",
+      "indexed_lines": 122
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkScheduler.kt",

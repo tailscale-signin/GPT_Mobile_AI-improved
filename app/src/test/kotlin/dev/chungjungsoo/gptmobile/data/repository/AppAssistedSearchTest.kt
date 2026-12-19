@@ -119,6 +119,42 @@ class AppAssistedSearchTest {
         assertEquals(0, policy.usedSearches)
     }
 
+    @Test fun historicalStatusFallbackIsNarrowAndNeverClaimsVerification() = runBlocking {
+        val cases = listOf(
+            "Did Orion Example die?" to true,
+            "Is Orion Example dead?" to true,
+            "Current weather in Toronto" to false,
+            "Is Orion Example dead? Verify with sources" to false,
+            "Did Orion Example die? Explain the circumstances" to false,
+            "Search online for Orion Example" to false
+        )
+        for ((question, allowed) in cases) {
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val packet = kotlinx.coroutines.withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = question, platformType = null)),
+                    emptyList(),
+                    mockk(),
+                    "historical-fallback",
+                    2200,
+                    events::add,
+                    policy
+                ) { AppAssistedSearch.Readiness.AGGREGATE_NOT_CREATED }
+            }
+            assertEquals(question, allowed, state.historicalStatusFallbackAllowed)
+            assertTrue(question, requireNotNull(packet).contains(SearchTaskRecovery.noSourceInstruction(allowed)))
+            assertTrue(question, state.searchFailureFallback)
+            assertEquals(0, policy.usedSearches)
+            assertFalse(events.any { it is ApiState.Error })
+            assertEquals(
+                if (allowed) "QUALIFIED_HISTORICAL_STATUS_RESPONSE_UNASSESSED" else "QUALIFIED_NO_SOURCE_RESPONSE",
+                state.deliveryOutcome(true)
+            )
+        }
+    }
+
     @Test fun unavailableSearchDoesNotEmitSuccessfulCompletion() = runBlocking {
         val events = mutableListOf<ApiState>()
         val result = AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for launch news", platformType = null)), emptyList(), mockk(), "test", 2200, events::add) {

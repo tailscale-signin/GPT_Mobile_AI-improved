@@ -56,6 +56,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var preparedEvidence: String = ""
     var settledReadOnlyAnswer: Boolean = false
     var searchFailureFallback: Boolean = false
+    var historicalStatusFallbackAllowed: Boolean = false
     var searchFailureCode: String? = null
     var recoveryDecision: TaskRecoveryDecision? = null
     private var previousNanos: Long? = null
@@ -74,6 +75,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     }
 
     fun deliveryOutcome(delivered: Boolean): String = when {
+        delivered && searchFailureFallback && historicalStatusFallbackAllowed -> "QUALIFIED_HISTORICAL_STATUS_RESPONSE_UNASSESSED"
         delivered && searchFailureFallback -> "QUALIFIED_NO_SOURCE_RESPONSE"
         !delivered -> "PARTIAL_OR_UNAVAILABLE"
         evidenceReceipt?.unresolvedReasons?.isNotEmpty() == true -> "ANSWER_WITH_PARTIAL_SEARCH_EVIDENCE"
@@ -83,7 +85,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     fun recordDelivery(runId: String, event: ApiState) {
         if (!attempted || event !is ApiState.Done && event !is ApiState.Error) return
         val delivered = event is ApiState.Done && visible && (sourceCount > 0 || searchFailureFallback)
-        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "TASK_OUTCOME · run=$runId · retrievalAttempted=$attempted · evidenceSources=$sourceCount · answerDelivered=$delivered · outcome=${deliveryOutcome(delivered)} · searchFailureCode=${searchFailureCode ?: "NONE"} · evidenceStatus=${evidenceReceipt?.evidenceStatus ?: "NOT_MEASURED"} · pagesRead=${evidenceReceipt?.pagesRead ?: -1} · publisherGroups=${evidenceReceipt?.publisherCount ?: -1} · factualVerification=not_established_by_transport")
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "TASK_OUTCOME · run=$runId · retrievalAttempted=$attempted · evidenceSources=$sourceCount · answerDelivered=$delivered · outcome=${deliveryOutcome(delivered)} · searchFailureCode=${searchFailureCode ?: "NONE"} · evidenceStatus=${evidenceReceipt?.evidenceStatus ?: "NOT_MEASURED"} · pagesRead=${evidenceReceipt?.pagesRead ?: -1} · publisherGroups=${evidenceReceipt?.publisherCount ?: -1} · questionResolution=NOT_ASSESSED · factualVerification=not_established_by_transport")
     }
 }
 
@@ -398,6 +400,7 @@ internal object AppAssistedSearch {
         state?.preparedEvidence = ""
         state?.settledReadOnlyAnswer = false
         state?.searchFailureFallback = false
+        state?.historicalStatusFallbackAllowed = false
         state?.searchFailureCode = null
         state?.recoveryDecision = null
         if (policy?.searchAllowed == false || offline(question(messages))) {
@@ -406,6 +409,10 @@ internal object AppAssistedSearch {
             policy?.plannedPages(0)
             return null
         }
+        // An implicit, self-contained status question may receive narrowly qualified historical knowledge.
+        // Explicit verification, compound requests, attachments and follow-ups retain the evidence requirement.
+        state?.historicalStatusFallbackAllowed = instantCandidate(messages) &&
+            IntelligenceExecutionPolicy.atomicLookup(question(messages))
         val search = tools.firstOrNull {
             it.modelToolName == "web_search" && (policy?.sequential != true || it.tool.coordinatesChildWork)
         }
@@ -434,7 +441,7 @@ internal object AppAssistedSearch {
                             )
                         )
                         policy.observedEvidence(receipt)
-                        state?.sourceCount = retained.sources.size
+                        state?.sourceCount = retainedSources.size
                         state?.evidenceReceipt = receipt
                         state?.recoveryDecision = TaskRecoveryDecision.REUSE_FRESH_EVIDENCE
                         state?.preparedEvidence = evidence
@@ -442,7 +449,7 @@ internal object AppAssistedSearch {
                         return evidence
                     }
                 }
-                val evidence = limitationEvidence(task, readiness.guidance, "SEARCH_AGGREGATE_UNAVAILABLE")
+                val evidence = limitationEvidence(task, readiness.guidance, "SEARCH_AGGREGATE_UNAVAILABLE", state?.historicalStatusFallbackAllowed == true)
                 state?.searchFailureFallback = true
                 state?.searchFailureCode = "SEARCH_AGGREGATE_UNAVAILABLE"
                 state?.recoveryDecision = TaskRecoveryDecision.QUALIFIED_ANSWER
@@ -455,7 +462,7 @@ internal object AppAssistedSearch {
                         false
                     )
                 )
-                emit(ApiState.Notice("Search could not be prepared. I’ll explain the limitation.", persistent = false))
+                emit(ApiState.Notice("Search could not be prepared. Continuing with a qualified response.", persistent = false))
                 return evidence
             }
             emit(unavailable(readiness))
@@ -652,7 +659,7 @@ internal object AppAssistedSearch {
             }
             val capacity = maxCharacters.coerceAtLeast(0)
             val deliveryGuidance = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
-                "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. Distinguish reported history from established causes. Cite each distinct finding and respect explicit requests for brevity.\n"
+                "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. Distinguish reported history from established causes. Cite each distinct finding and respect explicit requests for brevity. Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful.\n"
             } else if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP) {
                 "Include relevant background, chronology and disagreements supported by the collected passages. Cite distinct findings.\n"
             } else {
@@ -1027,12 +1034,13 @@ internal object AppAssistedSearch {
         return first + ranked.filterNot { it in first }
     }
 
-    private fun limitationEvidence(task: String, message: String, failureCode: String): String = buildString {
+    private fun limitationEvidence(task: String, message: String, failureCode: String, allowHistoricalStatus: Boolean): String = buildString {
         appendLine("Research acquisition result: no usable source evidence was obtained.")
         appendLine("Original request: ${task.take(1200)}")
         appendLine("Observed outcome: $message")
         appendLine("Failure code: $failureCode")
-        append("Answer with this limitation and a practical next step. Do not answer the requested factual or current question from memory, invent or cite sources, or claim research completed.")
+        appendLine("Do not claim research completed or cite sources that were not obtained.")
+        append(SearchTaskRecovery.noSourceInstruction(allowHistoricalStatus))
     }
 
     private suspend fun unavailableSearch(
@@ -1081,12 +1089,12 @@ internal object AppAssistedSearch {
         state?.recoveryDecision = decision
         if (fallbackAllowed) {
             val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
-            val fallback = limitationEvidence(task, message, failureCode)
+            val fallback = limitationEvidence(task, message, failureCode, state?.historicalStatusFallbackAllowed == true)
             state?.cachedStatus = null
             state?.searchFailureFallback = true
             state?.searchFailureCode = failureCode
             state?.preparedEvidence = fallback
-            emit(ApiState.Notice("Search did not return usable sources. I’ll report that limitation without guessing.", persistent = false))
+            emit(ApiState.Notice("Search did not return usable sources. Continuing with a qualified response.", persistent = false))
             return fallback
         }
         emit(

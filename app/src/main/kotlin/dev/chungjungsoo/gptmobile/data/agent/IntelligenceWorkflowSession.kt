@@ -262,7 +262,7 @@ internal class IntelligenceWorkflowSession(
                 }
                 val reviewKey = "review:$candidateDigest:$evidenceDigest"
                 val focus = if ("FOCUSED_EVIDENCE_REVIEW" in policy.limitReasons) {
-                    " Check whether the answer includes distinct, relevant findings from the available sources. Trace shared origins, preserve dates and scope, and flag contradictions or missing decisive evidence. Give corrections keyed to affected claims and source IDs. Avoid repeated findings and unrelated context."
+                    " Check whether the answer includes distinct, relevant findings from the available sources. Trace shared origins, preserve dates and scope, and flag contradictions or missing decisive evidence. Give corrections keyed to affected claims and source IDs. Preserve supported existing findings when adding material missing context; prioritize distinct evidence, not length. Avoid repeated findings and unrelated context."
                 } else {
                     ""
                 }
@@ -725,7 +725,11 @@ internal class IntelligenceWorkflowSession(
                                 }
                             }
                             is ProviderEvent.Usage -> {
-                                if (event.finishReason?.lowercase() in LIMITED_FINISHES) outputLimited = true
+                                val finish = event.finishReason?.lowercase()
+                                if (finish in LIMITED_FINISHES) {
+                                    outputLimited = true
+                                    reasons += if (finish == "content_filter") "ADVISORY_CONTENT_FILTER" else "ADVISORY_OUTPUT_LIMIT"
+                                }
                                 event.invocationId?.let { observedId ->
                                     if (invocationId != null && invocationId != observedId) {
                                         failed = true

@@ -940,6 +940,7 @@ class IntelligenceWorkflowSessionTest {
                     val reviewEvents = review.streamRound(emptyList(), emptyList()).toList()
                     assertEquals(listOf("draft answer"), reviewEvents.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
                     assertEquals(0, review.receipt().completedChecks)
+                    assertTrue((if (limit == "content_filter") "ADVISORY_CONTENT_FILTER" else "ADVISORY_OUTPUT_LIMIT") in review.receipt().unresolvedReasons)
                     val stages = reviewFixture.saved?.get("stages") as JsonArray
                     val retained = stages.map { it.jsonObject }.single { it.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }
                     assertEquals("FAILED", retained.text("status"))

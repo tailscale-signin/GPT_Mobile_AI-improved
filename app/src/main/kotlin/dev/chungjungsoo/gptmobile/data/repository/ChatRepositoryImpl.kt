@@ -3499,7 +3499,8 @@ class ChatRepositoryImpl(
                         if (timing?.searchFailureFallback == true) {
                             requestPlatform = requestPlatform.withSystemPrompt(
                                 systemPrompt = requestPlatform.systemPrompt.orEmpty() +
-                                    "\nThe app-assisted web search returned no usable sources. Do not repeat the same web_search route or answer current/factual claims from memory. You may use a different already-authorized tool only when it can provide independent evidence within the accepted budget. If no independent evidence is obtained, explain that the answer could not be verified, state the observed search limitation, and give a practical retry step. Cite only sources actually returned by tools."
+                                    "\nThe app-assisted web search returned no usable sources. Do not repeat the same web_search route. You may use a different already-authorized tool only when it can provide independent evidence within the accepted budget. Cite only sources actually returned by tools. " +
+                                    SearchTaskRecovery.noSourceInstruction(timing.historicalStatusFallbackAllowed)
                             )
                         }
                         val postSearchStarted = System.nanoTime().takeIf { appSearchRequested }

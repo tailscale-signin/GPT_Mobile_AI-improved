@@ -372,6 +372,7 @@ object StagedDiagnosticCapture {
         val start = savedSession?.long("startedAtMillis") ?: now
         val published = savedSession?.get("publishedArchive") as? JsonObject
         require(published?.get("handedOff") != JsonPrimitive(false)) { "DIAGNOSTIC_ARCHIVE_HANDOFF_PENDING" }
+        require(savedSession?.get("requiresFreshEvidence") != JsonPrimitive(true)) { "NEW_CAPTURE_REQUIRED" }
         val nextPart = stages.any { it.resumableRecords } && published != null
         val archivePart = (savedSession?.long("archivePart") ?: 1L) + if (nextPart) 1 else 0
         val previousArchive = if (nextPart) published else savedSession?.get("previousArchive") as? JsonObject
@@ -526,8 +527,10 @@ object StagedDiagnosticCapture {
         val complete = receipts.all { it.text("status") in setOf("COMPLETED", "EMPTY") }
         val usefulRecords = receipts.sumOf { it.long("evidenceRecords") ?: 0 }
         val emptyCritical = receipts.any { it["critical"] == JsonPrimitive(true) && (it.long("evidenceRecords") ?: 0) == 0L }
-        val needsAttention = !complete || emptyCritical || usefulRecords == 0L
-        val sourceLimitReview = DiagnosticCaptureRecovery.onlySourceLimits(receipts)
+        val preflight = DiagnosticEvidencePreflight.summary(receipts)
+        val newCapture = preflight?.get("newCaptureRequired") == JsonPrimitive(true)
+        val needsAttention = newCapture || !complete || emptyCritical || usefulRecords == 0L
+        val sourceLimitReview = !newCapture && DiagnosticCaptureRecovery.onlySourceLimits(receipts)
         val retry = needsAttention && !sourceLimitReview
         val continuationAvailable = options.resumable && receipts.any { it["resumableRecords"] == JsonPrimitive(true) && it["collectionCompleted"] != JsonPrimitive(true) && it["cursor"] is JsonObject }
         val retryableCollectionFailure = options.resumable && receipts.any { it["collectionCompleted"] == JsonPrimitive(false) && it.text("omissionReason") in setOf("SOURCE_IO_FAILURE", "SOURCE_CAPTURE_FAILURE", "CAPTURE_CANCELLED", "JAVA_HEAP_PRESSURE") }
@@ -555,6 +558,7 @@ object StagedDiagnosticCapture {
             put("stageBytePolicy", "Ordinary stages use maxStageBytes. Cursor-backed stages automatically stream successive bounded records within maxArchiveBytes, then continue in the next archive part; earlier parts are referenced by digest, not duplicated.")
             val completedStageCount = receipts.count { it.text("status") in setOf("COMPLETED", "EMPTY") }
             put("captureCompletionPercent", completedStageCount * 100 / receipts.size)
+            preflight?.let { put("exportPreflight", it) }
             put("captureCompletionBasis", "Stages collected or explicitly referenced without omissions divided by requested stages; this is not the percentage of application history captured. Earlier archive parts remain required where referenced.")
             put(
                 "missingEvidence",
@@ -600,6 +604,7 @@ object StagedDiagnosticCapture {
                     retry && continuationAvailable -> "Resume with this sessionId and unchanged source identity. Cursor-backed stages export the next tail without repeating an earlier part; keep earlier archives identified by previousArchive and continuedFrom digests. Reduced-memory retry is available."
                     retry && retryableCollectionFailure -> "Resume this session to retry failed collectors; completed stages remain referenced. Source evidence that was never recorded still requires a new capture after reproduction."
                     sourceLimitReview -> "No unfinished cursor is available."
+                    newCapture -> "New capture required. Check application recording before reproducing the issue. Invocation rows depend on separate local recording and accounting, independent of network diagnostics. Starting a new capture cannot restore missing history. Keep this archive and its linked parts."
                     retry -> "No unfinished cursor is available. Missing or disabled source evidence cannot be recovered by resuming this snapshot. Enable the relevant recorder, reproduce the issue, then start a new capture. Retain this archive as evidence of what was available."
                     else -> "All requested stages reached a recorded terminal state; source completeness remains bounded by retention."
                 } + if (DiagnosticCaptureRecovery.hasSourceLimits(receipts)) " ${DiagnosticCaptureRecovery.SOURCE_LIMIT_GUIDANCE}" else ""
@@ -660,6 +665,7 @@ object StagedDiagnosticCapture {
                 put("retryRecommended", retry)
                 put("resumable", manifest.getValue("resumable"))
                 put("recoveryAction", manifest.getValue("recoveryAction"))
+                put("requiresFreshEvidence", newCapture && manifest["resumable"] == JsonPrimitive(false))
                 put("archivePart", archivePart)
                 put("previousArchive", previousArchive ?: JsonNull)
                 put(
@@ -840,7 +846,7 @@ object StagedDiagnosticCapture {
             is IOException -> "SOURCE_IO_FAILURE"
             else -> "SOURCE_CAPTURE_FAILURE"
         }
-        val summary = if (destination.isFile) measure(destination, options.maxArchiveBytes) else FileMeasure(0, 0, digestText(""))
+        val summary = if (destination.isFile) measure(destination, options.maxArchiveBytes) else FileMeasure(0, 0, digestText(""), readability = DiagnosticEvidencePreflight.forFile(stage.fileName)?.counts())
         check(summary.bytes == bytes && summary.records == records) { "DIAGNOSTIC_STAGE_VALIDATION_FAILED" }
         val memoryAfter = options.memorySampler()
         val receipt = buildJsonObject {
@@ -875,6 +881,7 @@ object StagedDiagnosticCapture {
             put("bytes", bytes)
             put("sha256", summary.sha256)
             put("recordChainSha256", summary.recordChainSha256)
+            summary.readability?.let { put("readability", it) }
             put("startedAtMillis", started)
             put("completedAtMillis", System.currentTimeMillis())
             put("durationMillis", (System.nanoTime() - startedNanos).coerceAtLeast(0) / 1_000_000)
@@ -966,7 +973,7 @@ object StagedDiagnosticCapture {
                             it["retryRecommended"] == JsonPrimitive(false) &&
                             it["recoveryAction"] == JsonPrimitive(DiagnosticCaptureRecovery.SOURCE_LIMIT_REVIEW_REQUIRED)
                         it.text("sourceIdentityHash") == expected &&
-                            (handoffPending || !sourceReviewOnly && (it["captureCompleted"] != JsonPrimitive(true) || it["retryRecommended"] == JsonPrimitive(true)))
+                            (handoffPending || it["requiresFreshEvidence"] != JsonPrimitive(true) && !sourceReviewOnly && (it["captureCompleted"] != JsonPrimitive(true) || it["retryRecommended"] == JsonPrimitive(true)))
                     }
                     ?.let { folder.name to (it.long("updatedAtMillis") ?: 0) }
             }.maxByOrNull { it.second }?.first
@@ -986,7 +993,7 @@ object StagedDiagnosticCapture {
                     manifest = Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
                     observed[entry.name] = FileMeasure(bytes.size.toLong(), 0, "")
                 } else {
-                    observed[entry.name] = measure(zip, remaining)
+                    observed[entry.name] = measure(zip, remaining, fileName = entry.name)
                 }
                 remaining -= observed.getValue(entry.name).bytes
                 require(remaining >= 0) { "DIAGNOSTIC_ARCHIVE_BYTE_LIMIT" }
@@ -1008,6 +1015,10 @@ object StagedDiagnosticCapture {
             require(expectedBytes >= 0 && expectedRecords >= 0 && evidence in 0..expectedRecords)
             val actual = requireNotNull(observed[name]) { "MISSING_DIAGNOSTIC_STAGE" }
             require(actual.bytes == expectedBytes && actual.records == expectedRecords && actual.sha256 == row.text("sha256")) { "DIAGNOSTIC_STAGE_MISMATCH" }
+            if ("exportPreflight" in saved) {
+                require(row["readability"] == actual.readability) { "DIAGNOSTIC_READABILITY_MISMATCH" }
+                require(row.text("recordChainSha256") == actual.recordChainSha256) { "DIAGNOSTIC_RECORD_CHAIN_MISMATCH" }
+            }
             val status = row.text("status")
             require(status in setOf("COMPLETED", "EMPTY", "PARTIAL", "FAILED"))
             require(status != "COMPLETED" || expectedRecords > 0) { "EMPTY_DIAGNOSTICS_CANNOT_BE_COMPLETE" }
@@ -1026,9 +1037,15 @@ object StagedDiagnosticCapture {
         // Archives written before this additive field remain readable. When present,
         // its counts and availability must match the immutable section receipts.
         saved["invocationCoverage"]?.let { require(it == DiagnosticInvocationCoverage.stage(rows.firstOrNull { row -> row.text("id") == "invocations" })) { "DIAGNOSTIC_INVOCATION_COVERAGE_MISMATCH" } }
-        val needsAttention = !complete || emptyCritical || count == 0L
+        val newCapture = saved["exportPreflight"]?.let {
+            require(it == DiagnosticEvidencePreflight.summary(rows)) { "DIAGNOSTIC_PREFLIGHT_MISMATCH" }
+            require(saved.long("captureCompletionPercent") == rows.count { row -> row.text("status") in setOf("COMPLETED", "EMPTY") } * 100L / rows.size)
+            it.jsonObject["newCaptureRequired"] == JsonPrimitive(true)
+        } == true
+        if (newCapture && saved["resumable"] == JsonPrimitive(false)) require(saved.text("recoveryAction") == "NEW_CAPTURE_REQUIRED")
+        val needsAttention = newCapture || !complete || emptyCritical || count == 0L
         saved["needsAttention"]?.let { require(it == JsonPrimitive(needsAttention)) { "DIAGNOSTIC_ATTENTION_STATE_MISMATCH" } }
-        val expectedRetry = needsAttention && !DiagnosticCaptureRecovery.onlySourceLimits(rows)
+        val expectedRetry = newCapture || needsAttention && !DiagnosticCaptureRecovery.onlySourceLimits(rows)
         // Legacy v1 archives used retryRecommended for every incomplete section,
         // including source omissions that collection cannot recover. Keep those
         // archives readable while new manifests distinguish review from retry.
@@ -1097,7 +1114,7 @@ object StagedDiagnosticCapture {
         val name = requireNotNull(row.text("fileName"))
         require(safeFile.matches(name))
         val measured = measure(File(session, name), 256L * 1024 * 1024)
-        measured.bytes == row.long("bytes") && measured.records == row.long("records") && measured.sha256 == row.text("sha256")
+        measured.bytes == row.long("bytes") && measured.records == row.long("records") && measured.sha256 == row.text("sha256") && measured.readability == row["readability"]
     }.getOrDefault(false)
 
     private fun validProgressFile(file: File, progress: JsonObject): Boolean = runCatching {
@@ -1127,11 +1144,12 @@ object StagedDiagnosticCapture {
         }
     }
 
-    private data class FileMeasure(val bytes: Long, val records: Long, val sha256: String, val recordChainSha256: String = digestText(""))
+    private data class FileMeasure(val bytes: Long, val records: Long, val sha256: String, val recordChainSha256: String = digestText(""), val readability: JsonObject? = null)
 
-    private fun measure(file: File, limit: Long): FileMeasure = file.inputStream().use { measure(it, limit) }
+    private fun measure(file: File, limit: Long): FileMeasure = file.inputStream().use { measure(it, limit, fileName = file.name) }
 
-    private fun measure(input: java.io.InputStream, limit: Long, stopAfter: Long? = null): FileMeasure {
+    private fun measure(input: java.io.InputStream, limit: Long, stopAfter: Long? = null, fileName: String? = null): FileMeasure {
+        val preflight = DiagnosticEvidencePreflight.forFile(fileName)
         val digest = MessageDigest.getInstance("SHA-256")
         val lineDigest = MessageDigest.getInstance("SHA-256")
         var chain = digestText("")
@@ -1150,17 +1168,21 @@ object StagedDiagnosticCapture {
             var lineStart = 0
             for (index in 0 until count) {
                 if (buffer[index] == '\n'.code.toByte()) {
+                    preflight?.append(buffer, lineStart, index, complete = true)
                     lineDigest.update(buffer, lineStart, index - lineStart)
                     chain = digestText("$chain:${hex(lineDigest.digest())}")
                     records++
                     lineStart = index + 1
                 }
             }
-            if (lineStart < count) lineDigest.update(buffer, lineStart, count - lineStart)
+            if (lineStart < count) {
+                preflight?.append(buffer, lineStart, count, complete = false)
+                lineDigest.update(buffer, lineStart, count - lineStart)
+            }
             if (count > 0) last = buffer[count - 1].toInt()
         }
         require(bytes == 0L || last == '\n'.code) { "INCOMPLETE_DIAGNOSTIC_RECORD" }
-        return FileMeasure(bytes, records, hex(digest.digest()), chain)
+        return FileMeasure(bytes, records, hex(digest.digest()), chain, preflight?.counts())
     }
 
     private fun binaryDigest(file: File): String = file.inputStream().use { input ->

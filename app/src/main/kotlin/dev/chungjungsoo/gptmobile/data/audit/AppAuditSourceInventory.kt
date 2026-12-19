@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "86a27f3b109664a95df0bbbd4b179fd5aade2625fd501967bbacd0f7b1197b87"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "7b80aea9c89521361dc95614a11a563106dc72a86e06a077b510d1965f7a1b50"
-    val fileCount: Int = 4176
-    val lineCount: Int = 746445
+    val sourceDigest: String = "5fd4a6203e7188fd4a6c6d1a2a3704eda4705b61f7e8ec17a6d4f3d5c502f2a8"
+    val fileCount: Int = 4178
+    val lineCount: Int = 747017
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,7 +28,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9444),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 771, 135321),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 771, 135443),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 211, 9562),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 364, 72242),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 132, 32092),
@@ -43,7 +43,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("research", "Research and source acquisition", 173, 23642),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5303),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 118, 17899),
-        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 145, 23265),
+        AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 147, 23715),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 198, 35711),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 60, 8817),
         AppAuditSourceArea("voice_and_media", "Voice and media", 293, 51083),

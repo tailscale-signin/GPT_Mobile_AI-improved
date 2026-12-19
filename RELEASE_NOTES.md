@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 19 · Comparison recovery and intelligence diagnostics
+
+- Interaction reviews start with a file inventory. If a large response fails, the reviewer can traverse changed directories at the saved revisions. Partial observations keep their scope and outstanding criteria.
+- Simple factual questions use smaller review budgets. Research can reuse eligible public evidence within the same project when memory and route permissions allow. Clearing memory invalidates pending reuse.
+- ULTRA remains off by default. AI Profile Settings can assign specialists or use the selected profile. Independent checks still require independent reviewers.
+- The Status dashboard separates measured work from missing usage. Diagnostic exports report whether critical logs and invocation records are readable.
+- The optional Gateway mirror comparison requires an authorized local checkout and explicit server enablement. It does not fetch missing objects.
+- These are candidate changes. Test Android installation, private Gateway access, signed upgrades and local inference on supported hardware before release. The host trials do not establish live latency improvements or device readiness.
+
 ## December 19 · ULTRA, research and response controls
 
 - Assign a planner, analyst and critic in AI Profile Settings. ULTRA checks model access and spending limits before dispatch and sends specialist findings to the primary model for synthesis.

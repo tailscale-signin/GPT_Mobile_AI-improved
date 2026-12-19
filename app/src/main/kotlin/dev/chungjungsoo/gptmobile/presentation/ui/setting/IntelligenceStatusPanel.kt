@@ -27,78 +27,75 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchRoutingPolicy
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceObservation
-import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind
+import dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceHealth
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
-import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-
-private data class IntelligenceObservation(
-    val receipt: SearchEffortReceipt,
-    val inputTokens: Long?,
-    val outputTokens: Long?,
-    val elapsedMillis: Long?
-)
+import kotlinx.coroutines.withContext
 
 /** Displays retained observations for the supplied runs only. Missing measurements remain unknown. */
 @Composable
-internal fun IntelligenceStatusPanel(runIds: Set<String>) {
+internal fun IntelligenceStatusPanel(runIds: Set<String>, invocations: List<ModelInvocation> = emptyList(), paused: Boolean = false) {
     val ids = remember(runIds) { runIds.toSet() }
-    var samples by remember(ids) { mutableStateOf(emptyList<IntelligenceObservation>()) }
+    var dashboard by remember(ids) { mutableStateOf<IntelligenceHealth?>(null) }
     var selected by remember(ids) { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<IntelligenceEffort?>(null) }
     var previewLevel by remember { mutableStateOf(IntelligenceEffort.PRO) }
     var previewProvider by remember { mutableStateOf(true) }
     var previewAlternative by remember { mutableStateOf(true) }
     var previewEvidence by remember { mutableStateOf(true) }
-    val health by SearchServiceHealth.observations.collectAsState()
+    val latestHealth by SearchServiceHealth.observations.collectAsState()
+    val health = if (paused) remember(ids) { latestHealth } else latestHealth
+    val byModel = remember(ids, invocations) {
+        invocations.filter { it.parentRunId in ids }.distinctBy { it.id }
+            .groupBy { it.model.ifBlank { "Unknown model" } }
+            .entries.sortedByDescending { it.value.size }.take(4)
+    }
     var observedNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(ids) {
-        while (true) {
+    LaunchedEffect(ids, paused) {
+        while (!paused) {
             observedNow = System.currentTimeMillis()
             try {
                 val journal = RunDiagnostics.journal
-                val events = if (ids.isEmpty() || journal == null) emptyList() else journal.snapshot(ids, eventLimit = 512).events
-                val latest = events.filter { it.searchEffort != null }
-                    .groupBy { it.runId }
-                    .mapNotNull { (runId, group) ->
-                        val receipt = group.maxWithOrNull(compareBy({ it.capturedAtMillis }, { it.sequence }))?.searchEffort ?: return@mapNotNull null
-                        val runEvents = events.filter { it.runId == runId }
-                        val invocations = runEvents.filter { it.invocationId != null }.groupBy { it.invocationId }.values
-                        fun tokens(input: Boolean): Long? {
-                            val values = invocations.map { rows ->
-                                rows.sortedWith(compareBy({ it.capturedAtMillis }, { it.sequence }))
-                                    .mapNotNull { if (input) it.inputTokens else it.outputTokens }.lastOrNull()
-                            }
-                            if (values.isEmpty() || values.any { it == null }) return null
-                            return values.filterNotNull().fold(0L) { total, value -> total + value.coerceAtMost(Long.MAX_VALUE - total) }
-                        }
-                        val end = runEvents.filter { it.kind == RunDiagnosticKind.RUN_TERMINAL }.maxByOrNull { it.capturedAtMillis }
-                        val start = end?.let { terminal ->
-                            runEvents.filter { it.kind == RunDiagnosticKind.INPUT_PERSISTED && it.processSession == terminal.processSession }
-                                .minByOrNull { it.monotonicNanos ?: Long.MAX_VALUE }
-                        }
-                        val elapsed = start?.monotonicNanos?.let { first -> end?.monotonicNanos?.takeIf { it >= first }?.let { (it - first) / 1_000_000L } }
-                        IntelligenceObservation(receipt, tokens(true), tokens(false), elapsed)
-                    }.take(50)
-                samples = latest
+                val snapshot = if (ids.isEmpty() || journal == null) null else withContext(Dispatchers.IO) { journal.snapshot(ids, eventLimit = 512) }
+                dashboard = snapshot?.let { withContext(Dispatchers.Default) { IntelligenceHealth.from(it) } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                samples = emptyList()
+                dashboard = null
             }
             delay(5_000)
         }
     }
-    val filtered = samples.filter { filter == null || it.receipt.effort == filter }
+    val filtered = dashboard?.observations.orEmpty().filter { filter == null || it.receipt.effort == filter }
     val index = selected.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Intelligence control center", style = MaterialTheme.typography.titleMedium)
+        IntelligenceHealthDashboard(dashboard, paused)
+        if (byModel.isNotEmpty()) {
+            Text("Recent model requests", style = MaterialTheme.typography.titleSmall)
+            byModel.forEach { (model, requests) ->
+                val running = requests.count { it.status == "RUNNING" }
+                val completed = requests.filter { it.status == "COMPLETED" }
+                val failed = requests.count { it.status == "FAILED" }
+                val first = completed.mapNotNull { it.firstTokenMs?.takeIf { time -> time >= 0L } }.sorted()
+                val latency = first.getOrNull((first.size - 1) / 2)
+                Text(model, style = MaterialTheme.typography.labelLarge, maxLines = 2)
+                Text(
+                    "$running active · ${completed.size} completed · $failed failed" +
+                        (latency?.let { " · median first token $it ms" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         Text("Search provider observations", style = MaterialTheme.typography.titleSmall)
         val recent = health.values.sortedByDescending { it.observedAt }.take(8)
         if (recent.isEmpty()) {
@@ -203,7 +200,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             if (filtered.size > 1) {
                 Slider(value = index.toFloat(), onValueChange = { selected = it.roundToInt() }, valueRange = 0f..filtered.lastIndex.toFloat(), steps = (filtered.size - 2).coerceAtLeast(0))
             }
-            observation?.let { measured ->
+            observation.let { measured ->
                 Text("Reported resource usage", style = MaterialTheme.typography.titleSmall)
                 val tokenScale = maxOf(1L, measured.inputTokens ?: 0L, measured.outputTokens ?: 0L)
                 ResourceUsageBar("Input tokens", measured.inputTokens, tokenScale, MaterialTheme.colorScheme.primary)
@@ -240,9 +237,9 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
 }
 
 @Composable
-private fun StatusBarMetric(label: String, value: Int, scale: Int, color: Color) {
+private fun StatusBarMetric(label: String, value: Int, scale: Int, color: Color, suffix: String = "") {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("$label · $value", style = MaterialTheme.typography.labelMedium)
+        Text("$label · $value$suffix", style = MaterialTheme.typography.labelMedium)
         val shape = RoundedCornerShape(6.dp)
         Column(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, shape)) {
             if (value > 0) Column(Modifier.fillMaxWidth((value.toFloat() / scale).coerceIn(0f, 1f)).height(8.dp).background(color, shape)) {}
@@ -260,5 +257,78 @@ private fun ResourceUsageBar(label: String, value: Long?, scale: Long, color: Co
                 Column(Modifier.fillMaxWidth((value.toFloat() / scale).coerceIn(0f, 1f)).height(8.dp).background(color, shape)) {}
             }
         }
+    }
+}
+
+@Composable
+private fun IntelligenceHealthDashboard(data: IntelligenceHealth?, paused: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(16.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Intelligence Health Dashboard 3.0", style = MaterialTheme.typography.titleSmall)
+        if (data == null || data.runs == 0) {
+            Text("No retained execution measurements for these runs.", style = MaterialTheme.typography.bodySmall)
+            return@Column
+        }
+        Text(
+            "Recent activity · ${data.runs} runs · " + if (paused) "paused" else "refreshes every 5 seconds",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant
+        )
+        if (data.captureGaps) {
+            Text("Some events are missing. Counts cover only the retained window.", color = colors.error, style = MaterialTheme.typography.bodySmall)
+        }
+        HealthRatio("Completed runs", data.completed, data.settled)
+        HealthRatio("Completed model requests", data.modelCompletions, data.modelCalls)
+        data.modelMedianMillis?.let { Text("Median request duration · $it ms", style = MaterialTheme.typography.bodySmall) }
+        Text("Reasoning efficiency", style = MaterialTheme.typography.labelLarge)
+        Text(
+            data.measuredTokens?.let { "$it reported tokens across ${data.measuredCalls} measured requests" }
+                ?: "No measured token usage",
+            style = MaterialTheme.typography.bodySmall
+        )
+        data.tokensPerCompletedCall?.let {
+            Text("$it tokens per measured completion on average", style = MaterialTheme.typography.bodySmall)
+        }
+        val tools = data.tools
+        val known = tools.successfulResultCalls + tools.failedResultCalls
+        HealthRatio("Successful tools", tools.successfulResultCalls, known)
+        val unknown = tools.unknownResultCalls + tools.admissionWithoutResult
+        if (unknown > 0 || tools.ambiguousCalls > 0 || tools.unidentifiedEvents > 0) {
+            Text(
+                "$unknown unresolved · ${tools.ambiguousCalls} ambiguous · ${tools.unidentifiedEvents} unlinked events",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        HealthRatio("Evidence with required pages and no reported gaps", data.coverageMet, data.evidence)
+        Text(
+            "Potential conflicts · ${data.conflicts ?: "Unknown"}. Page coverage alone cannot establish accuracy.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant
+        )
+        Text("Agent requests started", style = MaterialTheme.typography.labelLarge)
+        Text(
+            data.roles.entries.sortedByDescending { it.value }.joinToString("  ·  ") {
+                it.key.name.lowercase().replaceFirstChar(Char::uppercase) + " " + it.value
+            }.ifEmpty { "No correlated requests" },
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (data.failureRuns.isNotEmpty()) {
+            Text("Runs by observed issue, including recovered issues", style = MaterialTheme.typography.labelLarge)
+            data.failureRuns.entries.sortedByDescending { it.value }.take(5).forEach { (cause, count) ->
+                Text("${cause.label} · $count", style = MaterialTheme.typography.bodySmall, color = colors.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthRatio(label: String, count: Int, total: Int) {
+    if (total == 0) {
+        Text("$label · No recorded outcomes", style = MaterialTheme.typography.labelMedium)
+    } else {
+        StatusBarMetric("$label · $count of $total", count * 100 / total, 100, MaterialTheme.colorScheme.primary, "%")
     }
 }

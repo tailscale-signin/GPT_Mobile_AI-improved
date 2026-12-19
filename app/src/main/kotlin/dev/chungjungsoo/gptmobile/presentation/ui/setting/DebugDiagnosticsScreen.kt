@@ -141,7 +141,11 @@ fun DebugDiagnosticsScreen(
                             }
                             item {
                                 DebugPanel("Intelligence status") {
-                                    IntelligenceStatusPanel(state.recentRuns.take(25).map { it.runId }.toSet())
+                                    IntelligenceStatusPanel(
+                                        runIds = state.recentRuns.take(25).map { it.runId }.toSet(),
+                                        invocations = state.invocations,
+                                        paused = frozen != null
+                                    )
                                 }
                             }
                             if (activeRequests.isEmpty()) item { Text("No model request is running. Start a conversation to see live timing and token observations.", style = MaterialTheme.typography.bodyMedium) }

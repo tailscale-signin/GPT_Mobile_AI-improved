@@ -632,7 +632,8 @@
     "Add opt-in, authorized, read-only Gateway comparisons for pinned commits in local mirrors. Require unchanged inventory manifests on continuation.",
     "Continue independent acceptance criteria, bind verification to individual claims and preserve a bounded review across large, changing trees.",
     "Prepare selected models asynchronously, bound provider recovery and verify accelerator identity with local smoke evidence.",
-    "Adapt research and review effort to the task. Reuse authorized evidence, preserve uncertainty and run bounded opt-in ULTRA specialists in AI Profile Settings."
+    "Adapt research and review effort to the task. Reuse authorized evidence, preserve uncertainty and run bounded opt-in ULTRA specialists in AI Profile Settings.",
+    "Distinguish readable evidence from export stage collection, report intelligence health, and add reproducible offline mode and exact-revision trials."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -9039,7 +9040,17 @@
     "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/ResearchHash.kt.txt",
     "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/TemplateRole.kt.txt",
     "docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json",
-    "docs/repairs/ultra-engine-16.md"
+    "docs/repairs/ultra-engine-16.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEvidencePreflight.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceHealth.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEvidencePreflightTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceHealthTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedRevisionReplayTest.kt",
+    "docs/architecture/engine16-benchmark.md",
+    "scripts/tests/test_engine16_benchmark.py",
+    "scripts/validation/IntelligenceTrial.kt",
+    "scripts/validation/benchmark_engine16.py",
+    "scripts/validation/engine16_loopback.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

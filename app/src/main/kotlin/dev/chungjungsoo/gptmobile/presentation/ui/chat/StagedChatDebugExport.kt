@@ -204,6 +204,8 @@ internal suspend fun writeStagedChatDiagnostics(
                         put("droppedRecords", snapshot.droppedRecords)
                         put("droppedCriticalRecords", snapshot.droppedCriticalRecords)
                         put("retainedLogRecords", snapshot.recordCount)
+                        put("skippedSourceBytes", sources.sumOf { it.skippedSourceBytes })
+                        put("failedSourceCount", snapshot.sourceFailures.size)
                         put("omissionReason", snapshot.omissionReason)
                     }.toString()
                 )

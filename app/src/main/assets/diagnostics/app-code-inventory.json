@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "38dae4a019fc4929aa1785df54ee405bd4aa600c1aa40bb2bb41c66eb0344318",
+  "source_digest": "1277e7d184493e59f0c2dfdc464ee820b4325bb529435cd8194a5d039f9dde63",
   "file_count": 4152,
-  "indexed_line_count": 740886,
+  "indexed_line_count": 740887,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 768,
-      "indexed_line_count": 134576
+      "indexed_line_count": 134577
     },
     {
       "id": "accessibility_and_localization",
@@ -20551,8 +20551,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionBubble.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6e5f3a5a5a8d51a320572c9bf261effe652f5603200714929c157530e5813375",
-      "indexed_lines": 173
+      "sha256": "f1f322f00521d6c89224c99f530c7aa9c12af9ea6506900c7bf02a0db69624a3",
+      "indexed_lines": 174
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubDecisionCard.kt",

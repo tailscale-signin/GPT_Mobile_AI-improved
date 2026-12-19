@@ -97,7 +97,8 @@ internal fun GitHubTurnDecisions(values: List<GitHubDecisionBubbleData>, busy: B
 
 @Composable
 internal fun GitHubDecisionBubble(value: GitHubDecisionBubbleData, modifier: Modifier = Modifier) {
-    value.decision?.let { decision ->
+    val decision = value.decision
+    if (decision != null) {
         GitHubChoiceReceipt(decision, modifier)
         return
     }

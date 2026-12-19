@@ -30,6 +30,11 @@ The conversation uses standard activity summaries and finding previews.
 The existing source, insight and status views expose observed evidence and
 workflow controls. Final responses continue through the normal chat renderer.
 
+The acquisition queue preserves discovery order for equal ranking scores.
+URL-shaped fallback titles do not contribute topical evidence. Document
+extraction checkpoints update the retained source row even when capture
+metadata has changed its work identity.
+
 ## Qualification
 
 The scope and completion regression tests cover all five levels, explicit goals,

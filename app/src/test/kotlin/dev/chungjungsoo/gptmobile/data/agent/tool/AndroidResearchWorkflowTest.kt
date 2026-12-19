@@ -32,6 +32,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidResearchWorkflowTest {
+    @Test fun urlKeywordsDoNotReorderEquallyRelevantSearchResults() = runBlocking {
+        val journal = Journal()
+        val search = tool("web_search") { id, _ ->
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put(
+                            "sources",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("url", "https://first.example/a")
+                                        put("title", "Documentation alpha")
+                                    },
+                                    buildJsonObject {
+                                        put("url", "https://second.example/device-request-limits")
+                                        put("title", "Documentation beta")
+                                    }
+                                )
+                            )
+                        )
+                    }
+                ),
+                false
+            )
+        }
+        val readUrls = mutableListOf<String>()
+        val read = reader { id, args ->
+            readUrls += args.getValue("url").jsonPrimitive.content
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", passage) }), false)
+        }
+        AndroidResearchWorkflow(config(1), listOf(search, read), ::model, journal)
+            .run("Research device request limits", "url-order")
+        assertEquals(listOf("https://first.example/a"), readUrls)
+    }
+
     @Test fun acceptedEffortWithoutAnOwnedLedgerStopsBeforeAnyResearchDispatch() = runBlocking {
         val journal = object : ResearchJournal {
             override suspend fun load(): ResearchSnapshot? = null

@@ -156,6 +156,29 @@ class ResearchSourceDiversityTest {
         assertEquals(candidates, ResearchSourceDiversity.prioritizeForQuestions(candidates, emptyList(), questions, emptySet(), false, "History", null, 2026))
     }
 
+    @Test fun urlUsedAsMissingTitleDoesNotSupplyTopicalEvidence() {
+        val url = "https://one.example/rainfall-soil-growth"
+        val fallback = source("S1", url, "").copy(title = url, status = "Discovered", retrievalQuality = "LEAD")
+        val topical = source("S2", "https://two.example/report", "")
+            .copy(title = "Rainfall soil growth", status = "Discovered", retrievalQuality = "LEAD")
+        val neutral = source("S3", "https://three.example/report", "")
+            .copy(title = "General observations", status = "Discovered", retrievalQuality = "LEAD")
+        for (effort in IntelligenceEffort.entries) {
+            val ranked = ResearchSourceDiversity.prioritizeForQuestions(
+                listOf(fallback, neutral, topical),
+                emptyList(),
+                listOf(ResearchQuestion("Q1", "Rainfall soil growth")),
+                setOf("Q1"),
+                false,
+                "Investigate rainfall",
+                effort,
+                2026
+            )
+            assertEquals(topical, ranked.first())
+            assertEquals(listOf(fallback, neutral), ranked.drop(1))
+        }
+    }
+
     @Test fun gapRecoveryPrioritizesMissingQuestionsAndDoesNotRepeatQueries() {
         val questions = listOf(ResearchQuestion("Q1", "Rainfall effects"), ResearchQuestion("Q2", "Soil composition"))
         val conflict = ResearchClaim("Claim", "S1", "Quote", verdict = "Contradicted", questionId = "Q2", exactQuoteVerified = true)

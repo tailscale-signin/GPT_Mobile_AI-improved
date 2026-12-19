@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "43a4a92251d83742219902c9fbef3513bdcec35afb827da2720fe41ceb9cdb33",
+  "source_digest": "4f70ce69ed79a61e1d7e5f790d6f569194f0a9e2ee9b2cf9f9da96bf628d24cf",
   "file_count": 4138,
-  "indexed_line_count": 737981,
+  "indexed_line_count": 737982,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31514
+      "indexed_line_count": 31511
     },
     {
       "id": "mcp_plugins",
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 170,
-      "indexed_line_count": 23165
+      "indexed_line_count": 23169
     },
     {
       "id": "memory_and_rag",
@@ -3401,8 +3401,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "5d2fb737f9e9f43c1563417e34ee346bb43c3dbd5ff213cccfa50cb22a533578",
-      "indexed_lines": 1493
+      "sha256": "ce7dafc42c0ded86404ac729e29aa00d3c912f6c63b1ccca89cbf111c74c6bf6",
+      "indexed_lines": 1490
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/BraveSearchParameters.kt",
@@ -16176,8 +16176,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "a92131cb60e8cac9195b9e4702625787f38ee42e7a6724eb11ca8ebbc2e789ab",
-      "indexed_lines": 191
+      "sha256": "1afbb7628a11539c0c1bcf7480e8341c13fc84600f51564e82b122c8d8ec81f7",
+      "indexed_lines": 195
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt",

@@ -7,6 +7,10 @@ import java.util.Locale
 /** Distinct hosts are not proof of independent reporting. Keep captures; group only observed dependence. */
 internal object ResearchSourceDiversity {
     private val words = Regex("[\\p{L}\\p{N}]+")
+    private val urlTitle = Regex("(?i)^https?://\\S+$")
+
+    private fun topicalTitle(source: ResearchSource): String =
+        source.title.takeUnless { urlTitle.matches(it.trim()) }.orEmpty()
     data class Group(val sourceIds: List<String>, val reasons: Set<String>)
     data class Observation(val groups: List<Group>, val captureCount: Int) {
         val distinctEvidenceCount: Int get() = groups.size
@@ -97,7 +101,7 @@ internal object ResearchSourceDiversity {
         }
         val analyzed = readable.takeLast(captureLimit)
         val knownTerms = if (captureLimit == 0) {
-            readable.takeLast(100).flatMap { researchTerms(it.title) }.toHashSet()
+            readable.takeLast(100).flatMap { researchTerms(topicalTitle(it)) }.toHashSet()
         } else {
             analyzed.flatMap { researchTerms(it.passage.take(6000)) }.toHashSet()
         }
@@ -112,7 +116,7 @@ internal object ResearchSourceDiversity {
         fun score(source: ResearchSource): Double {
             val capture = if (captureLimit > 0) source.passage.take(6000) else ""
             // URL identity is useful for deduplication, not topical evidence.
-            val terms = researchTerms((source.title + " " + capture).take(8000))
+            val terms = researchTerms((topicalTitle(source) + " " + capture).take(8000))
             val relevant = overlap(terms, questionTerms)
             val duplicate = workAliases(source).any(knownWorks::contains)
             // Shared word order catches lightly edited syndicated copies while

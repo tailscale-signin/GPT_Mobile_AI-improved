@@ -1124,15 +1124,12 @@ internal class AndroidResearchWorkflow(
                 break
             }
             val remaining = sourceTarget - collectionWorkCount()
-            val relevant = reachable.sortedByDescending { source ->
-                researchTerms(source.title + " " + source.url).count { it in questionTerms }
-            }
             val requirements = questions().map(::researchEvidenceRequirement)
             val preferPrimary = requirements.isNotEmpty() && requirements.none { requirement -> requirement.designs.any { it.uppercase() in setOf("SYSTEMATIC_REVIEW", "META_ANALYSIS") } }
             // Claim only readers that can start in this admitted wave. Queued
             // required sources stay discoverable instead of aging an unused lease.
             val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritizeForQuestions(
-                relevant,
+                reachable,
                 sources.values,
                 questions(),
                 coverage().missingQuestionIds,
@@ -1174,7 +1171,7 @@ internal class AndroidResearchWorkflow(
                             val handoff = (last?.content?.researchPayload() as? JsonObject)
                             if (handoff?.text("outcome") == "DOCUMENT_EXTRACTION_REQUIRED" && handoff.text("nextTool") == "read_url" && reader.realToolName == "read_url" && reader.connectionUid == null) {
                                 sourceUpdates.withLock {
-                                    val key = source.equivalenceGroup.ifBlank { canonicalSearchUrl(source.url) }
+                                    val key = retainedSourceKey(source)
                                     sources[key] = source.copy(status = "PENDING_DOCUMENT_EXTRACTION")
                                     checkpoint()
                                 }

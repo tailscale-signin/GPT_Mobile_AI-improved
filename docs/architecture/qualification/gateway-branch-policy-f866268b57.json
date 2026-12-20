@@ -1,0 +1,33 @@
+{
+  "scenario": "Withhold publication when protection is unavailable",
+  "end_to_end_status": "PASSED",
+  "source_revision": "f866268b57eccd9c5c3865959c07296d98488f45",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull": 2651,
+  "base": "main",
+  "branch": "feature/windows-native-benchmark-kit",
+  "head_sha": "f866268b57eccd9c5c3865959c07296d98488f45",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "checks": {
+    "same_live_draft_before_and_after": true,
+    "observed_graphql": true,
+    "observed_active_rules": true,
+    "classic_access_denied": true,
+    "publication_withheld_for_policy": true,
+    "only_observations": true
+  },
+  "environment": "Linux packaged Gateway publication gate with authenticated read-only GitHub GraphQL and REST",
+  "scope": "Live PR selection through the production pre-dispatch decision and re-observation of the same draft.",
+  "qualifier_sha256": "1d2d7ab0471323bbe2fce51670c186a61ff8b252393ff525a15e63387430652b",
+  "gateway_manifest_sha256": "f1cd73dbc775393d6e63a18cfeb92f07efbf13777cee9a1eb477938e98e19e30",
+  "classic_http": [
+    403
+  ],
+  "active_rules_http": [
+    200
+  ],
+  "graphql_http": [
+    200
+  ],
+  "promotion_dispatched": false
+}

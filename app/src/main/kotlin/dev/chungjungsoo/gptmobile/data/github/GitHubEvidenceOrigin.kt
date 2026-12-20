@@ -19,6 +19,21 @@ internal object GitHubEvidenceOrigin {
         }
     }
 
+    /** Requiring reconciliation on an undispatched duplicate is a fence on an earlier
+     * effect. Do not count the precheck itself as a new unknown mutation. */
+    fun unsettled(receipt: JsonObject, source: JsonObject?): Boolean {
+        val execution = receipt["execution"] as? JsonObject
+        fun signal(key: String) = (execution?.get(key) as? JsonPrimitive)?.contentOrNull?.uppercase()
+        val refused = receipt["success"] == JsonPrimitive(false) &&
+            receipt["dispatched"] == JsonPrimitive(false) &&
+            execution?.get("failed_stage") == JsonPrimitive("tool_precheck")
+        return ((execution?.get("unknown_mutations") as? JsonPrimitive)?.longOrNull ?: 0) > 0 ||
+            signal("phase") in setOf("UNKNOWN_OUTCOME", "OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED") ||
+            signal("outcome") in setOf("UNKNOWN", "UNKNOWN_OUTCOME") ||
+            !refused &&
+            listOf(receipt, execution, source).any { it?.get("requires_reconciliation") == JsonPrimitive(true) }
+    }
+
     fun of(receipt: JsonObject): String = (receipt["evidence_origin"] as? JsonPrimitive)?.contentOrNull
         ?.takeIf { it in setOf("LIVE", "CACHED", "LOCAL", "MOCKED", "NOT_TESTED") }
         ?: classify(receipt["dispatched"] == JsonPrimitive(true), receipt["shared_result"] == JsonPrimitive(true), receipt["execution"] as? JsonObject)

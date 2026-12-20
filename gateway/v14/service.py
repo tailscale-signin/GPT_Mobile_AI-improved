@@ -183,6 +183,13 @@ class ServiceState:
             journal = getattr(runtime, 'gateway_conversations', None)
             durable = journal.pending_generation(job_id) if journal and job_id and getattr(runtime, "GATEWAY_DURABLE_JOBS", False) else None
             if durable:
+                from v14.conversations import GenerationCheckpointChanged, generation_route
+                def rejected_checkpoint(error):
+                    return 409, {'error': dict(error.error_payload(), code='queued_task_changed')}
+                try:
+                    route = generation_route(durable, payload)
+                except GenerationCheckpointChanged as error:
+                    return rejected_checkpoint(error)
                 with runtime.job_registry_lock:
                     admitted_generation = (runtime.job_registry.get(job_id) or {}).get('generation')
             try:
@@ -254,7 +261,7 @@ class ServiceState:
             try:
                 if durable:
                     from v14.conversations import fingerprint
-                    if durable.get('binding_fingerprint') != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
+                    if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
                         return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch; start a new reviewed request'}}
                     if not self.authorized(durable['principal']):
                         return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
@@ -281,7 +288,7 @@ class ServiceState:
                         return readiness
                     if not self.authorized(durable['principal']):
                         return 403, {'error': {'code': 'principal_revoked', 'message': 'The queued job lost execution authority before dispatch'}}
-                    if durable.get('binding_fingerprint') != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
+                    if route != fingerprint([getattr(runtime, 'LLAMA_BASE', None), payload.get('model')]):
                         return 409, {'error': {'code': 'queued_execution_binding_changed', 'message': 'The accepted model route changed before dispatch'}}
                     with runtime.job_registry_lock:
                         job = runtime.job_registry.get(job_id)
@@ -300,12 +307,15 @@ class ServiceState:
                         prior = dict(job)
                         job.update(status='running', stage='starting', queue_reason=None,
                                    started_at=job.get('started_at') or time.time(),
-                                   _claim_dispatch=True, run_deadline=durable['deadline'])
+                                   _claim_dispatch=True, run_deadline=durable['deadline'],
+                                   _generation_guard=durable['binding_fingerprint'])
                         try:
                             runtime.durable_persist_job(job_id)
-                        except Exception:
+                        except Exception as error:
                             job.clear()
                             job.update(prior)
+                            if isinstance(error, GenerationCheckpointChanged):
+                                return rejected_checkpoint(error)
                             raise
                 # Queueing, model preparation and the claim commit all consume
                 # the original budget. Never start a fresh timer for that time.
@@ -435,11 +445,9 @@ class ServiceState:
                     if runtime.device_store.owns(row['job_id'], row['principal'])]
         rows = await self.recovery_controls.call_state(self, owned_rows)
         from gateway_security import current_device
-        from v14.conversations import admission_context
+        from v14.conversations import GenerationCheckpointChanged, admission_context
         for row in rows:
             job_id = row['job_id']
-            payload = json.loads(row['payload_json'])
-            payload['_gateway_job_id'] = job_id
             cancel, hard = threading.Event(), threading.Event()
             with runtime.job_registry_lock:
                 job = runtime.job_registry.get(job_id)
@@ -452,12 +460,23 @@ class ServiceState:
                 if job.get('cancellation_requested'):
                     hard.set()
                 job.update(_cancel_event=cancel, _hard_cancel_event=hard, _durable_background_admitted=True)
-            def run(job_id=job_id, payload=payload, cancel=cancel, hard=hard, principal=row['principal'], generation=job['generation']):
+            def run(job_id=job_id, raw=row['payload_json'], cancel=cancel, hard=hard, principal=row['principal'], generation=job['generation']):
                 token = current_device.set(principal)
                 context_token = admission_context.set(None)
                 try:
                     try:
-                        code, result = runtime.process_chat_payload(payload, cancel, lambda event: runtime.update_gateway_job(job_id, event), hard)
+                        # Parse each row in its own worker. An unreadable request
+                        # must not abort recovery of independent queued jobs.
+                        try:
+                            payload = json.loads(raw)
+                        except (TypeError, ValueError):
+                            payload = None
+                        if not isinstance(payload, dict):
+                            result = {'error': dict(GenerationCheckpointChanged().error_payload(), code='queued_task_changed')}
+                            code = 409
+                        else:
+                            payload['_gateway_job_id'] = job_id
+                            code, result = runtime.process_chat_payload(payload, cancel, lambda event: runtime.update_gateway_job(job_id, event), hard)
                     except Exception as error:
                         runtime.finish_gateway_job(job_id, 500, None, error=error, expected_generation=generation)
                         return

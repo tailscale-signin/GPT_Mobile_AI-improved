@@ -76,6 +76,42 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
 
 
+class GenerationCheckpointChanged(ConversationConflict):
+    def __init__(self):
+        super().__init__('The saved generation no longer matches its accepted request. Review the retained turn.')
+
+
+def generation_binding(route, job_id, principal, deadline, payload_json):
+    # A versioned envelope retains the original routing digest across tool
+    # continuations. No new copy of the request survives the dispatch commit.
+    task = fingerprint([route, job_id, principal, float(deadline), payload_json])
+    return 'gateway.generation.v1:' + route + ':' + task
+
+
+def generation_route(row, payload=None):
+    """Validate the queued task and return its original binding for live checks."""
+    saved = row['binding_fingerprint']
+    if re.fullmatch('[a-f0-9]{64}', saved):
+        return saved  # Existing route-only admissions retain their original checks.
+    parts = saved.split(':')
+    if len(parts) != 3 or parts[0] != 'gateway.generation.v1' or not re.fullmatch('[a-f0-9]{64}', parts[1]):
+        raise GenerationCheckpointChanged()
+    route = parts[1]
+    if row['dispatch_state'] == 'queued':
+        original = row['payload_json']
+        if not original or generation_binding(route, row['job_id'], row['principal'], row['deadline'], original) != saved:
+            raise GenerationCheckpointChanged()
+        if payload is not None:
+            # The HTTP adapter replaces these transport-only fields after
+            # admission. All model inputs and tool declarations must agree.
+            excluded = {'gateway_job_id', '_gateway_job_id', '_gateway_performance'}
+            submitted = {k: v for k, v in json.loads(original).items() if k not in excluded}
+            live = {k: v for k, v in payload.items() if k not in excluded}
+            if fingerprint(submitted) != fingerprint(live):
+                raise GenerationCheckpointChanged()
+    return route
+
+
 def cursor_encode(value):
     return base64.urlsafe_b64encode(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).decode().rstrip('=')
 
@@ -495,7 +531,10 @@ class Conversations:
             self.check_generation_capacity(db)
             seconds = ((metadata.get('budget') or {}).get('totalDeadlineMs', 900000)) / 1000
             route_fingerprint = fingerprint([getattr(self.runtime, 'LLAMA_BASE', None), public.get('model')])
-            db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?,?,?)', (public['job_id'], context['principal'], json.dumps(request), 'queued', receipt['accepted_at'], receipt['accepted_at'] + seconds, route_fingerprint))
+            raw, deadline = json.dumps(request), receipt['accepted_at'] + seconds
+            contract = generation_binding(route_fingerprint, public['job_id'], context['principal'], deadline, raw)
+            db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?,?,?)',
+                       (public['job_id'], context['principal'], raw, 'queued', receipt['accepted_at'], deadline, contract))
             fields = {k: receipt[k] for k in ('conversation_id', 'command_id', 'gateway_id', 'principal_id', 'accepted_at', 'detach_safe', 'profile_id', 'profile_name')}
             fields.update(status='queued', stage='queued', queued_at=receipt['accepted_at'], started_at=None, title=short_title(visible), queue_reason='worker_capacity')
             if exclusive is not None:
@@ -516,10 +555,11 @@ class Conversations:
                     continue
                 if key in metadata and metadata[key] != public.get(key):
                     raise ConversationConflict('Continuation binding changed')
-            pending = db.execute('SELECT dispatch_state FROM gateway_generation_admissions WHERE job_id=?', (public['job_id'],)).fetchone()
-            if not pending:
+            pending = db.execute('SELECT * FROM gateway_generation_admissions WHERE job_id=?', (public['job_id'],)).fetchone()
+            if not pending or pending['principal'] != context['principal']:
                 raise ConversationConflict('The continuation lost its durable admission')
-            if pending[0] != 'queued':
+            route = generation_route(pending)
+            if pending['dispatch_state'] != 'queued':
                 self.check_generation_capacity(db)
             now = self.now()
             segment_command = metadata.get('command_id') or context['command_id']
@@ -535,11 +575,22 @@ class Conversations:
                     receipt = dict(json.loads(base[0]), command_id=segment_command, request_fingerprint=request_hash, command_accepted_at=now, server_now=now, turn_id=public['command_id'])
                     db.execute('INSERT INTO gateway_commands VALUES(?,?,?,?,?,?,?,?)', (context['principal'], segment_command, request_hash, public['conversation_id'], 'generation', public['job_id'], json.dumps(receipt), now))
             deadline = now + (metadata.get('budget') or {}).get('totalDeadlineMs', 900000) / 1000
-            db.execute('UPDATE gateway_generation_admissions SET payload_json=?,dispatch_state=?,deadline=? WHERE job_id=?', (json.dumps(request), 'queued', deadline, public['job_id']))
+            raw = json.dumps(request)
+            contract = generation_binding(route, public['job_id'], context['principal'], deadline, raw)
+            db.execute('UPDATE gateway_generation_admissions SET payload_json=?,dispatch_state=?,deadline=?,binding_fingerprint=? WHERE job_id=?',
+                       (raw, 'queued', deadline, contract, public['job_id']))
             fields = dict(status='queued', stage='queued', queued_at=now, queue_reason='worker_capacity')
             public.update(fields)
             job.update(fields)
         if job.pop('_claim_dispatch', False):
+            # Recheck in the same transaction that retires replayable input.
+            # Model preparation can run long after the first eligibility read.
+            row = db.execute('SELECT * FROM gateway_generation_admissions WHERE job_id=?', (public['job_id'],)).fetchone()
+            expected = job.pop('_generation_guard', None)
+            if (not row or row['principal'] != public.get('principal_id')
+                    or expected is not None and expected != row['binding_fingerprint']):
+                raise GenerationCheckpointChanged()
+            generation_route(row)
             # Retain the exclusive request until the first physical inference
             # reservation commits, so a crash
             # before that boundary can safely recover the same job.

@@ -230,6 +230,10 @@ class EngineeringOperations:
                 if not row or tuple(row) != (job['state'], job['revision'], job['_execution_lease']) or not epoch or epoch[0] != job['_owner_epoch']:
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The operation owner changed before mutation dispatch.')
             if state == 'DISPATCHED':
+                from v14.engineering_intelligence import validate_dispatch
+                validate_dispatch(db, job, self.store)
+                if not self.service.authorized(job):
+                    raise ExecutionBindingError('EXECUTION_AUTHORIZATION_REVOKED', 'Gateway permission changed before dispatch.', 403)
                 if job['state'] == 'MERGE':
                     approval = job.get('approval') or {}
                     durable = json.loads(db.execute('SELECT data FROM engineering_jobs WHERE id=?', (job['id'],)).fetchone()[0])
@@ -273,7 +277,7 @@ class EngineeringOperations:
             raise self.transition_error(record)
         reference = self.service.artifacts.put_json(job, value, 'operation-result')
         state = ('COMPLETED' if 200 <= status < 300 else
-                 'FAILED' if 400 <= status < 500 and status != 408 else 'UNKNOWN_OUTCOME')
+                 'FAILED' if 400 <= status < 500 and status not in (408, 499) else 'UNKNOWN_OUTCOME')
         completed = dict(record, state=state, response_ref=reference, http_status=status,
                          completed_at_ms=int(time.time() * 1000))
         self.save(job, completed)

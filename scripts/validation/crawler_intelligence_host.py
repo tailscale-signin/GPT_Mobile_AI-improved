@@ -86,6 +86,13 @@ def main():
         'agent/tool/WebToolClassification.kt', 'agent/tool/WebSearchResults.kt',
         'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchUrlIdentity.kt',
         'agent/tool/SearchCrawlStage.kt', 'agent/tool/AdaptiveWebSearch.kt',
+        'agent/ReplayUtf8.kt', 'agent/ToolPayloadMetrics.kt',
+        'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'agent/ResearchReaderHealth.kt', 'agent/ToolOutcome.kt',
+        'research/academic/ResearchConnectivityGate.kt', 'research/SourceContentValidator.kt',
+        'agent/tool/ResearchReaderOutcome.kt', 'agent/tool/PassageSelection.kt',
+        'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
+        'agent/tool/SearchServiceHealth.kt', 'agent/tool/ProResearchPresentation.kt',
+        'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt',
         'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
         'context/ProfileReasoningPreference.kt',
         'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
@@ -112,6 +119,10 @@ def main():
         'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
         'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),
         'ReasoningMode.kt': header('context') + 'import kotlinx.serialization.Serializable\n' + selected('context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n'),
+        'ResearchHash.kt': header('research') + 'import java.security.MessageDigest\n' +
+            selected('research/ResearchEvidence.kt', 'fun researchHash(text:', '\n'),
+        'ToolResultEnvelope.kt': header('agent') + 'internal object ToolResultEnvelope {\n' +
+            selected('agent/ToolResultEnvelope.kt', '    fun error(callId:', '\n    fun encode(') + '}\n',
         'ReaderHelpers.kt': header('agent.tool') + 'import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent\n' +
             selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun looksLikeConsentOrScriptShell(', '\nprivate data class PageReadAttempt') +
             selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun ToolResultContent.researchText()'),
@@ -152,7 +163,6 @@ internal suspend fun researchCaptureCachingAllowed(): Boolean = true
 internal class ToolOutputAllowance(val bytes: Int) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolOutputAllowance>
 }
-class ToolPayloadMetrics
 class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
 class GitHubSearchValidationEvidence { class Owner }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -3185,15 +3186,28 @@ internal class GitHubVerifiedSession(
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
             // An unchanged plan establishes identity, but elapsed time can still
             // expire mutable observations while the process was stopped.
-            val stillValid = withContext(computationDispatcher) {
-                GitHubEvidencePolicy.canReuseExtractionForRefresh(validated, receipts, now(), epoch, task)
-            }
+            // An explicit gap is a completed extraction step, never evidence. Repeating it
+            // before the pending batch can spend the remaining budget or bypass a recorded
+            // stop. Preserve it only inside this interrupted plan and the original draft.
+            val retainedGap = samePlan &&
+                saved["pending"] == JsonPrimitive(true) &&
+                saved["draft"] == JsonPrimitive(draft) &&
+                prior["extraction_intent"] == JsonPrimitive(batchIntents[index]) &&
+                (validated["claims"] as? JsonArray)?.let { rows ->
+                    rows.isNotEmpty() && rows.all { (it as? JsonObject)?.get("kind") == JsonPrimitive("not_measured") }
+                } == true
+            val stillValid = retainedGap ||
+                withContext(computationDispatcher) {
+                    GitHubEvidencePolicy.canReuseExtractionForRefresh(validated, receipts, now(), epoch, task)
+                }
             // Publication rechecks every claim and schedules authorized stale reads.
             // Reusing extraction never marks an expired observation as verified.
             if (stillValid) completed[index] = validated
         }
         var completedBatches = completed.count { it != null }
+        var savingBatch: Int? = null
         fun completedCount() = completedBatches
+        fun nextBatch() = savingBatch ?: completed.indexOfFirst { it == null }
         val requirementIds = requests.map { it.requirementIds }
         var singleClaimBatch = (saved?.get("single_claim_batch") as? JsonPrimitive)?.intOrNull?.takeIf {
             samePlan && saved["pending"] == JsonPrimitive(true) && it in 1..requests.size && completed[it - 1] == null
@@ -3201,12 +3215,37 @@ internal class GitHubVerifiedSession(
         val batchRepairs = requests.mapIndexed { index, request ->
             if (completed[index] != null) null else GitHubClaimRepair.retained(request, saved?.get("batch_repairs"), index, requests.size, samePlan)
         }.toMutableList()
-        suspend fun saveBatches(pending: Boolean) {
-            val bound = completed.mapIndexed { index, batch ->
-                batch?.let { JsonObject(it + ("extraction_intent" to JsonPrimitive(batchIntents[index]))) }
-            }
-            evidence.retainClaimBatches(context, plan, draft, bound, requirementIds, pending, singleClaimBatch, batchRepairs)
+        fun boundBatches() = completed.mapIndexed { index, batch ->
+            batch?.let { JsonObject(it + ("extraction_intent" to JsonPrimitive(batchIntents[index]))) }
         }
+        suspend fun saveBatches(pending: Boolean) {
+            evidence.retainClaimBatches(context, plan, draft, boundBatches(), requirementIds, pending, singleClaimBatch, batchRepairs)
+        }
+
+        // The window may expire between validating a response and committing its
+        // manifest. Recheck that exact local checkpoint once, outside the expired
+        // window but within the caller's job. Never restart the provider or tools.
+        suspend fun retainInterruptedBatch(index: Int) = withTimeoutOrNull(CLAIM_CHECKPOINT_RECOVERY_MILLIS) {
+            validatePublication()
+            val (current, currentEpoch) = evidence.snapshot()
+            if (currentEpoch != epoch || current.keys != receipts.keys) return@withTimeoutOrNull false
+            val checkpoint = evidence.retainedClaimExtraction(context) ?: return@withTimeoutOrNull false
+            val stored = checkpoint["batches"] as? JsonArray ?: return@withTimeoutOrNull false
+            val bound = boundBatches()
+            if (checkpoint["plan"] != JsonPrimitive(plan) ||
+                checkpoint["draft"] != JsonPrimitive(draft) ||
+                checkpoint["pending"] != JsonPrimitive(true) ||
+                stored.size != bound.size ||
+                stored.indices.any { it != index && stored[it] != (bound[it] ?: JsonNull) }
+            ) {
+                return@withTimeoutOrNull false
+            }
+            if (stored[index] == bound[index]) return@withTimeoutOrNull true
+            if (stored[index] != JsonNull) return@withTimeoutOrNull false
+            validatePublication()
+            saveBatches(pending = true)
+            true
+        } == true
         val attempt = GitHubClaimExtraction.Attempt()
         suspend fun failed(
             code: String,
@@ -3220,7 +3259,7 @@ internal class GitHubVerifiedSession(
                 report + buildJsonObject {
                     put("extraction_batches_completed", completedCount())
                     put("extraction_batches_total", requests.size)
-                    put("extraction_next_batch", completed.indexOfFirst { it == null }.takeIf { it >= 0 }?.plus(1) ?: requests.size + 1)
+                    put("extraction_next_batch", nextBatch().takeIf { it >= 0 }?.plus(1) ?: requests.size + 1)
                     put("extraction_windows_total", (requests.size + GitHubClaimBatches.MAX_BATCHES - 1) / GitHubClaimBatches.MAX_BATCHES)
                     put("resume_required", true)
                     put(
@@ -3260,8 +3299,7 @@ internal class GitHubVerifiedSession(
                             providerFailure?.invocationId?.let { put("invocation_id", it) }
                             providerFailure?.errorCode?.let { put("provider_error_code", it) }
                             providerFailure?.let { put("transport_complete", it.transportComplete) }
-                            val nextBatch = completed.indexOfFirst { it == null }
-                            if (nextBatch >= 0) put("batch", nextBatch + 1)
+                            nextBatch().takeIf { it >= 0 }?.let { put("batch", it + 1) }
                             providerFailure?.message?.let { put("message", it) }
                         }
                     )
@@ -3346,14 +3384,31 @@ internal class GitHubVerifiedSession(
                         )
                         validatePublication()
                         completed[index] = result
-                        completedBatches++
+                        savingBatch = index
                         batchRepairs[index] = null
                         singleClaimBatch = null
                         saveBatches(pending = true)
+                        completedBatches++
+                        savingBatch = null
                     }
                     true
                 }
-                if (finished != true) return failed(attempt.terminalFailure?.errorCode ?: "GITHUB_EXTRACTION_TIMEOUT", attempt.failureAtDeadline())
+                if (finished != true) {
+                    savingBatch?.let { index ->
+                        if (!retainInterruptedBatch(index)) {
+                            return failed(
+                                "GITHUB_CHECKPOINT_IO",
+                                observations = buildJsonObject {
+                                    put("interrupted_during", "GITHUB_EXTRACTION_TIMEOUT")
+                                    put("checkpoint_confirmed", false)
+                                }
+                            )
+                        }
+                        completedBatches++
+                        savingBatch = null
+                    }
+                    return failed(attempt.terminalFailure?.errorCode ?: "GITHUB_EXTRACTION_TIMEOUT", attempt.failureAtDeadline())
+                }
             }
             withTimeoutOrNull(90_000) {
                 val batches = completed.map { requireNotNull(it) }
@@ -3516,6 +3571,7 @@ internal class GitHubVerifiedSession(
     private fun draftExcerpt(draft: String, requirements: List<String>): String = GitHubCandidateBlocks.select(draft, requirements)
 
     private companion object {
+        const val CLAIM_CHECKPOINT_RECOVERY_MILLIS = 2_000L
         const val OWNED_DESCENDANT_WAIT_MILLIS = 30_000L
         const val MAX_VERIFICATION_RESTARTS = 2
     }

@@ -72,12 +72,25 @@ data class PersonalData(val sourceToolId:String?,val sourceProfileUid:String?,va
 data class Validator(val callId:String,val toolName:String,val schemaHash:String,val sourceHash:String)
 data class AgentToolResult(val callId:String,val content:ToolResultContent,val isError:Boolean,
  val executionReceipt:JsonObject?=null,val errorCode:String?=null,val dispatched:Boolean=true,
+ val outputBudgetExhausted:Boolean=false,val toolCallBudgetExhausted:Boolean=false,val combinedWorkBudgetExhausted:Boolean=false,
  val statisticsProducerId:String?=null,val sharedResult:Boolean=false,val searchValidationEvidence:Any?=null,
  val repeatAdmissionEvidence:Any?=null,val inventoryPaginationEvidence:Any?=null,
  val traceContent:ToolResultContent?=null,val retainedContent:ToolResultContent?=null,
  val optionalAssistKey:String?=null,val measurement:Measurement?=null,val savedPageReading:JsonObject?=null,
  val assistMetadata:List<JsonObject> = emptyList(),val media:List<Media> = emptyList(),
  val personalData:List<PersonalData> = emptyList(),val admissionValidator:Validator?=null)
+''',
+        "CrawlHttpCachePort.kt": '''package dev.chungjungsoo.gptmobile.data.crawl
+object CrawlHttpCache {
+ fun reusable(retrievedAt:Long, httpCache:kotlinx.serialization.json.JsonObject?, now:Long):Boolean =
+     error("Page cache policy requires the full broker suite")
+}
+''',
+        "PersonalDataPort.kt": '''package dev.chungjungsoo.gptmobile.data.permissions
+class PersonalDataContext : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+ companion object Key:kotlin.coroutines.CoroutineContext.Key<PersonalDataContext>
+ fun snapshot():List<dev.chungjungsoo.gptmobile.data.agent.PersonalData> = emptyList()
+}
 ''',
         "ToolGitHubPort.kt": '''package dev.chungjungsoo.gptmobile.data.agent.tool
 object GitHubOperationTool {

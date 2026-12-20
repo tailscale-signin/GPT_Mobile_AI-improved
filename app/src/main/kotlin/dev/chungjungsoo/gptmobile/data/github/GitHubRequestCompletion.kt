@@ -173,6 +173,7 @@ internal object GitHubRequestCompletion {
             receipt["verification_eligible"] != JsonPrimitive(false) &&
             receipt["success"] == JsonPrimitive(true) &&
             receipt["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+            !GitHubEvidenceOrigin.unsettled(receipt, root(receipt)) &&
             (expectedRepository == null || receipt.text("repository").equals(expectedRepository, true))
         // A successful tool invocation named "commit" can still be a staged
         // proposal, an approval wait, or an unresolved mutation. Require the
@@ -186,12 +187,10 @@ internal object GitHubRequestCompletion {
             // Legacy receipts with both scope fields absent remain comparable only to each other.
             fun sameScope(receipt: JsonObject): Boolean =
                 receipt["binding"] == implementation["binding"] &&
+                    receipt.text("tool").substringAfter("__", "") == implementation.text("tool").substringAfter("__", "") &&
                     receipt.text("repository").equals(implementation.text("repository"), true)
-            val suffix = implementation.text("tool").substringAfter("__", "")
             fun sameCiRoute(receipt: JsonObject): Boolean =
-                sameScope(receipt) &&
-                    receipt.text("tool").substringBefore("__") == "github_ci" &&
-                    receipt.text("tool").substringAfter("__", "") == suffix
+                sameScope(receipt) && receipt.text("tool").substringBefore("__") == "github_ci"
             val latestHead = receipts.values.lastOrNull {
                 eligible(it) &&
                     sameScope(it) &&
@@ -220,8 +219,8 @@ internal object GitHubRequestCompletion {
                 }
                 // A selected old page cannot hide a subsequently observed failure in
                 // the same run/attempt. The latest observation of every page wins.
-                val pages = receipts.values.filter { matching(it) && it.text("tool") == route }.mapNotNull(::root).filter { it["run_id"] == runId && it["run_attempt"] == runAttempt }
-                val jobs = GitHubWorkflowJobEvidence.completeJobs(pages)
+                val pages = receipts.values.filter { matching(it) && it.text("tool") == route && root(it)?.get("run_id") == runId && root(it)?.get("run_attempt") == runAttempt }
+                val jobs = GitHubWorkflowJobEvidence.completeReceipts(pages)
                     ?: return@run Assessment(GitHubAcceptanceLedger.State.BLOCKED, "Workflow job inventory is incomplete; every page is required")
                 if (jobs.any { it.text("conclusion") in setOf("failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale") }) {
                     return@run Assessment(GitHubAcceptanceLedger.State.FAIL, "The selected workflow has a failed, cancelled or otherwise unsuccessful job at this revision and attempt")
@@ -268,17 +267,28 @@ internal object GitHubRequestCompletion {
         val comparisonPrerequisiteMissing = GitHubReviewComparison.comparisonIncompleteReason(task, receipts)
         val taskSourceRequired = GitHubReviewComparison.latestPullRequested(task)
         val taskSource = GitHubReviewComparison.taskSourceBinding(task, receipts)
+        val acceptedReceipts = GitHubCriterionAcceptance.scoped(receipts, taskSource)
         fun claimReceiptIds(claim: JsonObject): Set<String> = buildSet {
             (claim["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
             (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { source ->
                 (source["receipt_id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let(::add)
             }
         }
+
+        // Never drop a malformed index silently and use the remaining subset
+        // as if it covered the complete finding.
+        fun mappedClaims(key: String): List<JsonObject>? {
+            val references = coverage[key] as? JsonArray ?: return null
+            return references.map { reference ->
+                val index = (reference as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+                claims.getOrNull(index) ?: return null
+            }
+        }
         val issueResults = issueWork?.let { context ->
             context.groups.associate { group ->
                 val requirement = GitHubIssueRemediation.requirement(group, context)
                 val key = id(requirement)
-                val selected = (coverage[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull?.let(claims::getOrNull) }
+                val selected = mappedClaims(key).orEmpty()
                 val accepted = (answer["acceptance"] as? JsonObject)?.get(key) as? JsonObject
                 requirement to GitHubIssueRemediation.assess(
                     group,
@@ -297,9 +307,10 @@ internal object GitHubRequestCompletion {
                 return@map GitHubIssueRemediation.inventory(issueWork)
             }
             issueResults[requirement]?.let { return@map it }
-            val selected = (coverage[id(requirement)] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            val mapped = mappedClaims(criterion.id)
+            val validMapping = criterion.id !in coverage || mapped != null
             val selectedClaims = when {
-                id(requirement) in coverage -> selected.mapNotNull(claims::getOrNull)
+                criterion.id in coverage -> mapped.orEmpty()
                 requirement.startsWith("Evidence-backed findings", true) -> claims.filter { it["kind"] in setOf(JsonPrimitive("fact"), JsonPrimitive("excerpt"), JsonPrimitive("inferred"), JsonPrimitive("calculation")) }
                 requirement.startsWith("Recommendations are clearly labeled", true) -> claims.filter { it["kind"] == JsonPrimitive("recommendation") }
                 sessionReview && requirement == requirements.first() -> claims
@@ -314,12 +325,19 @@ internal object GitHubRequestCompletion {
                     .toSet()
             }.orEmpty()
             val allLinkedReceiptIds = citedReceiptIds + acceptanceReceiptIds
-            val linkedReceiptIds = allLinkedReceiptIds.filterTo(linkedSetOf()) { receiptId -> receipts[receiptId]?.let { it["trusted"] == JsonPrimitive(true) && it["success"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) } == true }
+            val linkedReceiptIds = allLinkedReceiptIds.filterTo(linkedSetOf()) { receiptId ->
+                acceptedReceipts[receiptId]?.let {
+                    it["trusted"] == JsonPrimitive(true) &&
+                        it["success"] == JsonPrimitive(true) &&
+                        it["verification_eligible"] != JsonPrimitive(false) &&
+                        GitHubExecutionLedger.receiptState(it) != GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME
+                } == true
+            }
             val missingReceiptIds = allLinkedReceiptIds - linkedReceiptIds
             val claimsCovered = selectedClaims.isNotEmpty() && selectedClaims.all { (it["status"] as? JsonPrimitive)?.contentOrNull in acceptedClaimStatuses }
             val recommendationRequirement = requirement.startsWith("Recommendations are clearly labeled", true)
             val recommendationClaimed = selectedClaims.any { it["kind"] == JsonPrimitive("recommendation") && it["status"] == JsonPrimitive("INFERRED") }
-            val covered = claimsCovered && (!sessionReview || linkedReceiptIds.isNotEmpty()) && (!recommendationRequirement || recommendationClaimed)
+            val covered = claimsCovered && missingReceiptIds.isEmpty() && (!sessionReview || linkedReceiptIds.isNotEmpty()) && (!recommendationRequirement || recommendationClaimed)
             var acceptanceBranch = "ACCEPTANCE_MAPPING_REQUIRED"
             val issueAssessment = GitHubIssueRemediation.obligationAssessment(requirement, task, issueWork, issueResults, citedReceiptIds, receipts)
             val sourceInspection = criterion.producer == GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION
@@ -348,10 +366,10 @@ internal object GitHubRequestCompletion {
             }
             val assessment = criterionAssessment?.takeIf { it.state != GitHubAcceptanceLedger.State.PASS }?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" }
                 ?: proofAssessment?.also { acceptanceBranch = "SUBORDINATE_PROOF_ACCEPTANCE" } ?: criterionAssessment?.also { acceptanceBranch = "CRITERION_SPECIFIC_ACCEPTANCE" } ?: issueAssessment?.also { acceptanceBranch = "OPERATION_ACCEPTANCE" } ?: acceptance?.let {
-                GitHubOperationAcceptance.evaluate(requirement, it, receipts, now)?.let { operation ->
+                GitHubOperationAcceptance.evaluate(requirement, it, acceptedReceipts, now)?.let { operation ->
                     if (operation.state == GitHubAcceptanceLedger.State.PASS && GitHubRepositoryLifecycle.intent(requirement) != null && GitHubRepositoryAcceptance.requiresAdditionalEvidence(requirement)) {
                         acceptanceBranch = "REVISION_TEST_ACCEPTANCE"
-                        engineeringAcceptance(it, receipts, operation.repository)
+                        engineeringAcceptance(it, acceptedReceipts, operation.repository)
                     } else {
                         acceptanceBranch = "OPERATION_ACCEPTANCE"
                         Assessment(operation.state, operation.reason)
@@ -359,7 +377,7 @@ internal object GitHubRequestCompletion {
                 }
                     ?: if (criterion.producer.predicate != null) {
                         acceptanceBranch = "REVISION_TEST_ACCEPTANCE"
-                        engineeringAcceptance(it, receipts, expectedRepository = taskSource?.text("repository"), expectedHeadSha = taskSource?.text("head_sha"))
+                        engineeringAcceptance(it, acceptedReceipts, expectedRepository = taskSource?.text("repository"), expectedHeadSha = taskSource?.text("head_sha"))
                     } else {
                         null
                     }
@@ -421,7 +439,8 @@ internal object GitHubRequestCompletion {
                             when {
                                 receipts[receiptId] == null -> "MISSING_IDENTITY"
                                 receipts[receiptId]?.get("trusted") != JsonPrimitive(true) || receipts[receiptId]?.get("verification_eligible") == JsonPrimitive(false) -> "UNVERIFIED"
-                                else -> "NOT_SUCCESSFUL"
+                                receipts[receiptId]?.get("success") != JsonPrimitive(true) -> "NOT_SUCCESSFUL"
+                                else -> "UNVERIFIED"
                             }
                         }.distinct().sorted().map(::JsonPrimitive)
                     )
@@ -454,6 +473,10 @@ internal object GitHubRequestCompletion {
                         reviewBlocker
                     } else if (pendingDependencies.isNotEmpty()) {
                         "Earlier required deliverables remain unverified: ${pendingDependencies.joinToString(", ")}"
+                    } else if (!validMapping) {
+                        "Link this criterion to valid checked claim indexes. A missing claim cannot be silently discarded."
+                    } else if (missingReceiptIds.isNotEmpty() && (implementedAndTested || informational)) {
+                        "One or more linked observations are missing, unresolved or outside the accepted task. Verify those references before completing this criterion."
                     } else if (reviewEvidenceRequired && assessment != null) {
                         assessment.reason
                     } else if (informational && passed) {

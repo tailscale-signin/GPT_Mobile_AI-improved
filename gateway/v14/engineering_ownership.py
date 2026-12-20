@@ -81,6 +81,11 @@ def record(db, job_id, kind, *, before_lease=None, after_lease=None, now, proces
     if previous is None:
         payload['history_origin'] = 'ADMISSION' if kind == 'ADMITTED' else 'FIRST_RETAINED_OBSERVATION'
         payload['earlier_history_retained'] = kind == 'ADMITTED'
+    if kind == 'ADMITTED':
+        marker = db.execute("SELECT json_extract(data,'$.intelligence_contract') FROM engineering_jobs WHERE id=?",
+                            (job_id,)).fetchone()[0]
+        if marker is not None:
+            payload['intelligence_contract'] = json.loads(marker)
     raw = canonical(payload)
     encrypted = EngineeringCipher.encrypt(db, 'ownership:' + job_id + ':' + str(sequence), raw)
     size = len(encrypted.encode('utf-8'))

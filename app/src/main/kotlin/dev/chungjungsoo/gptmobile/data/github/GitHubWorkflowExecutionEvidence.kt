@@ -32,6 +32,9 @@ internal object GitHubWorkflowExecutionEvidence {
                 it["success"] == JsonPrimitive(true) &&
                 it["dispatched"] == JsonPrimitive(true) &&
                 it["shared_result"] != JsonPrimitive(true) &&
+                it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                "source_observation_receipt_id" !in it &&
+                !GitHubEvidenceOrigin.unsettled(it, it.payload()) &&
                 GitHubEvidenceOrigin.of(it) == "LIVE"
         }.sortedBy { it.number("observed_at_ms") }
         return JsonArray(
@@ -83,19 +86,25 @@ internal object GitHubWorkflowExecutionEvidence {
             ) {
                 return@firstNotNullOfOrNull null
             }
-            read.payload()?.takeIf { it.number("id") == runId && (dispatch || it.attempt() == expected) }
-        }
+            read.payload()?.takeIf { it.number("id") == runId }
+        }?.takeIf { dispatch || it.attempt() == expected }
 
         fun pages(rows: List<JsonObject>, attempt: Int?) = rows.filter {
             val page = it.payload()
             it.action() == "jobs" && page?.number("run_id") == runId && attempt != null && page?.attempt() == attempt
         }
 
-        val jobReceipts = pages(subsequent, if (dispatch) observation?.attempt() else expected)
-        val jobs = GitHubWorkflowJobEvidence.completeJobs(jobReceipts.mapNotNull { it.payload() })
+        val attempt = if (dispatch) observation?.attempt() else expected
+        val superseded = subsequent.any { receipt ->
+            val data = receipt.payload() ?: return@any false
+            val id = data.number("run_id") ?: data.number("id")
+            id == runId && attempt != null && maxOf(data.attempt() ?: 0, data.attempt("expected_run_attempt") ?: 0) > attempt
+        }
+        val jobReceipts = pages(subsequent, attempt)
+        val jobs = if (superseded) null else GitHubWorkflowJobEvidence.completeReceipts(jobReceipts)
         val replacement = if (selected && jobs != null && matchesRetry && !dispatch) {
             val prior = pages(scope.filter { (it.number("observed_at_ms") ?: Long.MAX_VALUE) < (mutationTime ?: 0L) }, previous)
-            val original = GitHubWorkflowJobEvidence.completeJobs(prior.mapNotNull { it.payload() })
+            val original = GitHubWorkflowJobEvidence.completeReceipts(prior)
             original?.let { replacement(args, result, it, jobs) }
         } else {
             null

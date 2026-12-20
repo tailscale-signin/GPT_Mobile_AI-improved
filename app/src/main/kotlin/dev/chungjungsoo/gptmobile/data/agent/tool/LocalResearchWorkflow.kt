@@ -7,11 +7,14 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolOutcome
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
+import dev.chungjungsoo.gptmobile.data.research.researchFreshnessWindowMillis
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -56,19 +59,47 @@ internal class LocalResearchWorkflow(
             return AndroidResearchWorkflow(config, tools, generate, stillEnabled = stillEnabled, journal = journal).run(task, callId)
         }
         val sources = linkedMapOf<String, DelegationSource>()
-        val notes = mutableListOf<String>()
+        val notes = java.util.Collections.synchronizedList(mutableListOf<String>())
         var rawBytes = 0
+        val byteLock = Any()
+        fun account(result: AgentToolResult) {
+            val size = result.researchBytes()
+            synchronized(byteLock) { rawBytes = (rawBytes.toLong() + size).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
+        }
         var searches = 0
         val pageAttempts = mutableSetOf<String>()
         val retrievedPages = mutableSetOf<String>()
         var brief = ""
         var noResearchNeeded = false
-        var toolsExhausted = false
+        val spent = AtomicBoolean(false)
+        val reconciliationRequired = AtomicBoolean(false)
+        val maxAge = researchFreshnessWindowMillis(task)
+        fun needsReconciliation(result: AgentToolResult?): Boolean {
+            if (result?.researchRequiresReconciliation() != true) return false
+            reconciliationRequired.set(true)
+            return true
+        }
+        val deniedPages = mutableSetOf<String>()
+        val capturedAt = mutableMapOf<String, Long>()
+        val bodyIdentities = mutableSetOf<String>()
+        fun retain(source: DelegationSource, text: String, truncated: Boolean, observedAt: Long): Boolean {
+            val key = canonicalSearchUrl(source.url)
+            if (key in deniedPages || sources[key]?.pageRead == true || sources.values.count { it.pageRead } >= config.maxPages) return false
+            // Prevent syndicated copies from consuming the distinct-page target.
+            if (text.length >= 80 && !bodyIdentities.add(dev.chungjungsoo.gptmobile.data.research.researchHash(text.trim().replace(Regex("\\s+"), " ")))) {
+                return false
+            }
+            val excerpt = relevantEvidence(text, task, config.maxPageCharacters)
+            if (excerpt.isBlank()) return false
+            sources[key] = source.copy(text = excerpt, pageRead = true, excerpted = truncated || excerpt != text)
+            capturedAt[key] = observedAt
+            return true
+        }
         var toolUnavailable = false
         fun charge(phase: ResearchBudget.Phase): Boolean {
             if (budget.tryCharge(phase, physicalRequest = true)) return true
-            if (phase == ResearchBudget.Phase.DISCOVERY) toolsExhausted = true
-            if (notes.none { it == "The shared research allowance was reached; retained evidence is incomplete." }) {
+            if (phase == ResearchBudget.Phase.DISCOVERY) spent.set(true)
+            if ("The shared research allowance was reached; retained evidence is incomplete." !in notes) {
                 notes += "The shared research allowance was reached; retained evidence is incomplete."
             }
             return false
@@ -81,6 +112,7 @@ internal class LocalResearchWorkflow(
         val startedAt = nowMs()
         val collectionDeadline = startedAt + (config.preparationTimeoutSeconds * 1000L * 2 / 3)
         fun collecting(): Boolean = nowMs() < collectionDeadline && journal?.stopRequested() != true
+        fun acquiring(): Boolean = !spent.get() && !reconciliationRequired.get() && collecting()
         suspend fun checkpoint(phase: String, complete: Boolean = false) {
             journal?.save(
                 dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot(
@@ -96,7 +128,7 @@ internal class LocalResearchWorkflow(
                             status = if (source.pageRead) "Partially read" else "Discovered",
                             passage = relevantEvidence(source.text.ifBlank { source.snippet }, task, 6000),
                             depth = source.depth,
-                            retrievedAt = System.currentTimeMillis()
+                            retrievedAt = capturedAt[canonicalSearchUrl(source.url)] ?: 0L
                         )
                     },
                     notes = notes.toList(),
@@ -141,12 +173,17 @@ internal class LocalResearchWorkflow(
             return sources[key] ?: DelegationSource("S${sources.size + 1}", safe, title, snippet, depth = depth).also { sources[key] = it }
         }
         suspend fun execute(tool: ResolvedAgentTool, suffix: String, arguments: JsonObject): AgentToolResult? {
-            if (toolsExhausted || !charge(ResearchBudget.Phase.DISCOVERY)) return null
+            if (!acquiring() || !charge(ResearchBudget.Phase.DISCOVERY)) return null
             return try {
-                tool.tool.execute("$callId:$suffix", arguments).also { result ->
-                    rawBytes += result.content.researchText().toByteArray().size
-                    if (result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) {
-                        toolsExhausted = true
+                val response = if (config.maxPages == 0 || tools.any { it.isResearchPageReader() }) {
+                    withContext(AppOwnsPageEnrichment()) { tool.tool.execute("$callId:$suffix", arguments) }
+                } else {
+                    tool.tool.execute("$callId:$suffix", arguments)
+                }
+                response.also { result ->
+                    account(result)
+                    if (result.researchBudgetSpent()) {
+                        spent.set(true)
                         notes += budgetLimitNote(result)
                     }
                 }
@@ -192,7 +229,7 @@ internal class LocalResearchWorkflow(
                 notes += "Web search is not enabled for this profile; live research is unavailable and no research was completed."
             }
             for ((index, query) in queries.withIndex()) {
-                if (searchTools.isEmpty() || toolsExhausted || !collecting()) break
+                if (searchTools.isEmpty() || !acquiring()) break
                 var result: AgentToolResult? = null
                 var selectedSearch: ResolvedAgentTool? = null
                 for ((providerIndex, searchTool) in searchTools.withIndex()) {
@@ -205,26 +242,28 @@ internal class LocalResearchWorkflow(
                             if (searchTool.tool.definition.inputSchema["properties"]?.let { it as? JsonObject }?.containsKey("totalResults") == true) put("totalResults", 20)
                         }
                     )
-                    if (candidate != null && !candidate.isError) {
+                    if (needsReconciliation(candidate)) break
+                    if (candidate != null && !candidate.isError && candidate.hasResearchLeads()) {
                         result = candidate
                         selectedSearch = searchTool
                         break
                     }
-                    if (providerIndex < searchTools.lastIndex && !toolsExhausted) {
+                    if (!acquiring()) break
+                    if (providerIndex < searchTools.lastIndex) {
                         notes += "Search ${index + 1} failed on one provider; another enabled search provider was attempted."
                     }
                 }
                 searches++
                 if (result == null || result.isError) {
                     toolUnavailable = true
-                    notes += "Search ${index + 1} did not return usable evidence; remaining planned queries were still attempted."
+                    notes += "Search ${index + 1} did not return usable evidence."
                     continue
                 }
                 val sourcesBeforeSearch = sources.size
-                val payload = result.content.researchPayload()
+                val payload = (result.retainedContent ?: result.content).researchPayload()
                 val statuses = (payload as? JsonObject)?.get("engines") as? JsonArray
                 if (statuses.orEmpty().any { (it as? JsonObject)?.get("status") == JsonPrimitive("unavailable") }) notes += "Some search engines were unavailable."
-                val extractedSources = extractSearchSources(payload).take(32)
+                val extractedSources = extractSearchSources((payload as? JsonObject)?.get("results") ?: payload).take(32)
                 extractedSources.forEach { source ->
                     addSource(source.string("url"), source.string("title"), source.string("snippet"))
                 }
@@ -234,13 +273,21 @@ internal class LocalResearchWorkflow(
                     val url = publicResearchUrl(page.string("url")) ?: return@forEach
                     val key = canonicalSearchUrl(url)
                     pageAttempts += key
-                    if (page.string("status") != "completed") return@forEach
+                    if (page.researchTargetDenied()) {
+                        deniedPages += key
+                        return@forEach
+                    }
+                    if (page.string("status") != "completed" || key !in sources) return@forEach
                     retrievedPages += key
-                    val text = pageText(page["content"] ?: JsonPrimitive("")).trim()
-                    if (text.isBlank() || looksLikeConsentOrScriptShell(text)) return@forEach
-                    val source = addSource(url, sources[key]?.title ?: url) ?: return@forEach
-                    val excerpt = relevantEvidence(text, task, config.maxPageCharacters)
-                    sources[key] = source.copy(text = excerpt, pageRead = true, excerpted = excerpt != text || page["truncated"] == JsonPrimitive(true))
+                    val text = researchPageBody(ToolResultContent.Json(page)).trim()
+                    when (researchBodyOutcome(text)) {
+                        ToolOutcome.SUCCESS -> {
+                            val observedAt = researchCaptureTime(page, result.sharedResult, System.currentTimeMillis(), maxAge) ?: return@forEach
+                            retain(sources.getValue(key), text, evidenceHasTruncation(page), observedAt)
+                        }
+                        ToolOutcome.BLOCKED -> deniedPages += key
+                        else -> Unit
+                    }
                 }
                 if (extractedSources.isEmpty()) {
                     // MCP aggregators/providers do not all return the same JSON shape. If the
@@ -258,16 +305,19 @@ internal class LocalResearchWorkflow(
                 checkpoint("Searching")
                 AppLogRecorder.record(
                     "Delegation",
-                    "Research search parsed · queryIndex=${index + 1} · provider=${selectedSearch?.modelToolName ?: selectedSearch?.realToolName ?: "<unknown>"} · structured=${extractedSources.size} · totalSources=${sources.size} · toolsExhausted=$toolsExhausted"
+                    "Research search parsed · queryIndex=${index + 1} · provider=${selectedSearch?.modelToolName ?: selectedSearch?.realToolName ?: "<unknown>"} · structured=${extractedSources.size} · totalSources=${sources.size} · toolsExhausted=${spent.get()}"
                 )
+            }
+            if (toolUnavailable && searches > 1 && searches == queries.size) {
+                notes += "Some searches failed; remaining planned queries were still attempted."
             }
             val readers = tools.filter { it.isResearchPageReader() }
                 .sortedBy { if (it.connectionUid == null) 0 else 1 }
             if (readers.isEmpty() && config.maxPages > 0 && sources.values.none { it.pageRead } && sources.isNotEmpty()) {
                 notes += "Page reading is not enabled; evidence contains search snippets only."
             }
-            if (readers.isNotEmpty() && config.maxPages > 0 && sources.isNotEmpty()) {
-                val candidates = sources.values.filterNot { it.pageRead }
+            val candidates = sources.values.filterNot { it.pageRead || canonicalSearchUrl(it.url) in deniedPages }
+            if (readers.isNotEmpty() && sources.values.count { it.pageRead } < config.maxPages && candidates.isNotEmpty() && acquiring()) {
                 val selection = generateBounded(
                     delegationPrompt(
                         "Choose up to ${config.maxPages} source IDs most useful for the task. Prefer primary sources and diverse relevant evidence. Return only JSON {\"ids\":[\"S1\"]}. Use only IDs present in the evidence.",
@@ -295,8 +345,7 @@ internal class LocalResearchWorkflow(
                 while (
                     successfulReads < config.maxPages &&
                     fetchAttempts < maxFetchAttempts &&
-                    !toolsExhausted &&
-                    collecting() &&
+                    acquiring() &&
                     (queue.isNotEmpty() || standby.isNotEmpty())
                 ) {
                     if (queue.isEmpty() && standby.isNotEmpty()) queue += standby.removeFirst()
@@ -321,7 +370,8 @@ internal class LocalResearchWorkflow(
                                 var acceptedText = ""
                                 var usedReader: ResolvedAgentTool? = null
                                 for (reader in readers) {
-                                    if (toolsExhausted || !readerHealth.available(reader.modelToolName, source.url)) continue
+                                    if (!acquiring()) break
+                                    if (!readerHealth.available(reader.modelToolName, source.url)) continue
                                     if (!charge(ResearchBudget.Phase.DISCOVERY)) break
                                     val response = try {
                                         reader.tool.execute("$callId:page:${source.id}:${reader.realToolName}", pageArguments(reader, source.url))
@@ -330,23 +380,25 @@ internal class LocalResearchWorkflow(
                                     } catch (_: Exception) {
                                         null
                                     }
+                                    response?.let(::account)
+                                    if (needsReconciliation(response)) break
                                     response?.let { budgeted ->
-                                        if (budgeted.combinedWorkBudgetExhausted || budgeted.toolCallBudgetExhausted || budgeted.outputBudgetExhausted) {
-                                            toolsExhausted = true
+                                        if (budgeted.researchBudgetSpent()) {
+                                            spent.set(true)
                                             notes += budgetLimitNote(budgeted)
                                         }
                                     }
-                                    val text = response?.takeUnless { it.isError }?.let { pageText(it.content.researchPayload()).ifBlank { it.content.researchText() } }.orEmpty()
+                                    val text = response?.takeUnless { it.isError }?.let { researchPageBody(it.retainedContent ?: it.content) }.orEmpty()
                                     val outcome = researchReaderOutcome(response, text)
                                     readerHealth.record(
                                         reader.modelToolName,
                                         source.url,
                                         outcome,
                                         billingFailure = researchReaderBillingFailure(response),
-                                        pageFailure = looksLikeConsentOrScriptShell(text)
+                                        pageFailure = outcome == ToolOutcome.BLOCKED
                                     )
                                     // Keep explicit site access denials terminal for this page.
-                                    if (response?.isError == true && outcome == ToolOutcome.BLOCKED) break
+                                    if (outcome == ToolOutcome.BLOCKED || outcome == ToolOutcome.BUDGET_EXHAUSTED) break
                                     if (outcome != ToolOutcome.SUCCESS || response == null) continue
                                     accepted = response
                                     acceptedText = text
@@ -365,13 +417,14 @@ internal class LocalResearchWorkflow(
                             if (standby.isNotEmpty()) queue += standby.removeFirst()
                             continue
                         }
-                        rawBytes += result.content.researchText().toByteArray().size
                         retrievedPages += canonicalSearchUrl(source.url)
                         val pageText = attempt.text
-                        val excerpt = relevantEvidence(pageText, task, config.maxPageCharacters)
-                        val payload = result.content.researchPayload()
-                        val shortened = excerpt != pageText || (payload as? JsonObject)?.get("truncated") == JsonPrimitive(true)
-                        sources[canonicalSearchUrl(source.url)] = source.copy(text = excerpt, pageRead = true, excerpted = shortened)
+                        val payload = (result.retainedContent ?: result.content).researchPayload()
+                        val observedAt = researchCaptureTime(payload as? JsonObject, result.sharedResult, System.currentTimeMillis(), maxAge)
+                        if (observedAt == null || !retain(source, pageText, evidenceHasTruncation(payload), observedAt)) {
+                            if (standby.isNotEmpty()) queue += standby.removeFirst()
+                            continue
+                        }
                         successfulReads++
                         checkpoint("Reading")
                         AppLogRecorder.record(
@@ -396,7 +449,10 @@ internal class LocalResearchWorkflow(
                     notes += "Only $successfulReads of $requestedReadablePages requested pages were readable; remaining evidence is search snippets."
                 }
             }
-            if (toolsExhausted && notes.none { it.startsWith("The shared tool-") }) {
+            if (reconciliationRequired.get()) {
+                notes += "A tool call has an unresolved outcome. Retrieval stopped without replaying it."
+            }
+            if (spent.get() && notes.none { it.startsWith("The shared tool-") }) {
                 notes += "Research stopped after the shared tool budget was reached."
             }
             if (toolUnavailable && sources.isEmpty()) {
@@ -462,8 +518,7 @@ internal class LocalResearchWorkflow(
         }
         val pagesRead = sources.values.count { it.pageRead }
         val coverageComplete = completed != null &&
-            collecting() &&
-            !toolsExhausted &&
+            acquiring() &&
             !toolUnavailable &&
             pagesRead >= minOf(config.maxPages, sources.size)
         val outcome = when {
@@ -483,6 +538,23 @@ internal class LocalResearchWorkflow(
             retrievedPages.size
         )
     }
+}
+
+/** A reused capture must never become newer just because it was read from another envelope. */
+internal fun researchCaptureTime(payload: JsonObject?, shared: Boolean, now: Long, maxAge: Long): Long? {
+    val page = (payload?.get("results") as? JsonArray)?.singleOrNull() as? JsonObject ?: payload
+    val timestamp = page?.get("retrievedAt") ?: payload?.get("retrievedAt")
+    if (timestamp != null) {
+        return (timestamp as? JsonPrimitive)?.contentOrNull?.toLongOrNull()?.takeIf { it > 0 && it <= now && now - it <= maxAge }
+    }
+    return if (shared || page?.get("reusedResult") == JsonPrimitive(true) || payload?.get("reusedResult") == JsonPrimitive(true)) null else now
+}
+
+private fun AgentToolResult.hasResearchLeads(): Boolean {
+    val payload = (retainedContent ?: content).researchPayload()
+    val rows = (payload as? JsonObject)?.get("results") ?: payload
+    if (extractSearchSources(rows).take(32).any { publicResearchUrl((it["url"] as? JsonPrimitive)?.content.orEmpty()) != null }) return true
+    return researchLinks(pageText(rows)).isNotEmpty()
 }
 
 internal fun looksLikeConsentOrScriptShell(text: String): Boolean {

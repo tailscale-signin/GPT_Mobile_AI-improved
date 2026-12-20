@@ -96,6 +96,10 @@ internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
         item.delegationInvocationId == null &&
         item.delegationProfile == null &&
         !item.delegatedTool &&
+        !item.delegationRemote &&
+        item.runError == null &&
+        item.profileFailure == null &&
+        item.taskVerificationFailure == null &&
         item.toolSequence == null &&
         item.toolMetrics == null &&
         item.recalledFacts.isEmpty() &&
@@ -127,7 +131,8 @@ internal fun UniversalChatActivityFeed(
     animate: Boolean,
     expanded: Boolean,
     runStatus: String? = null,
-    hasError: Boolean = false
+    hasError: Boolean = false,
+    showOutcome: Boolean = true
 ) {
     val checkpoints = remember(timeline) { universalChatPublicCheckpoints(timeline) }
     val summary = remember(timeline) { universalChatLatestSummary(timeline) }
@@ -162,7 +167,7 @@ internal fun UniversalChatActivityFeed(
     val visible = lines
     val motion = rememberGitHubProgressMotion(presentation.working && animate)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TaskProgressHeading(presentation)
+        if (showOutcome) TaskProgressHeading(presentation)
         val currentSummary = summaryText ?: opening
         if (currentSummary != null) {
             PublicActivitySummary(

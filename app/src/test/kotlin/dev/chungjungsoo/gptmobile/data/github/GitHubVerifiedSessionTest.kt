@@ -609,9 +609,13 @@ class GitHubVerifiedSessionTest {
             )
             val events = gate.streamRound(emptyList(), emptyList()).toList()
             val terminal = events.last() as ProviderEvent.Failed
-            assertEquals(1, attempts)
-            assertEquals("GITHUB_EXTRACTION_FAILED", terminal.errorCode)
-            assertEquals(JsonPrimitive("GITHUB_EXTRACTION_FAILED"), terminal.failureDetails?.get("reason_code"))
+            // Only premature EOF with observed text proves acceptance for a fresh tool-free extraction.
+            val code = if (phase in setOf("empty", "partial")) "INCOMPLETE_PROVIDER_STREAM" else "GITHUB_EXTRACTION_FAILED"
+            assertEquals(if (phase == "partial") 2 else 1, attempts)
+            assertEquals(code, terminal.errorCode)
+            assertEquals(JsonPrimitive(code), terminal.failureDetails?.get("reason_code"))
+            assertEquals(JsonPrimitive(0), terminal.failureDetails?.get("claim_extraction_schema_repairs_reserved"))
+            assertFalse(terminal.transportComplete)
             assertEquals(1, book.snapshot().first.size)
             assertTrue(events.none { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall })
             val diagnostic = requireNotNull(published?.get("verification_failure") as? JsonObject)
@@ -619,7 +623,7 @@ class GitHubVerifiedSessionTest {
             assertEquals(JsonPrimitive(providerCode), diagnostic["provider_error_code"])
             assertEquals(JsonPrimitive(false), diagnostic["request_replay_allowed"])
             assertEquals(JsonPrimitive(false), diagnostic["logical_continuation_allowed"])
-            assertEquals(JsonPrimitive("UNKNOWN"), diagnostic["remote_acceptance"])
+            assertEquals(JsonPrimitive(if (phase == "partial") "YES" else "UNKNOWN"), diagnostic["remote_acceptance"])
             assertFalse(diagnostic.containsKey("dispatched"))
             assertFalse(diagnostic.containsKey("invocation_id"))
             assertFalse(diagnostic.toString().contains("Private exception details"))
@@ -685,9 +689,16 @@ class GitHubVerifiedSessionTest {
                 {},
                 {}
             )
-            val failure = gate.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
-            assertEquals(1, attempts)
-            assertEquals("GITHUB_EXTRACTION_FAILED", failure.errorCode)
+            val events = gate.streamRound(emptyList(), emptyList()).toList()
+            val failure = events.last() as ProviderEvent.Failed
+            // An unexpected operation disqualifies even the single tool-free stream recovery.
+            assertEquals(if (mode == "operation") 1 else 2, attempts)
+            assertTrue(events.none { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall || it is ProviderEvent.ToolResult })
+            assertEquals("INCOMPLETE_PROVIDER_STREAM", failure.errorCode)
+            assertEquals(JsonPrimitive("YES"), failure.failureDetails?.get("remote_acceptance"))
+            assertEquals(JsonPrimitive(mode == "operation"), failure.failureDetails?.get("claim_extraction_unexpected_operation"))
+            assertEquals(JsonPrimitive(0), failure.failureDetails?.get("claim_extraction_schema_repairs_reserved"))
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("logical_continuation_allowed"))
             assertFalse(failure.transportComplete)
             assertEquals(JsonPrimitive("INCOMPLETE_PROVIDER_STREAM"), failure.failureDetails?.get("provider_error_code"))
             assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
@@ -795,8 +806,16 @@ class GitHubVerifiedSessionTest {
             val branch = if (mapped) "CRITERION_SPECIFIC_ACCEPTANCE" else "SUBORDINATE_PROOF_ACCEPTANCE"
             assertEquals(JsonPrimitive(branch), requirementRows.single { it["id"] == JsonPrimitive(id) }["acceptance_evaluator_branch"])
             var corrections = 0
+            val refreshed = mutableSetOf<Int>()
             fun resume(remaining: Int) = GitHubVerifiedSession(
-                answer("Private original draft"), book, task, { 8192 }, { error("Validated batch already saved") }, {}, {}, now = { 1000L },
+                answer("Private original draft"), book, task, { 8192 }, { prompt ->
+                    // The missing pointer is not reusable. Re-extract that batch once
+                    // against the actual source without granting implementation proof.
+                    assertFalse("Verified batches must be reused", mapped)
+                    val batch = Json.parseToJsonElement(prompt).jsonObject.getValue("batch").jsonPrimitive.content.toInt()
+                    assertTrue("Only one correction per invalid batch", refreshed.add(batch))
+                    answer("""{"claims":[{"kind":"fact","receipt_id":"$receiptId","pointer":"/path","value":"app.kt"}]}""")
+                }, {}, {}, now = { 1000L },
                 currentRequest = "Continue", remainingToolCalls = { remaining },
                 openExecutionContinuation = { prompt ->
                     corrections++
@@ -813,6 +832,8 @@ class GitHubVerifiedSessionTest {
             assertTrue(atBoundary.last() is ProviderEvent.Failed)
             assertTrue(atBoundary.none { it is ProviderEvent.ToolCall })
             assertEquals(0, corrections)
+            assertEquals(mapped, refreshed.isEmpty())
+            assertEquals(JsonPrimitive(false), book.diagnostic()?.get("completion_verified"))
             val resumed = resume(2)
             val events = resumed.streamRound(listOf(tool), emptyList()).toList()
             assertEquals(listOf(next), events.filterIsInstance<ProviderEvent.ToolCall>())
@@ -922,6 +943,80 @@ class GitHubVerifiedSessionTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun extractionDeadlineBeforeManifestCommitRetriesOnlyTheAuthorizedLocalSave() = runTest {
+        for (scenario in listOf("recover", "stalled", "cancelled", "replaced")) {
+            val started = testScheduler.currentTime
+            val stored = mutableMapOf<String, JsonObject>()
+            var saves = 0
+            var attempts = 0
+            fun book() = GitHubEvidenceBook(
+                "binding-$scenario",
+                "o/r",
+                "main",
+                emptySet(),
+                now = { 1000 },
+                load = { stored[it] },
+                save = { key, value ->
+                    val batches = value["batches"] as? JsonArray
+                    if (key.startsWith("claim_extraction_current_") && batches?.all { it is JsonObject } == true) {
+                        saves++
+                        if (saves == 1 && scenario == "replaced") {
+                            stored[key] = JsonObject(stored.getValue(key) + ("plan" to JsonPrimitive("new-plan")))
+                        }
+                        if (saves == 1 || scenario == "stalled") awaitCancellation()
+                    }
+                    stored[key] = value
+                }
+            )
+            val gate = GitHubVerifiedSession(
+                answer("Private candidate"), book(), "Explain the recorded result", { 8192 },
+                {
+                    attempts++
+                    answer("""{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}""")
+                },
+                {}, {}, now = { 1000 }, computationDispatcher = StandardTestDispatcher(testScheduler),
+                openExecutionContinuation = { error("A manifest save cannot replay execution") }
+            )
+            val run = async { gate.streamRound(emptyList(), emptyList()).toList() }
+            testScheduler.runCurrent()
+            assertEquals(1, saves)
+            if (scenario == "cancelled") {
+                run.cancel()
+                assertTrue(runCatching { run.await() }.exceptionOrNull() is CancellationException)
+                assertEquals(1, saves)
+                assertEquals(started, testScheduler.currentTime)
+                continue
+            }
+            val events = run.await()
+            val failure = events.last() as ProviderEvent.Failed
+            assertTrue(events.none { it is ProviderEvent.Completed || it is ProviderEvent.ToolCall })
+            assertEquals(1, attempts)
+            assertEquals(if (scenario == "stalled") 92_000L else 90_000L, testScheduler.currentTime - started)
+            val restored = requireNotNull(book().retainedClaimExtraction())
+            val saved = restored.getValue("batches").jsonArray.single()
+            if (scenario == "recover") {
+                assertEquals(2, saves)
+                assertTrue(saved is JsonObject)
+                assertEquals(JsonPrimitive(true), restored["pending"])
+                assertEquals("GITHUB_EXTRACTION_TIMEOUT", failure.errorCode)
+                assertEquals(JsonPrimitive(1), failure.failureDetails?.get("extraction_batches_completed"))
+            } else {
+                assertEquals(JsonNull, saved)
+                assertEquals("GITHUB_CHECKPOINT_IO", failure.errorCode)
+                assertEquals(JsonPrimitive(0), failure.failureDetails?.get("extraction_batches_completed"))
+                assertEquals(JsonPrimitive(false), failure.failureDetails?.get("checkpoint_confirmed"))
+                if (scenario == "replaced") {
+                    assertEquals(1, saves)
+                    assertEquals(JsonPrimitive("new-plan"), restored["plan"])
+                } else {
+                    assertEquals(2, saves)
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun callerCancellationIsNotReclassifiedAsAnExtractionDeadline() = runTest {
         var attempts = 0
         var published: JsonObject? = null
@@ -961,11 +1056,13 @@ class GitHubVerifiedSessionTest {
             {}
         )
         val failure = gate.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
-        assertEquals(4, attempts)
+        assertEquals(2, attempts)
         assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failure.errorCode)
         assertEquals(JsonPrimitive("REVIEW_EXTRACTION_CONTRACT_BEFORE_NEW_ATTEMPT"), failure.failureDetails?.get("recovery_action"))
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable_without_new_input"))
-        assertEquals(JsonPrimitive(3), failure.failureDetails?.get("claim_extraction_schema_repairs_reserved"))
+        assertEquals(JsonPrimitive(1), failure.failureDetails?.get("claim_extraction_schema_repairs_reserved"))
+        assertEquals(JsonPrimitive(1), failure.failureDetails?.get("claim_extraction_schema_repair_limit"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("claim_extraction_repair_exhausted"))
         assertTrue(failure.transportComplete)
     }
 
@@ -1664,14 +1761,20 @@ class GitHubVerifiedSessionTest {
         val compact = fixture.observeInventoryAndRepository()
         val discovery = fixture.session.streamRound(compact, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>().single()
         val acquired = fixture.catalog.execute(discovery.callId, discovery.arguments)
-        val events = fixture.session.streamRound(compact, listOf(AgentToolExchange(listOf(discovery), listOf(acquired)))).toList()
+        val first = AgentToolExchange(listOf(discovery), listOf(acquired))
+        // The name-only lookup can be narrowed once to the exact missing action.
+        // Withholding that schema again cannot repeat either acquisition or authorize indexing.
+        val narrow = fixture.session.streamRound(compact, listOf(first)).toList().filterIsInstance<ProviderEvent.ToolCall>().single()
+        assertEquals(fixture.catalog.definition.name, narrow.name)
+        assertEquals(JsonObject(discovery.arguments + ("action" to JsonPrimitive("status"))), narrow.arguments)
+        val targeted = fixture.catalog.execute(narrow.callId, narrow.arguments)
+        assertFalse(targeted.isError)
+        val second = AgentToolExchange(listOf(narrow), listOf(targeted))
+        val events = fixture.session.streamRound(compact, listOf(first, second)).toList()
         assertTrue(events.none { it is ProviderEvent.ToolCall })
-        assertEquals(
-            1,
-            fixture.book.snapshot().first.values.count {
-                it["tool"] == JsonPrimitive(discovery.name) && it["arguments"] == discovery.arguments
-            }
-        )
+        val receipts = fixture.book.snapshot().first.values.filter { it["tool"] == JsonPrimitive(discovery.name) }
+        assertEquals(1, receipts.count { it["arguments"] == discovery.arguments })
+        assertEquals(1, receipts.count { it["arguments"] == narrow.arguments })
     }
 
     @Test fun graphDiscoveryPreservesTheVerificationCallReserve() = runBlocking {
@@ -2294,8 +2397,19 @@ class GitHubVerifiedSessionTest {
         assertEquals(0, dispatches)
         assertEquals(0, extractions)
         assertTrue("Retaining a preparation failure must still check authority", authorityChecks > 0)
-        assertEquals(failure, events.last())
-        assertEquals(listOf(failure), events.filterIsInstance<ProviderEvent.Failed>())
+        val expected = failure.copy(
+            errorCode = "PROVIDER_INVOCATION_FAILED",
+            failureDetails = buildJsonObject {
+                put("failed_stage", "model_invocation")
+                put("failure_origin", "UNKNOWN")
+                put("provider_error_code_state", "ABSENT")
+                put("retryable", false)
+                put("request_replay_allowed", false)
+                put("logical_continuation_allowed", false)
+            }
+        )
+        assertEquals(expected, events.last())
+        assertEquals(listOf(expected), events.filterIsInstance<ProviderEvent.Failed>())
         assertTrue(book.snapshot().first.isEmpty())
         val status = events.filterIsInstance<ProviderEvent.TextDelta>().single()
         assertEquals(OutputOrigin.SYSTEM_ERROR, status.lineage.origin)
@@ -2308,8 +2422,12 @@ class GitHubVerifiedSessionTest {
     }
 
     @Test fun oversizedTaskStaysIncompleteAndOversizedDraftUsesABoundedExcerpt() = runBlocking {
+        // The selector admits complete paragraphs. A single oversized paragraph cannot be sliced.
+        val paragraph = "private".repeat(12)
+        val oversized = "private".repeat(1000)
+        assertEquals("", GitHubCandidateBlocks.select(oversized, listOf("task")))
         for ((largeTask, inputLimit) in listOf(false to 128, false to 512, false to 2048, true to 2048)) {
-            val draft = if (largeTask) "private" else "private".repeat(1000)
+            val draft = if (largeTask) "private" else "$paragraph\n\n".repeat(100)
             val task = if (largeTask) "task".repeat(1000) else "task"
             val prompts = mutableListOf<String>()
             val gate = GitHubVerifiedSession(answer(draft), GitHubEvidenceBook("b", "o/r", "main", emptySet()), task, { inputLimit }, { prompt ->
@@ -2327,6 +2445,11 @@ class GitHubVerifiedSessionTest {
                 val candidate = request.getValue("candidate") as JsonPrimitive
                 assertTrue(candidate.content.length in 1 until draft.length)
                 assertTrue(draft.startsWith(candidate.content))
+                assertTrue(candidate.content.split("\n\n").all { it == paragraph })
+                if (inputLimit == 512) {
+                    val longer = JsonObject(request + ("candidate" to JsonPrimitive("${candidate.content}\n\n$paragraph")))
+                    assertTrue(TextTokenEstimate.estimate(longer.toString()) > inputLimit)
+                }
                 val requirements = request.getValue("requirements").jsonArray.map { it.jsonObject }
                 assertEquals(GitHubRequestCompletion.requirements(task), requirements.map { (it.getValue("text") as JsonPrimitive).content })
                 assertTrue(requirements.all { "criterion_contract" in it })
@@ -2341,10 +2464,13 @@ class GitHubVerifiedSessionTest {
 
     @Test fun boundedExcerptPreservesEveryCriterionAndEscapedUnicode() = runBlocking {
         val task = "Explain the change\n- Document the source\n- Explain the effect\n- List the remaining work\n- Give the result"
-        val line = "Private context: 😀 quoted \"result\" at C:\\source. ".repeat(30)
-        val draft = "$line\n".repeat(200)
+        // Four full criterion contracts and their evidence slots need 1,178 tokens
+        // before any draft text. Leave room for a small but nonempty complete block.
+        val inputLimit = 1280
+        val paragraph = "Private context: 😀 quoted \"result\" at C:\\source.".repeat(3)
+        val draft = "$paragraph\n\n".repeat(100)
         val prompts = mutableListOf<String>()
-        val gate = GitHubVerifiedSession(answer(draft), GitHubEvidenceBook("b", "o/r", "main", emptySet()), task, { 1024 }, { prompt ->
+        val gate = GitHubVerifiedSession(answer(draft), GitHubEvidenceBook("b", "o/r", "main", emptySet()), task, { inputLimit }, { prompt ->
             prompts += prompt
             answer("""{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}""")
         }, {}, {})
@@ -2352,12 +2478,15 @@ class GitHubVerifiedSessionTest {
         val expected = GitHubRequestCompletion.requirements(task)
         val contracts = GitHubAcceptanceContract.criteria(task, expected).associateBy { it.id }
         val retained = prompts.flatMap { prompt ->
-            assertTrue(TextTokenEstimate.estimate(prompt) <= 1024)
+            assertTrue(TextTokenEstimate.estimate(prompt) <= inputLimit)
             val request = Json.parseToJsonElement(prompt).jsonObject
             assertEquals(JsonPrimitive(task), request["task"])
             val candidate = (request.getValue("candidate") as JsonPrimitive).content
             assertTrue(candidate.startsWith("Private context: 😀 quoted \"result\" at C:\\source."))
-            assertTrue(candidate.lineSequence().all(line::startsWith))
+            assertTrue(candidate.length in 1 until draft.length)
+            assertTrue(candidate.split("\n\n").all { it == paragraph })
+            val longer = JsonObject(request + ("candidate" to JsonPrimitive("$candidate\n\n$paragraph")))
+            assertTrue(TextTokenEstimate.estimate(longer.toString()) > inputLimit)
             assertEquals(candidate, candidate.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
             request.getValue("requirements").jsonArray.map { row ->
                 val requirement = row.jsonObject
@@ -2386,7 +2515,11 @@ class GitHubVerifiedSessionTest {
         assertEquals(1, retained.size)
         var measurements = 0
         var extractionCalls = 0
-        val gate = GitHubVerifiedSession(answer("private".repeat(1000)), book, "task", { if (measurements++ == 0) 512 else 128 }, {
+        // The initial plan must fit the criterion and the mandatory status observation
+        // together. A smaller limit on the second admission must stop dispatch.
+        val initialLimit = 768
+        val draft = "private paragraph with retained details.\n\n".repeat(175)
+        val gate = GitHubVerifiedSession(answer(draft), book, "task", { if (measurements++ == 0) initialLimit else 128 }, {
             extractionCalls++
             error("The reduced input limit must prevent extraction")
         }, {}, {})
@@ -2395,7 +2528,7 @@ class GitHubVerifiedSessionTest {
         val observation = current.getValue(GitHubAcceptancePublicationEvidence.KEY).jsonObject
         assertEquals(JsonPrimitive("PLAN_LIMIT_CHANGED"), observation["acceptance_extraction_observation"])
         assertEquals(JsonPrimitive(128), observation["acceptance_extraction_input_limit_tokens"])
-        assertTrue((observation.getValue("acceptance_extraction_required_tokens") as JsonPrimitive).content.toInt() in 129..512)
+        assertTrue((observation.getValue("acceptance_extraction_required_tokens") as JsonPrimitive).content.toInt() in 513..initialLimit)
         assertEquals(JsonPrimitive(1), observation["acceptance_receipt_snapshot_count"])
         assertEquals(2, measurements)
         assertEquals(0, extractionCalls)

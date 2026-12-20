@@ -884,6 +884,8 @@ class ChatViewModel @Inject constructor(
     private var reviewingCombinedFailureTurn: Int? = null
 
     private val _queuedJobInspection = MutableStateFlow<String?>(null)
+    private val pendingJobChecks = mutableSetOf<String>()
+    private var inspectionVersion = 0L
     val queuedJobInspection = _queuedJobInspection.asStateFlow()
 
     private val _branchNavigation = MutableStateFlow<Int?>(null)
@@ -4029,11 +4031,14 @@ class ChatViewModel @Inject constructor(
     }
 
     fun dismissQueuedJobInspection() {
+        inspectionVersion++
         _queuedJobInspection.value = null
     }
     fun checkCombinedQueuedJob(turnIndex: Int) {
         val userId = _groupedMessages.value.userMessages.getOrNull(turnIndex)?.id ?: return
-        val run = _agentRunsById.value.values.filter { it.userMessageId == userId && it.terminalError?.contains("QUEUE_JOB_PENDING") == true }.maxByOrNull { it.createdAt } ?: return
+        val run = _agentRunsById.value.values.filter {
+            it.chatId == _chatRoom.value.id && it.userMessageId == userId && ResponseStatusPolicy.hasQueuedJob(it)
+        }.maxWithOrNull(compareBy({ it.status == AgentRunStatus.WAITING_REMOTE_JOB }, { it.createdAt }, { it.runId })) ?: return
         checkQueuedJob(run.runId)
     }
 
@@ -4044,10 +4049,11 @@ class ChatViewModel @Inject constructor(
         val route = message?.timeline?.lastOrNull { it.gatewayRoute?.runId == runId }?.gatewayRoute
         val recovery = message?.timeline?.lastOrNull { it.recovery?.generationId == runId }?.recovery
         val guidance = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(null, run.terminalError.orEmpty())
+        inspectionVersion++
         _queuedJobInspection.value = buildString {
             append("Task: ${run.status}\nModel: ${run.modelSnapshot}\n")
             route?.let { append(it.explanation()).append('\n') }
-            run.terminalError?.let { append("\nStopped because: ").append(it).append('\n') }
+            run.terminalError?.let { ResponseStatusPolicy.failureDetail(it, "") }?.let { append("\nStopped because: ").append(it).append('\n') }
             guidance?.let { append("\n").append(it.explanation).append('\n') }
             if (message == null) {
                 append("\nThe saved message is outside the currently loaded history.")
@@ -4061,14 +4067,21 @@ class ChatViewModel @Inject constructor(
     }
 
     fun checkQueuedJob(runId: String) {
-        if (_agentRunsById.value[runId]?.chatId != _chatRoom.value.id) return
+        val run = _agentRunsById.value[runId]?.takeIf { it.chatId == _chatRoom.value.id } ?: return
         viewModelScope.launch {
-            try {
-                _queuedJobInspection.value = chatRepository.checkCombinedQueuedJob(runId)
+            if (!pendingJobChecks.add(runId)) return@launch
+            val owner = ++inspectionVersion
+            val result = try {
+                chatRepository.checkCombinedQueuedJob(runId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                _queuedJobInspection.value = failure.message ?: "The saved job could not be checked."
+            } catch (_: Exception) {
+                "The saved job could not be checked. Review the original profile and connection before checking again."
+            } finally {
+                pendingJobChecks.remove(runId)
+            }
+            if (owner == inspectionVersion && run.chatId == _chatRoom.value.id && _agentRunsById.value[runId]?.ownershipFence == run.ownershipFence) {
+                _queuedJobInspection.value = result
             }
         }
     }
@@ -4144,6 +4157,10 @@ class ChatViewModel @Inject constructor(
                 agentRunCoordinator.recoverInterruptedGatewayRuns()
                 _attachmentNotice.value = "Checked the original remote job. Any recovered response appears here; an unknown outcome will not be resubmitted."
             }
+            return
+        }
+        if (previousRun?.status == AgentRunStatus.WAITING_REMOTE_JOB) {
+            _attachmentNotice.value = "Check the existing remote job before starting another request."
             return
         }
         if (previousRun?.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_MEMORY)) return
@@ -6471,7 +6488,18 @@ internal fun visibleChatRunNotices(
     return (timelineNotices + fromStore).distinct()
 }
 
-internal fun timelineNoticeMessages(timeline: List<AssistantTimelineItem>): List<String> = timeline.filter { it.type == AssistantTimelineItemType.NOTICE && it.delegationInvocationId == null && !it.statusSummary && !it.progressCheckpoint }.map { it.content }.filter { it.isNotBlank() }
+internal fun timelineNoticeMessages(timeline: List<AssistantTimelineItem>): List<String> = timeline.asSequence().filter {
+    it.type == AssistantTimelineItemType.NOTICE &&
+        it.delegationInvocationId == null &&
+        it.delegationProfile == null &&
+        !it.delegationRemote &&
+        !it.delegatedTool &&
+        !it.statusSummary &&
+        !it.progressCheckpoint &&
+        it.runError == null &&
+        it.profileFailure == null &&
+        it.taskVerificationFailure == null
+}.map { it.content }.filter { it.isNotBlank() }.distinct().toList()
 
 internal fun loadingStatesForLatestAssistant(
     platformCount: Int,

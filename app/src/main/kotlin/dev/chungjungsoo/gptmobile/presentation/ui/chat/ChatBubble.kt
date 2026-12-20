@@ -258,6 +258,8 @@ fun OpponentChatBubble(
     githubChoicePreview: @Composable () -> Unit = {},
     hasGitHubChoices: Boolean = false,
     awaitingGitHubDelivery: Boolean = false,
+    recoveryPanelVisible: Boolean = false,
+    generatedStatus: Boolean = false,
     profileColorIdentity: dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity? = null,
     debugMemorySources: Map<String, DebugMemorySource> = emptyMap(),
     invocations: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation> = emptyList(),
@@ -314,8 +316,12 @@ fun OpponentChatBubble(
     val voiceRichText = remember(displayedText, voicePresentation, isLoading) {
         if (voicePresentation) dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText.richDetails(displayedText, final = !isLoading) else displayedText
     }
+    val statusOnly = remember(isLoading, text, timeline, generatedStatus) {
+        generatedStatus || !isLoading && ResponseStatusPolicy.statusOnly(text, timeline)
+    }
     val hasFinalGitHubAnswer =
-        githubTask != null &&
+        !statusOnly &&
+            githubTask != null &&
             !holdGitHubAnswer &&
             githubPresentation?.progressOnly != true &&
             (agentRun == null || agentRun.status == AgentRunStatus.COMPLETED) &&
@@ -415,13 +421,19 @@ fun OpponentChatBubble(
         attachments.isNotEmpty() ||
         locationToolEvents.isNotEmpty() ||
         (!isLoading && (canRetry || canEdit || isError))
-    val showTerminalFallback = !isLoading &&
+    val noAnswer = !isLoading &&
         !holdGitHubAnswer &&
         combinedManifest == null &&
         originalSource == null &&
-        isLastMessage &&
-        !dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(displayedText) &&
-        attachments.isEmpty()
+        attachments.isEmpty() &&
+        !dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(displayedText)
+    val terminalFallback = if (noAnswer) ResponseStatusPolicy.emptyNotice(agentRun?.status, isLastMessage, isError, recoveryPanelVisible) else null
+    val outcome = taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current)
+    val standaloneOutcome = terminalFallback == null &&
+        !recoveryPanelVisible &&
+        !holdGitHubAnswer &&
+        outcome.showCollapsed &&
+        (noAnswer || githubTask != null && agentRun?.status in AgentRunStatus.terminal && !ResponseStatusPolicy.paused(agentRun?.status))
     val shouldShowBubble =
         hasGitHubChoices ||
             isLoading ||
@@ -431,10 +443,11 @@ fun OpponentChatBubble(
             hasVisibleText ||
             hasVisibleProcess ||
             hasVisibleExtras ||
-            showTerminalFallback
+            terminalFallback != null ||
+            standaloneOutcome
 
     val actions = buildList {
-        if (!isError && !holdGitHubAnswer) {
+        if (!isError && !holdGitHubAnswer && !statusOnly && !noAnswer) {
             add(BubbleAction(stringResource(R.string.select_text), ImageVector.vectorResource(R.drawable.ic_select), !isLoading, onSelectClick))
             add(BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), !isLoading, onCopyClick))
             add(BubbleAction(stringResource(if (isFavorite) R.string.unfavorite else R.string.favorite), if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, !isLoading, onFavoriteClick))
@@ -448,7 +461,7 @@ fun OpponentChatBubble(
         identity = contentIdentity,
         actions = actions,
         persistentChatId = conversationId?.takeIf { it > 0 && persistResponseHighlights && privacyProtectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
-        allowHighlight = !isLoading && !isError && !holdGitHubAnswer && hasVisibleText
+        allowHighlight = !isLoading && !isError && !statusOnly && !holdGitHubAnswer && hasVisibleText
     ) {
         Column(modifier = modifier.semantics { stateDescription = senderLabel }) {
             AnimatedVisibility(
@@ -530,7 +543,8 @@ fun OpponentChatBubble(
                                         animate = debugSettings.responseAnimation,
                                         expanded = activityExpanded,
                                         runStatus = agentRun?.status,
-                                        hasError = isError
+                                        hasError = isError,
+                                        showOutcome = terminalFallback == null && !recoveryPanelVisible && !standaloneOutcome
                                     )
                                 }
                                 if (githubTask != null && (holdGitHubAnswer || timeline.any { publicCheckpointLine(it) != null })) {
@@ -556,9 +570,10 @@ fun OpponentChatBubble(
                             loadCombinedBlocks = loadCombinedBlocks
                         )
                     }
-                    if (showTerminalFallback) {
+                    if (standaloneOutcome) TaskProgressHeading(outcome, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    if (terminalFallback != null) {
                         Text(
-                            text = if (isError) "The response failed before displayable content was returned." else "The model finished without returning displayable text.",
+                            text = terminalFallback,
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }
@@ -613,7 +628,7 @@ fun OpponentChatBubble(
                     // Dynamic Action Buttons strip (if assistant proposed choices or options).
                     // Manual typing takes priority and hides the generated suggestions.
                     AnimatedVisibility(
-                        visible = isLastMessage && dynamicActions.isNotEmpty() && onActionClick != null && !actionDismissed && !isUserTyping && !isLoading,
+                        visible = !statusOnly && isLastMessage && dynamicActions.isNotEmpty() && onActionClick != null && !actionDismissed && !isUserTyping && !isLoading,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(500))
                     ) {
@@ -727,7 +742,7 @@ fun OpponentChatBubble(
                     }
 
                     // Minimal transparent continuation chip & bottom-right aligned timestamp
-                    val isContinueVisible = isLastMessage && showContinueAction && onContinueClick != null && !continueDismissed && !isUserTyping && !isLoading
+                    val isContinueVisible = !statusOnly && isLastMessage && showContinueAction && onContinueClick != null && !continueDismissed && !isUserTyping && !isLoading
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1118,7 +1133,7 @@ internal fun ChatDebugDiagnosticsCard(
             if (settings.debugShowTokenSpeed) telemetryNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (settings.debugShowRuntime) notices.filterNot(::isContextDiagnostic).distinct().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (settings.debugShowHardware) hardware?.let { dev.chungjungsoo.gptmobile.presentation.ui.setting.HardwareDiagnostic(it, showNetwork = settings.debugShowNetwork) }
-            agentRun?.terminalError?.let { Text(dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            agentRun?.terminalError?.let { ResponseStatusPolicy.failureDetail(it, "") }?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

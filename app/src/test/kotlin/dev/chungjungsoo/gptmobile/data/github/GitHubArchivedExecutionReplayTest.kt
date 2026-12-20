@@ -24,6 +24,25 @@ class GitHubArchivedExecutionReplayTest {
     private val head = "a".repeat(40)
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
 
+    @Test fun repeatedChecksNeverCertifyCoverageAndConflictsSuppressObservedOutcomes() {
+        fun observe(second: String): GitHubStatusEvidence.CheckInventory {
+            fun row(result: String) = json("""{"id":1,"status":"completed","conclusion":"$result","head_sha":"$head"}""")
+            val runs = JsonArray(listOf(row("success"), row(second)))
+            val page = json(
+                """{"trusted":true,"success":true,"observed_at_ms":1000,"tool":"github_context","arguments":{"action":"checks","commit_sha":"$head","page":1},"result":{"commit_sha":"$head","page":1,"checks":1,"statuses":0,"has_more":false,"check_details":{"total_count":1,"check_runs":$runs},"status_details":{"total_count":0,"statuses":[]}}}"""
+            )
+            return GitHubStatusEvidence.checks(mapOf("page" to page), head, 1000, null)
+        }
+        val repeated = observe("success")
+        assertEquals(mapOf("success" to 1), repeated.outcomes)
+        assertFalse(repeated.complete)
+        assertNull(repeated.nextPage)
+        val conflict = observe("failure")
+        assertTrue(conflict.outcomes.isEmpty())
+        assertFalse(conflict.complete)
+        assertNull(conflict.nextPage)
+    }
+
     @Test fun capabilityHealthFailureSourceAndCancelledBaselineKeepTheirIndependentEvidenceStates() = runBlocking {
         val capabilities = GitHubQualificationSummary.capabilityStates(
             JsonArray(

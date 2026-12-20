@@ -535,7 +535,7 @@ class IntelligentToolBatchTest {
             val call = call("call", if (read) "github_read" else "github_commit")
             checkpoint.enqueue(listOf(call))
             try {
-                checkpoint.execute(call) { throw IllegalStateException("lost process") }
+                checkpoint.execute(call, replayableRead = read) { throw IllegalStateException("lost process") }
             } catch (_: IllegalStateException) {
                 // Dispatch intent remains, with no invented receipt.
             }

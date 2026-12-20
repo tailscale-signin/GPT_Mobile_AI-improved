@@ -5004,19 +5004,22 @@ class ChatRepositoryImpl(
                         prepareSource = { allowance -> repositoryReferenceContext(platform, chatToolConfig, latestUser, taskRecovery?.originalRequest ?: latestUser?.content.orEmpty(), promptContextTokens, resolvedTools, emit, allowance) }
                     )
                     repositoryReference = prepared.source
-                    repositoryEvidence = prepared.text
-                    if (repositoryEvidence.isNotBlank()) {
-                        val withEvidence = platform.withSystemPrompt(systemPrompt = recalled.prefix() + researchMemory.text + documentContext + baseSystemPrompt())
-                        val enriched = try {
-                            planRunContext(contextTurns, withEvidence.systemPrompt.orEmpty(), exposedTools, limits)
-                        } catch (failure: Exception) {
-                            if (failure !is dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException && failure !is dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) throw failure
-                            null
-                        }
-                        if (enriched != null) {
+                    if (prepared.text.isNotBlank()) {
+                        val admitted = prepared.admit { candidate ->
+                            repositoryEvidence = candidate
+                            val withEvidence = platform.withSystemPrompt(systemPrompt = recalled.prefix() + researchMemory.text + documentContext + baseSystemPrompt())
+                            val enriched = try {
+                                planRunContext(contextTurns, withEvidence.systemPrompt.orEmpty(), exposedTools, limits)
+                            } catch (failure: Exception) {
+                                if (failure !is dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException && failure !is dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) throw failure
+                                return@admit false
+                            }
+                            if (!enriched.system.contains(candidate)) return@admit false
                             contextPlan = enriched
                             requestPlatform = withEvidence
-                        } else {
+                            true
+                        }
+                        if (!admitted) {
                             repositoryEvidence = ""
                             // Catalog staging is request-local mutable state. Restore the admitted selection.
                             contextPlan = planCurrentPrompt()
@@ -6578,18 +6581,19 @@ class ChatRepositoryImpl(
             // the original question unchanged. The loader still validates every source.
             recovery = prepareRecovery(catalog)
             onRecovery(recovery)
-            val sharingEnabled = runCatching { settingRepository.getFeatureSettings().sharedReadOnlyToolCalls }.getOrDefault(true)
-            val shareScope = buildSharedToolScope(contextTurns).takeIf { sharingEnabled }
+            val sharing = dev.chungjungsoo.gptmobile.data.agent.tool.SharedTurnReads.capture(
+                sharedToolCallBroker,
+                buildSharedToolScope(contextTurns).takeUnless { privateConversation || privateTurn || taskRecovery != null || recovery != null || catalog.isEmpty() },
+                settingRepository,
+                platform,
+                effectiveUserMessages.lastOrNull(),
+                chatToolConfig
+            )
             return catalog.map { resolved ->
+                val executor = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool
                 resolved.copy(
                     tool = MeasuredAgentTool(
-                        sharedToolCallBroker.wrap(
-                            scopeId = shareScope,
-                            toolIdentity = buildSharedToolIdentity(resolved),
-                            shareableReadOnly = sharingEnabled && resolved.shareableReadOnly,
-                            tool = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool,
-                            canReuseResult = resolved.canReuseResult
-                        ),
+                        sharing?.bind(resolved, buildSharedToolIdentity(resolved)) ?: executor,
                         approvedReadOnly = resolved.shareableReadOnly,
                         operationEffect = resolved.operationEffect
                     )
@@ -8198,7 +8202,18 @@ class ChatRepositoryImpl(
         }
         if (chatToolConfig?.voiceResponsePolicy?.translationOnly == true) {
             val session = openPrimarySession(contextPlan.turns, textOnly = true)
-            streamAgentEvents(customRunner.run(session, emptyList()), platform, runId, 0, trace, outputAllowance = resolvedOutputCap, dispatchAuthority = dispatchAuthority, sourceTranslation = true).collect { send(it) }
+            val translationLedger = dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnLedger(
+                intelligenceOwner,
+                customRunner.limits,
+                0,
+                null,
+                scheduling = false
+            )
+            streamAgentEvents(
+                customRunner.run(session, emptyList()), platform, runId, 0, trace,
+                outputAllowance = resolvedOutputCap, dispatchAuthority = dispatchAuthority,
+                sourceTranslation = true, turnLedger = translationLedger
+            ).collect { send(it) }
             return@channelFlow
         }
         val recovery = streamPrimaryAnswerRecovery(
@@ -9768,6 +9783,14 @@ class ChatRepositoryImpl(
                     outputContinuation, verificationOnlyRequested, recoveredArgumentRepairReceipts, recoveredInvestigationExchanges,
                     canonicalEvidenceDefinitions, capabilityBinding, effectiveTools.takeUnless { groundedSession.handlesToolsInternally }.orEmpty()
                 )
+                actualIntelligenceToolLimit = minOf(runner.limits.maxToolCalls, executionCallLimit ?: runner.limits.maxToolCalls)
+                val turnLedger = dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnLedger(
+                    intelligenceOwner,
+                    runner.limits,
+                    checkNotNull(actualIntelligenceToolLimit),
+                    toolCallsAlreadyUsed,
+                    dev.chungjungsoo.gptmobile.BuildConfig.ENGINE21_SCHEDULING
+                )
                 if ((chatToolConfig?.github != null || admission.intelligencePlan != null && workspace != null) &&
                     latestUser != null &&
                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
@@ -9781,11 +9804,21 @@ class ChatRepositoryImpl(
                         capabilityBinding,
                         admission.intelligencePlan?.receipt(limits.contextTokens, admission.resolvedOutputCap, budgetSettings.adaptiveToolCatalog, budgetSettings.repetitionGuardEnabled)
                     )
-                    val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(policy.toString())
-                    requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
-                        .saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, policy, appendOnly = true)
+                    val admissionReceipt = turnLedger.admission(
+                        platform.uid,
+                        dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(platform),
+                        dispatchAuthority.revision,
+                        chatToolConfig?.intelligenceEffort?.name,
+                        persistent = true
+                    )
+                    val snapshot = JsonObject(policy + ("engine21" to admissionReceipt))
+                    val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(snapshot.toString())
+                    val store = requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
+                    val fence = checkNotNull(agentPersistenceDao.recoveryRun(runId)) { "Execution ownership is unavailable. No tools were started." }.ownershipFence
+                    check(store.saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, snapshot, appendOnly = true, expectedRunFence = fence)) {
+                        "The accepted tool policy could not be retained. No tools were started."
+                    }
                 }
-                actualIntelligenceToolLimit = minOf(runner.limits.maxToolCalls, executionCallLimit ?: runner.limits.maxToolCalls)
                 if (ordinaryIntelligenceAccounting) {
                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
                         ?.accepted(limits.contextTokens, resolvedOutputCap, checkNotNull(actualIntelligenceToolLimit))
@@ -9793,7 +9826,7 @@ class ChatRepositoryImpl(
                 val executionSession = if (ordinaryIntelligenceAccounting) advertisedSession else prepareIntelligence(advertisedSession)
                 val agentEvents = runner.run(executionSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
                 try {
-                    streamAgentEvents(agentEvents, platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
+                    streamAgentEvents(agentEvents.flowOn(turnLedger.scope), platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, turnLedger = turnLedger, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
                         (effectiveTools + effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }).firstOrNull { it.modelToolName == name }
                             ?.let { if (it.isWebSearchEngine()) "web_search" else it.realToolName } ?: name
                     }).collect { send(it) }
@@ -9934,6 +9967,7 @@ class ChatRepositoryImpl(
         githubProgress: dev.chungjungsoo.gptmobile.data.github.GitHubChatProgress? = null,
         sourceTranslation: Boolean = false,
         sourceDiagnostics: dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent? = null,
+        turnLedger: dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnLedger? = null,
         sourceProbeName: (String) -> String = { it }
     ): Flow<ApiState> = flow {
         val editorialPass = runId.startsWith("combined-synthesis:")
@@ -9976,6 +10010,7 @@ class ChatRepositoryImpl(
                 val answer = gitHubPublicProgress.finish()
                 if (answer.isNotBlank()) {
                     visibleAnswerEmitted = true
+                    turnLedger?.answerEmitted()
                     answerDelivery.emitted(answer, progressLineage.lineage.origin)
                     emit(ApiState.Success(answer, progressLineage.lineage))
                 }
@@ -9986,6 +10021,7 @@ class ChatRepositoryImpl(
                         emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
                     } else if (text.isNotBlank()) {
                         visibleAnswerEmitted = true
+                        turnLedger?.answerEmitted()
                         answerDelivery.emitted(text, progressLineage.lineage.origin)
                         emit(ApiState.Success(text, progressLineage.lineage))
                     }
@@ -10033,6 +10069,7 @@ class ChatRepositoryImpl(
         }
 
         events.collect { runEvent ->
+            turnLedger?.observe(runEvent)
             when (runEvent) {
                 is AgentRunEvent.Provider -> when (val providerEvent = runEvent.event) {
                     is ProviderEvent.ThinkingDelta -> {
@@ -10055,6 +10092,7 @@ class ChatRepositoryImpl(
                         if (sourceTranslation) {
                             if (providerEvent.text.isNotEmpty()) {
                                 visibleAnswerEmitted = visibleAnswerEmitted || providerEvent.text.isNotBlank()
+                                if (visibleAnswerEmitted) turnLedger?.answerEmitted()
                                 answerDelivery.emitted(providerEvent.text, providerEvent.lineage.origin)
                                 emit(ApiState.Success(providerEvent.text, providerEvent.lineage))
                             }
@@ -10062,6 +10100,7 @@ class ChatRepositoryImpl(
                             val answer = gitHubPublicProgress.accept(providerEvent)
                             if (answer.isNotBlank()) {
                                 visibleAnswerEmitted = true
+                                turnLedger?.answerEmitted()
                                 answerDelivery.emitted(answer, progressLineage.lineage.origin)
                                 emit(ApiState.Success(answer, progressLineage.lineage))
                             }
@@ -10072,6 +10111,7 @@ class ChatRepositoryImpl(
                                     emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
                                 } else if (text.isNotBlank()) {
                                     visibleAnswerEmitted = true
+                                    turnLedger?.answerEmitted()
                                     answerDelivery.emitted(text, progressLineage.lineage.origin)
                                     emit(ApiState.Success(text, progressLineage.lineage))
                                 }
@@ -10091,13 +10131,14 @@ class ChatRepositoryImpl(
                         progressLineage.reset()
                         providerTextSeen = providerTextSeen || providerEvent.text.isNotBlank()
                         visibleAnswerEmitted = visibleAnswerEmitted || providerEvent.text.isNotBlank()
+                        if (visibleAnswerEmitted) turnLedger?.answerEmitted()
                         if (editorialPass) dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.recordDelivery(observationKey, providerEvent.report, resolvedOutputCap)
                         answerDelivery.providerText(providerEvent.text)
                         answerDelivery.emitted(providerEvent.text)
                         emit(ApiState.CombinedAnswer(providerEvent.text, providerEvent.report, providerEvent.formatVersion))
                     }
                     is ProviderEvent.Failed -> {
-                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = false, bufferFlushed = false).copy(sourceDiagnostics = sourceDiagnosticObservation?.receipt(visibleAnswerEmitted))))
+                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = false, bufferFlushed = false).copy(sourceDiagnostics = sourceDiagnosticObservation?.receipt(visibleAnswerEmitted), intelligence = turnLedger?.receipt(visibleAnswerEmitted))))
                         terminalFailureEmitted = true
                         val recovery = if (runId.startsWith("combined-synthesis:")) dev.chungjungsoo.gptmobile.data.agent.CombinedRecoveryFailure.from(providerEvent) else null
                         recovery?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.recordFailure(observationKey, it.category) }
@@ -10224,7 +10265,7 @@ class ChatRepositoryImpl(
                     is ProviderEvent.ToolResult -> Unit
                     ProviderEvent.Completed -> {
                         flushPublicProgress()
-                        emit(ApiState.Notice(sourceDiagnosticObservation?.summary().orEmpty(), persistent = sourceDiagnosticObservation != null, answerDelivery = answerDelivery.receipt(completed = true, bufferFlushed = true).copy(sourceDiagnostics = sourceDiagnosticObservation?.receipt(visibleAnswerEmitted))))
+                        emit(ApiState.Notice(sourceDiagnosticObservation?.summary().orEmpty(), persistent = sourceDiagnosticObservation != null, answerDelivery = answerDelivery.receipt(completed = true, bufferFlushed = true).copy(sourceDiagnostics = sourceDiagnosticObservation?.receipt(visibleAnswerEmitted), intelligence = turnLedger?.receipt(visibleAnswerEmitted))))
                         if (!visibleAnswerEmitted && !terminalFailureEmitted) {
                             // A provider can end a turn after thinking and tool
                             // progress without ever delivering an answer. Report

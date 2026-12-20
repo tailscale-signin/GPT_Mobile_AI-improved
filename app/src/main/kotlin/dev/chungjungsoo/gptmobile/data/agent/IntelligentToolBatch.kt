@@ -345,44 +345,13 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
         restored: Map<String, AgentToolResult> = emptyMap()
     ): List<AgentToolResult> = coroutineScope {
         val batchScope = this
-        require(nodes.size <= 1024 && nodes.map { it.call.callId }.distinct().size == nodes.size)
+        val objectives = IntelligenceObjectives(nodes, restored.keys)
         val ids = nodes.mapTo(hashSetOf()) { it.call.callId }
         val barriers = nodes.filterNot { it.parallelRead }.mapTo(hashSetOf()) { it.call.callId }
-        require(nodes.all { it.call.callId !in it.dependencies && ids.containsAll(it.dependencies) && it.dependencies.containsAll(it.failureDependencies) })
-        // Validate before dispatch, then rank ready reads by the length of
-        // the unfinished path they unlock. Retained receipts cost no dispatch.
-        val successors = mutableMapOf<String, MutableList<ToolBatchNode>>()
-        val remaining = nodes.associate { it.call.callId to it.dependencies.size }.toMutableMap()
-        nodes.forEach { node ->
-            node.dependencies.forEach { parent -> successors.getOrPut(parent) { mutableListOf() }.add(node) }
-        }
-        val ordered = nodes.filter { it.dependencies.isEmpty() }.toMutableList()
-        var cursor = 0
-        while (cursor < ordered.size) {
-            for (child in successors[ordered[cursor++].call.callId].orEmpty()) {
-                val id = child.call.callId
-                val count = remaining.getValue(id) - 1
-                remaining[id] = count
-                if (count == 0) ordered.add(child)
-            }
-        }
-        require(ordered.size == nodes.size) { "Tool batch has a dependency cycle." }
-        val depth = mutableMapOf<String, Int>()
-        for (node in ordered.asReversed()) {
-            val id = node.call.callId
-            depth[id] = if (id in restored) 0 else 1 + (successors[id]?.maxOfOrNull { depth.getValue(it.call.callId) } ?: 0)
-        }
         data class Completion(val node: ToolBatchNode, val result: AgentToolResult, val elapsed: Long)
         val receipts = restored.filterKeys { it in ids }.toMutableMap()
         val pending = nodes.filterNot { it.call.callId in receipts }.toMutableList()
-        // Stable ties preserve provider order. Never move a read across a
-        // serialized operation, even for graphs with independent branches.
-        var startIndex = 0
-        for (index in 0..pending.size) {
-            if (index < pending.size && pending[index].parallelRead) continue
-            pending.subList(startIndex, index).sortByDescending { depth.getValue(it.call.callId) }
-            startIndex = index + 1
-        }
+        objectives.prioritize(pending, coroutineContext[IntelligenceSchedulingScope])
         val active = linkedMapOf<String, String>()
         val channel = Channel<Completion>(window.maximum)
         val started = now()
@@ -393,7 +362,7 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
                 val before = receipts.size
                 for (node in pending.toList()) {
                     if (!receipts.keys.containsAll(node.dependencies)) continue
-                    val failedDependencies = node.failureDependencies.filterTo(hashSetOf()) { receipts.getValue(it).isError }
+                    val failedDependencies = objectives.unmet(node, receipts)
                     if (failedDependencies.isNotEmpty()) {
                         val result = ToolDependencyDiagnostics.rejection(node.call.callId, ToolDependencyDiagnostics.State.FAILED, node.dependencies, failedDependencies, "A prerequisite failed or has an unknown outcome. This operation was not dispatched. Replan using the retained receipts.")
                         receipts[node.call.callId] = result

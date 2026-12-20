@@ -33,7 +33,12 @@ private val legacyCreditDenial = Regex(
     RegexOption.IGNORE_CASE
 )
 
-internal fun CombinedProfileFailure.shortStatus(now: Long): String = when {
+internal fun CombinedProfileFailure.shortStatus(now: Long): String {
+    if (!retrying) ResponseStatusPolicy.setup(category)?.let { return it.title }
+    return shortStatusWithoutSetup(now)
+}
+
+private fun CombinedProfileFailure.shortStatusWithoutSetup(now: Long): String = when {
     category == "LOCAL_MEMORY_WAIT" -> "Waiting for memory"
     retrying -> "Retrying…"
     category == "WAITING_FOR_APPROVAL" -> "Waiting for approval"
@@ -152,7 +157,7 @@ internal fun combinedProfileFailures(
         assessed.usablePartial -> "The answer is incomplete."
         else -> details.take(180)
     }
-    val retryAllowed = !waitingForApproval && !incompatible && run.status != AgentRunStatus.WAITING_REMOTE_JOB && (!waitingForLimit || retryAt != null)
+    val retryAllowed = ResponseStatusPolicy.setup(classified.category) == null && !waitingForApproval && !incompatible && run.status != AgentRunStatus.WAITING_REMOTE_JOB && (!waitingForLimit || retryAt != null)
     val category = if (permanentUnavailable) {
         classified.category
     } else {

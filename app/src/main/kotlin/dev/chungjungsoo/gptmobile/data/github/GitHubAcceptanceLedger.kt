@@ -62,23 +62,32 @@ internal object GitHubAcceptanceLedger {
     ): JsonObject {
         fun entries(rows: JsonArray, kind: String) = rows.filterIsInstance<JsonObject>().map { row ->
             val excluded = row["required"] == JsonPrimitive(false) || row.text("status") in setOf("OUT_OF_SCOPE", "NOT_REQUESTED")
+            val proof = subordinateProof(row)
+            val reported = state(row.text("acceptance_state").ifBlank { row.text("status") })
+            val requiresProof = kind == "REQUIREMENT" &&
+                ("proof_obligations" in row || row.text("acceptance_evaluator_branch") == "SUBORDINATE_PROOF_ACCEPTANCE")
+            // Never restore a parent PASS after a child was lost, rejected
+            // during projection, or still depends on an unverified sibling.
+            val incomplete = requiresProof &&
+                reported == State.PASS &&
+                (proof == null || proof.any { (it as? JsonObject)?.text("acceptance_state") != State.PASS.name })
             buildJsonObject {
                 put("id", row.text("id"))
                 put("kind", kind)
                 for (key in listOf("criterion_contract", "pending_dependencies")) row[key]?.let { put(key, it) }
-                subordinateProof(row)?.let { put("proof_obligations", it) }
+                proof?.let { put("proof_obligations", it) }
                 taskSource(row["task_source_binding"] as? JsonObject)?.let { put("task_source_binding", it) }
                 row["acceptance_role"]?.let { put("acceptance_role", it) }
                 for (key in listOf("issue_group", "issue_number", "issue_revisions", "issue_test_revision_scope", "issue_phases", "repair_verification", "issue_resolution")) row[key]?.let { put(key, it) }
                 put("criterion", row.text(if (kind == "REQUIREMENT") "requirement" else "scope"))
                 if (kind == "REQUIREMENT") {
                     put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement"), row["criterion_contract"] as? JsonObject))
-                    val phase = progress(row)
+                    val phase = if (incomplete) Progress.BLOCKED else progress(row)
                     put("progress_state", phase.name)
                     put("attempted", attempted(row, phase))
                 }
                 put("required", !excluded)
-                put("state", state(row.text("acceptance_state").ifBlank { row.text("status") }).name)
+                put("state", if (incomplete) State.BLOCKED.name else reported.name)
                 row.text("evaluation_state").takeIf { it in setOf("EVALUATED", "NOT_REEVALUATED", "INVALIDATED") }?.let { put("evaluation_state", it) }
                 if (row["retained_assessment"] == JsonPrimitive(true)) put("retained_assessment", true)
                 row.text("invalidation_reason").takeIf { it in setOf("TASK_SCOPE_CHANGED", "CRITERION_CHANGED", "QUALIFICATION_BASIS_UNAVAILABLE", "QUALIFICATION_BASIS_MISMATCH", "SOURCE_OR_POLICY_CHANGED", "QUALIFICATION_TIME_INVALID", "SUPPORT_LINKS_CHANGED", "SUPPORT_RECEIPT_MISSING", "SUPPORT_RECEIPT_INELIGIBLE", "SUPPORT_SCOPE_CHANGED", "SUPPORT_RECEIPT_CHANGED", "OBSERVATION_TIME_INVALID", "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED") }?.let { put("invalidation_reason", it) }
@@ -105,7 +114,12 @@ internal object GitHubAcceptanceLedger {
                 }
                 row.text("verification_reserve_state").takeIf { it in setOf("PRESERVED", "EXHAUSTED", "UNKNOWN") }?.let { put("verification_reserve_state", it) }
                 if (kind == "CAPABILITY") (row["attempted"] as? JsonPrimitive)?.content?.toIntOrNull()?.let { put("attempted", it > 0) }
-                put("reason", row.text("acceptance").ifBlank { row.text("blocker").ifBlank { row.text("reason").ifBlank { row.text("next_action") } } })
+                if (incomplete) {
+                    put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                    put("reason", "Recheck the missing or incomplete subordinate observations before accepting this requirement")
+                } else {
+                    put("reason", row.text("acceptance").ifBlank { row.text("blocker").ifBlank { row.text("reason").ifBlank { row.text("next_action") } } })
+                }
                 put(
                     "receipt_ids",
                     JsonArray(

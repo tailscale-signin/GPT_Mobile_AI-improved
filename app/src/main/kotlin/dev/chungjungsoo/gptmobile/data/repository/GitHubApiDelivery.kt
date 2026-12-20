@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.github.GitHubFailurePresentation
 import dev.chungjungsoo.gptmobile.data.network.error.ErrorClassification
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +49,10 @@ internal fun Flow<ApiState>.withGitHubApiDelivery(enabled: Boolean, runId: Strin
     if (!enabled && admission == null) return this
     val upstream = this
     return flow {
+        // A status may occupy the visible surface without satisfying delivery.
+        // Keep the two facts separate so a trailing Done cannot promote a notice.
         var visible = false
+        var answerDelivered = false
         var failed = false
         var done = false
         suspend fun ensureVisible(error: ApiState.Error? = null, status: String? = null) {
@@ -79,13 +84,18 @@ internal fun Flow<ApiState>.withGitHubApiDelivery(enabled: Boolean, runId: Strin
             if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(error) != null) throw error
             if (error is CancellationException || error !is Exception || error is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred) throw error
             val classified = ErrorClassification.classify(error)
-            val detail = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = visible)
+            val detail = dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails(error, partialOutput = answerDelivered)
             emit(ApiState.Error(detail?.message ?: classified.userMessage, errorCode = detail?.code ?: classified.errorCode, failureDetails = detail?.failureDetails))
         }.collect { state ->
             if (done) return@collect
             when (state) {
                 is ApiState.Success -> if (!failed) {
-                    visible = visible || state.textChunk.isNotBlank()
+                    if (state.textChunk.isNotBlank()) {
+                        visible = true
+                        if (state.lineage.origin != OutputOrigin.SYSTEM_ERROR && state.lineage.origin != OutputOrigin.PROGRESS_NOTICE) {
+                            answerDelivered = true
+                        }
+                    }
                     emit(state)
                 }
                 is ApiState.Error -> if (!failed) {
@@ -94,9 +104,15 @@ internal fun Flow<ApiState>.withGitHubApiDelivery(enabled: Boolean, runId: Strin
                     emit(state)
                 }
                 is ApiState.Done -> {
-                    if (!visible) {
+                    if (!answerDelivered && !failed) {
                         ensureVisible()
-                        if (!failed) emit(ApiState.Error("No verified final answer was delivered.", errorCode = "FINAL_RESPONSE_REQUIRED"))
+                        emit(
+                            ApiState.Error(
+                                "No verified final answer was delivered.",
+                                errorCode = "FINAL_RESPONSE_REQUIRED",
+                                failureDetails = buildJsonObject { put("failed_stage", "delivery") }
+                            )
+                        )
                     }
                     done = true
                     emit(state)
@@ -122,13 +138,26 @@ internal fun Flow<ApiState>.withGitHubApiDelivery(enabled: Boolean, runId: Strin
 
 internal fun githubFailureDeliveryText(error: ApiState.Error?): String {
     val details = error?.failureDetails
-    if (details?.get("failure_origin") == kotlinx.serialization.json.JsonPrimitive("local_recovery")) {
-        return requireNotNull(error).message + "\n\nThe saved task could not resume. This recovery attempt was blocked before dispatch; earlier tool results remain retained. Review the recorded recovery condition before continuing."
+    val uncertain = details?.get("requires_reconciliation") == JsonPrimitive(true) ||
+        details?.get("remote_acceptance") == JsonPrimitive("UNKNOWN")
+    if (uncertain) {
+        return GitHubFailurePresentation.explain(error.errorCode.orEmpty(), details, authorityChanged = false, uncertainOutcome = true).text()
     }
-    val unsent = details?.get("dispatched") == kotlinx.serialization.json.JsonPrimitive(false) &&
-        details["remote_acceptance"] == kotlinx.serialization.json.JsonPrimitive("NO")
+    if (details?.get("failure_origin") == JsonPrimitive("local_recovery")) {
+        return "The saved task could not resume. This recovery attempt was blocked before dispatch and earlier tool results remain retained. Review the recorded recovery condition before continuing."
+    }
+    val unsent = details?.get("dispatched") == JsonPrimitive(false) && details["remote_acceptance"] == JsonPrimitive("NO")
     if (unsent) {
-        return requireNotNull(error).message + "\n\nThis request was blocked before execution. Repair the recorded prerequisite, then resume the saved request."
+        // This is evidence for the rejected request only. Earlier operations may already be settled.
+        if (details["failed_stage"] == JsonPrimitive("repository_admission")) {
+            val repair = when (error.errorCode) {
+                "GITHUB_REF_UNAVAILABLE" -> "Refresh the selected branch or commit and confirm it belongs to this repository."
+                "GITHUB_REPOSITORY_UNAVAILABLE" -> "Refresh access or change the selected repository."
+                else -> "Check the selected GitHub account, connection and repository before continuing."
+            }
+            return "This repository request was blocked before execution. $repair"
+        }
+        return GitHubFailurePresentation.explain(error.errorCode.orEmpty(), details, authorityChanged = false, uncertainOutcome = false).text()
     }
     return "The GitHub request stopped before a verified result was delivered. Review the recorded failure before resuming. Saved action outcomes must be reconciled before any uncertain operation is repeated."
 }

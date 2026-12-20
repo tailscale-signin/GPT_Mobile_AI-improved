@@ -35,7 +35,7 @@ from v14.engineering_batch_policy import authorize_request, load_policy as load_
 from v14.engineering_batch_plan import new_plan, claimed as batch_claimed, transition as batch_transition, control_transition as batch_control, summary as batch_summary
 from v14.debug import capture_context_snapshot, execution_diagnostic_context
 from v14.conversations import Conversations, ConversationConflict, short_title
-from v14 import engineering_ci_wake, engineering_pause
+from v14 import engineering_ci_wake, engineering_intelligence, engineering_pause
 
 PHASES = ('PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'MERGE_READY', 'MERGE', 'VERIFY', 'COMPLETED')
 PAUSED = {'MERGE_READY', 'NEEDS_INPUT', 'COMPLETED', 'CANCELLED', 'FAILED', 'CANCELLING'}
@@ -656,6 +656,7 @@ class EngineeringStore:
             if problems:
                 raise ExecutionBindingError(problems[0], 'The original task conflicts with this engineering route. Its objectives and restrictions have been retained.', 409)
             job.update(title=short_title(job['request']['objective']), queued_at=now, started_at=None)
+            job['intelligence_contract'] = engineering_intelligence.contract(job, request_hash)
             db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,0,?,NULL,?)',
                        (job['id'], principal, request['request_id'], request_hash, 'PLAN', now, json.dumps(job)))
             self._record_owner(db, job['id'], 'ADMITTED')
@@ -1049,7 +1050,15 @@ class EngineeringStore:
             epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job_id,)).fetchone()[0]
             self._record_owner(db, job_id, 'CLAIMED', after=lease)
             receipt = db.execute('SELECT status FROM engineering_receipts WHERE job_id=? AND revision=?', (job_id, job['revision'])).fetchone()
+            # The physical journal survives an absent phase receipt. A missing
+            # summary must not cause another potentially billable or mutating call.
             recovering = receipt is not None
+            if job['state'] in MUTATIONS and not recovering:
+                EngineeringOperations.schema(db)
+                recovering = db.execute("SELECT 1 FROM engineering_operations WHERE job_id=? AND revision=? "
+                                        "AND state IN ('DISPATCHED','UNKNOWN_OUTCOME','COMPLETED') LIMIT 1",
+                                        (job_id, job['revision'])).fetchone() is not None
+            job['_inference_unconfirmed'] = engineering_intelligence.interrupted_inference(db, job)
             db.execute('INSERT OR IGNORE INTO engineering_receipts VALUES(?,?,?, ?,?,NULL)',
                        (job_id, job['revision'], job['state'], 'CLAIMED', digest(job['data'])))
             job['_legacy_dispatch_receipt'] = receipt is not None and receipt[0] == 'DISPATCHING'
@@ -1231,6 +1240,12 @@ class EngineeringStore:
                     and engineering_ci_wake.during_inspection(db, job, lease)):
                 next_at = self.now()
                 checkpoint['queued_at'] = job['queued_at'] = next_at
+            if 'intelligence_contract' in checkpoint and not job.get('_intelligence_invalid'):
+                progress = engineering_intelligence.objectives(dict(job, state=phase, revision=job['revision'] + 1))
+                checkpoint['intelligence_checkpoint'] = {
+                    'schema': progress['schema'], 'revision': progress['revision'], 'outcome': progress['outcome'],
+                    'total': progress['total'], 'verified': progress['verified'], 'owner_epoch': job.get('_owner_epoch'),
+                    'objectives_sha256': fingerprint(progress['objectives'])}
             serializing = time.perf_counter_ns()
             payload, _ = canonical_json(checkpoint, maximum_bytes=4 * 1024 * 1024)
             output_json, _ = canonical_json(phase_result, maximum_bytes=2 * 1024 * 1024)
@@ -1327,6 +1342,12 @@ class EngineeringStore:
                 epoch = db.execute('SELECT epoch FROM engineering_owner_epochs WHERE job_id=?', (job['id'],)).fetchone()
                 if tuple(row) != (job['state'], job['revision'], job.get('_execution_lease')) or row[2] is None or not epoch or epoch[0] != job.get('_owner_epoch'):
                     raise ExecutionBindingError('EXECUTION_OWNER_CHANGED', 'The execution owner changed before model dispatch.')
+                # A stream update is a receipt for an existing dispatch, not
+                # permission to start a new call or refresh its reservation.
+                if not old:
+                    engineering_intelligence.validate_dispatch(db, job, self)
+                elif old[4] != 'DISPATCHED' or not old[0]:
+                    raise ExecutionBindingError('EXECUTION_ATTEMPT_CHANGED', 'A finished attempt cannot dispatch again.')
                 calls, tokens = db.execute('SELECT COUNT(*),COALESCE(SUM(reserved_tokens),0) FROM engineering_model_attempts WHERE job_id=? AND dispatched=1', (job['id'],)).fetchone()
                 accepted = effective_execution_budget(job['request'])
                 call_limit = accepted['model_calls']
@@ -2031,6 +2052,17 @@ class EngineeringService:
         return recovered
 
     def _tick_claimed(self, job, lease, recovering):
+        # Validate before workspace commands, repository discovery, model
+        # admission or remote readback. An unsupported scope stays inspectable.
+        try:
+            self.store.read(lambda db: engineering_intelligence.validate_checkpoint(db, job))
+        except ExecutionBindingError as error:
+            job['_intelligence_invalid'] = True
+            job['approval'] = None
+            job['message'] = str(error)
+            job['data']['blocked_reason'] = {'code': error.code, 'retryable': False, 'dispatched': False}
+            self.store.complete(job, lease, 'NEEDS_INPUT', {'error_code': error.code})
+            return
         if job.get('_pause_observation_only'):
             return engineering_pause.observe(self, job, lease, recovering)
         from v14 import engineering_validation_resources as validation_resources
@@ -2046,6 +2078,13 @@ class EngineeringService:
             return
         phase, output, delay = job['state'], {}, 0
         host_verification = phase == 'REVIEW' and verification_only(job['request'])
+        reconcile = (recovering and phase in MUTATIONS and (job.get('_legacy_dispatch_receipt')
+                     or not getattr(self.backend, 'physical_operation_journal', False) or self.operations.dispatched(job)))
+        if job.get('_inference_unconfirmed') and not reconcile:
+            # Never repeat an interrupted model POST after a process restart.
+            # This owner can record the gap but cannot retire the old charge.
+            self.store.complete(job, lease, 'NEEDS_INPUT', engineering_intelligence.hold_inference(job))
+            return
         if phase in {'NEEDS_INPUT', 'MERGE_READY'}:
             # An explicit status/readiness/cancel command may inspect a paused
             # job, but cannot implicitly resume its coding or publication phases.
@@ -2065,6 +2104,18 @@ class EngineeringService:
                 output['agent_stop'] = self.agent_runs.cancel_all(job)
                 job['message'] = limit
                 phase = 'NEEDS_INPUT'
+            elif reconcile:
+                output = self.reconcile_mutation(job, phase)
+                if output is None:
+                    output = {}
+                    job['message'] = 'An interrupted write has an unknown outcome. Reconciliation is required; the write was not repeated.'
+                    job['data']['blocked_reason'] = {'code': 'EXECUTION_OPERATION_UNKNOWN_OUTCOME', 'failed_stage': phase,
+                        'retryable': False, 'requires_reconciliation': True, 'request_replay_allowed': False,
+                        'resume_allowed': False, 'recovery_action': 'RECONCILE_REMOTE_OUTCOME'}
+                    phase = 'NEEDS_INPUT'
+                else:
+                    job['data'].update(output)
+                    phase = {'COMMIT': 'OPEN_PR', 'OPEN_PR': 'CI', 'PROMOTE': 'CI', 'MERGE': 'VERIFY'}[phase]
             elif (workspace_command := self.workspace_commands.process(job)) is not None:
                 output = {'workspace_command': workspace_command}
                 if workspace_command['requires_attention']:
@@ -2076,15 +2127,6 @@ class EngineeringService:
                 output = {'agent_progress': agent_progress}
                 delay = max(1, min(30, agent_progress['next_at'] - self.store.now()))
                 job['message'] = 'The delegated agent is running. Its exact run can be observed or steered from this workspace.'
-            elif recovering and phase in MUTATIONS and (job.get('_legacy_dispatch_receipt') or not getattr(self.backend, 'physical_operation_journal', False) or self.operations.dispatched(job)):
-                output = self.reconcile_mutation(job, phase)
-                if output is None:
-                    output = {}
-                    job['message'] = 'An interrupted write has an unknown outcome. Reconciliation is required; the write was not repeated.'
-                    phase = 'NEEDS_INPUT'
-                else:
-                    job['data'].update(output)
-                    phase = {'COMMIT': 'OPEN_PR', 'OPEN_PR': 'CI', 'PROMOTE': 'CI', 'MERGE': 'VERIFY'}[phase]
             elif phase == 'MERGE':
                 evidence = self.backend.inspect(job)
                 approval = job.get('approval') or {}
@@ -2368,6 +2410,12 @@ class EngineeringService:
                 rate_limited=rate_limited, model_readiness=model_readiness_wait,
                 backend_readiness=backend_readiness_wait, host_interrupted=host_interrupted,
                 requires_reconciliation=mutation and not before_dispatch)
+            # A live timeout and a process restart must make the same decision
+            # before a stage transition advances the attempt's revision.
+            unconfirmed_model = not mutation and self.store.read(lambda db: engineering_intelligence.interrupted_inference(db, job))
+            if unconfirmed_model:
+                classification.update(category='INFERENCE_OUTCOME', condition='UNKNOWN',
+                                      recovery_action='REVIEW_RETAINED_EVIDENCE', requires_reconciliation=True)
             job['data']['last_failure'] = dict(classification, stage=job['state'], revision=job['revision'])
             output['failure_classification'] = classification
             # Before-dispatch recovery can retry safely. A dispatched mutation
@@ -2378,7 +2426,10 @@ class EngineeringService:
             if not transient and not rate_limited and not readiness_wait and not host_interrupted:
                 job['stalls'] += 1
             # Mutations stay uncertain; no automatic replay after a lost response.
-            if accepted_scope(job['request']) != 'implement' and job['state'] not in {'PLAN', 'READ'}:
+            if unconfirmed_model:
+                phase = 'NEEDS_INPUT'
+                output.update(engineering_intelligence.hold_inference(job))
+            elif accepted_scope(job['request']) != 'implement' and job['state'] not in {'PLAN', 'READ'}:
                 phase = 'NEEDS_INPUT'
                 job['message'] = 'The retained phase is outside this read-only task scope. No repository operation was dispatched.'
                 output.update(error_code='TASK_SCOPE_READ_ONLY', dispatched=False)
@@ -2722,6 +2773,7 @@ def public_job(job):
             'server_now': time.time(), 'detach_safe': bool(job.get('detach_safe')), 'task_scope': accepted_scope(job['request']),
             'started_at': job.get('started_at'), 'queued_at': job.get('queued_at'), 'title': job.get('title'),
             'phase_timings': job.get('phase_timings', {}),
+            'intelligence': engineering_intelligence.objectives(job),
             **({'resumed_task': job['resumed_task']} if 'resumed_task' in job else {}),
             'provider_retry_at': wait.get('retry_at'),
             'provider_retry_source': active_retry.get('source'), 'provider_retry_attempts': active_retry.get('attempts'),

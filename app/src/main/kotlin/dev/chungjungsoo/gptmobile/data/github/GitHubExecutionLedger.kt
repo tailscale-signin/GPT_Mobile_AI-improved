@@ -29,13 +29,9 @@ internal object GitHubExecutionLedger {
     fun receiptState(receipt: JsonObject): ReceiptState {
         val execution = receipt["execution"] as? JsonObject
         val phase = execution?.text("phase").orEmpty().uppercase()
-        val outcome = execution?.text("outcome").orEmpty().uppercase()
-        val unknown = (execution?.get("unknown_mutations") as? JsonPrimitive)?.longOrNull ?: 0
         val operationOutcome = GitHubOperationOutcome.snapshot(receipt)
         return when {
-            unknown > 0 ||
-                phase in setOf("UNKNOWN_OUTCOME", "OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED") ||
-                outcome in setOf("UNKNOWN", "UNKNOWN_OUTCOME") ||
+            operationOutcome["state"] == JsonPrimitive("UNKNOWN_REMOTE_OUTCOME") ||
                 receipt.text("error_code") in ToolResultEnvelope.unknownOutcomeCodes ||
                 receipt.text("error_code") in setOf("GATEWAY_OUTCOME_UNKNOWN", "GATEWAY_TOOL_OUTCOME_UNKNOWN", "REMOTE_OUTCOME_UNKNOWN") -> ReceiptState.UNKNOWN_OUTCOME
             isRejectedApprovalReceipt(receipt) -> ReceiptState.REJECTED
@@ -318,11 +314,20 @@ internal object GitHubExecutionLedger {
     fun reconciledReceiptIds(receipts: Map<String, JsonObject>): Set<String> = reconciliationProofs(receipts).keys
 
     private fun reconciliationProofs(receipts: Map<String, JsonObject>): Map<String, JsonPrimitive> {
+        // A prior successful read is historical evidence. It cannot settle
+        // another lost response with the same arguments after a restart.
+        val order = receipts.keys.withIndex().associate { it.value to it.index }
+        fun laterProof(original: String, proof: String): Boolean {
+            if (order.getValue(proof) <= order.getValue(original)) return false
+            val sent = (receipts.getValue(original)["observed_at_ms"] as? JsonPrimitive)?.longOrNull
+            val read = (receipts.getValue(proof)["observed_at_ms"] as? JsonPrimitive)?.longOrNull
+            return sent == null || sent <= 0 || read != null && read >= sent
+        }
         val proofs = receipts.mapNotNull { (id, receipt) ->
             if (isNativeReconciliation(receipt)) reconciliationKey(receipt)?.let { it to id } else null
         }.toMap()
         val native = receipts.filterValues { receiptState(it) == ReceiptState.UNKNOWN_OUTCOME }.mapNotNull { (id, receipt) ->
-            reconciliationKey(receipt)?.let(proofs::get)?.let { id to JsonPrimitive(it) }
+            reconciliationKey(receipt)?.let(proofs::get)?.takeIf { laterProof(id, it) }?.let { id to JsonPrimitive(it) }
         }.toMap()
         val graphProofs = receipts.mapNotNull { (id, receipt) ->
             if (receiptState(receipt) != ReceiptState.COMPLETED || receipt["success"] != JsonPrimitive(true) || receipt["dispatched"] != JsonPrimitive(true) || receipt["shared_result"] == JsonPrimitive(true) || receipt["verification_eligible"] == JsonPrimitive(false)) return@mapNotNull null
@@ -337,7 +342,7 @@ internal object GitHubExecutionLedger {
             graphAttemptKey(receipt, "confirmed_index_attempt_hash")?.let { it to id }
         }.toMap()
         val graph = receipts.filterValues(::hasGraphIndexUncertainty).mapNotNull { (id, receipt) ->
-            graphAttemptKey(receipt, "graph_index_attempt_hash")?.let(graphProofs::get)?.let { id to JsonPrimitive(it) }
+            graphAttemptKey(receipt, "graph_index_attempt_hash")?.let(graphProofs::get)?.takeIf { laterProof(id, it) }?.let { id to JsonPrimitive(it) }
         }.toMap()
         val settled = native + graph
         if (settled.isEmpty()) return settled
@@ -408,7 +413,17 @@ internal object GitHubExecutionLedger {
 
     /** Only operation-specific native readback can settle an exact uncertain claim. */
     private fun isNativeReconciliation(receipt: JsonObject): Boolean {
-        if (receipt["trusted"] != JsonPrimitive(true) || receipt["verification_eligible"] == JsonPrimitive(false) || receiptState(receipt) != ReceiptState.COMPLETED) return false
+        if (receipt["trusted"] != JsonPrimitive(true) ||
+            receipt["verification_eligible"] == JsonPrimitive(false) ||
+            receipt["success"] != JsonPrimitive(true) ||
+            receipt["shared_result"] == JsonPrimitive(true) ||
+            receipt["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            "source_observation_receipt_id" in receipt ||
+            GitHubEvidenceOrigin.of(receipt) != "LIVE" ||
+            receiptState(receipt) != ReceiptState.COMPLETED
+        ) {
+            return false
+        }
         val arguments = receipt["arguments"] as? JsonObject ?: return false
         val native = if (receipt.text("tool").substringBefore("__") == "github") arguments else GitHubOperationTool.nativeArguments(receipt.text("tool"), arguments) ?: return false
         val result = receipt.result() ?: return false
@@ -416,8 +431,7 @@ internal object GitHubExecutionLedger {
             val expected = native.text("expected_head_sha").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return false
             val number = native.text("pull_number").toLongOrNull()?.takeIf { it > 0 } ?: return false
             val execution = result["execution"] as? JsonObject ?: return false
-            return GitHubEvidenceOrigin.of(receipt) == "LIVE" &&
-                result["reconciled"] == JsonPrimitive(true) &&
+            return result["reconciled"] == JsonPrimitive(true) &&
                 result["remote_state_verified"] == JsonPrimitive(true) &&
                 result.text("verification") == (if (native.text("action") == "convert_pull_request_to_draft") "REMOTE_PR_DRAFT_AT_EXPECTED_HEAD" else "REMOTE_PR_READY_AT_EXPECTED_HEAD") &&
                 result.text("repository").equals(receipt.text("repository"), ignoreCase = true) &&
@@ -435,8 +449,7 @@ internal object GitHubExecutionLedger {
             val expected = native.text("expected_head_sha").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return false
             val branch = runCatching { normalizeGitHubBranch(native.text("branch")) }.getOrNull() ?: return false
             val ref = result["receipt"] as? JsonObject ?: return false
-            return GitHubEvidenceOrigin.of(receipt) == "LIVE" &&
-                result["reconciled"] == JsonPrimitive(true) &&
+            return result["reconciled"] == JsonPrimitive(true) &&
                 result["remote_state_verified"] == JsonPrimitive(true) &&
                 result.text("verification") == "REMOTE_REF_AND_EXPECTED_HEAD" &&
                 result.text("head_sha") == expected &&

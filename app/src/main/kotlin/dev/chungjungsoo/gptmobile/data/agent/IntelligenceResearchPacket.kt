@@ -13,6 +13,24 @@ internal object IntelligenceResearchPacket {
 
     private val words = Regex("[\\p{L}\\p{N}]{3,}|\\p{N}+")
     private val urls = Regex("""https?://[^\s"<>]+""", RegexOption.IGNORE_CASE)
+
+    /**
+     * A private correction is text-only. It can introduce a link only when that exact
+     * destination appeared in the supplied evidence or original request. Matching a URL
+     * says nothing about the page contents or factual support. Keep path and query case.
+     */
+    internal fun destinations(text: String): Set<String> =
+        urls.findAll(text).map { it.value.trimEnd('.', ',', ')', ']', '}', ';', '!', '\'') }.toSet()
+
+    /** Keep only links shown in full. A packet can cut a URL in the middle of its path. */
+    internal fun presentedDestinations(selected: String, original: String): Set<String> {
+        val shown = destinations(selected)
+        if (shown.isEmpty() || selected == original) return shown
+        // Walk the source once without building a set of links outside the admitted packet.
+        return urls.findAll(original).map { it.value.trimEnd('.', ',', ')', ']', '}', ';', '!', '\'') }
+            .filterTo(linkedSetOf()) { it in shown }
+    }
+
     private val stop = setOf("the", "and", "for", "with", "that", "this", "from", "what", "which", "about", "please")
 
     private fun terms(text: String): Set<String> = words.findAll(text.take(12_000).lowercase(Locale.ROOT))

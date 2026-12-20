@@ -1,8 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
+import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 import dev.chungjungsoo.gptmobile.data.agent.ResearchReaderHealth
 import dev.chungjungsoo.gptmobile.data.agent.ToolOutcome
-import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -15,7 +16,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +34,7 @@ internal class SearchCrawlStage(
     acquisitionWorkers: Int = 2,
     private val caching: Boolean = true,
     pageLimitCeiling: Int = 20,
-    private val maxRetainedBytes: Int = 8 * 1024 * 1024,
+    maxRetainedBytes: Int = 8 * 1024 * 1024,
     private val nowMillis: () -> Long = System::currentTimeMillis
 ) {
     val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect =
@@ -43,7 +43,11 @@ internal class SearchCrawlStage(
     private data class CapturedPage(val page: JsonObject, val reader: ResolvedAgentTool, val retrievedAt: Long, val httpCache: JsonObject?, val cacheEligible: Boolean) {
         fun fresh(now: Long): Boolean = cacheEligible && CrawlHttpCache.reusable(retrievedAt, httpCache, now)
     }
-    private val readerHealth = ResearchReaderHealth(nowMillis)
+
+    // Distinct connections can expose the same operation name. Bind health to the actual lane.
+    private val healthByReader = List(minOf(4, crawlers.size)) { ResearchReaderHealth(nowMillis) }
+
+    @Volatile private var acquisitionClosed = false
     private val deniedPages = ConcurrentHashMap.newKeySet<String>()
     private val cache = ConcurrentHashMap<String, CapturedPage>()
     private val locks = Array(64) { Mutex() }
@@ -51,6 +55,7 @@ internal class SearchCrawlStage(
     private val dnsDeferred = AtomicInteger()
     private val reusedPages = AtomicInteger()
     private val retainedBytes = AtomicInteger()
+    private val retainedLimit = maxRetainedBytes.coerceIn(0, 32 * 1024 * 1024)
     private val pageLimit = maxPages.coerceIn(0, pageLimitCeiling.coerceIn(0, 200))
     private val workers = acquisitionWorkers.coerceIn(1, 32)
     private val permits = Semaphore(workers)
@@ -59,7 +64,9 @@ internal class SearchCrawlStage(
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val urls = rankPageCandidates(query, sources).mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
             .mapNotNull { runCatching { dev.chungjungsoo.gptmobile.data.crawl.CrawlPolicy.url(it) }.getOrNull() }
-            .distinctBy(::canonicalSearchUrl).take(minOf(pageLimit, effort?.pages ?: pageLimit))
+            .distinctBy(::canonicalSearchUrl)
+            .filterNot { canonicalSearchUrl(it) in deniedPages }
+            .take(minOf(pageLimit, effort?.pages ?: pageLimit))
         val acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null
         val processingKey = if (acquisitionOnly) "acquisition-only" else "crawler:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(query.take(4000))
         val pending = AtomicInteger()
@@ -70,8 +77,10 @@ internal class SearchCrawlStage(
                     val index = pending.getAndIncrement()
                     if (index >= urls.size) break
                     val url = urls[index]
-                    val key = canonicalSearchUrl(url) + ":" + processingKey
-                    captured[index] = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
+                    val pageKey = canonicalSearchUrl(url)
+                    val key = "$pageKey:$processingKey"
+                    captured[index] = locks[(pageKey.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
+                        if (pageKey in deniedPages) return@withLock null
                         if (!stillEnabled() || effort?.searchAllowed == false) return@withLock null
                         if (caching) {
                             cache[key]?.let { saved ->
@@ -87,7 +96,7 @@ internal class SearchCrawlStage(
                             // Do not spend a page slot on a native-only route
                             // that the shared DNS gate cannot currently admit.
                             // Other configured readers remain eligible.
-                            if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
+                            if (acquisitionClosed || !stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
                             if (crawlers.isNotEmpty() && crawlers.all { it.connectionUid == null && it.realToolName == "read_url" } && !nativeDnsAvailable(url)) {
                                 dnsDeferred.incrementAndGet()
                                 return@withPermit null
@@ -96,12 +105,12 @@ internal class SearchCrawlStage(
                             val page = read("$callId:crawl:$index", url, query, acquisitionOnly)
                             if (!stillEnabled()) return@withPermit null
                             if (page != null) {
-                                val bytes = page.page.toString().toByteArray(Charsets.UTF_8).size
+                                val bytes = ReplayJsonBytes.countUpTo(page.page, retainedLimit).toInt()
                                 if (!reserveBytes(bytes)) return@withPermit failed(url, "The shared page evidence byte allowance was reached.")
                                 if (caching && page.fresh(nowMillis()) && (page.reader.connectionUid == null || page.reader.canReuseResult != null)) cache[key] = page
                                 page.page
                             } else {
-                                failed(url, "No enabled reader returned usable page evidence.")
+                                failed(url, "No enabled reader returned usable page evidence.", pageKey in deniedPages)
                             }
                         }
                     }
@@ -145,10 +154,9 @@ internal class SearchCrawlStage(
     }
 
     private fun reserveBytes(bytes: Int): Boolean {
-        val limit = maxRetainedBytes.coerceIn(0, 32 * 1024 * 1024)
         while (true) {
             val used = retainedBytes.get()
-            if (bytes > limit - used) return false
+            if (bytes > retainedLimit - used) return false
             if (retainedBytes.compareAndSet(used, used + bytes)) return true
         }
     }
@@ -162,8 +170,9 @@ internal class SearchCrawlStage(
         // consume the entire allowance before a healthy reader gets a chance.
         val candidates = crawlers.take(4)
         val attemptDeadline = (deadline / candidates.size.coerceAtLeast(1)).coerceAtLeast(1L)
-        for (reader in candidates) {
-            if (!stillEnabled()) break
+        for ((index, reader) in candidates.withIndex()) {
+            if (acquisitionClosed || !stillEnabled()) break
+            val readerHealth = healthByReader[index]
             if (!readerHealth.available(reader.modelToolName, url)) continue
             if (reader.connectionUid == null && reader.realToolName == "read_url" && !nativeDnsAvailable(url)) continue
             if (reader.canReuseResult != null && !reusable(reader)) continue
@@ -184,7 +193,10 @@ internal class SearchCrawlStage(
                 readerHealth.record(reader.modelToolName, url, ToolOutcome.FAILED, pageFailure = true)
                 continue
             }
-            if (result.errorCode == "PAGE_EFFORT_EXHAUSTED" || result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) break
+            if (result.researchBudgetSpent() || result.researchRequiresReconciliation()) {
+                acquisitionClosed = true
+                if (result.isError || result.researchRequiresReconciliation()) break
+            }
             if (result.isError) {
                 val outcome = researchReaderOutcome(result, "")
                 readerHealth.record(
@@ -194,7 +206,7 @@ internal class SearchCrawlStage(
                     billingFailure = researchReaderBillingFailure(result),
                     pageFailure = outcome != ToolOutcome.RATE_LIMITED
                 )
-                if (Regex("(?i)HTTP (401|403)|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(result.errorCode.orEmpty() + result.content.toString())) {
+                if (outcome == ToolOutcome.BLOCKED) {
                     deniedPages += pageKey
                     break
                 }
@@ -204,7 +216,7 @@ internal class SearchCrawlStage(
             // The semantic owner receives raw captures; dedicated crawler responses retain compact, cited findings.
             val retained = if (managed && !acquisitionOnly) result.content else result.retainedContent ?: result.content
             val payload = retained.researchPayload()
-            val text = pageText(payload).ifBlank { plainPageText(retained) }
+            val text = researchPageBody(retained)
             val outcome = researchReaderOutcome(result, text)
             readerHealth.record(
                 reader.modelToolName,
@@ -214,7 +226,7 @@ internal class SearchCrawlStage(
             )
             // A readable login wall is also a target-site denial. Do not route
             // the same page through another provider after it requests access.
-            if (outcome == ToolOutcome.AUTH_FAILED) {
+            if (outcome == ToolOutcome.AUTH_FAILED || outcome == ToolOutcome.BLOCKED) {
                 deniedPages += pageKey
                 break
             }
@@ -243,7 +255,7 @@ internal class SearchCrawlStage(
                     policy?.let { put("httpCache", it) }
                     if (managed && !acquisitionOnly) put("crawlerEvidence", payload)
                     put("reusedResult", result.sharedResult)
-                    put("retainedBytes", text.toByteArray(Charsets.UTF_8).size)
+                    put("retainedBytes", ReplayUtf8.byteCount(text))
                     put("truncated", evidenceHasTruncation(payload))
                     put("evidenceOutcome", if (evidenceHasTruncation(payload)) SearchEvidenceOutcome.PARTIAL.name else SearchEvidenceOutcome.SUCCESS.name)
                     if ((payload as? JsonObject)?.get("truncated") == JsonPrimitive(false) && evidenceHasTruncation(payload)) put("truncationInconsistent", true)
@@ -262,18 +274,8 @@ internal class SearchCrawlStage(
         return dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(host)
     }
 
-    /** Structured diagnostics are not page evidence; ordinary Markdown can still contain source links. */
-    private fun plainPageText(content: ToolResultContent): String {
-        val text = (content as? ToolResultContent.Text)?.text ?: return ""
-        if (runCatching { Json.parseToJsonElement(text) }.isSuccess) return ""
-        val structuredLines = text.lineSequence().filter(String::isNotBlank).all { line ->
-            val value = runCatching { Json.parseToJsonElement(line) }.getOrNull()
-            value is JsonObject || value is JsonArray
-        }
-        return if (structuredLines) "" else text
-    }
-
-    private fun failed(url: String, reason: String): JsonObject = buildJsonObject {
+    private fun failed(url: String, reason: String, denied: Boolean = false): JsonObject = buildJsonObject {
+        if (denied) put("failureCode", "SOURCE_ACCESS_BLOCKED")
         put("url", url)
         put("status", "failed")
         put("content", reason)

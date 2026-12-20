@@ -216,6 +216,45 @@ class ToolRecoveryOwnershipTest {
         }
     }
 
+    @Test fun interruptedOperationCannotBecomeReplayableThroughChangedEffectExecutorOrObjective() = runBlocking {
+        val directory = Files.createTempDirectory("bound-attempt").toFile()
+        try {
+            val task = "a".repeat(64)
+            val schema = "b".repeat(64)
+            for (initialRead in listOf(true, false)) {
+                val target = directory.resolve("tool-$initialRead.json")
+                val owner = ToolBatchCheckpoint(target, "accepted")
+                val request = call("sensitive")
+                owner.enqueue(listOf(request))
+                val entered = CompletableDeferred<Unit>()
+                val first = launch {
+                    owner.executeAdmitted(request, initialRead, task, schema) {
+                        entered.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+                withTimeout(2_000) { entered.await() }
+                first.cancelAndJoin()
+                owner.compact()
+                val restored = ToolBatchCheckpoint(target, "accepted")
+                for ((objective, contract) in listOf(task to task, schema to schema, null to null)) {
+                    val blocked = restored.executeAdmitted(request, true, objective, contract) { error("changed binding dispatched") }
+                    assertFalse(blocked.dispatched)
+                    assertEquals("TOOL_OUTCOME_UNKNOWN", blocked.errorCode)
+                    assertTrue(ToolReconciliationEvidence.requiresReconciliation(blocked))
+                }
+                val last = restored.executeAdmitted(request, true, task, schema) {
+                    assertTrue("A write must never become a read", initialRead)
+                    success(request.callId)
+                }
+                assertEquals(initialRead, last.dispatched)
+                assertEquals(initialRead, last.executionReceipt?.containsKey("admission_digest"))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun answerSynthesisReservationSurvivesNewOwnerAndCompaction() = runBlocking {
         val directory = Files.createTempDirectory("answer-reservation").toFile()
         try {

@@ -571,6 +571,57 @@ class ConversationHTTPTests(unittest.TestCase):
             admission_context.reset(marker)
         return payload
 
+    def test_generation_contract_rejects_changed_client_input_before_preparation(self):
+        job_id = 'changed-client'
+        payload = self.register_pending_generation(job_id)
+        payload['_gateway_job_id'] = job_id
+        payload['messages'][0]['content'] = 'private altered message'
+        with patch.object(self.runtime, 'process_chat_payload') as model, \
+                patch('v14.queued_model_readiness.await_queued_model') as readiness:
+            ServiceState(1).install(self.runtime)
+            code, result = self.runtime.process_chat_payload(payload, threading.Event(), None, threading.Event())
+            self.assertEqual(409, code)
+            self.assertEqual('queued_task_changed', result['error']['code'])
+            self.assertNotIn('private altered message', json.dumps(result))
+            readiness.assert_not_called()
+            model.assert_not_called()
+
+    def test_generation_contract_guards_dispatch_during_preparation(self):
+        job_id = 'changed-during-preparation'
+        payload = self.register_pending_generation(job_id)
+        payload['_gateway_job_id'] = job_id
+        journal = self.runtime.gateway_conversations
+        def change_deadline(*args, **kwargs):
+            journal.tx(lambda db: db.execute('UPDATE gateway_generation_admissions SET deadline=deadline+1 WHERE job_id=?', (job_id,)))
+        with patch.object(self.runtime, 'process_chat_payload') as model, \
+                patch('v14.queued_model_readiness.await_queued_model', side_effect=change_deadline):
+            ServiceState(1).install(self.runtime)
+            code, result = self.runtime.process_chat_payload(payload, threading.Event(), None, threading.Event())
+            self.assertEqual(409, code)
+            self.assertEqual('queued_task_changed', result['error']['code'])
+            self.assertEqual('queued', journal.pending_generation(job_id)['dispatch_state'])
+            self.assertEqual('queued', self.runtime.job_registry[job_id]['status'])
+            model.assert_not_called()
+
+    def test_changed_or_damaged_saved_payload_does_not_prevent_independent_chat_recovery(self):
+        journal = self.runtime.gateway_conversations
+        for name in ('changed', 'damaged', 'intact'):
+            self.register_pending_generation(name)
+        journal.tx(lambda db: db.execute("UPDATE gateway_generation_admissions SET payload_json='{}' WHERE job_id='changed'"))
+        journal.tx(lambda db: db.execute("UPDATE gateway_generation_admissions SET payload_json='{' WHERE job_id='damaged'"))
+        async def recover():
+            service = ServiceState(1)
+            service.install(self.runtime)
+            await service.recover_queued(self.runtime)
+            await asyncio.gather(*list(service.recovery_tasks))
+        with patch.object(self.runtime, 'process_chat_payload', side_effect=self.completion) as model:
+            asyncio.run(recover())
+            self.assertEqual(1, model.call_count)
+            self.assertEqual('intact', model.call_args.args[0]['_gateway_job_id'])
+            for name in ('changed', 'damaged'):
+                self.assertEqual(409, self.runtime.job_registry[name]['status_code'])
+            self.assertEqual(200, self.runtime.job_registry['intact']['status_code'])
+
     def test_shutdown_during_model_preparation_retains_the_admission_for_one_restart(self):
         job_id = 'queued-restart-loading'
         payload = self.register_pending_generation(job_id)

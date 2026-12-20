@@ -140,4 +140,44 @@ class GitHubOperationAcceptanceTest {
         val wrong = JsonObject(read + ("result" to json("""{"branch":{"name":"topic","commit":{"sha":"${"b".repeat(40)}"}}}""")))
         assertEquals(GitHubAcceptanceLedger.State.BLOCKED, state("Create branch topic", records + ("read" to wrong)))
     }
+
+    @Test fun verificationRequiresTheSameConnectionAndAPostOperationLiveObservation() {
+        val write = receipt("github_issue__primary", """{"action":"create","title":"Title"}""", """{"issue":{"number":7,"title":"Title","state":"open"}}""")
+        val read = receipt("github_issue__primary", """{"action":"context","issue_number":7}""", """{"issue":{"number":7,"title":"Title","state":"open"}}""")
+        val task = "Create an issue"
+        val rows = linkedMapOf("write" to write, "read" to read)
+        assertEquals(GitHubAcceptanceLedger.State.PASS, state(task, rows))
+        assertFalse(state(task, linkedMapOf("read" to read, "write" to write)) == GitHubAcceptanceLedger.State.PASS)
+        for ((key, value) in mapOf(
+            "tool" to JsonPrimitive("github_issue__another"),
+            "shared_result" to JsonPrimitive(true),
+            "source_observation_receipt_id" to JsonPrimitive("older"),
+            "repository_role" to JsonPrimitive("READ_SOURCE"),
+            "dispatched" to JsonPrimitive(false),
+            "requires_reconciliation" to JsonPrimitive(true),
+            "execution" to json("""{"phase":"COMPLETED","requires_reconciliation":true}""")
+        )) {
+            assertFalse(key, state(task, rows + ("read" to JsonObject(read + (key to value)))) == GitHubAcceptanceLedger.State.PASS)
+        }
+        assertFalse(state(task, rows + ("write" to JsonObject(write + ("requires_reconciliation" to JsonPrimitive(true))))) == GitHubAcceptanceLedger.State.PASS)
+        val failed = JsonObject(read + ("success" to JsonPrimitive(false)))
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, state(task, rows + ("later" to failed)))
+    }
+
+    @Test fun branchQueryCannotProveOneRefByReturningAnotherAtTheSameCommit() {
+        val write = receipt("github_commit", """{"action":"branch","branch":"topic","expected_head_sha":"$head"}""", """{"branch":"topic","head_sha":"$head","base_sha":"$head","remote_state_verified":false,"receipt":{"ref":"refs/heads/topic","object":{"sha":"$head"}}}""")
+        val read = receipt("github_context", """{"action":"branch","branch":"topic","verify_live":true}""", """{"branch":{"name":"other","commit":{"sha":"$head"}}}""", 1001)
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, state("Create branch topic", linkedMapOf("write" to write, "read" to read)))
+    }
+
+    @Test fun aLaterPrBaseMoveInvalidatesAnEarlierReadEvenWithAnUnchangedHead() {
+        val base = "b".repeat(40)
+        val write = receipt("github_pr", """{"action":"update","pull_number":7,"expected_head_sha":"$head","state":"closed"}""", """{"number":7,"head":{"sha":"$head"},"base":{"sha":"$base"},"state":"closed"}""")
+        fun read(at: Long, sha: String) = receipt("github_pr", """{"action":"headers","pull_number":7,"verify_live":true}""", """{"number":7,"head_sha":"$head","base_sha":"$sha","state":"closed"}""", at)
+        val task = "Close PR #7"
+        val rows = linkedMapOf("write" to write, "read" to read(1001, base))
+        assertEquals(GitHubAcceptanceLedger.State.PASS, state(task, rows))
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, state(task, rows + ("read" to read(1002, "c".repeat(40)))))
+        assertEquals(GitHubAcceptanceLedger.State.BLOCKED, state(task, rows + ("refresh" to JsonObject(read(1002, base) + ("success" to JsonPrimitive(false))))))
+    }
 }

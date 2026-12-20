@@ -620,6 +620,48 @@ class GitHubStatusPlanningBudgetTest {
         }
     }
 
+    @Test fun successfulContextWithAMovedPairRetiresTheEarlierDecisionAndRefreshesOnlyCurrentMembership() {
+        for (field in listOf("head", "base")) {
+            val rows = initial(6, totalChecks = 0)
+            for (number in listOf(12, 13)) rows[review(number).callId] = receipt(review(number))
+            val earlier = rows.getValue("review-12")
+            val changed = "c".repeat(40)
+            val metadata = buildJsonObject {
+                put("number", 12)
+                put(field, buildJsonObject { put("sha", changed) })
+            }
+            val result = JsonObject(earlier.getValue("result").jsonObject + ("pull_request" to metadata))
+            rows["movement"] = JsonObject(earlier + ("result" to result))
+            val inventory = GitHubStatusEvidence.reviews(rows, now, 0)
+            assertFalse(inventory.complete)
+            assertFalse("review-12" in inventory.receiptIds)
+            assertEquals(12, inventory.pending.single().number)
+            val refresh = requireNotNull(next(rows, 10))
+            assertEquals(JsonPrimitive("list"), refresh.arguments["action"])
+            assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+            rows[refresh.callId] = updatedPullInventory(refresh, if (field == "head") changed else head, if (field == "base") changed else base)
+            val retry = requireNotNull(next(rows, 9))
+            assertEquals(JsonPrimitive(12), retry.arguments["pull_number"])
+            assertEquals(JsonPrimitive(changed), retry.arguments["expected_${field}_sha"])
+            assertTrue("movement" in rows)
+        }
+    }
+
+    @Test fun reviewInventoryCannotJoinAnotherTraversalOrAuthority() {
+        fun page(number: Int, generation: String) = JsonObject(
+            pullPage(number, number + 11, number == 1) +
+                ("execution" to buildJsonObject { put("pagination_generation", buildJsonObject { put("id", generation) }) })
+        )
+        val rows = linkedMapOf("one" to page(1, "a"), "two" to page(2, "a"), "r12" to receipt(review(12)), "r13" to receipt(review(13)))
+        assertTrue(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+        val other = JsonObject(rows.getValue("r12") + ("binding" to JsonPrimitive("another-task")))
+        assertFalse(GitHubStatusEvidence.reviews(rows + ("r12" to other), now, 0).complete)
+        val refreshed = GitHubStatusEvidence.reviews(rows + ("replacement" to page(2, "b")), now, 0)
+        assertFalse(refreshed.complete)
+        assertEquals(null, refreshed.minimumRemainingReads)
+        assertFalse("two" in refreshed.receiptIds)
+    }
+
     @Test fun malformedPullRevisionsCannotSatisfyTheReviewObligation() {
         val rows = initial(6, totalChecks = 0)
         val pull = rows.entries.single { it.value["tool"] == JsonPrimitive("github_pr") }

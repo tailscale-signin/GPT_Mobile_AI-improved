@@ -200,6 +200,9 @@ internal object GitHubStatusEvidence {
         val checkTotals = mutableSetOf<Int>()
         val statusTotals = mutableSetOf<Int>()
         val pageIdentityIntact = pageSizes.values.all { it != null } && pageSizes.values.distinct().size == 1
+        // Retain observations from an identical repeated check for the partial summary.
+        // Its duplicate still invalidates offsets, continuation and aggregate approval.
+        var repeatedCheck = false
         var checkIntact = pageIdentityIntact
         var statusIntact = pageIdentityIntact
         val ids = linkedSetOf<String>()
@@ -233,7 +236,10 @@ internal object GitHubStatusEvidence {
                         return@forEachIndexed
                     }
                     val key = identity ?: "$page:$index"
-                    if (target.putIfAbsent(key, row) != null) intact = false
+                    val previous = target.putIfAbsent(key, row)
+                    if (previous != null) {
+                        if (check && previous == row) repeatedCheck = true else intact = false
+                    }
                 }
                 return intact
             }
@@ -246,7 +252,7 @@ internal object GitHubStatusEvidence {
         val totalChecks = checkTotals.singleOrNull()
         val totalStatuses = statusTotals.singleOrNull()
         val terminal = last["has_more"] != JsonPrimitive(true)
-        val checkFeedComplete = checkIntact && contiguous && totalChecks == runs.size
+        val checkFeedComplete = checkIntact && !repeatedCheck && contiguous && totalChecks == runs.size
         val legacyStatusFeedComplete = statusIntact && contiguous && totalStatuses == statuses.size
         val complete = terminal && checkFeedComplete && legacyStatusFeedComplete
         val outcomes = if (checkIntact && contiguous && checkTotals.size == 1) {
@@ -254,7 +260,7 @@ internal object GitHubStatusEvidence {
         } else {
             emptyMap()
         }
-        val nextPage = (lastPage + 1).takeIf { contiguous && checkIntact && statusIntact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+        val nextPage = (lastPage + 1).takeIf { contiguous && checkIntact && !repeatedCheck && statusIntact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
         val size = pageSizes[lastPage]
         val minimumReads = if (nextPage != null &&
             size != null &&
@@ -282,7 +288,7 @@ internal object GitHubStatusEvidence {
             size,
             when {
                 complete -> "COMPLETE"
-                !checkIntact || !statusIntact || checkTotals.size > 1 || statusTotals.size > 1 -> "INCONSISTENT"
+                !checkIntact || repeatedCheck || !statusIntact || checkTotals.size > 1 || statusTotals.size > 1 -> "INCONSISTENT"
                 !contiguous -> "MISSING_PAGES"
                 else -> "CONTINUATION_REQUIRED"
             },
@@ -318,6 +324,11 @@ internal object GitHubStatusEvidence {
         (arguments["sort"] ?: JsonPrimitive("created")) == JsonPrimitive("created") &&
         (arguments["direction"] ?: JsonPrimitive("desc")) == JsonPrimitive("desc")
 
+    private fun samePullScope(first: JsonObject, next: JsonObject): Boolean =
+        first["binding"] == next["binding"] &&
+            first.text("repository").equals(next.text("repository"), true) &&
+            first.text("tool").substringAfter("__", "") == next.text("tool").substringAfter("__", "")
+
     fun openPullPages(receipts: Map<String, JsonObject>, now: Long, epoch: Long?): Map<String, JsonObject> {
         val pages = linkedMapOf<Int, Pair<String, JsonObject>>()
         receipts.forEach { (id, receipt) ->
@@ -331,6 +342,13 @@ internal object GitHubStatusEvidence {
             // trailing page from the previous traversal as a complete inventory,
             // even if the new observation is clipped or explicitly incomplete.
             pages.keys.removeAll { it >= page }
+            val generation = (receipt["execution"] as? JsonObject)?.get("pagination_generation")
+            if (generation != null && generation !is JsonObject) return@forEach
+            if (page > 1) {
+                val first = pages[1]?.second ?: return@forEach
+                val original = (first["execution"] as? JsonObject)?.get("pagination_generation")
+                if (generation != original || !samePullScope(first, receipt)) return@forEach
+            }
             if (data == null ||
                 listOfNotNull(data, receipt["result"] as? JsonObject).any {
                     it["complete"] == JsonPrimitive(false) ||
@@ -347,9 +365,19 @@ internal object GitHubStatusEvidence {
         return pages.toSortedMap().values.toMap()
     }
 
+    /** A context response can contain both the PR and a separately computed review.
+     * A moved PR invalidates the older decision even if the request succeeded. */
+    fun changedReviewPair(data: JsonObject?, head: String, base: String): Boolean {
+        val metadata = data?.get("pull_request") as? JsonObject ?: return false
+        return (metadata["head"] as? JsonObject)?.get("sha")?.let { it != JsonPrimitive(head) } == true ||
+            (metadata["base"] as? JsonObject)?.get("sha")?.let { it != JsonPrimitive(base) } == true ||
+            metadata["state"]?.let { !metadata.text("state").equals("open", true) } == true
+    }
+
     fun hasReviewDecision(data: JsonObject?, head: String, base: String): Boolean {
         val health = data?.get("merge_health") as? JsonObject ?: return false
-        return head.isNotBlank() &&
+        return !changedReviewPair(data, head, base) &&
+            head.isNotBlank() &&
             base.isNotBlank() &&
             health.text("headSha") == head &&
             health.text("baseSha") == base &&
@@ -369,7 +397,10 @@ internal object GitHubStatusEvidence {
         val inventoryComplete = pulls.isNotEmpty() &&
             pulls.values.lastOrNull()?.let { data(it)?.get("has_more") } == JsonPrimitive(false) &&
             pulls.values.map { pageSize(it, 20) }.let { sizes -> sizes.all { it != null } && sizes.distinct().size == 1 } &&
-            pulls.values.toList().dropLast(1).all { receipt -> ((data(receipt)?.get("items") ?: data(receipt)?.get("pull_requests")) as? JsonArray)?.size == pageSize(receipt, 20) } &&
+            pulls.values.toList().dropLast(1).all { receipt ->
+                data(receipt)?.get("has_more") == JsonPrimitive(true) &&
+                    ((data(receipt)?.get("items") ?: data(receipt)?.get("pull_requests")) as? JsonArray)?.size == pageSize(receipt, 20)
+            } &&
             pullRows.mapNotNull { it.integer("number")?.takeIf { number -> number > 0 } }.let { it.size == pullRows.size && it.distinct().size == it.size } &&
             pulls.values.map { data(it)?.integer("page") ?: ((it["arguments"] as? JsonObject)?.integer("page") ?: 1) }.toSet().let { pages -> pages == (1..(pages.maxOrNull() ?: 1)).toSet() }
         val revisions = pullRows.mapNotNull { pull ->
@@ -384,7 +415,7 @@ internal object GitHubStatusEvidence {
         val currentByNumber = revisions.associateBy { it.number }
         val decisions = mutableMapOf<Int, String>()
         for ((id, row) in receipts) {
-            if (!operation(row, "github_pr", "context") || !fresh(row, now, epoch)) continue
+            if (!operation(row, "github_pr", "context") || !fresh(row, now, epoch) || !samePullScope(pulls.values.firstOrNull() ?: break, row)) continue
             val args = row["arguments"] as? JsonObject ?: continue
             if (args["include_health"] != JsonPrimitive(true)) continue
             val pull = currentByNumber[args.integer("pull_number") ?: continue] ?: continue
@@ -439,7 +470,8 @@ internal object GitHubStatusEvidence {
         if (!GitHubStatusRequest.health(task)) return rows
         val policy = matching("github_context", "branch") { data, args ->
             val details = data["branch"] as? JsonObject
-            (args.text("branch") == branch || details?.text("name") == branch) && (details?.get("commit") as? JsonObject)?.text("sha") == head
+            val names = listOfNotNull(args["branch"], details?.get("name"))
+            names.isNotEmpty() && names.all { it == JsonPrimitive(branch) } && (details?.get("commit") as? JsonObject)?.text("sha") == head
         }
         val latestPolicy = policy.values.lastOrNull()?.let(::data)
         val policyKnown = (latestPolicy?.get("policy") as? JsonObject)?.let {

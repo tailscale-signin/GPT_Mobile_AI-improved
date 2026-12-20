@@ -37,6 +37,27 @@ internal object GitHubCriterionAcceptance {
 
     fun observedSourceRanges(receipt: JsonObject): List<ObservedRange> = sourceObservations(receipt).map { ObservedRange(it.path, it.start, it.end) }
 
+    /** A pinned target is also bound to the connection that resolved it. Never
+     * let a complete set of foreign receipts substitute for the accepted task. */
+    fun scoped(receipts: Map<String, JsonObject>, source: JsonObject?): Map<String, JsonObject> {
+        if (source == null) return receipts
+        val connection = (source["tool_connection"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        if (source.text("binding").isBlank() ||
+            source.text("repository").isBlank() ||
+            "tool_connection" in source &&
+            connection == null ||
+            !sha.matches(source.text("head_sha"))
+        ) {
+            return emptyMap()
+        }
+        return receipts.filterValues {
+            it["repository"] == source["repository"] &&
+                it["binding"] == source["binding"] &&
+                it["repository_role"] != JsonPrimitive("READ_SOURCE") &&
+                it.text("tool").substringAfter("__", "") == connection.orEmpty()
+        }
+    }
+
     fun evaluate(
         criterion: GitHubAcceptanceContract.Criterion,
         acceptance: JsonObject?,
@@ -45,11 +66,7 @@ internal object GitHubCriterionAcceptance {
         now: Long,
         sourceBinding: JsonObject? = null
     ): GitHubRequestCompletion.Assessment? {
-        val scopedReceipts = if (sourceBinding == null) {
-            receipts
-        } else {
-            receipts.filterValues { it["repository"] == sourceBinding["repository"] && it["binding"] == sourceBinding["binding"] }
-        }
+        val scopedReceipts = scoped(receipts, sourceBinding)
         val linked = linkedIds.mapNotNull(scopedReceipts::get).filter(::eligible)
         val observations = linked.flatMap(::sourceObservations).filter { sourceBinding == null || it.revision == sourceBinding.text("head_sha") }
         return when (criterion.producer) {
@@ -60,15 +77,15 @@ internal object GitHubCriterionAcceptance {
             GitHubAcceptanceContract.Producer.EVIDENCE_REPORT ->
                 if (linked.isNotEmpty()) passed("The report cites checked observations; every earlier deliverable remains a separate acceptance obligation") else missing("Link the exact changes and validation observations, including any stated limitations")
             GitHubAcceptanceContract.Producer.DIFF_REVIEW -> diffReview(linkedIds, scopedReceipts, expectedHead = sourceBinding?.text("head_sha"))
-            GitHubAcceptanceContract.Producer.DRAFT_PULL_REQUEST -> draftPullRequest(criterion.text, acceptance, receipts, now)
+            GitHubAcceptanceContract.Producer.DRAFT_PULL_REQUEST -> draftPullRequest(criterion.text, acceptance, scopedReceipts, now)
             GitHubAcceptanceContract.Producer.REGRESSION_AND_TESTS -> {
                 if (acceptance == null) return null
-                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha"))
+                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, scopedReceipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha"))
                 if (assessment.state != GitHubAcceptanceLedger.State.PASS) return assessment
-                val implementations = implementations(acceptance, receipts)
+                val implementations = implementations(acceptance, scopedReceipts)
                 val changedTests = implementations.flatMap(::changedTestFiles)
                 val proven = changedTests.any { change ->
-                    observations.any { it.path == change.path && it.blob == change.blob && it.revision == change.revision } ||
+                    observations.any { it.path == change.path && it.blob == change.blob && it.identity.scope == sourceScope(change.receipt, change.revision) } ||
                         (data(change.receipt)["patch_preview"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { preview ->
                             preview.text("path") == change.path &&
                                 preview.text("expected_blob_sha") == change.previousBlob &&
@@ -80,9 +97,9 @@ internal object GitHubCriterionAcceptance {
             }
             GitHubAcceptanceContract.Producer.REVISION_AND_TESTS -> {
                 if (!Regex("(?i)\\bon a new (?:feature )?branch\\b").containsMatchIn(criterion.text) || acceptance == null) return null
-                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, receipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha"))
+                val assessment = GitHubRequestCompletion.engineeringAcceptance(acceptance, scopedReceipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha"))
                 if (assessment.state != GitHubAcceptanceLedger.State.PASS) return assessment
-                val implementations = implementations(acceptance, receipts)
+                val implementations = implementations(acceptance, scopedReceipts)
                 val branches = linked.filter { native(it)?.text("action") == "create_branch" && GitHubEvidenceOrigin.of(it) == "LIVE" }
                 val created = implementations.all { implementation ->
                     val branch = data(implementation).text("branch")
@@ -90,6 +107,8 @@ internal object GitHubCriterionAcceptance {
                         branches.any { creation ->
                             creation["repository"] == implementation["repository"] &&
                                 creation["binding"] == implementation["binding"] &&
+                                creation.text("tool").substringAfter("__", "") == implementation.text("tool").substringAfter("__", "") &&
+                                creation["shared_result"] != JsonPrimitive(true) &&
                                 native(creation)?.text("branch") == branch &&
                                 data(creation).text("branch") == branch &&
                                 data(creation)["created"] == JsonPrimitive(true) &&
@@ -112,19 +131,39 @@ internal object GitHubCriterionAcceptance {
         now: Long,
         sourceBinding: JsonObject? = null
     ): JsonArray {
+        if (criterion.proofObligations.isEmpty()) return JsonArray(emptyList())
+        val scopedReceipts = scoped(receipts, sourceBinding)
+        val support = linkedIds.filterTo(linkedSetOf()) { scopedReceipts[it]?.let(::eligible) == true }
         val completed = mutableSetOf<String>()
         return JsonArray(
             criterion.proofObligations.map { proof ->
                 val pending = proof.dependencies.filter { it !in completed }
                 val child = GitHubAcceptanceContract.Criterion(proof.text, null, null, proof.producer, emptyList())
-                val assessment = (if (proof.phase == "CHANGE" && proof.producer == GitHubAcceptanceContract.Producer.REVISION_AND_TESTS) implementationProof(acceptance, receipts, sourceBinding) else evaluate(child, acceptance, linkedIds, receipts, now, sourceBinding))
+                val assessment = (if (proof.phase == "CHANGE" && proof.producer == GitHubAcceptanceContract.Producer.REVISION_AND_TESTS) implementationProof(acceptance, scopedReceipts, sourceBinding) else evaluate(child, acceptance, support, scopedReceipts, now, sourceBinding))
                     ?: if (proof.producer in setOf(GitHubAcceptanceContract.Producer.REVISION_AND_TESTS, GitHubAcceptanceContract.Producer.VALIDATION_JOBS)) {
-                        acceptance?.let { GitHubRequestCompletion.engineeringAcceptance(it, receipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha")) }
+                        acceptance?.let { GitHubRequestCompletion.engineeringAcceptance(it, scopedReceipts, expectedRepository = sourceBinding?.text("repository"), expectedHeadSha = sourceBinding?.text("head_sha")) }
                     } else {
-                        acceptance?.let { GitHubOperationAcceptance.evaluate(proof.text, it, receipts, now) }
+                        acceptance?.let { GitHubOperationAcceptance.evaluate(proof.text, it, scopedReceipts, now) }
                             ?.let { GitHubRequestCompletion.Assessment(it.state, it.reason) }
                     }
                     ?: missing("Verify the complete accepted clause and its original conditions; a derived proof route cannot authorize or prove the operation")
+                val contributing = when (proof.producer) {
+                    GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION,
+                    GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS -> support.filter { id ->
+                        sourceObservations(scopedReceipts.getValue(id)).any { observation ->
+                            (sourceBinding == null || sourceBinding.text("head_sha") == observation.revision) &&
+                                (proof.producer != GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS || !instructionPath(observation.path))
+                        }
+                    }
+                    GitHubAcceptanceContract.Producer.REVISION_AND_TESTS,
+                    GitHubAcceptanceContract.Producer.VALIDATION_JOBS -> {
+                        val references = acceptance?.let {
+                            ids(it, "implementation_receipts") + if (proof.phase == "CHANGE") emptyList() else ids(it, "test_receipts")
+                        }.orEmpty().toSet()
+                        support.filter { it in references }
+                    }
+                    else -> support
+                }
                 val state = if (pending.isNotEmpty()) GitHubAcceptanceLedger.State.BLOCKED else assessment.state
                 if (state == GitHubAcceptanceLedger.State.PASS) completed += proof.id
                 JsonObject(
@@ -132,7 +171,7 @@ internal object GitHubCriterionAcceptance {
                         put("acceptance_state", state.name)
                         put("pending_dependencies", JsonArray(pending.map(::JsonPrimitive)))
                         put("acceptance", if (pending.isEmpty()) assessment.reason else "Verify the preceding subordinate proof before this obligation")
-                        put("receipt_ids", JsonArray(linkedIds.sorted().map(::JsonPrimitive)))
+                        put("receipt_ids", JsonArray(contributing.sorted().map(::JsonPrimitive)))
                     }
                 )
             }
@@ -150,6 +189,13 @@ internal object GitHubCriterionAcceptance {
     private fun inspection(criterion: GitHubAcceptanceContract.Criterion, observations: List<SourceObservation>): GitHubRequestCompletion.Assessment {
         val requirement = criterion.text
         if (observations.isEmpty()) return missing("Link nonempty source windows with exact paths, blob identities and the pinned revision")
+        // Do not assemble a compound inspection from unrelated tasks, branches
+        // or credentials, even when every individual source window is valid.
+        val groups = observations.groupBy { it.identity.scope }
+        if (groups.size > 1) {
+            return groups.values.asSequence().map { inspection(criterion, it) }.firstOrNull { it.state == GitHubAcceptanceLedger.State.PASS }
+                ?: missing("Read the required paths and categories together on one repository, connection and pinned revision")
+        }
         if (GitHubRequestCompletion.implementationCoverageReview(requirement) && observations.none { !instructionPath(it.path) }) {
             return missing("Link the implementation source supporting this coverage assessment at the pinned revision; repository instructions or workflow inventories alone do not establish implemented behavior")
         }
@@ -175,12 +221,9 @@ internal object GitHubCriterionAcceptance {
             if (paths.isEmpty() || !closedPathRequest.matches(requirement.trim())) {
                 return missing("Establish the complete source inventory at the accepted revision and verify coverage for every member. Observed windows support scoped findings only.")
             }
-            val revisions = observations.groupBy { Triple(it.identity.repository, it.identity.binding, it.revision) }
-            if (revisions.values.none { group ->
-                    paths.all { requested ->
-                        val matching = group.filter { matchesPath(requested, it.path) }
-                        matching.map { it.identity }.distinct().size == 1 && completeFile(matching)
-                    }
+            if (paths.any { requested ->
+                    val matching = observations.filter { matchesPath(requested, it.path) }
+                    matching.map { it.identity }.distinct().size != 1 || !completeFile(matching)
                 }
             ) {
                 return missing("Read every remaining line of each named file at one pinned revision. Preserve already observed ranges.")
@@ -222,11 +265,14 @@ internal object GitHubCriterionAcceptance {
         }
     }
 
-    private data class SourceIdentity(val path: String, val blob: String, val revision: String, val total: Int, val repository: String, val binding: String)
+    private data class SourceScope(val repository: String, val binding: String, val connection: String, val revision: String)
+    private fun sourceScope(receipt: JsonObject, revision: String) =
+        SourceScope(receipt.text("repository"), receipt.text("binding"), receipt.text("tool").substringAfter("__", ""), revision)
+    private data class SourceIdentity(val path: String, val blob: String, val total: Int, val scope: SourceScope)
     private data class SourceObservation(val identity: SourceIdentity, val start: Int, val end: Int) {
         val path get() = identity.path
         val blob get() = identity.blob
-        val revision get() = identity.revision
+        val revision get() = identity.scope.revision
     }
 
     private fun completeInstructions(observations: List<SourceObservation>): Boolean = completeFile(observations.filter { instructionPath(it.path) })
@@ -243,10 +289,12 @@ internal object GitHubCriterionAcceptance {
         }
 
     private fun sourceObservations(receipt: JsonObject): List<SourceObservation> {
-        if (native(receipt)?.text("action") != "read_ranges") return emptyList()
+        val args = native(receipt) ?: return emptyList()
+        if (args.text("action") != "read_ranges") return emptyList()
         val result = data(receipt)
         val revision = result.text("commit_sha")
-        if (!sha.matches(revision) || receipt.text("source_head_sha") != revision) return emptyList()
+        if (!sha.matches(revision) || receipt.text("source_head_sha") != revision || "commit_sha" in args && args["commit_sha"] != result["commit_sha"]) return emptyList()
+        val scope = sourceScope(receipt, revision)
         return (result["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { item ->
             val path = item.text("path")
             val start = (item["start_line"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
@@ -268,7 +316,7 @@ internal object GitHubCriterionAcceptance {
             ) {
                 return@mapNotNull null
             }
-            SourceObservation(SourceIdentity(path, item.text("sha"), revision, total, receipt.text("repository"), receipt.text("binding")), start, end)
+            SourceObservation(SourceIdentity(path, item.text("sha"), total, scope), start, end)
         }
     }
 
@@ -310,7 +358,11 @@ internal object GitHubCriterionAcceptance {
         return if (receipt.text("tool").substringBefore("__") == "github") args else GitHubOperationTool.nativeArguments(receipt.text("tool"), args)
     }
     private fun data(receipt: JsonObject) = (receipt["result"] as? JsonObject)?.let { (it["data"] as? JsonObject) ?: it } ?: JsonObject(emptyMap())
-    private fun eligible(receipt: JsonObject) = receipt["trusted"] == JsonPrimitive(true) && receipt["success"] == JsonPrimitive(true) && receipt["verification_eligible"] != JsonPrimitive(false)
+    private fun eligible(receipt: JsonObject) =
+        receipt["trusted"] == JsonPrimitive(true) &&
+            receipt["success"] == JsonPrimitive(true) &&
+            receipt["verification_eligible"] != JsonPrimitive(false) &&
+            !GitHubEvidenceOrigin.unsettled(receipt, data(receipt))
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun passed(reason: String) = GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.PASS, reason)
     private fun missing(reason: String) = GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, reason)

@@ -233,6 +233,8 @@ extensions.configure<ApplicationExtension> {
         buildConfigField("boolean", "COMBINED_SECTION_RECOVERY", providers.gradleProperty("combinedSectionRecovery").map { (it != "false").toString() }.getOrElse("true"))
         // Available as an explicit per-conversation choice; existing and new chats stay strict by default.
         buildConfigField("boolean", "COMBINED_APPEND_CONTINUATIONS", providers.gradleProperty("combinedAppendContinuations").map { (it != "false").toString() }.getOrElse("true"))
+        // Compare schedules by default. Activating the candidate changes only the order of ready, independent reads.
+        buildConfigField("boolean", "ENGINE21_SCHEDULING", providers.gradleProperty("engine21Scheduling").map { (it == "true").toString() }.getOrElse("false"))
         buildConfigField("boolean", "GITHUB_ADAPTIVE_REVIEW", providers.gradleProperty("githubAdaptiveReview").map { (it == "true").toString() }.getOrElse("true"))
         buildConfigField("boolean", "MCP_ROUTE_RECOVERY", providers.gradleProperty("mcpRouteRecovery").map { (it != "false").toString() }.getOrElse("true"))
         buildConfigField("boolean", "TOOL_STORM_FINALIZATION", providers.gradleProperty("toolStormFinalization").map { (it != "false").toString() }.getOrElse("true"))

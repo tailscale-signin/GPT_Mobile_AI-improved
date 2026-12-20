@@ -128,14 +128,48 @@ internal fun VoiceChatReplyPlaybackEffect(
         // separate Compose collectors cannot accidentally prime from an empty history.
         val messageSnapshot = model.groupedMessages.value
         val runSnapshot = model.agentRunsById.value
+        val active = playback.active?.identity
+        val capturedFence = active?.let(replyProjection::fenceFor)
+        val stopped = model.stoppedVoiceRuns.value
+        if (active != null && !manualMessage) {
+            val current = runSnapshot[active.runId]
+            // Separate message and run collectors may briefly disagree. Only retire
+            // on positive evidence of Stop or replacement, never on a missing row.
+            val message = messageSnapshot.assistantMessages.asSequence().flatten().firstOrNull { it.id == active.messageId }
+            val changedFence = capturedFence != null &&
+                (
+                    current != null &&
+                        current.ownershipFence != capturedFence ||
+                        message != null &&
+                        message.currentRunId == active.runId &&
+                        message.ownershipFence != capturedFence
+                    )
+            if (active.runId in stopped || changedFence) {
+                session.supersedeMessage(active.key)
+                playback.finish()
+                activeMessage = null
+            }
+        }
         val replies = replyProjection.update(messageSnapshot.assistantMessages, runSnapshot) { runSnapshot[it]?.status }
+        fun stillOwns(identity: VoiceMessageIdentity, fence: Long?): Boolean {
+            val current = model.groupedMessages.value.assistantMessages.asSequence().flatten().firstOrNull { it.id == identity.messageId }
+            return model.chatRoom.value.id == room.id &&
+                ownsVoiceReply(
+                    identity,
+                    fence,
+                    room.id,
+                    current,
+                    model.agentRunsById.value[identity.runId],
+                    model.stoppedVoiceRuns.value
+                )
+        }
         val outputAdmission = VoicePlaybackAdmission(
             foreground = enabled && preferencesApplied && lifecycleState == Lifecycle.State.RESUMED && !settingsOpen && !routeOpen,
             backendLoaded = backend.loaded,
             autoplayAllowed = spokenReplies && !refreshMutedBaseline && session.automaticAudioAvailable()
         )
-        playback.stopRuns(model.stoppedVoiceRuns.value)
-        playback.observe(replies.filterNot { it.identity.runId in model.stoppedVoiceRuns.value }, autoplay = outputAdmission.observeAutoplay)
+        playback.stopRuns(stopped)
+        playback.observe(replies.filterNot { it.identity.runId in stopped }, autoplay = outputAdmission.observeAutoplay)
         playbackPrimed = playback.initialized
         if (!outputAdmission.canDeliver) return@LaunchedEffect
         refreshMutedBaseline = false
@@ -161,6 +195,8 @@ internal fun VoiceChatReplyPlaybackEffect(
                 voiceOpeningPlan(model.voiceAdmission.value, currentSession.transcript, chatView, room.id, selectedProfile?.uid, messageSnapshot, runSnapshot, model.toolEventsByRun.value, replyLanguage) == it
             }
             val candidate = playback.peek(opening?.identity) ?: return@LaunchedEffect
+            val candidateFence = replyProjection.fenceFor(candidate.identity)
+            if (!stillOwns(candidate.identity, candidateFence)) return@LaunchedEffect
             val preparationOwner = session.automaticPlaybackPreparationOwner() ?: return@LaunchedEffect
             fun ownsAutomaticPreparation(): Boolean = session.ownsAutomaticPlaybackPreparation(preparationOwner) &&
                 currentEnabled &&
@@ -169,7 +205,8 @@ internal fun VoiceChatReplyPlaybackEffect(
                 lifecycle.currentState == Lifecycle.State.RESUMED &&
                 !settingsOpen &&
                 !routeOpen &&
-                benchmarkOwnership.value == null
+                benchmarkOwnership.value == null &&
+                stillOwns(candidate.identity, candidateFence)
             var allowCandidateSpeech = candidate.readAloud
             if (candidate.readAloud) {
                 // Message and run flows can publish separately. Missing source metadata is
@@ -282,13 +319,12 @@ internal fun VoiceChatReplyPlaybackEffect(
                     throw cancelled
                 } catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
-                    if (playback.active != pending || manualMessage) return@LaunchedEffect
+                    if (playback.active != pending || manualMessage || !stillOwns(pending.identity, observedMessage.ownershipFence)) return@LaunchedEffect
                     reportReadFailure(error)
                     return@LaunchedEffect
                 } ?: return@LaunchedEffect
                 currentCoroutineContext().ensureActive()
-                val currentMessage = model.groupedMessages.value.assistantMessages.asSequence().flatten().firstOrNull { it.id == pending.identity.messageId }
-                if (!enabled ||
+                if (!currentEnabled ||
                     lifecycle.currentState != Lifecycle.State.RESUMED ||
                     settingsOpen ||
                     routeOpen ||
@@ -296,9 +332,7 @@ internal fun VoiceChatReplyPlaybackEffect(
                     manualMessage ||
                     playback.active != pending ||
                     session.states.value.speaker != speakerAtRead ||
-                    currentMessage == null ||
-                    currentMessage.currentRunId != pending.identity.runId ||
-                    currentMessage.ownershipFence != observedMessage.ownershipFence
+                    !stillOwns(pending.identity, observedMessage.ownershipFence)
                 ) {
                     return@LaunchedEffect
                 }
@@ -316,7 +350,9 @@ internal fun VoiceChatReplyPlaybackEffect(
                 observation.terminalPublished = true
             }
         } else {
-            playback.update()?.let { next -> session.streamReply(next.identity.key, next.text) }
+            if (pending != null && stillOwns(pending.identity, replyProjection.fenceFor(pending.identity))) {
+                playback.update()?.let { next -> session.streamReply(next.identity.key, next.text) }
+            }
         }
         val deliveredState = session.states.value
         if (!deliveredState.awaitingReply && deliveredState.phase !in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) {

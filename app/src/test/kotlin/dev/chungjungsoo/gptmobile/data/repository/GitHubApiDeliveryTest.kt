@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -139,6 +141,38 @@ class GitHubApiDeliveryTest {
         val failure = ApiState.Error("Endpoint unavailable")
         val states = flowOf<ApiState>(answer, failure, ApiState.Done).withGitHubApiDelivery(true).toList()
         assertEquals(listOf(answer, failure, ApiState.Done), states)
+    }
+
+    @Test fun aVisibleStatusAndTransportDoneAreNotAnAnswer() = runTest {
+        for (origin in listOf(OutputOrigin.SYSTEM_ERROR, OutputOrigin.PROGRESS_NOTICE)) {
+            val notice = ApiState.Success("checking…", OutputLineage(origin))
+            val states = flowOf<ApiState>(notice, ApiState.Done, ApiState.Done).withGitHubApiDelivery(true).toList()
+            assertEquals(listOf(notice), states.filterIsInstance<ApiState.Success>())
+            val failure = states.filterIsInstance<ApiState.Error>().single()
+            assertEquals("FINAL_RESPONSE_REQUIRED", failure.errorCode)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("delivery"), failure.failureDetails?.get("failed_stage"))
+            assertEquals(1, states.count { it == ApiState.Done })
+            val answer = ApiState.Success("Found two files", OutputLineage(OutputOrigin.MODEL_TEXT))
+            val complete = listOf(notice, answer, ApiState.Done)
+            assertEquals(complete, flowOf(*complete.toTypedArray()).withGitHubApiDelivery(true).toList())
+        }
+    }
+
+    @Test fun contradictoryDispatchEvidenceCannotPromiseNoExecutionOrCopyTheProviderBody() {
+        val error = targetBlocked()
+        val unsent = githubFailureDeliveryText(error)
+        assertFalse(unsent.contains(error.message))
+        val uncertain = githubFailureDeliveryText(
+            error.copy(
+                failureDetails = buildJsonObject {
+                    error.failureDetails.orEmpty().forEach { (key, value) -> put(key, value) }
+                    put("requires_reconciliation", true)
+                }
+            )
+        )
+        assertFalse(uncertain.contains(error.message))
+        assertTrue(uncertain.contains("may already have reached"))
+        assertFalse(uncertain.contains("blocked before execution"))
     }
 
     @Test fun emptySuccessCannotBeReportedAsACompleteRequest() = runTest {

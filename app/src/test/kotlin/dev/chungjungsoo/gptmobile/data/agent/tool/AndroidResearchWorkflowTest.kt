@@ -1207,6 +1207,44 @@ class AndroidResearchWorkflowTest {
         assertEquals(1, result.pagesRead)
     }
 
+    @Test fun deepResearchOwnsEnrichmentAndCanRotateAfterAnEmptyProvider() = runBlocking {
+        val journal = Journal()
+        var calls = 0
+        val empty = tool("web_search") { id, _ ->
+            assertTrue(kotlinx.coroutines.currentCoroutineContext()[AppOwnsPageEnrichment] != null)
+            calls++
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false)
+        }
+        val alternate = search().copy(modelToolName = "second_search")
+        val result = AndroidResearchWorkflow(config(1), listOf(empty, alternate, reader()), ::model, journal).run("Research", "empty")
+        assertTrue(calls > 0)
+        assertEquals(1, result.pagesRead)
+        assertTrue(journal.snapshot!!.toolEvents.any { it.engine == "second_search" })
+    }
+
+    @Test fun sharedReaderPreservesOriginalAgeAndRejectsExpiredContent() = runBlocking {
+        for (fresh in listOf(true, false)) {
+            val journal = Journal()
+            val capturedAt = if (fresh) System.currentTimeMillis() - 1000 else 1L
+            val shared = reader { id, _ ->
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("retrievedAt", capturedAt)
+                            put("content", passage)
+                        }
+                    ),
+                    false,
+                    sharedResult = true
+                )
+            }
+            val result = AndroidResearchWorkflow(config(1), listOf(search(), shared), ::model, journal).run("Research", "shared")
+            assertEquals(if (fresh) 1 else 0, result.pagesRead)
+            if (fresh) assertEquals(capturedAt, journal.snapshot!!.sources.single().retrievedAt)
+        }
+    }
+
     @Test fun nativePlainTextDoesNotTriggerARemoteFallback() = runBlocking {
         val journal = Journal()
         var remoteReads = 0
@@ -1246,6 +1284,22 @@ class AndroidResearchWorkflowTest {
         AndroidResearchWorkflow(settings, listOf(search(), reader { id, _ -> AgentToolResult(id, ToolResultContent.Text("HTTP 403 access denied"), true) }, remote), ::model, journal).run("Research", "blocked")
         assertEquals(0, remoteReads)
         assertEquals("Blocked", journal.snapshot!!.sources.single().status)
+    }
+
+    @Test fun accessWallsReportedAsSuccessfulTextCannotTriggerRemoteRetries() = runBlocking {
+        for (wall in listOf("""{"status":"blocked","content":"No access"}""", "HTTP 402 Payment Required", "This is a preview of subscription content.")) {
+            val journal = Journal()
+            var remoteReads = 0
+            val native = reader { id, _ -> AgentToolResult(id, ToolResultContent.Text(wall), false) }
+            val remote = reader { id, _ ->
+                remoteReads++
+                AgentToolResult(id, ToolResultContent.Text(passage), false)
+            }.copy(connectionUid = "remote", modelToolName = "remote_reader")
+            val settings = config().copy(deepResearch = config().deepResearch.copy(allowRemoteReaders = true))
+            val result = AndroidResearchWorkflow(settings, listOf(search(), native, remote), ::model, journal).run("Research", "blocked")
+            assertEquals(wall, 0, remoteReads)
+            assertEquals(wall, 0, result.pagesRead)
+        }
     }
 
     @Test fun modelCannotExceedSixReviewedClaimsPerSource() = runBlocking {

@@ -168,4 +168,18 @@ class ConversationContextCoverageTest {
         assertTrue(manifest.rows.single().sourceDigest.matches(Regex("[a-f0-9]{64}")))
         assertFalse(manifest.toString().contains("private"))
     }
+
+    @Test fun repeatedContentAndCurrentTurnCannotStandInForMissingHistory() {
+        val old = turn(1, "Same user text")
+        val current = old.copy(isCurrentTurn = true)
+        val original = listOf(old, old.copy(), current)
+        val incomplete = ConversationContextCoverage.inspect(original, listOf(old, current), "Review this conversation.")
+        assertEquals(listOf("OMITTED", "PRESENT", "PRESENT"), incomplete.rows.map { it.state })
+        assertFalse(incomplete.complete)
+        val prior = ConversationContextCoverage.inspect(original, listOf(old, current), "Review the previous answer.")
+        assertEquals(listOf(false, true, false), prior.rows.map { it.required })
+        assertTrue(prior.complete)
+        assertFalse(ConversationContextCoverage.inspect(original, listOf(current), "Review the previous answer.").complete)
+        assertTrue(ConversationContextCoverage.inspect(original, original, "Review this conversation.").complete)
+    }
 }

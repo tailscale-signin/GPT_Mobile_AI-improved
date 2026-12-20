@@ -152,4 +152,65 @@ class PreparedContextBudgetTest {
             assertEquals(PreparedContextBudget.RepositorySections("", "", ""), result)
         }
     }
+
+    @Test fun optionalRepositoryDataCannotOutgrowAnEarlierAdmittedWindowOrItsSafetyReserve() {
+        val plan = ContextPlan(
+            emptyList(),
+            "Protected instructions",
+            listOf(read),
+            1537,
+            512,
+            "",
+            promptTokens = 3000,
+            capacity = PlannedContextCapacity(5632, CapacityProvenance.VERIFIED_ROUTE),
+            planningSafetyTokens = 1280
+        )
+        // 5632 - 512 answer - 1280 safety - ceil(1537/3) replay - 3000 input - 64 separators
+        assertEquals(263, PreparedContextBudget.optionalTokens(plan, 32768, 128))
+        assertEquals(0, PreparedContextBudget.optionalTokens(plan, 4096, 128))
+        assertEquals(0, PreparedContextBudget.optionalTokens(plan.copy(promptTokens = -1), 8192, 128))
+    }
+
+    @Test fun optionalMemoryCanYieldToAnExactSourceWithoutLookingItUpAgain() = runTest {
+        val memory = "Cached decision"
+        val source = "Verified SHA and complete range 👩‍💻"
+        var lookups = 0
+        val prepared = PreparedContextBudget.repositorySections(1024, { memory }, {
+            lookups++
+            source
+        })
+        val attempts = mutableListOf<String>()
+        assertTrue(
+            prepared.admit {
+                attempts += it
+                memory !in it
+            }
+        )
+        assertEquals(listOf("\n$memory\n$source", "\n$source"), attempts)
+        assertEquals(1, lookups)
+        val exact = PreparedContextBudget.repositorySections(1024, { "" }, { source })
+        var plans = 0
+        assertFalse(
+            exact.admit {
+                plans++
+                false
+            }
+        )
+        assertEquals(1, plans)
+        assertEquals("\n$source", PreparedContextBudget.sections(listOf(source, source), 1024))
+    }
+
+    @Test fun selectedEqualHistoryTurnsAreChargedAndDeliveredExactlyOncePerOccurrence() {
+        val repeated = turn("Repeated observation. ".repeat(72), "Saved result")
+        val current = turn("Summarize recent progress", current = true)
+        val plan = ContextBudgetService.plan(
+            listOf(repeated, repeated.copy(), repeated.copy(), current),
+            "",
+            emptyList(),
+            TokenBudgetSettings(contextTokens = 1024, outputTokens = 256)
+        )
+        assertEquals(listOf(repeated, current), plan.turns)
+        assertEquals(plan.promptTokens, ContextBudgetService.breakdown(plan.turns, plan.system, plan.tools).total)
+        assertEquals(listOf("OMITTED", "OMITTED", "PRESENT", "PRESENT"), plan.conversationCoverage?.rows?.map { it.state })
+    }
 }

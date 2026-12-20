@@ -698,7 +698,12 @@ internal class GitHubOperationTool(
         var resolved = native
         var effectiveArguments = arguments
         var executed = try {
-            backend.execute(callId, native)
+            val shared = currentCoroutineContext()[SharedGitHubRead]
+            if (shared == null || backend !is GitHubTool) {
+                backend.execute(callId, native)
+            } else {
+                shared.read(definition.name, callId, arguments, native) { backend.execute(callId, native) }
+            }
         } catch (failure: Throwable) {
             pagination.cancelPage(paginationObservation)
             throw failure
@@ -870,7 +875,7 @@ internal class GitHubOperationTool(
                 result = result.copy(content = ToolResultContent.Json(data))
             }
         }
-        if (!result.isError && data != null) {
+        if (!result.isError && data != null && !SharedGitHubRead.follower(result)) {
             var assessment = pagination.assessPage(operation, resolved, data, paginationObservation)
             if (savePaginationCheckpoint != null) {
                 val checkpoint = pagination.checkpoint(operation, resolved, assessment.data)

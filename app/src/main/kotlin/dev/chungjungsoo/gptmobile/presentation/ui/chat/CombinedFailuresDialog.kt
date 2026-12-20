@@ -90,7 +90,12 @@ internal fun CombinedFailuresDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    // Deduplicate only closed setup guidance inside one turn. Every profile
+                    // keeps its own settings, eligibility and exclusion controls.
+                    val explained = mutableSetOf<Pair<Int, String>>()
                     failures.forEach { failure ->
+                        val showSetupExplanation = ResponseStatusPolicy.setup(failure.category) == null ||
+                            explained.add(failure.userMessageId to failure.category)
                         val recoveryKind = profileRecoveryKind(failure.category, failure.details)
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             identities[failure.profileUid]?.let { identity ->
@@ -139,6 +144,7 @@ internal fun CombinedFailuresDialog(
                                 enabled = !failure.retrying,
                                 failureDetail = failure.details,
                                 failureCategory = failure.category,
+                                showSetupExplanation = showSetupExplanation,
                                 onInspectCheckpoint = failure.attemptId?.let { id -> { onInspectSavedTask(id) } }
                             )
                         }

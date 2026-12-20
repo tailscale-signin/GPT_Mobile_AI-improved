@@ -362,6 +362,17 @@ def completion_gate(job, readiness, merged=False, *, semantic_receipts=()):
                                  changed_paths_required=kind == 'SOURCE_CHANGE', head_sha=readiness.get('head_sha'), target_sha=target_sha))
         if not implemented or not tested or not verified or contradicted:
             failures.append('Acceptance evidence missing: ' + requirement['id'])
+    # Preserve the user-visible order, but settle prerequisites first. A
+    # downstream test observation cannot certify a missing upstream objective.
+    if any(row.get('depends_on') for row in requirements):
+        from v14.acceptance_dependencies import ordered
+        lookup = {item['id']: item for item in requirements}
+        for key in ordered(requirements):
+            row = lookup[key]
+            missing = [prior for prior in row.get('depends_on', []) if lookup[prior]['status'] not in VERIFIED_CRITERIA]
+            if missing and row['status'] in VERIFIED_CRITERIA:
+                row.update(status='PREREQUISITE_UNVERIFIED', missing_dependencies=missing)
+                failures.append('Acceptance dependencies missing: ' + key)
     if merged:
         result = data.get('result', {})
         if result.get('merged') is not True or result.get('merge_sha') != data.get('merge_sha'):

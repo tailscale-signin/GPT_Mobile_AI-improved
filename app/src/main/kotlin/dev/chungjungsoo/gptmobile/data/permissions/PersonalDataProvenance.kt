@@ -147,7 +147,9 @@ internal class ProvenanceGuardedTool(
                 if (personal) context?.add(listOf(sourceLabel(callId, context.chatId)))
                 throw error
             }
-            val own = if (personal && result.dispatched && result.personalData.none { it.sourceToolId == toolId && it.sourceProfileUid == profile.uid }) {
+            // A shared native observation is still private to this authorized subscriber.
+            val acquired = result.dispatched || dev.chungjungsoo.gptmobile.data.agent.tool.SharedGitHubRead.follower(result)
+            val own = if (personal && acquired && result.personalData.none { it.sourceToolId == toolId && it.sourceProfileUid == profile.uid }) {
                 listOf(sourceLabel(callId, context?.chatId))
             } else {
                 emptyList()

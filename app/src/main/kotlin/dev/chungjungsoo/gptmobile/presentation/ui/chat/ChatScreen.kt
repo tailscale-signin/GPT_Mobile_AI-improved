@@ -123,10 +123,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -2660,7 +2662,7 @@ internal fun ChatMessagePair(
             selectedAssistantMessage?.let { onAnswerDisplayed(it.copy(content = rawAssistantContent)) }
         }
     }
-    val responseFailure = savedFailure.takeUnless { awaitingGitHubDelivery }
+    val responseFailure = savedFailure.takeUnless { awaitingGitHubDelivery || ResponseStatusPolicy.paused(agentRun?.status) }
     // The typed notice and runError can be stored in separate timeline entries.
     val failureNotice = responseFailure?.let {
         assistantTimeline.lastOrNull { item -> item.profileFailure != null || item.taskVerificationFailure != null }
@@ -2673,6 +2675,8 @@ internal fun ChatMessagePair(
     val repairGatewayProfile = debugSettings.githubProfileOverrides[selectedPlatformUid]?.engineeringGatewayProfileUid
         ?.let(enabledPlatformLookup::get)
     val approvalRetryBlock = gitHubApprovalRetryBlock(responseFailure, approvalCardOrReceipt)
+    val recoveryPanelVisible = responseFailure != null && approvalRetryBlock == null
+    val generatedWait = rawAssistantContent.isBlank() && assistantContent.isNotBlank() && ResponseStatusPolicy.paused(agentRun?.status)
     val reviewRetryBlock = approvalRetryBlock ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.reviewRetryBlock(responseFailure)
     val responseRecoveryKind = responseFailureRecord?.let { profileRecoveryKind(it.category, responseFailure.orEmpty()) } ?: ProfileRecoveryKind.NONE
     val reviewWorkflow = if (onReviewWorkflow != null &&
@@ -2828,7 +2832,6 @@ internal fun ChatMessagePair(
                                         }
                                     }
                                     if (combinedSynthesisIndex >= 0 && combinedStatus == CombinedResponseStatus.FAILED && !needsAnswerCorrection) TextButton(onClick = { onTryAnotherCombinedWriter(messageIndex) }, enabled = isIdle && canUseChat) { Text("Try another writer") }
-                                    if (agentRunsById.values.any { it.userMessageId == message.id && it.terminalError?.contains("QUEUE_JOB_PENDING") == true }) TextButton(onClick = { onCheckCombinedQueuedJob(messageIndex) }, enabled = isIdle && canUseChat) { Text("Check queued job") }
                                     if (!isSourceResponse) {
                                         androidx.compose.material3.FilledTonalButton(onClick = {
                                             val useful = combinedProfiles.firstOrNull { profile ->
@@ -2843,11 +2846,22 @@ internal fun ChatMessagePair(
                         }
                     }
                 }
-                if (hasCombinedTabs && combinedStatus == CombinedResponseStatus.COMPLETED && agentRunsById.values.any { it.userMessageId == message.id && it.terminalError?.contains("QUEUE_JOB_PENDING") == true }) {
-                    TextButton(onClick = { onCheckCombinedQueuedJob(messageIndex) }, enabled = isIdle && canUseChat) { Text("Check earlier queued job") }
+                val queuedForThisTurn = if (hasCombinedTabs) {
+                    agentRunsById.values.any {
+                        it.chatId == message.chatId && it.userMessageId == message.id && ResponseStatusPolicy.hasQueuedJob(it)
+                    }
+                } else {
+                    agentRun?.status == AgentRunStatus.WAITING_REMOTE_JOB
                 }
-                if ((!hasCombinedTabs || combinedStatus != CombinedResponseStatus.COMPLETED) && agentRunsById.values.any { it.userMessageId == message.id && it.status == AgentRunStatus.WAITING_REMOTE_JOB }) {
-                    TextButton(onClick = { onCheckCombinedQueuedJob(messageIndex) }, enabled = isIdle && canUseChat) { Text("Check queued job") }
+                if (queuedForThisTurn) {
+                    TextButton(
+                        onClick = {
+                            if (hasCombinedTabs) onCheckCombinedQueuedJob(messageIndex) else selectedRunId?.let(onCheckQueuedRun)
+                        },
+                        enabled = isIdle && canUseChat
+                    ) {
+                        Text(if (hasCombinedTabs && combinedStatus == CombinedResponseStatus.COMPLETED) "Check earlier queued job" else "Check queued job")
+                    }
                 }
                 if (hasCombinedTabs && selectedProfile == null) {
                     if (selectedAssistantMessage?.hasHistoricalRevisionSelected() == true && selectedAssistantMessage.effectiveCombinedSources().isEmpty()) {
@@ -2881,7 +2895,8 @@ internal fun ChatMessagePair(
                             .padding(horizontal = 2.dp)
                             .widthIn(max = maximumOpponentChatBubbleWidth),
                         canEdit = canUseChat && isIdle && !isSourceResponse,
-                        canRetry = !waitingForProvider &&
+                        canRetry = !ResponseStatusPolicy.paused(agentRun?.status) &&
+                            (!recoveryPanelVisible || isCombinedConversation) &&
                             reviewWorkflow == null &&
                             gatewayAdmission == null &&
                             responseRecoveryKind == ProfileRecoveryKind.NONE &&
@@ -2919,6 +2934,8 @@ internal fun ChatMessagePair(
                         githubTask = githubTask,
                         conversationTask = message.content,
                         awaitingGitHubDelivery = awaitingGitHubDelivery,
+                        recoveryPanelVisible = recoveryPanelVisible || generatedWait || waitingForProvider,
+                        generatedStatus = generatedWait,
                         responseIcon = if (githubTask != null) {
                             { GPTMobileIcon(loading = isResponseLoading, github = true) }
                         } else {
@@ -3049,9 +3066,11 @@ internal fun ChatMessagePair(
                             } else {
                                 stringResource(R.string.audit_response_interrupted)
                             },
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
-                        Text(error, style = MaterialTheme.typography.bodySmall)
+                        val detail = remember(error, displayedAssistantContent) { ResponseStatusPolicy.failureDetail(error, displayedAssistantContent) }
+                        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         gatewayAdmission?.let { admission ->
                             Text(admission.guidance, style = MaterialTheme.typography.bodySmall)
                             repairGatewayProfile?.let { gateway ->
@@ -3065,7 +3084,7 @@ internal fun ChatMessagePair(
                                 }
                             }
                         }
-                        if (error.contains("QUEUE_") && selectedRunId != null) TextButton(onClick = { onCheckQueuedRun(selectedRunId) }) { Text(stringResource(R.string.audit_check_status)) }
+                        if (!queuedForThisTurn && error.contains("QUEUE_") && selectedRunId != null) TextButton(onClick = { onCheckQueuedRun(selectedRunId) }) { Text(stringResource(R.string.audit_check_status)) }
                         if (!hasCombinedTabs) {
                             reviewRetryBlock?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             if (dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.isExpiredFailure(error) ||
@@ -3083,8 +3102,10 @@ internal fun ChatMessagePair(
                                     Button(onClick = { onRetry(messageIndex, displayPlatformIndex) }, enabled = isIdle && canUseChat && reviewRetryBlock == null) { Text("Resume") }
                                     Text(if (agentRun.gatewayJobId != null) "Reconnects to the original remote job." else "Continues from the saved checkpoint. Exact stream recovery depends on provider support.", style = MaterialTheme.typography.bodySmall)
                                     TextButton(onClick = { onDiscardInterruptedRun(agentRun.runId) }, enabled = isIdle) { Text("Discard task") }
-                                } else {
+                                } else if (responseFailureRecord?.retryAllowed == true && responseFailureRecord.requestReplayAllowed != false) {
                                     TextButton(onClick = { onRetry(messageIndex, displayPlatformIndex) }, enabled = isIdle && canUseChat && reviewRetryBlock == null) { Text(if (agentRun?.status in setOf(AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING) && githubTask != null) "Resume saved task" else stringResource(R.string.audit_generate_again)) }
+                                } else if (selectedRunId != null && reviewRetryBlock == null && !queuedForThisTurn) {
+                                    TextButton(onClick = { onInspectSavedTask(selectedRunId) }, enabled = isIdle) { Text("Inspect saved task") }
                                 }
                             } else if (gatewayAdmission == null && responseRecoveryKind != ProfileRecoveryKind.NONE) {
                                 ProfileRecoveryActions(

@@ -259,7 +259,8 @@ internal class IntelligenceWorkflowSession(
             while (reviewed < policy.reviewPasses) {
                 // Corrections can introduce different claims. Refit the retained
                 // evidence to the actual candidate without acquiring new sources.
-                val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate)
+                val destinations = mutableSetOf<String>()
+                val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
                 val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
                 val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
                 val candidateFailures = outputFailures(candidate)
@@ -393,6 +394,13 @@ internal class IntelligenceWorkflowSession(
                 if (correctedText == candidate) {
                     reasons += "CORRECTION_NO_CHANGE"
                     stopReason = "CORRECTION_NO_CHANGE"
+                    break
+                }
+                val newLinks = IntelligenceResearchPacket.destinations(correctedText) - IntelligenceResearchPacket.destinations(candidate)
+                if (newLinks.isNotEmpty() && !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))) {
+                    reasons += "CORRECTION_UNOBSERVED_SOURCE"
+                    reviewStatus = "CORRECTION_REJECTED"
+                    stopReason = "CORRECTION_UNOBSERVED_SOURCE"
                     break
                 }
                 val introducedFailures = outputFailures(correctedText) - candidateFailures
@@ -597,7 +605,7 @@ internal class IntelligenceWorkflowSession(
         return summary
     }
 
-    private fun reviewEvidence(exchanges: List<AgentToolExchange>, tools: List<AgentToolDefinition>, characterLimit: Int, candidate: String): String {
+    private fun reviewEvidence(exchanges: List<AgentToolExchange>, tools: List<AgentToolDefinition>, characterLimit: Int, candidate: String, destinations: MutableSet<String>): String {
         val observations = exchanges.flatMap { exchange ->
             exchange.results.map { result -> exchange.calls.firstOrNull { it.callId == result.callId } to result }
         }
@@ -698,6 +706,17 @@ internal class IntelligenceWorkflowSession(
                 if (best.length <= rowLimit) encoded = best
             }
             if (encoded.length > remaining - 1) continue
+            if (call != null &&
+                result.dispatched &&
+                !result.isError &&
+                encoded.contains("http", ignoreCase = true) &&
+                result.executionReceipt?.get("requires_reconciliation")?.let { it != JsonPrimitive(false) } != true
+            ) {
+                // Only the presented content can supply a destination. Arguments, tool descriptions,
+                // failed responses and omitted content are not sources for new citations.
+                val selected = (Json.parseToJsonElement(encoded) as JsonObject).text("content")
+                destinations += IntelligenceResearchPacket.presentedDestinations(selected, content)
+            }
             toolText.append(encoded).append('\n')
             included++
         }
@@ -708,6 +727,7 @@ internal class IntelligenceWorkflowSession(
         } else {
             context.take(contextLimit).dropLastWhile { it.isHighSurrogate() }
         }
+        destinations += IntelligenceResearchPacket.presentedDestinations(selectedContext, context)
         return toolHeader + "Available context (truncated=${context.length > selectedContext.length}):\n" + selectedContext
     }
 

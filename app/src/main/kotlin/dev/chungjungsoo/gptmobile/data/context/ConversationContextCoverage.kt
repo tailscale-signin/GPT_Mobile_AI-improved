@@ -103,16 +103,26 @@ internal object ConversationContextCoverage {
         summaries: List<ConversationContextSummary> = emptyList()
     ): ConversationContextManifest {
         val historical = original.filterNot { it.isCurrentTurn }
-        val protected = protectedHistory(historical, request).mapTo(hashSetOf(), ::turnDigest)
-        val deliveredByDigest = delivered.associateBy(::turnDigest)
+        val optionalHistoryCount = historical.size - protectedHistory(historical, request).size
+        // Match newest occurrences first. An identical current turn cannot stand in
+        // for a history entry, and each received turn can discharge only one row.
+        val copies = delivered.groupingBy { turnDigest(it) to it.isCurrentTurn }.eachCount().toMutableMap()
         val deliveredById = delivered.filter { it.userMessage.id > 0 }.groupBy { it.userMessage.chatId to it.userMessage.id }
         val deliveredByUser = delivered.filter { it.userMessage.id <= 0 }.groupBy { it.userMessage }
         val originalSources = original.map(::turnDigest)
-        val originalDigests = originalSources.toHashSet()
+        val originalCounts = originalSources.groupingBy { it }.eachCount()
+        val exactMatches = BooleanArray(original.size)
+        for (index in original.indices.reversed()) {
+            val key = originalSources[index] to original[index].isCurrentTurn
+            val available = copies[key] ?: continue
+            if (available <= 0) continue
+            exactMatches[index] = true
+            copies[key] = available - 1
+        }
         val summarized = summaries.filter {
             it.sourceTurnDigests.isNotEmpty() &&
-                it.sourceTurnDigests.all { digest -> digest in originalDigests } &&
-                it.deliveredTurnDigest in deliveredByDigest &&
+                it.sourceTurnDigests.all { digest -> originalCounts[digest] == 1 } &&
+                (it.deliveredTurnDigest to false in copies || it.deliveredTurnDigest to true in copies) &&
                 it.deliveredTurnDigest !in it.sourceTurnDigests
         }.flatMapTo(hashSetOf()) { it.sourceTurnDigests }
         val subject = when {
@@ -120,17 +130,26 @@ internal object ConversationContextCoverage {
             matches(request, previous) -> "PREVIOUS_TURN_ANALYSIS"
             else -> "CURRENT_REQUEST"
         }
+        var historyIndex = 0
         return ConversationContextManifest(
             requestDigest = digest(request),
             subject = subject,
             rows = original.mapIndexed { index, turn ->
                 val source = originalSources[index]
-                val exact = deliveredByDigest[source]
-                val partial = if (turn.userMessage.id > 0) {
+                val required = if (turn.isCurrentTurn) {
+                    subject != "CURRENT_REQUEST" && historical.isEmpty()
+                } else {
+                    historyIndex++ >= optionalHistoryCount
+                }
+                val exact = if (exactMatches[index]) turn else null
+                val candidate = if (exact != null) {
+                    null
+                } else if (turn.userMessage.id > 0) {
                     deliveredById[turn.userMessage.chatId to turn.userMessage.id]?.singleOrNull()
                 } else {
                     deliveredByUser[turn.userMessage]?.singleOrNull()
                 }
+                val partial = candidate?.takeIf { it.isCurrentTurn == turn.isCurrentTurn && turnDigest(it) != source }
                 ConversationContextRow(
                     ordinal = index,
                     messageId = turn.userMessage.id,
@@ -141,7 +160,7 @@ internal object ConversationContextCoverage {
                         partial != null -> "PARTIAL"
                         else -> "OMITTED"
                     },
-                    required = source in protected || subject != "CURRENT_REQUEST" && historical.isEmpty() && turn.isCurrentTurn,
+                    required = required,
                     originalAttachmentCount = attachmentCount(turn),
                     deliveredAttachmentCount = (exact ?: partial)?.let(::attachmentCount) ?: 0
                 )

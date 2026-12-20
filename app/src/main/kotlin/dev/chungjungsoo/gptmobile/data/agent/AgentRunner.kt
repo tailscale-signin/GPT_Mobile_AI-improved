@@ -1086,7 +1086,9 @@ class AgentRunner(
             rounds--
             return@with FailedLoopRoundRecovery(payloadRetry, capacityReplans + 1)
         }
-        if (capacityReplans < replanLimit &&
+        // A local token rejection gets a single smaller preparation at every
+        // effort. The separate byte-budget path above owns HTTP 413 recovery.
+        if (capacityReplans == 0 &&
             !session.handlesToolsInternally &&
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
@@ -4170,7 +4172,7 @@ class AgentRunner(
                         ?: executeBounded(call, tools[call.name], contractRound).also { if (ToolFailureMetadata.authorityCode(it) != null) invalidatedAuthority.compareAndSet(null, it) }
                 }
                 val interaction = AgentToolCapability.USER_DECISION in tools[call.name]?.definition?.capabilities.orEmpty()
-                val result = if (interaction) dispatch().also { checkpoint?.complete(call, it) } else checkpoint?.execute(call, replayableRead = replayableRead(call, tools[call.name])) { dispatch() } ?: dispatch()
+                val result = if (interaction) dispatch().also { checkpoint?.complete(call, it) } else executeWithAdmission(call, tools[call.name]) { dispatch() }
                 if (ToolFailureMetadata.authorityCode(result) != null) invalidatedAuthority.compareAndSet(null, result)
                 if (ToolReconciliationEvidence.requiresReconciliation(result, replayableRead(call, tools[call.name]))) synchronized(unknownOutcomes) { unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(call, result)) }
                 result
@@ -4227,7 +4229,7 @@ class AgentRunner(
                                         // checkpoint queued while waiting, so process death cannot
                                         // misclassify user input as an uncertain external write.
                                         val interaction = AgentToolCapability.USER_DECISION in tools[call.name]?.definition?.capabilities.orEmpty()
-                                        val result = if (interaction) dispatch().also { checkpoint?.complete(call, it) } else checkpoint?.execute(call, replayableRead = replayableRead(call, tools[call.name])) { dispatch() } ?: dispatch()
+                                        val result = if (interaction) dispatch().also { checkpoint?.complete(call, it) } else executeWithAdmission(call, tools[call.name]) { dispatch() }
                                         if (ToolFailureMetadata.authorityCode(result) != null) invalidatedAuthority.compareAndSet(null, result)
                                         if (ToolReconciliationEvidence.requiresReconciliation(result, replayableRead(call, tools[call.name]))) synchronized(unknownOutcomes) { unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(call, result)) }
                                         result
@@ -4404,7 +4406,7 @@ class AgentRunner(
             // A delegated child can have different data permissions. Capture only
             // this call's authorized receipt, never its private intermediate calls.
             val result = kotlinx.coroutines.withContext(
-                contractRound + ToolContractInvocation(call.callId, call.name, contractWire) + phoneInterruption + (retryContext ?: kotlin.coroutines.EmptyCoroutineContext) + ToolReceiptObserver { observedCall, receipt ->
+                contractRound + ToolContractInvocation(call.callId, call.name, contractWire) + dev.chungjungsoo.gptmobile.data.agent.tool.SharedGitHubDiscovery.from(call) + phoneInterruption + (retryContext ?: kotlin.coroutines.EmptyCoroutineContext) + ToolReceiptObserver { observedCall, receipt ->
                     if (observedCall.callId == call.callId && observedCall.name == call.name && observedCall.arguments == arguments) {
                         observedReceipt = ToolFailureMetadata.receipt(AgentContractValidation.receipt(call.callId, withRetryReceipt(receipt)), call.name, replaySafe = replayableRead)
                         onToolResult?.invoke(call, withRetryReceipt(receipt))
@@ -4473,6 +4475,17 @@ class AgentRunner(
         } finally {
             phoneInterruption.close()
         }
+    }
+
+    private suspend fun executeWithAdmission(call: ProviderEvent.ToolCall, tool: AgentTool?, dispatch: suspend () -> AgentToolResult): AgentToolResult {
+        val journal = checkpoint ?: return dispatch()
+        return journal.executeAdmitted(
+            call,
+            replayableRead(call, tool),
+            limits.taskObjective?.objectiveVersion,
+            tool?.definition?.let(ToolContractFingerprint::definition),
+            dispatch
+        )
     }
 
     private fun replayableRead(call: ProviderEvent.ToolCall, tool: AgentTool?): Boolean =

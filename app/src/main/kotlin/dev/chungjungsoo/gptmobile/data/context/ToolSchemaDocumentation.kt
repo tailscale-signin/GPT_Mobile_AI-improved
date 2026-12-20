@@ -36,7 +36,7 @@ internal object ToolSchemaDocumentation {
         val tools = root["tools"] as? JsonArray ?: return root
         fun declaration(tool: JsonObject): JsonObject = JsonObject(
             tool.mapValues { (key, value) ->
-                if (key in setOf("parameters", "input_schema") && value is JsonObject) compact(value) else value
+                if (key in setOf("parameters", "parametersJsonSchema", "input_schema") && value is JsonObject) compact(value) else value
             }
         )
         val compacted = JsonArray(

@@ -17,7 +17,8 @@ internal object IssueReportGrouping {
     private val discriminators = setOf(
         "gateway_capability_failure_kind", "read_handle_kind", "acceptance_mismatch",
         "review_comparison_state", "pending_tool_receipt_state", "tool_budget_kind",
-        "tool_protocol_recovery_outcome", "catalog_selector_state", "tool_reason_code", "incident_phase"
+        "tool_protocol_recovery_outcome", "catalog_selector_state", "tool_reason_code", "incident_phase",
+        "github_prerequisite_observation", "original_error_code_hash"
     )
 
     private fun words(text: String): List<String> =
@@ -47,7 +48,18 @@ internal object IssueReportGrouping {
             if (report.errorCode in genericCodes && context?.originalFailureCode == null && context?.exceptionFingerprint == null && frames.isEmpty() && details.isEmpty()) {
                 null
             } else {
-                Topic("debug", listOf(report.feature, report.errorCode, context?.originalFailureCode, report.errorType, context?.exceptionFingerprint) + frames, details)
+                // A rejected preflight and an operation awaiting remote reconciliation
+                // can have the same public error. Never merge across that boundary.
+                // Attempt and profile identifiers do not define the cause.
+                Topic(
+                    "debug",
+                    listOf(
+                        report.feature, report.errorCode, context?.originalFailureCode, report.errorType, context?.exceptionFingerprint,
+                        context?.stage, context?.operation, context?.reasonCode, context?.dispatched?.toString(),
+                        context?.remoteAcceptance, context?.requiresReconciliation?.toString()
+                    ) + frames,
+                    details
+                )
             }
         }
         else -> null // Preserve mixed reviewed batches intact.

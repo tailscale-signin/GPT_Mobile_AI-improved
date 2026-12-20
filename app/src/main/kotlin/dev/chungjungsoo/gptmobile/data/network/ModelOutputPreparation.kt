@@ -1,15 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation
 import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
+import dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.context.RequestMeasurement
 import dev.chungjungsoo.gptmobile.data.context.ServingTokenMeasurement
+import dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 internal data class ModelOutputPreparation(
     val root: JsonObject,
-    val allowance: dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.Decision,
+    val allowance: EffectiveOutputAllowance.Decision,
     val schemaDocumentationCompacted: Boolean,
     val toolResultReserveTokens: Long = 0
 )
@@ -20,28 +24,62 @@ internal fun prepareModelOutput(
     provider: String?,
     requested: Long?,
     capacity: CapacitySnapshot,
-    observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation,
+    observation: CapacityAdmissionObservation,
     minimumTokens: Long,
     estimate: (String) -> RequestMeasurement = RequestAdmission::estimate,
     toolResultReserveTokens: Long = 0,
     geminiAdaptiveBudget: Int? = null
+): ModelOutputPreparation = fitSerializedOutput(root, provider, requested, capacity, observation, minimumTokens, toolResultReserveTokens, geminiAdaptiveBudget, estimate)
+
+/**
+ * Use one candidate at a time. Compact only schema annotations before reducing a requested
+ * answer. The two allowed cap adjustments account for a newly serialized cap and its cost.
+ * The stable body itself must pass, including any changes to provider thinking fields.
+ */
+private inline fun fitSerializedOutput(
+    root: JsonObject,
+    provider: String?,
+    requested: Long?,
+    capacity: CapacitySnapshot,
+    observation: CapacityAdmissionObservation,
+    minimumTokens: Long,
+    toolResultReserveTokens: Long,
+    geminiAdaptiveBudget: Int?,
+    count: (String) -> RequestMeasurement
 ): ModelOutputPreparation {
-    fun prepare(candidate: JsonObject, compacted: Boolean): ModelOutputPreparation {
-        val allowance = resolveOutputAllowance(candidate.toString(), requested, capacity, observation, minimumTokens, estimate(candidate.toString()), toolResultReserveTokens)
-        var bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens)
-        // Adding a cap changes the serialized estimate. A smaller positive cap cannot add bytes.
-        val final = resolveOutputAllowance(bounded.toString(), allowance.tokens, capacity, observation, minimumTokens, estimate(bounded.toString()), toolResultReserveTokens)
-        if (final.tokens != allowance.tokens) bounded = applyOutputAllowance(bounded, provider, final.tokens, geminiAdaptiveBudget, minimumTokens)
-        return ModelOutputPreparation(bounded, final, compacted, toolResultReserveTokens)
+    val goal = minOf(requested?.takeIf { it > 0 } ?: EffectiveOutputAllowance.DEFAULT_TOKENS, capacity.outputTokens ?: Long.MAX_VALUE)
+    var candidate = root
+    var output = requested
+    var compacted = false
+    var capChanges = 0
+    while (capChanges <= 2) {
+        val payload = candidate.toString()
+        val measurement = count(payload)
+        val allowance = try {
+            resolveOutputAllowance(payload, output, capacity, observation, minimumTokens, measurement, toolResultReserveTokens)
+        } catch (rejected: RequestCapacityException) {
+            if (compacted || rejected.code !in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) throw rejected
+            val reduced = ToolSchemaDocumentation.wire(candidate)
+            if (reduced == candidate) throw rejected
+            candidate = reduced
+            compacted = true
+            continue
+        }
+        if (!compacted && allowance.tokens < goal) {
+            val reduced = ToolSchemaDocumentation.wire(candidate)
+            if (reduced != candidate) {
+                candidate = reduced
+                compacted = true
+                continue
+            }
+        }
+        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens)
+        if (bounded == candidate) return ModelOutputPreparation(candidate, allowance, compacted, toolResultReserveTokens)
+        candidate = bounded
+        output = allowance.tokens
+        capChanges++
     }
-    return try {
-        prepare(root, false)
-    } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
-        if (rejected.code !in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) throw rejected
-        val compacted = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.wire(root)
-        if (compacted == root) throw rejected
-        prepare(compacted, true)
-    }
+    error("REQUEST_IDENTITY_CHANGED: The output cap did not stabilize during preparation. No inference was sent.")
 }
 
 /** A count is reusable only for the exact final body; changed caps or documentation are counted again. */
@@ -50,41 +88,30 @@ internal suspend fun prepareMeasuredModelOutput(
     provider: String?,
     requested: Long?,
     capacity: CapacitySnapshot,
-    observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation,
+    observation: CapacityAdmissionObservation,
     minimumTokens: Long,
     estimate: (String) -> RequestMeasurement = RequestAdmission::estimate,
     toolResultReserveTokens: Long = 0,
     geminiAdaptiveBudget: Int? = null,
     measure: suspend (String) -> ServingTokenMeasurement?
 ): Pair<ModelOutputPreparation, ServingTokenMeasurement?> {
-    var candidate = root
-    var output = requested
-    var compacted = false
-    repeat(3) {
-        val payload = candidate.toString()
-        val counted = measure(payload) ?: return prepareModelOutput(candidate, provider, output, capacity, observation, minimumTokens, estimate, toolResultReserveTokens, geminiAdaptiveBudget).let {
-            it.copy(schemaDocumentationCompacted = compacted || it.schemaDocumentationCompacted) to null
+    var counted: ServingTokenMeasurement? = null
+    var estimateOnly = false
+    val prepared = fitSerializedOutput(root, provider, requested, capacity, observation, minimumTokens, toolResultReserveTokens, geminiAdaptiveBudget) { payload ->
+        val proof = if (estimateOnly) null else measure(payload)
+        if (proof == null) {
+            check(counted == null) { "REQUEST_IDENTITY_CHANGED: The serving tokenizer could not verify the changed body. No inference was sent." }
+            estimateOnly = true
+            estimate(payload)
+        } else {
+            counted = proof
+            proof.forRequest(payload, capacity.fingerprint)
         }
-        val measured = counted.forRequest(payload, capacity.fingerprint)
-        val allowance = try {
-            resolveOutputAllowance(payload, output, capacity, observation, minimumTokens, measured, toolResultReserveTokens)
-        } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
-            if (compacted || rejected.code !in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) throw rejected
-            val reduced = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.wire(candidate)
-            if (reduced == candidate) throw rejected
-            candidate = reduced
-            compacted = true
-            return@repeat
-        }
-        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens)
-        if (bounded == candidate) return ModelOutputPreparation(candidate, allowance, compacted, toolResultReserveTokens) to counted
-        candidate = bounded
-        output = allowance.tokens
     }
-    error("REQUEST_IDENTITY_CHANGED: The counted request did not stabilize within its bounded preparation; no inference was sent.")
+    return prepared to counted
 }
 
-internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity: CapacitySnapshot, observation: dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation = dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation(capacity), minimumTokens: Long = 1, measured: RequestMeasurement? = null, toolResultReserveTokens: Long = 0): dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.Decision {
+internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity: CapacitySnapshot, observation: CapacityAdmissionObservation = CapacityAdmissionObservation(capacity), minimumTokens: Long = 1, measured: RequestMeasurement? = null, toolResultReserveTokens: Long = 0): EffectiveOutputAllowance.Decision {
     require(observation.capacity == capacity) { "CAPACITY_OBSERVATION_IDENTITY_CHANGED" }
     val measurement = measured ?: RequestAdmission.estimate(payload)
     return try {
@@ -93,7 +120,7 @@ internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity:
         capacity.inputTokens?.let { ceiling ->
             val safety = Math.addExact(measurement.uncertaintyTokens, toolResultReserveTokens)
             if (Math.addExact(measurement.promptTokens, safety) > ceiling) {
-                throw dev.chungjungsoo.gptmobile.data.context.RequestCapacityException(
+                throw RequestCapacityException(
                     "INPUT_CAPACITY_EXCEEDED",
                     "The serialized input and reserves exceed the route input limit.",
                     measurement.promptTokens,
@@ -104,10 +131,10 @@ internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity:
                 )
             }
         }
-        dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.resolve(requested, capacity.outputTokens, capacity.contextTokens, measurement, minimumTokens, toolResultReserveTokens)
-    } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
+        EffectiveOutputAllowance.resolve(requested, capacity.outputTokens, capacity.contextTokens, measurement, minimumTokens, toolResultReserveTokens)
+    } catch (rejected: RequestCapacityException) {
         val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(payload, measurement, rejected.outputTokens, capacity.contextTokens, capacity.fingerprint.templateRevision, toolResultReserveTokens = toolResultReserveTokens)
-        throw dev.chungjungsoo.gptmobile.data.context.RequestCapacityException(
+        throw RequestCapacityException(
             rejected.code,
             "Reduce the dominant input component or choose a verified larger context; no inference was sent.",
             measurement.promptTokens,

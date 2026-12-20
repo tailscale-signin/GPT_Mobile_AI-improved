@@ -14,12 +14,15 @@ internal object GitHubOperationOutcome {
         val source = (receipt["result"] as? JsonObject)?.let(GitHubSemanticSummary::data) ?: JsonObject(emptyMap())
         val execution = receipt["execution"] as? JsonObject
         fun count(key: String) = (execution?.get(key) as? JsonPrimitive)?.longOrNull ?: 0
+        // A lost acknowledgement fences the effect even when a transport wrapper
+        // recorded success. Only a separate reconciliation may establish its outcome.
+        val unsettled = GitHubEvidenceOrigin.unsettled(receipt, source)
         val accepted = count("accepted_mutations")
         val pending = source.text("status") in setOf("AWAITING_APPROVAL", "WAITING_FOR_APPROVAL") || source.text("approval_state") in setOf("PENDING", "AWAITING_APPROVAL", "WAITING_FOR_APPROVAL")
         val proposal = source["committed"] == JsonPrimitive(false) && (pending || source["stage_id"] != null || source["engineering_task_id"] != null || source["proposal"] != null) || source.text("status") in setOf("STAGED", "PROPOSAL_PREPARED")
         val verified = !proposal &&
             !pending &&
-            count("unknown_mutations") == 0L &&
+            !unsettled &&
             receipt["success"] == JsonPrimitive(true) &&
             (source["remote_state_verified"] == JsonPrimitive(true) || source["receipt_verified"] == JsonPrimitive(true) || source["absence_verified"] == JsonPrimitive(true))
         val transportKnown = execution?.containsKey("mutation_requests") == true || execution?.containsKey("read_requests") == true
@@ -35,7 +38,7 @@ internal object GitHubOperationOutcome {
             put(
                 "state",
                 when {
-                    count("unknown_mutations") > 0 -> "UNKNOWN_REMOTE_OUTCOME"
+                    unsettled -> "UNKNOWN_REMOTE_OUTCOME"
                     pending -> "WAITING_FOR_APPROVAL"
                     proposal -> "PROPOSAL_PREPARED"
                     verified -> "REMOTE_OUTCOME_VERIFIED"

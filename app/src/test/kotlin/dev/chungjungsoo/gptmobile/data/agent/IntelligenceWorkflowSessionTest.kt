@@ -27,6 +27,14 @@ import org.junit.Test
 
 class IntelligenceWorkflowSessionTest {
     @Test
+    fun reviewPacketDoesNotAuthorizeCutOrUnseenLinks() {
+        val source = "See https://example.org/a?q=One and https://example.org/b"
+        assertTrue(IntelligenceResearchPacket.presentedDestinations("https://example.org/a", source).isEmpty())
+        assertEquals(setOf("https://example.org/a?q=One"), IntelligenceResearchPacket.presentedDestinations("https://example.org/a?q=One", source))
+        assertTrue(IntelligenceResearchPacket.presentedDestinations("https://example.org/a?q=one", source).isEmpty())
+    }
+
+    @Test
     fun activeControlsUseOriginalOwnerAndLeaveOptionalStagesUntouched() = runBlocking {
         for (action in IntelligenceRunAction.entries) {
             for (alreadyPrepared in listOf(false, true)) {
@@ -665,6 +673,29 @@ class IntelligenceWorkflowSessionTest {
             assertTrue("CORRECTION_OUTPUT_CONTRACT_FAILED" in session.receipt().unresolvedReasons)
             assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "limitations" in it.message })
             assertEquals(JsonPrimitive(false), session.receipt().json()["independentVerification"])
+        }
+    }
+
+    @Test
+    fun optionalCorrectionCannotInventAProviderOrReplaceAnObservedUrlWithAPrefix() = runBlocking {
+        val observed = "https://example.org/Report?revision=12"
+        for (link in listOf(observed, observed.dropLast(1), "https://invented.invalid/report")) {
+            val fixture = Fixture(IntelligenceEffort.DEEP, "Compare the supplied reports and cite the source.")
+            fixture.context = "The report is available at $observed"
+            fixture.primary = { answer("Original summary", "primary") }
+            fixture.response = { role, instruction ->
+                answer(
+                    when (role) {
+                        IntelligenceWorkflowSession.PLAN_ROLE -> PLAN
+                        IntelligenceWorkflowSession.REPAIR_ROLE -> "Corrected [report]($link)."
+                        else -> verdict(instruction, "REVISE")
+                    }
+                )
+            }
+            val session = fixture.session()
+            val answer = session.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().single()
+            assertEquals(if (link == observed) "Corrected [report]($link)." else "Original summary", answer.text)
+            assertEquals(link != observed, "CORRECTION_UNOBSERVED_SOURCE" in session.receipt().unresolvedReasons)
         }
     }
 

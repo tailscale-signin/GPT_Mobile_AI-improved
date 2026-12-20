@@ -38,7 +38,10 @@ data class AnswerDeliveryReceipt(
     val outputOwnersOmitted: Int = 0,
     val outputOwnersComplete: Boolean = false,
     /** Application-owned probe observations, separate from response delivery and task acceptance. */
-    val sourceDiagnostics: kotlinx.serialization.json.JsonObject? = null
+    val sourceDiagnostics: kotlinx.serialization.json.JsonObject? = null,
+    /** Additive projection. Older timelines retain their original delivery evidence. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val intelligence: kotlinx.serialization.json.JsonObject? = null
 ) {
     internal fun matchesPersisted(message: MessageV2, expectedRunId: String, status: String): Boolean =
         version == 1 &&

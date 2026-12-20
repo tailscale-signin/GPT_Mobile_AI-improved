@@ -150,7 +150,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
     @Serializable private data class RetryOperation(val key: String, val argumentsSha256: String)
 
-    @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null, val retryOperation: RetryOperation? = null, val interruptedDispatchClaim: Boolean = false, val dispatchFence: Long = 0, val originalAttemptHash: String? = null)
+    @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null, val retryOperation: RetryOperation? = null, val interruptedDispatchClaim: Boolean = false, val dispatchFence: Long = 0, val originalAttemptHash: String? = null, val admission: JsonObject? = null)
 
     @Serializable private data class QuarantinedReading(val original: JsonObject, val notice: SavedPageReadingRecoveryNotice)
 
@@ -790,7 +790,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             entries[id] = if (!entry.interruptedDispatchClaim && result.error && !result.dispatched && !result.requiresReconciliation() && result.code in setOf("BUDGET_EXHAUSTED", "DEPENDENCY_DEFERRED")) {
                 // Keep the old refusal for audit, but let ordinary admission decide
                 // whether this still-unexecuted call fits the current allowance.
-                entry.copy(started = false, result = null, priorBudgetRejection = result)
+                entry.copy(started = false, result = null, priorBudgetRejection = result, admission = null)
             } else {
                 // These are attempt-local signals, not execution authority. The
                 // new budget is enforced on new work; the receipt stays retained.
@@ -899,7 +899,30 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         require(batches.size <= 1024 && batches.sumOf { it.size } <= 8192) { "Tool recovery batch capacity reached before dispatch." }
         write(state.copy(pending = if (restoring) state.pending else incoming, entries = entries, batches = batches))
     }
-    suspend fun execute(call: ProviderEvent.ToolCall, replayableRead: Boolean = false, dispatch: suspend () -> AgentToolResult): AgentToolResult {
+    suspend fun execute(call: ProviderEvent.ToolCall, replayableRead: Boolean = false, dispatch: suspend () -> AgentToolResult): AgentToolResult =
+        executeAdmitted(call, replayableRead, null, null, dispatch)
+
+    /**
+     * Keep the accepted effect and executor beside the dispatch intent in the same transition.
+     * A changed catalog cannot turn an interrupted write into a read, even after process death.
+     * Legacy records without an admission can still be inspected. Their unfinished operations
+     * require reconciliation before a newly bound executor may take over.
+     */
+    internal suspend fun executeAdmitted(
+        call: ProviderEvent.ToolCall,
+        replayableRead: Boolean,
+        objectiveDigest: String?,
+        executorDigest: String?,
+        dispatch: suspend () -> AgentToolResult
+    ): AgentToolResult {
+        val intent = buildJsonObject {
+            put("schema", "engine21.admission.v1")
+            put("scope", combinedDigest(binding))
+            put("operation", operationHash(call))
+            put("read", replayableRead)
+            objectiveDigest?.let { put("objective", it) }
+            executorDigest?.let { put("executor", it) }
+        }
         var freshClaim = false
         var fence = 0L
         var originalAttempt: String? = null
@@ -910,11 +933,11 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             when {
                 entry.result != null -> entry.result.restore(call.callId)
                 coordination.activeClaims.containsKey(call.callId) -> ToolResultEnvelope.error(call.callId, "TOOL_EXECUTION_IN_PROGRESS", "This operation already has an active execution owner. Its result will be retained; no concurrent attempt was dispatched.")
-                entry.started && !replayableRead -> {
+                entry.started && (!replayableRead || entry.admission != intent) -> {
                     val operation = operationHash(call)
                     val refusal = AgentToolResult(
                         call.callId,
-                        ToolResultContent.Text("Execution was interrupted after dispatch. Its outcome is unknown; inspect the external state before requesting a new operation. This call was not dispatched again."),
+                        ToolResultContent.Text("Execution was interrupted after the operation was reserved. Its outcome is unknown. Check the original operation before continuing. This call was not dispatched again."),
                         true,
                         sharedResult = true,
                         errorCode = "TOOL_OUTCOME_UNKNOWN",
@@ -942,7 +965,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                     check(entry.dispatchFence in 0 until Long.MAX_VALUE) { "Tool dispatch ownership fence exhausted." }
                     fence = entry.dispatchFence + 1
                     originalAttempt = if (freshClaim) combinedDigest("${operationHash(call)}:$fence") else entry.originalAttemptHash
-                    write(state.copy(entries = state.entries + (call.callId to entry.copy(started = true, interruptedDispatchClaim = entry.interruptedDispatchClaim || entry.started, dispatchFence = fence, originalAttemptHash = originalAttempt))))
+                    write(state.copy(entries = state.entries + (call.callId to entry.copy(started = true, interruptedDispatchClaim = entry.interruptedDispatchClaim || entry.started, dispatchFence = fence, originalAttemptHash = originalAttempt, admission = intent))))
                     coordination.activeClaims[call.callId] = fence
                     null
                 }
@@ -963,6 +986,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 val result = lineage.copy(
                     executionReceipt = JsonObject(
                         lineage.executionReceipt.orEmpty() + buildJsonObject {
+                            put("admission_digest", ToolContractFingerprint.exact(intent))
                             put("attempt_sequence", fence)
                             put("ownership_fence", fence)
                         }

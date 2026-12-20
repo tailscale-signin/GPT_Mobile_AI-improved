@@ -4,9 +4,13 @@ import dev.chungjungsoo.gptmobile.data.context.CapacityAdmissionObservation
 import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
 import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
 import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
+import dev.chungjungsoo.gptmobile.data.context.RequestMeasurement
 import dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint
+import dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,5 +37,61 @@ class AdaptiveAdmissionTest {
                 assertTrue(rejection is RequestCapacityException)
             }
         }
+    }
+
+    @Test fun exactSearchAdmissionPreservesItsAnswerAndChargesTheFutureToolOnlyOnce() {
+        val root = Json.parseToJsonElement(
+            """{"messages":[{"role":"system","content":"Retain this authority."},{"role":"user","content":"Keep this request."},{"role":"tool","tool_call_id":"call","content":"sha=abc, source=result-1"}],"tools":[{"name":"read","parameters":{"description":"optional","type":"object","required":["path"],"properties":{"path":{"type":"string"}}}}],"max_tokens":768}"""
+        ).jsonObject
+        val capacity = CapacitySnapshot(route, 8273)
+        val counted = mutableListOf<String>()
+        val prepared = prepareModelOutput(
+            root,
+            "OPENAI",
+            768,
+            capacity,
+            CapacityAdmissionObservation(capacity),
+            768,
+            estimate = { payload ->
+                counted += payload
+                RequestMeasurement(if ("optional" in payload) 6146 else 4935, 1536, TokenMeasurementKind.UTF8_ESTIMATE)
+            },
+            toolResultReserveTokens = 1034
+        )
+        assertEquals(listOf(root.toString(), prepared.root.toString()), counted)
+        assertEquals(768L, prepared.allowance.tokens)
+        assertEquals(root["messages"], prepared.root["messages"])
+        assertTrue("required" in prepared.root.toString())
+        val oversized = RequestMeasurement(6146, 1536, TokenMeasurementKind.UTF8_ESTIMATE)
+        for ((inputLimit, deficit) in listOf(null to 1211, 8273L to 443)) {
+            val failure = assertThrows(RequestCapacityException::class.java) {
+                resolveOutputAllowance(root.toString(), 768, capacity.copy(inputTokens = inputLimit), measured = oversized, minimumTokens = 768, toolResultReserveTokens = 1034)
+            }
+            assertTrue(failure.message.orEmpty(), failure.message.orEmpty().contains("by $deficit tokens"))
+            assertEquals(2570L, failure.safetyTokens)
+            assertEquals(8273L, failure.capacityTokens)
+        }
+    }
+
+    @Test fun serializedEstimatesAreRecountedAfterEachChangeUntilTheExactCapFits() {
+        val root = Json.parseToJsonElement("""{"messages":[{"role":"user","content":"Keep the complete request"}]}""").jsonObject
+        val capacity = CapacitySnapshot(route, 1000)
+        val values = mutableListOf<String>()
+        val result = prepareModelOutput(
+            root,
+            "OPENAI",
+            512,
+            capacity,
+            CapacityAdmissionObservation(capacity),
+            256,
+            estimate = {
+                values += it
+                RequestMeasurement(if ("max_completion_tokens" in it) 400 else 380, 110, TokenMeasurementKind.UTF8_ESTIMATE)
+            }
+        )
+        assertEquals(3, values.size)
+        assertEquals(result.root.toString(), values.last())
+        assertEquals(490L, result.allowance.tokens)
+        assertEquals(root["messages"], result.root["messages"])
     }
 }

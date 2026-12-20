@@ -249,8 +249,20 @@ internal fun AssistantChronologicalContent(
                                     // when citation/thinking filtering changes its exact bytes.
                                     val preparedTrace = preparedDisplay.traceOwner(outputTrace)
                                     if (response.isNotBlank()) {
-                                        if (isError) {
-                                            Text(citationText, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
+                                        val origin = item.authorshipOrigin()
+                                        if (isError ||
+                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR ||
+                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE
+                                        ) {
+                                            val status = remember(citationText) { ResponseStatusPolicy.failureDetail(citationText, "") }
+                                            if (status != null) {
+                                                val progress = origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE
+                                                Text(
+                                                    status,
+                                                    color = if (progress) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.padding(vertical = 8.dp)
+                                                )
+                                            }
                                         } else {
                                             if (requiresPagedAssistantResponse(response.length)) {
                                                 BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = isLoading)

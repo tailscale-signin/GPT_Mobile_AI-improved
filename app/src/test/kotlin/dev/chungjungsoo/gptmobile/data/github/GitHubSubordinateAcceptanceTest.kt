@@ -190,6 +190,13 @@ class GitHubSubordinateAcceptanceTest {
             assertFalse(changed.first, "proof_obligations" in retained(malformed))
         }
         assertFalse("proof_obligations" in retained(JsonArray(List(16) { proofs.first() })))
+        val falsePass = JsonObject(original + ("acceptance_state" to JsonPrimitive("PASS")))
+        for (children in listOf(proofs, JsonArray(proofs.dropLast(1)), JsonArray(emptyList()))) {
+            val projected = retained(children, falsePass)
+            assertEquals(JsonPrimitive("BLOCKED"), projected["state"])
+            assertEquals(JsonPrimitive("BLOCKED"), projected["progress_state"])
+            assertEquals(JsonPrimitive("SUBORDINATE_PROOF_REQUIRED"), projected["acceptance_mismatch"])
+        }
         val links = JsonArray(List(65) { JsonPrimitive("proof-$it") })
         val boundedInput = JsonObject(proofs.first().jsonObject + mapOf("acceptance" to JsonPrimitive("reason".repeat(500)), "receipt_ids" to links, "unvalidated" to JsonPrimitive("ignored")))
         val parent = JsonObject(original + ("receipt_ids" to JsonArray(original.getValue("receipt_ids").jsonArray + links)))
@@ -252,5 +259,23 @@ class GitHubSubordinateAcceptanceTest {
         assertEquals(JsonPrimitive("NOT_TESTED"), proof(receipts, sourceBinding = selected).first().jsonObject["acceptance_state"])
         assertEquals(GitHubAcceptanceLedger.State.BLOCKED, GitHubRequestCompletion.engineeringAcceptance(acceptance(), receipts, "owner/repo", expectedHeadSha = head).state)
         assertFalse(proof(receipts, sourceBinding = selected).any { it.jsonObject["acceptance_state"] == JsonPrimitive("PASS") })
+    }
+
+    @Test fun validationCannotBorrowAWholeForeignAttemptFromAnotherConnectionOrBinding() {
+        val selected = json("""{"repository":"owner/repo","binding":"accepted-task","tool_connection":"","head_sha":"$head","base_sha":"$previous"}""")
+        val rows = linkedMapOf("source" to source(), "change" to publication(), "tests" to tests())
+        val valid = proof(rows, sourceBinding = selected)
+        assertTrue(valid.all { it.jsonObject["acceptance_state"] == JsonPrimitive("PASS") })
+        assertEquals(JsonArray(listOf(JsonPrimitive("source"))), valid.first().jsonObject["receipt_ids"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("change"))), valid[2].jsonObject["receipt_ids"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("change"), JsonPrimitive("tests"))), valid.last().jsonObject["receipt_ids"])
+        for ((field, value) in mapOf("binding" to "different", "repository_role" to "READ_SOURCE", "tool" to "__foreign")) {
+            val foreign = rows.mapValues { (key, row) ->
+                if (key == "source") row else JsonObject(row + (field to JsonPrimitive(if (field == "tool") (row.getValue("tool") as JsonPrimitive).content + value else value)))
+            }
+            val evaluated = proof(foreign, sourceBinding = selected)
+            assertEquals(JsonPrimitive("PASS"), evaluated.first().jsonObject["acceptance_state"])
+            assertFalse(field, evaluated.last().jsonObject["acceptance_state"] == JsonPrimitive("PASS"))
+        }
     }
 }

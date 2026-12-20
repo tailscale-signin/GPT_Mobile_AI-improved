@@ -30,6 +30,7 @@ internal enum class ProfileRecoveryKind {
 }
 
 internal fun profileRecoveryKind(category: String, details: String): ProfileRecoveryKind = when {
+    ResponseStatusPolicy.setup(category) != null -> ProfileRecoveryKind.SETTINGS
     dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(category, details)?.action == dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.Action.SETTINGS -> ProfileRecoveryKind.SETTINGS
     dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(category, details) != null -> ProfileRecoveryKind.CHECKPOINT
     category in setOf("BILLING_UNAVAILABLE", "SOURCE_PAYMENT_REQUIRED") || Regex("\\bBILLING_UNAVAILABLE\\b").containsMatchIn(details) -> ProfileRecoveryKind.BILLING
@@ -106,6 +107,7 @@ internal fun ProfileRecoveryActions(
     enabled: Boolean = true,
     failureDetail: String = "",
     failureCategory: String? = null,
+    showSetupExplanation: Boolean = true,
     onInspectCheckpoint: (() -> Unit)? = null
 ) {
     val now by dev.chungjungsoo.gptmobile.presentation.common.freeProviderClock()
@@ -151,7 +153,10 @@ internal fun ProfileRecoveryActions(
             }
             ProfileRecoveryKind.SETTINGS -> {
                 val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(failureCategory, failureDetail)
-                Text(advice?.explanation ?: "Change the rejected configuration before starting a new request. Saved replies and tool results remain.", style = MaterialTheme.typography.bodySmall)
+                val setup = ResponseStatusPolicy.setup(failureCategory)
+                if (setup == null || showSetupExplanation) {
+                    Text(setup?.guidance ?: advice?.explanation ?: "Change the rejected configuration before starting a new request. Saved replies and tool results remain.", style = MaterialTheme.typography.bodySmall)
+                }
                 TextButton(onClick = onSettings, enabled = enabled) { Text("Change settings for $profileName") }
             }
             ProfileRecoveryKind.CHECKPOINT -> {

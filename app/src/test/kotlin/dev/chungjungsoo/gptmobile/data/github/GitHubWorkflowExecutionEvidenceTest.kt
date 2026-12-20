@@ -191,4 +191,39 @@ class GitHubWorkflowExecutionEvidenceTest {
         pending(action.result("run_id", JsonPrimitive(8)), next, run)
         pending(action, next, run.result("run_attempt", JsonPrimitive(3)))
     }
+
+    @Test fun aRefreshedPrefixCannotBorrowThePreviousPassingSuffix() {
+        fun page(number: Int, at: Int, generation: Int): JsonObject {
+            val row = page(2, job(41 + number, if (number == 1) "unit tests" else "package"))
+                .result("page", JsonPrimitive(number))
+                .result("per_page", JsonPrimitive(1))
+                .result("has_more", JsonPrimitive(number == 1))
+                .result("total_count", JsonPrimitive(2))
+                .replace("observed_at_ms", JsonPrimitive(at))
+            return JsonObject(row + ("execution" to buildJsonObject { put("pagination_generation", buildJsonObject { put("id", generation) }) }))
+        }
+        val first = page(1, 17, 1)
+        val second = page(2, 18, 1)
+        val refreshed = page(1, 19, 2)
+        assertEquals(JsonPrimitive(true), evaluate(prior, retry, first, second, run)["execution_verified"])
+        pending(prior, retry, first, second, refreshed, run)
+        pending(prior, retry, first, second, refreshed, page(2, 20, 1), run)
+        assertEquals(JsonPrimitive(true), evaluate(prior, retry, first, second, refreshed, page(2, 20, 2), run)["execution_verified"])
+    }
+
+    @Test fun supersededAttemptsAndContradictorySelectorsCannotCertifyExecution() {
+        pending(prior, retry, next, run, run.result("run_attempt", JsonPrimitive(3)).replace("observed_at_ms", JsonPrimitive(30)))
+        pending(prior, retry, next, run, page(3, job(90)))
+        for ((field, value) in mapOf(
+            "run_id" to JsonPrimitive(8),
+            "run_attempt" to JsonPrimitive(1),
+            "expected_head_sha" to JsonPrimitive("c".repeat(40)),
+            "page" to JsonPrimitive(2)
+        )) {
+            val altered = JsonObject(next + ("arguments" to JsonObject(next.getValue("arguments").jsonObject + (field to value))))
+            pending(prior, retry, altered, run)
+        }
+        val uncertain = JsonObject(retry + ("requires_reconciliation" to JsonPrimitive(true)))
+        assertTrue(GitHubWorkflowExecutionEvidence.from(listOf(prior, uncertain, next, run)).isEmpty())
+    }
 }

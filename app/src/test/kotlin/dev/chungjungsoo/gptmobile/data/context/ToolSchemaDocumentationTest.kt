@@ -38,6 +38,7 @@ class ToolSchemaDocumentationTest {
         val variants = listOf(
             JsonObject(mapOf("type" to JsonPrimitive("function"), "function" to declaration)),
             JsonObject(mapOf("functionDeclarations" to JsonArray(listOf(declaration)))),
+            JsonObject(mapOf("functionDeclarations" to JsonArray(listOf(JsonObject(declaration - "parameters" + ("parametersJsonSchema" to schema)))))),
             declaration,
             JsonObject(declaration - "parameters" + ("input_schema" to schema))
         )

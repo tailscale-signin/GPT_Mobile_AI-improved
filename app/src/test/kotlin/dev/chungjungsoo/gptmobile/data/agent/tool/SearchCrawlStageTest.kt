@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
@@ -398,15 +399,100 @@ class SearchCrawlStageTest {
     }
 
     @Test fun `effort page counters persist across repeated expanded acquisition batches`() = runTest {
-        val calls = mutableListOf<String>()
-        val policy = requireNotNull(AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST))
-        val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "external", canReuseResult = { true })), 100, acquisitionWorkers = 8, pageLimitCeiling = 100)
-        kotlinx.coroutines.withContext(policy) {
-            stage.execute("first", (0 until 100).map { source("https://example.org/first-$it") })
-            stage.execute("second", (0 until 100).map { source("https://example.org/second-$it") })
+        for ((effort, expected) in listOf(IntelligenceEffort.INSTANT to 2, IntelligenceEffort.FAST to 4, IntelligenceEffort.PRO to 100)) {
+            val calls = mutableListOf<String>()
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "external", canReuseResult = { true })), 200, acquisitionWorkers = 8, pageLimitCeiling = 200)
+            kotlinx.coroutines.withContext(policy) {
+                stage.execute("first", (0 until 100).map { source("https://example.org/first-$it") })
+                stage.execute("second", (0 until 100).map { source("https://example.org/second-$it") })
+            }
+            assertEquals(expected, calls.size)
+            assertEquals(expected, policy.usedPages)
         }
-        assertEquals(2, calls.size)
-        assertEquals(2, policy.usedPages)
+    }
+
+    @Test fun aDenialStopsAllReadersForThatUrlAndReleasesTheNextLead() = runTest {
+        for (status in listOf(401, 402, 403)) {
+            val original = crawler(mutableListOf())
+            val attempts = mutableListOf<String>()
+            val first = original.copy(
+                tool = object : AgentTool by original.tool {
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        val url = (arguments.getValue("url") as JsonPrimitive).content
+                        attempts += url
+                        if (url.endsWith("/next")) return AgentToolResult(callId, ToolResultContent.Text("Measured latency is 42 ms."), false)
+                        return AgentToolResult(callId, ToolResultContent.Text("Request refused"), true, executionReceipt = buildJsonObject { put("sourceHttpStatus", status) })
+                    }
+                }
+            )
+            val fallback = mutableListOf<String>()
+            val stage = SearchCrawlStage(listOf(first, crawler(fallback)), 2, acquisitionWorkers = 1)
+            val blocked = source("https://example.org/locked")
+            assertEquals(JsonPrimitive(0), stage.execute("first", listOf(blocked))["completedPages"])
+            val result = stage.execute("next", listOf(blocked, source("https://example.org/next")))
+            assertEquals(JsonPrimitive(1), result["completedPages"])
+            assertEquals(JsonPrimitive(2), result["attemptedPages"])
+            assertEquals(listOf("https://example.org/locked", "https://example.org/next"), attempts)
+            assertTrue(fallback.isEmpty())
+        }
+    }
+
+    @Test fun previewAndLoginWallsCannotBecomeCachedOrTriggerAnotherProvider() = runTest {
+        for (body in listOf("Please sign in to continue.", "This is a preview of subscription content.", "Verify you are human.", """[ {"status":"blocked","content":"Log in"} ]""")) {
+            val original = crawler(mutableListOf())
+            val wall = original.copy(
+                tool = object : AgentTool by original.tool {
+                    override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text(body), false)
+                }
+            )
+            val calls = mutableListOf<String>()
+            val stage = SearchCrawlStage(listOf(wall, crawler(calls)), 3)
+            repeat(2) {
+                val result = stage.execute("wall", listOf(source("https://example.org/article")))
+                assertEquals(JsonPrimitive(0), result["cacheHits"])
+                assertEquals(JsonPrimitive(0), result["completedPages"])
+                assertEquals(JsonPrimitive(0), result["retainedBytes"])
+            }
+            assertTrue(calls.isEmpty())
+        }
+    }
+
+    @Test fun finalAdmittedCaptureSurvivesCallExhaustion() = runTest {
+        val original = crawler(mutableListOf())
+        var calls = 0
+        val finalReader = original.copy(
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    calls++
+                    return AgentToolResult(callId, ToolResultContent.Text("Admitted final capture"), false, toolCallBudgetExhausted = true)
+                }
+            }
+        )
+        val stage = SearchCrawlStage(listOf(finalReader), 2, acquisitionWorkers = 1)
+        val result = stage.execute("batch", listOf(source("https://example.org/one"), source("https://example.org/two")))
+        assertEquals(JsonPrimitive(1), result["completedPages"])
+        assertEquals(1, calls)
+    }
+
+    @Test fun exhaustedTurnDoesNotStartAnotherLeadOrAnotherReader() = runTest {
+        val original = crawler(mutableListOf())
+        var calls = 0
+        val exhausted = original.copy(
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    calls++
+                    return AgentToolResult(callId, ToolResultContent.Text("Stopped"), true, toolCallBudgetExhausted = true)
+                }
+            }
+        )
+        val fallback = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(exhausted, crawler(fallback)), 4, acquisitionWorkers = 1)
+        repeat(2) {
+            stage.execute("batch", listOf(source("https://example.org/one"), source("https://example.org/two")))
+        }
+        assertEquals(1, calls)
+        assertTrue(fallback.isEmpty())
     }
 
     @Test fun managedMetadataWithoutCapturedResultsNeverBecomesCompletedPageEvidence() = runTest {

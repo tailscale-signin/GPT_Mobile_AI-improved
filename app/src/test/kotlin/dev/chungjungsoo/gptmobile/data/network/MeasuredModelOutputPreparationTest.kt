@@ -159,4 +159,34 @@ class MeasuredModelOutputPreparationTest {
         assertEquals(researchHash(bodies.last()), proof?.requestSha256)
         assertEquals(source["messages"], prepared.root["messages"])
     }
+
+    @Test fun optionalAnnotationsYieldBeforeTheRequestedAnswerEvenWhenAShortAnswerWouldFit() = runBlocking {
+        val parameters = buildJsonObject {
+            put("description", "optional")
+            put("type", "object")
+        }
+        val source = JsonObject(root(output = 1024) + ("tools" to JsonArray(listOf(buildJsonObject { put("parameters", parameters) }))))
+        val counted = mutableListOf<String>()
+        val (prepared, proof) = prepareMeasuredModelOutput(source, "LLAMA", 1024, capacity, CapacityAdmissionObservation(capacity), 128) { payload ->
+            counted += payload
+            count(payload, if ("optional" in payload) 3000 else 2000)
+        }
+        assertEquals(2, counted.size)
+        assertEquals(1024L, prepared.allowance.tokens)
+        assertTrue(prepared.schemaDocumentationCompacted)
+        assertEquals(source["messages"], prepared.root["messages"])
+        assertNotNull(proof?.forRequest(prepared.root.toString(), runtime))
+    }
+
+    @Test fun losingTheServingTokenizerAfterChangingTheCapCannotFallBackToAnEstimate() {
+        var calls = 0
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                prepareMeasuredModelOutput(root(output = 2048), "LLAMA", 2048, capacity, CapacityAdmissionObservation(capacity), 128) {
+                    if (++calls == 1) count(it, 2000) else null
+                }
+            }
+        }
+        assertEquals(2, calls)
+    }
 }

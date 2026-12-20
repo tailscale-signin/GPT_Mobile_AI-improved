@@ -477,4 +477,137 @@ class LocalResearchWorkflowTest {
         assertTrue(result.handoff.contains("search snippet"))
         assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, result.outcome)
     }
+
+    @Test fun refusedAndMetadataPagesDoNotDisplaceEligibleEvidence() = runTest {
+        for (body in listOf(
+            """{"status":"blocked","content":"No article was returned"}""",
+            """{"status":"completed","content":"This is a preview of subscription content."}""",
+            """{"evidenceKind":"SEARCH_SNIPPET","content":"Only an engine result."}""",
+            """{"title":"Metadata","url":"https://example.org/one"}""",
+            """{"content":"404 Not Found"}"""
+        )) {
+            val search = tool("web_search") { id, _ ->
+                response(id, """{"results":[{"url":"https://example.org/one","snippet":"Lead A"},{"url":"https://another.org/two","snippet":"Lead B"}]}""")
+            }
+            val visited = mutableListOf<String>()
+            val reader = tool("read_url") { id, args ->
+                val url = args.getValue("url").jsonPrimitive.content
+                visited += url
+                if (url.endsWith("/one")) response(id, body) else response(id, """{"content":"Verified latency of 42 ms."}""")
+            }
+            val result = LocalResearchWorkflow(config.copy(maxPages = 1, crawlDepth = 0), listOf(search, reader), { prompt, _ -> worker(prompt) }).run("Research latency", "access")
+            assertEquals(body, listOf("https://example.org/one", "https://another.org/two"), visited)
+            assertEquals(body, 1, result.pagesRead)
+        }
+    }
+
+    @Test fun nativePaymentFailureRotatesToAnEligibleSourceWithoutAProviderSwitch() = runTest {
+        val search = tool("web_search") { id, _ ->
+            response(id, """{"results":[{"url":"https://example.org/paid","snippet":"Lead A"},{"url":"https://example.org/free","snippet":"Lead B"}]}""")
+        }
+        val native = tool("read_url") { id, args ->
+            if (args.getValue("url").jsonPrimitive.content.endsWith("/paid")) {
+                AgentToolResult(id, ToolResultContent.Text("Payment required."), true, errorCode = "SOURCE_PAYMENT_REQUIRED")
+            } else {
+                response(id, """{"content":"Verified latency of 42 ms."}""")
+            }
+        }
+        var fallbackCalls = 0
+        val fallback = tool("read_url") { id, _ ->
+            fallbackCalls++
+            response(id, "{}")
+        }.copy(modelToolName = "reader_2")
+        val result = LocalResearchWorkflow(config.copy(maxPages = 1), listOf(search, native, fallback), { prompt, _ -> worker(prompt) }).run("Research latency", "payment")
+        assertEquals(0, fallbackCalls)
+        assertEquals(1, result.pagesRead)
+        assertEquals(2, result.pagesAttempted)
+    }
+
+    @Test fun aRetainedCaptureSuppliesEvidenceWithoutReadingAgainOrRefreshingItsAge() = runTest {
+        var reads = 0
+        var saved: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot? = null
+        val journal = object : dev.chungjungsoo.gptmobile.data.research.ResearchJournal {
+            override suspend fun load() = saved
+            override suspend fun save(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot) {
+                saved = snapshot
+            }
+            override fun stopRequested() = false
+        }
+        val observed = System.currentTimeMillis() - 1000
+        val search = tool("web_search") { id, _ ->
+            val full = response(id, """{"results":[{"url":"https://example.org/start","snippet":"Lead"}],"pages":{"results":[{"url":"https://example.org/start","status":"completed","content":"Latency 42 ms","reusedResult":true,"retrievedAt":$observed}]}}""")
+            response(id, """{"results":[{"url":"https://example.org/start","snippet":"Lead"}]}""").copy(retainedContent = full.content)
+        }
+        val reader = tool("read_url") { id, _ ->
+            reads++
+            response(id, "{}")
+        }
+        val result = LocalResearchWorkflow(config.copy(maxPages = 1), listOf(search, reader), { prompt, _ -> worker(prompt) }, journal = journal).run("Research latency", "retained")
+        assertEquals(1, result.pagesRead)
+        assertEquals(0, reads)
+        assertEquals(observed, saved?.sources?.single()?.retrievedAt)
+        assertTrue(result.rawBytes > 150)
+    }
+
+    @Test fun staleOrUndatedReusedCapturesAreRefreshedBeforeCountingAsEvidence() = runTest {
+        for (age in listOf("", ""","retrievedAt":1""")) {
+            var reads = 0
+            val search = tool("web_search") { id, _ ->
+                response(id, """{"results":[{"url":"https://example.org/start","snippet":"Lead"}],"pages":{"results":[{"url":"https://example.org/start","status":"completed","content":"Old measurement","reusedResult":true$age}]}}""")
+            }
+            val reader = tool("read_url") { id, _ ->
+                reads++
+                response(id, """{"content":"Verified latency of 42 ms."}""")
+            }
+            val result = LocalResearchWorkflow(config.copy(maxPages = 1), listOf(search, reader), { prompt, _ -> worker(prompt) }).run("Research latest latency", "expired")
+            assertEquals(1, result.pagesRead)
+            assertEquals(1, reads)
+        }
+    }
+
+    @Test fun unresolvedSearchCannotTriggerAnotherProviderOrAnotherQuery() = runTest {
+        var calls = 0
+        val search = tool("web_search") { id, _ ->
+            calls++
+            response(id, """{"results":[]}""").copy(executionReceipt = Json.parseToJsonElement("""{"requires_reconciliation":true}""").jsonObject)
+        }
+        val result = LocalResearchWorkflow(config.copy(maxSearchQueries = 2), listOf(search, search.copy(modelToolName = "other")), { prompt, _ ->
+            if (prompt.startsWith("Plan")) """{"queries":["first","second"],"urls":[]}""" else worker(prompt)
+        }).run("Research latency", "unknown")
+        assertEquals(1, calls)
+        assertEquals(LocalResearchOutcome.NO_USEFUL_OUTPUT, result.outcome)
+    }
+
+    @Test fun emptyResultRotatesProvidersOnlyBeforeCollectionDeadline() = runTest {
+        for (delayMs in listOf(0L, 21_000L)) {
+            var calls = 0
+            val first = tool("web_search") { id, _ ->
+                delay(delayMs)
+                response(id, """{"results":[]}""")
+            }
+            val second = tool("web_search") { id, _ ->
+                calls++
+                response(id, """{"results":[{"url":"https://example.org/one","snippet":"Latency measured at 42 ms."}]}""")
+            }
+            val result = LocalResearchWorkflow(
+                config.copy(maxPages = 0, preparationTimeoutSeconds = 30),
+                listOf(first, second),
+                { prompt, _ -> worker(prompt) },
+                nowMs = { testScheduler.currentTime }
+            ).run("Research latency", "empty")
+            assertEquals(if (delayMs == 0L) 1 else 0, calls)
+            assertEquals(if (delayMs == 0L) LocalResearchOutcome.SUCCESS else LocalResearchOutcome.NO_USEFUL_OUTPUT, result.outcome)
+        }
+    }
+
+    @Test fun identicalBodiesDoNotCompleteADistinctPageTarget() = runTest {
+        val search = tool("web_search") { id, _ ->
+            response(id, """{"results":[{"url":"https://example.org/a","snippet":"Lead A"},{"url":"https://example.org/b","snippet":"Lead B"}]}""")
+        }
+        val reader = tool("read_url") { id, _ -> AgentToolResult(id, ToolResultContent.Text("The lab measured 42 ms on the device. ".repeat(4)), false) }
+        val result = LocalResearchWorkflow(config.copy(crawlDepth = 0), listOf(search, reader), { prompt, _ -> worker(prompt) }).run("Research latency", "copies")
+        assertEquals(1, result.pagesRead)
+        assertEquals(2, result.pagesRetrieved)
+        assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, result.outcome)
+    }
 }

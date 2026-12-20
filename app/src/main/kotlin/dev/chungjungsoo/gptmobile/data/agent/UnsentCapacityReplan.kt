@@ -22,7 +22,17 @@ internal object UnsentCapacityReplan {
             contradicts("partial_output_preserved", false) ||
             contradicts("visible_output_preserved", false) ||
             contradicts("generation_completed", false) ||
-            details["http_status"] != null
+            contradicts("inference_dispatched", false) ||
+            contradicts("remote_mutation", false) ||
+            contradicts("response_started", false) ||
+            contradicts("http_request_body_completed", false) ||
+            contradicts("http_response_headers_observed", false) ||
+            "dispatch_state" in details &&
+            details["dispatch_state"] !in setOf(JsonPrimitive("NOT_DISPATCHED"), JsonPrimitive("PRECHECK_REJECTED")) ||
+            "http_last_observed_phase" in details &&
+            details["http_last_observed_phase"] != JsonPrimitive("NOT_OBSERVED") ||
+            listOf("http_status", "generation_id", "server_request_id").any(details::containsKey) ||
+            listOf("provider_failure_code", "code").any { it in details && details[it] != JsonPrimitive(code) }
         ) {
             return null
         }
@@ -33,7 +43,7 @@ internal object UnsentCapacityReplan {
         val ceiling = count("capacity_tokens")?.takeIf { it > 0 } ?: return null
         val output = when (code) {
             "INPUT_CAPACITY_EXCEEDED" -> 0L
-            "CONTEXT_CAPACITY_EXCEEDED" -> count("output_allowance") ?: return null
+            "CONTEXT_CAPACITY_EXCEEDED" -> count("output_allowance")?.takeIf { it > 0 } ?: return null
             else -> return null
         }
         val overage = prompt + safety + output - ceiling

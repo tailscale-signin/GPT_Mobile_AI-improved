@@ -573,7 +573,23 @@ internal object GitHubReviewComparison {
                 return ProviderEvent.ToolCall(callId, discovery.name, acquire)
             }
             val prefix = if (operation == "github_read") GitHubReviewWave.CALL_PREFIX else "review-base-"
-            return ProviderEvent.ToolCall("$prefix${receipts.size}-${GitHubEvidenceBook.digest(arguments.toString()).take(8)}", tool.name, arguments)
+            // Only first-party discovery on the initial review can join an in-flight
+            // observation. Live rechecks, retry, resume and provider calls stay independent.
+            val discovery = latestPull &&
+                operation == "github_pr" &&
+                resumeTurn == null &&
+                issuedToolName == null &&
+                arguments.text("action") in setOf("list", "context") &&
+                arguments["verify_live"] == JsonPrimitive(true) &&
+                arguments["review_inventory"] != JsonPrimitive(true) &&
+                !Regex("(?i)\\b(?:independent(?:ly)?|separately|recheck|refresh|reverify)\\b").containsMatchIn(task) &&
+                receipts.values.none { it.text("tool").githubOperationFamily() == "github_pr" && args(it)["action"] == arguments["action"] }
+            return ProviderEvent.ToolCall(
+                "$prefix${receipts.size}-${GitHubEvidenceBook.digest(arguments.toString()).take(8)}",
+                tool.name,
+                arguments,
+                localReadReason = "INITIAL_PR_OBSERVATION".takeIf { discovery }
+            )
         }
         fun sourceCalls(work: GitHubReviewSourceQueue.Work): List<ProviderEvent.ToolCall> {
             if (!acquireSource || sourceCallLimit <= 0) return emptyList()

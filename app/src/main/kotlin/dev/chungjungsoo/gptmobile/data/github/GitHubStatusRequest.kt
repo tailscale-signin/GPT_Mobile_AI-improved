@@ -306,9 +306,19 @@ internal object GitHubStatusRequest {
             val moved = selectedReceipts.entries.filter { (_, receipt) ->
                 val arguments = receipt["arguments"] as? JsonObject
                 val name = (receipt["tool"] as? JsonPrimitive)?.content.orEmpty()
+                val rejected = receipt["success"] == JsonPrimitive(false) &&
+                    receipt["error_code"] in setOf(JsonPrimitive("GITHUB_PR_HEAD_CHANGED"), JsonPrimitive("EVIDENCE_REVISION_MISMATCH"))
+                val observed = if (receipt["success"] == JsonPrimitive(true)) GitHubStatusEvidence.data(receipt) else null
+                val metadata = observed?.get("pull_request") as? JsonObject
+                val movedInResponse = metadata != null &&
+                    metadata["number"] == arguments?.get("pull_number") &&
+                    GitHubStatusEvidence.changedReviewPair(
+                        observed,
+                        (arguments?.get("expected_head_sha") as? JsonPrimitive)?.content.orEmpty(),
+                        (arguments?.get("expected_base_sha") as? JsonPrimitive)?.content.orEmpty()
+                    )
                 retainedAttemptIdentity(receipt) &&
-                    receipt["success"] == JsonPrimitive(false) &&
-                    receipt["error_code"] in setOf(JsonPrimitive("GITHUB_PR_HEAD_CHANGED"), JsonPrimitive("EVIDENCE_REVISION_MISMATCH")) &&
+                    (rejected || movedInResponse) &&
                     GitHubOperationTool.operationName(name) == "github_pr" &&
                     connection(name) == connection(contextTool?.name.orEmpty()) &&
                     arguments?.get("action") == JsonPrimitive("context") &&

@@ -2,12 +2,24 @@ package dev.chungjungsoo.gptmobile.data.context
 
 /** Optional repository context never displaces admitted user input or tool evidence. */
 internal object PreparedContextBudget {
-    data class RepositorySections(val memory: String, val source: String, val text: String)
+    data class RepositorySections(val memory: String, val source: String, val text: String) {
+        /** Recount exactly once without optional memory. No new lookup or truncated source. */
+        suspend fun admit(tryPlan: suspend (String) -> Boolean): Boolean {
+            if (text.isBlank()) return false
+            if (tryPlan(text)) return true
+            if (memory.isBlank() || source.isBlank()) return false
+            val pinned = "\n$source"
+            return pinned.length < text.length && tryPlan(pinned)
+        }
+    }
 
     fun optionalTokens(plan: ContextPlan, contextTokens: Int, requestedOutput: Int): Int {
-        if (contextTokens !in 1 until Int.MAX_VALUE) return 0
-        val output = plan.outputTokens ?: requestedOutput.takeIf { it > 0 } ?: minOf(4096, contextTokens / 4)
-        val available = RequestAdmission.maximumEstimatedPrompt(contextTokens.toLong() - output) - plan.toolResultBytes / 3 - plan.promptTokens
+        val ceiling = minOf(contextTokens, plan.capacity?.tokens ?: Int.MAX_VALUE)
+        if (ceiling !in 1 until Int.MAX_VALUE || plan.promptTokens < 0 || plan.toolResultBytes < 0) return 0
+        val output = plan.outputTokens?.takeIf { it > 0 } ?: requestedOutput.takeIf { it > 0 } ?: minOf(4096, ceiling / 4)
+        val input = ceiling.toLong() - output
+        val reserved = (plan.toolResultBytes.toLong() + 2) / 3
+        val available = minOf(RequestAdmission.maximumEstimatedPrompt(input), input - (plan.planningSafetyTokens ?: 0)) - reserved - plan.promptTokens
         // The first optional section adds a heading and separators to the prompt.
         return (available - 64).coerceIn(0, 4000).toInt()
     }
@@ -16,7 +28,7 @@ internal object PreparedContextBudget {
     fun sections(candidates: List<String>, availableTokens: Int): String {
         var remaining = availableTokens.coerceAtLeast(0)
         return buildString {
-            for (section in candidates) {
+            for (section in candidates.distinct()) {
                 if (section.isBlank()) continue
                 val text = "\n$section"
                 val cost = ContextBudgetService.estimate(text)

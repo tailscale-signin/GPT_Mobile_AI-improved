@@ -384,4 +384,31 @@ class GitHubRequestCompletionTest {
             )
         )
     }
+
+    @Test fun aGoodLinkCannotMaskAnAbsentClaimOrAnUnresolvedReceipt() {
+        val request = "Explain the selected repository implementation"
+        val claim = buildJsonObject {
+            put("kind", "fact")
+            put("status", "VERIFIED")
+            put("receipt_id", "current")
+        }
+        fun report(claims: List<JsonObject>, vararg references: Int): JsonObject {
+            val answer = buildJsonObject {
+                put("requirement_claims", buildJsonObject { put(GitHubRequestCompletion.id(request), JsonArray(references.map(::JsonPrimitive))) })
+            }
+            val current = receipt("status", JsonObject(emptyMap()))
+            val unsettled = JsonObject(current + ("requires_reconciliation" to JsonPrimitive(true)))
+            return GitHubRequestCompletion.evaluate(request, claims, answer, mapOf("current" to current, "unsettled" to unsettled))
+        }
+        assertEquals(JsonPrimitive(true), report(listOf(claim), 0)["completion_verified"])
+        assertEquals(JsonPrimitive(false), report(listOf(claim), 0, 2)["completion_verified"])
+        for (id in listOf("missing", "unsettled")) {
+            val result = report(listOf(claim, JsonObject(claim + ("receipt_id" to JsonPrimitive(id)))), 0, 1)
+            assertEquals(JsonPrimitive(false), result["completion_verified"])
+            val requirement = result.getValue("requirements").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive("LINKED_RECEIPT_INELIGIBLE"), requirement["acceptance_mismatch"])
+            assertEquals(JsonPrimitive(1), requirement["eligible_receipt_count"])
+            assertEquals(JsonPrimitive(1), requirement["excluded_receipt_count"])
+        }
+    }
 }

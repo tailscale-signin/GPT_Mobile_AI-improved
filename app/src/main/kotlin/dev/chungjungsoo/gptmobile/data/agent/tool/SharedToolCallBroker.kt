@@ -34,7 +34,8 @@ class SharedToolCallBroker(
     private data class Key(
         val scopeId: String,
         val toolIdentity: String,
-        val canonicalArguments: String
+        val canonicalArguments: String,
+        val inFlightOnly: Boolean
     )
 
     private data class Entry(
@@ -101,8 +102,13 @@ class SharedToolCallBroker(
 
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                 if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
-                if (arguments["fresh"] == JsonPrimitive(true) || arguments["no_cache"] == JsonPrimitive(true)) return tool.execute(callId, arguments)
-                if (GitHubOperationTool.operationName(definition.name) != null && !GitHubOperationTool.immutableRead(definition.name, arguments)) return tool.execute(callId, arguments)
+                if (arguments.keys.any { it in setOf("fresh", "no_cache", "verify_live", "view_cursor", "view_query") } ||
+                    GitHubOperationTool.operationName(definition.name) != null &&
+                    !GitHubOperationTool.immutableRead(definition.name, arguments) ||
+                    currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]?.snapshot()?.isNotEmpty() == true
+                ) {
+                    return tool.execute(callId, arguments)
+                }
                 val result = executeShared(
                     scopeId = scopeId,
                     toolIdentity = toolIdentity,
@@ -112,8 +118,22 @@ class SharedToolCallBroker(
                     tool.execute(callId, arguments)
                 }
                 if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
+                if (!result.sharedResult || pageReusable(toolIdentity, result)) return result
+                // An unavailable observation cannot authorize a second physical attempt.
+                if (!successfulPublicResult(result)) {
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Text("The shared result is unavailable. No additional request was sent."),
+                        true,
+                        sharedResult = true,
+                        errorCode = "SHARED_READ_UNAVAILABLE",
+                        dispatched = false
+                    )
+                }
                 // A response may forbid reuse even if its URL matched an in-flight read.
-                return if (result.sharedResult && !pageReusable(toolIdentity, result)) tool.execute(callId, arguments) else result
+                val fresh = tool.execute(callId, arguments)
+                if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
+                return fresh
             }
         }
     }
@@ -123,9 +143,10 @@ class SharedToolCallBroker(
         toolIdentity: String,
         callId: String,
         arguments: JsonObject,
+        inFlightOnly: Boolean = false,
         execute: suspend () -> AgentToolResult
     ): AgentToolResult {
-        val key = Key(scopeId, toolIdentity, canonicalJson(arguments))
+        val key = Key(scopeId, toolIdentity, canonicalJson(arguments), inFlightOnly)
 
         val context = currentCoroutineContext()
         var shared = false
@@ -146,7 +167,7 @@ class SharedToolCallBroker(
                 val producer = CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.LAZY) {
                     try {
                         val result = execute().copy(statisticsProducerId = context[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsContext]?.invocationId)
-                        val bytes = if (result.isError || result.outputBudgetExhausted || result.toolCallBudgetExhausted || !pageReusable(toolIdentity, result)) {
+                        val bytes = if (inFlightOnly || !pageReusable(toolIdentity, result)) {
                             null
                         } else {
                             SharedToolRetention.bytes(
@@ -158,7 +179,9 @@ class SharedToolCallBroker(
                         synchronized(entries) {
                             created.completedAtMillis = nowMillis()
                             created.retainedBytes = bytes
-                            if (result.isError) entries.remove(key, created)
+                            // No subsequent subscriber may join a completed mutable read,
+                            // even while the original waiters are still resuming.
+                            if (bytes == null) entries.remove(key, created)
                         }
                         result
                     } catch (error: Throwable) {
@@ -176,7 +199,16 @@ class SharedToolCallBroker(
         try {
             entry.result.start()
             val result = entry.result.await()
-            return result.copy(callId = callId, sharedResult = shared, searchValidationEvidence = result.searchValidationEvidence.takeUnless { shared })
+            if (!shared) return result
+            return result.copy(
+                callId = callId,
+                dispatched = false,
+                sharedResult = true,
+                searchValidationEvidence = null,
+                repeatAdmissionEvidence = null,
+                inventoryPaginationEvidence = null,
+                admissionValidator = null
+            )
         } finally {
             val cancelProducer = synchronized(entries) {
                 entry.subscribers--
@@ -202,8 +234,17 @@ class SharedToolCallBroker(
         }
     }
 
+    private fun successfulPublicResult(result: AgentToolResult) = !result.isError &&
+        result.errorCode == null &&
+        !result.outputBudgetExhausted &&
+        !result.toolCallBudgetExhausted &&
+        !result.combinedWorkBudgetExhausted &&
+        result.personalData.isEmpty() &&
+        result.media.isEmpty() &&
+        result.savedPageReading == null
+
     private fun pageReusable(toolIdentity: String, result: AgentToolResult): Boolean {
-        if (result.isError || result.outputBudgetExhausted || result.toolCallBudgetExhausted) return false
+        if (!successfulPublicResult(result)) return false
         if (!toolIdentity.startsWith("builtin:read_url")) return true
         val payload = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return false
         if (payload["truncated"] == JsonPrimitive(true) || payload["status"] != JsonPrimitive("read")) return false

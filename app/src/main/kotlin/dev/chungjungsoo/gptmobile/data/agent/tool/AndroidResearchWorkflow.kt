@@ -4,7 +4,6 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ResearchBudget
 import dev.chungjungsoo.gptmobile.data.agent.ResearchReaderHealth
 import dev.chungjungsoo.gptmobile.data.agent.ToolOutcome
-import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.research.EvidenceGainPolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchJournal
@@ -21,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
 import dev.chungjungsoo.gptmobile.data.research.researchDomainAllowed
 import dev.chungjungsoo.gptmobile.data.research.researchDomains
 import dev.chungjungsoo.gptmobile.data.research.researchEvidenceRequirement
+import dev.chungjungsoo.gptmobile.data.research.researchFreshnessWindowMillis
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.data.research.researchTerms
 import dev.chungjungsoo.gptmobile.data.research.rows
@@ -42,7 +42,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -685,7 +684,15 @@ internal class AndroidResearchWorkflow(
     }
 
     private suspend fun search(query: String, callId: String) {
-        val search = tools.firstOrNull { it.realToolName == "web_search" } ?: return
+        val providers = tools.filter { it.realToolName == "web_search" }.take(4)
+        for ((index, provider) in providers.withIndex()) {
+            if (stopped() || !acquiring()) break
+            val attemptId = if (index == 0) callId else "$callId:provider:$index"
+            if (searchProvider(query, attemptId, provider)) break
+        }
+    }
+
+    private suspend fun searchProvider(query: String, callId: String, search: ResolvedAgentTool): Boolean {
         val properties = search.tool.definition.inputSchema["properties"] as? JsonObject ?: JsonObject(emptyMap())
         val arguments = buildJsonObject {
             put("query", query)
@@ -696,18 +703,22 @@ internal class AndroidResearchWorkflow(
             if ("excludeDomains" in properties && included.isEmpty() && excluded.isNotEmpty()) put("excludeDomains", JsonArray(excluded.map(::JsonPrimitive)))
             if ("recencyDays" in properties && options.recencyDays > 0) put("recencyDays", options.recencyDays)
         }
+        if (!charge(ResearchBudget.Phase.DISCOVERY)) return false
         state = state.copy(searches = state.searches + 1)
-        if (!charge(ResearchBudget.Phase.DISCOVERY)) return
         val returnedIds = mutableListOf<String>()
         val started = monotonicMs()
-        val result = operation { invoke(search, callId, arguments) } ?: return
+        // Deep research selects, claims and budgets each page after discovery.
+        // Prevent an aggregate provider from opening the same pages beforehand.
+        val result = withContext(AppOwnsPageEnrichment()) {
+            operation { invoke(search, callId, arguments) }
+        } ?: return false
         account(result)
         val payload = (result.retainedContent ?: result.content).researchPayload()
         val engines = (payload as? JsonObject)?.rows("engines").orEmpty()
         val failedEngineCount = engines.count { it.text("status") !in setOf("completed", "success", "partial_success") }
         state = state.copy(engineResponses = state.engineResponses + engines.size, engineFailures = state.engineFailures + failedEngineCount)
-        if (!result.isError) {
-            extractSearchSources(payload).take(if (options.effort == 100) 50 else 40).forEach { source ->
+        if (!result.isError && !result.researchRequiresReconciliation()) {
+            extractSearchSources((payload as? JsonObject)?.get("results") ?: payload).take(if (options.effort == 100) 50 else 40).forEach { source ->
                 add(source.text("url"), source.text("title"), engines = source.strings("engines"), publishedAt = source.text("publishedDate"))
                     ?.let { id ->
                         returnedIds += id
@@ -745,6 +756,7 @@ internal class AndroidResearchWorkflow(
                 ).takeLast(200)
         )
         checkpoint()
+        return sourceIds.isNotEmpty()
     }
 
     /** Provider-normalized metadata remains a discovery lead until the exact version is read. */
@@ -894,8 +906,8 @@ internal class AndroidResearchWorkflow(
 
     private fun account(result: AgentToolResult?) {
         if (result == null) return
-        rawBytes = (rawBytes.toLong() + result.content.researchText().toByteArray().size).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        if (result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) acquisitionExhausted = true
+        rawBytes = (rawBytes.toLong() + result.researchBytes()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if (result.researchBudgetSpent() || result.researchRequiresReconciliation()) acquisitionExhausted = true
     }
 
     private val expandedPapers = mutableSetOf<String>()
@@ -983,30 +995,39 @@ internal class AndroidResearchWorkflow(
             val payload = (result?.retainedContent ?: result?.content)?.researchPayload() as? JsonObject
             val text = payload?.text("text").orEmpty()
             val status = payload?.text("retrievalStatus").orEmpty()
-            val readable = result?.isError == false && status in setOf("read", "partially_read", "abstract_only") && text.isNotBlank() && classifyResearchAccess(text) in setOf(ResearchAccessDisposition.READABLE, ResearchAccessDisposition.PREVIEW)
-            // A reader limitation is not denied access. Only use already-authorized public readers.
-            val denied = result?.blockedPage() == true || result?.let(::isAuthFailure) == true || status in setOf("blocked", "permission_denied")
+            sourceUpdates.withLock { account(result) }
+            val access = classifyResearchAccess(text)
+            val denied = result?.blockedPage() == true ||
+                result?.let(::isAuthFailure) == true ||
+                access in setOf(ResearchAccessDisposition.AUTH_REQUIRED, ResearchAccessDisposition.CHALLENGE) ||
+                access == ResearchAccessDisposition.PREVIEW &&
+                status != "abstract_only"
+            val capturedAt = researchCaptureTime(payload, result?.sharedResult == true, now(), researchFreshnessWindowMillis(state.task))
+            val readable = !denied &&
+                capturedAt != null &&
+                result?.isError == false &&
+                !result.researchRequiresReconciliation() &&
+                status in setOf("read", "partially_read", "abstract_only") &&
+                text.isNotBlank()
             val accessible = source.accessUrl.takeIf { it.startsWith("https://") && researchDomainAllowed(it, included, excluded) }
-            if (!readable && accessible != null) {
-                // A provider's 403/auth failure must not be retried through another remote
-                // credential. An already-authorized public reader may still recover a page
-                // access denial without expanding the caller's permission scope.
+            if (!readable && !denied && accessible != null && !stopped() && acquiring()) {
+                // Recover a reader limitation only. A site denial is terminal on every route.
                 val fallback = tools.firstOrNull {
                     it.realToolName == "read_url" &&
                         it.modelToolName != reader.modelToolName &&
-                        (it.connectionUid == null || !denied && options.allowRemoteReaders) &&
+                        (it.connectionUid == null || options.allowRemoteReaders) &&
                         (!accessible.substringBefore('?').endsWith(".pdf", true) || it.connectionUid != null)
                 }
-                if (fallback != null && charge(ResearchBudget.Phase.DISCOVERY) && collecting()) {
+                if (fallback != null && charge(ResearchBudget.Phase.DISCOVERY) && startReadAttempt()) {
                     val fetched = operation { invoke(fallback, "$callId:paper-reader:${source.id}", buildJsonObject { put("url", accessible) }) }
-                    if (fetched?.isError == false && fetched.pageEvidenceText().length >= 80) {
+                    sourceUpdates.withLock { account(fetched) }
+                    if (fetched != null && researchReaderOutcome(fetched, fetched.pageEvidenceText(), minimumCharacters = 80) == ToolOutcome.SUCCESS) {
                         commitRead(source, fetched, researchTerms(state.task), fallback.connectionUid == null, "$callId:paper-reader:${source.id}")
                         return
                     }
                 }
             }
             sourceUpdates.withLock {
-                account(result)
                 if (stopped()) return@withLock
                 val key = sources.entries.first { it.value.id == source.id }.key
                 val hash = payload?.text("textHash").orEmpty()
@@ -1016,7 +1037,9 @@ internal class AndroidResearchWorkflow(
                     retrievalReceipt = "$callId:academic:${source.id}",
                     passage = if (readable) text.take(6000) else "",
                     bodyChunks = if (readable) journal?.retainBody(text).orEmpty() else emptyList(),
-                    status = if (readable && status == "read" && classifyResearchAccess(text) != ResearchAccessDisposition.PREVIEW) {
+                    status = if (denied) {
+                        "Blocked"
+                    } else if (readable && status == "read") {
                         "Read"
                     } else if (readable && status == "abstract_only") {
                         "Abstract"
@@ -1029,9 +1052,10 @@ internal class AndroidResearchWorkflow(
                     },
                     failureReason = if (readable) "" else result?.errorCode?.takeIf(String::isNotBlank) ?: status.ifBlank { "UNREADABLE" },
                     retrievalQuality = when {
+                        denied -> "BLOCKED"
                         !readable -> "METADATA"
                         status == "abstract_only" -> "ABSTRACT"
-                        status == "partially_read" || classifyResearchAccess(text) == ResearchAccessDisposition.PREVIEW -> "PARTIAL_TEXT"
+                        status == "partially_read" -> "PARTIAL_TEXT"
                         payload?.get("structuredFullText") == JsonPrimitive(true) -> "FULL_TEXT"
                         else -> "PARTIAL_TEXT"
                     },
@@ -1042,7 +1066,7 @@ internal class AndroidResearchWorkflow(
                     fingerprint = hash,
                     originId = duplicate,
                     location = payload?.text("section").orEmpty().ifBlank { "Captured academic excerpt" },
-                    retrievedAt = now()
+                    retrievedAt = capturedAt ?: 0L
                 )
                 sources[key]?.takeIf { it.readable }?.let { sources[key] = journal?.attributeSource(it, read = true) ?: it }
                 withContext(NonCancellable) { checkpoint() }
@@ -1069,9 +1093,10 @@ internal class AndroidResearchWorkflow(
         sourceUpdates.withLock {
             val payload = (result?.retainedContent ?: result?.content)?.researchPayload()
             val text = result?.pageEvidenceText().orEmpty()
-            val access = classifyResearchAccess(text)
             val admission = dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(text, url = source.url)
-            val valid = result != null && !result.isError && text.isNotBlank() && admission.usable && access in setOf(ResearchAccessDisposition.READABLE, ResearchAccessDisposition.PREVIEW)
+            val outcome = researchReaderOutcome(result, text, minimumCharacters = 80)
+            val capturedAt = researchCaptureTime(payload as? JsonObject, result?.sharedResult == true, now(), researchFreshnessWindowMillis(state.task))
+            val valid = capturedAt != null && admission.usable && outcome == ToolOutcome.SUCCESS
             val passage = if (valid) relevantEvidence(text, state.task, 6000) else ""
             val finalUrl = (payload as? JsonObject)?.text("url").orEmpty().ifBlank { source.url }
             val allowed = researchDomainAllowed(finalUrl, included, excluded)
@@ -1080,10 +1105,10 @@ internal class AndroidResearchWorkflow(
             val origin = sources.values.firstOrNull { it.id != source.id && fingerprint.isNotEmpty() && it.fingerprint == fingerprint }?.id.orEmpty()
             val status = when {
                 !allowed -> "Blocked"
-                result?.blockedPage() == true || access in setOf(ResearchAccessDisposition.CHALLENGE, ResearchAccessDisposition.AUTH_REQUIRED) -> "Blocked"
-                result == null || result.hasDnsFailure() || result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted -> "Deferred"
+                result?.blockedPage() == true || outcome == ToolOutcome.BLOCKED -> "Blocked"
+                result == null || result.hasDnsFailure() || outcome == ToolOutcome.BUDGET_EXHAUSTED -> "Deferred"
                 !valid -> "Failed"
-                access == ResearchAccessDisposition.PREVIEW || passage != text || (payload as? JsonObject)?.get("truncated") == JsonPrimitive(true) -> "Partially read"
+                passage != text || (payload as? JsonObject)?.get("truncated") == JsonPrimitive(true) -> "Partially read"
                 else -> "Read"
             }
             val key = sources.entries.firstOrNull { it.value.id == source.id && it.value.versionId == source.versionId }?.key ?: source.equivalenceGroup.ifBlank { canonicalSearchUrl(source.url) }
@@ -1095,7 +1120,7 @@ internal class AndroidResearchWorkflow(
                     failureReason = if (usable) "" else result?.errorCode?.takeIf(String::isNotBlank) ?: status.uppercase(),
                     passage = if (usable) passage else "",
                     bodyChunks = if (usable) (payload as? JsonObject)?.strings("bodyChunks").orEmpty().ifEmpty { journal?.retainBody(text).orEmpty() } else emptyList(),
-                    retrievedAt = now(),
+                    retrievedAt = capturedAt ?: 0L,
                     fingerprint = fingerprint,
                     contentFingerprint = fingerprint,
                     retrievalQuality = when (status) {
@@ -1179,6 +1204,8 @@ internal class AndroidResearchWorkflow(
                         val eligible = readers.filter { readerHealth.available(it.modelToolName, source.url) }
                         val offset = if (eligible.isEmpty()) 0 else Math.floorMod(readerRotation.getAndIncrement(), eligible.size)
                         for (reader in (eligible.drop(offset) + eligible.take(offset)).take(2)) {
+                            if (stopped() || !acquiring()) break
+                            if (!readerHealth.available(reader.modelToolName, source.url)) continue
                             val args = crawlerArguments(reader.tool.definition, source.url)?.toMutableMap() ?: continue
                             if (!charge(ResearchBudget.Phase.DISCOVERY)) break
                             if (!startReadAttempt()) break
@@ -1192,8 +1219,9 @@ internal class AndroidResearchWorkflow(
                             nativeReceipt = reader.connectionUid == null
                             readReceipt = "$callId:${source.id}:${reader.modelToolName}"
                             last?.let(completedAttempts::add)
+                            if (last?.researchBudgetSpent() == true || last?.researchRequiresReconciliation() == true) acquisitionExhausted = true
                             val handoff = (last?.content?.researchPayload() as? JsonObject)
-                            if (handoff?.text("outcome") == "DOCUMENT_EXTRACTION_REQUIRED" && handoff.text("nextTool") == "read_url" && reader.realToolName == "read_url" && reader.connectionUid == null) {
+                            if (acquiring() && handoff?.text("outcome") == "DOCUMENT_EXTRACTION_REQUIRED" && handoff.text("nextTool") == "read_url" && reader.realToolName == "read_url" && reader.connectionUid == null) {
                                 sourceUpdates.withLock {
                                     val key = retainedSourceKey(source)
                                     sources[key] = source.copy(status = "PENDING_DOCUMENT_EXTRACTION")
@@ -1202,6 +1230,7 @@ internal class AndroidResearchWorkflow(
                                 if (charge(ResearchBudget.Phase.DISCOVERY) && !stopped() && acquiring()) {
                                     last = invoke(reader, "$callId:${source.id}:document-extraction", JsonObject(args + ("extractDocument" to JsonPrimitive(true))))
                                     last?.let(completedAttempts::add)
+                                    if (last?.researchBudgetSpent() == true || last?.researchRequiresReconciliation() == true) acquisitionExhausted = true
                                 }
                             }
                             val retrievedText = last?.takeUnless { it.isError }?.pageEvidenceText().orEmpty()
@@ -1213,7 +1242,7 @@ internal class AndroidResearchWorkflow(
                                 source.url,
                                 readOutcome,
                                 billingFailure = researchReaderBillingFailure(last),
-                                pageFailure = looksLikeConsentOrScriptShell(retrievedText),
+                                pageFailure = readOutcome == ToolOutcome.BLOCKED,
                                 transientFailure = last?.hasDnsFailure() == true
                             )
                             completedEvents.add(
@@ -1233,10 +1262,7 @@ internal class AndroidResearchWorkflow(
                             )
                             // An explicit target-site denial is terminal for this page.
                             // Do not switch providers to retrieve it after access was refused.
-                            if (last?.isError == true && readOutcome == ToolOutcome.BLOCKED) break
-                            if (last?.combinedWorkBudgetExhausted == true || last?.toolCallBudgetExhausted == true || last?.outputBudgetExhausted == true) break
-                            val text = last?.takeUnless { it.isError }?.pageEvidenceText().orEmpty()
-                            if (text.length >= 80 && !looksLikeConsentOrScriptShell(text)) break
+                            if (readOutcome in setOf(ToolOutcome.BLOCKED, ToolOutcome.BUDGET_EXHAUSTED, ToolOutcome.SUCCESS, ToolOutcome.PARTIAL)) break
                         }
                         commitRead(source, last, questionTerms, nativeReceipt, readReceipt)
                     }
@@ -1255,10 +1281,7 @@ internal class AndroidResearchWorkflow(
         }
     }
 
-    private fun AgentToolResult.pageEvidenceText(): String = when (val body = retainedContent ?: content) {
-        is ToolResultContent.Text -> runCatching { Json.parseToJsonElement(body.text) }.getOrNull()?.let(::pageText) ?: body.text
-        else -> pageText(body.researchPayload())
-    }
+    private fun AgentToolResult.pageEvidenceText(): String = researchPageBody(retainedContent ?: content)
 
     @Synchronized
     private fun startReadAttempt(): Boolean {
@@ -1271,8 +1294,7 @@ internal class AndroidResearchWorkflow(
         Regex("DNS_RECOVERY|DNS lookup|UnknownHostException|hostname.*resolv", RegexOption.IGNORE_CASE)
             .containsMatchIn(content.researchText())
 
-    private fun AgentToolResult.blockedPage(): Boolean = isError &&
-        Regex("HTTP (401|403|429)|denied", RegexOption.IGNORE_CASE).containsMatchIn(content.researchText())
+    private fun AgentToolResult.blockedPage(): Boolean = researchTargetDenied() || isError && isRateLimit(this)
 
     private fun isAuthFailure(result: AgentToolResult?): Boolean = result?.let {
         it.errorCode in setOf("AUTH_REQUIRED", "AUTH_FAILED", "UNAUTHORIZED") ||

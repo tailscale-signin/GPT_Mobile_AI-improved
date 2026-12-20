@@ -41,6 +41,22 @@ class AgentCapacityReplanTest {
     }
 
     @Test
+    fun twoConsecutiveUnsentRejectionsCanOnlyShrinkTheSettledReplayOnce() = runBlocking {
+        val checkpoint = checkpoint(unknown = false)
+        val sizes = mutableListOf<Int>()
+        val provider = session { exchanges ->
+            sizes += ToolExchangeCompactor.estimateTokens(exchanges)
+            listOf(capacityFailure())
+        }
+        val events = AgentRunner(limits, checkpoint).run(provider, listOf(originalTool())).toList()
+        assertEquals(events.toString(), 2, sizes.size)
+        assertTrue(sizes.last() < sizes.first())
+        assertFalse(events.any { it is AgentRunEvent.ToolStarted })
+        assertEquals("CONTEXT_CAPACITY_EXCEEDED", events.providerEvents().filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertEquals(body, (checkpoint.recoverySnapshot().completedExchanges.single().results.single().content as ToolResultContent.Text).text)
+    }
+
+    @Test
     fun serializedSearchOverageReservesOneAnswerOnTheSameSettledSourceAndNeverReplaysATool() = runBlocking {
         // Incident #4041: 6,146 prompt + 2,570 safety/reserve + 768 output
         // exceeded 8,273. Even removing all 1,110 tool tokens would not fit.

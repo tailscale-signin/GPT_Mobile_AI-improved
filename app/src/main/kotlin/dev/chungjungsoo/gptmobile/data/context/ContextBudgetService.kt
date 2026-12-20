@@ -231,8 +231,10 @@ object ContextBudgetService {
         val (selectedTools, selectedSchemaTokens) = selection
         used += selectedSchemaTokens
         val historyCandidates = historical.mapIndexed { index, turn -> if (index == historical.lastIndex) continuity ?: turn else turn }
-        val optionalHistory = MemoryTokenWindow.forQuestion(historyCandidates.filterNot { it in protectedHistory }, promptLimit - used, question, ::cost)
-        val history = historyCandidates.filter { it in protectedHistory || it in optionalHistory }
+        // The protected set is a chronological suffix (all, last, or none). Never
+        // join selected turns back by value. A second equal occurrence costs tokens too.
+        val optionalHistory = MemoryTokenWindow.forQuestion(historyCandidates.dropLast(protectedHistory.size), promptLimit - used, question, ::cost)
+        val history = optionalHistory + protectedHistory
         used += optionalHistory.sumOf(::cost)
         val coverage = ConversationContextCoverage.requireComplete(turns, history + current, question)
         val omitted = turns.size - current.size - history.size

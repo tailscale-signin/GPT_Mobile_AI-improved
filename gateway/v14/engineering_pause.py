@@ -196,6 +196,8 @@ def resume(service, job_id, principal, revision, expected_head, pause_id):
             or job['data'].get('head_sha') != expected_head or not withdrawing and value.get('head_sha') != expected_head
             or scope(job) != value.get('scope_sha256') or job['state'] in TERMINAL):
         raise ExecutionBindingError('ENGINEERING_PAUSE_CHANGED', 'Refresh the exact confirmed checkpoint before resuming.')
+    from v14.engineering_intelligence import validate_checkpoint
+    store.read(lambda db: validate_checkpoint(db, job))
     _resume_authority(service, job)
     frozen = scope(job)
 
@@ -209,6 +211,7 @@ def resume(service, job_id, principal, revision, expected_head, pause_id):
                 or saved.get('pause_id') != pause_id or saved.get('status') != ('REQUESTED' if withdrawing else 'PAUSED')
                 or current['data'].get('head_sha') != expected_head or current['state'] in TERMINAL):
             raise ExecutionBindingError('ENGINEERING_PAUSE_CHANGED', 'The task changed while resume was being checked.')
+        validate_checkpoint(db, current)
         if not service.authorized(current) or store.now() >= current['deadline']:
             raise ExecutionBindingError('ENGINEERING_RESUME_BLOCKED', 'Current authority and the original task deadline are required.', 403)
         # Recheck revocation inside this writer transaction without opening a

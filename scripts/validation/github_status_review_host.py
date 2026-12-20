@@ -38,7 +38,7 @@ def obj(name, selectors, package='github', imports=''):
     path = base + package.replace('.', '/') + '/' + name + '.kt'
     part(path, name + '.kt', lambda s: header(package) + imports + '\ninternal object ' + name + ' {\n' + '\n'.join(f(s) for f in selectors) + '\n}\n', 'Exact production declarations; unrelated owner functions are excluded.')
 
-for name in ['github/GitHubStatusRequest', 'github/GitHubStatusEvidence', 'github/GitHubStatusPolicyEvidence', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery', 'agent/GitHubActionSchema', 'agent/CompiledToolContract', 'agent/ReplayJsonBytes', 'agent/ReplayUtf8', 'context/ToolSchemaDocumentation']:
+for name in ['github/GitHubEvidenceOrigin', 'github/GitHubStatusRequest', 'github/GitHubStatusEvidence', 'github/GitHubStatusPolicyEvidence', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery', 'agent/GitHubActionSchema', 'agent/CompiledToolContract', 'agent/ReplayJsonBytes', 'agent/ReplayUtf8', 'context/ToolSchemaDocumentation']:
     add(base + name + '.kt')
 part(base + 'agent/AgentContracts.kt', 'AgentContracts.kt', lambda s: header('agent') + 'sealed interface ProviderEvent {\n' + between(s, '    data class ToolCall(', '    data class ToolResult(') + '}\n' + between(s, 'data class AgentToolWorkflowLink(', 'data class AgentToolResult('), 'Exact tool call and definition DTOs.')
 part(base + 'agent/AgentContractValidation.kt', 'AgentContractVersion.kt', lambda s: header('agent') + between(s, 'data class AgentContractVersion', '/** Shared by direct'), 'Exact contract version DTO.')

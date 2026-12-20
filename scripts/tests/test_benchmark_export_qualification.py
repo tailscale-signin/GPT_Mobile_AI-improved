@@ -259,7 +259,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])
-        self.assertEqual("retained-stream-measurement-v5", baseline["speedEvidencePolicy"])
+        self.assertEqual("retained-stream-measurement-v6", baseline["speedEvidencePolicy"])
         self.assertEqual("retained-output-cutoff-observation-v4", baseline["visibleBudgetEvidencePolicy"])
         for field, value in (
                 ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
@@ -1424,7 +1424,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         del sample["intelligenceSemantics"]["fixtureVersion"]
         self.assertIsNone(qualification.unexpected_unit_observations(fixture, sample))
         self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
-        self.assertEqual("retained-semantic-observation-v4", self.qualify(self.three)["unitEvidencePolicy"])
+        self.assertEqual("retained-semantic-observation-v5", self.qualify(self.three)["unitEvidencePolicy"])
 
     def test_completed_export_binds_optional_original_semantic_grade(self):
         reports = copy.deepcopy(self.three)

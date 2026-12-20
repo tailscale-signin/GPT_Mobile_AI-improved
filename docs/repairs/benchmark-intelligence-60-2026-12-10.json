@@ -735,11 +735,16 @@
         71,
         72
       ],
-      "status": "RECONCILIATION_PENDING",
-      "productionSources": [],
-      "regressionTests": [],
+      "status": "CODE_PENDING_QUALIFICATION",
+      "productionSources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMultilingualDiagnostic.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkIntelligenceEvidence.kt"
+      ],
+      "regressionTests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMultilingualDiagnosticTest.kt"
+      ],
       "exactRevisionTestEvidence": [],
-      "remaining": "Reconcile linked production implementation and tests; validate exact revision and remaining acceptance scope."
+      "remaining": "Partial December 20: typed Portuguese and German enum observations distinguish canonical Unicode representation from an incorrect or ambiguous choice. NFC only; no accent removal, translations, prose stripping, compatibility folding, fixture change, original grade change, or release acceptance. Legacy v4 diagnostics remain unchanged. New helper passed 78 standalone Kotlin assertions against actual source; integrated JUnit and exact-revision matched multilingual qualification remain required. Source parent: 2a7b8912ea86cb425945a7de76286567449d9cd0."
     },
     {
       "id": 34,

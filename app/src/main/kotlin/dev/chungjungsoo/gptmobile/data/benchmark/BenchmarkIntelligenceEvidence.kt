@@ -69,6 +69,10 @@ internal fun benchmarkQuestionAnswerObservation(
         return observation(true, "UNEXPECTED_JSON_TYPE".takeUnless { stringType })
     }
     val expected = question.expected
+    if (typedContract == BenchmarkAnswerContract.JA_NEIN || typedContract == BenchmarkAnswerContract.SIM_NAO) {
+        val (match, reason) = benchmarkMultilingualEnumDiagnostic(typedContract.choices.toList(), expected, observed)
+        return BenchmarkQuestionAnswerObservation(match, originalValueGrade, reason, "intelligence-answer-observation-v5-multilingual")
+    }
     // A whole owned box label provides a diagnostic interpretation, never a historical regrade.
     if (question.familyId == "logic-6" && fixtureVersion in 4..BenchmarkAnswerContract.VERSION && expected in setOf("A", "B", "C")) {
         val label = Regex("(?i)(?:box[ \t]+)?([ABC])\\.?").matchEntire(observed.trim())?.groupValues?.get(1)

@@ -23,6 +23,7 @@ class AdaptiveQualificationTest(unittest.TestCase):
                        appliedEffort=level, contextLimit=WINDOWS[level])
             if workload == 'lookup':
                 row['reuseRunId'] = 'warm' + str(i)
+                row['warmCorrect'] = True
             for warm in range(2 if workload == 'lookup' else 1):
                 run = row['reuseRunId'] if warm else row['runId']
                 amount = int(not warm and workload != 'direct')
@@ -112,6 +113,48 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertEqual(1, paired['unsuccessfulPairs'])
         self.assertEqual(29, paired['successfulPairs'])
         self.assertEqual(10, paired['promptClusters'])
+
+    def test_ip39_warm_pairs_require_independent_grade_and_eligible_cold_pair(self):
+        for row in self.manifest['trials']:
+            prompt = f"{row['workload']}:{row['repeat'] // 3}"
+            row.update(promptDigest=hashlib.sha256(prompt.encode()).hexdigest(), answerDetail='normal')
+        report = self.assess()
+        self.assertTrue(report['ip39']['passed'], report['ip39']['violations'])
+        pair = report['ip39']['pairedWarmLookupVsInstant']['PRO']
+        self.assertEqual(30, pair['scheduledPairs'])
+        self.assertEqual(30, pair['successfulPairs'])
+        self.assertEqual(10, pair['promptClusters'])
+        self.assertEqual([0, 0], pair['medianDelta95IntervalMs'])
+        self.trials['PRO', 'lookup', 0]['warmCorrect'] = False
+        self.trials['PRO', 'lookup', 1]['warmCorrect'] = None
+        report = self.assess()
+        self.assertTrue(report['passed'])
+        self.assertFalse(report['ip39']['passed'])
+        self.assertIn('incorrect_warm_response', report['ip39']['violations'])
+        self.assertIn('ungraded_warm_response', report['ip39']['violations'])
+        pair = report['ip39']['pairedWarmLookupVsInstant']['PRO']
+        self.assertEqual(2, pair['unsuccessfulPairs'])
+        self.assertEqual(28, pair['successfulPairs'])
+        self.event('PRO', 'lookup', 'RUN_TERMINAL').update(successful=False)
+        pair = self.assess()['ip39']['pairedWarmLookupVsInstant']['PRO']
+        self.assertEqual(29, pair['plannedPairs'])
+        self.assertEqual(1, pair['ineligibleColdPairs'])
+        self.assertEqual(1, pair['unsuccessfulPairs'])
+        self.assertEqual(28, pair['successfulPairs'])
+
+    def test_ip39_missing_warm_observation_is_not_a_cold_ineligible_pair(self):
+        for row in self.manifest['trials']:
+            prompt = f"{row['workload']}:{row['repeat'] // 3}"
+            row.update(promptDigest=hashlib.sha256(prompt.encode()).hexdigest(), answerDetail='normal')
+        run = self.trials['PRO', 'lookup', 0]['reuseRunId']
+        self.events = [e for e in self.events if e['runId'] != run]
+        report = self.assess()['ip39']
+        self.assertFalse(report['passed'])
+        pair = report['pairedWarmLookupVsInstant']['PRO']
+        self.assertEqual(30, pair['plannedPairs'])
+        self.assertEqual(0, pair['ineligibleColdPairs'])
+        self.assertEqual(1, pair['unobservedPairs'])
+        self.assertEqual(29, pair['successfulPairs'])
 
     def test_ip39_paired_latency_does_not_invent_interval_for_one_prompt(self):
         for row in self.manifest['trials']:

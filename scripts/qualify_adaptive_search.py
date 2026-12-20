@@ -45,6 +45,7 @@ def plan(seed, repeats):
                    invalidDispatches=None, appliedEffort=None, contextLimit=None)
         if row['workload'] == 'lookup':
             row['reuseRunId'] = None
+            row['warmCorrect'] = None
     return dict(seed=seed, repeats=repeats, trials=rows)
 
 
@@ -79,7 +80,7 @@ def timing_statistics(samples, planned):
 
 
 def paired_latency_statistics(blocks, level):
-    """Compare matched successful cold trials, clustered by prompt.
+    """Compare matched successful trials within one cache stratum, clustered by prompt.
 
     Repeated trials of one prompt are not independent observations. The
     sign/order-statistic interval is conservative under independent prompts;
@@ -91,7 +92,7 @@ def paired_latency_statistics(blocks, level):
         a, b = block.get('INSTANT'), block.get(level)
         if a is None or b is None or a[0] != b[0]:
             continue
-        if not isinstance(a[0], str) or len(a[0]) != 64:
+        if not isinstance(a[0], str) or not re.fullmatch(r'[0-9a-f]{64}', a[0]):
             continue
         observed += 1
         if a[1] and b[1]:
@@ -208,6 +209,8 @@ def assess(manifest, events):
     cells = defaultdict(list)
     warm_cells = defaultdict(list)
     paired_cold = defaultdict(dict)
+    paired_warm = defaultdict(dict)
+    warm_review_errors = set()
     warm_planned = defaultdict(int)
     chats, environments, prompts = set(), set(), defaultdict(set)
     last = -1
@@ -259,11 +262,17 @@ def assess(manifest, events):
             paired_cold[work, row['repeat']][level] = (row.get('promptDigest'), success, duration)
             if work == 'lookup' and success:
                 warm_planned[level] += 1
+                if type(row.get('warmCorrect')) is not bool:
+                    warm_review_errors.add('ungraded_warm_response')
+                elif row['warmCorrect'] is False:
+                    warm_review_errors.add('incorrect_warm_response')
                 reused, delivered, warm_duration, when = read(row.get('reuseRunId'), level)
                 warm_success = (delivered and bool(reused['cacheHits']) and not reused['physicalDispatches']
                                 and whole(when) and when > last
                                 and bool((reused.get('evidence') or {}).get('sourceCount')))
-                warm_cells[level].append((warm_success, warm_duration))
+                graded_warm_success = warm_success and row.get('warmCorrect') is True
+                warm_cells[level].append((graded_warm_success, warm_duration))
+                paired_warm[row['repeat']][level] = (row.get('promptDigest'), graded_warm_success, warm_duration)
                 if not warm_success:
                     errors.append('failed_fresh_reuse')
                 elif when > last:
@@ -303,13 +312,28 @@ def assess(manifest, events):
     paired = {work: {level: paired_latency_statistics(
                     [paired_cold[work, repeat] for repeat in range(manifest['repeats'])], level)
                     for level in LEVELS if level != 'INSTANT'} for work in WORKLOADS}
+    warm_paired = {}
+    for level in LEVELS:
+        if level == 'INSTANT':
+            continue
+        eligible = []
+        for repeat in range(manifest['repeats']):
+            cold_block = paired_cold['lookup', repeat]
+            a, b = cold_block.get('INSTANT'), cold_block.get(level)
+            if a is not None and b is not None and a[0] == b[0] and a[1] and b[1]:
+                eligible.append(paired_warm[repeat])
+        warm_paired[level] = dict(paired_latency_statistics(eligible, level),
+                                  scheduledPairs=manifest['repeats'],
+                                  ineligibleColdPairs=manifest['repeats'] - len(eligible))
     return dict(passed=not errors, levels=stats, violations=sorted(set(errors)),
-                ip39=dict(passed=not errors and not diversity_errors,
-                          violations=sorted(set(errors) | set(diversity_errors)),
+                ip39=dict(passed=not errors and not diversity_errors and not warm_review_errors,
+                          violations=sorted(set(errors) | set(diversity_errors) | warm_review_errors),
                           cold=cold, warmLookup=warm,
                           pairedColdVsInstant=paired,
+                          pairedWarmLookupVsInstant=warm_paired,
                           pairedLatencyMethod='median_of_prompt_median_deltas_ms_exact_sign_interval_both_successful',
                           warmEligibility='successful_cold_lookup_only',
+                          warmReview='independent_human_answer_correctness_required',
                           confidenceInterval='descriptive_trial_completion_wilson_95'))
 
 

@@ -224,8 +224,11 @@ internal fun benchmarkQuickRetestSource(
             // intervening positive identity after that run is deleted. Only inherit
             // observations bound to this exact original setup and its unchanged TTL.
             val retained = run.readiness?.reuse?.takeIf {
-                !source.local && it.sourceRunId == source.id && it.bindingDigest == binding &&
-                    it.observedAt == captured && it.expiresAt == captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS &&
+                !source.local &&
+                    it.sourceRunId == source.id &&
+                    it.bindingDigest == binding &&
+                    it.observedAt == captured &&
+                    it.expiresAt == captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS &&
                     it.status == "CANARIES_CONFIRMED"
             }?.observedServingIdentity.orEmpty()
             for (identity in listOf(retained, run.observedSetupIdentity())) {

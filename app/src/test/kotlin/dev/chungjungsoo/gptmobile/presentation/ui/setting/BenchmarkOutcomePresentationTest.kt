@@ -125,6 +125,50 @@ class BenchmarkOutcomePresentationTest {
         }
     }
 
+    @Test fun originalWorkflowDeliveryRequiresSettledGenerationWithoutRegrading() {
+        val assessment = BenchmarkToolAssessment(
+            true, true, true, true, true, true, null, false, 2, 2, 0,
+            workflowCompleted = true,
+            firstPassWorkflowCompleted = true
+        )
+        val sample = BenchmarkSample(
+            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
+            evidenceScope = "OFFLINE_ENGINEERING_SIMULATION",
+            requestDispatched = true,
+            terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = assessment,
+            endToEndDurationMs = 100
+        )
+        val cutoff = BenchmarkRoundMetrics(0, 10, 768, false, "length", true)
+        val stop = BenchmarkRoundMetrics(1, 20, 10, false, "stop", true)
+        val invalidSamples = listOf(
+            sample.copy(finishReason = "length"),
+            sample.copy(finishReason = " "),
+            sample.copy(answerTruncated = true),
+            sample.copy(rounds = listOf(cutoff, stop), finishReason = "stop"),
+            sample.copy(rounds = listOf(stop.copy(finishReason = " "))),
+            sample.copy(failureCategory = "OUTPUT_BUDGET_EXHAUSTED"),
+            sample.copy(failureCategory = " "),
+            sample.copy(providerHttpStatus = 429)
+        )
+        assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample))
+        assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample.copy(rounds = listOf(stop))))
+        for (invalid in invalidSamples) {
+            assertNull(benchmarkAcceptanceEngineeringDelivery(invalid))
+            val evidence = benchmarkIndependentOutcomeEvidence(listOf(invalid))
+            assertEquals(1, evidence.factualValueMatched)
+            assertEquals(0, evidence.verifiedWorkflowAnswerDelivered)
+            assertEquals(0, evidence.verifiedWorkflowAnswerObserved)
+            assertEquals(0, evidence.workloadEvidence?.single()?.verifiedEfficiency?.verifiedCases)
+            assertEquals(BenchmarkOutcome.FAILED, invalid.outcome)
+            val incomplete = invalid.copy(toolAssessment = assessment.copy(workflowCompleted = false, firstPassWorkflowCompleted = false))
+            assertEquals(false, benchmarkAcceptanceEngineeringDelivery(incomplete))
+        }
+        // Tool completion and original answer delivery are deliberately distinct.
+        assertEquals(true, benchmarkAcceptanceFirstPass(sample.copy(finishReason = "length")))
+    }
+
     @Test fun originalWorkflowMatchIsNotAnAssistedDelivery() {
         val original = BenchmarkSample(
             "original",

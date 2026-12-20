@@ -2630,6 +2630,37 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify([*self.three, duplicate])
 
+    def test_original_workflow_delivery_requires_no_retained_cutoff(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for fields in (
+                {"finishReason": "length"}, {"finishReason": " "},
+                {"answerTruncated": True}, {"failureCategory": "OUTPUT_BUDGET_EXHAUSTED"},
+                {"failureCategory": " "}, {"rounds": {}},
+                {"rounds": [{"finishReason": "max_tokens"}, {"finishReason": "stop"}]},
+                {"rounds": [{"finishReason": " "}]},
+                {"assistedOutcome": {"repair": {"finishReason": "output_limit"}}}):
+            with self.subTest(fields=fields):
+                sample = copy.deepcopy(next(s for s in self.three[1]["runs"][0]["samples"]
+                                            if s["workload"] == "github_engineering_fixture_v1"))
+                original_outcome = sample["outcome"]
+                sample.update(fields)
+                self.assertIsNone(qualification.terminal_workflow_delivery(sample))
+                self.assertEqual(original_outcome, sample["outcome"])
+                sample["toolAssessment"].update(workflowCompleted=False,
+                                                firstPassWorkflowCompleted=False,
+                                                recoveredWorkflowCompleted=False)
+                self.assertIs(qualification.terminal_workflow_delivery(sample), False)
+        reports = copy.deepcopy(self.three)
+        sample = next(s for s in reports[1]["runs"][0]["samples"]
+                      if s["workload"] == "github_engineering_fixture_v1")
+        sample["finishReason"] = "length"
+        self.assertIs(qualification.first_pass_workflow_evidence(sample), True)
+        result = self.qualify(reports)
+        self.assertIsNone(result["runs"]["n"]["checks"]["engineeringDelivered"])
+        self.assertIsNone(result["runs"]["n"]["checks"]["relevantSuccessfulCalls"])
+        self.assertIs(result["runs"]["n"]["checks"]["engineeringStrict"], True)
+        self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+
     def test_malformed_workflow_receipts_withhold_qualification_without_crashing(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for field, value, check in (

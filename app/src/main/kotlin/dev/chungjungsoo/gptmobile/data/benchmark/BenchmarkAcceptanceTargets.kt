@@ -39,7 +39,7 @@ internal fun benchmarkAcceptanceEngineeringDelivery(sample: BenchmarkSample): Bo
     if (sample.evidenceScope != "OFFLINE_ENGINEERING_SIMULATION") return null
     val assessment = benchmarkAcceptanceWorkflowAssessment(sample) ?: return null
     if (assessment.workflowCompleted == false) return false
-    if (!benchmarkAcceptanceSuccessfulTransport(sample)) return null
+    if (!benchmarkAcceptanceSuccessfulTransport(sample) || benchmarkAcceptanceOutputCutoff(sample) != false) return null
     val validation = sample.validation ?: return null
     val checks = listOf(validation.factualCorrect, validation.formatCompliant, validation.protocolCompliant)
     return when {

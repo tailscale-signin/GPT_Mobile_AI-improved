@@ -146,7 +146,7 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
         rounds.size, DynamicScoreEngine.median(rounds), calls.size,
         calls.sumOf { receipts -> receipts.count { it.relevantProgress == true }.toLong() },
         calls.sumOf { it.size.toLong() },
-        policy = "benchmark-verified-workflow-efficiency-v4"
+        policy = "benchmark-verified-workflow-efficiency-v5"
     )
 }
 
@@ -209,6 +209,7 @@ internal fun benchmarkVerifiedWorkflowAnswer(sample: BenchmarkSample): Boolean? 
     return when {
         workflow == false -> false
         workflow != true || validation == null -> null
+        !benchmarkAcceptanceSuccessfulTransport(sample) || benchmarkAcceptanceOutputCutoff(sample) != false -> null
         validation.factualCorrect == false || validation.formatCompliant == false || validation.protocolCompliant == false -> false
         validation.factualCorrect == true && validation.formatCompliant == true && validation.protocolCompliant == true -> true
         else -> null
@@ -252,7 +253,7 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         exclusivelyNonProgressRounds = nonProgressRounds,
         publicProgressObserved = terminal.count { (it.firstPublicProgressMs ?: -1L) >= 0L },
         duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
-        policy = "benchmark-independent-outcome-evidence-v6",
+        policy = "benchmark-independent-outcome-evidence-v7",
         workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal),
         overlappingExecutionCases = groups.keys.count { it in conflictingCaseIds }
     )

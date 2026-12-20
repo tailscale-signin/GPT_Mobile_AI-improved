@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from benchmark_generation_ownership import generation_ownership_consistent
+from benchmark_generation_ownership import generation_ownership_consistent, generation_route_coverage_consistent
 
 
 class BenchmarkGenerationOwnershipTest(unittest.TestCase):
@@ -61,6 +61,26 @@ class BenchmarkGenerationOwnershipTest(unittest.TestCase):
                         with self.subTest(physical=physical, invocation=invocation, separate=separate, identified=identified):
                             self.assertEqual(physical != "p1" or invocation == "i1",
                                              generation_ownership_consistent(rounds))
+
+    def test_generation_coverage_is_independent_of_shared_request_id(self):
+        first = self.receipt(("p1", "i1"), "g1", "g1")
+        first.update(requestIdHash="r", httpStatus=200)
+        first["servingRoute"]["status"] = "OBSERVED"
+        for generation in (None, "g1", "g2"):
+            for response in (None, "g1", "g2"):
+                for status in ("UNKNOWN", "OBSERVED"):
+                    for http in (None, 200, 429):
+                        pending = self.receipt(("p1", "i1"), generation, response)
+                        pending.update(requestIdHash="r", httpStatus=http)
+                        if pending["servingRoute"] is not None:
+                            pending["servingRoute"]["status"] = status
+                        expected = {g for g in (generation, response) if g is not None}
+                        covered = {"g1"}
+                        if status == "OBSERVED" and http == 200 and response is not None:
+                            covered.add(response)
+                        with self.subTest(generation=generation, response=response, status=status, http=http):
+                            self.assertEqual(expected <= covered,
+                                             generation_route_coverage_consistent([first, pending]))
 
 
 if __name__ == "__main__":

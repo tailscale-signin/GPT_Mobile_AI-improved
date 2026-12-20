@@ -29,3 +29,25 @@ def generation_ownership_consistent(rounds):
                 if owners.setdefault(identity, owner) != owner:
                     return False
     return True
+
+
+def generation_route_coverage_consistent(observations):
+    """Require independent positive route coverage of every known generation.
+
+    A shared transport request ID cannot substitute for the body response ID.
+    Headers without a generation are allowed; receipt shape and request/owner
+    coverage remain the responsibility of the caller.
+    """
+    expected, positive = set(), set()
+    for receipt in observations:
+        route = receipt.get("servingRoute") or {}
+        owner = (receipt.get("physicalAttemptIdHash"), receipt.get("invocationIdHash"))
+        response = route.get("responseIdHash")
+        for generation in (receipt.get("generationIdHash"), response):
+            if generation is not None:
+                expected.add((*owner, generation))
+        status = receipt.get("httpStatus")
+        if (response is not None and route.get("status") == "OBSERVED"
+                and type(status) is int and 200 <= status <= 299):
+            positive.add((*owner, response))
+    return expected <= positive

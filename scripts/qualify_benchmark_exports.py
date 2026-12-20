@@ -10,7 +10,7 @@ import re
 import sys
 
 from release_evidence import immutable_sha
-from benchmark_generation_ownership import generation_ownership_consistent
+from benchmark_generation_ownership import generation_ownership_consistent, generation_route_coverage_consistent
 
 
 NATIVE = "DETERMINISTIC_CAPABILITY_V1"
@@ -1781,7 +1781,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
-            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v7",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v8",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v9",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1895,6 +1895,7 @@ def observed_provider_route(fields, sample):
                     positive_physical.add(p)
                     positive_invocations.add(i)
         if (not positive or not expected <= positive or round_owners != positive_owners
+                or not generation_route_coverage_consistent(row.get("providerTimingObservations") or [])
                 or round_physical != positive_physical
                 or round_invocations != positive_invocations):
             return None

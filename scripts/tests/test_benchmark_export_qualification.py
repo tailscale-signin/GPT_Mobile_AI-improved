@@ -1006,7 +1006,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample["rounds"].append({"reportedModelIds": ["test-model", "test-model"]})
         result = self.qualify(reports)
         self.assertEqual("MET", result["benchmarkTargetStatus"])
-        self.assertEqual("retained-route-runtime-observation-v7", result["observedSubjectEvidencePolicy"])
+        self.assertEqual("retained-route-runtime-observation-v8", result["observedSubjectEvidencePolicy"])
         changed = copy.deepcopy(reports[2])
         changed["runs"][0]["samples"][0]["rounds"][1]["reportedModelIds"] = ["test-model"]
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
@@ -1089,6 +1089,35 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 with self.subTest(separate=separate, generation=generation):
                     self.assertEqual(identity if generation == "g2" else None,
                                      qualification.observed_provider_route(fields, sample))
+
+    def test_typed_route_requires_generation_coverage_even_with_shared_request(self):
+        source = "openrouter.chat.response.provider.v1"
+        provider = "Example Provider"
+        identity = source + ":" + provider
+        fields = dict(servingRouteEvidence="OBSERVED", servingRouteSource=source,
+                      servingProvider=provider, observedProviderRoute=identity)
+
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+
+        first = dict(physicalAttemptIdHash=sha("p1"), invocationIdHash=sha("i1"),
+                     requestIdHash=sha("r"), generationIdHash=sha("g1"), httpStatus=200,
+                     servingRoute=dict(source=source, status="OBSERVED", servingProvider=provider,
+                                       responseIdHash=sha("g1")))
+        for generation in (None, "g1", "g2"):
+            for response in (None, "g1", "g2"):
+                pending = dict(physicalAttemptIdHash=sha("p1"), invocationIdHash=sha("i1"),
+                               requestIdHash=sha("r"), httpStatus=200)
+                if generation is not None:
+                    pending["generationIdHash"] = sha(generation)
+                if response is not None:
+                    pending["servingRoute"] = dict(source=source, status="UNKNOWN",
+                                                   responseIdHash=sha(response))
+                sample = dict(physicalRequestIds=["p1"], invocationIds=["i1"],
+                              rounds=[dict(providerTimingObservations=[first, pending])])
+                with self.subTest(generation=generation, response=response):
+                    expected = identity if "g2" not in (generation, response) else None
+                    self.assertEqual(expected, qualification.observed_provider_route(fields, sample))
 
     def test_malformed_typed_route_cannot_fall_back_to_legacy_alias(self):
         fields = dict(servingProvider="legacy")

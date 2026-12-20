@@ -296,7 +296,8 @@ def assess(manifest, events):
                 # An engine-cache hit does not prove that page acquisition was avoided.
                 # Keep the same permission and require a typed positive source count.
                 warm_success = (delivered and bool(reused['cacheHits']) and not reused['physicalDispatches']
-                                and not reused['pageAttempts'] and reused['allowed'] == actual['allowed']
+                                and not reused['pageAttempts'] and not reused['engineAttempts']
+                                and not reused['dispatchUnknown'] and reused['allowed'] == actual['allowed']
                                 and when > last and whole(warm_sources) and warm_sources > 0)
                 graded_warm_success = warm_success and row.get('warmCorrect') is True
                 warm_cells[level].append((graded_warm_success, warm_duration))

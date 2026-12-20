@@ -173,7 +173,7 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.events = [e for e in self.events if e['runId'] != run]
         report = self.assess()['ip39']
         self.assertFalse(report['passed'])
-        pair = report['pairedWarmLookupVsInstant']['PRO']
+        pair = report['ip39']['pairedWarmLookupVsInstant']['PRO']
         self.assertEqual(30, pair['plannedPairs'])
         self.assertEqual(0, pair['ineligibleColdPairs'])
         self.assertEqual(1, pair['unobservedPairs'])
@@ -268,6 +268,22 @@ class AdaptiveQualificationTest(unittest.TestCase):
                 evidence['sourceCount'] = value
                 self.assertIn('failed_fresh_reuse', self.assess()['violations'])
         evidence['sourceCount'] = 2
+        self.assertTrue(self.assess()['passed'])
+
+    def test_warm_reuse_metrics_reject_unsettled_or_contradictory_engine_activity(self):
+        receipt = self.event('PRO', 'lookup', warm=True)['searchEffort']
+        self.assertEqual(30, self.assess()['ip39']['warmLookup']['PRO']['completed'])
+        for field in ('dispatchUnknown', 'engineAttempts'):
+            with self.subTest(field=field):
+                receipt[field] = 1
+                report = self.assess()
+                self.assertFalse(report['passed'])
+                self.assertIn('dispatch_budget_or_unknown', report['violations'])
+                self.assertIn('failed_fresh_reuse', report['violations'])
+                warm = report['ip39']['warmLookup']['PRO']
+                self.assertEqual(29, warm['completed'])
+                self.assertEqual(1, warm['measuredFailures'])
+                receipt[field] = 0
         self.assertTrue(self.assess()['passed'])
 
     def test_warm_reuse_requires_same_permission_as_cold_trial(self):

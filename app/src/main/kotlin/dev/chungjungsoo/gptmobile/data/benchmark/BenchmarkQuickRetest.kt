@@ -270,14 +270,20 @@ internal fun benchmarkQuickRetestSource(
     )
 }
 
-private fun BenchmarkSample.responseSchemaFailure(): Boolean =
-    category == "json" &&
+private fun BenchmarkSample.responseSchemaFailure(structuredFixture: Boolean): Boolean =
+    (category == "json" || structuredFixture || adapterRequestSettings["responseSchemaDigest"]?.isNotBlank() == true) &&
         (
             outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.SKIPPED) ||
                 outcome == BenchmarkOutcome.PASSED &&
                 !readinessPassConsistent()
             ) ||
         failureCategory in setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "BENCHMARK_SETUP_IDENTITY_CHANGED")
+
+/** Schema-bearing intelligence batches need the same conservative reuse guard as JSON canaries. */
+private fun BenchmarkRun.hasStructuredFailure(): Boolean {
+    val structuredCaseIds = caseManifest.orEmpty().filter { it.responseSchemaJson != null }.mapTo(hashSetOf()) { it.id }
+    return samples.any { it.responseSchemaFailure(it.testId in structuredCaseIds) }
+}
 
 /** Confirmed or ambiguous retained cutoff evidence prevents reuse of visible-answer qualification. */
 private fun BenchmarkSample.visibleBudgetQualificationFailed(): Boolean =
@@ -289,7 +295,8 @@ internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
         stoppedReason != null ||
         resumedFromCheckpoint ||
         state == "INTERRUPTED" ||
-        samples.any { it.responseSchemaFailure() || it.visibleBudgetQualificationFailed() } ||
+        hasStructuredFailure() ||
+        samples.any { it.visibleBudgetQualificationFailed() } ||
         readiness?.nativePrimaryFailureRetained == true ||
         readiness?.rootFailure != null ||
         readiness?.reuse?.status == "INVALIDATED" ||

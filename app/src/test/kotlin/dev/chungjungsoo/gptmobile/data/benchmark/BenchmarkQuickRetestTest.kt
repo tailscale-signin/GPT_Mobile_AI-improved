@@ -177,7 +177,7 @@ class BenchmarkQuickRetestTest {
     @Test fun contradictoryScoredGenerationRevokesRetainedSetup() {
         val original = source()
         val base = sample(plan.single())
-        val speed = base.copy(category = "speed")
+        val speed = base.copy(testId = "plain-speed", category = "speed", adapterRequestSettings = emptyMap())
         val cutoff = BenchmarkRoundMetrics(1, 10, 10, false, "length", true)
         val invalid = listOf(
             speed.copy(finishReason = "length"),
@@ -199,6 +199,42 @@ class BenchmarkQuickRetestTest {
             assertFalse(newer.invalidatesRetainedSetup())
             assertNotNull(benchmarkQuickRetestSource(listOf(original, newer), current().copy(startedAt = 400), plan, 400))
         }
+    }
+
+    @Test fun structuredScoredFixtureRevokesReuseWithoutDependingOnCategoryOrWireProjection() {
+        val original = source()
+        val base = sample(plan.single()).copy(adapterRequestSettings = emptyMap())
+        val next = current().copy(startedAt = 400)
+        assertNotEquals("json", base.category)
+        for (observation in listOf(
+            base.copy(outcome = BenchmarkOutcome.FAILED),
+            base.copy(providerHttpStatus = 429),
+            base.copy(finishReason = "refusal"),
+            base.copy(answerTruncated = true)
+        )) {
+            val newer = current().copy(id = "structured", finished = true, samples = listOf(observation))
+            assertTrue(newer.invalidatesRetainedSetup())
+            assertNull(benchmarkQuickRetestSource(listOf(original, newer), next, plan, 400))
+        }
+        val plain = base.copy(testId = "plain-intelligence", outcome = BenchmarkOutcome.FAILED)
+        val independent = current().copy(id = "plain", finished = true, samples = listOf(plain))
+        assertFalse(independent.invalidatesRetainedSetup())
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, independent), next, plan, 400))
+        val wireBound = independent.copy(samples = listOf(plain.copy(adapterRequestSettings = format)))
+        assertTrue(wireBound.invalidatesRetainedSetup())
+        assertNull(benchmarkQuickRetestSource(listOf(original, wireBound), next, plan, 400))
+    }
+
+    @Test fun legacyFlatServingLabelCannotReplaceTransportOwnedRouteEvidence() {
+        val observed = serving(sample(plan.single()), "model-a", "route-a")
+        assertTrue(benchmarkObservedSetupIdentity(listOf(observed)).containsKey("observedProviderRoute"))
+        val flatOnly = observed.copy(
+            rounds = observed.rounds.map { round ->
+                round.copy(providerTimingObservations = round.providerTimingObservations.map { it.copy(servingRoute = null) })
+            }
+        )
+        assertFalse(benchmarkObservedSetupIdentity(listOf(flatOnly)).containsKey("observedProviderRoute"))
+        assertTrue(benchmarkObservedSetupIdentity(listOf(flatOnly)).containsKey("reportedModelId"))
     }
 
     @Test fun interruptedBeforeFirstReadinessReceiptRevokesOlderSetupProof() {
@@ -525,17 +561,46 @@ class BenchmarkQuickRetestTest {
         providerOptionsDigest = benchmarkHash("")
     )
 
-    private fun serving(sample: BenchmarkSample, model: String?, route: String?): BenchmarkSample = sample.copy(
-        rounds = listOf(BenchmarkRoundMetrics(1, 10, 10, false, "stop", true, reportedModelIds = listOfNotNull(model))),
-        settingsReceipt = BenchmarkSettingsReceipt(
-            policy,
-            servingProfile,
-            servingProfile,
-            emptySet(),
-            null,
-            observed = route?.let { BenchmarkSettingsEvidence("test observation", mapOf("observedProviderRoute" to it), "fixture response") }
+    private var servingSequence = 0
+
+    private fun serving(sample: BenchmarkSample, model: String?, route: String?): BenchmarkSample {
+        val sequence = ++servingSequence
+        val physical = "fixture-physical-$sequence"
+        val invocation = "fixture-invocation-$sequence"
+        val response = benchmarkHash("fixture-response-$sequence")
+        val timing = route?.let {
+            BenchmarkProviderTimingReceipt(
+                benchmarkHash(invocation),
+                response,
+                response,
+                1,
+                2,
+                3,
+                200,
+                ProviderServingRouteEvidence(ProviderServingRouteStatus.OBSERVED, it, response),
+                benchmarkHash(physical)
+            )
+        }
+        return sample.copy(
+            physicalRequestIds = listOf(physical),
+            invocationIds = listOf(invocation),
+            rounds = listOf(
+                BenchmarkRoundMetrics(
+                    1, 10, 10, false, "stop", true,
+                    reportedModelIds = listOfNotNull(model),
+                    providerTimingObservations = listOfNotNull(timing)
+                )
+            ),
+            settingsReceipt = BenchmarkSettingsReceipt(
+                policy,
+                servingProfile,
+                servingProfile,
+                emptySet(),
+                null,
+                observed = route?.let { BenchmarkSettingsEvidence("test observation", mapOf("observedProviderRoute" to it), "fixture response") }
+            )
         )
-    )
+    }
 
     @Test fun changedObservedServingModelOrRouteRevokesReuseBeforeSchemaDispatch() = runTest {
         val original = source()
@@ -686,7 +751,7 @@ class BenchmarkQuickRetestTest {
 
     @Test fun earlierStartedOverlappingRunsCannotHideContradictions() {
         val original = source().copy(
-            samples = listOf(serving(sample(plan.single()), "model-a", "route-a").copy(physicalRequestIds = listOf("original-request")))
+            samples = listOf(serving(sample(plan.single()), "model-a", "route-a"))
         )
         val next = current().copy(startedAt = 500)
         val earlier = current().copy(

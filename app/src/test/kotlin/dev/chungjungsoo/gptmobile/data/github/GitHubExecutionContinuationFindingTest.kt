@@ -19,6 +19,9 @@ class GitHubExecutionContinuationFindingTest {
         assertTrue(message.contains("0 of 1 acceptance criteria"))
         assertTrue(message.contains("Confirm the selected revision"))
         assertFalse(message.contains("A verified claim"))
+        assertTrue(GitHubAcceptanceWork.outstanding(report).isEmpty())
+        val malformed = JsonObject(report + ("acceptance_ledger" to JsonObject(emptyMap())))
+        assertFalse(GitHubExecutionContinuation.incompleteMessage(malformed, emptyMap()).contains("Confirm the selected revision"))
     }
 
     @Test fun continuationOnlyElidesExactlyDuplicatedContractText() {

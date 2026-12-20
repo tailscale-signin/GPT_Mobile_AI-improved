@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
+import dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore
@@ -1606,6 +1607,128 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
         // One cold fetch, then two low-gain PRO directions. Instant reused the evidence.
         assertEquals(3, dispatches)
+    }
+
+    suspend fun parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() {
+        for (cause in listOf("CONNECTION_FAILED", "PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "PRIVACY_SERVICE_UNVERIFIED", "RECONCILIATION_REQUIRED", "BUDGET_EXHAUSTED")) {
+            val invoked = java.util.concurrent.CopyOnWriteArrayList<Int>()
+            val engines = (0..5).map { index ->
+                tool("parallel-$cause-$index", "web_search") { id, args ->
+                    invoked += index
+                    when (index) {
+                        0, 1 -> AgentToolResult(id, ToolResultContent.Text("Source unavailable"), true, errorCode = "SOURCE_UNAVAILABLE")
+                        2 -> AgentToolResult(
+                            id,
+                            ToolResultContent.Text("Not dispatched"),
+                            true,
+                            errorCode = cause,
+                            dispatched = false,
+                            executionReceipt = buildJsonObject {
+                                put("retryable", false)
+                                if (cause == "RECONCILIATION_REQUIRED") put("requires_reconciliation", true)
+                            },
+                            toolCallBudgetExhausted = cause == "BUDGET_EXHAUSTED"
+                        )
+                        3 -> {
+                            assertEquals(JsonPrimitive("ceramic turbine manufacturing"), args["query"])
+                            result(id, listOf(source("https://independent.example/report", "Ceramic turbine manufacturing study.")))
+                        }
+                        else -> error("No additional search may run")
+                    }
+                }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            }
+            val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 3, 1, 8, 3000)
+            val search = MultiEngineSearchTool(engines, ownerRoute = "replacement-$cause")
+            val response = withContext(policy) { search.execute("reserve", buildJsonObject { put("query", "ceramic turbine manufacturing") }) }
+            val recover = cause == "CONNECTION_FAILED"
+            assertEquals(cause, !recover, response.isError)
+            if (recover) {
+                assertTrue(response.content.toString().contains("reserve:engine:3"))
+                assertFalse(response.content.toString().contains("reserve:engine:3:recovery"))
+            }
+            assertEquals(cause, if (recover) listOf(0, 1, 2, 3) else listOf(0, 1, 2), invoked.sorted())
+            assertEquals(cause, if (recover) 3 else 2, policy.usedSearches)
+            assertEquals(JsonPrimitive(policy.usedSearches), response.executionReceipt?.get("dispatchedAttemptCount"))
+            assertEquals(JsonPrimitive(invoked.size), response.executionReceipt?.get("attemptCount"))
+            assertEquals(recover, response.content.toString().contains("independent.example"))
+        }
+    }
+
+    suspend fun localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+            for (code in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE")) {
+                val policy = AdaptiveWebSearch(effort, 1, 1, 8, 2500)
+                val context = AppSearchContext()
+                val sources = listOf(source("https://first.example/article"), source("https://second.example/article"))
+                val page = reader { id, args ->
+                    if ("first.example" in args["url"].toString()) {
+                        val receipt = readUrlFailureReceipt(id, false, false, code)
+                        AgentToolResult(
+                            id,
+                            ToolResultContent.Text("Suppressed page"),
+                            true,
+                            errorCode = code,
+                            dispatched = false,
+                            executionReceipt = JsonObject(receipt + ("source_availability_observation" to JsonPrimitive("NEGATIVE_CACHE")))
+                        )
+                    } else {
+                        assertTrue(policy.reservePage())
+                        AgentToolResult(id, ToolResultContent.Text("Independent battery study measured 23 percent higher capacity under test."), false)
+                    }
+                }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+                val evidence = withContext(context + policy) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                        listOf(aggregateSearch("cached-denial-$effort-$code", sources)),
+                        trace(),
+                        "cached-$code",
+                        8000,
+                        {},
+                        policy,
+                        pageReaders = listOf(page)
+                    )
+                }
+                assertTrue("$effort $code", requireNotNull(evidence).contains("23 percent"))
+                assertEquals(1, policy.usedPages)
+                assertEquals(1, context.evidenceReceipt?.pageReadAttempts)
+                assertEquals(1, context.evidenceReceipt?.pagesRead)
+            }
+        }
+    }
+
+    suspend fun nestedReadTimeoutPreservesSiblingAndCallerCancellation() {
+        val leads = (1..4).map { source("https://site$it.example/result") }
+        for (cancelCaller in listOf(false, true)) {
+            val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 1, 4, 8, 2500)
+            val state = AppSearchContext()
+            val page = reader { id, args ->
+                assertTrue(policy.reservePage())
+                if ("site1.example" in args["url"].toString()) {
+                    if (cancelCaller) throw CancellationException("cancelled from outside")
+                    kotlinx.coroutines.withTimeout(20L) { kotlinx.coroutines.awaitCancellation() }
+                }
+                AgentToolResult(id, ToolResultContent.Text("Independent battery study measured 28 percent higher capacity in the field."), false)
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+            try {
+                val evidence = withContext(state + policy) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Compare battery technology using 4 pages", platformType = null)),
+                        listOf(aggregateSearch("inner-timeout-$cancelCaller", leads)),
+                        trace(),
+                        "timeout-$cancelCaller",
+                        8000,
+                        {},
+                        policy,
+                        pageReaders = listOf(page)
+                    )
+                }
+                assertFalse(cancelCaller)
+                assertTrue(requireNotNull(evidence).contains("28 percent"))
+                assertTrue(requireNotNull(state.evidenceReceipt).pagesRead in 1..3)
+            } catch (cancelled: CancellationException) {
+                if (!cancelCaller) throw cancelled
+            }
+        }
     }
 
     suspend fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() {

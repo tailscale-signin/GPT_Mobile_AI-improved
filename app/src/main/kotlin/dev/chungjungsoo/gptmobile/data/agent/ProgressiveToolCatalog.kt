@@ -571,11 +571,15 @@ class ProgressiveToolCatalog(
     internal fun admitRecoveryAction(definition: AgentToolDefinition, action: String): AgentToolDefinition? {
         val candidate = candidates[definition.name] ?: return null
         if (!definition.modelVisible || contractFingerprint(candidate) != contractFingerprint(definition)) return null
-        val native = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.nativeArguments(
-            definition.name,
-            JsonObject(mapOf("action" to JsonPrimitive(action)))
-        ) ?: return null
-        if (!dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy.isReadAction((native["action"] as? JsonPrimitive)?.content.orEmpty())) return null
+        val selector = JsonObject(mapOf("action" to JsonPrimitive(action)))
+        if (definition.name.substringBefore("__") == "repository_graph") {
+            // Graph reads have a separate action registry. Index preparation and
+            // notes keep their normal authorization and cannot acquire a retry.
+            if (!dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, selector)) return null
+        } else {
+            val native = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.nativeArguments(definition.name, selector) ?: return null
+            if (!dev.chungjungsoo.gptmobile.data.github.GitHubTargetPolicy.isReadAction((native["action"] as? JsonPrimitive)?.content.orEmpty())) return null
+        }
         val projected = schemaProjections.project(candidate, action) ?: return null
         actionSelections[candidate.name] = contractFingerprint(candidate) to action
         pendingDiscovery = PendingDiscovery(candidate.name, contractFingerprint(candidate), action)

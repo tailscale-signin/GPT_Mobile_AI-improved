@@ -798,11 +798,23 @@ internal object GitHubExecutionContinuation {
         } ?: outstanding.firstOrNull { row ->
             row["blocker_code"] == JsonPrimitive("MATCHING_EVIDENCE_MISSING") || row["state"] == JsonPrimitive("NOT_TESTED")
         }
+        // Earlier reports can describe a gap without a schedulable criterion ID. This display
+        // hint never enters outstanding(), continuation selection or the acceptance ledger.
+        val displayRow = if (missing == null && "acceptance_ledger" !in report && required != null && verified != null && verified in 0 until required) {
+            (report["requirements"] as? JsonArray)?.filterIsInstance<JsonObject>()?.singleOrNull { row ->
+                "id" !in row &&
+                    row["required"] != JsonPrimitive(false) &&
+                    row["state"] == JsonPrimitive("NOT_TESTED") &&
+                    row["blocker_code"] == JsonPrimitive("MATCHING_EVIDENCE_MISSING")
+            }
+        } else {
+            missing
+        }
         val prerequisite = missing?.takeIf { row ->
             GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
         }?.let { GitHubAcceptanceWork.step(it)?.action }
         val criterion = listOf("criterion", "requirement", "id").firstNotNullOfOrNull { key ->
-            (missing?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
+            (displayRow?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
         }
         val recovery = GitHubEffectiveRecovery.resolve(report)
         val reason = when {

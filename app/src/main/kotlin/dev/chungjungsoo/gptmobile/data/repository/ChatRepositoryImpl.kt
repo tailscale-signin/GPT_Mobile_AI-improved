@@ -9147,7 +9147,8 @@ class ChatRepositoryImpl(
                     invocationProfile(kind, textOnly = textOnly, extraInstruction = "").systemPrompt.orEmpty(),
                     if (textOnly) emptyList() else contextPlan.tools,
                     admission.toolContext?.replay ?: 0,
-                    gatewayModel = requestPlatform.model.takeIf { requestPlatform.compatibleType == ClientType.LLAMA }
+                    gatewayModel = requestPlatform.model.takeIf { requestPlatform.compatibleType == ClientType.LLAMA },
+                    nextToolResultReserveTokens = if (textOnly) 0 else requestConstraints.nextToolResultReserveTokens
                 )
                 val selectedSession = if (verifiedEvidence != null &&
                     latestUser != null &&

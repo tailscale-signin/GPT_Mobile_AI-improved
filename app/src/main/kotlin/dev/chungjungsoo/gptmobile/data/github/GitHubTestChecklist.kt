@@ -1,7 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -649,6 +652,7 @@ internal object GitHubTestChecklist {
             // Missing resource dependencies must not trigger unbounded remote inventory traversal.
             // Preserve local view fragments, but cap sampled remote pages for ordinary tests.
             if (bounded && "view_cursor" !in args && GitHubPaginationConformance.collection(page.text("tool"), args)) {
+                if (GitHubPaginationConformance.replacementPullPage(page, observations) != null) continue
                 val attempts = GitHubPaginationConformance.attempts(page, observations)
                 if (issueDependency && attempts >= 8 || !issueDependency && (attempts >= 1 || GitHubPaginationConformance.advanced(page, observations))) continue
             } else if (!exhaustive && "view_cursor" !in args) {
@@ -663,6 +667,47 @@ internal object GitHubTestChecklist {
             // issue history/comments and log-offset pages, under the task cap.
             yield(call(page.text("tool"), args))
         }
+    }
+
+    /** Request a schema slot only. A stale receipt or an alias is never a source of executable authority. */
+    fun focusRead(
+        task: String,
+        authorized: List<AgentToolDefinition>,
+        current: List<AgentToolDefinition>,
+        receipts: Map<String, JsonObject>,
+        remaining: Int?,
+        reserve: Int,
+        nowMillis: Long
+    ): ProviderEvent.ToolCall? {
+        if (!GitHubChecklistScope.readOnly(task) ||
+            !GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, reserve) ||
+            GitHubIntegrationRunContext.invalidated(receipts) ||
+            GitHubAuthorizedCatalog.snapshot(receipts, authorized)["complete"] != JsonPrimitive(true)
+        ) {
+            return null
+        }
+        val contracts = authorized.groupBy { it.name }
+        val eligible = current.groupBy { it.name }.mapNotNull { (name, candidates) ->
+            candidates.singleOrNull()?.takeIf { it.modelVisible && contracts[name]?.singleOrNull() == it }
+        }
+        val read = nextCall(
+            task,
+            eligible,
+            receipts,
+            remaining,
+            independentReadsOnly = true,
+            verificationReserve = reserve,
+            readyAtMillis = nowMillis
+        ) ?: return null
+        val action = read.arguments.text("action").takeIf(String::isNotBlank) ?: return null
+        if (!GitHubAuthorizationBoundary.isReplayableRead(read.name, read.arguments) ||
+            GitHubAuthorizationBoundary.isBranchSelection(read.name, read.arguments)
+        ) {
+            return null
+        }
+        val tool = eligible.singleOrNull { it.name == read.name } ?: return null
+        val projected = GitHubActionSchema.project(tool, action) ?: return null
+        return read.takeIf { ToolArgumentValidator.errors(it.arguments, projected.inputSchema).isEmpty() }
     }
 
     /** Unknown graph writes cannot prevent unrelated reads or authorize fixture cleanup. */
@@ -1009,6 +1054,8 @@ internal object GitHubTestChecklist {
         val boundedPages = if (GitHubChecklistScope.boundedConformance(task)) pendingPages(receipts) else emptyList()
         val knownPull = GitHubSelfTestReads.pullNumber(allTrusted)
         val sharingBlocked = GitHubSelfTestGraph.sourceSharingBlocked(allTrusted)
+        val gatewayReadsOnPhone = GitHubSelfTestGraph.gatewayReadsOnPhone(allTrusted)
+        val organizationRequested = Regex("(?i)\\b(?:organization_repositories|organi[sz]ations?|orgs?)\\b").containsMatchIn(GitHubRequestMaterial.prose(task))
         val graphObservation = if (sharingBlocked) "SHARING_DISABLED" else GitHubSelfTestPrerequisites.graphObservation(allTrusted)
         val readyReads = GitHubSelfTestReads.available(tools, allTrusted, task).associateBy { it.name.githubOperationFamily() to it.arguments.text("action") }
         val pendingApprovals = GitHubPendingApproval.snapshot(receipts).filterIsInstance<JsonObject>()
@@ -1066,18 +1113,32 @@ internal object GitHubTestChecklist {
                         args.text("action") == capability.action &&
                         GitHubPaginationConformance.collection(page.text("tool"), args) &&
                         GitHubPaginationConformance.required(task, page, allTrusted)
-                }
+                }?.let { GitHubPaginationConformance.replacementPullPage(it, allTrusted) ?: it }
                 val pending = latest?.takeIf { it["success"] == JsonPrimitive(true) }?.let(::data)
                 val observedPendingWatch = capability.tool == "github_watch_checks" && GitHubBoundedCheckWait.hasObservation(pending)
                 val incomplete = graphIncomplete || sampleContinuation != null || (pending?.text("status") in setOf("PENDING_LOG_AVAILABILITY", "PENDING_CHECKS") && !observedPendingWatch)
-                val excluded = capability.tool == "github_context" && capability.action == "repositories"
+                // A repository-bound audit cannot expand its scope to an account
+                // inventory. Keep explicit requests and previous attempts visible.
+                val organizationInventory = capability.tool == "github_context" && capability.action == "organization_repositories"
+                val excluded = capability.tool == "github_context" &&
+                    capability.action == "repositories" ||
+                    organizationInventory &&
+                    !organizationRequested &&
+                    observed.isEmpty()
                 val unsupportedFixture = !readOnly(capability) && !GitHubSelfTestFixtures.supports(capability.tool, capability.action)
                 val ciActionWithoutRun = capability.tool == "github_ci" && capability.action in setOf("dispatch", "rerun", "cancel") && eligible.isEmpty() && observed.isEmpty()
                 val ciFixtureBlocker = fixtureWorkflow?.takeIf { ciActionWithoutRun && capability.action in setOf("dispatch", "cancel") && it.text("state") != "READY" }
                     ?.text("blocker_code")?.let(GitHubCriterionBlocker::from)
                 val repositoryPrerequisites = if (capability.tool == "github_repository") GitHubRepositoryReadiness.read(capability.action, tools, allTrusted) else null
                 val graphSharingBlocked = capability.tool == "repository_graph" && sharingBlocked && (successes.isEmpty() || latest?.get("success") == JsonPrimitive(false))
-                val graphPrerequisites = if (capability.tool == "repository_graph") GitHubSelfTestGraph.requiredInputs(capability.action, allTrusted) else emptyList()
+                val gatewayRequired = capability.tool == "repository_graph" && capability.action in gatewayReadsOnPhone && observed.isEmpty()
+                val graphPrerequisites = when {
+                    gatewayRequired -> listOf("Select an authorized Gateway map for this repository and revision. The phone map cannot run this operation.") +
+                        GitHubSelfTestGraph.requiredInputs(capability.action, allTrusted)
+                    capability.tool == "repository_graph" -> GitHubSelfTestGraph.requiredInputs(capability.action, allTrusted)
+                    else -> emptyList()
+                }
+                val mapObservation = if (gatewayRequired) "GATEWAY_REQUIRED" else graphObservation
                 val repositoryStatusWithoutOperation = repositoryPrerequisites?.conditional == true && eligible.isEmpty() && observed.isEmpty()
                 val testLane = GitHubIntegrationTestMode.lane(capability.tool, capability.action, readOnly(capability))
                 val modeExclusion = GitHubIntegrationTestMode.exclusion(task, testLane)
@@ -1129,7 +1190,8 @@ internal object GitHubTestChecklist {
                     failures.isNotEmpty() && (successes.isEmpty() || latest?.get("success") == JsonPrimitive(false)) -> "Resolve recorded errors: " + failures.map { it.text("error_code") }.distinct().joinToString(", ") + ". " + GitHubVerificationRecovery.advice(failures)
                     readyCall != null -> "Ready under the current authorized action schema; all required inputs are available. No qualifying execution has been observed."
                     repositoryPrerequisites?.requiredInputs?.isNotEmpty() == true -> "Repository lifecycle prerequisites: " + repositoryPrerequisites.requiredInputs.joinToString("; ")
-                    graphPrerequisites.isNotEmpty() -> "Graph prerequisite: $graphObservation. " + graphPrerequisites.joinToString("; ")
+                    graphPrerequisites.isNotEmpty() -> "Graph prerequisite: $mapObservation. " + graphPrerequisites.joinToString("; ")
+                    organizationInventory -> "Organization inventory needs a separate account-scoped request with an exact organization login."
                     conditionalDecision -> "Conditional user-decision behavior has no genuine decision in this task. It remains untested; test it in the interaction harness."
                     capability.tool == "github_watch_checks" -> "Requires an observed pull request, workflow run, or exact commit in the selected repository. A bounded inline check can run without a background subscription; persistent subscription behavior requires a saved chat and a separate observation."
                     !readOnly(capability) -> GitHubSelfTestFixtures.prerequisite(capability.tool, capability.action)
@@ -1174,6 +1236,7 @@ internal object GitHubTestChecklist {
                     awaitingFixtureStart && authorized -> GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED
                     repositoryStatusWithoutOperation -> GitHubCriterionBlocker.REPOSITORY_LIFECYCLE_REQUIRED
                     graphSharingBlocked -> GitHubCriterionBlocker.PRECHECK_REJECTED
+                    gatewayRequired -> GitHubCriterionBlocker.GRAPH_INPUT_REQUIRED
                     transportMissing -> GitHubCriterionBlocker.LIVE_EVIDENCE_REQUIRED
                     graphIncomplete -> GitHubSelfTestGraph.blocker(capability.action, allTrusted) ?: GitHubCriterionBlocker.CONTINUATION_REQUIRED
                     incomplete -> GitHubCriterionBlocker.CONTINUATION_REQUIRED
@@ -1243,7 +1306,7 @@ internal object GitHubTestChecklist {
                     repositoryPrerequisites?.requiredInputs?.takeIf { it.isNotEmpty() }?.let { put("required_inputs", JsonArray(it.map(::JsonPrimitive))) }
                     if (graphPrerequisites.isNotEmpty() && status !in setOf("PASSED", "RECOVERED") && readyCall == null) put("required_inputs", JsonArray(graphPrerequisites.map(::JsonPrimitive)))
                     if (capability.tool == "repository_graph" && blockerCode?.name in GitHubSelfTestPrerequisites.graphInputBlockerCodes) {
-                        put("repository_graph_observation", graphObservation)
+                        put("repository_graph_observation", mapObservation)
                     }
                     put("evidence_origins", JsonArray(successes.ifEmpty { eligible }.map { GitHubEvidenceOrigin.of(it) }.distinct().map(::JsonPrimitive)))
                     put("historical_evidence_origins", JsonArray(eligible.map { GitHubEvidenceOrigin.of(it) }.distinct().map(::JsonPrimitive)))

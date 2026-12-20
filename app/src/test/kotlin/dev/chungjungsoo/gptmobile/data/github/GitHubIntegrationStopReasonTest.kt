@@ -161,6 +161,23 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("TOOL_BUDGET_EXHAUSTED"), stop(budget = 0)["code"])
     }
 
+    @Test fun phoneGraphPrerequisitesNameTheGatewayAndRetainTheRequiredChecks() {
+        val checkpoint = json(
+            """{"authorized_catalog":{"complete":true},"capabilities":[
+                {"id":"repository_graph:diff","required":true,"blocker_code":"GRAPH_INPUT_REQUIRED","repository_graph_observation":"GATEWAY_REQUIRED"},
+                {"id":"repository_graph:node","required":true,"blocker_code":"GRAPH_INPUT_REQUIRED"},
+                {"id":"repository_graph:contracts","required":false,"blocker_code":"GRAPH_INPUT_REQUIRED","repository_graph_observation":"GATEWAY_REQUIRED"}
+            ]}"""
+        )
+        val stop = GitHubIntegrationReport.stopReason("Test all GitHub tools", emptyMap(), emptyList(), 104, checkpoint)
+        assertEquals(JsonPrimitive(1), stop["gateway_graph_required_count"])
+        assertEquals(JsonPrimitive(2), stop["graph_input_blocked_count"])
+        val detail = (stop.getValue("detail") as JsonPrimitive).content
+        assertTrue(detail.contains("One graph check requires an authorized Gateway"))
+        assertTrue(detail.contains("One check requires the graph connection"))
+        assertEquals("BLOCKED", GitHubIntegrationReport.taskOutcome(stop))
+    }
+
     @Test fun optionalInventoryCannotHideRequiredFixtureApprovalPrerequisites() {
         val task = "Test all tools with sampled pagination and exercise permitted writes in an owned disposable fixture with verified cleanup."
         val tools = listOf(branches, commits)

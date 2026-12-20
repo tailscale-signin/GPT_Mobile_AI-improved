@@ -40,6 +40,60 @@ internal object GitHubPaginationConformance {
         }
     }
 
+    /** A bounded suite needs one advancing sample. A newly issued page on the same
+     * PR replaces only the old queue entry, never the old evidence or its SHA. */
+    fun replacementPullPage(recipe: JsonObject, observations: List<JsonObject>): JsonObject? {
+        if (recipe.text("tool").githubOperationFamily() != "github_pr") return null
+        val args = recipe["arguments"] as? JsonObject ?: return null
+        if (args.text("action") != "context" ||
+            args["include_files"] != JsonPrimitive(true) ||
+            args.number("page") != 2L ||
+            args.number("pull_number") == null ||
+            GitHubInventoryQuery.commitSha(args["expected_base_sha"]) == null ||
+            GitHubInventoryQuery.commitSha(args["expected_head_sha"]) == null
+        ) {
+            return null
+        }
+        val original = observations.indexOfLast { row ->
+            row["tool"] == recipe["tool"] &&
+                eligible(row) &&
+                row["success"] == JsonPrimitive(true) &&
+                row.text("repository").isNotBlank() &&
+                row.text("binding").isNotBlank() &&
+                recipe in GitHubTestChecklist.issuedPages(row)
+        }
+        if (original < 0) return null
+        val issuer = observations[original]
+        for (index in observations.lastIndex downTo original + 1) {
+            val row = observations[index]
+            if (row["tool"] != recipe["tool"] ||
+                !eligible(row) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["binding"] != issuer["binding"] ||
+                row["repository"] != issuer["repository"] ||
+                row["execution_context"] != issuer["execution_context"] ||
+                !GitHubConformanceSummary.executionObserved(row)
+            ) {
+                continue
+            }
+            val first = row["arguments"] as? JsonObject ?: continue
+            if (first["action"] != args["action"] ||
+                first["pull_number"] != args["pull_number"] ||
+                "page" in first &&
+                first.number("page") != 1L ||
+                first["include_files"] == JsonPrimitive(false)
+            ) {
+                continue
+            }
+            val head = GitHubInventoryQuery.commitSha(first["expected_head_sha"]) ?: continue
+            if (head == args["expected_head_sha"] || !GitHubSelfTestPullReads.observedAt(row, head) || GitHubActionIdentity.digest(row) == null) return null
+            // Never transplant a page number, base pin, filter, owner or cursor.
+            val expected = JsonObject(args + ("expected_head_sha" to head))
+            return GitHubTestChecklist.issuedPages(row).singleOrNull { it["tool"] == recipe["tool"] && it["arguments"] == expected }
+        }
+        return null
+    }
+
     fun attempts(recipe: JsonObject, observations: List<JsonObject>): Int {
         val issued = issuers(recipe, observations)
         return observations.withIndex().count { (position, child) ->
@@ -102,6 +156,29 @@ internal object GitHubPaginationConformance {
         if (first["record_keys_complete"] != JsonPrimitive(true) || second["record_keys_complete"] != JsonPrimitive(true)) return false
         val keys = (second["record_keys"] as? JsonArray).orEmpty()
         val previousKeys = (first["record_keys"] as? JsonArray).orEmpty().toSet()
+        if (first["field"] == JsonPrimitive("files") || second["field"] == JsonPrimitive("files")) {
+            return issued.text("tool").githubOperationFamily() == "github_pr" &&
+                next.text("action") == "context" &&
+                listOf(first, second).all {
+                    it["field"] == JsonPrimitive("files") &&
+                        it["head_sha"] == next["expected_head_sha"] &&
+                        it["base_sha"] == next["expected_base_sha"] &&
+                        it["per_page"] == next["per_page"]
+                } &&
+                first.number("page") == 1L &&
+                end == 2L &&
+                second.number("page") == end &&
+                first.number("total_count") != null &&
+                first["total_count"] == second["total_count"] &&
+                first["has_more"] == JsonPrimitive(true) &&
+                first.number("fetched") == previousKeys.size.toLong() &&
+                second.number("fetched") == keys.size.toLong() &&
+                GitHubInventoryQuery.commitSha(next["expected_head_sha"]) != null &&
+                GitHubInventoryQuery.commitSha(next["expected_base_sha"]) != null &&
+                previousKeys.isNotEmpty() &&
+                keys.isNotEmpty() &&
+                keys.none { it in previousKeys }
+        }
         return keys.any { it !in previousKeys } || keys.isEmpty() && after["has_more"] == JsonPrimitive(false)
     }
 
@@ -166,7 +243,7 @@ internal object GitHubPaginationConformance {
     fun required(task: String, recipe: JsonObject, observations: List<JsonObject>): Boolean {
         val args = recipe["arguments"] as? JsonObject ?: return true
         if (!GitHubChecklistScope.boundedConformance(task) || "view_cursor" in args || !collection(recipe.text("tool"), args)) return true
-        return !advanced(recipe, observations)
+        return !advanced(replacementPullPage(recipe, observations) ?: recipe, observations)
     }
 
     fun snapshot(tool: String, action: String, observations: List<JsonObject>): JsonObject {

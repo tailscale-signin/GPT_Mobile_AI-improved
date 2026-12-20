@@ -8,6 +8,13 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.provider.withProviderGenerationAdmission
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot
+import dev.chungjungsoo.gptmobile.data.context.RequestAdmission
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
+import dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint
+import dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails
+import dev.chungjungsoo.gptmobile.data.network.resolveOutputAllowance
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -18,6 +25,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -189,6 +197,152 @@ class GitHubReviewWaveSessionTest {
         assertTrue(textOnlyOpened)
         assertTrue(second.none { it is ProviderEvent.ToolCall })
         assertEquals("SYNTHESIS_OBSERVED", (second.last() as ProviderEvent.Failed).errorCode)
+    }
+
+    @Test fun oversizedCatalogKeepsTheExactAuthorizedReaderAndItsNextRead() = runTest {
+        val broad = listOf(tools.first().copy(description = "optional".repeat(6000)), tools.last())
+        var opened = 0
+        val model = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                exchanges.last().calls.first().copy(callId = "focused-read"),
+                ProviderEvent.Completed
+            ).also {
+                assertEquals(listOf(broad.last()), tools)
+                opened++
+            }
+        }
+        val session = GitHubVerifiedSession(
+            model, book(), task, { 8192 }, { error("A source call needs no extraction") }, {}, {},
+            now = { 1000L }, authorizedTools = broad, remainingToolCalls = { 12 }, executionCallLimit = 16,
+            continuationBudget = { GitHubContinuationBudget(16384, 3070, "Review", broad, 4096, nextToolResultReserveTokens = 2048) },
+            openExecutionContinuation = { model },
+            openReviewSynthesis = { error("A fitting source reader must keep its tool access") }
+        )
+        val first = session.streamRound(broad, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+        val events = session.streamRound(broad, listOf(completedWave(first))).toList()
+        assertEquals(1, opened)
+        assertEquals("focused-read", events.filterIsInstance<ProviderEvent.ToolCall>().single().callId)
+        assertTrue(events.none { it is ProviderEvent.Failed })
+    }
+
+    @Test fun projectedSourceAndNextResultAreBudgetedBeforeOpeningAReviewReader() = runTest {
+        val book = book()
+        val system = "s".repeat(4707 * 3)
+        var opened = 0
+        val supplied = mutableListOf<AgentToolExchange>()
+        val observer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(
+                ProviderEvent.ToolCall("ignored", "github_read", JsonObject(emptyMap())),
+                ProviderEvent.Completed
+            ).also {
+                assertTrue(tools.isEmpty())
+                supplied.addAll(exchanges)
+            }
+        }
+        val session = GitHubVerifiedSession(
+            observer, book, task, { 8192 }, { error("Unexpected verification") }, {}, {},
+            now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 12 }, executionCallLimit = 16,
+            continuationBudget = { GitHubContinuationBudget(16384, 3070, system, tools, 4096, nextToolResultReserveTokens = 2048) },
+            openExecutionContinuation = { error("The review must be fitted before opening a tool-enabled session") },
+            reviewSynthesisBudget = { GitHubContinuationBudget(16384, 3070, system, emptyList(), 4096) },
+            openReviewSynthesis = { prompt ->
+                opened++
+                assertTrue(task in prompt && GitHubReviewWave.SYNTHESIS_INSTRUCTION in prompt)
+                assertTrue("assessment has no tools" in prompt)
+                observer
+            }
+        )
+        val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+        assertEquals(2, first.size)
+        val wave = completedWave(first)
+        val replay = listOf(wave.copy(results = wave.results.map { it.copy(content = ToolResultContent.Text("source".repeat(740))) }))
+        val events = session.streamRound(tools, replay).toList()
+        assertEquals(1, opened)
+        assertEquals(replay, supplied)
+        assertTrue(events.none { it is ProviderEvent.ToolCall })
+        assertEquals("GITHUB_OPERATION_BLOCKED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+    }
+
+    @Test fun finalWireRejectionReplansOnceOnlyForUnsentCapacityWithNoPartialOutput() = runTest {
+        // Issue 4103. Replay alone (2,965 tokens) cannot correct the 4,209-token overage.
+        val route = CapacitySnapshot(RuntimeFingerprint("profile", "route", "rev", "model", "model", "runtime", "template", "allocation"), 16384)
+        fun body(evidence: String, schema: String?) = buildJsonObject {
+            put("model", "model")
+            put("max_tokens", 3070)
+            put(
+                "messages",
+                JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("role", "system")
+                            put("content", "s".repeat(4707 * 3))
+                        },
+                        buildJsonObject {
+                            put("role", "user")
+                            put("content", "Review the pinned sources. Retained evidence: $evidence")
+                        }
+                    )
+                )
+            )
+            if (schema != null) {
+                put(
+                    "tools",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("name", "github_read")
+                                put("description", schema)
+                            }
+                        )
+                    )
+                )
+            }
+        }.toString()
+        val evidence = "e".repeat((12380 - 2994) * 3 - body("", null).length)
+        val wire = body(evidence, "t".repeat(12380 * 3 - body(evidence, "").length))
+        val capacity = assertThrows(RequestCapacityException::class.java) {
+            resolveOutputAllowance(wire, 3070, route, minimumTokens = 1024, toolResultReserveTokens = 2048)
+        }
+        assertEquals(12380L, capacity.promptTokens)
+        assertEquals(5143L, capacity.safetyTokens)
+        val evidenceOnly = body(evidence, null)
+        val allowance = resolveOutputAllowance(evidenceOnly, 3070, route, minimumTokens = 1024)
+        assertEquals(3070L, allowance.tokens)
+        val prepared = RequestAdmission.prepare(evidenceOnly, "github-execution-continuation", route, RequestAdmission.estimate(evidenceOnly), allowance.tokens, "accepted")
+        assertEquals(evidenceOnly, prepared.dispatchPayload(route.fingerprint, "accepted"))
+        val failure = requireNotNull(providerExceptionDetails(capacity, false))
+        val receipt = requireNotNull(failure.failureDetails)
+        for (scenario in listOf("unsent", "sent", "partial", "forbidden", "uncertain")) {
+            val details = when (scenario) {
+                "sent" -> JsonObject(receipt + ("dispatched" to JsonPrimitive(true)))
+                "forbidden" -> JsonObject(receipt + ("logical_continuation_allowed" to JsonPrimitive(false)))
+                "uncertain" -> JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(true)))
+                else -> receipt
+            }
+            val seen = mutableListOf<List<AgentToolDefinition>>()
+            val history = mutableListOf<List<AgentToolExchange>>()
+            val model = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    seen += tools
+                    history += exchanges
+                    if (scenario == "partial") emit(ProviderEvent.TextDelta("Already started"))
+                    emit(ProviderEvent.Failed("Rejected", errorCode = failure.code, failureDetails = details))
+                }
+            }
+            val session = GitHubVerifiedSession(
+                model, book(), task, { 8192 }, { error("Unexpected verification") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 12 }, executionCallLimit = 16,
+                openExecutionContinuation = { model },
+                openReviewSynthesis = { model }
+            )
+            val first = session.streamRound(tools, emptyList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            val replay = listOf(completedWave(first))
+            val events = session.streamRound(tools, replay).toList()
+            assertEquals(scenario, if (scenario == "unsent") listOf(tools, emptyList()) else listOf(tools), seen)
+            if (scenario == "unsent") assertEquals(listOf(replay, replay), history)
+            assertEquals(scenario, failure.code, events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+            assertTrue(events.none { it is ProviderEvent.ToolCall })
+        }
     }
 
     @Test fun attemptedCallsFromNoToolSynthesisCannotSpendTheReservedAllowance() = runTest {

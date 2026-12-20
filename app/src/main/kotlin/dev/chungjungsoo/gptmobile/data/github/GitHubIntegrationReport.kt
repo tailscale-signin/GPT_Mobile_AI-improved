@@ -43,7 +43,9 @@ internal object GitHubIntegrationReport {
         val blockers = unmet.groupingBy { it.text("blocker_code").ifBlank { "BLOCKER_DETAIL_NOT_RECORDED" } }.eachCount()
         val graphSharingBlocked = unmet.any { it.text("configuration_blocker") == GatewayGraphSharing.BLOCKER_CODE }
         val graphInputs = unmet.count { it.text("id").startsWith("repository_graph:") && it.text("blocker_code") in GitHubSelfTestPrerequisites.graphInputBlockerCodes }
+        val gatewayReads = unmet.count { it.text("repository_graph_observation") == "GATEWAY_REQUIRED" }
         val unindexedGraphInputs = unmet.count { it.text("repository_graph_observation") == "NOT_INDEXED" }
+        val missingGraphInputs = graphInputs - unindexedGraphInputs - gatewayReads
         val otherRepositoryInputs = unmet.count { !it.text("id").startsWith("repository_graph:") && it.text("blocker_code") == "REPOSITORY_INPUT_REQUIRED" }
         val schedule = GitHubChecklistSchedule.current(checklist["execution_plan"] as? JsonObject, receipts)
             ?.takeIf { GitHubChecklistSchedule.budgetMatches(it, remaining, verificationReserve, GitHubChecklistBudget.cleanupReserve(receipts)) }
@@ -83,7 +85,14 @@ internal object GitHubIntegrationReport {
                 if ("WORKFLOW_RUN_OR_JOB_REQUIRED" in blockers) append("${blockers.getValue("WORKFLOW_RUN_OR_JOB_REQUIRED")} need an observed workflow resource or executed job at the selected revision. ")
                 if (otherRepositoryInputs > 0) append("$otherRepositoryInputs need authorized repository, ref or source inputs from the retained prerequisite plan. ")
                 if (unindexedGraphInputs > 0) append("$unindexedGraphInputs require a graph index at the already observed selected revision; graph status is NOT_INDEXED. ")
-                if (graphInputs > unindexedGraphInputs) append("${graphInputs - unindexedGraphInputs} require the graph connection, revision or operation inputs identified in their prerequisite observations. ")
+                if (gatewayReads > 0) {
+                    val subject = if (gatewayReads == 1) "One graph check requires" else "$gatewayReads graph checks require"
+                    append("$subject an authorized Gateway. The phone cannot run those checks. ")
+                }
+                if (missingGraphInputs > 0) {
+                    val subject = if (missingGraphInputs == 1) "One check requires" else "$missingGraphInputs checks require"
+                    append("$subject the graph connection, revision or operation inputs listed in the saved prerequisites. ")
+                }
                 append("The retained prerequisite plan identifies the exact missing inputs. Unused budget does not grant approval or establish missing execution.")
             }
             else -> "ACCEPTANCE_EVIDENCE_MISSING" to "API observations are retained, but one or more independent acceptance criteria lack qualifying execution or identity evidence."
@@ -184,6 +193,7 @@ internal object GitHubIntegrationReport {
                 )
             }
             if (graphInputs > 0) put("graph_input_blocked_count", graphInputs)
+            if (gatewayReads > 0) put("gateway_graph_required_count", gatewayReads)
             put("receipt_count", receipts.size)
             put(
                 "admission_snapshot",
@@ -445,6 +455,8 @@ internal object GitHubIntegrationReport {
             val blocked = groups.firstOrNull { group -> group.text("code") != "EXECUTION_NOT_EXERCISED" && group.strings("capability_ids").any(required::contains) }
             if (stop.text("recovery_action") == "RESUME_UNVERIFIED_REQUIREMENTS" && (stop.number("independent_read_candidates") ?: 0) > 0) {
                 "Recheck access and resume the prepared reads. The blocked operations still need their listed prerequisites."
+            } else if (stop.text("recovery_action") == "RESOLVE_CAPABILITY_PREREQUISITE" && (stop.number("gateway_graph_required_count") ?: 0) > 0) {
+                "Run the remaining Gateway-only graph checks through an authorized Gateway on the same repository and revision. Completed phone checks are saved."
             } else {
                 blocked?.strings("explanations")?.firstOrNull()
                     ?: "Revalidate the saved pending operation's authorization, executable tool schema and required inputs, then resume from the first unverified criterion."
@@ -516,6 +528,9 @@ internal object GitHubIntegrationReport {
         inventories.take(4).forEach { row -> append("- ${safe(row.text("tool"))}/${safe(row.text("operation"))}: ${safe(GitHubTestChecklist.inventorySummary(row))}.\n") }
         if (inventories.size > 4) append("- ${inventories.size - 4} additional inventory observations remain saved.\n")
         append("${stop.text("pending_remote_continuations")} remote continuation recipes and ${stop.text("pending_local_fragments")} local response fragments remain.\n")
+        if (stop["exhaustive_inventory_required"] == JsonPrimitive(false) && (stop.number("pending_remote_continuations") ?: 0) > 0) {
+            append("This run samples pagination. A saved page can fall outside the sample. Only the required checks above count toward verification.\n")
+        }
         appendPendingReads(checkpoint)
         append("Effective tool-call limit: ${budget.text("effective_call_limit").ifBlank { "not recorded" }} (${budget.text("limit_source")}). Calls used: ${budget.text("used_calls").ifBlank { "not recorded" }}. Budget remaining: ${budget.text("remaining_calls").ifBlank { "not recorded" }}; verification reserve: ${budget.text("verification_reserve")}.\n")
         val binding = checkpoint["runtime_binding"] as? JsonObject
@@ -681,7 +696,7 @@ internal object GitHubIntegrationReport {
             append("The checklist recorded $provisional preliminary passes. Only ${counts.text("PASSED")} satisfy the final evidence checks for the requested scope.\n\n")
         }
         if (counts.number("FAILED") == 0 && (counts.number("PASSED") ?: 0) < (report.number("requested_count") ?: 0)) {
-            append("No tested operation failed, but some requested checks are unfinished or lack proof.\n\n")
+            append("No capability has a final failure verdict. Individual attempts may still have failed. Unfinished checks remain unverified.\n\n")
         }
         append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} explicitly denied, ${counts.text("SKIPPED_UNSAFE")} excluded, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
         append("Repository `${safe(report.text("tested_repository").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`, branch `${safe(context?.text("branch").orEmpty().ifBlank { "not observed" })}`, exact SHA `${safe(report.text("exact_revision").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`. ")

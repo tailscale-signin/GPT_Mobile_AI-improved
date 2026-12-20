@@ -71,6 +71,49 @@ class GitHubCapabilityConformanceTest {
         finalCatalog: Boolean = true
     ) = GitHubCapabilityConformance.snapshot(request, JsonArray(listOf(capability)), records, fixtures, buildJsonObject { put("denominator_final", finalCatalog) }, pending)
 
+    @Test fun boundedPhoneQualificationKeepsPartialInventoryWithoutLosingCompletedSampleProof() {
+        val sample = """"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_paths":["src/Foo.kt"],"qualification_complete":true"""
+        val result = json("""{"status":"PARTIALLY_INDEXED","has_more":false,"complete":false,$sample,"graph":{"repository":"owner/fixtures","branch":"main","commit_sha":"$sha","source":"phone","processing_complete":true,"graph_truncated":false,"complete":false,$sample}}""")
+        val execution = json("""{"schema":"gptmobile.repository-graph.v1","call_id":"index-call","action":"index","phase":"COMPLETED","map_source":"phone","repository_scope":"owner/fixtures","source_head_sha":"$sha"}""")
+        val index = JsonObject(
+            source("index") + mapOf(
+                "call_id" to JsonPrimitive("index-call"),
+                "tool" to JsonPrimitive("repository_graph"),
+                "arguments" to json("""{"action":"index","options":{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}}"""),
+                "execution" to execution,
+                "result" to result
+            )
+        )
+        val capability = JsonObject(
+            row("repository_graph:index", receiptId = "index") + mapOf(
+                "inventory_status" to JsonPrimitive("PARTIAL"),
+                "qualification_scope" to JsonPrimitive("BOUNDED_SOURCE_SAMPLE")
+            )
+        )
+        fun inspect(observation: JsonObject, request: String = "$task\n${GitHubChecklistScope.BOUNDED_SCOPE}") = scopedReport(
+            request,
+            linkedMapOf("source" to source(), "index" to observation),
+            capability,
+            JsonArray(emptyList())
+        ).getValue("per_operation_results").jsonArray.single().jsonObject
+        val operation = inspect(index)
+        assertEquals(JsonPrimitive("PASSED"), operation["status"])
+        assertEquals(JsonPrimitive("PARTIAL"), operation["inventory_status"])
+        assertEquals(JsonPrimitive("BOUNDED_SOURCE_SAMPLE"), operation["qualification_scope"])
+        assertEquals(JsonPrimitive("PARTIAL"), inspect(index, task)["status"])
+        for (changed in listOf(
+            JsonObject(result + ("has_more" to JsonPrimitive(true))),
+            JsonObject(result + ("qualification_complete" to JsonPrimitive(false))),
+            JsonObject(result + ("qualification_paths" to json("""{"paths":["src/Other.kt"]}""").getValue("paths"))),
+            json(result.toString().replace(sha, nextSha)),
+            JsonObject(result + ("status" to JsonPrimitive("IMPACT_SEARCH_LIMIT_REACHED")))
+        )) {
+            assertEquals(JsonPrimitive("PARTIAL"), inspect(JsonObject(index + ("result" to changed)))["status"])
+        }
+        assertFalse(inspect(JsonObject(index + ("evidence_origin" to JsonPrimitive("CACHED"))))["status"] == JsonPrimitive("PASSED"))
+        assertFalse(inspect(JsonObject(index + ("call_id" to JsonPrimitive("foreign"))))["status"] == JsonPrimitive("PASSED"))
+    }
+
     @Test fun exhaustedRequiredContinuationRemainsPartialAndDoesNotAdvertiseARetry() {
         val failed = JsonObject(
             branchPage() + mapOf(

@@ -62,6 +62,18 @@ class ProgressiveToolCatalogTest {
         assertFalse(catalog.selected(listOf(catalog.definition)).any { it.name == context.name })
     }
 
+    @Test fun verifiedGraphReadCanBeFocusedWithoutReacquiringTheIndexOrAuthorizingNotes() {
+        val graph = AgentToolDefinition("repository_graph__selected", "Selected repository map", dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool.schema)
+        val catalog = ProgressiveToolCatalog(listOf(graph), "Test all GitHub tools", githubMode = true, contextCeilingTokens = 8192)
+        assertNull(catalog.admitRecoveryAction(graph, "index"))
+        assertNull(catalog.admitRecoveryAction(graph, "note"))
+        assertNull(catalog.admitRecoveryAction(graph.copy(name = "repository_graph__other"), "status"))
+        val status = requireNotNull(catalog.admitRecoveryAction(graph, "status"))
+        assertEquals(GitHubActionSchema.project(graph, "status"), status)
+        assertEquals(status, catalog.selected(listOf(graph, catalog.definition)).single { it.name == graph.name })
+        assertFalse(catalog.selected(listOf(catalog.definition)).any { it.name == graph.name })
+    }
+
     @Test fun discoveredGraphIndexKeepsItsExactOfferUntilItsOwnExecution() = runTest {
         val graph = AgentToolDefinition("repository_graph__selected", "Selected repository map", dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool.schema)
         val catalog = ProgressiveToolCatalog(listOf(graph), "Test all GitHub tools", githubMode = true, contextCeilingTokens = 8192)

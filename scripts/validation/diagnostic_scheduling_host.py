@@ -229,9 +229,22 @@ declarations(ci, ["private val utilityWorkflow =", "internal fun utility(row:", 
 path = source / "GitHubCiReadProgress.kt"
 path.write_text(path.read_text() + "}\n")
 
+# Use the native cursor identity without compiling the Android graph storage stack.
+graph_path = base + "PhoneRepositoryGraph.kt"
+graph_source = (root / graph_path).read_text()
+graph_slice = """package dev.chungjungsoo.gptmobile.data.github
+import kotlinx.serialization.json.*
+internal object PhoneRepositoryGraph {
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    private fun digest(value: String) = GitHubEvidenceBook.digest(value)
+""" + kotlin_block(graph_source, "    internal fun queryIdentity(") + "\n}\n"
+(source / "PhoneRepositoryGraph.kt").write_text(graph_slice)
+manifest["declaration_slices"][graph_path] = {"source_sha256": digest(graph_source.encode()), "compiled_sha256": digest(graph_slice.encode())}
+
 # Full-checklist acceptance/budget integration remains in the canonical Android suite.
 # Do not replace its behavior with a host stub just to compile those assertions.
 excluded_graph_cases = [
+    "repositoryAuditKeepsGatewayGapsVisibleAndDoesNotExpandToOrganizationDiscovery",
     "localGraphIndexingStaysOutsideFixtureMutationsAndCanCompleteItsCapability",
     "graphPreparationRequiresTaskBindingAndReportsMapPrerequisitesInsteadOfRepositoryInputs",
     "partialIndexStaysBlockedWithItsContinuationAndPreservesVerificationBudget"

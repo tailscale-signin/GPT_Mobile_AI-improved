@@ -40,7 +40,7 @@ internal object GitHubSelfTestReads {
                 !retiredRead(it)
         }
         GitHubPolicyReadRecovery.next(tools, observations)?.let { ready += it }
-        ready += GitHubSelfTestGraph.available(tools, observations)
+        ready += GitHubSelfTestGraph.available(tools, observations, GitHubChecklistScope.boundedConformance(task))
         // Old receipts may retain a count and only the first inventory row. Reacquire
         // their exact read once under today's authorization; never synthesize the lost rows.
         observations.forEachIndexed { index, receipt ->
@@ -89,6 +89,7 @@ internal object GitHubSelfTestReads {
             }
         )
         val pr = pull?.row
+        val rejectedHead = GitHubSelfTestPullReads.rejectedHead(pull, observations)
         ready += GitHubSelfTestPullReads.recover(tools, observations, pull)
         // A malformed first row cannot strand usable authorized selectors later on
         // the page. Prefer an open issue, even when page two contains older rows.
@@ -221,6 +222,7 @@ internal object GitHubSelfTestReads {
         for ((name, recipe) in recipes) {
             if (name == "github_pr" && ready.any { it.name.githubOperationFamily() == name && it.arguments["action"] == recipe["action"] && it.arguments["pull_number"] == recipe["pull_number"] }) continue
             val pullRead = name == "github_pr" && recipe.text("action") in setOf("headers", "context", "comments", "reviews", "threads")
+            if (pullRead && rejectedHead) continue
             // The compact inspection facade deliberately omits comments, reviews
             // and threads. The full facade may use its observed PR selector only
             // on the same connection; an exact tool-name match strands those reads.

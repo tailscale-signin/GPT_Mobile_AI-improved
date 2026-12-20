@@ -163,7 +163,7 @@ internal object GitHubPolicyReadRecovery {
     }
 }
 internal object GitHubSelfTestGraph {
-    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
+    fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>, bounded: Boolean = false): List<ProviderEvent.ToolCall> {
         check(tools.none { it.name.githubOperationFamily() == "repository_graph" }) { "Graph planning is outside this regression scope" }
         return emptyList()
     }
@@ -222,7 +222,7 @@ fun main() {
     failed += existing.failureCount
     existing.failures.forEach { println(it.trace) }
     println("Executed $executed cases; failures=$failed")
-    if (executed != 22 || failed != 0) kotlin.system.exitProcess(1)
+    if (executed != 23 || failed != 0) kotlin.system.exitProcess(1)
 }
 """.replace("METHODS", "listOf(" + ",".join(json.dumps(name) for name in methods) + ")")
 (source / "DependencyRegressionRunner.kt").write_text(runner)

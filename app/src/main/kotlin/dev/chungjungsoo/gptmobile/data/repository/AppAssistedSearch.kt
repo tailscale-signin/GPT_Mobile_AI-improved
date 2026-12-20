@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent
+import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
@@ -14,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.InstantSourceSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.OfficialDiscovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
+import dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
@@ -24,7 +26,9 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.isWebSearchEngine
 import dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell
 import dev.chungjungsoo.gptmobile.data.agent.tool.normalizedSearchSources
 import dev.chungjungsoo.gptmobile.data.agent.tool.parseSearchPayload
+import dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt
 import dev.chungjungsoo.gptmobile.data.agent.tool.searchProviderPayload
+import dev.chungjungsoo.gptmobile.data.agent.tool.suppressedPage
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
@@ -36,10 +40,12 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -1160,26 +1166,49 @@ internal object AppAssistedSearch {
                 val started = if (traceLock != null) traceLock.withLock { trace.start(readCall) } else trace.start(readCall)
                 emit(ApiState.ToolCall(started.sequence))
                 val pageStarted = System.nanoTime()
-                attemptedReads++
+                val nativeRead = reader.operationEffect == ToolOperationEffect.READ_ONLY && reader.connectionUid == null && reader.realToolName == "read_url"
+                fun timedOut() = AgentToolResult(
+                    readCall.callId,
+                    ToolResultContent.Text("Page reading reached its time budget. Keep available previews and use another source."),
+                    true,
+                    errorCode = "TIMEOUT",
+                    executionReceipt = if (nativeRead) readUrlFailureReceipt(readCall.callId, true, null, "TIMEOUT") else null
+                )
+                suspend fun readWithin(millis: Long) = withTimeoutOrNull(millis) {
+                    withContext(ReadUrlDeadline(millis)) { reader.tool.execute(readCall.callId, readArguments) }
+                } ?: timedOut()
                 val page = try {
                     if (policy != null) {
                         withContext(policy + PassageSelection(task)) {
                             val allowance = if (policy.instant) minOf(600L, instantRemaining) else policy.timeoutMillis
-                            withTimeoutOrNull(minOf(allowance, timeLeft)) { reader.tool.execute(readCall.callId, readArguments) }
-                                ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
+                            readWithin(minOf(allowance, timeLeft))
                         }
                     } else if (deadline != null) {
-                        withTimeoutOrNull(timeLeft) { reader.tool.execute(readCall.callId, readArguments) }
-                            ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
+                        readWithin(timeLeft)
                     } else {
                         reader.tool.execute(readCall.callId, readArguments)
                     }
+                } catch (timeout: TimeoutCancellationException) {
+                    // A nested native read may time out before the wave deadline.
+                    // Propagate cancellation of the caller, preserve independent pages.
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (!nativeRead) throw timeout
+                    timedOut()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     val failure = SearchTransportFailure.from(error)
                     AgentToolResult(readCall.callId, ToolResultContent.Text(failure.message), true, errorCode = failure.code)
                 }
+                // Keep the trace and all shared budget checks. Only a bound, unsent
+                // native suppression leaves room for a different page in this plan.
+                val suppressed = nativeRead &&
+                    page.isError &&
+                    !page.dispatched &&
+                    !page.sharedResult &&
+                    page.callId == readCall.callId &&
+                    page.executionReceipt?.suppressedPage(readCall.callId, page.errorCode) == true
+                if (!suppressed) attemptedReads++
                 val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, page) } else trace.finish(readCall, page)
                 finished?.let { emit(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
@@ -1245,7 +1274,7 @@ internal object AppAssistedSearch {
                     emit(ApiState.Notice("I’ve reached this turn’s limit for opening pages. The search results are still available.", true))
                     break
                 }
-                if (page.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE") ||
+                if (page.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE", "PRIVACY_SERVICE_UNVERIFIED") ||
                     page.executionReceipt?.containsKey("authority_invalidation_code") == true
                 ) {
                     stopReason = "READER_PERMISSION_DENIED"

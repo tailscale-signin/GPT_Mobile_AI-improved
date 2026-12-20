@@ -212,6 +212,8 @@ class MultiEngineSearchTool(
     private data class Response(val result: AgentToolResult, val outcome: String, val effectiveCount: Int, val approvedRead: Boolean = false) {
         val needsReconciliation: Boolean get() = SearchFailureRecovery.requiresReconciliation(result, approvedRead)
         val budgetSpent: Boolean get() = result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted
+        val authorityInvalidated: Boolean get() = result.errorCode in setOf("PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE", "PRIVACY_SERVICE_UNVERIFIED") ||
+            result.executionReceipt?.containsKey("authority_invalidation_code") == true
     }
     private data class Prepared(val invoke: suspend () -> AgentToolResult, val effectiveCount: Int)
 
@@ -598,7 +600,7 @@ class MultiEngineSearchTool(
                             matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes)
                         }
                     }
-                    fun terminal(response: Response) = response.needsReconciliation || response.budgetSpent
+                    fun terminal(response: Response) = response.needsReconciliation || response.budgetSpent || response.authorityInvalidated
                     fun record(member: Int, response: Response) {
                         responses[member] = response
                         handled += member
@@ -651,9 +653,24 @@ class MultiEngineSearchTool(
         // Even a successful sibling can spend the last shared call or result byte.
         // Keep its evidence but do not start optional work on a closed budget.
         fun optionalWorkAvailable(): Boolean {
-            if (allAttempts.any { it.needsReconciliation || it.budgetSpent }) return false
+            if (allAttempts.any { it.needsReconciliation || it.budgetSpent || it.authorityInvalidated }) return false
             val snapshot = budgetSnapshot?.invoke()
             return (snapshot?.canExecute ?: canExecute()) && (snapshot?.remainingOutputBytes ?: remainingBytes()) >= 1024
+        }
+        // A parallel batch is sized before the children reach transport. A refused
+        // reservation can leave a slot unused. Prefer a fresh, selected read over
+        // replaying a failed child, preserving the same filters, time and budget.
+        if (!focused && policy.recoverTransientReadMembers && effort != null && operationEffect == ToolOperationEffect.READ_ONLY && initial.all { it.result.isError }) {
+            for (index in order) {
+                if (initial[index].outcome != "policy_skipped") continue
+                if (effort.usedSearches >= effort.dispatches || remainingMillis() <= 0 || !optionalWorkAvailable()) break
+                val ready = prepareOptional(index, false) ?: continue
+                if (withTimeoutOrNull(remainingMillis()) { configurationRevision() == revision } != true) break
+                val replacement = queuedAttempt(index, ready, false)
+                initial[index] = replacement
+                allAttempts += replacement
+                if (!replacement.result.isError && resultSources(replacement.result).isNotEmpty()) break
+            }
         }
         val recoveredAttempts = mutableMapOf<Int, Response>()
         // Retry only an admitted read member, within the same deadline and child
@@ -666,7 +683,7 @@ class MultiEngineSearchTool(
         if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { it.needsReconciliation }) {
             for (index in selected.indices) {
                 val prior = initial[index]
-                if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
+                if (prior.outcome == "policy_skipped" || index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
                 if (effort != null && effort.usedSearches >= effort.dispatches) break
                 if (SearchFailureRecovery.blocked(prior.result)) continue
                 if (prior.budgetSpent || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue

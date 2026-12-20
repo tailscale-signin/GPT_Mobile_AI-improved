@@ -87,6 +87,63 @@ class GitHubBoundedConformanceTest {
         assertEquals(next.arguments, GitHubTestChecklist.nextCall(task, tools, records.mapValues { json(it.value.toString()) }, 10)?.arguments)
     }
 
+    @Test fun changedPullUsesOnlyTheNewlyIssuedFilePageAndProvesOneHopAfterRestore() {
+        val old = "b".repeat(40)
+        val current = "c".repeat(40)
+        val tool = "github_pr_inspect__selected"
+        fun args(head: String, number: Int) = json("""{"action":"context","pull_number":2651,"owner":"owner","repo":"repo","page":$number,"per_page":1,"expected_base_sha":"$sha","expected_head_sha":"$head","include_files":true,"include_checks":false,"include_patches":false,"verify_live":true}""")
+        fun next(head: String) = json("""{"tool":"$tool","arguments":${args(head, 2)}}""")
+        fun read(head: String, number: Int, file: String): JsonObject {
+            val result = json("""{"head_sha":"$head","base_sha":"$sha","page":$number,"effective_per_page":1,"files":[{"filename":"$file","sha":"$sha"}],"has_more":true,"changed_file_coverage":{"source":"GITHUB_PR_FILES","head_sha":"$head","base_sha":"$sha","expected":8480,"has_more":true,"complete":false}}""")
+            val inventory = requireNotNull(GitHubInventoryObservation.capture(result))
+            assertFalse(inventory.toString().contains(file))
+            return JsonObject(
+                source() + mapOf(
+                    "receipt_id" to JsonPrimitive("$head-$number"),
+                    "tool" to JsonPrimitive(tool),
+                    "source_head_sha" to JsonPrimitive(head),
+                    "arguments" to args(head, number),
+                    "inventory_observation" to inventory,
+                    "result" to json("""{"observationTruncated":true,"excerpt":{"head_sha":"$head","number":2651}}"""),
+                    "view" to if (number == 1) json("""{"remote_continuations":[{"call":${next(head)}}]}""") else json("{}")
+                )
+            )
+        }
+        val historical = read(old, 1, "private/first.kt")
+        val refreshed = read(current, 1, "private/first.kt")
+        val second = read(current, 2, "private/second.kt")
+        val listed = JsonObject(
+            source() + mapOf(
+                "receipt_id" to JsonPrimitive("pr-list"),
+                "tool" to JsonPrimitive(tool),
+                "arguments" to json("""{"action":"list","state":"all","per_page":10,"verify_live":true}"""),
+                "result" to json("""{"pull_requests":[{"number":2651,"state":"open","head":{"sha":"$old"}}]}""")
+            )
+        )
+        val before = listOf(source(), listed, historical, refreshed).map { json(it.toString()) }
+        val receipts = before.associateBy { it.getValue("receipt_id").toString() }
+        val tools = listOf(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_pr_inspect").copy(name = tool))
+        assertEquals(next(current), GitHubPaginationConformance.replacementPullPage(next(old), before))
+        assertEquals(args(current, 2), GitHubTestChecklist.nextCall(task, tools, receipts, 20)?.arguments)
+        assertTrue(GitHubPaginationConformance.required(task, next(old), before))
+        assertFalse(GitHubPaginationConformance.advanced(next(old), before + second))
+        assertTrue(GitHubPaginationConformance.advanced(next(current), before + second))
+        assertFalse(GitHubPaginationConformance.required(task, next(old), before + second))
+        assertTrue(GitHubPaginationConformance.required("Test all GitHub tools and complete inventory", next(old), before + second))
+        assertFalse(GitHubPaginationConformance.advanced(next(current), before + read(current, 2, "private/first.kt")))
+        for (invalid in listOf(
+            JsonObject(refreshed + ("binding" to JsonPrimitive("other"))),
+            JsonObject(refreshed + ("repository" to JsonPrimitive("owner/other"))),
+            JsonObject(refreshed + ("tool" to JsonPrimitive("github_pr_inspect__other"))),
+            JsonObject(refreshed + ("evidence_origin" to JsonPrimitive("CACHED"))),
+            JsonObject(refreshed + ("trusted" to JsonPrimitive(false)))
+        )) {
+            val observations = listOf(source(), historical, invalid, second)
+            assertEquals(null, GitHubPaginationConformance.replacementPullPage(next(old), observations))
+            assertTrue(GitHubPaginationConformance.required(task, next(old), observations))
+        }
+    }
+
     @Test fun repeatedRowsForeignBindingsAndUnissuedPageNumbersCannotPass() {
         val first = page("branches", 1)
         val second = page("branches", 2)

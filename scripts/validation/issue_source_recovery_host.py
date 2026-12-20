@@ -81,7 +81,10 @@ def block(value, marker):
 
 header = "package dev.chungjungsoo.gptmobile.data.agent.tool\nimport kotlinx.serialization.json.*\n"
 shared = read(base + "SearchFailureReceipt.kt")
-(source / "SearchFailureReceipt.kt").write_text(header + shared[shared.index("internal fun searchFailureRetryable("):])
+effects = read("app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolOperationEffect.kt")
+(source / "ToolOperationEffect.kt").write_text("package dev.chungjungsoo.gptmobile.data.agent\n" + block(effects, "enum class ToolOperationEffect"))
+effect_import = "import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect\n"
+(source / "SearchFailureReceipt.kt").write_text(header + effect_import + shared[shared.index("internal fun searchFailureRetryable("):])
 receipt = read(base + "ReadUrlFailureReceipt.kt")
 reader = read(base + "ReadUrlTool.kt")
 expected = 'executionReceipt = readUrlFailureReceipt(callId, dispatched, requestSent, code, status),'
@@ -95,7 +98,7 @@ if args.baseline:
         raise SystemExit("Baseline must contain the original reader receipt call")
     manifest["baseline_reader_sha256"] = digest(original.encode())
     manifest["baseline_revision"] = subprocess.check_output(["git", "rev-parse", "--verify", args.baseline_ref + "^{commit}"], cwd=root, text=True).strip()
-    receipt = header + "internal fun readUrlFailureReceipt(callId: String, dispatched: Boolean, requestSent: Boolean?, code: String, status: Int? = null): JsonObject = " + lines[0] + "\n" + receipt[receipt.index("internal fun readUrlPrecheckRetryable("):]
+    receipt = receipt[:receipt.index("internal fun readUrlFailureReceipt(")] + "internal fun readUrlFailureReceipt(callId: String, dispatched: Boolean, requestSent: Boolean?, code: String, status: Int? = null): JsonObject = " + lines[0] + "\n" + receipt[receipt.index("internal fun readUrlPrecheckRetryable("):]
 (source / "ReadUrlFailureReceipt.kt").write_text(receipt)
 test = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceiptTest.kt"
 (source / "ReadUrlFailureReceiptTest.kt").write_text(read(test))

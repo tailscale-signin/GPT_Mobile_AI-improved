@@ -37,6 +37,39 @@ class ReadUrlCrawlerPolicyTest {
         servers.forEach { it.stop(0) }
     }
 
+    @Test fun timedOutReaderRecordsTheCauseAndKeepsTheLastPageForAnIndependentSource() = runBlocking {
+        val requests = AtomicInteger()
+        val slow = server {
+            requests.incrementAndGet()
+            Thread.sleep(1500)
+            it.respond(200, "Late result")
+        }
+        val alternative = server { it.respond(200, "Independent report") }
+        val reader = reader()
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 1, 2, 4, 5000)
+        val args = args(url(slow, "/article"))
+        withContext(policy) {
+            val expired = withContext(ReadUrlDeadline(0)) { reader.execute("expired", args) }
+            assertEquals("READ_DEADLINE", expired.errorCode)
+            assertFalse(expired.dispatched)
+            assertEquals(0, requests.get())
+            assertEquals(0, policy.usedPages)
+            val timedOut = withTimeout(3000) { withContext(ReadUrlDeadline(800)) { reader.execute("timeout", args) } }
+            assertEquals("TIMEOUT", timedOut.errorCode)
+            assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), timedOut.executionReceipt?.get("transport_state"))
+            val paused = reader.withOutputLimit(2048).execute("paused", args)
+            val receipt = requireNotNull(paused.executionReceipt)
+            assertFalse(paused.dispatched)
+            assertTrue(receipt.suppressedPage("paused", paused.errorCode))
+            assertFalse(receipt.suppressedPage("mismatch", paused.errorCode))
+            assertFalse(receipt.suppressedPage("paused", "PERMISSION_REVOKED"))
+            assertEquals(1, requests.get())
+            assertEquals(1, policy.usedPages)
+            assertFalse(reader.execute("alternative", args(url(alternative, "/public"))).isError)
+            assertEquals(2, policy.usedPages)
+        }
+    }
+
     @Test fun knownDeniedOriginDoesNotSpendTheLastAvailablePage() = runBlocking {
         val blocked = server { it.respond(403, "Denied") }
         val alternative = server { it.respond(200, "Available public report") }
@@ -46,6 +79,7 @@ class ReadUrlCrawlerPolicyTest {
             assertEquals("SOURCE_ACCESS_BLOCKED", reader.execute("first", args(url(blocked, "/private"))).errorCode)
             val refused = reader.withOutputLimit(2048).execute("second", args(url(blocked, "/second")))
             assertFalse(refused.dispatched)
+            assertTrue(requireNotNull(refused.executionReceipt).suppressedPage("second", refused.errorCode))
             assertEquals("SOURCE_ACCESS_BLOCKED", refused.errorCode)
             assertEquals(1, policy.usedPages)
             assertFalse(reader.execute("alternative", args(url(alternative, "/public"))).isError)
@@ -92,6 +126,7 @@ class ReadUrlCrawlerPolicyTest {
         val skipped = reader.execute("repeat", paid)
         assertFalse(skipped.dispatched)
         assertEquals("SOURCE_PAYMENT_REQUIRED", skipped.errorCode)
+        assertTrue(requireNotNull(skipped.executionReceipt).suppressedPage("repeat", skipped.errorCode))
         assertFalse(reader.execute("other", args(url(page, "/release"))).isError)
         assertEquals(2, requests.get())
     }

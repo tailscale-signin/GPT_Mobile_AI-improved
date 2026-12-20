@@ -74,6 +74,35 @@ class GitHubIntegrationReportTest {
         }
     )
 
+    @Test fun verifiedCatalogCanFitAnIndependentReadWithOnlyOneCallLeft() {
+        val request = "Test all GitHub tools\n" + GitHubIntegrationTestMode.READ_ONLY.marker + "\n" + GitHubChecklistScope.BOUNDED_SCOPE
+        val context = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_context")
+        val available = listOf(context)
+        val records = mapOf("source" to source(), "catalog" to catalog(available))
+        val before = records.toString()
+        fun focus(
+            current: List<AgentToolDefinition> = available,
+            receipts: Map<String, JsonObject> = records,
+            reserve: Int = 0,
+            scope: String = request
+        ) = GitHubTestChecklist.focusRead(scope, available, current, receipts, 1, reserve, 1000)
+        val read = requireNotNull(focus())
+        assertEquals(context.name, read.name)
+        val action = (read.arguments.getValue("action") as JsonPrimitive).content
+        val catalog = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(available, request, githubMode = true, contextCeilingTokens = 5632)
+        val projected = requireNotNull(catalog.admitRecoveryAction(context, action))
+        val plan = GitHubTestChecklist.schedule(request, available, listOf(projected), records, 1)
+        assertEquals(read.name, plan.next?.name)
+        assertEquals(read.arguments, plan.next?.arguments)
+        assertEquals(before, records.toString())
+        assertEquals(null, focus(reserve = 1))
+        assertEquals(null, focus(receipts = records - "catalog"))
+        assertEquals(null, focus(current = emptyList()))
+        assertEquals(null, focus(current = listOf(context, context)))
+        assertEquals(null, focus(current = listOf(tool("github_context", "status", "branches"))))
+        assertEquals(null, focus(scope = task))
+    }
+
     @Test fun reportLeadsWithReadableStatusAndSeparateModeCoverage() {
         val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
         val records = mapOf("source" to source())

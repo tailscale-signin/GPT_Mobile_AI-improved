@@ -198,6 +198,10 @@ class ReadUrlTool(
                 )
             )
         }
+        val remaining = kotlinx.coroutines.currentCoroutineContext()[ReadUrlDeadline]?.remainingMillis() ?: Long.MAX_VALUE
+        if (remaining == 0L) {
+            return error(callId, "Read URL failed: no page time remains. Retain the search preview.", code = "READ_DEADLINE")
+        }
         val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
         // A content read may need a nested robots lookup on the same host.
@@ -224,7 +228,7 @@ class ReadUrlTool(
                 dev.chungjungsoo.gptmobile.data.research.PageReadHealth.ceiling(policy?.effort)
             }
             val started = System.nanoTime()
-            val acquired = kotlinx.coroutines.withTimeoutOrNull(health.deadline(start.host, ceiling)) {
+            val acquired = kotlinx.coroutines.withTimeoutOrNull(minOf(remaining, health.deadline(start.host, ceiling))) {
                 dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("read_url") {
                     read(
                         callId,
@@ -279,7 +283,11 @@ class ReadUrlTool(
                 }
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
-            val message = "Read URL failed: ${exception.message}."
+            val message = when (status) {
+                401, 403 -> "Read URL failed: HTTP $status. This origin denied access. Use another authorized source or the retained evidence."
+                402 -> "Read URL failed: HTTP 402. This page requires payment. Use an independent public source or the retained evidence."
+                else -> "Read URL failed: ${exception.message}."
+            }
             if (refusal != null) {
                 observedFailure(error(callId, message, exception.dispatched, status = exception.httpStatus, code = "REDIRECT_FAILED"), refusal.name)
             } else {

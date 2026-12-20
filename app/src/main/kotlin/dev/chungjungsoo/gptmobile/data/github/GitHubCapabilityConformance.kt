@@ -38,7 +38,17 @@ internal object GitHubCapabilityConformance {
                     (arguments?.text("action").isNullOrBlank() || arguments?.text("action") == action)
             }
             val boundedCollection = GitHubChecklistScope.boundedConformance(task) && GitHubPaginationConformance.collection(family, buildJsonObject { put("action", action) })
-            val explicitlyIncomplete = !boundedCollection && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
+            val boundedGraph = family == "repository_graph" &&
+                read &&
+                context != null &&
+                GitHubChecklistScope.boundedConformance(task) &&
+                pending.isEmpty() &&
+                row.text("status") in setOf("PASSED", "RECOVERED") &&
+                row.text("blocker_code").isBlank() &&
+                row.text("qualification_scope") == RepositorySourcePriority.BOUNDED_SAMPLE &&
+                row.array("successful_receipt_ids").lastOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
+                    ?.let { GitHubConformanceSummary.executionObserved(it) && GitHubSelfTestGraph.completedSampleOperation(action, it, context, observations) } == true
+            val explicitlyIncomplete = !boundedCollection && !boundedGraph && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
             // A bounded read sample may finish its operation proof while retaining
             // optional remote pages. Local fragments and explicitly partial work
             // remain required; sampling never certifies complete inventory coverage.
@@ -113,6 +123,7 @@ internal object GitHubCapabilityConformance {
                 requiredPending.isNotEmpty() -> "${requiredPending.size} retained continuation recipes still require execution for this operation; $exhaustedRequired have exhausted their physical retry allowance. An observed page is not a completed traversal."
                 status == "INCONCLUSIVE" && revision["qualification_eligible"] != JsonPrimitive(true) -> revision.text("reason")
                 status == "INCONCLUSIVE" && operationIdentityMissing -> "The operation receipt is missing its exact tool-contract version or declared API version."
+                status == "PASSED" && boundedGraph -> "The named source sample completed. Full repository indexing remains separate."
                 status == "PASSED" && pending.isNotEmpty() -> "The requested bounded operation sample passed; ${pending.size} remote continuation recipes remain retained. Inventory traversal is not complete."
                 status == "PASSED" -> "Satisfied by the linked qualifying receipts."
                 else -> row.text("blocker").ifBlank { row.text("next_action") }.ifBlank { "A qualifying execution receipt for this exact operation is missing." }
@@ -193,6 +204,7 @@ internal object GitHubCapabilityConformance {
                 put("retry_exhausted_pending_continuation_count", exhaustedPending.size)
                 put("retry_exhausted_required_continuation_count", exhaustedRequired)
                 if (boundedCollection) put("pagination_conformance", GitHubPaginationConformance.snapshot(family, action, observations))
+                if (boundedGraph) put("qualification_scope", RepositorySourcePriority.BOUNDED_SAMPLE)
                 put("optional_pending_continuation_count", pending.size - requiredPending.size)
                 put("inventory_status", if (pending.isNotEmpty() || explicitlyIncomplete) JsonPrimitive("PARTIAL") else row["inventory_status"] ?: JsonNull)
                 put(

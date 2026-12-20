@@ -20,6 +20,12 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun randomizedEffortOrderRecoversOnlyEligibleEvidence() = runBlocking { cases().randomizedEffortOrderRecoversOnlyEligibleEvidence() }
 
+    @Test fun parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() = runBlocking { cases().parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() }
+
+    @Test fun localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() = runBlocking { cases().localDenialsKeepTheFinalPhysicalPageForAnotherPublisher() }
+
+    @Test fun nestedReadTimeoutPreservesSiblingAndCallerCancellation() = runBlocking { cases().nestedReadTimeoutPreservesSiblingAndCallerCancellation() }
+
     @Test fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() = runBlocking { cases().preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() }
 
     @Test fun healthyColdEngineGetsEnoughTimeAndCooldownExpires() = runBlocking { cases().healthyColdEngineGetsEnoughTimeAndCooldownExpires() }

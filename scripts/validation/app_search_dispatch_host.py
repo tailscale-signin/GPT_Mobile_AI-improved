@@ -149,7 +149,7 @@ for name in [
     "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ReadUrlOrigin", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
     "repository/SearchTaskRecovery", "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
     "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",
-    "repository/AppAssistedSearch", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "agent/ToolExecutionBudget",
+    "repository/AppAssistedSearch", "agent/tool/ReadUrlFailureReceipt", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
     "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
     "agent/ToolCallBudgetCheckpoint", "github/GitHubTaskIntentScope",
@@ -163,6 +163,10 @@ for name in [
     "github/GitHubOperationFamily"
 ]:
     whole(base + name + ".kt")
+path = base + "agent/tool/SearchFailureReceipt.kt"
+shared = read(path)
+sliced(path, header("agent.tool") + "import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect\n" +
+       shared[unique_index(shared, "internal fun searchFailureRetryable("):])
 if args.negative_control:
     path = base + "repository/AppAssistedSearch.kt"
     original = (source / "AppAssistedSearch.kt").read_text()

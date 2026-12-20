@@ -546,10 +546,20 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         entries.values.any { it.result?.canProveDelivery() == true }
 
     /** Charge the one answer-only attempt before sending it; crash or resume never restores it. */
-    suspend fun tryReserveAnswerSynthesis(owner: String): Boolean = locked {
+    suspend fun tryReserveAnswerSynthesis(owner: String): Boolean = reserveAnswer(owner, directReply = false)
+
+    /** A direct reply may only repair an empty first answer in a journal with no tool work. */
+    internal suspend fun tryReserveDirectReply(owner: String): Boolean = reserveAnswer(owner, directReply = true)
+
+    private suspend fun reserveAnswer(owner: String, directReply: Boolean): Boolean = locked {
         require(owner.isNotBlank() && owner.length <= 256) { "Answer synthesis needs its accepted run owner." }
         val state = read()
-        if (owner in state.answerSynthesisOwners || !state.hasSettledAnswerEvidence()) return@locked false
+        if (owner in state.answerSynthesisOwners) return@locked false
+        if (directReply) {
+            if (state.entries.isNotEmpty() || state.pending.isNotEmpty() || state.jobContext != null || state.savedPageReading != null || state.quarantinedReading != null) return@locked false
+        } else if (!state.hasSettledAnswerEvidence()) {
+            return@locked false
+        }
         require(state.answerSynthesisOwners.size < 1024) { "Answer synthesis reservation capacity reached." }
         write(state.copy(answerSynthesisOwners = state.answerSynthesisOwners + owner))
         true

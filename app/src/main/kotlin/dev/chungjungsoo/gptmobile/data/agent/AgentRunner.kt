@@ -889,7 +889,20 @@ class AgentRunner(
         observedToolCalls += round.observedCalls
         if (intelligenceRequest != null) return@with finishIntelligenceRound(session, state, round, exchanges)
         if (answerOnlySynthesis && (round.failure != null || round.calls.isNotEmpty() || round.batchRejected || round.toolDefinitionsRejected || round.savedPageDelivery || round.unacknowledgedSavedPages.isNotEmpty())) {
-            emit(AgentRunEvent.Provider(ProviderEvent.Failed(round.failure ?: "The answer-only request did not produce a complete answer. Saved work remains available.", errorCode = round.errorCode ?: "NO_VISIBLE_ANSWER", failureDetails = round.failureDetails, taskOutcome = "PARTIAL")))
+            emit(
+                AgentRunEvent.Provider(
+                    ProviderEvent.Failed(
+                        round.failure ?: "The answer-only request did not produce a complete answer. Saved work remains available.",
+                        progressDeadline = round.progressDeadline,
+                        errorCode = round.errorCode ?: "NO_VISIBLE_ANSWER",
+                        transportComplete = round.failureTransportComplete,
+                        providerLimit = round.providerLimit,
+                        failureDetails = round.failureDetails,
+                        invocationId = round.invocationId,
+                        taskOutcome = round.taskOutcome ?: "PARTIAL"
+                    )
+                )
+            )
             return@with false
         }
 
@@ -1181,7 +1194,7 @@ class AgentRunner(
         reserveAnswerSynthesis(session)
     }
 
-    private suspend fun reserveAnswerSynthesis(session: AgentProviderSession): Boolean {
+    private suspend fun reserveAnswerSynthesis(session: AgentProviderSession, directReply: Boolean = false): Boolean {
         val owner = loopAllowanceOwner ?: return false
         val deadline = kotlinx.coroutines.currentCoroutineContext()[LocalMemoryWaitScope]?.taskDeadlineMillis
         return limits.combined == null &&
@@ -1191,7 +1204,7 @@ class AgentRunner(
             !session.isSourceTranslation &&
             (remainingTaskMillis?.invoke() ?: Long.MAX_VALUE) > 0 &&
             (deadline == null || deadline > System.currentTimeMillis()) &&
-            checkpoint?.tryReserveAnswerSynthesis(owner) == true
+            (if (directReply) checkpoint?.tryReserveDirectReply(owner) else checkpoint?.tryReserveAnswerSynthesis(owner)) == true
     }
 
     private fun replayAdmissionFailure(allowance: Int) = AgentRunEvent.Provider(
@@ -2187,16 +2200,51 @@ class AgentRunner(
             return EmptyRoundRecovery(continued, true, false, -1)
         }
         if (round.completed && !round.textEmitted) {
+            // A normal stop on a fresh direct question can contain just a title,
+            // whitespace or progress. Never apply this path to an evidence task,
+            // an unbound run, an interrupted stream or another recovery attempt.
+            val directReply = exchanges.isEmpty() &&
+                definitions.isEmpty() &&
+                round.cleanAnswerStop &&
+                round.evidenceCorrectionEligible &&
+                limits.taskObjective?.trigger == "PRIMARY" &&
+                !limits.taskObjectiveRequest.isNullOrBlank() &&
+                !limits.githubTask &&
+                !limits.githubMode &&
+                !limits.researchAcquisition &&
+                !resumeToolBudget &&
+                !session.hasPreparedSearchEvidence &&
+                !recoveryState.roundRecoveryAttempted &&
+                !recoveryState.protocolRecoveryAttempted
             if (recoveryEligible &&
                 !emptyAnswerRecoveryAttempted &&
                 !finalResponseRequested &&
-                exchanges.any { it.results.isNotEmpty() } &&
-                reserveAnswerSynthesis(session)
+                (directReply || exchanges.any { it.results.isNotEmpty() }) &&
+                reserveAnswerSynthesis(session, directReply)
             ) {
-                emit(AgentRunEvent.Notice("The model returned no visible answer. Generating one final answer from settled saved results with tools disabled.", persistent = false))
+                val notice = if (directReply) {
+                    "The model finished without an answer. Requesting a direct reply once with tools disabled."
+                } else {
+                    "The model returned no visible answer. Generating one final answer from settled saved results with tools disabled."
+                }
+                emit(AgentRunEvent.Notice(notice, persistent = false))
                 return EmptyRoundRecovery(emptyList(), true, true, answerOnlySynthesis = true)
             }
-            finishFromRetained(session, ProviderEvent.Failed("The model returned no visible answer. Saved evidence and unfinished requirements remain available; no completed operation was repeated.", errorCode = "FINAL_RESPONSE_REQUIRED", transportComplete = round.completed, taskOutcome = "PARTIAL"), exchanges.isNotEmpty())
+            val missingAnswer = ProviderEvent.Failed(
+                "The model finished without a visible answer. Completed work and unfinished requirements remain available.",
+                errorCode = "FINAL_RESPONSE_REQUIRED",
+                transportComplete = true,
+                taskOutcome = "PARTIAL",
+                invocationId = round.invocationId,
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "delivery")
+                    put("reason_code", "NO_VISIBLE_ANSWER")
+                    put("failure_origin", "APPLICATION")
+                    put("request_replay_allowed", false)
+                    put("retryable", false)
+                }
+            )
+            finishFromRetained(session, missingAnswer, exchanges.isNotEmpty())
             return null
         }
         if (round.completed) {
@@ -3415,7 +3463,8 @@ class AgentRunner(
         val savedPageReading: JsonObject? = null,
         val unacknowledgedSavedPages: Set<String> = emptySet(),
         val savedPageSourceAllowance: Int? = null,
-        val intelligenceAnswer: String? = null
+        val intelligenceAnswer: String? = null,
+        val cleanAnswerStop: Boolean = false
     )
 
     private fun recoverableRoundFailure(message: String, hasToolContext: Boolean): Boolean = (
@@ -3485,6 +3534,7 @@ class AgentRunner(
         var roundRuntime: String? = null
         var roundDecodeSpeed: Double? = null
         var roundFinishReason: String? = null
+        var nonAnswerStop = false
         var roundReasoningTokens: Long? = null
         var roundSettingsConfirmed = false
         val usageInvocationIds = linkedSetOf<String>()
@@ -4051,7 +4101,10 @@ class AgentRunner(
                         roundReasoningTokens = if (event.cumulative) maxOf(roundReasoningTokens ?: 0L, tokens.toLong()) else (roundReasoningTokens ?: 0L) + tokens
                     }
                     event.decodeTokensPerSecond?.let { roundDecodeSpeed = it }
-                    event.finishReason?.let { roundFinishReason = it }
+                    event.finishReason?.let {
+                        roundFinishReason = it
+                        if (it.lowercase() !in setOf("stop", "end_turn", "completed")) nonAnswerStop = true
+                    }
                     roundSettingsConfirmed = roundSettingsConfirmed || event.effectiveSettingsConfirmed
                     roundRuntime = event.actualRuntime ?: roundRuntime
                     roundInput.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
@@ -4103,6 +4156,24 @@ class AgentRunner(
         // another event. Genuine provider failures still retain observed usage.
         emitRoundUsage()
         if (unacknowledgedSavedPages.isNotEmpty()) return RoundResult(unacknowledgedSavedPages = unacknowledgedSavedPages, savedPageSourceAllowance = savedPageSourceAllowance)
+        if (!completed) {
+            // A failed round can be followed by an authorized recovery round.
+            // Close its public progress parser before any subsequent answer.
+            if (answerPresence.finish()) emit(AgentRunEvent.RoundOutputBoundary)
+            textEmitted = answerPresence.hasAnswer
+            if (failure == null && !batchRejected) {
+                // A flow can close without an exception or terminal event. Its
+                // provisional calls cannot become an executable batch.
+                failure = "The response stream ended before completion. Any partial answer is retained."
+                failureCode = "INCOMPLETE_PROVIDER_STREAM"
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "response_stream")
+                    put("partial_output_preserved", textEmitted)
+                    put("request_replay_allowed", false)
+                    if (calls.isNotEmpty() || textEmitted) put("logical_continuation_allowed", false)
+                }
+            }
+        }
         if (!replayDelivery.acknowledgesCallerBodies) {
             // A nested continuation can replace replay with a projected protocol
             // or prose. Its completion proves neither these original bodies nor
@@ -4133,7 +4204,7 @@ class AgentRunner(
             deliveredResultDigests.clear()
             deliveredResultDigests.putAll(retainedDigests)
         }
-        return RoundResult(calls, completed, failure, textEmitted, toolDefinitionsRejected, batchRejected, maxOf(admission.observed, parserObservedCalls), progressDeadline, batchRejection, failureCode, failureTransportComplete, providerLimit, taskOutcome, failureDetails, failureInvocationId ?: usageInvocationIds.singleOrNull().takeUnless { unboundUsageObserved }, applicationReportEmitted, evidenceCorrectionEligible = evidenceCorrectionEligible, savedPageDelivery = deliveryOnly && completed && failure == null, savedPageReading = completedReading, intelligenceAnswer = intelligenceAnswer?.toString()?.takeUnless { intelligenceAnswerOverflow || !evidenceCorrectionEligible })
+        return RoundResult(calls, completed, failure, textEmitted, toolDefinitionsRejected, batchRejected, maxOf(admission.observed, parserObservedCalls), progressDeadline, batchRejection, failureCode, failureTransportComplete, providerLimit, taskOutcome, failureDetails, failureInvocationId ?: usageInvocationIds.singleOrNull().takeUnless { unboundUsageObserved }, applicationReportEmitted, evidenceCorrectionEligible = evidenceCorrectionEligible, savedPageDelivery = deliveryOnly && completed && failure == null, savedPageReading = completedReading, intelligenceAnswer = intelligenceAnswer?.toString()?.takeUnless { intelligenceAnswerOverflow || !evidenceCorrectionEligible }, cleanAnswerStop = roundFinishReason != null && !nonAnswerStop)
     }
 
     private fun toolResultText(result: AgentToolResult): String = when (val content = result.content) {

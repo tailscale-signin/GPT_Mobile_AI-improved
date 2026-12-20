@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 internal enum class ContinuationTrigger { PROVIDER_OUTPUT_LIMIT, REQUESTED_LENGTH, STREAM_INTERRUPTED, RESTORED_DRAFT, NO_PROGRESS, REPETITIVE_OUTPUT }
 
@@ -117,6 +120,7 @@ internal class OutputLimitRecoverySession(
             }
             continuations = 1
         }
+        var repairingSilentClose = false
         while (true) {
             val continuing = continuations > 0 || transientRetries > 0
             var failure: ProviderEvent.Failed? = null
@@ -238,8 +242,35 @@ internal class OutputLimitRecoverySession(
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))
                 return@flow
             }
+            // A transport can close normally at the Flow boundary while omitting
+            // both protocol terminals. Continue only a visible, tool-free prefix
+            // once. Never hand provisional tool frames to the execution loop.
+            var continueSilentClose = false
+            if (!completed && failure == null && !limitFailure && !progress.stopped) {
+                continueSilentClose = !continuing &&
+                    recoverTransientFailures &&
+                    continuationLimit > 0 &&
+                    tools.isEmpty() &&
+                    pendingCalls.isEmpty() &&
+                    reportedFinishReason == null &&
+                    combined == null &&
+                    !handlesToolsInternally &&
+                    !isSourceTranslation &&
+                    initialControlSession.supportsAnswerOnlySynthesis &&
+                    resumableAnswerPrefix(novel)
+                failure = ProviderEvent.Failed(
+                    "The provider closed the response without a completion marker. Any partial answer is saved.",
+                    errorCode = "INCOMPLETE_PROVIDER_STREAM",
+                    failureDetails = buildJsonObject {
+                        put("failed_stage", "response_stream")
+                        put("request_replay_allowed", false)
+                        put("logical_continuation_allowed", continueSilentClose)
+                    }
+                )
+            }
             val failedEvent = failure
-            val transientFailure = failedEvent != null &&
+            val transientProviderFailure = failedEvent != null &&
+                !repairingSilentClose &&
                 !limitFailure &&
                 recoverTransientFailures &&
                 // A watchdog expiry with no saved answer or evidence cannot resume anything.
@@ -248,7 +279,10 @@ internal class OutputLimitRecoverySession(
                 (tools.isEmpty() || continuing) &&
                 pendingCalls.isEmpty() &&
                 failedEvent.providerLimit == null &&
-                failedEvent.failureDetails?.get("request_replay_allowed") != kotlinx.serialization.json.JsonPrimitive(false) &&
+                failedEvent.taskOutcome !in setOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED") &&
+                failedEvent.failureDetails?.get("requires_reconciliation") != JsonPrimitive(true) &&
+                failedEvent.failureDetails?.get("logical_continuation_allowed") != JsonPrimitive(false) &&
+                failedEvent.failureDetails?.get("request_replay_allowed") != JsonPrimitive(false) &&
                 (
                     isRecoverableStreamFailure(failedEvent.message) ||
                         failedEvent.errorCode in setOf("INCOMPLETE_PROVIDER_STREAM", "STREAM_INTERRUPTED") &&
@@ -256,6 +290,7 @@ internal class OutputLimitRecoverySession(
                         failedEvent.progressDeadline?.deadline == "GENERATION_STALLED"
                     ) &&
                 transientRetries < 2
+            val transientFailure = continueSilentClose || transientProviderFailure
             if (failure != null && !limitFailure && !transientFailure) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")
                 retainedFailure(requireNotNull(failure))
@@ -267,7 +302,7 @@ internal class OutputLimitRecoverySession(
             // A successful but repeated/empty packet gets one text-only regeneration
             // within the existing request allowance. Provider failures retain their own
             // recovery policy; a second repetition cannot become an unbounded loop.
-            val regenerateNoProgress = noProgress && (completed || progress.stopped) && failure == null && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
+            val regenerateNoProgress = noProgress && !repairingSilentClose && (completed || progress.stopped) && failure == null && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
             if (noProgress && !regenerateNoProgress) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(
@@ -328,6 +363,9 @@ internal class OutputLimitRecoverySession(
                 limitFailure -> ContinuationTrigger.PROVIDER_OUTPUT_LIMIT
                 else -> ContinuationTrigger.REQUESTED_LENGTH
             }
+            // Recovery attempts do not create another attempt when their
+            // provider immediately fails or returns no new answer.
+            repairingSilentClose = continueSilentClose
             onContinuationTrigger(trigger)
             saveProgress(answer.toString(), continuations, effectiveOutputCap, trigger.name)
             active = try {
@@ -347,6 +385,13 @@ internal class OutputLimitRecoverySession(
                 return@flow
             }
         }
+    }
+
+    private fun resumableAnswerPrefix(text: String): Boolean {
+        val presence = RoundAnswerPresence()
+        presence.accept(text)
+        // A pending marker or open progress tag would hide the continuation.
+        return presence.hasAnswer && !presence.finish()
     }
 
     /** Guard model text without changing the internal session's live tool protocol or replaying it. */

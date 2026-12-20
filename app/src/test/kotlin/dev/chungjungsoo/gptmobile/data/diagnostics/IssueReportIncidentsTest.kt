@@ -43,6 +43,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportIncidentsTest {
+    @Test fun emptyAnswerAtDeliveryUsesTheObservedCauseWithoutGuessingProviderStatus() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        IssueReportIncidents.chatFailure(
+            "FINAL_RESPONSE_REQUIRED",
+            false,
+            null,
+            buildJsonObject {
+                put("provider_kind", "OPENROUTER")
+                put("failed_stage", "delivery")
+                put("reason_code", "NO_VISIBLE_ANSWER")
+                put("failure_origin", "APPLICATION")
+                put("failed_event_provider_text_seen", true)
+                put("failed_event_answer_emitted", false)
+            },
+            invocationId = "attempt-no-visible-answer"
+        )
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("NO_VISIBLE_ANSWER", report.errorCode)
+        assertEquals("delivery", report.context?.stage)
+        assertNull(report.context?.httpStatus)
+        assertNull(report.context?.dispatched)
+        assertFalse(report.approvedPayload().contains("attempt-no-visible-answer"))
+    }
+
     @Test fun unboundExecutorRetainsItsInventoryAndPreciseCauseWithinTheExistingReportSchema() {
         LocalDiagnosticsPolicy.setEnabled(true)
         val code = "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE"

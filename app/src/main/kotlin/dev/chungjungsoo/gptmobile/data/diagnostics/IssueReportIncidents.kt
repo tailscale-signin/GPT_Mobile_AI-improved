@@ -421,6 +421,10 @@ internal object IssueReportIncidents {
             code == "OUTPUT_CONTINUATION_PENDING_TOOLS" && input.stage == "tool_reconciliation" && input.dispatched == false -> "RECONCILIATION_REQUIRED"
             code == "RATE_LIMIT" && input.provider != null -> "PROVIDER_RATE_LIMITED"
             code == "413" && input.httpStatus == 413 && input.provider != null -> "PROVIDER_PAYLOAD_ERROR"
+            code == "FINAL_RESPONSE_REQUIRED" &&
+                input.stage == "delivery" &&
+                fields["reason_code"] in setOf("NO_VISIBLE_ANSWER", JsonPrimitive("NO_VISIBLE_ANSWER")) &&
+                fields["failure_origin"] in setOf("APPLICATION", JsonPrimitive("APPLICATION")) -> "NO_VISIBLE_ANSWER"
             code == "TOOL_PROTOCOL_INVALID_FRAME" -> "TOOL_PROTOCOL_INVALID_FRAME"
             code == "GITHUB_REQUIRED_TOOL_CONTEXT_BUDGET" -> "GITHUB_TOOL_CONTEXT_BUDGET"
             code == "GITHUB_REVIEW_CAPACITY" -> "REVIEW_INPUT_REQUIRED"

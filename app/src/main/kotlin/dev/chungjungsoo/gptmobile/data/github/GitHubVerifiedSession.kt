@@ -6,8 +6,11 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.GitHubProviderResumeContext
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor
+import dev.chungjungsoo.gptmobile.data.agent.UnsentCapacityReplan
 import dev.chungjungsoo.gptmobile.data.agent.captureProviderInvocation
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import kotlinx.coroutines.CancellationException
@@ -185,6 +188,15 @@ internal class GitHubVerifiedSession(
         }
         val remaining = remainingToolCalls()
         if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, reserve)) return null
+        if (GitHubTestChecklist.integration(task) && GitHubChecklistScope.readOnly(task)) {
+            // The runner can fit one action directly from a verified native catalog.
+            // Keep the initial inventory and any missing/changed contracts on the
+            // discovery path. The ordinary round still schedules and admits the read.
+            if (receipts.isEmpty() || evidence.acceptedTaskRequest() == null) return null
+            return withContext(computationDispatcher) {
+                GitHubTestChecklist.focusRead(task, authorizedTools, current, receipts, remaining, reserve, now())
+            }
+        }
         if (GitHubStatusRequest.matches(task)) {
             val contract = evidence.acceptedPromptContract() ?: return null
             val repository = (contract["repository"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank) ?: return null
@@ -1634,34 +1646,89 @@ internal class GitHubVerifiedSession(
         validatePublication()
         progress("Assessing the captured source before choosing the next evidence")
         val previousReadOnly = readOnlyEvidenceRecovery
-        // Reporting capacity is separate from tool capacity. With no acquisition
-        // allowance, a no-tool model round can still interpret the saved evidence;
-        // the normal read-only event gate rejects attempted calls or internal tools.
-        if (!acquisitionAllowed) readOnlyEvidenceRecovery = true
+        val initial = when {
+            !acquisitionAllowed -> emptyList()
+            previousReadOnly -> readOnlyEvidenceTools(tools)
+            else -> tools
+        }
+        val choices = buildList {
+            add(initial)
+            if (initial.isNotEmpty() && openReviewSynthesis != null && !delegate.handlesToolsInternally) {
+                // Keep the exact authorized reader if the full catalog will not fit.
+                val focused = readOnlyEvidenceTools(initial).filter { it.name.githubOperationFamily() == "github_read" }
+                if (focused.isNotEmpty() && focused.size < initial.size) add(focused)
+                add(emptyList())
+            }
+        }
         try {
-            val receipts = evidence.snapshot().first
-            val offered = if (acquisitionAllowed) tools else emptyList()
-            val plannedBudget = (if (acquisitionAllowed) continuationBudget else reviewSynthesisBudget)?.invoke()?.withPendingExchanges(exchanges)
-            val opener = if (acquisitionAllowed) openExecutionContinuation else openReviewSynthesis
-            val reader = opener?.invoke(
-                GitHubExecutionContinuation.prompt(
-                    task,
-                    currentRequest,
-                    receipts,
-                    evidence.diagnostic(),
-                    readOnlyRefresh = readOnlyEvidenceRecovery,
-                    budget = plannedBudget,
-                    additionalInstruction = "\n" + GitHubReviewWave.SYNTHESIS_INSTRUCTION +
-                        if (acquisitionAllowed) "" else " No further tool calls are available for acquisition; report the supported partial assessment and retain unresolved checks."
-                )
-            ) ?: replannedReader ?: delegate
-            val started = System.nanoTime()
-            val round = collectDraft(reader, offered, exchanges)
-            completedDecisionMillis = if (round.completed && !round.failed && round.calls) (System.nanoTime() - started) / 1_000_000 else 0
-            deliverDraftRound(round, offered, exchanges)
+            val (receipts, epoch) = evidence.snapshot()
+            var localRejection = false
+            for ((index, offered) in choices.withIndex()) {
+                // After a final serializer rejection there is only one smaller preparation,
+                // with all future tools disabled. No prior call or generation is reissued.
+                if (localRejection && offered.isNotEmpty()) continue
+                val reader = try {
+                    openWaveReader(offered, exchanges, receipts, acquisitionAllowed)
+                } catch (capacity: RequestCapacityException) {
+                    if (index < choices.lastIndex && capacity.code in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) continue
+                    emit(GitHubVerificationPreparation.capacity(capacity))
+                    return
+                }
+                if (index > 0 || offered.isEmpty()) readOnlyEvidenceRecovery = true
+                val started = System.nanoTime()
+                val round = collectDraft(reader, offered, exchanges)
+                if (index < choices.lastIndex &&
+                    !reader.handlesToolsInternally &&
+                    round.unsentCapacityFailure(exchanges) &&
+                    evidence.taskAdmissionFailure() == null &&
+                    evidence.snapshot() == (receipts to epoch)
+                ) {
+                    validatePublication()
+                    localRejection = true
+                    continue
+                }
+                completedDecisionMillis = if (round.completed && !round.failed && round.calls) (System.nanoTime() - started) / 1_000_000 else 0
+                deliverDraftRound(round, offered, exchanges)
+                return
+            }
         } finally {
             readOnlyEvidenceRecovery = previousReadOnly
         }
+    }
+
+    private suspend fun openWaveReader(
+        offered: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>,
+        receipts: Map<String, JsonObject>,
+        acquisitionAllowed: Boolean
+    ): AgentProviderSession {
+        val textOnly = offered.isEmpty()
+        val opener = (if (textOnly) openReviewSynthesis else openExecutionContinuation) ?: return replannedReader ?: delegate
+        val budget = (if (textOnly) reviewSynthesisBudget else continuationBudget)?.invoke()?.forReviewWave(offered, exchanges)
+        val instruction = when {
+            !acquisitionAllowed -> " No further tool calls are available for acquisition; report the supported partial assessment and retain unresolved checks."
+            textOnly -> " This assessment has no tools. Explain the saved observations and identify remaining checks without claiming they passed."
+            else -> ""
+        }
+        val prompt = GitHubExecutionContinuation.prompt(
+            task,
+            currentRequest,
+            receipts,
+            evidence.diagnostic(),
+            readOnlyRefresh = readOnlyEvidenceRecovery || textOnly,
+            budget = budget,
+            additionalInstruction = "\n" + GitHubReviewWave.SYNTHESIS_INSTRUCTION + instruction
+        )
+        if (textOnly && acquisitionAllowed) progress("Reviewing the saved source without additional tools to fit the context window")
+        return opener(prompt)
+    }
+
+    private fun DraftRound.unsentCapacityFailure(exchanges: List<AgentToolExchange>): Boolean {
+        val error = failure ?: return false
+        if (!failed || completed || draft.isNotEmpty() || calls || error.providerLimit != null || error.transportComplete) return false
+        if (error.taskOutcome in setOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED")) return false
+        val replay = ToolExchangeCompactor.estimateTokens(exchanges)
+        return UnsentCapacityReplan.plan(error.errorCode, error.failureDetails, replay.toLong(), replay) != null
     }
 
     private suspend fun firstRepositoryObservation(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): ProviderEvent.ToolCall? {

@@ -653,6 +653,37 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    @Test fun confirmedQuickReceiptPreservesServingIdentityAfterInterveningHistoryDeletion() {
+        val original = source()
+        val next = current().copy(startedAt = 500)
+        val observed = benchmarkObservedSetupIdentity(listOf(serving(sample(plan.single()), "model-a", "route-a")))
+        val receipt = retained().reuse.copy(status = "CANARIES_CONFIRMED", observedServingIdentity = observed)
+        val previous = current().copy(
+            id = "previous-quick",
+            finished = true,
+            readiness = metadata().copy(reuse = receipt)
+        )
+        val matching = current().copy(
+            id = "matching",
+            startedAt = 400,
+            finished = true,
+            samples = listOf(serving(sample(plan.single()), "model-a", "route-a"))
+        )
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(original, previous), next, plan, 500))
+        assertEquals(observed, proof.observedServingIdentity)
+        assertEquals(receipt.expiresAt, proof.reuse.expiresAt)
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, previous, matching), next, plan, 500))
+        for (drift in listOf(
+            matching.copy(samples = listOf(serving(sample(plan.single()), "model-b", "route-a"))),
+            matching.copy(samples = listOf(serving(sample(plan.single()), "model-a", "route-b")))
+        )) {
+            assertNull(benchmarkQuickRetestSource(listOf(original, previous, drift), next, plan, 500))
+            assertNull(benchmarkQuickRetestSource(listOf(drift, previous, original), next, plan, 500))
+            val foreign = previous.copy(readiness = metadata().copy(reuse = receipt.copy(sourceRunId = "other-source")))
+            assertNotNull(benchmarkQuickRetestSource(listOf(original, foreign, drift), next, plan, 500))
+        }
+    }
+
     @Test fun earlierStartedOverlappingRunsCannotHideContradictions() {
         val original = source().copy(
             samples = listOf(serving(sample(plan.single()), "model-a", "route-a").copy(physicalRequestIds = listOf("original-request")))

@@ -220,10 +220,19 @@ internal fun benchmarkQuickRetestSource(
     for (run in subsequentProfileHistory) {
         if (!run.finished || run.invalidatesRetainedSetup()) return null
         if (run.readinessBinding == binding) {
-            val fresh = run.observedSetupIdentity()
-            if (benchmarkSetupIdentityChanged(observed, fresh)) return null
-            observed = (observed.keys + fresh.keys).associateWith { key ->
-                observed[key].orEmpty() + fresh[key].orEmpty()
+            // A confirmed Quick receipt may be the only surviving record of an
+            // intervening positive identity after that run is deleted. Only inherit
+            // observations bound to this exact original setup and its unchanged TTL.
+            val retained = run.readiness?.reuse?.takeIf {
+                !source.local && it.sourceRunId == source.id && it.bindingDigest == binding &&
+                    it.observedAt == captured && it.expiresAt == captured + BENCHMARK_SETUP_REUSE_MAX_AGE_MS &&
+                    it.status == "CANARIES_CONFIRMED"
+            }?.observedServingIdentity.orEmpty()
+            for (identity in listOf(retained, run.observedSetupIdentity())) {
+                if (benchmarkSetupIdentityChanged(observed, identity)) return null
+                observed = (observed.keys + identity.keys).associateWith { key ->
+                    observed[key].orEmpty() + identity[key].orEmpty()
+                }
             }
         }
     }

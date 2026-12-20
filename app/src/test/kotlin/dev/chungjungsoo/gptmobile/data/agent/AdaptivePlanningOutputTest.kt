@@ -4,13 +4,18 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptivePlanningOutputTest {
-    private fun policy(effort: IntelligenceEffort, output: Int = 4096) =
+    private fun policy(
+        effort: IntelligenceEffort,
+        output: Int = 4096,
+        task: String = "Research and compare multiple sources"
+    ) =
         IntelligenceExecutionPolicy.accept(
-            "Research and compare multiple sources",
+            task,
             effort,
             IntelligenceExecutionOwner.ORDINARY,
             "profile",
@@ -26,6 +31,27 @@ class AdaptivePlanningOutputTest {
         assertEquals(1536, policy(IntelligenceEffort.DEEP).outputFor(role))
         assertEquals(2048, policy(IntelligenceEffort.PRO).outputFor(role))
         assertEquals(600, policy(IntelligenceEffort.PRO, 600).outputFor(role))
+    }
+
+    @Test fun complexResearchCannotUseTheSingleQuestionShortcut() {
+        for (task in listOf(
+            "Research and compare multiple sources",
+            "Research competing explanations: evaluate alternatives",
+            "Research the topic and list its trade-offs",
+            "Research the topic; research the alternatives",
+            "Research the topic in comprehensive detail"
+        )) {
+            val accepted = policy(IntelligenceEffort.PRO, task = task)
+            assertTrue(task, accepted.planningEnabled)
+            assertFalse(task, "PRO_RESEARCH_PLAN_SKIPPED" in accepted.limitReasons)
+            assertEquals(task, 2048, accepted.outputFor(IntelligenceWorkflowSession.PLAN_ROLE))
+            assertEquals(task, 2, accepted.reviewPasses)
+            assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+        }
+        val single = policy(IntelligenceEffort.PRO, task = "Research pregnancy risks for mothers over 40")
+        assertFalse(single.planningEnabled)
+        assertTrue("PRO_RESEARCH_PLAN_SKIPPED" in single.limitReasons)
+        assertEquals(2, single.reviewPasses)
     }
 
     @Test fun retainedPlansKeepOriginalAllocation() {

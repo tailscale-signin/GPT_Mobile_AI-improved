@@ -274,6 +274,7 @@ internal class IntelligenceExecutionPolicy private constructor(
                 callLimit >= 3
             val planningRequested = eligible && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
             val atomicLookup = atomicVitalStatusLookup(lookupQuery(task), taskKind)
+            val demand = AdaptiveIntelligenceController.classify(task)
             // PRO research already builds a bounded discovery plan from the task.
             // Simple single-question research can start acquisition immediately.
             val researchPlanSkipped = effort == IntelligenceEffort.PRO &&
@@ -281,8 +282,10 @@ internal class IntelligenceExecutionPolicy private constructor(
                 task.length <= 300 &&
                 task.none { it == '\n' || it == '\r' } &&
                 !material.containsMatchIn(task) &&
-                !additionalQuestion.containsMatchIn(task)
-            val demand = AdaptiveIntelligenceController.classify(task)
+                !additionalQuestion.containsMatchIn(task) &&
+                demand.objectives == 1 &&
+                !demand.analytical &&
+                !demand.explicitDepth
             // Freeze the decision in new policies. Older checkpoints retain their original limits.
             val boundedFact = owner == IntelligenceExecutionOwner.ORDINARY &&
                 demand.simple &&

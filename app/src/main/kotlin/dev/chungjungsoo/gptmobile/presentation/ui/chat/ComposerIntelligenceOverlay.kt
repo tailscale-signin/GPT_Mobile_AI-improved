@@ -64,7 +64,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -99,9 +99,12 @@ internal class ComposerOverlayAnchor {
     var confirmSelection: (() -> Unit)? = null
 }
 
-/** Keep the measured composer size even when an ancestor clips its visible bounds. */
-internal fun LayoutCoordinates.composerWindowBounds(): Rect =
-    Rect(positionInWindow(), Size(size.width.toFloat(), size.height.toFloat()))
+/** Keep measured size, using screen coordinates shared by the activity and popup windows. */
+internal fun LayoutCoordinates.composerWindowBounds(): Rect {
+    val origin = positionOnScreen()
+    if (origin == Offset.Unspecified) return Rect.Zero
+    return Rect(origin, Size(size.width.toFloat(), size.height.toFloat()))
+}
 
 internal val LocalComposerOverlayAnchor = staticCompositionLocalOf<ComposerOverlayAnchor?> { null }
 
@@ -163,10 +166,10 @@ internal fun ComposerIntelligenceOverlay(
             clippingEnabled = false
         )
     ) {
-        // Position both rectangles in window coordinates, including edge-to-edge insets.
-        var popupOrigin by remember { mutableStateOf(Offset.Zero) }
+        // Activity and popup have different window origins. Use the shared screen space.
+        var popupOrigin by remember { mutableStateOf(Offset.Unspecified) }
         Box(
-            Modifier.fillMaxSize().onGloballyPositioned { popupOrigin = it.positionInWindow() }
+            Modifier.fillMaxSize().onGloballyPositioned { popupOrigin = it.positionOnScreen() }
                 .onPreviewKeyEvent {
                     if (it.key == androidx.compose.ui.input.key.Key.Enter || it.key == androidx.compose.ui.input.key.Key.Escape) {
                         if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) confirm()
@@ -185,29 +188,31 @@ internal fun ComposerIntelligenceOverlay(
                     .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = confirm)
             )
             val bounds = anchor.bounds
-            Box(
-                Modifier
-                    .absoluteOffset { IntOffset((bounds.left - popupOrigin.x).roundToInt(), (bounds.top - popupOrigin.y).roundToInt()) }
-                    .width(with(density) { bounds.width.toDp() })
-                    .height(with(density) { bounds.height.toDp() })
-                    .graphicsLayer { alpha = opacity.value }
-                    .clip(RoundedCornerShape(anchor.radius))
-                    .background(colors.surface)
-                    .border(1.dp, colors.focusedOutline, RoundedCornerShape(anchor.radius))
-                    .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-                    .testTag("chat_intelligence_panel")
-                    .semantics { paneTitle = title }
-            ) {
-                VisualIntelligenceSlider(
-                    pending,
-                    enabled = !closing,
-                    colors = colors,
-                    keyboardInput = keyboardInput,
-                    onChange = {
-                        pending = it
-                        adjusted = true
-                    }
-                )
+            if (popupOrigin != Offset.Unspecified && bounds.width > 0f && bounds.height > 0f) {
+                Box(
+                    Modifier
+                        .absoluteOffset { IntOffset((bounds.left - popupOrigin.x).roundToInt(), (bounds.top - popupOrigin.y).roundToInt()) }
+                        .width(with(density) { bounds.width.toDp() })
+                        .height(with(density) { bounds.height.toDp() })
+                        .graphicsLayer { alpha = opacity.value }
+                        .clip(RoundedCornerShape(anchor.radius))
+                        .background(colors.surface)
+                        .border(1.dp, colors.focusedOutline, RoundedCornerShape(anchor.radius))
+                        .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                        .testTag("chat_intelligence_panel")
+                        .semantics { paneTitle = title }
+                ) {
+                    VisualIntelligenceSlider(
+                        pending,
+                        enabled = !closing,
+                        colors = colors,
+                        keyboardInput = keyboardInput,
+                        onChange = {
+                            pending = it
+                            adjusted = true
+                        }
+                    )
+                }
             }
         }
     }

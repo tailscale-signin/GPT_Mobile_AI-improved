@@ -249,6 +249,12 @@ class ComposerControlsInstrumentedTest {
         composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
         awaitEditingPanel(window, editing, editorFocused)
         assertInsideComposer("chat_intelligence_panel")
+        val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()
+        val panel = composeRule.onNodeWithTag("chat_intelligence_panel").fetchSemanticsNode()
+        assertEquals("Panel screen x", surface.positionOnScreen.x, panel.positionOnScreen.x, 1f)
+        assertEquals("Panel screen y", surface.positionOnScreen.y, panel.positionOnScreen.y, 1f)
+        assertEquals("Panel width", surface.size.width, panel.size.width)
+        assertEquals("Panel height", surface.size.height, panel.size.height)
         assertInsideComposer("chat_intelligence_slider")
         composeRule.onNodeWithTag("chat_intelligence_scrim").performClick()
         for (tag in listOf("chat_attach", "chat_intelligence_effort", "chat_stop", "chat_send")) {
@@ -282,7 +288,7 @@ class ComposerControlsInstrumentedTest {
     private fun assertInsideComposer(tag: String) {
         val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionOnScreen, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
         val control = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionOnScreen, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-        assertTrue("$tag must stay within the input surface", control.left >= surface.left - 1f && control.top >= surface.top - 1f && control.right <= surface.right + 1f && control.bottom <= surface.bottom + 1f)
+        assertTrue("$tag must stay within the input surface: control=$control surface=$surface", control.left >= surface.left - 1f && control.top >= surface.top - 1f && control.right <= surface.right + 1f && control.bottom <= surface.bottom + 1f)
     }
 
     @Test fun largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration() {

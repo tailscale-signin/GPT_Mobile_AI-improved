@@ -121,7 +121,7 @@ internal fun collectChatSources(answer: String, events: List<ToolEvent>): ChatSo
         }
     }
 
-    events.distinctBy { it.eventId }.forEach { event ->
+    events.distinctBy { it.runId to it.eventId }.forEach { event ->
         if (event.isError || event.status != ToolEventStatus.COMPLETED) return@forEach
         if (!researchTool.containsMatchIn("${event.toolName} ${event.modelToolName}") &&
             event.toolName !in setOf("amazon_get_products", "web_data_amazon_product")

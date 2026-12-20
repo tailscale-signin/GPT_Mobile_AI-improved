@@ -268,6 +268,8 @@ internal object CombinedClaimMatcher {
      */
     fun possibleConflict(first: Fingerprint, second: Fingerprint, clauseFingerprints: MutableMap<String, Fingerprint> = mutableMapOf()): Boolean {
         if (first.eventClauses.isNotEmpty() || second.eventClauses.isNotEmpty()) {
+            val differences = CombinedClaimSemantics.applicabilityConflicts(first.qualifiers, second.qualifiers)
+            if (differences.any { it in setOf("INTERVENTION_ROUTE_MISMATCH", "POPULATION_MISMATCH", "AGE_GROUP_MISMATCH") }) return false
             val firstParts = first.eventClauses.map { clauseFingerprints.getOrPut(it) { fingerprint(it) } }.ifEmpty { listOf(first) }
             val secondParts = second.eventClauses.map { clauseFingerprints.getOrPut(it) { fingerprint(it) } }.ifEmpty { listOf(second) }
             return firstParts.any { a -> secondParts.any { b -> possibleConflict(a, b, clauseFingerprints) } }

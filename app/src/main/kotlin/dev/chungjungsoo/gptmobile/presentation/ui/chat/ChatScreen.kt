@@ -3065,7 +3065,7 @@ internal fun ChatMessagePair(
                         },
                         conversationId = selectedAssistantMessage?.chatId,
                         persistResponseHighlights = persistResponseHighlights && selectedAssistantMessage != null && selectedAssistantMessage.id > 0 && selectedAssistantMessage.chatId == message.chatId,
-                        showSourceBar = !isCombinedConversation,
+                        showSourceBar = !combinedMode,
                         combinedWording = if (hasCombinedTabs && selectedProfile == null) {
                             CombinedWordingPresentation(
                                 assistantMessages.getOrNull(combinedSynthesisIndex)?.effectiveCombinedSources().orEmpty(),
@@ -3136,6 +3136,20 @@ internal fun ChatMessagePair(
                         onContinueClick = onContinueClick.takeIf { !isSourceResponse && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
                         onActionClick = onActionClick.takeIf { smartSuggestionsEnabled && !isSourceResponse }
                     )
+                }
+                if (combinedMode && !isResponseLoading && (isSourceResponse || synthesisStarted)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                        CombinedChatSourcePicker(
+                            identity = "${message.id}:${selectedProfile?.uid}:${selectedRunId.orEmpty()}:$assistantRevisionIndex",
+                            answer = displayedAssistantContent,
+                            events = provenanceToolEvents,
+                            sources = if (isSourceResponse) listOfNotNull(selectedSource) else synthesisMessage?.effectiveCombinedSources().orEmpty(),
+                            manifest = sourceManifest,
+                            finalAnswer = isCombinedConversation,
+                            loadAnswer = loadCombinedBlocks,
+                            loadSource = loadCombinedSourceBlocks
+                        )
+                    }
                 }
                 if (design != null && designWorkspace != null && message.id > 0) {
                     val scopeKey = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(designWorkspace)

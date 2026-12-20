@@ -160,6 +160,13 @@ internal class CombinedPassageDecoder(
     private val pending = StringBuilder()
     private val output = StringBuilder()
     private val seen = mutableListOf<Pair<String, CombinedClaimMatcher.Fingerprint>>()
+
+    // Old frozen turns must replay byte for byte. Only new collection snapshots
+    // opt into suppression during progressive PASSAGES_V3 rendering.
+    private val collection = sources.isNotEmpty() && sources.all { it.claimExtractionVersion >= 5 }
+    private val section = mutableListOf<Pair<Int, String>>()
+    private val sectionKeys = mutableListOf<List<Pair<Int, String>>>()
+    private val heading = Regex("""^ {0,3}(#{1,6})\s+(.+)$""")
     private val seenByTerm = mutableMapOf<String, MutableSet<Int>>()
     val passages = mutableListOf<CombinedPassageRecord>()
     val decisions = mutableListOf<CombinedClaimReview>()
@@ -389,7 +396,50 @@ internal class CombinedPassageDecoder(
         val normalizedBody = CombinedContentCoverage.normalized(body)
         val fingerprint = CombinedClaimMatcher.fingerprint(body)
         val candidates = fingerprint.terms.flatMapTo(linkedSetOf()) { seenByTerm[it].orEmpty() }
-        val duplicate = if (strictRecords) {
+        val title = heading.matchEntire(body)
+        if (collection && title != null) {
+            val level = title.groupValues[1].length
+            while (section.isNotEmpty() && section.last().first >= level) section.removeAt(section.lastIndex)
+            section += level to title.groupValues[2]
+        }
+        val bodyDigest = researchHash(body)
+        val duplicate = if (collection) {
+            // Never rewrite an already persisted attribution or drop another citation.
+            // Structural Markdown, code and table rows can legitimately repeat.
+            val prose = title == null &&
+                '\n' !in body &&
+                '|' !in body &&
+                '`' !in body &&
+                !body.startsWith("    ") &&
+                !body.startsWith(">") &&
+                fingerprint.terms.size >= 3
+            if (!prose) {
+                null
+            } else {
+                candidates.firstOrNull { index ->
+                    val previous = passages[index]
+                    val existing = seen[index].second
+                    val sameScope = sectionKeys[index] == section ||
+                        (retainedClaims.isNotEmpty() && retainedClaims == previous.claimIds)
+                    sameScope &&
+                        previous.profileUids.containsAll(owners) &&
+                        previous.claimIds.containsAll(retainedClaims) &&
+                        previous.sourceIds.containsAll(validSources) &&
+                        fingerprint.qualifiers == existing.qualifiers &&
+                        (
+                            previous.digest == bodyDigest ||
+                                retainedClaims.isNotEmpty() &&
+                                linkedClaims == retainedClaims &&
+                                fingerprint.ordered == existing.ordered &&
+                                fingerprint.terms.size >= 5 &&
+                                !body.contains("://") &&
+                                !output.substring(previous.start, previous.end).contains("://") &&
+                                CombinedClaimMatcher.compatible(existing, fingerprint) &&
+                                CombinedClaimMatcher.compatible(fingerprint, existing)
+                            )
+                }
+            }
+        } else if (strictRecords) {
             null
         } else {
             candidates.firstOrNull { index ->
@@ -400,6 +450,10 @@ internal class CombinedPassageDecoder(
             }
         }
         if (duplicate != null) {
+            if (collection) {
+                duplicatesRemoved++
+                return
+            }
             val previous = passages[duplicate]
             passages[duplicate] = previous.copy(profileUids = previous.profileUids + owners, sourceIds = previous.sourceIds + validSources, claimIds = previous.claimIds + retainedClaims)
             if ((validSources - previous.sourceIds).isNotEmpty()) issues += "MERGED_CITATION_AVAILABLE_IN_METADATA"
@@ -418,7 +472,7 @@ internal class CombinedPassageDecoder(
         passages += CombinedPassageRecord(
             start,
             output.length,
-            researchHash(body),
+            bodyDigest,
             owners,
             validSources,
             retainedClaims,
@@ -434,6 +488,7 @@ internal class CombinedPassageDecoder(
         )
         if (citations.isNotBlank()) output.append("\n\n$citations")
         val index = seen.size
+        if (collection) sectionKeys += section.toList()
         seen += normalizedBody to fingerprint
         fingerprint.terms.forEach { seenByTerm.getOrPut(it) { linkedSetOf() }.add(index) }
         deltas += separator + rendered

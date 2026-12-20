@@ -62,14 +62,14 @@ internal object CombinedClaimSemantics {
     private fun has(text: String, pattern: String): Boolean = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
     private fun labels(text: String, rules: Map<String, String>): Set<String> = rules.filterValues { has(text, it) }.keys
     private val routeRules = linkedMapOf(
-        "INHALATION" to "\\binhal(?:ed|ation|ing|e)\\b|\\bbreath(?:ed|ing)\\b.*\\bhydrogen\\b",
-        "ORAL_WATER" to "\\bhydrogen[- ]rich water\\b|\\bhydrogen water\\b|\\b(?:drinking|drank|oral|orally|ingest(?:ed|ion))\\b",
+        "INHALATION" to "\\b(?:inhal(?:ed|ation|ing|e|ational)|nebulized|nebulised)\\b|\\bbreath(?:ed|ing)\\b.*\\bhydrogen\\b",
+        "ORAL_WATER" to "\\b(?:hydrogen|h₂|h2)[- ]rich water\\b|\\bhydrogen water\\b|\\b(?:drinking|drank|oral|orally|ingest(?:ed|ion))\\b",
         "INJECTION" to "\\b(?:inject(?:ed|ion)|intravenous|intraperitoneal)\\b",
         "TOPICAL" to "\\b(?:topical|skin application)\\b",
         "IN_VITRO" to "\\b(?:in vitro|cell culture|cultured cells)\\b"
     )
     private val populationRules = linkedMapOf(
-        "HUMAN" to "\\b(?:human|patients?|participants?|volunteers?|people)\\b",
+        "HUMAN" to "\\b(?:humans?|patients?|participants?|volunteers?|people)\\b",
         "ANIMAL" to "\\b(?:mice|mouse|rats?|rodents?|animal(?:s)?)\\b",
         "CHILD" to "\\b(?:children|child|pediatric|paediatric|infants?)\\b",
         "ADULT" to "\\badults?\\b",
@@ -94,7 +94,7 @@ internal object CombinedClaimSemantics {
                 "LIMITED_EVIDENCE" to "\\b(?:limited|preliminary|small|pilot|inconsistent|uncertain|unverified|not established|not proven|insufficient)\\b"
             )
         )
-        val nullOutcome = has(lower, "\\b(?:null (?:result|finding|outcome)|no (?:significant |statistically significant |clinical )?(?:benefit|improvement|effect|difference)|(?:did not|didn't|didn’t|failed to) (?:significantly )?(?:improve|reduce|increase|benefit)|not (?:statistically )?significant)\\b")
+        val nullOutcome = has(lower, "\\b(?:null (?:result|finding|outcome)|no (?:significant |statistically significant |clinical )?(?:benefits?|improvements?|effects?|differences?)|(?:did not|didn't|didn’t|failed to) (?:significantly )?(?:improve|reduce|increase|benefit)|not (?:statistically )?significant)\\b")
         val insufficient = has(lower, "\\b(?:insufficient evidence|not established|not proven|no evidence|unproven)\\b")
         val positive = has(lower, "\\b(?:improve[ds]?|benefits?|effective|efficacy|reduce[ds]?|increase[ds]?)\\b")
         val outcome = when {
@@ -133,6 +133,8 @@ internal object CombinedClaimSemantics {
         // either population from a comparison.
         val populationKinds = setOf("ANIMAL", "HUMAN")
         if (exclusive(first.populations.intersect(populationKinds), second.populations.intersect(populationKinds))) add("POPULATION_MISMATCH")
+        val ages = setOf("ADULT", "CHILD")
+        if (exclusive(first.populations.intersect(ages), second.populations.intersect(ages))) add("AGE_GROUP_MISMATCH")
         if (exclusive(first.times, second.times)) add("TIME_SCOPE_MISMATCH")
         if (exclusive(first.units, second.units)) add("UNIT_MISMATCH")
         if (exclusive(first.entities, second.entities)) add("ENTITY_MISMATCH")
@@ -162,14 +164,32 @@ internal object CombinedClaimSemantics {
             var cursor = 0
             val digest = researchHash(source.content)
             val spans = CombinedTextSpanIndex(source.content)
-            val controls = if (source.claimExtractionVersion >= 3) CombinedEditorialView.prepare(source.content).omissions.filter { it.reason == "STANDALONE_SELF_EDITING" } else emptyList()
+            val view = if (source.claimExtractionVersion >= 3) CombinedEditorialView.prepare(source.content) else null
+            val controls = view?.omissions.orEmpty().filter { it.reason == "STANDALONE_SELF_EDITING" }
+            val sections = view?.spans.orEmpty()
+            val scopeCache = mutableMapOf<String, CombinedClaimQualifiers>()
+            var section = 0
             val extracted = if (source.claimExtractionVersion >= 2) CombinedSourceClaims.units(source.content, source.contentCompleteness == "PARTIAL", excludeStructural = source.claimExtractionVersion >= 4).filterNot { unit -> controls.any { unit.start >= it.start && unit.end <= it.end } } else null
             val texts = extracted?.map { it.text } ?: CombinedContentCoverage.sentences(CombinedContentCoverage.sourceCoverageText(source.content))
             texts.mapIndexed { index, text ->
                 val unit = extracted?.get(index)
                 val sourceSpan = unit?.let { CombinedSourceClaims.span(source.content, it) } ?: spans.find(text, cursor)
                 if (sourceSpan != null) cursor = sourceSpan.endUtf16
-                val qualifiers = qualifiers(text)
+                // A heading can be the only place that specifies how an intervention was delivered.
+                val explicit = qualifiers(text)
+                val start = sourceSpan?.startUtf16 ?: -1
+                while (section < sections.size && sections[section].sourceEnd <= start) section++
+                val heading = sections.getOrNull(section)?.takeIf { source.claimExtractionVersion >= 5 && start >= it.sourceStart }?.topic
+                val scope = heading?.let { scopeCache.getOrPut(it) { qualifiers(it.substringAfterLast(" / ")) } }
+                val qualifiers = if (scope == null) {
+                    explicit
+                } else {
+                    explicit.copy(
+                        routes = explicit.routes.ifEmpty { scope.routes },
+                        populations = explicit.populations.ifEmpty { scope.populations },
+                        studyTypes = explicit.studyTypes.ifEmpty { scope.studyTypes }
+                    )
+                }
                 val id = "C${sourceIndex + 1}.${index + 1}"
                 // Word normalization removes signs, decimal marks and percent symbols.
                 // Preserve legacy identities for ordinary prose, never merge distinct values.
@@ -200,6 +220,7 @@ internal object CombinedClaimSemantics {
                     profileUids = setOf(source.platformUid),
                     ancestryIds = source.ancestryIds.ifEmpty { setOf("contribution:$digest") },
                     extractionMethod = when {
+                        source.claimExtractionVersion >= 5 -> "SCOPED_EDITORIAL_CLAIM_V5"
                         source.claimExtractionVersion >= 4 -> "EDITORIAL_CLAIM_V4"
                         source.claimExtractionVersion >= 3 -> "MAPPED_EDITORIAL_PROPOSITION_V3"
                         source.claimExtractionVersion >= 2 -> "SCOPED_PROPOSITION_V2"

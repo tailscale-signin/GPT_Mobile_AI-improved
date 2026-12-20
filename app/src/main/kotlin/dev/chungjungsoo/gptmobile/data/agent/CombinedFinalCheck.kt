@@ -84,7 +84,7 @@ internal object CombinedFinalCheck {
         val checks = mutableListOf<CombinedAnswerCheck>()
         checks += duplicateStructureChecks(answer)
         if (AnswerCompletionChecks.conflictingRecommendations(answer)) {
-            checks += CombinedAnswerCheck("CONFLICTING_RECOMMENDATIONS", "CONSISTENCY", "FAIL", material = true, message = "Resolve opposite recommendations for the same action or state the conditions that distinguish them.")
+            checks += CombinedAnswerCheck("CONFLICTING_RECOMMENDATIONS", "CONSISTENCY", "FAIL", material = true, message = "Attribute opposing recommendations to their sources and state any conditions that distinguish them.")
         }
         dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck.failure(answer)?.let { failure ->
             checks += CombinedAnswerCheck(failure, "CONSISTENCY", "FAIL", material = true, message = "The stated result disagrees with the supplied operands. Recalculate the value or correct the comparison.")
@@ -127,7 +127,7 @@ internal object CombinedFinalCheck {
         val destinations = if (passages.isEmpty()) sentencesWithSpans(answer, scoped = scoped) else passages.filter { it.matches(answer) }.flatMap { sentencesWithSpans(answer, it.start, it.end, scoped) }
         if (passages.any { !it.matches(answer) }) checks += CombinedAnswerCheck("STALE_PASSAGE_REVISION", "PROVENANCE", "FAIL", true)
 
-        val sourceAssessments = inventory.associate { claim -> claim.id to CombinedEvidenceVerifier.assess(claim.id, claim.proposition, evidence, window = verification) }
+        val sourceAssessments = inventory.associate { claim -> claim.id to CombinedEvidenceVerifier.assessClaim(claim, evidence, verification) }
         val mappingClaims = inventory.flatMapTo(linkedSetOf()) { claim ->
             claim.candidateIds + claim.id + claim.canonicalId
         }
@@ -309,10 +309,10 @@ internal object CombinedFinalCheck {
         finalConflicts.candidates.forEach { conflict ->
             // Explicitly qualified disagreements are legitimate. Unresolved aligned
             // conflicts block checked publication without inventing a factual correction.
-            val explained = Regex("(?i)\\b(?:conflict|disagree|disputed|contradict|uncertain|unresolved|regional|varies|exceptions)\\b").containsMatchIn(conflict.leftText + " " + conflict.rightText)
+            val explained = Regex("(?i)\\b(?:conflicts?|conflicting|disagrees?|disagreement|disputed|contradicts?|contradictory|uncertain|unresolved|regional|varies|exceptions)\\b").containsMatchIn(conflict.leftText + " " + conflict.rightText)
             if (!explained) {
                 checks += CombinedAnswerCheck("FINAL_ALIGNED_CONFLICT:${conflict.leftClaimId}:${conflict.rightClaimId}", "CONFLICT", "FAIL", material = true, message = conflict.kind)
-                needs += CombinedVerificationNeed(conflict.leftClaimId, conflict.leftText + "\n" + conflict.rightText, "Resolve the aligned ${conflict.kind.lowercase()} conflict in the draft")
+                needs += CombinedVerificationNeed(conflict.leftClaimId, conflict.leftText + "\n" + conflict.rightText, "State the ${conflict.kind.lowercase()} disagreement explicitly and identify the source for each side without picking a winner")
             }
         }
         if (!finalConflicts.complete) checks += CombinedAnswerCheck("CONFLICT_SCAN_INCOMPLETE", "CONFLICT", "FAIL", material = true)

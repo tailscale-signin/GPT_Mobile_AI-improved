@@ -74,7 +74,7 @@ class CombinedSynthesisPlanner @Inject constructor(
         val profiles = settingRepository.fetchPlatformV2s()
         val preparedSources = withContext(Dispatchers.Default) {
             combinedSynthesisInputs(responses, runs, profiles.associate { it.uid to it.name }, accepted.context.requested.requestedModels, userMessage.content, requireComplete = false, recordScreening = pendingResponses.isEmpty())
-                .orEmpty().map { it.copy(claimExtractionVersion = if (accepted.context.requested.singlePass) 4 else it.claimExtractionVersion) }
+                .orEmpty().map { it.copy(claimExtractionVersion = 5) }
         }
         if (pendingResponses.isNotEmpty()) {
             // Preparation is local and bounded. It never drafts a user-visible answer,

@@ -22,6 +22,8 @@ internal data class CombinedConflictScan(
 
 /** Do not treat agreement among models as independent external evidence. */
 internal object CombinedConflictDetector {
+    private val citation = Regex("""(?i)https?://[^\s)]+|\bPMID\s*:?\s*\d{5,9}\b|\[\d+]""")
+
     fun scan(sources: List<CombinedModelResponse>, maxPairChecks: Long = 1_000_000L, maxCandidates: Int = Int.MAX_VALUE): CombinedConflictScan =
         CombinedOperationTrace.measure("conflict_scan") { scanClaims(sources, maxPairChecks, maxCandidates) }
 
@@ -32,10 +34,21 @@ internal object CombinedConflictDetector {
             val fingerprint: CombinedClaimMatcher.Fingerprint,
             val id: String
         )
-        val claims = sources.flatMapIndexed { sourceIndex, source ->
-            CombinedContentCoverage.sentences(CombinedContentCoverage.sourceCoverageText(source.content))
-                .mapIndexed { index, text -> Claim(source.platformUid, text, CombinedClaimMatcher.fingerprint(text), "C${sourceIndex + 1}.${index + 1}") }
-                .filter { it.text.length >= 16 }
+        val claims = if (sources.isNotEmpty() && sources.all { it.claimExtractionVersion >= 5 }) {
+            CombinedClaimSemantics.records(sources).mapNotNull { record ->
+                val text = record.proposition
+                // Publication identifiers are provenance, never competing measurements.
+                val comparison = citation.replace(text, " ")
+                if (comparison.isBlank()) return@mapNotNull null
+                val print = CombinedClaimMatcher.fingerprint(comparison)
+                Claim(record.occurrences.first().profileUid, text, print.copy(qualifiers = record.qualifiers), record.id)
+            }
+        } else {
+            sources.flatMapIndexed { sourceIndex, source ->
+                CombinedContentCoverage.sentences(CombinedContentCoverage.sourceCoverageText(source.content))
+                    .mapIndexed { index, text -> Claim(source.platformUid, text, CombinedClaimMatcher.fingerprint(text), "C${sourceIndex + 1}.${index + 1}") }
+                    .filter { it.text.length >= 16 }
+            }
         }
         val conflicts = mutableListOf<CombinedConflictCandidate>()
         // Clause parsing is independent of the comparison partner. Reuse it across

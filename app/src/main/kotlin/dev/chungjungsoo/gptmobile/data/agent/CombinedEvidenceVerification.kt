@@ -65,13 +65,13 @@ internal object CombinedEvidenceVerifier {
      * scope and unreadable sources. Text digests are checked before every lookup.
      */
     internal class Window {
-        private data class Key(val proposition: String, val digest: String, val cited: Boolean)
+        private data class Key(val proposition: String, val digest: String, val cited: Boolean, val scope: CombinedClaimQualifiers?)
         private val comparisons = LinkedHashMap<Key, PassageCheck>(64, 0.75f, true)
         var evaluations = 0
             private set
 
-        @Synchronized fun compare(proposition: String, excerpt: CombinedEvidenceExcerpt, cited: Boolean, compute: () -> PassageCheck): PassageCheck {
-            val key = Key(proposition, excerpt.digest, cited)
+        @Synchronized fun compare(proposition: String, excerpt: CombinedEvidenceExcerpt, cited: Boolean, scope: CombinedClaimQualifiers? = null, compute: () -> PassageCheck): PassageCheck {
+            val key = Key(proposition, excerpt.digest, cited, scope)
             comparisons[key]?.let { return it }
             evaluations++
             val check = compute()
@@ -126,8 +126,24 @@ internal object CombinedEvidenceVerifier {
     private val estimate = Regex("""(?i)\b(?:estimated?|approximately|roughly|projected|forecast|about\s+[0-9]+)\b""")
     private val inference = Regex("""(?i)\b(?:suggests?|implies|likely|probably|may(?!\s+[0-9])|might|could|infer(?:red)?)\b""")
 
-    fun assess(claimId: String, proposition: String, ledger: CombinedEvidenceLedger, citedIds: Set<String> = emptySet(), window: Window = Window()): CombinedEvidenceAssessment {
-        val target by lazy(LazyThreadSafetyMode.NONE) { CombinedClaimMatcher.fingerprint(proposition) }
+    fun assess(claimId: String, proposition: String, ledger: CombinedEvidenceLedger, citedIds: Set<String> = emptySet(), window: Window = Window()): CombinedEvidenceAssessment =
+        assessScoped(claimId, proposition, ledger, citedIds, window, null)
+
+    fun assessClaim(claim: CombinedClaimRecord, ledger: CombinedEvidenceLedger, window: Window = Window()): CombinedEvidenceAssessment =
+        assessScoped(claim.id, claim.proposition, ledger, emptySet(), window, claim.qualifiers.takeIf { claim.extractionMethod == "SCOPED_EDITORIAL_CLAIM_V5" })
+
+    private fun assessScoped(
+        claimId: String,
+        proposition: String,
+        ledger: CombinedEvidenceLedger,
+        citedIds: Set<String>,
+        window: Window,
+        scope: CombinedClaimQualifiers?
+    ): CombinedEvidenceAssessment {
+        val target by lazy(LazyThreadSafetyMode.NONE) {
+            val print = CombinedClaimMatcher.fingerprint(proposition)
+            if (scope == null) print else print.copy(qualifiers = scope)
+        }
         val edges = mutableListOf<CombinedSupportEdge>()
         val issues = linkedSetOf<String>()
         val supporting = linkedSetOf<String>()
@@ -138,7 +154,7 @@ internal object CombinedEvidenceVerifier {
             record.retainedExcerpts.forEach excerptLoop@{ excerpt ->
                 if (!excerpt.readable || researchHash(excerpt.text) != excerpt.digest) return@excerptLoop
                 val cited = record.id in citedIds
-                val comparison = window.compare(proposition, excerpt, cited) {
+                val comparison = window.compare(proposition, excerpt, cited, scope) {
                     comparePassage(proposition, target, excerpt.text, cited)
                 }
                 val relation = comparison.relation

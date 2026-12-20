@@ -97,8 +97,8 @@ internal fun ChatResponseSources(answer: String, events: List<ToolEvent>, conten
 
 /** Compact transparent provenance action beside the response's other actions. */
 @Composable
-internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifier: Modifier = Modifier) {
-    if (sources.isEmpty) return
+internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifier: Modifier = Modifier, showEmpty: Boolean = false) {
+    if (sources.isEmpty && !showEmpty) return
     var origin by remember(contentIdentity) { mutableStateOf<Offset?>(null) }
     var center by remember { mutableStateOf(Offset.Zero) }
     val label = pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size)

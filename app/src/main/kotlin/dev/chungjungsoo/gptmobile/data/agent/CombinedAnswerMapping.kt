@@ -109,9 +109,12 @@ internal object CombinedAnswerMappings {
             if (!evaluated) return@map CombinedMappedClaim(claim.id, claim.canonicalId, claim.candidateIds, claim.profileUids, "NOT_EVALUATED")
             val source = index.fingerprints.getValue(claim.proposition)
             // Qualifications that span several sentences cannot be detached by a split.
-            val qualified = source.negative || source.hedged || source.restrictions.isNotEmpty() || claim.qualifiers.uncertainty.isNotEmpty() || claim.qualifiers.outcome in setOf("NULL_EFFECT", "INSUFFICIENT_EVIDENCE")
+            val inheritedScope = claim.extractionMethod == "SCOPED_EDITORIAL_CLAIM_V5" && claim.qualifiers != source.qualifiers
+            val qualified = inheritedScope || source.negative || source.hedged || source.restrictions.isNotEmpty() || claim.qualifiers.uncertainty.isNotEmpty() || claim.qualifiers.outcome in setOf("NULL_EFFECT", "INSUFFICIENT_EVIDENCE")
             val clauses = if (qualified || claim.occurrences.any { it.tableCells.isNotEmpty() }) listOf(claim.proposition) else CombinedClaimClauses.spans(claim.proposition).map { it.comparisonText }.ifEmpty { listOf(claim.proposition) }
-            val clausePrints = clauses.associateWith { index.fingerprints[it] ?: CombinedClaimMatcher.fingerprint(it) }
+            val clausePrints = clauses.associateWith {
+                if (inheritedScope) source.copy(qualifiers = claim.qualifiers) else index.fingerprints[it] ?: CombinedClaimMatcher.fingerprint(it)
+            }
             val parts = clauses.map { text ->
                 val fingerprint = clausePrints.getValue(text)
                 val candidates = fingerprint.terms.flatMapTo(linkedSetOf()) { byTerm[it].orEmpty() }

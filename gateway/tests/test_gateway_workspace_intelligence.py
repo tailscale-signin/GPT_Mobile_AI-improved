@@ -160,17 +160,32 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
 
     def test_parallel_wave_cannot_overdraw_the_real_shared_dispatch_budget(self):
         from v14.engineering import EngineeringStore
-        from v14.execution_binding import ExecutionBindingError
+        from v14.execution_binding import ExecutionBindingError, ExecutionBindings, configured_route
         with tempfile.TemporaryDirectory() as root:
             runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
+                                      LLAMA_BASE='http://localhost:8080',
                                       durable_job_lock=threading.RLock(),
                                       _durable_connect=lambda: sqlite3.connect(Path(root) / 'budget.db'))
-            store = EngineeringStore(runtime)
+            store = EngineeringStore(runtime, now=lambda: 1000.)
             self.artifacts.store = store
-            self.job.update(state='IMPLEMENT', revision=2, _execution_lease='lease', _owner_epoch=5)
+            self.job.update(state='IMPLEMENT', revision=2, _execution_lease='lease', _owner_epoch=5,
+                            deadline=2000.)
             self.job['request']['execution_binding_id'] = 'selected'
             self.job['request']['execution_budget'] = {'model_calls': 4}
             def seed(db):
+                # This legacy job fixture still requires the real dispatch
+                # deadline, selected route and persisted binding checks.
+                ExecutionBindings.schema(db)
+                installation = db.execute("SELECT value FROM engineering_identity WHERE name='installation'").fetchone()[0]
+                route = configured_route(runtime, 'LLAMA')
+                binding = dict(binding_id='selected', provider_kind='LLAMA',
+                               gateway_installation_id=installation,
+                               backend_endpoint_identity=route['endpoint_identity'],
+                               runtime_config_revision=route['runtime_config_revision'],
+                               backend_connection_id=route['backend_connection_id'])
+                self.job['execution_binding'] = binding
+                db.execute('INSERT INTO engineering_bindings VALUES(?,?,?,?,?,?)',
+                           ('selected', 'owner', fingerprint(binding), 0, store.now(), canonical(binding)))
                 db.execute('INSERT INTO engineering_jobs VALUES(?,?,?,?,?,?,?,?,?)',
                            ('job-one', 'owner', 'request', 'digest', 'IMPLEMENT', 2, 0, 'lease', canonical(self.job)))
                 db.execute('INSERT INTO engineering_owner_epochs VALUES(?,?)', ('job-one', 5))
@@ -179,6 +194,17 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
                 store.record_model_attempt(self.job, {'attempt_id': 'cross-binding', 'binding_id': 'other',
                     'state': 'DISPATCHED', 'dispatched': True, 'reserved_tokens': 1})
             self.assertEqual('EXECUTION_ATTEMPT_CHANGED', changed.exception.code)
+            self.assertEqual([], store.model_attempts('job-one'))
+            attempt = dict(attempt_id='blocked', binding_id='selected', state='DISPATCHED',
+                           dispatched=True, reserved_tokens=1)
+            with self.assertRaises(ExecutionBindingError) as expired:
+                store.record_model_attempt(dict(self.job, deadline=store.now()), attempt)
+            self.assertEqual('EXECUTION_DEADLINE_EXPIRED', expired.exception.code)
+            store.tx(lambda db: db.execute("UPDATE engineering_bindings SET revoked=1 WHERE id='selected'"))
+            with self.assertRaises(ExecutionBindingError) as revoked:
+                store.record_model_attempt(self.job, attempt)
+            self.assertEqual('EXECUTION_BINDING_UNAVAILABLE', revoked.exception.code)
+            store.tx(lambda db: db.execute("UPDATE engineering_bindings SET revoked=0 WHERE id='selected'"))
             self.assertEqual([], store.model_attempts('job-one'))
             barrier = threading.Barrier(3)
             def model(job, role, evidence):

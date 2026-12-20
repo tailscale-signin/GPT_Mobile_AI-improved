@@ -1359,7 +1359,7 @@
 "gateway/tests/test_gateway_v14_engineering_memory.py":"6e970358024d9c3ced3a5d3b416a3ca833397a94",
 "gateway/tests/test_gateway_workspace_evidence.py":"225ad6d6eb1abd48cb8019fe12192f1e0c98898f",
 "gateway/tests/test_gateway_workspace_guidance.py":"570307abdfd9fe8ac3d8f990a1e01e220dd83c09",
-"gateway/tests/test_gateway_workspace_intelligence.py":"fb1dd30338852db8a99238ea773a6df5bc0f3ddc",
+"gateway/tests/test_gateway_workspace_intelligence.py":"85e6e1fba9984025c37bd4ed4f6c82a24887d30e",
 "gateway/tests/test_qualification_capture.py":"886cf0012e63e7d6c58819cef500a8763ef7d46d",
 "gateway/v14/activity.py":"4f58a8df3faf0d9da6db9998d389413e30090aa0",
 "gateway/v14/agent_runs.py":"df11f8e0a9ab2d10926dca1006e45e5a3637a6f6",

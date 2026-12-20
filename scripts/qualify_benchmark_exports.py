@@ -701,6 +701,17 @@ def readiness_scope_and_time_valid(readiness):
             and 0 <= started <= finished <= 2**63 - 1)
 
 
+def readiness_run_time_valid(run, readiness):
+    """Known run bounds must contain the complete readiness interval."""
+    started, finished = readiness["startedAt"], readiness["finishedAt"]
+    if "startedAt" in run:
+        bound = run["startedAt"]
+        if type(bound) is not int or not 0 <= bound <= started:
+            return False
+    bound = run.get("endedAt")
+    return bound is None or type(bound) is int and finished <= bound <= 2**63 - 1
+
+
 def readiness_terminal_evidence(run):
     """Recompute full readiness from serialized checks and fresh probe receipts."""
     readiness = run.get("readiness")
@@ -712,7 +723,8 @@ def readiness_terminal_evidence(run):
             or readiness.get("policy") == "benchmark-readiness-quick-retest-v1"
             or readiness.get("executionPolicy") != run.get("executionPolicy")
             or readiness.get("rootFailure") is not None
-            or not readiness_scope_and_time_valid(readiness)):
+            or not readiness_scope_and_time_valid(readiness)
+            or not readiness_run_time_valid(run, readiness)):
         return False
     required, checks = readiness.get("requiredCheckIds"), readiness.get("checks")
     if (not isinstance(required, list) or not required
@@ -1476,6 +1488,7 @@ def observed_qualification_digest(run):
     projection = {
         "samples": [sample_qualification_projection(sample) for sample in run.get("samples", [])],
         "readiness": evidence,
+        "runTimeBounds": {field: run[field] for field in ("startedAt", "endedAt") if field in run},
         "outputBudgetPolicy": run.get("outputBudgetPolicy"),
     }
     encoded = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
@@ -1767,7 +1780,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v5",
-            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v7",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v8",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,

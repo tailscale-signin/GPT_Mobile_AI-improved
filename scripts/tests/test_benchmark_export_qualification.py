@@ -1604,6 +1604,30 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             self.assertTrue(qualification.readiness_terminal_evidence(run))
             self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_readiness_interval_must_fit_recorded_run_bounds(self):
+        for field, value in (
+                ("startedAt", 2), ("startedAt", -1), ("startedAt", True),
+                ("startedAt", None), ("startedAt", 1.0), ("startedAt", "1"),
+                ("endedAt", 1), ("endedAt", -1), ("endedAt", True),
+                ("endedAt", 2.0), ("endedAt", "2"), ("endedAt", 2**63)):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                original = qualification.observed_qualification_digest(run)
+                run[field] = value
+                self.assertFalse(qualification.readiness_terminal_evidence(run))
+                self.assertNotEqual(original, qualification.observed_qualification_digest(run))
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for bounds in ({}, {"startedAt": 0}, {"endedAt": None},
+                       {"startedAt": 1, "endedAt": 2}, {"startedAt": 0, "endedAt": 3}):
+            reports = copy.deepcopy(self.three)
+            run = reports[1]["runs"][0]
+            run.update(bounds)
+            self.assertTrue(qualification.readiness_terminal_evidence(run))
+            self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_readiness_rejects_contradictory_passing_probe_grades_and_truncation(self):
         for index in range(4):
             for field, value in (

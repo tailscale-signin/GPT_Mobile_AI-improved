@@ -204,7 +204,7 @@ internal fun benchmarkQuickRetestSource(
     // Inconsistent wall-clock bounds cannot create fresh setup authority
     // through subtraction or expiry overflow.
     if (source.startedAt < 0 ||
-        receipt.startedAt < 0 ||
+        receipt.startedAt < source.startedAt ||
         captured < maxOf(source.startedAt, receipt.startedAt) ||
         source.endedAt?.let { it < captured || it > now } == true ||
         now < captured ||

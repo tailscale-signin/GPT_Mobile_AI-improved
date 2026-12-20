@@ -142,6 +142,7 @@ class BenchmarkQuickRetestTest {
         val invalid = listOf(
             old.copy(startedAt = -1),
             old.copy(startedAt = 201),
+            old.copy(startedAt = 101),
             old.copy(readiness = receipt.copy(startedAt = -1)),
             old.copy(readiness = receipt.copy(startedAt = 201)),
             old.copy(readiness = receipt.copy(finishedAt = -1))

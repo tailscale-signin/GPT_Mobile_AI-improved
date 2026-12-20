@@ -66,17 +66,27 @@ internal fun ChatStartupGitHubSheet(
     toolConnections: ToolConnectionsViewModel = hiltViewModel()
 ) {
     val tools by toolConnections.uiState.collectAsStateWithLifecycle()
+    val defaults: GitHubWorkspaceViewModel = hiltViewModel(key = "startup_github_defaults")
     var selectedConnectionUid by rememberSaveable(selectedContext?.connectionUid) { mutableStateOf(selectedContext?.connectionUid) }
+    var defaultsLoaded by rememberSaveable(selectedContext?.connectionUid) { mutableStateOf(false) }
     var choosingAccount by rememberSaveable { mutableStateOf(false) }
     val candidates = gitHubModeConnections(tools)
     LaunchedEffect(toolConnections) { toolConnections.refresh() }
+    LaunchedEffect(defaults, selectedContext?.connectionUid) {
+        if (!defaultsLoaded) {
+            if (selectedContext == null) selectedConnectionUid = defaults.lastConnectionUid()
+            defaultsLoaded = true
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = Modifier.testTag("startup_github_sheet")
     ) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
-            if (choosingAccount) {
+            if (!defaultsLoaded) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (choosingAccount) {
                 StartupGitHubAccounts(
                     state = tools,
                     connections = candidates,
@@ -129,7 +139,9 @@ internal fun ChatStartupGitHubSheet(
                             viewModel = workspace,
                             onSelected = { context ->
                                 // Recheck the live connection inventory at the actual click.
-                                if (gitHubModeConnection(toolConnections.uiState.value, connection.connectionUid) != null) onSelected(context)
+                                if (gitHubModeConnection(toolConnections.uiState.value, connection.connectionUid) != null) {
+                                    workspace.confirmStartupWorkspace(context) { onSelected(context) }
+                                }
                             },
                             onDismiss = onDismiss,
                             onChooseAccount = { choosingAccount = true },

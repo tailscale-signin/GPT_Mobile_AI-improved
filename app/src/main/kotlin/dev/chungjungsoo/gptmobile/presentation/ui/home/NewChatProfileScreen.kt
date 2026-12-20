@@ -61,8 +61,6 @@ import dev.chungjungsoo.gptmobile.data.pricing.priceContextKey
 import dev.chungjungsoo.gptmobile.data.readiness.ConfiguredInferenceRoute
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
-import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl
-import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ProfileLabelChip
 import dev.chungjungsoo.gptmobile.presentation.common.ProfileSearchField
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -147,7 +145,6 @@ internal fun NewChatProfileScreen(
     var detailsUid by rememberSaveable { mutableStateOf<String?>(null) }
     var detailsRoute by rememberSaveable { mutableStateOf<ConfiguredInferenceRoute?>(null) }
     var detailsContext by rememberSaveable { mutableStateOf<String?>(null) }
-    var privacySettingsOpen by rememberSaveable { mutableStateOf(false) }
     val filter = ProfileFilter.entries.firstOrNull { it.name == filterName } ?: ProfileFilter.ALL
     val sort = ProfileSort.entries.firstOrNull { it.name == sortName } ?: ProfileSort.FAVORITES
     val labels = remember(profiles) { collectReusableProfileLabels(profiles.map { it.labels }) }
@@ -288,14 +285,6 @@ internal fun NewChatProfileScreen(
                     if (profiles.none { it.enabled }) {
                         TextButton(onClick = onManageProfiles) { Text("Add or enable an AI profile") }
                     }
-                    NewChatPrivacyControl(
-                        selected = privacySelected,
-                        enabled = !creating,
-                        onChanged = viewModel::setPrivacyMode,
-                        tag = "new_chat_privacy_mode",
-                        modifier = Modifier.align(Alignment.End),
-                        onSettings = { privacySettingsOpen = true }
-                    )
                     Button(
                         onClick = { viewModel.start(onCreated) },
                         enabled = canStart,
@@ -453,7 +442,7 @@ internal fun NewChatProfileScreen(
                             detailsUid = profile.uid
                         },
                         gatewayAvailability = gatewayAvailability[profile.uid],
-                        animateGateway = profile.uid in visibleKeys && !optionsOpen && !sortOpen && !primaryOpen && !privacySettingsOpen && details == null,
+                        animateGateway = profile.uid in visibleKeys && !optionsOpen && !sortOpen && !primaryOpen && details == null,
                         onFocus = { focused ->
                             if (focused) {
                                 focusedUid = profile.uid
@@ -469,7 +458,6 @@ internal fun NewChatProfileScreen(
             }
         }
     }
-    if (privacySettingsOpen) NewChatPrivacyOptions { privacySettingsOpen = false }
     if (optionsOpen) {
         dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet(onDismissRequest = { optionsOpen = false }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

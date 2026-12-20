@@ -138,6 +138,7 @@ internal fun ChatStartupOverlay(
     modifier: Modifier = Modifier
 ) {
     var githubSheet by rememberSaveable { mutableStateOf(false) }
+    var privacyOptions by rememberSaveable { mutableStateOf(false) }
     if (state.destination && state.progress < 0.65f) {
         Box(
             modifier.graphicsLayer { alpha = (1f - state.progress / 0.65f).coerceIn(0f, 1f) }
@@ -181,11 +182,23 @@ internal fun ChatStartupOverlay(
                             TextButton(onClick = model::openChatModelDialog, enabled = state.interactive) { Text("Chat options") }
                         }
                     },
+                    privacyContent = {
+                        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
+                            selected = state.selection.privacySelected,
+                            enabled = state.interactive,
+                            onChanged = model::setComposerPrivacy,
+                            tag = "new_chat_privacy_mode",
+                            onSettings = { privacyOptions = true }
+                        )
+                    },
                     profileModifier = Modifier.onGloballyPositioned { if (state.visible) state.geometry.source = it.boundsInRoot() }
                         .graphicsLayer { alpha = if (state.progress > 0f && state.hasProfileFlight) 0f else 1f }
                 )
             }
         }
+    }
+    if (privacyOptions && state.visible) {
+        dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions { privacyOptions = false }
     }
     if (githubSheet && state.visible && !state.selection.privacySelected && state.selection.mode == NewChatType.GITHUB) {
         state.selection.profileUids.singleOrNull()?.let { profileUid ->

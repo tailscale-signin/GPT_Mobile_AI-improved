@@ -727,21 +727,27 @@ fun HomeScreen(
                             onAddGroupClick = { showAddGroupDialog = true },
                             onRenameGroup = homeViewModel::renameFavoriteGroup,
                             onDeleteGroup = homeViewModel::deleteFavoriteGroup,
-                            onFavoriteClick = { message -> homeViewModel.openFavorite(message) {
-                                toolsOnOpen = false
-                                highlightOnOpen = false
-                                selectedDetailMessage = it
-                            } },
-                            onHighlight = { message -> homeViewModel.openFavorite(message) {
-                                toolsOnOpen = false
-                                highlightOnOpen = true
-                                selectedDetailMessage = it
-                            } },
-                            onTools = { message -> homeViewModel.openFavorite(message) {
-                                toolsOnOpen = true
-                                highlightOnOpen = false
-                                selectedDetailMessage = it
-                            } },
+                            onFavoriteClick = { message ->
+                                homeViewModel.openFavorite(message) {
+                                    toolsOnOpen = false
+                                    highlightOnOpen = false
+                                    selectedDetailMessage = it
+                                }
+                            },
+                            onHighlight = { message ->
+                                homeViewModel.openFavorite(message) {
+                                    toolsOnOpen = false
+                                    highlightOnOpen = true
+                                    selectedDetailMessage = it
+                                }
+                            },
+                            onTools = { message ->
+                                homeViewModel.openFavorite(message) {
+                                    toolsOnOpen = true
+                                    highlightOnOpen = false
+                                    selectedDetailMessage = it
+                                }
+                            },
                             onCopy = { message, markdown ->
                                 homeViewModel.openFavorite(message) { full ->
                                     homeScope.launch { copyFavorite(context, full, markdown) }
@@ -883,7 +889,9 @@ fun HomeScreen(
             val tools = if (!runId.isNullOrBlank() && retainMarks == true) {
                 remember(detailMessage.chatId, runId) { homeViewModel.favoriteTools(detailMessage.chatId, runId) }
                     .collectAsStateWithLifecycle(initialValue = emptyList()).value
-            } else emptyList()
+            } else {
+                emptyList()
+            }
             FavoriteDetailDialog(
                 persistent = retainMarks,
                 tools = tools,

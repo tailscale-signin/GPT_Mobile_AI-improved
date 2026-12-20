@@ -84,8 +84,10 @@ internal fun GitHubDecisionQueue(decisions: List<GitHubChatDecision>, content: @
         decisions.forEach { decision ->
             key(decision.id) {
                 val editor = rememberSaveableStateHolder()
-                if (decision.id == active.id) editor.SaveableStateProvider(decision.id) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalQuestionHeader provides header) { content(decision) }
+                if (decision.id == active.id) {
+                    editor.SaveableStateProvider(decision.id) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalQuestionHeader provides header) { content(decision) }
+                    }
                 }
             }
         }
@@ -133,8 +135,11 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
                 val header = LocalQuestionHeader.current
-                if (header != null) header()
-                else Text(if (decision.answer == null) "1 of 1" else "Choice saved", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                if (header != null) {
+                    header()
+                } else {
+                    Text(if (decision.answer == null) "1 of 1" else "Choice saved", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                }
             }
             if (compact) {
                 TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("github_decision_details")) {
@@ -214,11 +219,13 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                         minLines = 2,
                         maxLines = 5,
                         supportingText = {
-                            Text(when {
-                                revisionInput -> "Enter one revision, for example main or v1.0."
-                                selected?.let { decision.options.getOrNull(it)?.enterValue == false } == true && answer.isNotBlank() -> "Only the selected option will be sent."
-                                else -> "Waiting for your answer"
-                            })
+                            Text(
+                                when {
+                                    revisionInput -> "Enter one revision, for example main or v1.0."
+                                    selected?.let { decision.options.getOrNull(it)?.enterValue == false } == true && answer.isNotBlank() -> "Only the selected option will be sent."
+                                    else -> "Waiting for your answer"
+                                }
+                            )
                         }
                     )
                 }

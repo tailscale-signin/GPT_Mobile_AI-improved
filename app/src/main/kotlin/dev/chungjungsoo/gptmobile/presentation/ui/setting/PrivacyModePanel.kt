@@ -224,7 +224,7 @@ private fun PrivacyDisclosure(title: String, detail: String, tag: String, conten
 }
 
 @Composable
-private fun PrivateTermsEditor(viewModel: PrivacyModeViewModel) {
+internal fun PrivateTermsEditor(viewModel: PrivacyModeViewModel) {
     PrivateConversationScreenProtection(true)
     var terms by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }

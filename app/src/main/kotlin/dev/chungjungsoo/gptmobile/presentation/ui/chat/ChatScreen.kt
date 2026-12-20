@@ -1648,16 +1648,6 @@ private fun ChatScreenContent(
                             requested = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.selected("test_integration").toolCalls
                         )
                     }
-                    val locked = chatRoom.id > 0 && (chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled)
-                    val emptyTextChat = chatRoom.conversationMode == ConversationMode.STANDARD &&
-                        chatToolConfig.github == null &&
-                        chatToolConfig.combined == null &&
-                        chatToolConfig.research?.researchToggle != true &&
-                        groupedMessages.userMessages.isEmpty() &&
-                        !hasOlderHistory &&
-                        !hasNewerHistory &&
-                        pendingPrompts.isEmpty()
-                    val editPrivacy = startup.visible || emptyTextChat
                     PromptDeliveryBar(
                         model = chatViewModel,
                         chatId = chatRoom.id,
@@ -1671,19 +1661,6 @@ private fun ChatScreenContent(
                         onClose = ::returnToAnswer
                     )
                     ChatInputBox(
-                        privacyAction = if (isLoaded && (locked || editPrivacy || onNewPrivateChat != null)) {
-                            {
-                                dev.chungjungsoo.gptmobile.presentation.common.ComposerPrivacyControl(
-                                    selected = if (startup.visible) startup.selection.privacySelected else chatRoom.privacyModeLocked,
-                                    locked = locked,
-                                    enabled = if (startup.visible) startup.interactive else isIdle && sendPreparation.isEmpty(),
-                                    onChanged = chatViewModel::setComposerPrivacy,
-                                    onNewPrivateChat = onNewPrivateChat.takeUnless { editPrivacy || locked }
-                                )
-                            }
-                        } else {
-                            null
-                        },
                         outsideAction = if (combinedChat) {
                             {
                                 SourceStructureButton(structureEnabled) { next ->

@@ -113,7 +113,13 @@ internal fun FavoriteReader(message: MessageV2, persistent: Boolean, tools: List
                         if (tools.isEmpty()) Text("No recorded tools for this reply.")
                         // Never expose raw arguments, credentials or result payloads in a saved card.
                         tools.forEach { event ->
-                            val status = if (event.isError) "Failed" else if (event.completedAt != null) "Completed" else "Recorded"
+                            val status = if (event.isError) {
+                                "Failed"
+                            } else if (event.completedAt != null) {
+                                "Completed"
+                            } else {
+                                "Recorded"
+                            }
                             Text("${friendlyToolActivity(event.toolName)} · $status", style = MaterialTheme.typography.bodyMedium)
                         }
                     }

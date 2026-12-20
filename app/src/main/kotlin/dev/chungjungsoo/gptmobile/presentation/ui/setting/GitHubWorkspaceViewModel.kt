@@ -662,6 +662,15 @@ class GitHubWorkspaceViewModel @Inject constructor(
         return accepted
     }
 
+    suspend fun lastConnectionUid(): String? = store.lastConnectionUid()
+
+    fun confirmStartupWorkspace(expected: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext, onConfirmed: () -> Unit) = work {
+        val current = _state.value
+        check(current.matchesStartupWorkspace(expected)) { "The selected workspace changed. Review it before continuing." }
+        rememberSelectedWorkspace()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { onConfirmed() }
+    }
+
     fun useInChats() = work {
         val state = _state.value
         state.connection?.let { store.set(it.connectionUid, state.selection) }
@@ -1097,3 +1106,13 @@ class GitHubWorkspaceViewModel @Inject constructor(
 
 internal fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.takeUnless { it.toString() == "null" }?.content.orEmpty()
 internal fun JsonObject.flag(key: String): Boolean = (get(key) as? JsonPrimitive)?.booleanOrNull == true
+
+internal fun GitHubWorkspaceState.matchesStartupWorkspace(expected: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext): Boolean {
+    val selected = selection ?: return false
+    return connection?.connectionUid == expected.connectionUid &&
+        selected.owner == expected.owner &&
+        selected.repo == expected.repo &&
+        selected.ref == expected.ref &&
+        headSha == expected.commitSha &&
+        composerReadiness == dev.chungjungsoo.gptmobile.data.github.GitHubComposerReadiness.READY
+}

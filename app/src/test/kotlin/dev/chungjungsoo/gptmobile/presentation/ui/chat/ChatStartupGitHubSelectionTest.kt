@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.github.GitHubComposerReadiness
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceState
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.matchesStartupWorkspace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -100,6 +101,16 @@ class ChatStartupGitHubSelectionTest {
         assertEquals("feature/next", context.ref)
         assertEquals("b".repeat(40), context.commitSha)
         assertEquals(2345L, context.observedAtMillis)
+    }
+
+    @Test fun confirmationRequiresTheSameAccountRepositoryBranchAndHead() {
+        val context = requireNotNull(startupGitHubContext(ready, "selected-account", "profile"))
+        assertTrue(ready.matchesStartupWorkspace(context))
+        assertFalse(ready.copy(connection = connection.copy(connectionUid = "other")).matchesStartupWorkspace(context))
+        assertFalse(ready.copy(selection = GitHubRepositoryContext("owner", "repository", "other")).matchesStartupWorkspace(context))
+        assertFalse(ready.copy(headSha = "b".repeat(40)).matchesStartupWorkspace(context))
+        assertFalse(ready.copy(composerReadiness = GitHubComposerReadiness.REFRESH_REQUIRED).matchesStartupWorkspace(context))
+        assertFalse(ready.copy(selection = null).matchesStartupWorkspace(context))
     }
 
     @Test fun absentObservationTimeIsPreservedWithoutInventingFreshness() {

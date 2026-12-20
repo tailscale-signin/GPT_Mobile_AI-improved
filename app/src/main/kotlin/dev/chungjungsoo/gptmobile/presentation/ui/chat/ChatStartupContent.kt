@@ -103,7 +103,8 @@ internal fun ChatStartupContent(
     configurationContent: (@Composable () -> Unit)? = null,
     profileModifier: Modifier = Modifier,
     savingSelection: Boolean = false,
-    onRemoveUnavailable: (() -> Unit)? = null
+    onRemoveUnavailable: (() -> Unit)? = null,
+    privacyContent: (@Composable () -> Unit)? = null
 ) {
     val motionEnabled = startupMotionEnabled(animate)
     val fontScale = LocalDensity.current.fontScale
@@ -228,6 +229,7 @@ internal fun ChatStartupContent(
                 }
             }
             configurationContent?.invoke()
+            privacyContent?.invoke()
         }
     }
 }

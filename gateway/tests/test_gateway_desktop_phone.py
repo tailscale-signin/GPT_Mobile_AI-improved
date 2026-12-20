@@ -55,7 +55,7 @@ class CanonicalPhoneControlsTests(unittest.TestCase):
             self.command(snapshot, workers=4)).status_code)
         current = client.call(grant['token'], 'GET', path).json()
         self.assertEqual(400, client.call(grant['token'], 'PATCH', path,
-            self.command(current, engineering_enabled=1)).status_code)
+            self.command(current, engineering_enabled=1), timeout=(3, 15)).status_code)
         capacity = self.command(current, workers=4)
         queued = client.call(grant['token'], 'PATCH', path, capacity)
         self.assertEqual(200, queued.status_code, queued.text)

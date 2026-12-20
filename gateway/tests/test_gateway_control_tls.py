@@ -62,11 +62,11 @@ class PairedControlTlsTests(unittest.TestCase):
                 'X-Gateway-Device-Time': stamp, 'X-Gateway-Device-Nonce': nonce,
                 'X-Gateway-Device-Signature': signature}
 
-    def call(self, token, method, path, value=None, headers=None):
+    def call(self, token, method, path, value=None, headers=None, timeout=(3, 5)):
         body = json.dumps(value, separators=(',', ':')).encode() if value is not None else b''
         return self.client.request(method, self.control.endpoint + path, data=body,
                                    headers=headers or self.headers(token, method, path, body),
-                                   verify=self.certificate, timeout=(3, 5), allow_redirects=False)
+                                   verify=self.certificate, timeout=timeout, allow_redirects=False)
 
     def pair(self):
         invitation = self.control.local('control-pairing-create', {

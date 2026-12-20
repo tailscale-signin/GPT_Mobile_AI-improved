@@ -22,6 +22,16 @@ internal data class SearchTransportFailure(val code: String, val phase: String, 
     }
 }
 
+/** A reused observation can carry a real deadline, but cannot restart its local timer. */
+internal fun searchCooldownDeadline(outcome: String, observedAt: Long, serverRetryAt: Long?, newDispatch: Boolean): Long? {
+    if (outcome !in setOf("authentication_failed", "rate_limited", "challenge", "cooldown")) return null
+    val remote = serverRetryAt?.takeIf { it > observedAt }
+    if (!newDispatch) return remote
+    val delay = if (outcome == "authentication_failed") 300_000L else 60_000L
+    val local = observedAt.coerceAtMost(Long.MAX_VALUE - delay) + delay
+    return maxOf(remote ?: local, local)
+}
+
 internal fun searchFailureRetryable(code: String): Boolean = code in setOf(
     "DNS_FAILED",
     "DNS_RECOVERY",

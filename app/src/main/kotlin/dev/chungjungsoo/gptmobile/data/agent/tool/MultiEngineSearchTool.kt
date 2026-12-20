@@ -479,14 +479,11 @@ class MultiEngineSearchTool(
                 result.isError -> "failed"
                 else -> searchEvidenceOutcome(result)
             }
-            if (ready.effectiveCount > 0 &&
-                result.dispatched &&
-                !result.sharedResult &&
-                outcome in setOf("authentication_failed", "rate_limited", "challenge", "cooldown")
-            ) {
+            if (ready.effectiveCount > 0 && result.isError) {
                 val serverRetry = (providerPayload(result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
-                val until = maxOf(serverRetry ?: 0L, clock.millis() + if (outcome == "authentication_failed") 5 * 60_000L else 60_000L)
-                blockedUntil.merge(emptyKey(index), until) { prior, next -> maxOf(prior, next) }
+                searchCooldownDeadline(outcome, clock.millis(), serverRetry, result.dispatched && !result.sharedResult)?.let { until ->
+                    blockedUntil.merge(emptyKey(index), until) { prior, next -> maxOf(prior, next) }
+                }
             }
             if (!refill && ready.effectiveCount > 0) {
                 val key = emptyKey(index)

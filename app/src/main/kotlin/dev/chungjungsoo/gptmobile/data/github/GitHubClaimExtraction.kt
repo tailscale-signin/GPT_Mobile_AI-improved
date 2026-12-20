@@ -285,7 +285,12 @@ internal object GitHubClaimExtraction {
                 invalidKind = "NON_OBJECT"
                 val answer = parsed as? JsonObject ?: error("Claim extraction was not structured")
                 invalidKind = "SCHEMA_REJECTED"
-                GitHubClaimBatches.validate(answer, request) { validationStage = it }
+                val validated = GitHubClaimBatches.validate(answer, request) { validationStage = it }
+                if (!outputLimited && GitHubClaimBatches.needsRecommendationCorrection(validated, request)) {
+                    validationStage = "RECOMMENDATION_MAPPING"
+                    error("Recommendation criterion needs a sourced recommendation")
+                }
+                validated
             }.also { attempt.terminalFailure = null }
         } catch (cancelled: CancellationException) {
             throw cancelled

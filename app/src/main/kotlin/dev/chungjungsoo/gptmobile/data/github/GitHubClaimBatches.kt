@@ -34,7 +34,7 @@ internal object GitHubClaimBatches {
         return GitHubEvidenceBook.digest("github.claim-intent.v1|" + request.maxClaims + "|" + ids + "|" + intent)
     }
 
-    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+    internal val validationStages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
     internal val invalidKinds = setOf("INVALID_JSON", "NON_OBJECT", "SCHEMA_REJECTED")
 
     /** Encode arbitrary GitHub values as JSON text so strict providers can constrain every field. */
@@ -165,6 +165,7 @@ internal object GitHubClaimBatches {
             "CLAIM_RECORD" -> "Each fact or excerpt needs its exact receipt_id, JSON pointer and JSON-encoded value_json. Inferences need valid sources; not_measured needs a subject."
             "REQUIREMENT_MAP", "REQUIREMENT_IDS" -> "Use only the supplied requirement IDs, once per mapping. requirement_claims contains requirement_id and claim_indexes records."
             "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Map only a claim that answers that requirement."
+            "RECOMMENDATION_MAPPING" -> "A recommendation was mapped to observations alone. Preserve supported findings. Map advice to kind=recommendation with text and exact sources, or leave that criterion open."
             "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS" -> "acceptance contains requirement_id and groups records; each group has a role and an array of exact receipt IDs. Omit unsupported mappings."
             "QUESTIONS" -> "questions must be an array of strings; use an empty array when no question is needed."
             else -> if (kind == "NON_OBJECT") "Return one JSON object, not an array or scalar." else "Return one complete JSON object without surrounding prose or additional JSON values."
@@ -260,6 +261,25 @@ internal object GitHubClaimBatches {
             }
         }
         return JsonObject(combine(split) + mapOf("local_split_batches" to JsonPrimitive(split.size), "local_split_reason" to JsonPrimitive("VALID_CLAIM_OVERFLOW")))
+    }
+
+    /** A valid fact about a file is not itself advice. Never synthesize a claim locally. */
+    fun needsRecommendationCorrection(validated: JsonObject, request: Request): Boolean {
+        val coverage = validated["requirement_claims"] as? JsonObject ?: return false
+        val claims = validated["claims"] as? JsonArray ?: return false
+        if (coverage.isEmpty() || "Recommendations are clearly labeled" !in request.payload) return false
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject ?: return false
+        // One semantic correction at most. Keep partial findings if the model still has no advice.
+        if ("format_correction" in payload) return false
+        return (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { requirement ->
+            if (!requirement.string("text").startsWith("Recommendations are clearly labeled", true)) return@any false
+            val indexes = coverage[requirement.string("id")] as? JsonArray ?: return@any false
+            indexes.isNotEmpty() && indexes.all { index ->
+                val position = (index as? JsonPrimitive)?.intOrNull ?: return@all false
+                val claim = claims.getOrNull(position) as? JsonObject ?: return@all false
+                claim.string("kind") !in setOf("recommendation", "not_measured")
+            }
+        }
     }
 
     private fun validateOverflowSources(claim: JsonObject, request: Request) {

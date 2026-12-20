@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fbd60bab42e46355a7946cf2756ed064045c0242404893a1604316137ca1f07b",
+  "source_digest": "d7e81751d2f6798fbc10133661a5772d5df7961ad5c78ae170213cd4581a9811",
   "file_count": 4215,
-  "indexed_line_count": 757150,
+  "indexed_line_count": 757175,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 516,
-      "indexed_line_count": 99406
+      "indexed_line_count": 99431
     },
     {
       "id": "research",
@@ -9694,8 +9694,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "c917f13d406e32c138af91e6c9290a640d83f4f2588bc9d0beef1d388ef1dc91",
-      "indexed_lines": 331
+      "sha256": "a9883547800981b73c59aba996f9415d2693a4940eb0ba1b7ea71b01f904de8b",
+      "indexed_lines": 351
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimEvidence.kt",
@@ -9708,8 +9708,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimExtraction.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "e0cbb6126a07f66a95ad7be9aef5c0e4197b439958e1e8a25ad0b8417644d5ac",
-      "indexed_lines": 392
+      "sha256": "c268d8ed74176a9686ae5bdddccf7e6f84fd8f3733e1deab8dfd65db897c8d5d",
+      "indexed_lines": 397
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepair.kt",

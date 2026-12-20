@@ -14,6 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubClaimBatchesTest {
+    @Test fun observationsAloneTriggerOneRecommendationCorrectionWithoutInventingAdvice() {
+        val request = GitHubClaimBatches.Request(
+            """{"requirements":[{"id":"r","text":"Recommendations are clearly labeled and distinguish evidence from inference"}]}""",
+            setOf("r")
+        )
+        val fact = """{"kind":"fact","receipt_id":"r1","pointer":"/path","value":"Code.kt"}"""
+        fun batch(claim: String) = GitHubClaimBatches.validate(
+            Json.parseToJsonElement("""{"claims":[$claim],"requirement_claims":{"r":[0]}}""").jsonObject,
+            request
+        )
+        val facts = batch(fact)
+        assertTrue(GitHubClaimBatches.needsRecommendationCorrection(facts, request))
+        val repair = GitHubClaimBatches.withSchemaCorrection(request, "SCHEMA_REJECTED", "RECOMMENDATION_MAPPING")
+        assertTrue(repair.payload.contains("kind=recommendation"))
+        assertFalse(GitHubClaimBatches.needsRecommendationCorrection(facts, repair))
+        assertFalse(GitHubClaimBatches.needsRecommendationCorrection(batch("""{"kind":"not_measured","subject":"advice"}"""), request))
+        val advice = batch("""{"kind":"recommendation","text":"Review this file","sources":[$fact]}""")
+        assertFalse(GitHubClaimBatches.needsRecommendationCorrection(advice, request))
+    }
+
     @Test fun intentIdentityTracksTaskCandidateAndCriteriaButNotUnrelatedEvidence() {
         fun digest(payload: String, limit: Int = 8) =
             GitHubClaimBatches.intentDigest(GitHubClaimBatches.Request(payload, setOf("r"), limit))

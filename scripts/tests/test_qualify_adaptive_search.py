@@ -293,6 +293,48 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertIn('failed_fresh_reuse', report['violations'])
         self.assertEqual(29, report['ip39']['warmLookup']['PRO']['completed'])
 
+    def test_cold_metrics_exclude_trial_local_validation_failures(self):
+        receipt = self.event('PRO', 'direct')['searchEffort']
+        row = self.trials['PRO', 'direct', 0]
+        for key, value, gate in (
+                ('dispatchUnknown', 1, 'dispatch_budget_or_unknown'),
+                ('engineAttempts', 1, 'dispatch_budget_or_unknown'),
+                ('outputTarget', 1, 'policy_mismatch'),
+                ('acceptedWorkingContext', 1, 'context_disagreement'),
+                ('providerRequestEffort', 'FAST', 'provider_receipt_missing_or_mismatched'),
+                ('logicalQueries', 1, 'unexpected_search')):
+            with self.subTest(field=key):
+                previous = receipt[key]
+                receipt[key] = value
+                report = self.assess()
+                self.assertIn(gate, report['violations'])
+                self.assertEqual(29, report['levels']['PRO']['direct']['completed'])
+                cell = report['ip39']['cold']['PRO']['direct']
+                self.assertEqual(29, cell['completed'])
+                self.assertEqual(1, cell['measuredFailures'])
+                receipt[key] = previous
+        row['falseVerification'] = True
+        report = self.assess()
+        self.assertIn('verification_or_provider_failure', report['violations'])
+        self.assertEqual(29, report['ip39']['cold']['PRO']['direct']['completed'])
+        row['falseVerification'] = False
+        self.assertTrue(self.assess()['passed'])
+
+    def test_warm_metrics_exclude_trial_local_policy_failures(self):
+        receipt = self.event('PRO', 'lookup', warm=True)['searchEffort']
+        previous = receipt['outputTarget']
+        receipt['outputTarget'] = 1
+        report = self.assess()
+        self.assertIn('policy_mismatch', report['violations'])
+        self.assertIn('failed_fresh_reuse', report['violations'])
+        self.assertEqual(30, report['ip39']['cold']['PRO']['lookup']['completed'])
+        cell = report['ip39']['warmLookup']['PRO']
+        self.assertEqual(30, cell['planned'])
+        self.assertEqual(29, cell['completed'])
+        self.assertEqual(1, cell['measuredFailures'])
+        receipt['outputTarget'] = previous
+        self.assertTrue(self.assess()['passed'])
+
     def test_dispatch_and_policy_gates(self):
         self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
         self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096

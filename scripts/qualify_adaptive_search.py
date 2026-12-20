@@ -240,6 +240,7 @@ def assess(manifest, events):
     chats, environments, prompts = set(), set(), defaultdict(set)
     last = -1
     for n, row in enumerate(rows):
+        trial_errors_before = len(errors)
         level, work = row['effort'], row['workload']
         if not all(isinstance(row.get(k), str) and row[k].strip() for k in ('chat', 'profile', 'model', 'network', 'promptDigest')):
             errors.append('missing_binding')
@@ -281,7 +282,9 @@ def assess(manifest, events):
                     errors.append('insufficient_pro_evidence')
             if type(row.get('correct')) is not bool:
                 errors.append('ungraded_response')
-            if row.get('correct') is not True:
+            # A delivered, correct answer does not qualify a trial whose own
+            # admission, ordering, policy or dispatch evidence failed validation.
+            if row.get('correct') is not True or len(errors) != trial_errors_before:
                 success = False
             cells[level, work].append((success, duration, pages, row['contextLimit'] if whole(row.get('contextLimit')) else 0))
             paired_cold[work, row['repeat']][level] = (row.get('promptDigest'), success, duration)
@@ -291,11 +294,13 @@ def assess(manifest, events):
                     warm_review_errors.add('ungraded_warm_response')
                 elif row['warmCorrect'] is False:
                     warm_review_errors.add('incorrect_warm_response')
+                warm_errors_before = len(errors)
                 reused, delivered, warm_duration, when, warm_settled = read(row.get('reuseRunId'), level)
                 warm_sources = (reused.get('evidence') or {}).get('sourceCount')
                 # An engine-cache hit does not prove that page acquisition was avoided.
                 # Keep the same permission and require a typed positive source count.
-                warm_success = (delivered and bool(reused['cacheHits']) and not reused['physicalDispatches']
+                warm_success = (delivered and len(errors) == warm_errors_before
+                                and bool(reused['cacheHits']) and not reused['physicalDispatches']
                                 and not reused['pageAttempts'] and not reused['engineAttempts']
                                 and not reused['dispatchUnknown'] and reused['allowed'] == actual['allowed']
                                 and when > last and whole(warm_sources) and warm_sources > 0)

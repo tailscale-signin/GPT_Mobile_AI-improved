@@ -349,7 +349,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTestChecklist.kt":"6b20ae97a5a2c0f566ca1b713d561a41ebe5b0f9",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTransportWait.kt":"1f0e7bc22f83c95650d56126b34c598d711b8a6f",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt":"fcfd18b2b07e7ee9767916b2dd177496805b60cb",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt":"67a629f5c163b3b061de832a023b939c41c5e4fe",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt":"5146a3a244acb38963d13c342be511259dc7a597",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurement.kt":"69e788a58e580cefabc01b243cfe07602e46538d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkflowExecutionEvidence.kt":"024b751bba339ae8376f131be0d573569a0b1d9f",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt":"b3ae86917421c8b4add1351b5d85d42b0f4da7d7",

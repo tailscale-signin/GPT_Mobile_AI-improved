@@ -20,6 +20,56 @@ internal object GitHubVerificationCatalog {
 
     data class Reservation(val entries: List<JsonObject>, val coverage: JsonArray)
 
+    /** Prefer the explicit live refresh during extraction only. Never rewrite a claim or the ledger. */
+    fun currentReviewReceipts(receipts: Map<String, JsonObject>, now: Long): Map<String, JsonObject> {
+        val superseded = mutableSetOf<String>()
+        fun eligible(row: JsonObject): Boolean {
+            val args = row["arguments"] as? JsonObject ?: return false
+            val result = row["result"] as? JsonObject ?: return false
+            return (row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() == "github_pr" &&
+                args["action"] == JsonPrimitive("list") && args["verify_live"] == JsonPrimitive(true) &&
+                row["trusted"] == JsonPrimitive(true) && row["success"] == JsonPrimitive(true) &&
+                row["verification_eligible"] == JsonPrimitive(true) && row["immutable"] == JsonPrimitive(false) &&
+                result["complete"] == JsonPrimitive(true) && result["has_more"] == JsonPrimitive(false) &&
+                (result["pull_requests"] as? JsonArray)?.isNotEmpty() == true
+        }
+        val scope = listOf("binding", "repository", "epoch", "tool", "arguments", "repository_role")
+        for (fresh in receipts.values) {
+            if (fresh["repeat_reason"] != JsonPrimitive("MUTABLE_OBSERVATION_REFRESH") || !eligible(fresh)) continue
+            val timestamp = (fresh["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+            if (timestamp <= 0 || timestamp > now || now - timestamp > GitHubEvidencePolicy.MAX_AGE_MS) continue
+            for (previous in (fresh["previous_attempt_ids"] as? JsonArray).orEmpty()) {
+                val id = (previous as? JsonPrimitive)?.contentOrNull ?: continue
+                val old = receipts[id] ?: continue
+                val observed = (old["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+                if (observed <= 0 || observed >= timestamp || !eligible(old)) continue
+                if (scope.any { fresh[it] == null || fresh[it] != old[it] }) continue
+                // Preserve both sides of any actual change, including a reordered list.
+                if ((fresh["result"] as JsonObject)["pull_requests"] == (old["result"] as JsonObject)["pull_requests"]) {
+                    superseded += id
+                }
+            }
+        }
+        return if (superseded.isEmpty()) receipts else receipts.filterKeys { it !in superseded }
+    }
+
+    /** Only invalidate batches that actually cite a replaced receipt. */
+    fun citesSuperseded(batch: JsonObject, superseded: Set<String>): Boolean {
+        if (superseded.isEmpty()) return false
+        fun replaced(row: JsonObject) = (row["receipt_id"] as? JsonPrimitive)?.contentOrNull in superseded
+        return (batch["claims"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { claim ->
+            replaced(claim) || (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any(::replaced)
+        }
+    }
+
+    fun claimSelection(requirements: List<String>): String {
+        val general = "Address the listed requirement IDs only. Prioritize the smallest set of evidenced claims needed to answer them."
+        if (requirements.none { it.startsWith("Recommendations are clearly labeled", true) }) return general
+        return "$general Map the recommendation criterion to a separate kind=recommendation claim with actionable text and exact sources. " +
+            "File paths alone cannot satisfy it. Prefer the latest matching observation for current PR facts. " +
+            "Keep unrelated not_measured items out of supported findings. Leave unsupported criteria open."
+    }
+
     fun kind(row: JsonObject): Kind {
         (row["evidence_kind"] as? JsonPrimitive)?.contentOrNull?.let { stored -> Kind.entries.firstOrNull { it.name == stored }?.let { return it } }
         val tool = (row["tool"] as? JsonPrimitive)?.contentOrNull.orEmpty().githubOperationFamily()

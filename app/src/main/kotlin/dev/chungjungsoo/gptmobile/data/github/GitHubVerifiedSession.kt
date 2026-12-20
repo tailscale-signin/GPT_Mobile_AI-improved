@@ -3247,6 +3247,11 @@ internal class GitHubVerifiedSession(
         }
         val samePlan = saved != null && saved["context"] == JsonPrimitive(context) && saved["plan"] == JsonPrimitive(plan)
         val savedIndexes = if (samePlan) emptyMap() else GitHubClaimWindows.uniqueRequirementIndexes(savedRequirementIds)
+        val superseded = if (savedBatches.isNotEmpty() && GitHubRequestCompletion.interactionReview(task)) {
+            receipts.keys - GitHubVerificationCatalog.currentReviewReceipts(receipts, now()).keys
+        } else {
+            emptySet()
+        }
         val completed = MutableList<JsonObject?>(requests.size) { null }
         requests.forEachIndexed { index, request ->
             val priorIndex = if (samePlan) index else savedIndexes[request.requirementIds] ?: -1
@@ -3255,6 +3260,9 @@ internal class GitHubVerifiedSession(
             // plan can establish their identity; matching criterion IDs alone cannot.
             if (!samePlan && prior["extraction_intent"] != JsonPrimitive(batchIntents[index])) return@forEachIndexed
             val validated = runCatching { GitHubClaimBatches.validate(prior, request) }.getOrNull() ?: return@forEachIndexed
+            // A refresh already succeeded. Re-extract only the affected batch
+            // instead of publishing the old claim or scheduling another read.
+            if (GitHubVerificationCatalog.citesSuperseded(validated, superseded)) return@forEachIndexed
             // An unchanged plan establishes identity, but elapsed time can still
             // expire mutable observations while the process was stopped.
             // An explicit gap is a completed extraction step, never evidence. Repeating it
@@ -3555,7 +3563,14 @@ internal class GitHubVerifiedSession(
         val substantiveDraft = dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentation.candidate(draft, task)
         val groups = GitHubIssueRemediation.verificationWindow(task, issueWork, receipts, now(), evidence.semanticSteps()).chunked(GitHubClaimBatches.REQUIREMENTS_PER_BATCH)
         val criterionContracts = GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task, issueWork, evidence.semanticSteps())).associateBy { it.id }
-        val catalog by lazy { JsonArray(GitHubEvidencePolicy.catalog(receipts).reversed()) }
+        val catalog by lazy {
+            val candidates = if (GitHubRequestCompletion.interactionReview(task)) {
+                GitHubVerificationCatalog.currentReviewReceipts(receipts, now())
+            } else {
+                receipts
+            }
+            JsonArray(GitHubEvidencePolicy.catalog(candidates).reversed())
+        }
         val review = GitHubReviewComparison.plan(task, emptyList(), receipts)?.checkpoint
         val requests = groups.mapIndexed { index, requirements ->
             // Never replay a history-sized saved report into the extractor. Completed
@@ -3590,7 +3605,7 @@ internal class GitHubVerifiedSession(
                     put("review_state", it)
                     put("review_state_policy", "The retained decision, exact revision pair and comparison coverage are authoritative task state. Completed comparison prerequisites are distinct from pending source review. Do not ask for an already selected baseline or describe retained revisions as unavailable.")
                 }
-                put("claim_selection", "Address the listed requirement IDs only. Prioritize the smallest set of evidenced claims needed to answer them.")
+                put("claim_selection", GitHubVerificationCatalog.claimSelection(requirements))
                 put("catalog", JsonArray(selected))
                 put("criterion_evidence", reservation.coverage)
                 put("retained_receipts", receipts.size)

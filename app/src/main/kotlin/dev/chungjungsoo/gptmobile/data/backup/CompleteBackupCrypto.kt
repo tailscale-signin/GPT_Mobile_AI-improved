@@ -131,7 +131,7 @@ internal object CompleteBackupCrypto {
         val header = ByteArray(LEGACY_HEADER).also(data::readFully)
         val buffer = ByteBuffer.wrap(header)
         require(ByteArray(8).also(buffer::get).contentEquals(legacyMagic)) {
-            "Select a complete GPT Mobile backup."
+            "Select a complete Nexus AI backup."
         }
         val salt = ByteArray(16).also(buffer::get)
         val prefix = ByteArray(8).also(buffer::get)
@@ -162,7 +162,7 @@ internal object CompleteBackupCrypto {
         val header = ByteArray(PASSWORDLESS_HEADER).also(data::readFully)
         val buffer = ByteBuffer.wrap(header)
         require(ByteArray(8).also(buffer::get).contentEquals(passwordlessMagic)) {
-            "Select a passwordless encrypted GPT Mobile backup."
+            "Select a passwordless encrypted Nexus AI backup."
         }
         val prefix = ByteArray(8).also(buffer::get)
         val size = buffer.long

@@ -24,7 +24,7 @@ internal fun ResearchReportDocument.writePdf(output: OutputStream) {
         fun newPage(): PdfDocument.Page {
             val info = PdfDocument.PageInfo.Builder(612, 792, ++pageNumber).create()
             return pdf.startPage(info).apply {
-                canvas.drawText("GPT MOBILE AI    /    RESEARCH", 44f, 37f, label)
+                canvas.drawText("NEXUS AI    /    RESEARCH", 44f, 37f, label)
                 canvas.drawText(pageNumber.toString(), 540f, 37f, label)
                 canvas.drawLine(44f, 45f, 568f, 45f, label)
             }

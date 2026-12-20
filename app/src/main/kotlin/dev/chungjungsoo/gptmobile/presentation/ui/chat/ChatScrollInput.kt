@@ -41,6 +41,7 @@ internal class ChatBottomReturnIntent {
 internal class ChatScrollInput {
     var dragging by mutableStateOf(false)
     var pointerActive = false
+    var revealingQueue = false
     var userFlingActive by mutableStateOf(false)
         private set
     var modifier: Modifier = Modifier
@@ -80,15 +81,25 @@ internal fun rememberChatScrollInput(
     touchSlop: Float,
     roomId: Int = 0,
     bottomTolerancePx: Float = 1f,
+    followingAnswer: Boolean = false,
+    queueOpen: Boolean = false,
+    onRevealQueue: (() -> Unit)? = null,
     onDetach: () -> Unit,
     onFollow: () -> Unit
 ): ChatScrollInput {
     val input = remember(listState, touchSlop, roomId) { ChatScrollInput() }
     val density = LocalDensity.current.density.coerceAtLeast(0.01f)
     val gesture = remember(listState, touchSlop, roomId) { GitHubPromptAnchor(touchSlop, GitHubScrollMode.FOLLOW_BOTTOM) }
+    val following by rememberUpdatedState(followingAnswer)
+    val inspecting by rememberUpdatedState(queueOpen)
+    val revealQueue by rememberUpdatedState(onRevealQueue)
     val detach by rememberUpdatedState(onDetach)
     val follow by rememberUpdatedState(onFollow)
     fun followIfAtBottom() {
+        if (inspecting || input.revealingQueue) {
+            input.finishUserScroll()
+            return
+        }
         if (input.shouldFollowAtBottom(listState.layoutInfo.totalItemsCount > 0 && (!listState.canScrollForward || listState.gitHubDistanceToBottom() <= bottomTolerancePx))) {
             gesture.followBottom()
             input.dragging = false
@@ -157,20 +168,38 @@ internal fun rememberChatScrollInput(
                 input.dragging = false
                 input.finishUserScroll()
                 input.stopScroll()
+                input.revealingQueue = false
                 return Velocity.Zero
             }
         }
     }
-    input.modifier = remember(connection, gesture, input) {
-        Modifier.nestedScroll(connection).pointerInput(gesture) {
+    input.modifier = remember(connection, gesture, input, density) {
+        Modifier.nestedScroll(connection).pointerInput(gesture, density, bottomTolerancePx) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                // Sample the anchor once, before any nested-scroll callback. A fling that just
+                // reached the bottom, content reflow and the rest of that drag cannot open it.
+                val reveal = QueueRevealGesture(40f * density)
+                reveal.begin(following, !listState.canScrollForward || listState.gitHubDistanceToBottom() <= bottomTolerancePx, revealQueue != null)
                 input.pointerActive = true
+                input.revealingQueue = false
                 gesture.endGesture(cancelled = true)
                 var released = false
                 try {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.singleOrNull()
+                        if (change == null || change.id != down.id) {
+                            reveal.begin(false, false, false)
+                        } else {
+                            val delta = change.position - change.previousPosition
+                            if (reveal.drag(delta.x, delta.y) && following && !inspecting) {
+                                // Remaining callbacks for this pointer can precede recomposition.
+                                input.revealingQueue = true
+                                input.finishUserScroll()
+                                revealQueue?.invoke()
+                            }
+                        }
                     } while (event.changes.any { it.pressed })
                     released = true
                 } finally {

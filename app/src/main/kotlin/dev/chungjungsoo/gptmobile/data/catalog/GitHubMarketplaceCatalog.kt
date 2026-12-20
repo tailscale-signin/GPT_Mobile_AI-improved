@@ -103,7 +103,7 @@ object GitHubMarketplaceCatalog {
         McpPreset(
             id = "optional-$provider", name = name, description = description, category = category,
             commandOrUrl = "builtin://marketplace/$provider", alias = "places_${provider.replace('-', '_')}", iconName = provider,
-            author = "GPT Mobile · Android adapter", suggestedAuthType = "NONE", pricing = pricing,
+            author = "Nexus AI · Android adapter", suggestedAuthType = "NONE", pricing = pricing,
             requiredFields = if (provider in dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceCatalog.keyedProviders) listOf(credential) else emptyList(), toolCapabilities = tools,
             websiteUrl = docs,
             setupInstructions = "Download and install, complete any red required fields, then enable the plugin. " +
@@ -118,7 +118,7 @@ object GitHubMarketplaceCatalog {
         provider,
         McpPreset(
             id = "optional-$provider", name = name, description = description, category = McpCategory.PRODUCTIVITY,
-            commandOrUrl = "", alias = "guide_${provider.replace('-', '_')}", author = "GPT Mobile · integration plan",
+            commandOrUrl = "", alias = "guide_${provider.replace('-', '_')}", author = "Nexus AI · integration plan",
             iconName = "folder", websiteUrl = docs, documentationOnly = true,
             setupInstructions = "Documentation only. No executable Android plugin, MCP endpoint or offline dataset is installed."
         ),
@@ -133,7 +133,7 @@ object GitHubMarketplaceCatalog {
                 id = "optional-universal-marketplace", name = "Universal Marketplace",
                 description = "Prepare Facebook, eBay, Craigslist and Kijiji searches. Native saved searches and bookmarks; no AI, API key or computer required.",
                 category = McpCategory.SEARCH, commandOrUrl = "builtin://marketplace/universal-marketplace",
-                alias = "universal_marketplace", iconName = "shopping", author = "GPT Mobile · Android adapter",
+                alias = "universal_marketplace", iconName = "shopping", author = "Nexus AI · Android adapter",
                 suggestedAuthType = "NONE", pricing = McpPricingType.FREE,
                 toolCapabilities = listOf("search: prepare external searches; no automatic listing retrieval"),
                 setupInstructions = "Enable the plugin, choose sources and location, then open Marketplace. Search actions are not retrieved listings. Automatic retrieval and alerts are unavailable."
@@ -243,7 +243,7 @@ object GitHubMarketplaceCatalog {
             McpPreset(
                 id = "optional-mapbox", name = "Mapbox Geospatial MCP", description = "Download a setup package for Mapbox's hosted geospatial tools.",
                 category = McpCategory.SEARCH, commandOrUrl = "https://mcp.mapbox.com/mcp", alias = "places_mapbox",
-                author = "Mapbox · GPT Mobile setup", iconName = "mapbox", suggestedAuthType = "OAUTH",
+                author = "Mapbox · Nexus AI setup", iconName = "mapbox", suggestedAuthType = "OAUTH",
                 pricing = McpPricingType.FREE_WITH_SIGNUP, websiteUrl = "https://github.com/mapbox/mcp-server",
                 requiredFields = listOf("Mapbox account and supported OAuth registration"),
                 toolCapabilities = listOf("Discover available geospatial tools after sign-in"),
@@ -257,7 +257,7 @@ object GitHubMarketplaceCatalog {
             McpPreset(
                 id = "optional-geoapify", name = "Geoapify MCP", description = "Download a setup package for hosted geocoding, places and routing tools.",
                 category = McpCategory.SEARCH, commandOrUrl = "https://api.geoapify.com/v1/mcp", alias = "places_geoapify",
-                author = "Geoapify · GPT Mobile setup", iconName = "location", pricing = McpPricingType.FREE_WITH_SIGNUP,
+                author = "Geoapify · Nexus AI setup", iconName = "location", pricing = McpPricingType.FREE_WITH_SIGNUP,
                 websiteUrl = "https://apidocs.geoapify.com/docs/mcp/", requiredEndpointQueryParameter = "apiKey",
                 requiredFields = listOf("Geoapify API key in the endpoint apiKey parameter"),
                 toolCapabilities = listOf("Discover provider geocoding, places and routing tools"),

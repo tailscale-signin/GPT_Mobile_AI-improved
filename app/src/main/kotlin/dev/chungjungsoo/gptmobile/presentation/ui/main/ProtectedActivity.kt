@@ -98,7 +98,7 @@ open class ProtectedActivity : ComponentActivity() {
         unlocking = true
         val signal = CancellationSignal().also { cancellation = it }
         val prompt = BiometricPrompt.Builder(this)
-            .setTitle("Unlock GPT Mobile")
+            .setTitle(getString(R.string.unlock_app, getString(R.string.app_name)))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
             .build()
         try {

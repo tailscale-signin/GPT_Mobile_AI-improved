@@ -16,6 +16,9 @@ interface PendingPromptDao {
     @Query("SELECT * FROM pending_prompts WHERE chatId = :chatId ORDER BY position, id")
     suspend fun forChat(chatId: Int): List<PendingPrompt>
 
+    @Query("SELECT * FROM pending_prompts WHERE chatId = :chatId AND userMessageId IS NULL ORDER BY position, id")
+    suspend fun pendingForChat(chatId: Int): List<PendingPrompt>
+
     @Query("SELECT * FROM pending_prompts WHERE chatId = :chatId AND userMessageId = :messageId LIMIT 2")
     suspend fun acceptedForMessage(chatId: Int, messageId: Int): List<PendingPrompt>
 
@@ -95,8 +98,18 @@ interface PendingPromptDao {
     suspend fun pauseUnconsumed(id: String, paused: Boolean)
 
     @Transaction
-    suspend fun delete(id: String) {
-        if (FollowUpProgressStore.canChange(id)) deleteUnconsumed(id)
+    suspend fun delete(id: String): PendingPrompt? {
+        val row = get(id) ?: return null
+        if (row.userMessageId != null || !FollowUpProgressStore.canChange(id)) return null
+        deleteUnconsumed(id)
+        return row
+    }
+
+    /** Preserve independent moves and pauses, but never overwrite someone else's edit or a started turn. */
+    @Transaction
+    suspend fun saveEdit(expected: PendingPrompt, text: String, payload: String): Boolean {
+        if (get(expected.id)?.chatId != expected.chatId || !QueueManagementPolicy.canEdit(expected)) return false
+        return replaceUnconsumed(expected.id, expected.text, expected.payload, text, payload) == 1
     }
 
     @Transaction
@@ -107,6 +120,14 @@ interface PendingPromptDao {
     @Transaction
     suspend fun pause(id: String, paused: Boolean) {
         if (FollowUpProgressStore.canChange(id)) pauseUnconsumed(id, paused)
+    }
+
+    /** A dispatch attempt can fail because the user changed the queue while it was being prepared. */
+    @Transaction
+    suspend fun pauseIfCurrentHead(expected: PendingPrompt): Boolean {
+        if (expected.paused || firstPending(expected.chatId) != expected || !FollowUpProgressStore.canChange(expected.id)) return false
+        pauseUnconsumed(expected.id, true)
+        return true
     }
 
     @Query("UPDATE pending_prompts SET position = :position WHERE id = :id AND userMessageId IS NULL")
@@ -127,10 +148,15 @@ interface PendingPromptDao {
     @Query("UPDATE pending_prompts SET userMessageId = :messageId WHERE id = :id AND userMessageId IS NULL")
     suspend fun markFollowUpConsumed(id: String, messageId: Int): Int
 
+    // An explicit addition can follow a queued question without taking its place.
+    // Recheck ordering inside the same transaction as the history transfer.
+    suspend fun firstFollowUp(chatId: Int, runId: String): PendingPrompt? =
+        pendingForChat(chatId).firstOrNull { it.targetsRun(runId) }
+
     /** Atomic transfer: an accepted queued prompt is always retained in conversation history. */
     @Transaction
     suspend fun consumeFollowUp(chatId: Int, messageId: Int, runId: String, profileUid: String, model: String, maxCharacters: Int, tools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig()): String? {
-        val pending = firstPending(chatId) ?: return null
+        val pending = firstFollowUp(chatId, runId) ?: return null
         if (!canAcceptFollowUp(pending, messageId, runId, profileUid, model, maxCharacters, tools)) return null
         val suffix = "\n\nFollow-up from user:\n${pending.text}"
         check(appendFollowUp(messageId, chatId, suffix) == 1)
@@ -142,6 +168,7 @@ interface PendingPromptDao {
         if (activeRunCount(pending.chatId) != 1 || isRunningTurn(runId, messageId) != 1) return false
         if (pending.paused || pending.text.isBlank() || pending.text.length > maxCharacters.coerceIn(0, 8000)) return false
         val payload = pending.details()
+        if (pending.userMessageId != null || runId.isBlank() || payload.followUpRunId != runId) return false
         if (payload.tools.voiceResponsePolicy != null || tools.voiceResponsePolicy != null) return false
         return payload.gateway == null &&
             payload.gatewayHandoff == null &&
@@ -157,7 +184,7 @@ interface PendingPromptDao {
     /** Compare the prepared snapshot inside the same transaction that transfers ownership. */
     @Transaction
     suspend fun acceptPreparedFollowUp(expected: PendingPrompt, messageId: Int, runId: String, profileUid: String, model: String, maxCharacters: Int, tools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig): Boolean {
-        val current = firstPending(expected.chatId) ?: return false
+        val current = firstFollowUp(expected.chatId, runId) ?: return false
         if (current != expected || !canAcceptFollowUp(current, messageId, runId, profileUid, model, maxCharacters, tools)) return false
         check(appendFollowUp(messageId, expected.chatId, "\n\nFollow-up from user:\n${expected.text}") == 1)
         check(markFollowUpConsumed(expected.id, messageId) == 1)
@@ -168,8 +195,8 @@ interface PendingPromptDao {
     @Transaction
     suspend fun clearSelected(chatId: Int, ids: List<String>): List<PendingPrompt> {
         val selected = ids.toSet()
-        val removed = forChat(chatId).filter {
-            it.id in selected && it.userMessageId == null && FollowUpProgressStore.canChange(it.id)
+        val removed = pendingForChat(chatId).filter {
+            it.id in selected && FollowUpProgressStore.canChange(it.id)
         }
         removed.forEach { deleteUnconsumed(it.id) }
         return removed
@@ -179,8 +206,8 @@ interface PendingPromptDao {
     @Transaction
     suspend fun setSelectedPaused(chatId: Int, ids: List<String>, paused: Boolean): List<PendingPrompt> {
         val selected = ids.toSet()
-        val changed = forChat(chatId).filter {
-            it.id in selected && it.userMessageId == null && it.paused != paused && FollowUpProgressStore.canChange(it.id)
+        val changed = pendingForChat(chatId).filter {
+            it.id in selected && it.paused != paused && FollowUpProgressStore.canChange(it.id)
         }
         changed.forEach { pauseUnconsumed(it.id, paused) }
         return changed
@@ -190,7 +217,7 @@ interface PendingPromptDao {
     @Transaction
     suspend fun moveToEdge(id: String, first: Boolean) {
         val prompt = get(id) ?: return
-        val ordered = forChat(prompt.chatId).filter { it.userMessageId == null }
+        val ordered = pendingForChat(prompt.chatId)
         val reordered = QueueManagementPolicy.moveToEdge(ordered, id, first) ?: return
         val positions = ordered.map { it.position }
         if (positions.distinct().size != positions.size) return
@@ -199,14 +226,14 @@ interface PendingPromptDao {
         }
     }
 
+    /** Ids are supplied in displayed order so a repeated tap cannot undo a swap already in flight. */
     @Transaction
     suspend fun swap(first: String, second: String) {
         if (!FollowUpProgressStore.canChange(first) || !FollowUpProgressStore.canChange(second)) return
         val a = get(first) ?: return
         val b = get(second) ?: return
-        if (a.chatId != b.chatId || a.userMessageId != null || b.userMessageId != null) return
-        if (!QueueManagementPolicy.canMove(a) || !QueueManagementPolicy.canMove(b)) return
-        val ordered = forChat(a.chatId).filter { it.userMessageId == null }
+        if (a.chatId != b.chatId || a.position >= b.position || a.userMessageId != null || b.userMessageId != null) return
+        val ordered = pendingForChat(a.chatId)
         if (!QueueManagementPolicy.adjacent(ordered, first, second)) return
         reposition(first, b.position)
         reposition(second, a.position)
@@ -215,10 +242,20 @@ interface PendingPromptDao {
 
 /** Recovery must stay ahead of dependent instructions and cannot be moved across. */
 internal object QueueManagementPolicy {
-    fun canMove(prompt: PendingPrompt): Boolean {
-        if (prompt.userMessageId != null || !FollowUpProgressStore.canChange(prompt.id)) return false
-        return runCatching { prompt.details().gatewayHandoff == null && prompt.details().recovery == null }.getOrDefault(false)
+    data class Actions(val payload: PendingPromptPayload?, val canEdit: Boolean, val canMove: Boolean)
+
+    fun actions(prompt: PendingPrompt): Actions {
+        val payload = runCatching { prompt.details() }.getOrNull() ?: return Actions(null, false, false)
+        val editable = prompt.userMessageId == null &&
+            payload.recovery == null &&
+            payload.githubCiWatch == null &&
+            FollowUpProgressStore.canChange(prompt.id)
+        return Actions(payload, editable, editable && payload.gatewayHandoff == null)
     }
+
+    fun canEdit(prompt: PendingPrompt): Boolean = actions(prompt).canEdit
+
+    fun canMove(prompt: PendingPrompt): Boolean = actions(prompt).canMove
 
     fun moveToEdge(ordered: List<PendingPrompt>, id: String, first: Boolean): List<PendingPrompt>? {
         val index = ordered.indexOfFirst { it.id == id }

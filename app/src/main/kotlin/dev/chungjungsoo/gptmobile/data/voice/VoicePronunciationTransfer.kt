@@ -40,7 +40,7 @@ internal object VoicePronunciationTransfer {
         require(VoicePronunciationLocales.valid(language)) { "Choose a supported pronunciation language." }
         require(text.length <= VoicePronunciationOverrides.MAX_EDITOR_CHARS + 128) { "The pronunciation file is too large." }
         val lines = text.removePrefix("\uFEFF").lineSequence().iterator()
-        require(lines.hasNext() && lines.next() == HEADER) { "Choose a GPT Mobile pronunciation file." }
+        require(lines.hasNext() && lines.next() == HEADER) { "Choose a pronunciation file exported by Nexus AI." }
         val metadata = if (lines.hasNext()) lines.next() else ""
         val imported = metadata.removePrefix("# Language: ")
         require(metadata.startsWith("# Language: ") && VoicePronunciationLocales.valid(imported) && VoicePronunciationLocales.canonical(imported) == VoicePronunciationLocales.canonical(language)) { "This file belongs to another pronunciation language. Select that language before importing." }

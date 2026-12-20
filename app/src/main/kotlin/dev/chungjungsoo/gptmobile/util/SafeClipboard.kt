@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 object SafeClipboard {
     internal fun requiresFile(characters: Int): Boolean = characters > 32_768
 
-    suspend fun copy(context: Context, text: String, label: String = "GPT Mobile text", metadata: Map<String, String> = emptyMap()) {
+    suspend fun copy(context: Context, text: String, label: String = "Nexus AI text", metadata: Map<String, String> = emptyMap()) {
         try {
             val asFile = requiresFile(text.length)
             val safeLabel = label.take(80)

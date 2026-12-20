@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="preparing_message">Preparing message…</string>
-    <string name="app_name">GPT Mobile</string>
-    <string name="quick_settings_tile_name">GPT Assistant</string>
+    <string name="app_name" translatable="false">Nexus AI</string>
+    <string name="quick_settings_tile_name" translatable="false">@string/app_name</string>
+    <string name="unlock_app">Unlock %1$s</string>
     <string name="user">User</string>
     <string name="assistant">Assistant</string>
     <string name="send">Send</string>
@@ -219,8 +220,8 @@
     <string name="openrouter_load_error">Failed to load OpenRouter models</string>
     <string name="openrouter_context_length">Context: %1$d tokens</string>
     <string name="get_started">Get Started</string>
-    <string name="gpt_mobile_introduction_logo">GPT Mobile Introduction Logo</string>
-    <string name="welcome_title">Welcome to GPT Mobile</string>
+    <string name="gpt_mobile_introduction_logo">Nexus AI Introduction Logo</string>
+    <string name="welcome_title">Welcome to Nexus AI</string>
     <string name="welcome_description">Chat with OpenAI, Anthropic, Gemini, Groq, Ollama, OpenRouter, and local on-device models all in one place.</string>
 
     <!-- Provider Names and Descriptions -->

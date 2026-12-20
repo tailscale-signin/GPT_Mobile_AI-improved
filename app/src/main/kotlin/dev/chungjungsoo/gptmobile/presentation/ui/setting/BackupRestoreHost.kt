@@ -56,7 +56,7 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
     LaunchedEffect(backupUi.backupUri) {
         if (backupUi.backupUri != null) {
             try {
-                recoveryKeyBackupLauncher.launch("gpt_mobile_${System.currentTimeMillis()}.gptkey")
+                recoveryKeyBackupLauncher.launch("nexus_ai_${System.currentTimeMillis()}.gptkey")
             } catch (_: android.content.ActivityNotFoundException) {
                 settingViewModel.cancelBackupPicker()
                 Toast.makeText(context, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show()
@@ -89,7 +89,7 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
             onBackup = {
                 if (settingViewModel.prepareBackupPicker(restoring = false)) {
                     try {
-                        backupLauncher.launch("gpt_mobile_${System.currentTimeMillis()}.gptbackup")
+                        backupLauncher.launch("nexus_ai_${System.currentTimeMillis()}.gptbackup")
                     } catch (_: android.content.ActivityNotFoundException) {
                         settingViewModel.cancelBackupPicker()
                         Toast.makeText(context, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show()

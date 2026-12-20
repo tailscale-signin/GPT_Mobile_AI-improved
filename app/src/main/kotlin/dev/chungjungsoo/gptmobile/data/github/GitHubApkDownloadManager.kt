@@ -176,7 +176,7 @@ class GitHubApkDownloadManager @Inject constructor(@ApplicationContext private v
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, GitHubApkTransferPolicy.safeApkName(apk.fileName))
             put(MediaStore.Downloads.MIME_TYPE, APK_MIME)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/GPT Mobile")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Nexus AI")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)

@@ -10073,7 +10073,9 @@ class ChatRepositoryImpl(
                 .getStringSet("paused_${latestUser.chatId}", emptySet()).orEmpty()
         return dev.chungjungsoo.gptmobile.data.queue.FollowUpInbox(
             scope = scope,
-            pending = dao.observePending().map { prompts -> prompts.filter { it.chatId == latestUser.chatId } },
+            pending = dao.observePending().map { prompts ->
+                prompts.filter { it.chatId == latestUser.chatId && it.targetsRun(runId) }
+            },
             eligible = { prompt -> !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(prompt.text).conversational && allowed() && dao.canAcceptFollowUp(prompt, latestUser.id, runId, platform.uid, platform.model, allowance(), chatToolConfig ?: ChatMcpToolConfig()) },
             accept = { prompt ->
                 val consumed = !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(prompt.text).conversational && allowed() && dao.acceptPreparedFollowUp(prompt, latestUser.id, runId, platform.uid, platform.model, allowance(), chatToolConfig ?: ChatMcpToolConfig())

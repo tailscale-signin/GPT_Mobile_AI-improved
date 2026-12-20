@@ -99,6 +99,10 @@ class PendingPromptContinuationTest {
         assertEquals("first", dao.firstPending(7)?.id)
         dao.swap("first", "second")
         assertEquals("second", dao.firstPending(7)?.id)
+        dao.swap("first", "second")
+        assertEquals("second", dao.firstPending(7)?.id)
+        dao.swap("second", "first")
+        assertEquals("first", dao.firstPending(7)?.id)
         assertEquals(42, rows.getValue("sent").userMessageId)
     }
 
@@ -142,7 +146,101 @@ class PendingPromptContinuationTest {
         val handoff = dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding(7, "profile", "https://gateway.invalid/v1", "model", "gateway", "owner", "conversation", 2, "job", "run", 1, 2)
         val recovery = PendingPromptPayload(gatewayHandoff = handoff, recovery = handoff.recovery())
         assertFalse(QueueManagementPolicy.canMove(prompt.copy(payload = Json.encodeToString(recovery))))
+        assertFalse(QueueManagementPolicy.canEdit(prompt.copy(payload = Json.encodeToString(recovery))))
+        assertFalse(QueueManagementPolicy.canEdit(prompt.copy(payload = "invalid")))
         assertFalse(QueueManagementPolicy.adjacent(listOf(prompt), "a", "missing"))
+    }
+
+    @Test fun failedDispatchCannotPauseAnEditedReorderedOrRemovedQuestion() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        dao.enqueue(PendingPrompt("a", 7, "First", "{}", 0))
+        dao.enqueue(PendingPrompt("b", 7, "Second", "{}", 0))
+        val first = requireNotNull(dao.firstPending(7))
+        assertTrue(dao.saveEdit(first, "Revised", first.payload))
+        assertFalse(dao.pauseIfCurrentHead(first))
+        val revised = requireNotNull(dao.firstPending(7))
+        dao.swap("a", "b")
+        assertFalse(dao.pauseIfCurrentHead(revised))
+        val second = requireNotNull(dao.firstPending(7))
+        assertEquals(second, dao.delete(second.id))
+        assertFalse(dao.pauseIfCurrentHead(second))
+        val remaining = requireNotNull(dao.firstPending(7))
+        assertEquals(revised.copy(position = 2), remaining)
+        assertTrue(dao.pauseIfCurrentHead(remaining))
+        assertTrue(rows.getValue("a").paused)
+    }
+
+    @Test fun editorPreservesMovesAndPausesButCannotOverwriteAnotherEditOrStartedTurn() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        dao.enqueue(PendingPrompt("a", 7, "First", "{}", 0))
+        dao.enqueue(PendingPrompt("b", 7, "Second", "{}", 0))
+        val original = rows.getValue("b")
+        dao.moveToEdge("b", true)
+        dao.pause("b", true)
+        assertFalse(dao.saveEdit(original.copy(chatId = 8), "Wrong chat", original.payload))
+        assertTrue(dao.saveEdit(original, "New first", original.payload))
+        assertFalse(dao.saveEdit(original, "Stale", original.payload))
+        val edited = original.copy(text = "New first", position = 1, paused = true)
+        assertEquals(edited, dao.firstPending(7))
+        rows["b"] = edited.copy(paused = false, userMessageId = 42)
+        assertFalse(dao.saveEdit(edited, "Too late", edited.payload))
+        assertEquals(null, dao.delete("b"))
+        assertEquals(42, rows.getValue("b").userMessageId)
+        assertEquals("a", dao.firstPending(7)?.id)
+    }
+
+    @Test fun deadlinePreventsLateEditRemovalAndMovement() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        dao.enqueue(PendingPrompt("locked", 7, "Original", "{}", 0))
+        dao.enqueue(PendingPrompt("other", 7, "Second", "{}", 0))
+        val locked = rows.getValue("locked")
+        try {
+            FollowUpProgressStore.update(locked, FollowUpPhase.COUNTDOWN, 0L)
+            assertFalse(dao.saveEdit(locked, "Too late", locked.payload))
+            assertEquals(null, dao.delete(locked.id))
+            dao.swap(locked.id, "other")
+            dao.moveToEdge("other", true)
+            assertEquals(locked, dao.firstPending(7))
+        } finally {
+            FollowUpProgressStore.finish(locked.id)
+        }
+    }
+
+    @Test fun aFollowUpBehindQueuedQuestionsIsBoundToItsOwnRunAndTransfersExactlyOnce() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        val payload = PendingPromptPayload(profileUids = listOf("profile"), models = mapOf("profile" to "model"))
+        val question = PendingPrompt("first", 7, "Ask later", Json.encodeToString(payload), 0)
+        dao.enqueue(question)
+        dao.enqueue(question.copy(id = "previous", payload = Json.encodeToString(payload.copy(followUpRunId = "old"))))
+        assertEquals(null, dao.firstFollowUp(7, "live"))
+        assertEquals(null, dao.consumeFollowUp(7, 22, "live", "profile", "model", 200))
+        val addition = question.copy(id = "extra", text = "Add a table", payload = Json.encodeToString(payload.copy(followUpRunId = "live")))
+        dao.enqueue(addition)
+        val current = requireNotNull(dao.firstFollowUp(7, "live"))
+        assertEquals("extra", current.id)
+        assertFalse(dao.canAcceptFollowUp(current, 22, "other", "profile", "model", 200, ChatMcpToolConfig()))
+        assertFalse(dao.canAcceptFollowUp(current, 22, "live", "profile", "different", 200, ChatMcpToolConfig()))
+        assertFalse(dao.canAcceptFollowUp(current, 22, "live", "profile", "model", 1, ChatMcpToolConfig()))
+        assertFalse(dao.acceptPreparedFollowUp(current.copy(text = "Stale"), 22, "live", "profile", "model", 200, ChatMcpToolConfig()))
+        assertTrue(dao.acceptPreparedFollowUp(current, 22, "live", "profile", "model", 200, ChatMcpToolConfig()))
+        assertFalse(dao.acceptPreparedFollowUp(current, 22, "live", "profile", "model", 200, ChatMcpToolConfig()))
+        assertEquals(22, rows.getValue("extra").userMessageId)
+        assertEquals(listOf("first", "previous"), dao.pendingForChat(7).map { it.id })
+        assertEquals(listOf("\n\nFollow-up from user:\nAdd a table"), dao.additions)
+    }
+
+    @Test fun queueDoesNotJoinAnAnswerAfterRestorationOrWhenThePayloadCannotBeRead() {
+        val row = PendingPrompt("id", 7, "Next", "{}", 1)
+        assertFalse(row.targetsRun("live"))
+        assertFalse(row.copy(payload = "malformed").targetsRun("live"))
+        val targeted = row.copy(payload = Json.encodeToString(PendingPromptPayload(followUpRunId = "live")))
+        assertTrue(targeted.targetsRun("live"))
+        assertFalse(targeted.targetsRun("other"))
+        assertFalse(targeted.copy(userMessageId = 88).targetsRun("live"))
     }
 
     private class MemoryDao(private val rows: MutableMap<String, PendingPrompt>) : PendingPromptDao {
@@ -153,8 +251,9 @@ class PendingPromptContinuationTest {
         override suspend fun nextPosition() = (rows.values.maxOfOrNull { it.position } ?: 0L) + 1
         override suspend fun firstPendingPosition(chatId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minOfOrNull { it.position } ?: 0L
         override suspend fun acceptedForMessage(chatId: Int, messageId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == messageId }.take(2)
-        override suspend fun forChat(chatId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == null }
+        override suspend fun forChat(chatId: Int) = rows.values.filter { it.chatId == chatId }
             .sortedWith(compareBy<PendingPrompt> { it.position }.thenBy { it.id })
+        override suspend fun pendingForChat(chatId: Int) = forChat(chatId).filter { it.userMessageId == null }
         override fun observePending(): Flow<List<PendingPrompt>> = flowOf(rows.values.filter { it.userMessageId == null })
         override suspend fun deleteUnconsumed(id: String) {
             if (rows[id]?.userMessageId == null) rows.remove(id)
@@ -165,7 +264,12 @@ class PendingPromptContinuationTest {
         override suspend fun editUnconsumed(id: String, text: String) {
             error("Not used")
         }
-        override suspend fun replaceUnconsumed(id: String, expectedText: String, expectedPayload: String, text: String, payload: String): Int = error("Not used")
+        override suspend fun replaceUnconsumed(id: String, expectedText: String, expectedPayload: String, text: String, payload: String): Int {
+            val row = rows[id] ?: return 0
+            if (row.userMessageId != null || row.text != expectedText || row.payload != expectedPayload) return 0
+            rows[id] = row.copy(text = text, payload = payload)
+            return 1
+        }
         override suspend fun pauseUnconsumed(id: String, paused: Boolean) {
             rows[id]?.takeIf { it.userMessageId == null }?.let { rows[id] = it.copy(paused = paused) }
         }
@@ -173,9 +277,18 @@ class PendingPromptContinuationTest {
             rows[id]?.takeIf { it.userMessageId == null }?.let { rows[id] = it.copy(position = position) }
         }
         override suspend fun firstPending(chatId: Int): PendingPrompt? = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minWithOrNull(compareBy<PendingPrompt> { it.position }.thenBy { it.id })
-        override suspend fun activeRunCount(chatId: Int): Int = error("Not used")
-        override suspend fun isRunningTurn(runId: String, messageId: Int): Int = error("Not used")
-        override suspend fun appendFollowUp(messageId: Int, chatId: Int, suffix: String): Int = error("Not used")
-        override suspend fun markFollowUpConsumed(id: String, messageId: Int): Int = error("Not used")
+        val additions = mutableListOf<String>()
+        override suspend fun activeRunCount(chatId: Int): Int = if (chatId == 7) 1 else 0
+        override suspend fun isRunningTurn(runId: String, messageId: Int): Int = if (messageId == 22) 1 else 0
+        override suspend fun appendFollowUp(messageId: Int, chatId: Int, suffix: String): Int {
+            additions += suffix
+            return 1
+        }
+        override suspend fun markFollowUpConsumed(id: String, messageId: Int): Int {
+            val row = rows.getValue(id)
+            if (row.userMessageId != null) return 0
+            rows[id] = row.copy(userMessageId = messageId)
+            return 1
+        }
     }
 }

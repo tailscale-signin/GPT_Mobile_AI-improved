@@ -252,7 +252,7 @@ class McpOAuthClient internal constructor(
             contentType(ContentType.Application.Json)
             setBody(
                 buildJsonObject {
-                    put("client_name", "GPT Mobile")
+                    put("client_name", "Nexus AI")
                     put("redirect_uris", buildJsonArray { add(JsonPrimitive(redirectUri)) })
                     put("token_endpoint_auth_method", "none")
                     put(

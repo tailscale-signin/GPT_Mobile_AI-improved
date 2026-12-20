@@ -309,7 +309,7 @@ internal class GatewayControlRepository @Inject constructor(
     private suspend fun claim(pending: GatewayControlPairing): GatewayControlPairing {
         val body = buildJsonObject {
             put("installation_id", pending.installationId)
-            put("device_name", "GPT Mobile Android")
+            put("device_name", "Nexus AI Android")
             put("public_key", pending.publicKey)
         }.toString()
         val result = transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/pairing/claim", body)

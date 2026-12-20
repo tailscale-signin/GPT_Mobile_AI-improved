@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.dto.CustomThemePalette
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.dto.SavedThemeProfile
 import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
 import dev.chungjungsoo.gptmobile.data.dto.ThemeSetting
@@ -31,6 +32,22 @@ data class AppearanceDraft(
     val overlayMaterial: String = "glass",
     val overlayBlur: String = "auto"
 ) {
+    fun selectedProfile(saved: List<SavedThemeProfile>, systemDark: Boolean): SavedThemeProfile? {
+        if (dynamic == DynamicTheme.ON) return null
+        if (primary == null && palette == null) {
+            return NexusPalettes.defaultFor(mode == ThemeMode.DARK || (mode == ThemeMode.SYSTEM && systemDark))
+        }
+        return saved.find { it.id == activeProfileId } ?: ThemePresets.profiles.find { it.id == activeProfileId }
+    }
+
+    /** A built-in is a fixed palette. Release it when switching display modes, but never erase edits. */
+    fun withDisplayMode(next: ThemeMode): AppearanceDraft = when {
+        mode == next -> this
+        ThemePresets.profiles.any { it.id == activeProfileId && it.palette == palette } ->
+            copy(mode = next, primary = null, palette = null, activeProfileId = "custom")
+        else -> copy(mode = next)
+    }
+
     fun applyTo(latest: ThemeSetting) = latest.copy(themeMode = mode, dynamicTheme = dynamic, customPrimaryArgb = primary, customPalette = palette, activeProfileId = activeProfileId, overlayMaterial = overlayMaterial, overlayBlur = overlayBlur)
     companion object {
         fun from(value: ThemeSetting) = AppearanceDraft(value.themeMode, value.dynamicTheme, value.customPrimaryArgb, value.customPalette, value.activeProfileId, value.overlayMaterial, value.overlayBlur)
@@ -84,7 +101,7 @@ class AppearanceEditorViewModel @Inject constructor(
         val old = mutable.value.draft
         val transformed = transform(old)
         val draft = if (transformed.activeProfileId == old.activeProfileId &&
-            (transformed.mode != old.mode || transformed.dynamic != old.dynamic || transformed.primary != old.primary || transformed.palette != old.palette)
+            (transformed.mode != old.mode || transformed.primary != old.primary || transformed.palette != old.palette)
         ) {
             transformed.copy(activeProfileId = "custom")
         } else {

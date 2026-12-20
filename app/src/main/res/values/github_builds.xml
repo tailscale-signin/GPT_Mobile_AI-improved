@@ -44,7 +44,7 @@
     <string name="github_builds_save_apk">Save to Downloads</string>
     <string name="github_builds_saving">Saving…</string>
     <string name="github_builds_share_apk">Share APK</string>
-    <string name="github_builds_saved">Saved %1$s to Downloads/GPT Mobile.</string>
+    <string name="github_builds_saved">Saved %1$s to Downloads/Nexus AI.</string>
     <string name="github_builds_saved_hint">You can open the saved APK from that folder when you are ready.</string>
     <string name="github_builds_dismiss">Dismiss</string>
     <string name="github_builds_remove_download">Remove local download</string>

@@ -73,7 +73,10 @@ import dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess
 import dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy
 import dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy
 import dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence
+import dev.chungjungsoo.gptmobile.data.queue.ConversationSteering
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
+import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState
+import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import dev.chungjungsoo.gptmobile.data.repository.AttachmentUploadCoordinator
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
@@ -1605,12 +1608,75 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    private val _promptDelivery = MutableStateFlow<PromptDelivery?>(null)
+    internal val promptDelivery = _promptDelivery.asStateFlow()
+
+    /** Typed sends (including the IME and accessibility actions) all enter here after permissions. */
+    internal fun requestComposerSend(voice: Boolean) {
+        if (_sendPreparation.value.isNotEmpty()) return
+        val text = question.text.toString()
+        val attachments = _selectedAttachments.value
+        if (text.isBlank() && attachments.isEmpty()) return
+        val control = attachments.isEmpty() && ConversationSteering.from(text) in setOf(ConversationSteering.STATUS, ConversationSteering.CANCEL)
+        if (control || !isGenerationBusy() && _gatewayQueueState.value?.state != GatewayQueuedState.RUNNING) {
+            _promptDelivery.value = null
+            if (voice) askVoiceQuestion() else askQuestion()
+            return
+        }
+        val room = _chatRoom.value
+        val active = agentRunCoordinator.activeRuns.value.values.singleOrNull { it.chatId == room.id }
+        val profile = _platformsInApp.value.singleOrNull { it.uid == active?.profileUid }
+        val selection = nextMessageProfileUid.value?.let(::listOf) ?: _activePlatformUids.value
+        val restriction = when {
+            room.privacyModeLocked || room.privacyModeEnabled -> PromptDelivery.Restriction.PRIVATE
+            attachments.isNotEmpty() -> PromptDelivery.Restriction.ATTACHMENTS
+            !featureSettings.value.queuedFollowUps -> PromptDelivery.Restriction.DISABLED
+            voice ||
+                room.conversationMode != ConversationMode.STANDARD ||
+                durablePromptQueue == null ||
+                active == null ||
+                profile == null ||
+                profile.batchMode ||
+                profile.compatibleType in setOf(ClientType.LITERT_LM, ClientType.FREE) ||
+                selection != listOf(active.profileUid) ||
+                active.profileUid in _disabledPlatformUids.value ||
+                _agentRunsById.value[active.runId]?.gatewayJobId != null ||
+                text.length > 3000 ||
+                CurrentRequestContract.from(text).conversational -> PromptDelivery.Restriction.SEPARATE_TURN
+            else -> null
+        }
+        _promptDelivery.value = PromptDelivery(room.id, voice, active?.runId, restriction, text, captureSendSelection())
+    }
+
+    internal fun dismissPromptDelivery(choice: PromptDelivery) {
+        _promptDelivery.compareAndSet(choice, null)
+    }
+
+    internal fun choosePromptDelivery(choice: PromptDelivery, followUp: Boolean) {
+        // Exit animations, repeated taps and a retired dialog must never dispatch twice.
+        if (!_promptDelivery.compareAndSet(choice, null)) return
+        if (!choice.canQueue || !choice.stillCurrent()) {
+            _attachmentNotice.value = "Your draft or chat settings changed. Review and send again."
+            return
+        }
+        val target = choice.followUpRunId.takeIf { followUp }
+        if (followUp && (!choice.canFollowUp || target == null || !isCurrentFollowUpTarget(target))) {
+            _attachmentNotice.value = "That answer has finished. Your draft is ready to send."
+            return
+        }
+        submitComposer(if (choice.voice) voiceReplyPolicy else null, target)
+    }
+
+    private fun isCurrentFollowUpTarget(runId: String): Boolean =
+        featureSettings.value.queuedFollowUps &&
+            agentRunCoordinator.activeRuns.value.values.singleOrNull { it.chatId == _chatRoom.value.id }?.runId == runId
+
     fun askQuestion() = submitComposer(null)
 
     /** Typed input in a voice conversation uses the same durable admission as the normal composer. */
     fun askVoiceQuestion() = submitComposer(voiceReplyPolicy)
 
-    private fun submitComposer(voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?) {
+    private fun submitComposer(voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?, followUpRunId: String? = null) {
         // The first tap owns its frozen draft and resumes after admission.
         // Keyboard/accessibility taps can arrive before Compose disables Send.
         if (_sendPreparation.value.isNotEmpty()) return
@@ -1651,7 +1717,7 @@ class ChatViewModel @Inject constructor(
                         _attachmentNotice.value = _roomLoadError.value ?: "The conversation could not open. Your draft is kept."
                         attempt.finish("ROOM_LOAD_FAILED")
                     } else {
-                        submitOrQueueQuestion(questionText, attachments, attempt)
+                        submitOrQueueQuestion(questionText, attachments, attempt, SendChecks(followUpRunId = followUpRunId))
                     }
                 } finally {
                     updateSendPreparation(SendPreparation.ROOM_LOAD, false)
@@ -1669,7 +1735,7 @@ class ChatViewModel @Inject constructor(
             attempt.finish("DESIGN_SELECTION")
             return
         }
-        submitOrQueueQuestion(questionText, attachments, attempt)
+        submitOrQueueQuestion(questionText, attachments, attempt, SendChecks(followUpRunId = followUpRunId))
     }
 
     private fun rejectUnavailableFreeProfile(profile: PlatformV2): Boolean {
@@ -1710,6 +1776,7 @@ class ChatViewModel @Inject constructor(
     // Main.immediate can resume inside a preceding stage's try block. Keep completed
     // work with the attempt, independent of UI flags still waiting for their finally.
     private data class SendChecks(
+        val followUpRunId: String? = null,
         val routingChecked: Boolean = false,
         val reasoningChecked: Boolean = false,
         val gatewayChecked: Boolean = false,
@@ -2307,6 +2374,11 @@ class ChatViewModel @Inject constructor(
             if (attempt === voiceAttempt && checkJob.isActive) voicePreflightJob = checkJob
             return
         }
+        if (checks.followUpRunId != null && (!isCurrentFollowUpTarget(checks.followUpRunId) || pendingGatewayHandoff != null)) {
+            _attachmentNotice.value = "The active answer changed. Your draft is ready to send."
+            attempt.finish("FOLLOW_UP_TARGET_CHANGED")
+            return
+        }
         attempt.stage(SendAttemptTrace.Stage.READY_TO_SUBMIT)
         if (gatewayQueued || pendingGatewayHandoff != null || isGenerationBusy() || !hasUnpausedProfile() || _pendingPrompts.value.isNotEmpty()) {
             if (privateChat) {
@@ -2340,7 +2412,8 @@ class ChatViewModel @Inject constructor(
                                 acceptedTools,
                                 requestId = attempt.requestId,
                                 gateway = gatewaySelection,
-                                gatewayHandoff = pendingGatewayHandoff
+                                gatewayHandoff = pendingGatewayHandoff,
+                                followUpRunId = checks.followUpRunId
                             )
                         )
                         if (attempt.stopped) {
@@ -2356,8 +2429,8 @@ class ChatViewModel @Inject constructor(
                         _selectedAttachments.update { current -> current.filterNot { it in snapshot } }
                         _attachmentNotice.value = when {
                             pendingGatewayHandoff != null -> "Saved. The original Gateway task will return its retained tool results first; your new instruction waits for that job to finish."
-                            gatewayQueued -> null
-                            else -> "Queued. Use the buttons beside the message to edit or stop it."
+                            checks.followUpRunId != null -> "Follow-up requested. If the answer can’t accept it, it will stay in the queue."
+                            else -> null
                         }
                     } catch (cancellation: CancellationException) {
                         attempt.finish("QUEUE_SAVE_CANCELLED")
@@ -2492,10 +2565,10 @@ class ChatViewModel @Inject constructor(
     fun removeQueuedPrompt(id: String) {
         viewModelScope.launch { durablePromptQueue?.remove(id) }
     }
-    fun editQueuedPrompt(id: String, text: String, hasAttachments: Boolean) {
+    fun editQueuedPrompt(expected: PendingPrompt, text: String) {
         viewModelScope.launch {
             try {
-                durablePromptQueue?.edit(id, text, hasAttachments)
+                durablePromptQueue?.edit(expected, text)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

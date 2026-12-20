@@ -1521,7 +1521,13 @@ class ChatRepositoryImplTest {
                 delegation = dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings(deepResearch = dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings(reportDetail = dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail.BRIEF))
             )
             val pending = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.queue.PendingPrompt>>(emptyList())
-            val prompt = dev.chungjungsoo.gptmobile.data.queue.PendingPrompt("follow-up-$unsupported", 1, "Also explain the limitations", "{}", 1)
+            val prompt = dev.chungjungsoo.gptmobile.data.queue.PendingPrompt(
+                "follow-up-$unsupported",
+                1,
+                "Also explain the limitations",
+                kotlinx.serialization.json.Json.encodeToString(dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload(followUpRunId = runId)),
+                1
+            )
             val queued = mockk<dev.chungjungsoo.gptmobile.data.queue.PendingPromptDao>(relaxed = true)
             every { queued.observePending() } returns pending
             coEvery { queued.canAcceptFollowUp(prompt, original.id, runId, platform.uid, platform.model, any(), tools) } returns true

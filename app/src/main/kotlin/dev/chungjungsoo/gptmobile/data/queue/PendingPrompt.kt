@@ -26,6 +26,9 @@ data class PendingPrompt(
     val userMessageId: Int? = null
 ) {
     fun details(): PendingPromptPayload = payloadJson.decodeFromString(payload)
+    fun targetsRun(runId: String): Boolean =
+        userMessageId == null && runId.isNotBlank() && runCatching { details().followUpRunId == runId }.getOrDefault(false)
+
     companion object {
         private val payloadJson = Json { ignoreUnknownKeys = true }
     }
@@ -46,5 +49,8 @@ data class PendingPromptPayload(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val githubCiWatch: dev.chungjungsoo.gptmobile.data.github.GitHubCiWatchContinuation? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val gatewayHandoff: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? = null
+    val gatewayHandoff: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? = null,
+    // Absent on normal queued questions, including queues restored from older versions.
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val followUpRunId: String? = null
 )

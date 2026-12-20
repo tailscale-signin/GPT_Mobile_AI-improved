@@ -284,7 +284,7 @@ private fun ChatScreenContent(
     val observations = rememberChatScreenObservations(chatViewModel)
     val voiceControls = dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls.current
     fun submitQuestion() {
-        if (voiceControls != null) chatViewModel.askVoiceQuestion() else chatViewModel.askQuestion()
+        chatViewModel.requestComposerSend(voice = voiceControls != null)
     }
     val chatRoom by observations.conversation.chatRoom
     dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(chatRoom.id, chatRoom.privacyModeLocked)
@@ -442,6 +442,8 @@ private fun ChatScreenContent(
     val isSelectTextSheetOpen by observations.composer.isSelectTextSheetOpen
     val selectedAttachments by observations.composer.selectedAttachments
     val pendingPrompts by observations.composer.pendingPrompts
+    var inspectingQueue by remember(chatRoom.id) { mutableStateOf(false) }
+    val queueOpen = inspectingQueue && pendingPrompts.isNotEmpty()
     val followUpProgress by observations.composer.followUpProgress
     val queuedPromptCount by observations.composer.queuedPromptCount
     val attachmentNotice by observations.composer.attachmentNotice
@@ -696,11 +698,11 @@ private fun ChatScreenContent(
         }
     }
 
-    LaunchedEffect(isLoaded, groupedMessages.userMessages.size, visibleTurnCount, historyHeaderCount, pendingPrompts.size, combinedTargetSelected) {
+    LaunchedEffect(isLoaded, groupedMessages.userMessages.size, visibleTurnCount, historyHeaderCount, combinedTargetSelected) {
         if (!isLoaded || entryPositioned || groupedMessages.userMessages.isEmpty()) return@LaunchedEffect
         if (hasTargetAssistant && !combinedTargetSelected) return@LaunchedEffect
         // The first measured layout can still contain the previous loading state.
-        val expectedItemCount = visibleTurnCount + historyHeaderCount + pendingPrompts.size + 1
+        val expectedItemCount = visibleTurnCount + historyHeaderCount + 1
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= expectedItemCount }
         val targetTurn = groupedMessages.userMessages.indices.firstOrNull { turn ->
             groupedMessages.userMessages[turn].id == chatViewModel.targetMessageId ||
@@ -764,6 +766,7 @@ private fun ChatScreenContent(
     val latestTurnItem = lastMessageIndex - firstVisibleTurn + historyHeaderCount
 
     fun followChatBottom() {
+        inspectingQueue = false
         isHoldingEntryCenter = false
         isModelTabPositionLocked = false
         isFollowingBottom = true
@@ -794,12 +797,37 @@ private fun ChatScreenContent(
             listState.scrollToConversationEntry()
         }
     }
+    fun openQueue() {
+        if (pendingPrompts.isEmpty()) return
+        focusManager.clearFocus()
+        inspectingQueue = true
+        isHoldingEntryCenter = false
+        isModelTabPositionLocked = false
+        isFollowingBottom = false
+        promptAnchor.detach()
+        githubScrollMode = promptAnchor.mode
+    }
+    fun returnToAnswer() {
+        inspectingQueue = false
+        if (hasNewerHistory) chatViewModel.returnToLatest() else followChatBottom()
+    }
+    LaunchedEffect(pendingPrompts.isEmpty()) {
+        if (inspectingQueue && pendingPrompts.isEmpty()) returnToAnswer()
+    }
+    val followingAnswer = !queueOpen &&
+        !hasNewerHistory &&
+        !isModelTabPositionLocked &&
+        if (githubPromptMode) githubScrollMode == GitHubScrollMode.FOLLOW_BOTTOM else isFollowingBottom
     val scrollInput = rememberChatScrollInput(
         listState = listState,
         touchSlop = with(promptDensity) { 48.dp.toPx() },
         roomId = chatRoom.id,
         bottomTolerancePx = with(promptDensity) { 24.dp.toPx() },
+        followingAnswer = followingAnswer,
+        queueOpen = queueOpen,
+        onRevealQueue = if (!queueOpen && pendingPrompts.isNotEmpty()) ::openQueue else null,
         onDetach = {
+            inspectingQueue = false
             promptAnchor.detach()
             githubScrollMode = promptAnchor.mode
             isFollowingBottom = false
@@ -883,7 +911,7 @@ private fun ChatScreenContent(
 
     GitHubScrollMotion(
         listState = listState,
-        enabled = entryPositioned && !hasNewerHistory && !isModelTabPositionLocked,
+        enabled = entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
         mode = universalChatScrollMode(githubPromptMode, githubScrollMode, isFollowingBottom),
         dragging = scrollInput.dragging || isUserDragging,
         renderedLines = renderedLines,
@@ -1452,23 +1480,6 @@ private fun ChatScreenContent(
                         item(key = "gateway-engineering-jobs") { GatewayEngineeringPanel(chatRoom.id, github, profile, debugMode = debugMode) }
                     }
                 }
-                if (pendingPrompts.isNotEmpty()) {
-                    item(key = "manage-pending-queue") {
-                        QueueManagement(
-                            prompts = pendingPrompts,
-                            onMove = chatViewModel::moveQueuedPrompt,
-                            onPause = chatViewModel::pauseQueuedPrompt,
-                            onDelete = { chatViewModel.clearQueuedPrompts(chatRoom.id, it) },
-                            onMoveToEdge = chatViewModel::moveQueuedPromptToEdge,
-                            onSetPaused = { ids, paused -> chatViewModel.setQueuedPromptsPaused(chatRoom.id, ids, paused) }
-                        )
-                    }
-                }
-                items(pendingPrompts.size, key = { "queued-${pendingPrompts[it].id}" }) { index ->
-                    val prompt = pendingPrompts[index]
-                    val receipt = if (chatToolConfig.github != null) gitHubCommitDecisionBubble(prompt.text, nativeDecisions) else null
-                    QueuedPromptBubble(prompt, chatViewModel::editQueuedPrompt, chatViewModel::removeQueuedPrompt, chatViewModel::pauseQueuedPrompt, followUpProgress[prompt.id], receipt)
-                }
                 if (groupedMessages.userMessages.isNotEmpty()) {
                     item(key = "chat-bottom-anchor") {
                         Spacer(Modifier.size(1.dp))
@@ -1476,24 +1487,26 @@ private fun ChatScreenContent(
                 }
             }
 
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = composerHeight + 12.dp)) {
-                if (renderedLines.catchUpAvailable.value) {
-                    TextButton(onClick = { renderedLines.catchUpRequested = true }) { Text("Latest output") }
+            if (!queueOpen) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = composerHeight + 12.dp)) {
+                    if (renderedLines.catchUpAvailable.value) {
+                        TextButton(onClick = { renderedLines.catchUpRequested = true }) { Text("Latest output") }
+                    }
+                    ChatBottomIndicator(
+                        listState = listState,
+                        following = followingAnswer,
+                        generating = entryPositioned &&
+                            if (githubPromptMode && chatRoom.conversationMode != ConversationMode.COMBINED) {
+                                awaitingGitHubTurn && !pendingGitHubInput && (activeGitHubResponse || githubResponseStarting)
+                            } else {
+                                !isIdle
+                            },
+                        animate = featureSettings.responseAnimation,
+                        scrollInput = scrollInput,
+                        showAnchorDots = entryPositioned && groupedMessages.userMessages.isNotEmpty(),
+                        onFollow = ::returnToAnswer
+                    )
                 }
-                ChatBottomIndicator(
-                    listState = listState,
-                    following = !hasNewerHistory && !isModelTabPositionLocked && if (githubPromptMode) githubScrollMode == GitHubScrollMode.FOLLOW_BOTTOM else isFollowingBottom,
-                    generating = entryPositioned &&
-                        if (githubPromptMode && chatRoom.conversationMode != ConversationMode.COMBINED) {
-                            awaitingGitHubTurn && !pendingGitHubInput && (activeGitHubResponse || githubResponseStarting)
-                        } else {
-                            !isIdle
-                        },
-                    animate = featureSettings.responseAnimation,
-                    scrollInput = scrollInput,
-                    showAnchorDots = entryPositioned && groupedMessages.userMessages.isNotEmpty(),
-                    onFollow = { if (hasNewerHistory) chatViewModel.returnToLatest() else followChatBottom() }
-                )
             }
 
             if (startup.visible || startup.selection.mode != dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH) {
@@ -1645,6 +1658,18 @@ private fun ChatScreenContent(
                         !hasNewerHistory &&
                         pendingPrompts.isEmpty()
                     val editPrivacy = startup.visible || emptyTextChat
+                    PromptDeliveryBar(
+                        model = chatViewModel,
+                        chatId = chatRoom.id,
+                        prompts = pendingPrompts,
+                        progress = followUpProgress,
+                        receiptFor = { if (githubPromptMode) gitHubCommitDecisionBubble(it.text, nativeDecisions) else null },
+                        expanded = queueOpen,
+                        animate = featureSettings.responseAnimation,
+                        maxHeight = (viewportHeight * 0.40f).coerceAtMost(360.dp),
+                        onOpen = ::openQueue,
+                        onClose = ::returnToAnswer
+                    )
                     ChatInputBox(
                         privacyAction = if (isLoaded && (locked || editPrivacy || onNewPrivateChat != null)) {
                             {
@@ -1695,7 +1720,6 @@ private fun ChatScreenContent(
                         sendButtonEnabled = selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } && (!startup.visible || canUseChat && startup.canSubmit),
                         isPreparingSend = sendPreparation.isNotEmpty(),
                         isRunning = !isIdle,
-                        queuedPromptCount = queuedPromptCount,
                         selectedAttachments = selectedAttachments,
                         onFileSelected = { filePath -> chatViewModel.addSelectedFile(filePath) },
                         onFileRemoved = { filePath -> chatViewModel.removeSelectedFile(filePath) },
@@ -3837,7 +3861,6 @@ fun ChatInputBox(
     chatEnabled: Boolean = true,
     sendButtonEnabled: Boolean = true,
     isRunning: Boolean = false,
-    queuedPromptCount: Int = 0,
     selectedAttachments: List<ChatAttachmentDraft> = emptyList(),
     onFileSelected: (String) -> Unit = {},
     onFileRemoved: (String) -> Unit = {},
@@ -4101,7 +4124,7 @@ fun ChatInputBox(
                             if (isPreparingSend) {
                                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Rounded.ArrowUpward, stringResource(if (isRunning) R.string.send_follow_up else R.string.send))
+                                Icon(Icons.Rounded.ArrowUpward, stringResource(if (isRunning) R.string.delivery_options else R.string.send))
                             }
                         }
                     }

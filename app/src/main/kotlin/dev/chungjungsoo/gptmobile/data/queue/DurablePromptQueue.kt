@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -227,7 +228,7 @@ class DurablePromptQueue @Inject constructor(
                 throw cancellation
             } catch (_: Exception) {
                 // Preserve failed submissions for user inspection and an explicit resume.
-                dao.pause(prompt.id, true)
+                if (!dao.pauseIfCurrentHead(prompt)) return@forEach
                 if (runCatching { prompt.details().let { it.gateway != null || it.gatewayHandoff != null } }.getOrDefault(false)) states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.BLOCKED, counts[chatId] ?: 1, "The queued Gateway message could not start. Its input is saved; review the original profile and resume it."))
             }
         }
@@ -347,12 +348,12 @@ class DurablePromptQueue @Inject constructor(
         val room = database.agentPersistenceDao().getChatRoom(chatId) ?: return
         if (payload.tools.combined == null && payload.profileUids.any { it !in room.activePlatform }) {
             // Preserve the requested model snapshot for explicit review; never silently reroute.
-            dao.pause(prompt.id, true)
+            dao.pauseIfCurrentHead(prompt)
             return
         }
         val targets = payload.profileUids.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid && it.enabled } }
         if (targets.isEmpty() || targets.size != payload.profileUids.size) {
-            dao.pause(prompt.id, true)
+            dao.pauseIfCurrentHead(prompt)
             return
         }
         val remote = targets.any { it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }
@@ -360,11 +361,11 @@ class DurablePromptQueue @Inject constructor(
         val save = features.combinedSettingsJournal[chatId]
         if (save != null && !save.roomSettled && save.phase != dev.chungjungsoo.gptmobile.data.model.CombinedSettingsSavePhase.COMMITTED) return
         if ((payload.localOnly && remote) || (payload.requiresSpendAllowance && remote && (!features.spendBudget.enforced || features.tokenBudget.outputTokens <= 0))) {
-            dao.pause(prompt.id, true)
+            dao.pauseIfCurrentHead(prompt)
             return
         }
         if (payload.githubCiWatch != null && !githubWatches.get().validateQueuedContinuation(prompt)) {
-            dao.pause(prompt.id, true)
+            dao.pauseIfCurrentHead(prompt)
             return
         }
         if (selected != null) {
@@ -853,19 +854,19 @@ class DurablePromptQueue @Inject constructor(
 
     fun observe(chatId: Int) = pending.map { entries -> entries.filter { it.chatId == chatId } }
     suspend fun remove(id: String) {
-        if (FollowUpProgressStore.canChange(id)) {
-            dao.get(id)?.let { cancelPreparation(it) }
-            dao.delete(id)
-        }
+        val removed = dao.delete(id) ?: return
+        cancelPreparation(removed)
     }
-    suspend fun edit(id: String, text: String, hasAttachments: Boolean) {
-        require(text.isNotBlank() || hasAttachments) { "Add a message or keep an attachment before saving." }
-        if (!FollowUpProgressStore.canChange(id)) return
-        val current = dao.get(id) ?: return
-        val payload = current.details()
+
+    suspend fun edit(expected: PendingPrompt, text: String) = withContext(Dispatchers.Default) {
+        val payload = expected.details()
+        require(text.isNotBlank() || payload.attachments.isNotEmpty()) { "Add a message or keep an attachment before saving." }
+        require(payload.gatewayHandoff == null || dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(text) == null) {
+            "Use the original task’s recovery controls to resume a Gateway job."
+        }
         val combined = payload.tools.combined
         val updated = if (combined == null) {
-            payload
+            expected.payload
         } else {
             val accepted = combined.requested
             val requested = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.accept(
@@ -878,7 +879,7 @@ class DurablePromptQueue @Inject constructor(
                 preferredOwnerUid = accepted.preferredOwnerUid,
                 requestedTemperatures = accepted.requestedTemperatures
             )
-            payload.copy(
+            val revised = payload.copy(
                 tools = payload.tools.copy(
                     combined = combined.copy(
                         requested = requested,
@@ -887,8 +888,9 @@ class DurablePromptQueue @Inject constructor(
                     )
                 )
             )
+            Json.encodeToString(revised)
         }
-        check(dao.replaceUnconsumed(id, current.text, current.payload, text, Json.encodeToString(updated)) == 1) {
+        check(dao.saveEdit(expected, text, updated)) {
             "The queued message changed or started while editing."
         }
     }

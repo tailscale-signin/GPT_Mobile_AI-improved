@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pending_queue_title">Queue · %1$d</string>
+    <string name="pending_queue_answer">Back to answer</string>
+    <string name="pending_queue_select">Select</string>
+    <string name="pending_queue_select_all">Select all available prompts</string>
+    <string name="pending_queue_selected">%1$d selected</string>
+    <string name="pending_queue_options">Options for prompt %1$d</string>
+    <string name="pending_queue_earlier">Move prompt %1$d up</string>
+    <string name="pending_queue_later">Move prompt %1$d down</string>
+    <string name="pending_queue_first">Move to first</string>
+    <string name="pending_queue_last">Move to last</string>
+    <string name="pending_queue_edit">Edit queued prompt</string>
+    <string name="pending_queue_paused">Paused</string>
+    <string name="pending_queue_attached">Attached · %1$s</string>
+    <string name="pending_queue_adding">Adding to this answer…</string>
+    <string name="pending_queue_added">Added to this answer</string>
+    <string name="pending_queue_countdown">Adding in %1$ds</string>
+    <string name="pending_queue_stale">This prompt changed or started running. You can still copy your edits.</string>
+    <string name="pending_queue_remove_one">Remove this prompt?</string>
+    <string name="pending_queue_remove_many">Remove %1$d prompts?</string>
+    <string name="pending_queue_remove_body">Only prompts still waiting on this device will be removed.</string>
+</resources>

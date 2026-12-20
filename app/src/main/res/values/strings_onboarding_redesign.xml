@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="onboarding_brand">GPT MOBILE AI</string>
+    <string name="onboarding_brand" translatable="false">@string/app_name</string>
     <string name="onboarding_welcome_title">Your AI. Your way.</string>
     <string name="onboarding_welcome_description">Bring your setup with you, or make a fresh start.</string>
     <string name="onboarding_restore">Restore a backup</string>

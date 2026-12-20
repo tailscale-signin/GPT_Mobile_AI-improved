@@ -188,7 +188,7 @@ class AndroidHealthConnectReader private constructor(
     private fun foregroundRequired() = buildJsonObject {
         put("schema", HealthConnectTools.SCHEMA)
         put("status", "foreground_required")
-        put("action", "Keep GPT Mobile open and unlock your phone to read health data.")
+        put("action", "Keep Nexus AI open and unlock your phone to read health data.")
     }
 
     private fun state(metric: HealthMetric, status: String) = buildJsonObject {

@@ -89,7 +89,7 @@ class CompleteBackupManager @Inject constructor(
             val uri = prefs.getString("recent_${index}_uri", null) ?: return@mapNotNull null
             RecentBackup(
                 uri = uri,
-                displayName = prefs.getString("recent_${index}_name", null).orEmpty().ifBlank { "GPT Mobile backup" },
+                displayName = prefs.getString("recent_${index}_name", null).orEmpty().ifBlank { "Nexus AI backup" },
                 savedAtEpochMs = prefs.getLong("recent_${index}_time", 0L),
                 folderKey = prefs.getString("recent_${index}_folder", null).orEmpty()
             )
@@ -111,7 +111,7 @@ class CompleteBackupManager @Inject constructor(
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { rows ->
                 if (rows.moveToFirst()) rows.getString(0) else null
             }
-        }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment ?: "GPT Mobile backup" }
+        }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment ?: "Nexus AI backup" }
         val folderKey = runCatching {
             if (DocumentsContract.isDocumentUri(context, uri)) {
                 val documentId = DocumentsContract.getDocumentId(uri)
@@ -926,7 +926,7 @@ class CompleteBackupManager @Inject constructor(
                     }
                 }
                 isZip -> copyArchiveWithLimit(input, archive, work.usableSpace - RESERVE)
-                else -> error("Select a GPT Mobile backup file.")
+                else -> error("Select a Nexus AI backup file.")
             }
         } ?: error("Could not read the backup file.")
 

@@ -245,7 +245,7 @@ enum class AppFeature(
     RESPONSE_ANIMATION("Response Fade-In", "Animate newly generated text."),
     EDGE_FADES("Conversation Edge Fades", "Blend conversation content beneath the header and composer."),
     MESSAGE_TIMESTAMPS("Message Timestamps", "Display sent and received times."),
-    QUEUED_FOLLOW_UPS("Live Follow-Up Messages", "Add queued text to a delegated turn at its next safe model boundary."),
+    QUEUED_FOLLOW_UPS("Live Follow-Up Messages", "Choose Follow up to add text to a running answer. Queued questions always wait for their own turn."),
     PARALLEL_SEARCH("Parallel Search Engines", "Query selected engines concurrently."),
     DEDUPLICATE_SEARCH("Deduplicate Search Results", "Combine matching URLs across engines."),
     REUSE_SEARCH("Reuse Identical Searches", "Reuse authorized successful evidence for up to 30 seconds."),

@@ -28,12 +28,6 @@ internal fun CombinedQualityDashboardCard(report: CombinedQualityReport, answer:
     }
     val stats = dashboard ?: return
     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-        val score = stats.coverageScore
-        Text(if (score == null) "Source coverage unavailable" else "Source coverage · $score/100", style = MaterialTheme.typography.titleSmall)
-        if (score != null) {
-            Text("${stats.linked} of ${stats.claims} distinct claims fully linked. This measures text overlap, not factual accuracy.", style = MaterialTheme.typography.bodySmall)
-        }
-        if (report.correctionRequired) Text("Correction required", color = MaterialTheme.colorScheme.error)
         Text("${stats.words} words · ${stats.completion.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.labelMedium)
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide Combined quality" else "Combined quality & contributions") }
         if (expanded) {

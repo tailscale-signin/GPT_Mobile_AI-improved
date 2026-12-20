@@ -139,6 +139,35 @@ class ConfiguredDispatchAuthorityTest {
         verifySelectionReads(settings, 1, featureReads = 0)
     }
 
+    @Test fun savingDelegationDefaultsAndExplicitToolDefaultsPreservesLiveAndSavedAuthorities() = runTest {
+        val profile = PlatformV2(id = 7, uid = "selection", name = "Selected", model = "model")
+        var features = selectionFeatures(profile.uid)
+        val settings = selectionSettings({ listOf(profile) }, { features })
+        val active = ConfiguredDispatchAuthority.capture(settings, profile, 7)
+        val saved = requireNotNull(active.authority)
+        val old = saved.copy(policyRevision = researchHash(ConfiguredDispatchAuthority.policyFields(features, profile.uid, 7, legacy = true).toString()))
+        features = features.copy(delegation = features.delegation.normalized())
+        active.validate()
+        saved.validate(settings)
+        old.validate(settings)
+        features = features.withProfileToolPluginEnabled(profile.uid, ToolPluginId.CALCULATOR, true)
+            .withProfileToolPluginEnabled(profile.uid, ToolPluginId.NEWS, false)
+        active.validate()
+        saved.validate(settings)
+        val normalized = features
+        for (changed in listOf(
+            normalized.withProfileToolPluginEnabled(profile.uid, ToolPluginId.CALCULATOR, false),
+            normalized.withProfileToolPluginEnabled(profile.uid, ToolPluginId.NEWS, true),
+            normalized.copy(delegation = normalized.delegation.withRemoteWorkersAllowed(true)),
+            normalized.copy(delegation = normalized.delegation.copy(enabled = true))
+        )) {
+            features = changed
+            assertTrue(runCatching { active.validate() }.exceptionOrNull() is DispatchPolicyChangedException)
+            assertTrue(runCatching { saved.validate(settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+            assertTrue(runCatching { old.validate(settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+        }
+    }
+
     @Test fun behaviorDefaultsAndCollectionOrderPreserveDeliveryWhileRealPolicyChangesStayBlocked() = runTest {
         val profile = PlatformV2(id = 7, uid = "private-profile", name = "Selected", model = "private-model")
         var features = selectionFeatures(profile.uid)

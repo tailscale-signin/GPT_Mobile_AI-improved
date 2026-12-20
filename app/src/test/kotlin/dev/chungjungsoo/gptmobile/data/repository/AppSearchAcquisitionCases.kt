@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -264,9 +265,108 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertTrue(requireNotNull(evidence).contains("A source passage about battery research."))
     }
 
+    fun readerHistorySeparatesNavigationOriginsFromPublishers() {
+        val leads = listOf(
+            source("https://WWW.example.org/a"),
+            JsonObject(source("https://www.example.org:443/b") + ("originalUrl" to JsonPrimitive("https://publisher.test/b"))),
+            source("https://example.org/a"),
+            source("https://other.test/a")
+        )
+        val history = ResearchAcquisitionPlan.ReadHistory(leads)
+        val queue = leads.indices.toList()
+        assertEquals(listOf(0, 3), history.select(queue, 4))
+        history.observe(0, "SOURCE_ACCESS_BLOCKED", false)
+        assertEquals(listOf(2, 3), history.select(queue, 4))
+        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "TIMEOUT")) {
+            history.observe(2, failure, false)
+            assertEquals(listOf(3, 2), history.select(queue, 4))
+            history.observe(2, "READ", true)
+            assertEquals(listOf(2, 3), history.select(queue, 4))
+        }
+        history.observe(2, "NETWORK_TIMEOUT", false)
+        history.observe(2, "TIMEOUT", false)
+        assertEquals(listOf(3), history.select(queue, 4))
+        assertEquals(listOf(0, 3), ResearchAcquisitionPlan.ReadHistory(leads).select(queue, 4))
+    }
+
+    suspend fun readerFailuresKeepIndependentAlternativesWithinLimits() {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+            for (failure in listOf("SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "TIMEOUT", "APP_ERROR")) {
+                val policy = AdaptiveWebSearch(effort, 1, 4, 8, 2500)
+                val context = AppSearchContext()
+                val attempts = mutableListOf<String>()
+                val leads = (1..4).map { source("https://www.example.org/lead-$it") } + source("https://example.org/other")
+                val evidence = withContext(policy + context) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Compare battery technology using 4 pages", platformType = null)),
+                        listOf(aggregateSearch("recovery-$effort-$failure", leads)),
+                        trace(),
+                        "recovery-$effort-$failure",
+                        12_000,
+                        {},
+                        policy,
+                        pageReaders = listOf(
+                            reader { id, args ->
+                                assertTrue(policy.reservePage())
+                                val url = (args.getValue("url") as JsonPrimitive).content
+                                attempts += url
+                                if ("www." in url) {
+                                    AgentToolResult(id, ToolResultContent.Text("unavailable"), true, errorCode = failure)
+                                } else {
+                                    AgentToolResult(id, ToolResultContent.Text("Battery technology experiment yielded 24 percent more capacity in a controlled test."), false)
+                                }
+                            }
+                        )
+                    )
+                }
+                assertTrue("$effort $failure $attempts", requireNotNull(evidence).contains("24 percent"))
+                assertEquals(1, context.evidenceReceipt?.pagesRead)
+                assertEquals("SOURCE_GAPS", context.evidenceReceipt?.evidenceStatus)
+                assertEquals(attempts.size, attempts.distinct().size)
+                assertEquals(attempts.size, context.evidenceReceipt?.pageReadAttempts)
+                assertTrue(attempts.size <= 4)
+                if (failure == "SOURCE_ACCESS_BLOCKED") assertEquals(1, attempts.count { "www." in it })
+                if (failure == "TIMEOUT") assertTrue(attempts.count { "www." in it } <= 2)
+            }
+        }
+    }
+
+    suspend fun readerStopsOnSharedBudgetAndAuthorityInvalidation() {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+            for (failure in listOf("RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED", "PERMISSION_REVOKED", "DISPATCH_POLICY_CHANGED")) {
+                val policy = AdaptiveWebSearch(effort, 1, 4, 8, 2500)
+                val context = AppSearchContext()
+                val leads = (1..4).map { source("https://example.org/lead-$it") }
+                var calls = 0
+                withContext(policy + context) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                        listOf(aggregateSearch("veto-$effort-$failure", leads)),
+                        trace(),
+                        "veto-$effort-$failure",
+                        12_000,
+                        {},
+                        policy,
+                        pageReaders = listOf(
+                            reader { id, _ ->
+                                calls++
+                                AgentToolResult(id, ToolResultContent.Text("Stopped"), true, errorCode = failure, dispatched = false)
+                            }
+                        )
+                    )
+                }
+                assertEquals("$effort $failure", 1, calls)
+                assertEquals(if ("BUDGET" in failure) "PAGE_BUDGET_EXHAUSTED" else "READER_PERMISSION_DENIED", context.evidenceReceipt?.completionReason)
+                assertEquals(0, context.evidenceReceipt?.pagesRead)
+            }
+        }
+    }
+
     suspend fun exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
-            val policy = AdaptiveWebSearch(effort, 1, 6, 8, 300)
+            // Discovery and the stalled page each get this allowance. Leave enough
+            // wall time for the real aggregate dispatcher to return the six leads.
+            val policy = AdaptiveWebSearch(effort, 1, 6, 8, 3_000)
             val state = AppSearchContext()
             val initial = (1..6).map { source("https://limit$it.example/analysis", "Battery research preview $it") }
             val remaining = java.util.concurrent.atomic.AtomicInteger(1)
@@ -919,6 +1019,38 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(0, state.evidenceReceipt?.pagesRead)
         assertEquals(1, state.evidenceReceipt?.pageReadAttempts)
         assertEquals("PAGE_EVIDENCE_UNFIT", state.evidenceReceipt?.completionReason)
+    }
+
+    suspend fun malformedAndFailedPageBodiesCannotBecomeEvidence() {
+        val payloads = listOf(
+            buildJsonObject { put("text", JsonNull) },
+            buildJsonObject { put("text", false) },
+            buildJsonObject {
+                put("content", "Private page error")
+                put("failureCode", "SOURCE_UNAVAILABLE")
+            }
+        )
+        for ((index, body) in payloads.withIndex()) {
+            val state = AppSearchContext()
+            val policy = AdaptiveWebSearch(IntelligenceEffort.DEEP, 1, 1, 4, 2500)
+            val sources = listOf(source("https://example.org/test", "Battery research preview remains available."))
+            val packet = withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search and compare battery technologies", platformType = null)),
+                    listOf(aggregateSearch("invalid-body-$index", sources)),
+                    trace(),
+                    "invalid-body-$index",
+                    8000,
+                    {},
+                    policy,
+                    pageReaders = listOf(reader { id, _ -> AgentToolResult(id, ToolResultContent.Json(body), false) })
+                )
+            }
+            assertEquals(0, state.evidenceReceipt?.pagesRead)
+            assertTrue(requireNotNull(packet).contains("Battery research preview remains available."))
+            assertFalse(packet.contains("Page excerpt:"))
+            assertFalse(packet.contains("Private page error"))
+        }
     }
 
     suspend fun completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() {

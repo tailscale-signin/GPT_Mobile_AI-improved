@@ -54,7 +54,13 @@ internal fun providerTransportFailureDetails(
         // An optimistic producer hint cannot override typed terminal transport
         // evidence or an incomplete cause chain. Nontransport retry admission
         // remains owned by the caller (for example an observed provider limit).
-        val transportAllowsReplay = classification.causeChainComplete && kind != NetworkFailureKind.TLS && kind != NetworkFailureKind.CANCELLED
+        val streamObserved = receivedPayload || receivedVisibleText || generationCompleted
+        val accepted = attemptTiming?.httpStatus in 200..299
+        val transportAllowsReplay = !streamObserved &&
+            !accepted &&
+            classification.causeChainComplete &&
+            kind != NetworkFailureKind.TLS &&
+            kind != NetworkFailureKind.CANCELLED
         put("request_replay_allowed", !requiresReconciliation && transportAllowsReplay && replayAllowed && details?.get("request_replay_allowed") != JsonPrimitive(false))
         // An unsent admission failure has no transport retry decision. Preserve the
         // planner's opportunity to submit a strictly smaller request without ever
@@ -105,6 +111,16 @@ internal fun providerTransportFailureDetails(
             }
         }
         if (kind == NetworkFailureKind.UNKNOWN && details?.get("code") == JsonPrimitive("PROVIDER_INVOCATION_FAILED")) {
+            // A partially parsed response establishes a stream boundary even
+            // when its parser exception has no classified transport cause.
+            if (streamObserved &&
+                !generationCompleted &&
+                effectiveDispatch == JsonPrimitive(true) &&
+                (details["failed_stage"] == null || details["failed_stage"] == JsonPrimitive("stage_not_recorded"))
+            ) {
+                put("failed_stage", "response_stream")
+                put("retryable", false)
+            }
             val captured = IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.OPENAI_ADAPTER_STREAM_CATCH)
             captured.forEach { (key, value) -> if (key !in details) put(key, value) }
         }

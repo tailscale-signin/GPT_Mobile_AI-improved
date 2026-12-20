@@ -910,6 +910,8 @@ class AgentRunner(
             capacityReplans = recovery.capacityReplans
             return@with true
         }
+        // Progress measured on an older exchange cannot authorize an extra replan.
+        priorCapacityReduction = null
         if (!session.handlesToolsInternally && admittedReplayLimit <= 0 && round.calls.isNotEmpty()) {
             // A plain-answer allowance cannot fund an unadvertised call if
             // a provider ignores its empty schema list. Nothing is dispatched.
@@ -948,7 +950,18 @@ class AgentRunner(
             ) {
                 return@with true
             }
-            val recovery = recoverRoundWithoutCalls(session, round, exchanges, consumedCallIds, exposedDefinitions, recoveryState, emptyAnswerRecoveryAttempted, finalResponseRequested, recoveryEligible = rounds < limits.maxRounds && restoredCalls.isEmpty() && !retainedUnknownOutcome && unknownOutcomes.isEmpty() && pendingSavedPages.isEmpty(), hasUnknownOutcome = retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), unknownOperations = unknownOutcomes.values.toList()) ?: return@with false
+            // A completed native readback can settle this answer without reopening
+            // the original operation. Keep the dispatch and recovery guards intact.
+            val tracked = unknownOutcomes.values.toList()
+            val settled = limits.githubTask &&
+                round.completed &&
+                round.textEmitted &&
+                !retainedUnknownOutcome &&
+                restoredCalls.isEmpty() &&
+                pendingSavedPages.isEmpty() &&
+                tracked.isNotEmpty() &&
+                session.hasReconciledOperations(tracked)
+            val recovery = recoverRoundWithoutCalls(session, round, exchanges, consumedCallIds, exposedDefinitions, recoveryState, emptyAnswerRecoveryAttempted, finalResponseRequested, recoveryEligible = rounds < limits.maxRounds && restoredCalls.isEmpty() && !retainedUnknownOutcome && tracked.isEmpty() && pendingSavedPages.isEmpty(), hasUnknownOutcome = retainedUnknownOutcome || tracked.isNotEmpty() && !settled, unknownOperations = tracked) ?: return@with false
             exposedDefinitions = recovery.definitions
             emptyAnswerRecoveryAttempted = recovery.emptyAnswerRecoveryAttempted
             answerOnlySynthesis = recovery.answerOnlySynthesis
@@ -1083,12 +1096,14 @@ class AgentRunner(
             null
         }
         if (payloadRetry != null) {
+            priorCapacityReduction = null
             rounds--
             return@with FailedLoopRoundRecovery(payloadRetry, capacityReplans + 1)
         }
-        // A local token rejection gets a single smaller preparation at every
-        // effort. The separate byte-budget path above owns HTTP 413 recovery.
-        if (capacityReplans == 0 &&
+        // Local token replans share the effort ceiling with HTTP 413 recovery.
+        // Only a shrinking, unsent serialized request can use another slot.
+        if (capacityReplans < replanLimit &&
+            (capacityReplans == 0 || priorCapacityReduction != null) &&
             !session.handlesToolsInternally &&
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
@@ -1098,12 +1113,14 @@ class AgentRunner(
             round.calls.isEmpty() &&
             exchanges.isNotEmpty()
         ) {
-            val requested = UnsentCapacityReplan.replayTarget(round.errorCode, admission, replayTokens, admittedReplayLimit)
-            if (requested != null) {
+            val reduction = UnsentCapacityReplan.plan(round.errorCode, admission, replayTokens, admittedReplayLimit, priorCapacityReduction)
+            if (reduction != null) {
+                val requested = reduction.target
                 if (requested > 0) {
                     val fit = prepareReplay(exchanges, requested, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests)
                     if (fit.compactedTokens <= requested && fit.compactedTokens.toLong() < replayTokens) {
                         replayTokens = fit.compactedTokens.toLong()
+                        priorCapacityReduction = reduction
                         rounds--
                         return@with FailedLoopRoundRecovery(requested, capacityReplans + 1)
                     }
@@ -1368,23 +1385,7 @@ class AgentRunner(
                     observedToolCalls < observedLimit &&
                     ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0
                 ) {
-                    val current = exposedDefinitions.filter { it.name in executableToolByName }
-                    val independent = session.independentRecoveryAction(current, exchanges)
-                    if (independent != null &&
-                        (
-                            dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) ||
-                                independent.name == ProgressiveToolCatalog.NAME &&
-                                unproductiveDiscoveryRounds < 2 &&
-                                observedLimit - observedToolCalls >= 2 &&
-                                limits.maxRounds - rounds >= 2 &&
-                                ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) >= 2
-                            ) &&
-                        !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(independent.name, independent.arguments) &&
-                        failureScope(independent) !in blockedReadScopes &&
-                        current.any { it.name == independent.name && it.modelVisible && ToolArgumentValidator.errors(independent.arguments, it.inputSchema).isEmpty() } &&
-                        exchanges.none { exchange -> exchange.calls.any { it.name == independent.name && it.arguments == independent.arguments } } &&
-                        nativeRecoveryGraceClaims.add(independent.name to independent.arguments)
-                    ) {
+                    if (admitFreshChecklistAction(session, exchanges, state, dynamicTools, roundDefinitions, observedLimit, executionToolCallLimit)) {
                         unsuccessfulGitHubRounds = 0
                         consecutiveGitHubDispatchFailures = 0
                         emit(AgentRunEvent.Notice("An authorized GitHub read remains. Continuing the saved checklist within its remaining budget.", persistent = false))
@@ -1418,6 +1419,63 @@ class AgentRunner(
             }
         }
         return true
+    }
+
+    /**
+     * A read may have fallen out of the projected schema window while its exact
+     * page was pending. Ask the checklist against current executable contracts,
+     * then pin that one read for the next fit. An already consumed discovery
+     * request is not a reason to abandon a different page of the same action.
+     */
+    private suspend fun admitFreshChecklistAction(
+        session: AgentProviderSession,
+        exchanges: List<AgentToolExchange>,
+        state: LoopState,
+        dynamicTools: () -> List<AgentTool>,
+        roundDefinitions: List<AgentToolDefinition>,
+        observedLimit: Int,
+        executionToolCallLimit: Int
+    ): Boolean = with(state) {
+        val objective = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]
+        val dynamic = if (healthCatalog != null) dynamicTools() else emptyList()
+        val contracts = investigationTools(state, dynamic).filter { tool ->
+            objective?.permits(tool.definition) != false &&
+                (toolCallsByName[tool.definition.name] ?: 0) < limits.maxToolCalls
+        }
+        val independent = session.independentRecoveryAction(contracts.map { it.definition }, exchanges) ?: return@with false
+        val name = independent.name
+        val args = independent.arguments
+        val tool = contracts.singleOrNull { it.definition.name == name } ?: return@with false
+        if (failureScope(independent) in blockedReadScopes ||
+            exchanges.any { exchange -> exchange.calls.any { it.name == name && it.arguments == args } } ||
+            (name to args) in nativeRecoveryGraceClaims ||
+            ToolArgumentValidator.errors(args, tool.definition.inputSchema).isNotEmpty() ||
+            dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(name, args)
+        ) {
+            return@with false
+        }
+        if (name == ProgressiveToolCatalog.NAME) {
+            if (name !in executableToolByName ||
+                unproductiveDiscoveryRounds >= 2 ||
+                observedLimit - observedToolCalls < 2 ||
+                limits.maxRounds - rounds < 2 ||
+                ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) < 2
+            ) {
+                return@with false
+            }
+        } else {
+            if (!dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, args)) return@with false
+            val alreadyOffered = name in executableToolByName &&
+                roundDefinitions.any {
+                    it.name == name && it.modelVisible && ToolArgumentValidator.errors(args, it.inputSchema).isEmpty()
+                }
+            if (!alreadyOffered) {
+                val action = (args["action"] as? JsonPrimitive)?.content ?: return@with false
+                val projected = GitHubActionSchema.project(tool.definition, action) ?: return@with false
+                if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty() || !admitInvestigationAction(state, tool, action)) return@with false
+            }
+        }
+        nativeRecoveryGraceClaims.add(name to args)
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.deferKnownTransport(
@@ -1819,6 +1877,7 @@ class AgentRunner(
         var replayTokens = 0L
         var admittedReplayLimit = 0
         var capacityReplans = 0
+        var priorCapacityReduction: UnsentCapacityReplan.Reduction? = null
         var retrySchemaNames: Set<String>? = null
         var observedToolCalls = 0
         var stormFinalizationAttempted = false

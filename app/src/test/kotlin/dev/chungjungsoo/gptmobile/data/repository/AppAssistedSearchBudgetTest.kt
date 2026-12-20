@@ -360,8 +360,14 @@ class AppAssistedSearchBudgetTest {
             assertEquals(case.name, 1, preparations)
             assertEquals(case.name, 0, physicalDispatches)
             assertEquals(case.name, case.initialCalls, budget.usedCalls())
-            assertEquals(null, evidence)
-            assertTrue(events.any { it is ApiState.Error })
+            // Dispatch stays closed. The writer still needs an explicit limitation
+            // packet so it cannot silently answer a current question from memory.
+            val packet = requireNotNull(evidence)
+            assertTrue(case.name, packet.contains("no usable source evidence was obtained"))
+            assertTrue(case.name, packet.contains("Failure code: TOOL_BUDGET_EXHAUSTED"))
+            assertTrue(case.name, packet.contains(SearchTaskRecovery.noSourceInstruction(false)))
+            assertTrue(case.name, events.any { it is ApiState.Notice })
+            assertFalse(case.name, events.any { it is ApiState.Error })
             assertFalse(budget.admitPlannedOutputAllowance(8192))
         }
     }
@@ -426,9 +432,13 @@ class AppAssistedSearchBudgetTest {
         assertTrue(lookup(instant).cachedStatus != null)
         assertEquals(2, calls)
         for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filter { it != instant }) {
-            assertEquals(null, lookup(effort).cachedStatus)
+            val before = calls
+            val state = lookup(effort)
+            assertEquals(null, state.cachedStatus)
+            // Reuse the preview without treating the Instant verdict as a deeper
+            // review. Only the new mode’s independently recorded checks may run.
+            assertEquals(requireNotNull(state.evidenceReceipt).verificationSearches, calls - before)
         }
-        assertEquals(2, calls)
     }
 
     @Test fun insufficientConcurrentEvidenceDoesNotSatisfyAnotherTurn() = runBlocking {
@@ -584,7 +594,11 @@ class AppAssistedSearchBudgetTest {
                 io.mockk.coVerify(exactly = 0) { reader.execute(any(), any()) }
                 assertTrue(evidence.contains("Original retained snippet."))
                 assertEquals(!reviewError, evidence.contains("Review retained snippet."))
-                assertTrue(evidence.contains("Report unverified claims and unresolved conflicts"))
+                val receipt = requireNotNull(policy.receipt().evidence)
+                assertEquals("VERIFICATION_BUDGET_EXHAUSTED", receipt.completionReason)
+                assertEquals(0, receipt.pagesRead)
+                assertEquals(1, receipt.verificationSearches)
+                assertTrue(evidence.contains("do not describe the answer as independently verified"))
                 assertTrue(events.any { it is ApiState.Notice && it.toString().contains("Verification reached this turn's tool budget") })
                 assertFalse(events.any { it is ApiState.Error || it is ApiState.Done })
             }

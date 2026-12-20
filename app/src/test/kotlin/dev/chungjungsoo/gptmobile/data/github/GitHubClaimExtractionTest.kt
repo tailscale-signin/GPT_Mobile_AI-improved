@@ -336,7 +336,7 @@ class GitHubClaimExtractionTest {
         assertEquals(JsonPrimitive("CLAIM_COUNT"), schema.providerFailure?.failureDetails?.get("claim_extraction_validation_stage"))
 
         assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failed(flowOf(ProviderEvent.TextDelta("{\"claims\":["), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)).code)
-        assertEquals("GITHUB_EXTRACTION_FAILED", failed(flowOf(ProviderEvent.TextDelta(response))).code)
+        assertEquals("INCOMPLETE_PROVIDER_STREAM", failed(flowOf(ProviderEvent.TextDelta(response))).code)
     }
 
     @Test fun oversizedStreamIsDrainedBeforeItsCompletedLimitAllowsRepair() = runBlocking {

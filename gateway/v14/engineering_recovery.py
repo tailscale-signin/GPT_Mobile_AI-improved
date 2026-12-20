@@ -110,6 +110,11 @@ def observation_identity(receipt):
                 return None
             observed.append(fingerprint([row['id'], row['observed_patch_identity'], sorted(references)]))
         return fingerprint([receipt.get('head_sha'), sorted(observed)]) if observed else None
+    if receipt['action'] == 'github_surface' and 'result_ref' in receipt:
+        # The first replay marks the same page as retained. Storage metadata,
+        # capture labels and transport timing are not new provider observations.
+        receipt = {key: value for key, value in receipt.items()
+                   if key not in {'retained_page', 'result_ref', 'capture_id'}}
     remaining = 4096
     def content(value, depth=0):
         nonlocal remaining
@@ -129,6 +134,81 @@ def observation_identity(receipt):
         return None
 
 
+def progress_binding(job):
+    return fingerprint([job['request'].get('repository'), job['data'].get('head_sha'),
+                        job['request'].get('execution_binding_id')])
+
+
+def github_continuation(data, action, receipt):
+    from v14.workspace_github_surface import MAX_PAGES
+    capture = data.get('workspace_github_captures', {}).get(action.get('capture_id'))
+    if (not capture or receipt.get('source_sha') != data['head_sha']
+            or receipt.get('capture_id') != action['capture_id']
+            or receipt.get('operation') != action.get('operation')
+            or capture['pages'].get(action.get('cursor') or 'FIRST') != receipt.get('result_ref')):
+        return None
+    # Finish the retained local preview before consuming another provider page.
+    offset = receipt.get('next_result_offset')
+    if offset is not None:
+        if (type(offset) is not int or not action.get('result_offset', 0) < offset < receipt['page_record_count']
+                or offset != receipt['result_offset'] + len(receipt['items'])):
+            return None
+        return dict(action, result_offset=offset)
+    cursor = receipt.get('next_cursor')
+    if (receipt.get('pagination_complete') is not False or not cursor or cursor != capture['next_cursor']
+            or cursor in capture['pages'] or capture['page_count'] >= MAX_PAGES):
+        return None
+    result = dict(action, cursor=cursor)
+    result.pop('result_offset', None)
+    return result
+
+
+def continue_repeated_page(job, action):
+    """Replace an exact stalled read with one more page under the same lease.
+
+    Only ACTIVE may select work. The model still chooses the operation, source
+    and page size. Derive only a position, never a tool, from the last receipt.
+    The normal action validator, source checks and iteration cap still apply.
+    """
+    data = job['data']
+    progress = data.get('substantive_progress') or {}
+    if (job['request'].get('next_action_policy') != 'ACTIVE'
+            or not isinstance(action, dict) or action.get('action') not in ('read', 'paths', 'requirements', 'github_surface')
+            or action.get('head_sha') != data.get('head_sha')
+            or not 2 <= progress.get('without_progress', 0) < NO_PROGRESS_LIMIT
+            or progress.get('last_outcome') != 'NO_NEW_OBSERVATION'
+            or progress.get('binding') != progress_binding(job)
+            or not data.get('workspace_receipts')):
+        return None
+    receipt = data['workspace_receipts'][-1]
+    if (receipt.get('head_sha') != data['head_sha'] or receipt.get('action') != action['action']
+            or not receipt.get('receipt_sha256')
+            or data.get('last_workspace_request') != fingerprint([action, receipt])
+            or observation_identity(receipt) not in progress.get('observations', ())):
+        return None
+    if action['action'] == 'github_surface':
+        candidate = github_continuation(data, action, receipt)
+        if candidate is None:
+            return None
+    elif action['action'] == 'read':
+        line, end = receipt.get('next_line'), receipt.get('end_line')
+        if (type(line) is not int or type(end) is not int or line != end + 1
+                or line <= action.get('start_line', 1) or line > receipt.get('total_lines', 0)
+                or receipt.get('path') != action.get('path')
+                or data['tree'].get(action['path'], {}).get('sha') != receipt.get('blob_sha')):
+            return None
+        candidate = dict(action, start_line=line)
+    else:
+        offset = receipt.get('next_offset')
+        if (type(offset) is not int or offset != action.get('offset', 0) + len(receipt[action['action']])
+                or not action.get('offset', 0) < offset < receipt.get('total', 0)):
+            return None
+        candidate = dict(action, offset=offset)
+    if fingerprint(candidate) in data.get('workspace_action_counts', {}):
+        return None
+    return candidate
+
+
 def record_workspace_progress(job, output):
     """Retain bounded useful-observation history under the existing job lease.
 
@@ -138,8 +218,7 @@ def record_workspace_progress(job, output):
     data = job['data']
     source = data.get('head_sha')
     saved = data.get('substantive_progress') or {}
-    binding = fingerprint([job['request'].get('repository'), source,
-                           job['request'].get('execution_binding_id')])
+    binding = progress_binding(job)
     current = saved if saved.get('binding') == binding else {}
     seen = list(current.get('observations', []))[-PROGRESS_MEMORY:]
     receipts = output.get('workspace_receipts') or []

@@ -13,6 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestGraphTest {
+    @Test fun returningToTheSameHeadCannotReviveAnOldIndexCursor() {
+        val oldBatch = graph("index", """"has_more":true,"index_cursor":"old-batch"""")
+        val other = json(status().toString().replace(sha, "b".repeat(40)))
+        val history = listOf(status(), oldBatch, other, status())
+        assertTrue(GitHubSelfTestGraph.available(listOf(tool), history).isEmpty())
+        assertEquals(json("""{"action":"index"}"""), GitHubSelfTestGraph.available(listOf(tool), history + missing()).single().arguments)
+    }
+
     @Test fun partialPhoneGraphOffersExactBoundedSourceWithoutClaimingCompilerOrTests() {
         val source = AgentToolDefinition("github_read__selected", "Read", json("""{"type":"object","properties":{"action":{"enum":["ranges"]},"owner":{"type":"string"},"repo":{"type":"string"},"commit_sha":{"type":"string"},"ranges":{"type":"array"}},"additionalProperties":false}"""))
         val partial = graph("status", """"has_more":true,"bounded_qualification_supported":true,"index_required_for_targeted_read":false,"qualification_candidate_paths":["src/Parser.kt","test/ParserTest.kt"]""").fromSource("phone")

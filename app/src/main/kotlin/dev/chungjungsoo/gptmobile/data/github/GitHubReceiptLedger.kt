@@ -125,8 +125,11 @@ internal class GitHubReceiptSnapshot internal constructor(
         if (retained.size == size) this else GitHubReceiptSnapshot(retained, leaves.filterKeys { it in retained }, revision)
     }
     private var pages: List<JsonObject>? = null
+    private var samples: List<JsonObject>? = null
 
     @Synchronized fun pendingPages(compute: () -> List<JsonObject>): List<JsonObject> = pages ?: Collections.unmodifiableList(compute().toList()).also { pages = it }
+
+    @Synchronized fun remoteSamples(compute: () -> List<JsonObject>): List<JsonObject> = samples ?: Collections.unmodifiableList(compute().toList()).also { samples = it }
 
     fun withAdditional(additions: Iterable<JsonObject>): GitHubReceiptSnapshot {
         val added = linkedMapOf<String, JsonObject>()

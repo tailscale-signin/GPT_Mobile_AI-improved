@@ -169,7 +169,7 @@ internal object GitHubSelfTestGraph {
     }
 }
 internal object GitHubSelfTestWorkflowJobs {
-    data class Selection(val job: JsonObject? = null, val nextRun: JsonObject? = null, val runs: List<JsonObject> = emptyList())
+    data class Selection(val job: JsonObject? = null, val nextRun: JsonObject? = null, val runs: List<JsonObject> = emptyList(), val metadataJob: JsonObject? = job)
     fun select(receipts: List<JsonObject>, head: JsonPrimitive?): Selection {
         check(receipts.none { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_ci" }) { "CI dependency selection is outside this regression scope" }
         return Selection()
@@ -198,6 +198,8 @@ for name, value in ports.items():
     manifest["ports"][name] = {"sha256": digest(value.encode()), "scope": "Guarded unrelated boundaries; they do not qualify those production branches."}
 
 methods = [
+    "retainedInventoriesSkipUnusableRowsAndPreferOpenIssuesAcrossPages",
+    "opaqueTaskSelectorNeedsUsableIdentityOnTheSameConnection",
     "inspectedPullCanAcquireEveryReadOnTheSameConnectionsFullFacade",
     "sameConnectionHeaderCanAdvanceAnInspectedPullWithoutAcceptingForeignEvidence",
     "fullFacadeFailureUsesTheInspectedFreshHeadOnceWithoutChangingInvocationIdentity",
@@ -220,7 +222,7 @@ fun main() {
     failed += existing.failureCount
     existing.failures.forEach { println(it.trace) }
     println("Executed $executed cases; failures=$failed")
-    if (executed != 20 || failed != 0) kotlin.system.exitProcess(1)
+    if (executed != 22 || failed != 0) kotlin.system.exitProcess(1)
 }
 """.replace("METHODS", "listOf(" + ",".join(json.dumps(name) for name in methods) + ")")
 (source / "DependencyRegressionRunner.kt").write_text(runner)
@@ -244,7 +246,7 @@ if args.sources_only:
     (output / "receipt.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print("Generated verified source declarations without executing tests")
     raise SystemExit(0)
-compiled = subprocess.run(["java", "-Xmx512m", "-cp", classpath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-classpath", classpath, "-d", str(output / "tests.jar"), *map(str, sorted(source.glob("*.kt")))], capture_output=True, text=True, timeout=120)
+compiled = subprocess.run(["java", "-Xmx512m", "-cp", classpath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-classpath", classpath, "-d", str(output / "tests.jar"), *map(str, sorted(source.glob("*.kt")))], capture_output=True, text=True, timeout=240)
 (output / "compile.log").write_text(compiled.stdout + compiled.stderr)
 manifest["compile_exit"] = compiled.returncode
 if compiled.returncode:

@@ -959,7 +959,7 @@ internal object AppAssistedSearch {
         val lock = Mutex()
         val graph = ClaimEvidenceGraph(task)
         val acquired = mutableListOf<JsonObject>()
-        val denied = hashSetOf<String>()
+        val history = ResearchAcquisitionPlan.ReadHistory(usable)
         val attemptedPublishers = hashSetOf<String>()
         val requiredPages = maxOf(contract.minimumPageReads, contract.requestedSources, 1)
         val requiredPublishers = maxOf(contract.requestedPublishers, if (contract.requiresCorroboration) 2 else 1)
@@ -967,33 +967,29 @@ internal object AppAssistedSearch {
         var slow = false
         var attempts = 0
         var stagnant = 0
-        var submitted = 0
         var reason = "PRO_PAGE_READS_FINISHED"
         emit(ApiState.Notice("Opening up to $readLimit discovered pages.", persistent = false))
-        while (pending.isNotEmpty() && submitted < readLimit) {
+        while (pending.isNotEmpty() && attempts < readLimit) {
             val remaining = remainingCalls() ?: Int.MAX_VALUE
             val parallelism = if (slow) (width / 2).coerceAtLeast(1) else width
             val waveSize = minOf(
                 parallelism,
-                readLimit - submitted,
+                readLimit - attempts,
                 policy.pages - policy.usedPages,
                 remaining,
-                if (submitted == 0) initial.reads.coerceAtLeast(1) else Int.MAX_VALUE
+                if (attempts == 0) initial.reads.coerceAtLeast(1) else Int.MAX_VALUE
             )
             if (waveSize <= 0 || deadline?.optionalMillis() == 0L) {
                 reason = "PAGE_BUDGET_EXHAUSTED"
                 break
             }
-            // Do not fan out requests to a host before its first response can report a denial.
-            val publishers = hashSetOf<String>()
-            val wave = pending.asSequence().filter { index ->
-                val key = SearchEvidenceContract.publisher(usable[index]) ?: return@filter true
-                plan.authority(usable[index]) !in denied && publishers.add(key)
-            }.take(waveSize).toList()
-            if (wave.isEmpty()) break
+            val wave = history.select(pending, waveSize)
+            if (wave.isEmpty()) {
+                reason = "NO_ELIGIBLE_PAGE_REMAINING"
+                break
+            }
             wave.mapNotNullTo(attemptedPublishers) { SearchEvidenceContract.publisher(usable[it]) }
             pending.removeAll(wave.toSet())
-            submitted += wave.size
             val outcomes = coroutineScope {
                 val stopped = java.util.concurrent.atomic.AtomicBoolean()
                 val events = Channel<ApiState>(capacity = 16)
@@ -1022,10 +1018,9 @@ internal object AppAssistedSearch {
                 val index = wave[position]
                 updated[index] = outcome.sources.first()
                 attempts += outcome.attempts
-                if (outcome.reason == "SOURCE_ACCESS_BLOCKED") {
-                    plan.authority(usable[index])?.let(denied::add)
-                }
-                if (updated[index].hasPageText()) arrivals += updated[index]
+                val captured = updated[index].hasPageText()
+                history.observe(index, outcome.reason, captured)
+                if (captured) arrivals += updated[index]
             }
             outcomes.firstNotNullOfOrNull { it.unresolved }?.let {
                 return Enrichment(updated, attempts, "RECONCILIATION_REQUIRED", it)
@@ -1122,9 +1117,14 @@ internal object AppAssistedSearch {
             var extraReads = 0
             val explore = contract.discoveryDirections.isNotEmpty() &&
                 policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
-            val pendingReads = ordered.take(readLimit).toMutableList()
-            while (pendingReads.isNotEmpty()) {
-                if (remainingCalls() == 0 || timeoutMillis == 0L || policy != null && policy.usedPages >= policy.pages) {
+            // Keep reserve leads available when a higher-ranked URL is suppressed
+            // before dispatch. Only actual attempts consume the selected read limit.
+            val pendingReads = ordered.toMutableList()
+            val history = ResearchAcquisitionPlan.ReadHistory(usable)
+            val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
+            while (pendingReads.isNotEmpty() && attemptedReads < readLimit) {
+                val timeLeft = minOf(timeoutMillis ?: Long.MAX_VALUE, deadline?.optionalMillis() ?: Long.MAX_VALUE)
+                if ((remainingCalls() ?: Int.MAX_VALUE) <= 0 || timeLeft <= 0 || policy != null && policy.usedPages >= policy.pages) {
                     stopReason = "PAGE_BUDGET_EXHAUSTED"
                     break
                 }
@@ -1137,7 +1137,8 @@ internal object AppAssistedSearch {
                     stopReason = "INSTANT_READ_DEADLINE"
                     break
                 }
-                val index = pendingReads.removeAt(0)
+                val index = history.select(pendingReads, 1).firstOrNull() ?: break
+                pendingReads.remove(index)
                 val source = usable[index]
                 val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
                 // Consult the shared DNS gate before opening a trace or charging a page attempt.
@@ -1158,16 +1159,21 @@ internal object AppAssistedSearch {
                 val page = try {
                     if (policy != null) {
                         withContext(policy + PassageSelection(task)) {
-                            withTimeoutOrNull(if (policy.instant) minOf(600L, instantRemaining) else timeoutMillis ?: policy.timeoutMillis) { reader.tool.execute(readCall.callId, readArguments) }
+                            val allowance = if (policy.instant) minOf(600L, instantRemaining) else policy.timeoutMillis
+                            withTimeoutOrNull(minOf(allowance, timeLeft)) { reader.tool.execute(readCall.callId, readArguments) }
                                 ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
                         }
+                    } else if (deadline != null) {
+                        withTimeoutOrNull(timeLeft) { reader.tool.execute(readCall.callId, readArguments) }
+                            ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
                     } else {
                         reader.tool.execute(readCall.callId, readArguments)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    AgentToolResult(readCall.callId, ToolResultContent.Text(error.message ?: "Page unavailable"), true)
+                    val failure = SearchTransportFailure.from(error)
+                    AgentToolResult(readCall.callId, ToolResultContent.Text(failure.message), true, errorCode = failure.code)
                 }
                 val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, page) } else trace.finish(readCall, page)
                 finished?.let { emit(it) }
@@ -1184,7 +1190,16 @@ internal object AppAssistedSearch {
                     val text = when (val content = page.content) {
                         is ToolResultContent.Text -> content.text
                         is ToolResultContent.Json -> (content.value as? JsonObject)?.let { root ->
-                            (root["text"] as? JsonPrimitive)?.content ?: (root["content"] as? JsonPrimitive)?.content
+                            if (root["isError"] == JsonPrimitive(true) ||
+                                root["success"] == JsonPrimitive(false) ||
+                                (root["failureCode"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
+                            ) {
+                                null
+                            } else {
+                                listOf("text", "content").firstNotNullOfOrNull { field ->
+                                    (root[field] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+                                }
+                            }
                         }.orEmpty()
                         else -> ""
                     }
@@ -1198,6 +1213,7 @@ internal object AppAssistedSearch {
                         if (excerpt.isBlank()) {
                             stopReason = "PAGE_EVIDENCE_UNFIT"
                         } else {
+                            stopReason = "PAGE_LIMIT_REACHED"
                             enriched[index] = JsonObject(
                                 source + buildJsonObject {
                                     put("pageText", excerpt)
@@ -1215,16 +1231,30 @@ internal object AppAssistedSearch {
                         stopReason = if (text.isBlank()) "PAGE_EVIDENCE_EMPTY" else "PAGE_ACCESS_CHALLENGE"
                     }
                 }
-                if (page.errorCode == "PAGE_EFFORT_EXHAUSTED" || page.toolCallBudgetExhausted || page.outputBudgetExhausted || page.combinedWorkBudgetExhausted) {
+                if (page.errorCode in setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED") ||
+                    page.toolCallBudgetExhausted ||
+                    page.outputBudgetExhausted ||
+                    page.combinedWorkBudgetExhausted
+                ) {
                     stopReason = "PAGE_BUDGET_EXHAUSTED"
                     emit(ApiState.Notice("I’ve reached this turn’s limit for opening pages. The search results are still available.", true))
                     break
                 }
-                if (page.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")) {
+                if (page.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PERMISSION_REVOKED", "TOOL_AUTHORITY_CHANGED", "DISPATCH_POLICY_CHANGED", "POLICY_STALE") ||
+                    page.executionReceipt?.containsKey("authority_invalidation_code") == true
+                ) {
                     stopReason = "READER_PERMISSION_DENIED"
                     break
                 }
-                if (contract.acquisitionReady(enriched) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+                if (page.isError) {
+                    stopReason = if (page.executionReceipt?.get("source_availability_observation") == JsonPrimitive("HOST_COOLDOWN")) {
+                        "HOST_COOLDOWN"
+                    } else {
+                        page.errorCode ?: "PAGE_READ_FAILED"
+                    }
+                }
+                history.observe(index, stopReason, enriched[index].hasPageText())
+                if (!page.isError && contract.acquisitionReady(enriched) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
                     // Spend at most two more reads on leads that are still adding
                     // useful evidence. Never publish raw scraped text as a finding.
                     if (explore && pendingReads.isNotEmpty() && extraReads < 2) {
@@ -1251,7 +1281,6 @@ internal object AppAssistedSearch {
                     stopReason = "EVIDENCE_READY_FOR_REVIEW"
                     break
                 }
-                if (page.isError) stopReason = page.errorCode ?: "PAGE_READ_FAILED"
             }
             return Enrichment(enriched, attemptedReads, stopReason, leadShown = leadShown)
         }
@@ -1314,10 +1343,16 @@ internal object AppAssistedSearch {
         // A veto on replaying a tool is not a veto on producing a qualified answer.
         // Unknown mutation outcomes retain their separate reconciliation fence.
         val decision = SearchTaskRecovery.decide(result)
+        // Public incident grouping folds effort into TOOL_BUDGET_EXHAUSTED.
+        // The writer and the recovery receipt need the more specific cause.
+        val failureCode = when {
+            searchAllowance -> "SEARCH_EFFORT_EXHAUSTED"
+            else -> code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
+        }
         kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.observedRecovery(
             dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
                 decision.name,
-                code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS",
+                failureCode,
                 result.dispatched,
                 false
             )
@@ -1325,7 +1360,6 @@ internal object AppAssistedSearch {
         val fallbackAllowed = decision == TaskRecoveryDecision.QUALIFIED_ANSWER
         state?.recoveryDecision = decision
         if (fallbackAllowed) {
-            val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
             val fallback = limitationEvidence(task, message, failureCode, state?.historicalStatusFallbackAllowed == true)
             state?.cachedStatus = null
             state?.searchFailureFallback = true

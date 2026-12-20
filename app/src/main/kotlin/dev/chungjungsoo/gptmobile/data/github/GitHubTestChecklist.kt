@@ -503,15 +503,25 @@ internal object GitHubTestChecklist {
         if (recovered) emptyList() else listOf(issuer to recipe)
     }.distinctBy { (issuer, recipe) -> listOf(issuer["binding"], issuer["repository"], issuer["source_head_sha"], recipe) }.map { it.second }
 
-    private fun remoteSamples(observations: List<JsonObject>): Int {
-        val issued = observations.flatMap { issuer -> issuedPages(issuer).map { issuer to it } }
-        return observations.count { receipt ->
-            val args = receipt["arguments"] as? JsonObject ?: return@count false
+    // Planning checks the same snapshot for local pages, workflow dependencies,
+    // breadth and admission. Cache observations only, never an authorization or
+    // a decision to dispatch. A new receipt always creates a fresh projection.
+    private fun remoteSamples(receipts: Map<String, JsonObject>): List<JsonObject> =
+        if (receipts is GitHubReceiptSnapshot) {
+            receipts.remoteSamples { calculateRemoteSamples(receipts.trusted) }
+        } else {
+            calculateRemoteSamples(trusted(receipts))
+        }
+
+    private fun calculateRemoteSamples(observations: List<JsonObject>): List<JsonObject> {
+        val issued = observations.flatMap { issuer -> issuedPages(issuer).map { issuer to it } }.groupBy { it.second.text("tool") }
+        return observations.filter { receipt ->
+            val args = receipt["arguments"] as? JsonObject ?: return@filter false
             receipt.text("tool") != GitHubAuthorizedCatalog.TOOL &&
                 receipt["dispatched"] != JsonPrimitive(false) &&
                 "view_cursor" !in args &&
                 !(receipt.text("tool").githubOperationFamily() == "github_ci" && args.text("action") == "definitions" && "index_cursor" in args) &&
-                ((args["page"] as? JsonPrimitive)?.longOrNull?.let { it > 1 } == true || issued.any { (issuer, recipe) -> sameCall(receipt, recipe, issuer) })
+                ((args["page"] as? JsonPrimitive)?.longOrNull?.let { it > 1 } == true || issued[receipt.text("tool")].orEmpty().any { (issuer, recipe) -> sameCall(receipt, recipe, issuer) })
         }
     }
 
@@ -562,7 +572,18 @@ internal object GitHubTestChecklist {
         }
         val exhaustive = GitHubChecklistScope.exhaustive(task)
         val bounded = GitHubChecklistScope.boundedConformance(task)
-        val sampled = remoteSamples(observations)
+        // Legacy smoke tests share one sample allowance. A bounded suite
+        // instead owes independently issued reads for each operation. In
+        // particular, branch and run samples cannot consume the opportunity
+        // to inspect commit files, issue history or the next log fragment.
+        val sampled = if (exhaustive || bounded && localOnly) emptyList() else remoteSamples(receipts)
+        val byOperation = if (bounded) {
+            sampled.groupingBy { row ->
+                row.text("tool").githubOperationFamily() to (row["arguments"] as JsonObject).text("action")
+            }.eachCount()
+        } else {
+            emptyMap()
+        }
         // A rejected call can contain extra selectors and therefore differ from
         // the original cursor-only recipe. Recover from the trusted rejection,
         // not equality with that malformed request. No arguments are inferred.
@@ -573,7 +594,7 @@ internal object GitHubTestChecklist {
             if (workflowDependencyOnly) continue
             val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed) ?: continue
             val remoteGap = failed.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE"
-            if (remoteGap && !exhaustive && !bounded && sampled >= 2) continue
+            if (remoteGap && !exhaustive && !bounded && sampled.size >= 2) continue
             val source = recoverySource(recovery) ?: continue
             if (!considered.add(source)) continue
             val args = recovery["arguments"] as JsonObject
@@ -630,12 +651,16 @@ internal object GitHubTestChecklist {
             if (bounded && "view_cursor" !in args && GitHubPaginationConformance.collection(page.text("tool"), args)) {
                 val attempts = GitHubPaginationConformance.attempts(page, observations)
                 if (issueDependency && attempts >= 8 || !issueDependency && (attempts >= 1 || GitHubPaginationConformance.advanced(page, observations))) continue
-            } else {
-                if (!exhaustive && "view_cursor" !in args && sampled >= 8) continue
-                if (!exhaustive && !required && sampled >= 2) continue
+            } else if (!exhaustive && "view_cursor" !in args) {
+                val spent = if (bounded) {
+                    byOperation[page.text("tool").githubOperationFamily() to args.text("action")] ?: 0
+                } else {
+                    sampled.size
+                }
+                if (spent >= 8 || !required && spent >= 2) continue
             }
             // Every exact issued, authorized read is eligible, including tags,
-            // issue history/comments and log-offset pages. All share the same cap.
+            // issue history/comments and log-offset pages, under the task cap.
             yield(call(page.text("tool"), args))
         }
     }
@@ -1698,7 +1723,7 @@ internal object GitHubTestChecklist {
             put("pending_count", pendingCount)
             put("pending_restart_count", restarts.size)
             put("failed_page_count", rejected)
-            put("remote_samples_spent", remoteSamples(observations))
+            put("remote_samples_spent", remoteSamples(receipts).size)
             put("complete", pendingCount == 0)
             put("acquisition_allowed", acquisitionAllowed)
             put("cleanup_reserve", GitHubChecklistBudget.cleanupReserve(receipts))

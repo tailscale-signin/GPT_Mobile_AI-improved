@@ -40,15 +40,25 @@ internal class GatewayReservationFailure(cause: Throwable? = null, val operation
 /** Attach the local operation only to observed storage failures. Policy rejection stays distinct. */
 internal suspend fun <T> gatewayStorageOperation(operation: String, block: suspend () -> T): T {
     require(operation in setOf("read_recovery_run", "reserve_command"))
-    return try {
-        block()
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-    } catch (failure: Exception) {
-        val storage = generateSequence<Throwable>(failure) { it.cause?.takeUnless { next -> next === it } }
-            .take(16).any { it is java.io.IOException || it is android.database.sqlite.SQLiteException }
-        if (storage) throw GatewayReservationFailure(failure, operation)
-        throw failure
+    // Both operations precede HTTP. The command reservation transaction checks the
+    // same command ID, payload, route, fingerprint and ownership fence on each entry.
+    var retries = 0
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        try {
+            return block()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            val causes = generateSequence<Throwable>(failure) { it.cause?.takeUnless { next -> next === it } }.take(16).toList()
+            causes.filterIsInstance<kotlinx.coroutines.CancellationException>().firstOrNull()?.let { throw it }
+            val storage = causes.firstOrNull { it is java.io.IOException || it is android.database.sqlite.SQLiteException }
+            if (storage == null || failure is GatewayTurnRejected || failure is GatewayReservationFailure) throw failure
+            if (retries >= 2 || storage !is android.database.sqlite.SQLiteDatabaseLockedException && storage !is android.database.sqlite.SQLiteTableLockedException) {
+                throw GatewayReservationFailure(failure, operation)
+            }
+            kotlinx.coroutines.delay(40L shl retries++)
+        }
     }
 }
 

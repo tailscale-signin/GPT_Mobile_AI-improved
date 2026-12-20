@@ -166,6 +166,11 @@ class ReadUrlTool(
         if (policy?.searchAllowed == false) {
             return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
         }
+        // Reject known denials before charging either page budget. The hop-level check
+        // below remains necessary for redirects and concurrent responses.
+        if (readUrlCacheOrigin(start) in deniedHosts) {
+            return observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
+        }
         val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
         // A content read may need a nested robots lookup on the same host.

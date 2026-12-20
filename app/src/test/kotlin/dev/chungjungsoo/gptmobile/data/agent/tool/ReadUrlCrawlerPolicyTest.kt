@@ -37,6 +37,22 @@ class ReadUrlCrawlerPolicyTest {
         servers.forEach { it.stop(0) }
     }
 
+    @Test fun knownDeniedOriginDoesNotSpendTheLastAvailablePage() = runBlocking {
+        val blocked = server { it.respond(403, "Denied") }
+        val alternative = server { it.respond(200, "Available public report") }
+        val reader = reader()
+        val policy = AdaptiveWebSearch(IntelligenceEffort.FAST, 1, 2, 4, 5000)
+        withContext(policy) {
+            assertEquals("SOURCE_ACCESS_BLOCKED", reader.execute("first", args(url(blocked, "/private"))).errorCode)
+            val refused = reader.withOutputLimit(2048).execute("second", args(url(blocked, "/second")))
+            assertFalse(refused.dispatched)
+            assertEquals("SOURCE_ACCESS_BLOCKED", refused.errorCode)
+            assertEquals(1, policy.usedPages)
+            assertFalse(reader.execute("alternative", args(url(alternative, "/public"))).isError)
+            assertEquals(2, policy.usedPages)
+        }
+    }
+
     @Test fun paymentRequiredIsRememberedOnlyForThisPageInTheCurrentReader() = runBlocking {
         val requests = AtomicInteger()
         val page = server { exchange ->

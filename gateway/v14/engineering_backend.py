@@ -1558,10 +1558,19 @@ class GitHubEngineeringBackend:
             if 'workspace_action' in proposal:
                 if data.get('workspace_iterations', 0) >= 120:
                     raise ValueError('Workspace iteration allowance reached; receipts are retained')
-                receipt = act(self, job, proposal['workspace_action'])
-                self.record_evidence(job, {'workspace_receipt': receipt})
+                from v14.engineering_recovery import continue_repeated_page
+                requested = proposal['workspace_action']
+                continuation = continue_repeated_page(job, requested)
+                action = continuation or requested
+                receipt = act(self, job, action)
+                event = {'workspace_receipt': receipt}
+                if continuation:
+                    event['page_recovery'] = {
+                        'reason': 'REPEATED_READ', 'previous_receipt': data['workspace_receipts'][-1]['receipt_sha256'],
+                        'selected_request': digest(action), 'completion_authority': False}
+                self.record_evidence(job, event)
                 counts = dict(data.get('workspace_action_counts', {}))
-                signature = digest(proposal['workspace_action'])
+                signature = digest(action)
                 counts[signature] = counts.get(signature, 0) + 1
                 # Only identical immutable source ranges qualify as repeat reads.
                 # There are at most 120 workspace actions in this job.
@@ -1577,6 +1586,7 @@ class GitHubEngineeringBackend:
                         reads['paged_paths'] = sorted({*reads.get('paged_paths', []), path_id})
                 return {'workspace_continue': True, 'workspace_iterations': data.get('workspace_iterations', 0) + 1,
                         'workspace_action_counts': counts, 'workspace_source_reads': reads,
+                        'last_workspace_request': digest([action, receipt]),
                         'workspace_receipts': (data.get('workspace_receipts', []) + [receipt])[-12:], 'files': data['files'],
                         'workspace_checks': data.get('workspace_checks', {}),
                         'workspace_check_executions': data.get('workspace_check_executions', 0),

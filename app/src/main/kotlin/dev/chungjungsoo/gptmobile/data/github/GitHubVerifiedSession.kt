@@ -78,7 +78,8 @@ internal class GitHubVerifiedSession(
     private val reviewSynthesisBudget: (() -> GitHubContinuationBudget)? = null,
     private val independentSpecialistReview: (suspend (Map<String, JsonObject>, Long) -> JsonObject?)? = null,
     private val toolsExplicitlyDisabled: Boolean = false,
-    private val conversationDiagnostic: GitHubCompoundAnalysis.Report? = null
+    private val conversationDiagnostic: GitHubCompoundAnalysis.Report? = null,
+    private val openReadReplan: (suspend (String) -> AgentProviderSession)? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -323,6 +324,13 @@ internal class GitHubVerifiedSession(
         validatePublication()
         val failure = defer(plan.copy(roundsUsed = observedLoopRounds)) ?: return null
         return flowOf(failure)
+    }
+
+    override suspend fun hasReconciledOperations(operations: List<JsonObject>): Boolean {
+        if (operations.isEmpty() || !evidence.complete()) return false
+        validatePublication()
+        val receipts = evidence.snapshot().first
+        return evidence.complete() && GitHubExecutionLedger.settledForCompletion(receipts, operations, evidence.checkpointBinding())
     }
 
     private fun unsettledOperations(receipts: Map<String, JsonObject>): Boolean {
@@ -1086,6 +1094,66 @@ internal class GitHubVerifiedSession(
         runEvidenceRound(tools, exchanges)
     }
 
+    private var readRankingAttempted = false
+
+    private suspend fun FlowCollector<ProviderEvent>.rankIndependentReads(
+        plan: GitHubChecklistSchedule.Plan,
+        tools: List<AgentToolDefinition>,
+        receipts: Map<String, JsonObject>,
+        remaining: Int?,
+        reserve: Int
+    ): GitHubChecklistSchedule.Plan? {
+        val open = openReadReplan ?: return plan
+        if (readRankingAttempted ||
+            delegate.handlesToolsInternally ||
+            initialReceiptIds.orEmpty().isNotEmpty() ||
+            toolsExplicitlyDisabled ||
+            verificationOnlyRequested ||
+            resumeClaimExtraction ||
+            GitHubIntegrationExecutionMode.from(task) != GitHubIntegrationExecutionMode.AI_ASSISTED
+        ) {
+            return plan
+        }
+        val options = GitHubReadReplanner.options(task, plan, receipts, tools, remaining, reserve) ?: return plan
+        if (unsettledOperations(receipts) ||
+            GitHubPendingApproval.snapshot(receipts).isNotEmpty() ||
+            !evidence.complete() ||
+            evidence.taskAdmissionFailure() != null
+        ) {
+            return plan
+        }
+        val worker = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget]
+        // Preserve the full selected-profile summary window. Never charge a resumed run
+        // for replaying a planning call whose delivery might have been interrupted.
+        val time = minOf(evidence.remainingTaskMillis() ?: Long.MAX_VALUE, worker?.remainingMillis() ?: Long.MAX_VALUE)
+        if (time < 75_000L) return plan
+        readRankingAttempted = true
+        progress("Two checks stalled. Asking the selected AI to prioritize the remaining authorized reads.")
+        validatePublication()
+        val result = try {
+            withTimeoutOrNull(10_000L) { GitHubExplanationGeneration.collect(open(options.prompt), 32) }
+        } catch (changed: dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException) {
+            throw changed
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        result?.observations?.forEach { emit(it) }
+        validatePublication()
+        if (evidence.taskAdmissionFailure() != null ||
+            evidence.remainingTaskMillis() == 0L ||
+            remainingToolCalls() != remaining ||
+            !evidence.complete() ||
+            GitHubChecklistSchedule.current(plan.snapshot, evidence.snapshot().first) == null
+        ) {
+            // The former choices no longer describe the run. Do not dispatch even the original choice.
+            return null
+        }
+        if (result?.completed != true) return plan
+        return options.apply(plan, result.raw)
+    }
+
     private suspend fun FlowCollector<ProviderEvent>.runIntegrationChecklist(tools: List<AgentToolDefinition>) {
         val receipts = evidence.snapshot().first
         val fixturePreflight = withContext(computationDispatcher) {
@@ -1093,21 +1161,25 @@ internal class GitHubVerifiedSession(
         }
         val planningRemaining = remainingToolCalls()
         val planningBudget = evidence.stageBudget(receipts, planningRemaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
-        val (checkpoint, schedule) = withContext(computationDispatcher) {
-            val schedule = GitHubTestChecklist.schedule(
-                task,
-                authorizedTools,
-                tools,
-                receipts,
-                planningRemaining,
-                fixturePreflight,
-                verificationReserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0,
-                nowMillis = now()
+        val reserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+        val planned = withContext(computationDispatcher) {
+            GitHubTestChecklist.schedule(task, authorizedTools, tools, receipts, planningRemaining, fixturePreflight, verificationReserve = reserve, nowMillis = now())
+        }
+        val schedule = rankIndependentReads(planned, tools, receipts, planningRemaining, reserve)
+        if (schedule == null) {
+            val failure = evidence.taskAdmissionFailure() ?: ProviderEvent.Failed(
+                "The evidence or allowance changed during planning. Recheck the current checklist before continuing.",
+                errorCode = "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION",
+                taskOutcome = "PARTIAL"
             )
+            emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.INTEGRATION_CHECKPOINT, originalFailure = failure))
+            return
+        }
+        val checkpoint = withContext(computationDispatcher) {
             JsonObject(
                 evidence.checklist(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget, executionPlan = schedule.snapshot) +
                     ("execution_plan" to schedule.snapshot)
-            ) to schedule
+            )
         }
         val discovery = tools.firstOrNull { it.name == GitHubAuthorizedCatalog.TOOL && it.modelVisible }
         val catalogNext = GitHubAuthorizedCatalog.next(tools, receipts, authorizedTools)
@@ -1122,7 +1194,6 @@ internal class GitHubVerifiedSession(
             val prerequisites = if (firstCheckpoint) " " + GitHubIntegrationPreparation.preflightSummary(task, fixturePreflight) else ""
             if (receipts.isEmpty()) {
                 val limit = planningBudget["effective_call_limit"] ?: planningRemaining
-                val reserve = (planningBudget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
                 if (!advertisedOperations && !authorizedOperations && next == null && catalogNext == null) {
                     progress("GitHub integration checks are blocked by the missing repository tool inventory.")
                 } else {

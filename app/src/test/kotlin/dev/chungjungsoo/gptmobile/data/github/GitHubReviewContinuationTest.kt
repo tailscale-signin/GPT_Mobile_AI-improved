@@ -100,6 +100,75 @@ class GitHubReviewContinuationTest {
         assertFalse(GitHubReviewComparison.resumableInventoryCheckpoint(JsonObject(details + ("required_read" to json("""{"tool":"github_write","arguments":{}}""")))))
     }
 
+    private fun assertPinnedFallback(plan: GitHubReviewComparison.Plan) {
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        if (!GitHubAdaptiveReview.enabled) {
+            assertNull(plan.nextCall)
+            assertEquals(JsonPrimitive("TARGETED_SOURCE_REQUIRED"), plan.checkpoint["state"])
+            return
+        }
+        val next = requireNotNull(plan.nextCall)
+        assertEquals(context.name, next.name)
+        assertEquals(json("""{"action":"changes","base_sha":"$base","commit_sha":"$head","include_patches":false}"""), next.arguments)
+        assertEquals(JsonPrimitive("PR_ENDPOINT_TREES"), plan.checkpoint["comparison_scope"])
+        assertEquals(JsonPrimitive(false), plan.checkpoint["whole_pr_inventory_verified"])
+        val limit = plan.checkpoint.getValue("pr_rest_inventory_limit").jsonObject
+        assertEquals(JsonPrimitive(true), limit["automatic_git_tree_comparison_selected"])
+        assertEquals(JsonPrimitive(false), limit["retry_same_inventory"])
+    }
+
+    @Test fun oversizedReviewComparesEndpointsOnceAndCannotCertifyWholePrFromTrees() {
+        if (!GitHubAdaptiveReview.enabled) return
+        val initial = requireNotNull(GitHubReviewComparison.plan(task, tools, emptyMap())?.nextCall)
+        val rows = linkedMapOf("metadata" to receipt(initial, json(metadata().toString().replace("2479", "8150"))))
+        val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+        assertPinnedFallback(plan)
+        assertNull(GitHubReviewComparison.plan(task, tools, rows, sourceCallLimit = 0)?.nextCall)
+        assertNull(GitHubReviewComparison.plan(task, tools, rows, acquireSource = false)?.nextCall)
+        assertNull(GitHubReviewComparison.plan(task, listOf(pull, context.copy(name = "github_context__other")), rows)?.nextCall)
+        val compare = requireNotNull(plan.nextCall)
+        val denied = JsonObject(receipt(compare, json("{}")) + json("""{"success":false,"error_code":"ACCESS_FORBIDDEN"}"""))
+        assertNull(GitHubReviewComparison.plan(task, tools, rows + ("denied" to denied))?.nextCall)
+        val result = json("""{"base_sha":"$base","head_sha":"$head","tree_complete":true,"has_more":false,"files_total":0,"files":[]}""")
+        rows["trees"] = receipt(compare, result)
+        val scoped = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+        assertEquals(JsonPrimitive(true), scoped.checkpoint["comparison_verified"])
+        assertEquals(JsonPrimitive(false), scoped.checkpoint["whole_pr_inventory_verified"])
+        assertNull(scoped.nextCall)
+        val exhaustive = "Review the latest PR branch and inspect every changed file"
+        val selection = requireNotNull(GitHubReviewComparison.plan(exhaustive, tools, emptyMap())?.nextCall)
+        val selected = receipt(selection, json("""{"items":[{"number":2651,"state":"open"}],"has_more":false}"""))
+        val full = requireNotNull(GitHubReviewComparison.plan(exhaustive, tools, mapOf("list" to selected) + rows))
+        assertEquals(JsonPrimitive(false), full.checkpoint["comparison_verified"])
+        assertEquals(JsonPrimitive(false), full.checkpoint["whole_pr_review_verified"])
+        assertTrue(full.checkpoint["detail"].toString().contains("merge-base"))
+    }
+
+    @Test fun movingPinnedInventoryRefreshesOnlyMetadataAndResetsOffsetsForNewHead() {
+        val rows = pendingRows()
+        val inventory = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        val failure = JsonObject(
+            receipt(inventory, json("{}")) +
+                json("""{"success":false,"error_code":"GITHUB_PR_HEAD_CHANGED","execution":{"schema":"github.dispatch.v1","phase":"READ_FAILED","requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,"rejected_mutations":0,"unknown_mutations":0}}""")
+        )
+        for (altered in listOf("""{"shared_result":true}""", """{"requires_reconciliation":true}""", """{"execution":{}}""")) {
+            assertNull(GitHubReviewComparison.plan(task, tools, rows + ("failed" to JsonObject(failure + json(altered))))?.nextCall)
+        }
+        rows["failed"] = failure
+        val refresh = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals(pull.name, refresh.name)
+        assertEquals(JsonPrimitive(2651), refresh.arguments["pull_number"])
+        assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+        assertEquals(JsonPrimitive(false), refresh.arguments["include_files"])
+        assertNull(refresh.arguments["expected_head_sha"])
+        assertNull(refresh.arguments["inventory_after_page"])
+        rows["refreshed"] = receipt(refresh, json(metadata().toString().replace(head, installed)))
+        val next = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals(JsonPrimitive(installed), next.arguments["expected_head_sha"])
+        assertEquals(JsonPrimitive(base), next.arguments["expected_base_sha"])
+        assertNull(next.arguments["inventory_after_page"])
+    }
+
     @Test fun permanentRestCeilingSurvivesAChangedInventoryCursorAndRoutesToThePinnedComparison() {
         val rows = pendingRows()
         val pending = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
@@ -151,8 +220,7 @@ class GitHubReviewContinuationTest {
         }
         val retained = rows + ("failed" to native)
         val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
-        assertNull(plan.nextCall)
-        assertEquals(JsonPrimitive("TARGETED_SOURCE_REQUIRED"), plan.checkpoint["state"])
+        assertPinnedFallback(plan)
         assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
         assertTrue(plan.checkpoint.toString().contains("exceeds REST"))
         val unavailable = requireNotNull(GitHubReviewComparison.plan(task, listOf(pull, reader), retained))
@@ -229,8 +297,7 @@ class GitHubReviewContinuationTest {
         }
         val retained = rows + ("terminal" to native)
         val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
-        assertNull(plan.nextCall)
-        assertEquals(JsonPrimitive("TARGETED_SOURCE_REQUIRED"), plan.checkpoint["state"])
+        assertPinnedFallback(plan)
         val unavailable = requireNotNull(GitHubReviewComparison.plan(task, listOf(pull, reader), retained))
         assertNull(unavailable.nextCall)
         assertEquals(JsonPrimitive(false), unavailable.checkpoint["comparison_verified"])

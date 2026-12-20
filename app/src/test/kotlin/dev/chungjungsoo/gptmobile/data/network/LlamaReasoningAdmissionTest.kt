@@ -337,7 +337,7 @@ class LlamaReasoningAdmissionTest {
         val config = ProviderRequestConfig("https://helper-auto.invalid/v1", null, providerType = "LLAMA", reasoningMode = ReasoningMode.AUTO)
         val payload = """{"model":"selected","messages":[{"role":"user","content":"Summarize these factual receipts."}],"max_tokens":256}"""
         try {
-            for (role in listOf("github-progress-summary", "answer_contract_rewrite", "synthesis")) {
+            for (role in listOf("github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis")) {
                 val wire = preparation.prepare(payload, config.copy(requestRole = role), "selected", 256)
                 val body = Json.parseToJsonElement(wire).jsonObject
                 assertEquals(JsonPrimitive("selected"), body["model"])

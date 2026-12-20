@@ -219,6 +219,7 @@ class GitHubExecutionLedgerTest {
         val blocked = dev.chungjungsoo.gptmobile.data.agent.ToolReconciliationEvidence.blocked("duplicate", correlation)
         val scope = buildJsonObject {
             put("binding", "task")
+            put("verification_eligible", true)
             put("repository", "o/r")
             put("branch", "main")
             put("tool", tool)
@@ -261,6 +262,33 @@ class GitHubExecutionLedgerTest {
         assertTrue(GitHubExecutionLedger.reconciledReceiptIds(before).isEmpty())
         val proven = before + ("proof" to graph("proof", true))
         assertEquals(setOf("original", "duplicate"), GitHubExecutionLedger.reconciledReceiptIds(proven))
+        fun terminal(rows: Map<String, JsonObject>, operations: List<JsonObject> = listOf(correlation)) =
+            GitHubExecutionLedger.settledForCompletion(rows, operations, "task")
+        assertTrue(terminal(proven))
+        assertFalse(terminal(before))
+        assertFalse(terminal(proven, emptyList()))
+        assertFalse(terminal(proven, listOf(correlation, correlation)))
+        assertFalse(terminal(proven, listOf(JsonObject(correlation - "reconciliation_original_dispatched"))))
+        assertFalse(GitHubExecutionLedger.settledForCompletion(proven, listOf(correlation), "other-task"))
+        assertFalse(terminal(proven + ("pending" to receipt(dispatched = true, phase = "DISPATCHED"))))
+        val foreign = JsonObject(proven.getValue("proof") + ("tool" to JsonPrimitive("repository_graph__other")))
+        assertFalse(terminal(proven + ("proof" to foreign)))
+        val derived = JsonObject(proven.getValue("proof") + ("source_observation_receipt_id" to JsonPrimitive("prior")))
+        assertFalse(terminal(proven + ("proof" to derived)))
+        val secondCall = call.copy(callId = "second", arguments = JsonObject(args + ("scope" to JsonPrimitive("second"))))
+        val second = dev.chungjungsoo.gptmobile.data.agent.ToolReconciliationEvidence.observation(secondCall, unknown.copy(callId = "second"))
+        val multiple = listOf(correlation, second)
+        fun secondRow(id: String, done: Boolean): JsonObject {
+            val row = graph(id, done)
+            val field = if (done) "confirmed_index_attempt_hash" else "graph_index_attempt_hash"
+            val execution = JsonObject(row.getValue("execution").jsonObject + (field to JsonPrimitive("b".repeat(64))))
+            return JsonObject(row + mapOf("arguments" to secondCall.arguments, "execution" to execution))
+        }
+        val partial = proven + ("second" to secondRow("second", false))
+        assertFalse(terminal(proven, multiple))
+        assertFalse(terminal(partial))
+        assertFalse(terminal(partial, multiple))
+        assertTrue(terminal(partial + ("second-proof" to secondRow("second-proof", true)), multiple))
         val other = JsonObject(duplicate + ("branch" to JsonPrimitive("other")))
         assertEquals(setOf("original"), GitHubExecutionLedger.reconciledReceiptIds(proven + ("duplicate" to other)))
     }

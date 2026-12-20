@@ -31,13 +31,25 @@ internal class GitHubCheckSummaryPageFixture {
         }
     }
 
+    private enum class HttpMethod { Get }
+
+    private object GitHubApiContract {
+        fun invalidField(reason: String): Nothing = throw IllegalArgumentException(reason)
+    }
+
+    private suspend fun requestUntracked(path: String, method: HttpMethod, body: JsonElement?, authenticated: Boolean, forceLiveRead: Boolean): JsonElement {
+        check(method == HttpMethod.Get && body == null && !authenticated && forceLiveRead)
+        return request(path)
+    }
+
     suspend fun execute(args: JsonObject): JsonObject {
+        val action = "get_commit_status_summary"
         val root = "/repos/o/r"
         val ref = (args["commit_sha"] ?: args["ref"])?.jsonPrimitive?.content.orEmpty()
         fun field(name: String) = args[name]?.jsonPrimitive?.content.orEmpty()
         fun required(name: String) = field(name).also { require(it.isNotBlank()) }
         // VALIDATED_PAGING_FROM_PRODUCTION
-        return when ("get_commit_status_summary") {
+        return when (action) {
             // CHECK_SUMMARY_BODY_FROM_PRODUCTION
             else -> error("Unexpected fixture action")
         }

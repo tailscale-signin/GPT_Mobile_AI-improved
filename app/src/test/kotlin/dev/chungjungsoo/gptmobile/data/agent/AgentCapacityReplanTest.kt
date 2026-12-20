@@ -57,6 +57,26 @@ class AgentCapacityReplanTest {
     }
 
     @Test
+    fun narrowerUnsentReceiptCanReplanAgainWithoutReplayingTheSettledOperation() = runBlocking {
+        val checkpoint = checkpoint(unknown = false)
+        val sizes = mutableListOf<Int>()
+        val provider = session { exchanges ->
+            sizes += ToolExchangeCompactor.estimateTokens(exchanges)
+            when (sizes.size) {
+                1 -> listOf(capacityFailure())
+                2 -> listOf(capacityFailure(promptTokens = 980))
+                else -> listOf(ProviderEvent.TextDelta("Retained evidence reviewed."), ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner(limits, checkpoint).run(provider, listOf(originalTool())).toList()
+        assertEquals(events.toString(), 3, sizes.size)
+        assertTrue(sizes.zipWithNext().all { (before, after) -> after < before })
+        assertTrue(events.providerEvents().any { it is ProviderEvent.Completed })
+        assertFalse(events.any { it is AgentRunEvent.ToolStarted })
+        assertEquals(body, (checkpoint.recoverySnapshot().completedExchanges.single().results.single().content as ToolResultContent.Text).text)
+    }
+
+    @Test
     fun serializedSearchOverageReservesOneAnswerOnTheSameSettledSourceAndNeverReplaysATool() = runBlocking {
         // Incident #4041: 6,146 prompt + 2,570 safety/reserve + 768 output
         // exceeded 8,273. Even removing all 1,110 tool tokens would not fit.
@@ -319,9 +339,9 @@ class AgentCapacityReplanTest {
         override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Retained work must never be repeated")
     }
 
-    private fun capacityFailure(code: String = "CONTEXT_CAPACITY_EXCEEDED", continuationAllowed: Boolean? = null): ProviderEvent.Failed {
+    private fun capacityFailure(code: String = "CONTEXT_CAPACITY_EXCEEDED", continuationAllowed: Boolean? = null, promptTokens: Long = 1000): ProviderEvent.Failed {
         val ceiling = if (code == "INPUT_CAPACITY_EXCEEDED") 1222L else 1350L
-        val detail = requireNotNull(providerExceptionDetails(RequestCapacityException(code, "Local serialized admission", 1000, 256, 128, ceiling, TokenMeasurementKind.UTF8_ESTIMATE), false, nowMillis = 1000, monotonicMillis = 1000))
+        val detail = requireNotNull(providerExceptionDetails(RequestCapacityException(code, "Local serialized admission", promptTokens, 256, 128, ceiling, TokenMeasurementKind.UTF8_ESTIMATE), false, nowMillis = 1000, monotonicMillis = 1000))
         val details = requireNotNull(detail.failureDetails)
         assertEquals(JsonPrimitive("NOT_DISPATCHED"), details["attempt_dispatch_state"])
         return ProviderEvent.Failed(

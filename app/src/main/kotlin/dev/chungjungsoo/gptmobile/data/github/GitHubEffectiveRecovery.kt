@@ -333,6 +333,26 @@ internal object GitHubEffectiveRecovery {
             .joinToString("\n")
             .trimEnd()
         val unknownAcceptance = original["remote_acceptance"] == JsonPrimitive("UNKNOWN") && original["dispatched"] != JsonPrimitive(false)
+        if (!unknownAcceptance &&
+            original.text("stop_reason") == "NO_PROGRESS" &&
+            original["dispatched"] == JsonPrimitive(false) &&
+            original.text("failed_stage") == "execution_boundary"
+        ) {
+            val checklist = report["test_checklist"] as? JsonObject
+            val pages = (checklist?.get("pending_pages") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            val budget = checklist?.get("stage_budget") as? JsonObject
+            val remaining = (budget?.get("remaining_calls") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
+            return buildString {
+                append(beforeAction)
+                append("\n\n**Next action** · Review the saved checklist. The scheduler stopped after $reads successful reads. This stop does not identify a failed API call.")
+                remaining?.let { append(" The last checkpoint had $it calls left.") }
+                if (pages.isNotEmpty()) {
+                    append(" ${pages.size} continuation requests remain. Recheck the repository revision, tool permissions and page expiry before resuming them.")
+                } else {
+                    append(" Recheck the first unverified operation’s required inputs and available schema before continuing.")
+                }
+            }
+        }
         return buildString {
             append(beforeAction)
             append(if (unknownAcceptance) "\n\n**Next action** · Review the failed provider request" else "\n\n**Next action** · Inspect the recorded failure")

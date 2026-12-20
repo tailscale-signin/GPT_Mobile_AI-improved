@@ -9569,6 +9569,25 @@ class ChatRepositoryImpl(
                                 (githubStageBudget("github-final-explanation").input - overhead).coerceAtLeast(0)
                             },
                             finalExplanationOutputAllowance = { githubStageBudget("github-final-explanation").output.coerceAtMost(768).takeIf { it >= 256 } },
+                            openReadReplan = { prompt ->
+                                dispatchAuthority.validate()
+                                check(validateSavedEvidence()) { "Saved evidence permission changed before read planning" }
+                                val role = dev.chungjungsoo.gptmobile.data.github.GitHubReadReplanner.ROLE
+                                val budget = githubStageBudget(role)
+                                val instruction = dev.chungjungsoo.gptmobile.data.github.GitHubReadReplanner.INSTRUCTION
+                                val input = dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(instruction + prompt)
+                                val final = githubStageBudget("github-final-explanation")
+                                val limit = budgetSettings.totalRunTokens
+                                val committed = if (limit == Int.MAX_VALUE) null else invocationLedger?.dao?.committedTokens(turnKey)
+                                check(input <= budget.input && dev.chungjungsoo.gptmobile.data.github.GitHubReadReplanner.canFundRanking(limit, committed, input, minOf(128, budget.output), final.input, final.output))
+                                openPrimarySession(
+                                    listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                                    kind = role,
+                                    textOnly = true,
+                                    passOutputTokens = minOf(128, budget.output),
+                                    extraInstruction = instruction
+                                )
+                            },
                             openFinalExplanation = { prompt ->
                                 dispatchAuthority.validate()
                                 check(validateSavedEvidence()) { "Saved evidence permission changed before the explanation" }

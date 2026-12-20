@@ -128,7 +128,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             config.maximizeReasoning
         )
         val review = config.requestRole.startsWith("github-review") && !config.requestRole.endsWith("repair")
-        val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review")
+        val briefHelper = config.requestRole.startsWith("github-review") || config.requestRole in setOf("github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite", "synthesis", "intelligence-plan", "intelligence-review")
         var optionalInstantApplied = false
         val reasoning = if (config.providerType == "LLAMA") {
             val needsControl = briefHelper || boundedTaskReasoning || config.maximizeReasoning || !config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO

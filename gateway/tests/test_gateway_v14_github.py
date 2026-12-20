@@ -182,6 +182,17 @@ class GitHubGatewayTests(unittest.TestCase):
         self.assertEqual(0, reads.snapshot()['activeReads'])
         self.assertEqual(0, reads.snapshot()['entries'])
 
+    def test_clipped_view_preserves_local_offsets_and_remote_positions(self):
+        positions = dict(next_result_offset=23, next_page=4, nextPageToken='Aa+/=', next_line=181)
+        payload = dict(body='large ' * 1000, **positions)
+        for raw in (payload, json.dumps(payload) + '\nPR preload {}'):
+            result = json.loads(bound_result(raw, 900))
+            self.assertFalse(result['complete'])
+            self.assertEqual(positions, {x['key']: x['value'] for x in result['continuations']})
+        cursor = dict(binding='pinned', after=23, upper=90, signature='a' * 64)
+        result = json.loads(bound_result(dict(payload, next_cursor=cursor), 1100))
+        self.assertIn(dict(key='next_cursor', value=cursor), result['continuations'])
+
     def test_structured_search_continuation_survives_truncation_exactly(self):
         continuation = {'tool': 'github_search__github_api', 'arguments': {
             'commit_sha': 'a' * 40, 'index_cursor': 500, 'search_id': 'search',

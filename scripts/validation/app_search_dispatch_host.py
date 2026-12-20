@@ -146,7 +146,8 @@ for path in (context / "sources").glob("*.kt"):
         shutil.copyfile(path, source / path.name)
 
 for name in [
-    "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
+    "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ReadUrlOrigin", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
+    "repository/SearchTaskRecovery", "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
     "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",
     "repository/AppAssistedSearch", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
@@ -174,6 +175,24 @@ if args.negative_control:
 test_path = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt"
 whole(test_path)
 
+path = base + "agent/IntelligenceExecutionPolicy.kt"
+value = read(path)
+sliced(path, header("agent") + line(value, "internal enum class IntelligenceTaskKind") +
+       "\ninternal object IntelligenceExecutionPolicy {\n" +
+       between(value, "        private val greeting", "        private fun complex") +
+       between(value, "        private fun atomicVitalStatusLookup", "        private fun desiredReviews") + "}\n")
+path = base + "agent/GatewayOutcomeRecovery.kt"
+value = read(path)
+sliced(path, header("agent") + "internal object GatewayOutcomeRecovery {\n" +
+       between(value, "    const val ERROR_CODE", "    class UnreconciledTask") +
+       between(value, "    fun requiresReconciliation(message:", "    /** Read persisted task identity") + "}\n")
+port("RecoveryBoundary.kt", "agent", """
+class ToolBatchRecoverySnapshot {
+    val completedExchanges: List<AgentToolExchange> get() = error("Recovery is outside this fixture")
+    val pendingCompletedExchange: AgentToolExchange? get() = error("Recovery is outside this fixture")
+    val unsettledCalls: List<ProviderEvent.ToolCall> get() = error("Recovery is outside this fixture")
+}
+""", "No saved tool batches participate in these fresh search dispatch tests.")
 path = base + "agent/AgentContracts.kt"
 value = read(path)
 sliced(path, header("agent") + between(value, "data class AgentToolWorkflowLink(", "interface AgentProviderSession") +

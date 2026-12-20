@@ -625,6 +625,11 @@ internal object GitHubReviewComparison {
                     put("whole_pr_review_verified", false)
                     put("scope_note", "Incident analysis compares the running build with the current PR head. It does not establish an exhaustive review of the whole PR.")
                 }
+                if (comparisonScope == "PR_ENDPOINT_TREES") {
+                    put("whole_pr_inventory_verified", false)
+                    put("whole_pr_review_verified", false)
+                    put("scope_note", "The tree comparison covers the pinned base and head endpoints. It does not prove the PR merge-base file inventory.")
+                }
                 requiredRead?.let { put("required_read", it) }
                 schemaObservation?.let { put("schema_admission", it) }
                 if (auditDeltas.isNotEmpty()) put("interaction_revision_comparisons", JsonArray(auditDeltas))
@@ -768,57 +773,11 @@ internal object GitHubReviewComparison {
         fun comparePinned(): Plan {
             val adaptive = GitHubAdaptiveReview.enabled
             val pair = GitHubAdaptiveReview.PairScope(targetRepository, targetBinding, targetConnection, base, head)
-            val advance = if (adaptive && acquireSource) GitHubAdaptiveReview.advance(pair, receipts.values) else null
-            if (advance != null) {
-                verifiedAdvance = advance.arguments
-                val next = call("github_context", advance.arguments, advance.tool)
-                verifiedAdvance = null
-                if (next != null) {
-                    // Each advancing walk sends identical wire arguments. Only the native
-                    // decision may identify a different checkpoint for repeat accounting.
-                    val read = if (next.name == advance.tool && next.arguments == advance.arguments) {
-                        next.copy(localReadReason = "PINNED_TREE_ADVANCE:${advance.directories}")
-                    } else {
-                        next
-                    }
-                    return state("COMPARISON_PAGES_PENDING", "Continue the saved comparison after ${advance.directories} verified directories. Coverage is still partial.", read)
-                }
-            }
-            comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { row ->
-                val args = args(row)
-                val pinnedInventory = operation(row) == "github_pr" &&
-                    args.text("action") == "context" &&
-                    args["review_inventory"] == JsonPrimitive(true) &&
-                    selectedPull?.number?.let { args["pull_number"] == JsonPrimitive(it) } == true
-                targetReceipt(row) &&
-                    (targetConnection == null || row.text("tool").substringAfter("__", "") == targetConnection) &&
-                    (pinnedInventory || operation(row) == "github_context" && args.text("action") == "changes") &&
-                    data(row).text("base_sha") == base &&
-                    data(row).text("head_sha") == head
-            }
-            comparisonCoverage?.let { coverage ->
-                val large = selectedPull != null ||
-                    coverage.receipts.values.any {
-                        ((data(it)["files_total"] as? JsonPrimitive)?.intOrNull ?: 0) >= 800
-                    }
-                // Acquisition is optional under the verification reserve. One
-                // small pinned source sample may precede more inventory pages,
-                // but comparison completeness never follows from that sample.
-                if (!coverage.complete && large && acquireSource) {
-                    val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding, preview = true)
-                    sourceWork = work
-                    val previewCalls = sourceCalls(work)
-                    if (previewCalls.isNotEmpty()) return state("COMPARISON_PAGES_PENDING", "Read a bounded changed-source sample at the pinned revisions before continuing the incomplete file inventory.", batch = previewCalls)
-                }
-                val pendingCall = coverage.pending.firstNotNullOfOrNull { pending ->
-                    val arguments = pending["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
-                    call(pending.text("tool").githubOperationFamily(), arguments, issuedToolName = pending.text("tool"))
-                }
-                if (pendingCall != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", pendingCall)
-                if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
-                val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
-                sourceWork = work
-                return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", batch = sourceCalls(work))
+            fun comparisonArguments(patches: Boolean) = buildJsonObject {
+                put("action", "changes")
+                put("base_sha", base)
+                put("commit_sha", head)
+                put("include_patches", patches)
             }
             val pull = selectedPull
             // Both the dedicated inventory refusal and an ordinary terminal
@@ -895,6 +854,66 @@ internal object GitHubReviewComparison {
             }
             val restCeilingTotal = if (adaptive && policy !in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE")) null else observedRestCeiling?.first ?: pullInventorySize?.takeIf { it > GitHubPullFileInventory.REST_LIMIT }
             val restInventoryCannotCover = restCeilingTotal != null
+            if (adaptive && restInventoryCannotCover) comparisonScope = "PR_ENDPOINT_TREES"
+            val advance = if (adaptive && acquireSource) GitHubAdaptiveReview.advance(pair, receipts.values) else null
+            if (advance != null) {
+                verifiedAdvance = advance.arguments
+                val next = call("github_context", advance.arguments, advance.tool)
+                verifiedAdvance = null
+                if (next != null) {
+                    // Each advancing walk sends identical wire arguments. Only the native
+                    // decision may identify a different checkpoint for repeat accounting.
+                    val read = if (next.name == advance.tool && next.arguments == advance.arguments) {
+                        next.copy(localReadReason = "PINNED_TREE_ADVANCE:${advance.directories}")
+                    } else {
+                        next
+                    }
+                    return state("COMPARISON_PAGES_PENDING", "Continue the saved comparison after ${advance.directories} verified directories. Coverage is still partial.", read)
+                }
+            }
+            comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { row ->
+                val args = args(row)
+                val pinnedInventory = operation(row) == "github_pr" &&
+                    args.text("action") == "context" &&
+                    args["review_inventory"] == JsonPrimitive(true) &&
+                    selectedPull?.number?.let { args["pull_number"] == JsonPrimitive(it) } == true
+                targetReceipt(row) &&
+                    (targetConnection == null || row.text("tool").substringAfter("__", "") == targetConnection) &&
+                    (pinnedInventory || operation(row) == "github_context" && args.text("action") == "changes") &&
+                    data(row).text("base_sha") == base &&
+                    data(row).text("head_sha") == head
+            }
+            comparisonCoverage?.let { coverage ->
+                val large = selectedPull != null ||
+                    coverage.receipts.values.any {
+                        ((data(it)["files_total"] as? JsonPrimitive)?.intOrNull ?: 0) >= 800
+                    }
+                // Acquisition is optional under the verification reserve. One
+                // small pinned source sample may precede more inventory pages,
+                // but comparison completeness never follows from that sample.
+                if (!coverage.complete && large && acquireSource) {
+                    val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding, preview = true)
+                    sourceWork = work
+                    val previewCalls = sourceCalls(work)
+                    if (previewCalls.isNotEmpty()) return state("COMPARISON_PAGES_PENDING", "Read a bounded changed-source sample at the pinned revisions before continuing the incomplete file inventory.", batch = previewCalls)
+                }
+                val pendingCall = coverage.pending.firstNotNullOfOrNull { pending ->
+                    val arguments = pending["arguments"] as? JsonObject ?: return@firstNotNullOfOrNull null
+                    call(pending.text("tool").githubOperationFamily(), arguments, issuedToolName = pending.text("tool"))
+                }
+                if (pendingCall != null) return state("COMPARISON_PAGES_PENDING", "The comparison has unread changed-file pages; retain the exact pair while following its continuation.", pendingCall)
+                if (!coverage.complete) return state("COMPARISON_PAGES_PENDING", "The comparison has unread or unverified changed-file pages; restore its exact continuation before asserting coverage.")
+                val work = GitHubReviewSourceQueue.plan(task, coverage.receipts, receipts, base, head, targetRepository, targetBinding)
+                sourceWork = work
+                if (adaptive && restInventoryCannotCover && GitHubInteractionComparison.requiresWholePullInventory(task)) {
+                    return state(
+                        "COMPARISON_PAGES_PENDING",
+                        "The endpoint trees are compared. Exhaustive PR coverage still requires a verified merge-base inventory at these revisions.",
+                        batch = sourceCalls(work)
+                    )
+                }
+                return state("READ_CHANGED_SOURCE", "The exact comparison is retained. Inspect its changed files and relevant source at the pinned base/head before reporting correctness findings.", batch = sourceCalls(work))
+            }
             if (pull != null &&
                 policy in setOf("LATEST_OPEN_PR_BASE", "EXPLICIT_PR_BASE") &&
                 !restInventoryCannotCover &&
@@ -998,33 +1017,6 @@ internal object GitHubReviewComparison {
                 if (progress != null) return state("PR_INVENTORY_PENDING", "Verified the first $progress changed-file pages. Continue the pinned PR inventory.", dispatch)
                 if (dispatch != null) return state("COMPARE_REQUIRED", "Collect the pinned PR file inventory and select changed source ranges.", dispatch)
             }
-            if (restInventoryCannotCover) {
-                sourceWork = GitHubReviewSourceQueue.targeted(task, receipts, base, head, targetRepository, targetBinding)
-                val targeted = sourceCalls(requireNotNull(sourceWork))
-                return state(
-                    if (targeted.isEmpty()) "TARGETED_SOURCE_REQUIRED" else "TARGETED_SOURCE_REVIEW",
-                    "The pinned PR exceeds REST file inventory coverage. The REST inventory will not be repeated. Continue with exact requested or observed source paths, or an independently authorized Git/tree comparison at this pair. The coverage gap remains explicit; targeted source reads cannot establish exhaustive PR coverage.",
-                    batch = targeted,
-                    restInventoryLimit = buildJsonObject {
-                        put("observed_changed_files_total", restCeilingTotal)
-                        put("outside_rest_limit", restCeilingTotal - GitHubPullFileInventory.REST_LIMIT)
-                        observedRestCeiling?.second?.let { put("rest_prefix_files_verified", it) }
-                        put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
-                        put("complete", false)
-                        put("retry_same_inventory", false)
-                        put("fallback", "TARGETED_SOURCE_WITHOUT_COMPLETE_DIFF")
-                        put("git_tree_comparison_availability", "NOT_OBSERVED")
-                        put("automatic_git_tree_comparison_selected", false)
-                        put("next_action", "AUTHORIZED_GIT_TREE_COMPARISON_OR_EXACT_SOURCE_PATHS")
-                    }
-                )
-            }
-            fun comparisonArguments(patches: Boolean) = buildJsonObject {
-                put("action", "changes")
-                put("base_sha", base)
-                put("commit_sha", head)
-                put("include_patches", patches)
-            }
             val rejected = receipts.values.lastOrNull { row ->
                 val input = args(row)
                 targetReceipt(row) &&
@@ -1091,6 +1083,48 @@ internal object GitHubReviewComparison {
                     },
                     next,
                     failure = failure
+                )
+            }
+            if (restInventoryCannotCover) {
+                sourceWork = GitHubReviewSourceQueue.targeted(task, receipts, base, head, targetRepository, targetBinding)
+                val targeted = sourceCalls(requireNotNull(sourceWork))
+                // The REST ceiling applies to PR file pages. The native changes reader
+                // can independently walk the two immutable Git trees without patches.
+                // Prefer a known source range, then try this pair once on its own route.
+                val tree = if (adaptive &&
+                    acquireSource &&
+                    sourceCallLimit > 0 &&
+                    targeted.isEmpty() &&
+                    !GitHubAdaptiveReview.attemptedInventory(pair, receipts.values)
+                ) {
+                    call("github_context", comparisonArguments(false))
+                } else {
+                    null
+                }
+                return state(
+                    when {
+                        tree != null -> "COMPARE_REQUIRED"
+                        targeted.isNotEmpty() -> "TARGETED_SOURCE_REVIEW"
+                        else -> "TARGETED_SOURCE_REQUIRED"
+                    },
+                    if (tree != null) {
+                        "The pinned PR exceeds REST file inventory coverage. Compare the base and head trees without patches. The PR merge-base coverage gap remains explicit."
+                    } else {
+                        "The pinned PR exceeds REST file inventory coverage. The REST inventory will not be repeated. Continue with exact requested or observed source paths, or an independently authorized Git/tree comparison at this pair. The coverage gap remains explicit; targeted source reads cannot establish exhaustive PR coverage."
+                    },
+                    batch = tree?.let { listOf(it) } ?: targeted,
+                    restInventoryLimit = buildJsonObject {
+                        put("observed_changed_files_total", restCeilingTotal)
+                        put("outside_rest_limit", restCeilingTotal - GitHubPullFileInventory.REST_LIMIT)
+                        observedRestCeiling?.second?.let { put("rest_prefix_files_verified", it) }
+                        put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
+                        put("complete", false)
+                        put("retry_same_inventory", false)
+                        put("fallback", if (tree == null) "TARGETED_SOURCE_WITHOUT_COMPLETE_DIFF" else "PINNED_ENDPOINT_TREES")
+                        put("git_tree_comparison_availability", if (tree == null) "NOT_OBSERVED" else schemaObservation)
+                        put("automatic_git_tree_comparison_selected", tree != null)
+                        put("next_action", "AUTHORIZED_GIT_TREE_COMPARISON_OR_EXACT_SOURCE_PATHS")
+                    }
                 )
             }
             return state("COMPARE_REQUIRED", "Compare the pinned revisions before reading changed source.", call("github_context", comparisonArguments(!adaptive)))
@@ -1265,7 +1299,16 @@ internal object GitHubReviewComparison {
                     row["trusted"] == JsonPrimitive(true) &&
                     row["verification_eligible"] != JsonPrimitive(false) &&
                     row["success"] == JsonPrimitive(false) &&
-                    row["error_code"] == JsonPrimitive("EVIDENCE_REVISION_MISMATCH")
+                    row.text("tool").substringAfter("__", "") == targetConnection &&
+                    row["shared_result"] != JsonPrimitive(true) &&
+                    row["source_observation_receipt_id"] == null &&
+                    !inventoryRetryBlocked(row) &&
+                    (
+                        row["error_code"] == JsonPrimitive("EVIDENCE_REVISION_MISMATCH") ||
+                            row["error_code"] == JsonPrimitive("GITHUB_PR_HEAD_CHANGED") &&
+                            row["dispatched"] == JsonPrimitive(true) &&
+                            GitHubTransportRecovery.provenNoMutation(row)
+                        )
             }
             if (staleInventory != null) {
                 val refresh = buildJsonObject {

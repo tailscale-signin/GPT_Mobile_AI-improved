@@ -27,19 +27,13 @@ internal object GitHubSelfTestGraph {
     private val phoneActions = setOf("status", "index", "architecture", "query", "node", "callers", "callees", "path", "impact", "metrics")
 
     private fun evidence(receipts: List<JsonObject>, graphOwner: JsonObject? = null): Evidence? {
-        val trusted = receipts.filter {
-            it["trusted"] == JsonPrimitive(true) &&
-                it["verification_eligible"] != JsonPrimitive(false) &&
-                it["repository_role"] != JsonPrimitive("READ_SOURCE")
-        }
-        val source = trusted.lastOrNull {
-            it["success"] == JsonPrimitive(true) && it.text("tool").githubOperationFamily() == "github_context" && it.action() == "status"
-        } ?: return null
+        val current = GitHubSelfTestPrerequisites.selected(receipts) ?: return null
+        val source = current.source
         val selected = GitHubInventoryObservation.planningRoot(source) ?: return null
-        val sha = selected.text("commit_sha").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) } ?: return null
+        val sha = current.head.content
         val repository = source.text("repository").takeIf { it.isNotBlank() } ?: return null
         if (source.text("binding").isBlank()) return null
-        val observations = trusted.filter { it["binding"] == source["binding"] && it["repository"] == source["repository"] }
+        val observations = current.receipts
         val graph = observations.filter { receipt ->
             if (receipt.text("tool").githubOperationFamily() != "repository_graph") return@filter false
             if (receipt.mapSource() == null) return@filter false

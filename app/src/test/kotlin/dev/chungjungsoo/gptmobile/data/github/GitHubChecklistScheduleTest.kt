@@ -155,6 +155,26 @@ class GitHubChecklistScheduleTest {
         assertEquals(JsonPrimitive("reviews"), second.next?.arguments?.get("action"))
     }
 
+    @Test fun highDiscoveryShareConsumesAReadyReadWithoutStarvingTheHiddenOperation() {
+        val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
+        val pull = GitHubOperationTool.definition("github_pr")
+        val hidden = ProviderEvent.ToolCall("reviews", pull.name, json("""{"action":"reviews","pull_number":17}"""))
+        val ready = call()
+        val rows = linkedMapOf(
+            "schema" to json("""{"trusted":true,"success":true,"tool":"discover_available_tools","arguments":{"names":["github_pr"],"action":"headers"}}"""),
+            "headers" to json("""{"trusted":true,"success":true,"tool":"github_pr","arguments":{"action":"headers","pull_number":17}}""")
+        )
+        val advertised = listOf(context, directory)
+        val authorized = advertised + pull
+        val first = select(listOf(hidden, ready), advertised, authorized, rows)
+        assertEquals(ready, first.next)
+        assertEquals(JsonPrimitive("READY_READ_BEFORE_REDISCOVERY"), first.snapshot["selection_reason"])
+        rows["read"] = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":${ready.arguments}}""")
+        val second = select(listOf(hidden, call(action = "efficiency")), advertised, authorized, rows)
+        assertEquals(directory.name, second.next?.name)
+        assertEquals(JsonPrimitive("reviews"), second.next?.arguments?.get("action"))
+    }
+
     @Test fun partialReadSchemaDiscoveryValidatesSuppliedFieldsWithoutRequiringSelectors() {
         val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
         val pullRequest = GitHubOperationTool.definition("github_pr")

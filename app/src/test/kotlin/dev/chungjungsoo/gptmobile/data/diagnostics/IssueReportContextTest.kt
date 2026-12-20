@@ -57,6 +57,15 @@ class IssueReportContextTest {
         assertNull(IssueReportContext.fromFields("TOOL_RESULT", mapOf("tool" to "other_private_inspect__selected")).operation)
     }
 
+    @Test fun localReservationFailureReportsApplicationPersistenceWithoutInventingTransport() {
+        val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("failed_stage" to "local_reservation", "dispatched" to false, "remote_acceptance" to "NO"))
+        assertEquals("application_persistence", context.stage)
+        assertEquals(false, context.dispatched)
+        assertNull(context.httpStatus)
+        assertEquals("NO", context.remoteAcceptance)
+        assertNull(context.invocationIdHash)
+    }
+
     @Test fun modelPreparationStageRequiresSixAndKeepsHttpAndInvocationUnknown() {
         val context = IssueReportContext.fromFields("CHAT_FAILURE", mapOf("failed_stage" to "model_preparation", "dispatched" to false, "operation_id" to "private-load-operation", "reason_code" to "SELECTED_MODEL_NOT_LOADED"), 1_700_000_000_000)
         assertEquals(6, context.schemaVersion)

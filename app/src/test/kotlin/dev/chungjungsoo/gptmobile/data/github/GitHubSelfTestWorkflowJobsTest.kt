@@ -11,6 +11,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestWorkflowJobsTest {
+    @Test fun skippedNotificationQualifiesOnlyForAnExactMetadataRead() {
+        val ci = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_ci")
+        val skipped = receipt("runs", """{"workflow_runs":[${run(10).replace("success", "skipped")}]}""")
+        val rows = jobs(10, job(81, 10, "skipped", steps = """, "steps":[]"""))
+        fun planned(vararg history: JsonObject) = GitHubSelfTestReads.available(listOf(ci), listOf(status(), skipped) + history)
+            .filter { it.arguments["action"] in setOf(JsonPrimitive("job"), JsonPrimitive("logs")) }
+        val read = planned(rows).single()
+        assertEquals(JsonPrimitive("job"), read.arguments["action"])
+        assertEquals(JsonPrimitive(81), read.arguments["job_id"])
+        assertEquals(JsonPrimitive(10), read.arguments["run_id"])
+        assertEquals(JsonPrimitive(1), read.arguments["run_attempt"])
+        assertEquals(JsonPrimitive(sha), read.arguments["expected_head_sha"])
+        assertNull(select(skipped, rows).job)
+        assertTrue(planned(rows, JsonObject(rows + ("arguments" to read.arguments))).isEmpty())
+        for (invalid in listOf(
+            jobs(10, job(81, 10, "skipped", attempt = 2)),
+            jobs(10, job(81, 20, "skipped")),
+            receipt("jobs", """{"run_id":11,"jobs":[${job(81, 10, "skipped")}]}""", """, "run_id":10"""),
+            receipt("jobs", """{"head_sha":"${"b".repeat(40)}","jobs":[${job(81, 10, "skipped")}]}""", """, "run_id":10"""),
+            JsonObject(rows + ("repository" to JsonPrimitive("other/repo")))
+        )) {
+            assertTrue(planned(invalid).isEmpty())
+        }
+    }
+
+    @Test fun returningToAnOldHeadRequiresFreshWorkflowObservations() {
+        val history = listOf(status(), runs(10), jobs(10, job(1, 10)), json(status().toString().replace(sha, "b".repeat(40))), status())
+        val selection = GitHubSelfTestWorkflowJobs.select(history, JsonPrimitive(sha))
+        assertNull(selection.metadataJob)
+        assertNull(selection.job)
+        assertTrue(selection.runs.isEmpty())
+    }
+
     @Test fun twoSkippedHistoryPagesRetainTheNextPageInsteadOfConsumingEightMoreReads() {
         val tool = AgentToolDefinition("github_ci", "CI", json("""{"properties":{"action":{"enum":["runs","jobs","job","logs"]}}}"""))
         fun skippedPage(page: Int) = receipt("runs", """{"workflow_runs":[${run(page).replace("success", "skipped")}]}""", """, "commit_sha":"$sha", "page":$page""")

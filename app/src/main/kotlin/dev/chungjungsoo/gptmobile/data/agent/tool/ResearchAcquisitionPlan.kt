@@ -47,9 +47,50 @@ internal class ResearchAcquisitionPlan(
         return PassageSelection.hasRevision(text) || revision.containsMatchIn(text)
     }
 
-    fun authority(source: JsonObject): String? = runCatching {
-        URI(source.field("url")).host?.lowercase(Locale.ROOT)?.trimEnd('.')
-    }.getOrNull()
+    /** Local to one acquisition. A publisher may syndicate to several independent origins,
+     * and a single origin can list several publishers. Only the actual reader URL controls
+     * access suppression. A missing article never proves that its entire origin is down. */
+    class ReadHistory(sources: List<JsonObject>) {
+        private val origins = sources.map { source ->
+            val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
+            runCatching { readUrlCacheOrigin(URI(url)) }.getOrNull()
+        }
+        private val publishers = sources.map(SearchEvidenceContract::publisher)
+        private val unavailable = mutableSetOf<String>()
+        private val transientFailures = mutableMapOf<String, Int>()
+        private val deprioritized = mutableSetOf<String>()
+
+        fun observe(index: Int, reason: String, captured: Boolean) {
+            val origin = origins[index] ?: return
+            when {
+                captured -> {
+                    transientFailures.remove(origin)
+                    deprioritized.remove(origin)
+                }
+                reason in setOf("SOURCE_ACCESS_BLOCKED", "RATE_LIMITED", "HOST_COOLDOWN") -> unavailable.add(origin)
+                reason in setOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "PAGE_ACCESS_CHALLENGE", "APP_ERROR") -> deprioritized.add(origin)
+                reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "READ_DEADLINE", "DNS_FAILED", "CONNECTION_FAILED", "SOURCE_SERVER_ERROR") -> {
+                    val failures = (transientFailures[origin] ?: 0) + 1
+                    transientFailures[origin] = failures
+                    if (failures >= 2) unavailable.add(origin)
+                }
+            }
+        }
+
+        fun select(pending: List<Int>, count: Int): List<Int> {
+            val selectedOrigins = hashSetOf<String>()
+            val selectedPublishers = hashSetOf<String>()
+            // Stable ordering preserves relevance and correction priority within each tier.
+            return pending.sortedBy { origins[it] in transientFailures || origins[it] in deprioritized }.asSequence().filter { index ->
+                val origin = origins[index] ?: return@filter false
+                val publisher = publishers[index]
+                if (origin in unavailable || origin in selectedOrigins || publisher in selectedPublishers) return@filter false
+                selectedOrigins.add(origin)
+                if (publisher != null) selectedPublishers.add(publisher)
+                true
+            }.take(count).toList()
+        }
+    }
 
     private fun score(source: JsonObject): Double {
         val address = SearchUrlIdentity.parse(source.field("url")) ?: return Double.NEGATIVE_INFINITY

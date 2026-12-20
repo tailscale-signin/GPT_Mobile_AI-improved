@@ -79,6 +79,26 @@ class ProviderTransportFailureTest {
         assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
     }
 
+    @Test fun acceptedOrPartiallyParsedStreamCannotBeReplayedByAnOptimisticProducer() {
+        for (partial in listOf(false, true)) {
+            val details = providerTransportFailureDetails(
+                buildJsonObject {
+                    put("code", "PROVIDER_INVOCATION_FAILED")
+                    put("failed_stage", "stage_not_recorded")
+                },
+                IllegalStateException("private parser failure"),
+                if (partial) null else ProviderResponseTiming(httpStatus = 200),
+                dispatched = true, receivedPayload = partial, receivedVisibleText = false, generationCompleted = false,
+                replayAllowed = true, requiresReconciliation = false
+            )
+            assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+            assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+            assertEquals(JsonPrimitive(if (partial) "response_stream" else "stage_not_recorded"), details["failed_stage"])
+            assertEquals(JsonPrimitive(partial), details["partial_output_preserved"])
+            assertFalse(details.toString().contains("private parser failure"))
+        }
+    }
+
     @Test fun unknownContinuationFailureRetainsOwnedFrameAndDispatchFacts() {
         val failure = IllegalArgumentException("private request").apply {
             stackTrace = arrayOf(StackTraceElement("dev.chungjungsoo.gptmobile.data.network.OpenAIAPIImpl", "prepare", "private-file", 42))

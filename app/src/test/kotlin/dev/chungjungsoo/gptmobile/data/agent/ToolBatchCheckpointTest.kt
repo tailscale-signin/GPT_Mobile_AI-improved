@@ -925,8 +925,16 @@ class ToolBatchCheckpointTest {
         }
         val events = AgentRunner(AgentRunLimits(maxToolCalls = 2), journal).run(session, listOf(tool)).toList()
         assertEquals(1, dispatched)
-        assertTrue(events.any { it is AgentRunEvent.Provider && it.event == ProviderEvent.Completed })
-        assertTrue(journal.pending().isEmpty())
+        // A partial answer cannot clear the interrupted write's reconciliation obligation.
+        val failure = events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }.single()
+        assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+        assertFalse(events.any { it is AgentRunEvent.Provider && it.event == ProviderEvent.Completed })
+        val saved = journal.recoverySnapshot()
+        assertEquals(0, saved.queuedCount)
+        assertEquals(2, saved.dispatchedCount)
+        assertEquals(1, saved.rejectedCount)
+        assertEquals(1, saved.completedCount)
+        assertEquals(listOf(uncertain), saved.unsettledCalls)
     }
 
     @Test fun mismatchedToolReceiptIsAnUncertainErrorAndIsNotRedispatched() = runBlocking {
@@ -973,9 +981,11 @@ class ToolBatchCheckpointTest {
             val target = "GET /repos/owner/repo/actions/runs/42"
             val retries = GitHubRetryAllowance(journal.retryStorageFile, journal.taskBinding)
             val retry = retries.operation(read.name + ":" + ScopedToolGrant.canonicalHash(read.arguments), limits.runTimeoutMillis)
+            val contract = AgentToolDefinition(read.name, "Read workflow run", buildJsonObject {})
             journal.enqueue(listOf(read))
             try {
-                journal.execute(read) {
+                // Retry authority binds the exact read effect and executor at admission.
+                journal.executeAdmitted(read, replayableRead = true, objectiveDigest = null, executorDigest = ToolContractFingerprint.definition(contract)) {
                     // Persist the original physical-read identity before simulating
                     // its lost response, as the runner does before real dispatch.
                     journal.retainRetryOperation(read, read.arguments, retry.rootOperationKey)
@@ -987,7 +997,7 @@ class ToolBatchCheckpointTest {
 
             var reads = 0
             val tool = object : AgentTool {
-                override val definition = AgentToolDefinition(read.name, "Read workflow run", buildJsonObject {})
+                override val definition = contract
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     val resumed = requireNotNull(currentCoroutineContext()[GitHubRetryAllowance.OperationScope])
                     assertEquals(retry.rootOperationKey, resumed.rootOperationKey)
@@ -1030,7 +1040,9 @@ class ToolBatchCheckpointTest {
         }
         entered.await()
         checkpoint.complete(call, AgentToolResult(call.callId, ToolResultContent.Text("deferred"), true, dispatched = false))
-        assertEquals("TOOL_OUTCOME_UNKNOWN", checkpoint.execute(call) { error("must not dispatch") }.errorCode)
+        val duplicate = checkpoint.execute(call) { error("must not dispatch") }
+        assertEquals("TOOL_EXECUTION_IN_PROGRESS", duplicate.errorCode)
+        assertFalse(duplicate.dispatched)
         release.complete(Unit)
         owner.await()
         assertEquals(ToolResultContent.Text("published"), checkpoint.execute(call) { error("must not dispatch") }.content)
@@ -1140,7 +1152,14 @@ class ToolBatchCheckpointTest {
             assertEquals(33, counts.size)
             assertTrue(counts.values.all { it == 1 })
             assertEquals(33, events.filterIsInstance<AgentRunEvent.ToolFinished>().size)
-            assertTrue(ToolBatchCheckpoint(file, "accepted-turn-policy").pending().isEmpty())
+            val failure = events.filterIsInstance<AgentRunEvent.Provider>().mapNotNull { it.event as? ProviderEvent.Failed }.single()
+            assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+            assertFalse(events.any { it is AgentRunEvent.Provider && it.event == ProviderEvent.Completed })
+            val saved = ToolBatchCheckpoint(file, "accepted-turn-policy").recoverySnapshot()
+            assertEquals(0, saved.queuedCount)
+            assertEquals(32, saved.completedCount)
+            assertEquals(33, saved.dispatchedCount)
+            assertEquals(listOf("call-32"), saved.unsettledCalls.map { it.callId })
         } finally {
             directory.deleteRecursively()
         }

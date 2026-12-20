@@ -559,7 +559,7 @@ internal object GitHubStatusRequest {
                                     ?: if (policyAccessRequired) {
                                         "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
                                     } else if (onlyChecksMissing) {
-                                        "The current commit still needs complete check-run and commit-status evidence. Retain its exact query and inspect the missing page, schema or recorded failure before continuing."
+                                        "Refresh the checks for the same revision after inspecting the missing page, schema or recorded failure. Reuse the original query and its valid continuation to complete the check runs and commit statuses."
                                     } else {
                                         "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
                                     }

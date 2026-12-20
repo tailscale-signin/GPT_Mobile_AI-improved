@@ -43,6 +43,36 @@ class GatewayConversationRequestTest {
         assertFalse(failure.message.orEmpty().contains("private database path"))
     }
 
+    @Test fun transientLockRetriesOnlyTheLocalTransactionAndTerminatesOnPersistentContention() = runTest {
+        val lock = org.mockito.Mockito.mock(android.database.sqlite.SQLiteDatabaseLockedException::class.java)
+        var attempts = 0
+        val result = gatewayStorageOperation("reserve_command") {
+            attempts++
+            if (attempts < 3) throw lock
+            "same-command"
+        }
+        assertEquals("same-command", result)
+        assertEquals(3, attempts)
+        attempts = 0
+        val failure = runCatching {
+            gatewayStorageOperation("read_recovery_run") {
+                attempts++
+                throw lock
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is GatewayReservationFailure)
+        assertEquals(3, attempts)
+        attempts = 0
+        val diskFailure = runCatching {
+            gatewayStorageOperation("reserve_command") {
+                attempts++
+                throw IOException("permanent")
+            }
+        }.exceptionOrNull()
+        assertTrue(diskFailure is GatewayReservationFailure)
+        assertEquals(1, attempts)
+    }
+
     @Test fun storageBoundaryPreservesCancellationAndPolicyFailures() = runTest {
         val cancelled = kotlinx.coroutines.CancellationException("stopped")
         val rejected = IllegalStateException("policy changed")

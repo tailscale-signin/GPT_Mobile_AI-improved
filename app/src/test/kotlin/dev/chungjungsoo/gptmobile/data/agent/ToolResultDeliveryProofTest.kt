@@ -181,13 +181,11 @@ class ToolResultDeliveryProofTest {
         assertEquals(setOf(call.callId), ToolResultDeliveryProof.qualifiedConsumed(exchanges, setOf(call.callId), delivered))
     }
 
-    @Test fun genericTextProjectionAndUnboundedStructuredTextCannotProveSourceDelivery() {
+    @Test fun genericTextProjectionCannotProveSourceDelivery() {
         val call = ProviderEvent.ToolCall("text", "read_url", JsonObject(emptyMap()))
         val projections = listOf(
             buildJsonObject { put("projection_only", true) }.toString(),
-            buildJsonObject { put("observationTruncated", true) }.toString(),
-            "{\"content\":\"" + "x".repeat(256 * 1024) + "\"}",
-            "{\"content\":" + "[".repeat(65) + "0" + "]".repeat(65) + "}"
+            buildJsonObject { put("observationTruncated", true) }.toString()
         )
         for (text in projections) {
             val result = AgentToolResult(call.callId, ToolResultContent.Text(text), false)
@@ -198,6 +196,21 @@ class ToolResultDeliveryProofTest {
         val complete = AgentToolResult(call.callId, ToolResultContent.Text("""{"content":"complete 😀"}"""), false)
         val delivered = ToolResultDeliveryProof.capture(listOf(complete))
         assertEquals(setOf(call.callId), ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(complete))), setOf(call.callId), delivered))
+    }
+
+    @Test fun unboundedStructuredTextCannotEarnEvenAnExactProjectionReceipt() {
+        val call = ProviderEvent.ToolCall("text", "read_url", JsonObject(emptyMap()))
+        for (text in listOf(
+            """{"content":"${"x".repeat(256 * 1024)}"}""",
+            """{"content":${"[".repeat(65)}0${"]".repeat(65)}}""",
+            "[".repeat(65) + "0" + "]".repeat(65)
+        )) {
+            val result = AgentToolResult(call.callId, ToolResultContent.Text(text), false)
+            val supplied = mapOf(call.callId to ToolResultDeliveryProof.digest(result.content))
+            assertTrue(ToolResultDeliveryProof.capture(listOf(result)).isEmpty())
+            assertFalse(ToolResultDeliveryProof.matches(result, supplied))
+            assertTrue(ToolResultDeliveryProof.qualifiedConsumed(listOf(AgentToolExchange(listOf(call), listOf(result))), setOf(call.callId), supplied).isEmpty())
+        }
     }
 
     @Test fun eitherReconciliationReceiptSpellingBlocksSuccessfulBodyAcknowledgement() {

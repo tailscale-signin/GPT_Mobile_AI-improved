@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 /** The accepted task owns participation. A profile preference cannot add or remove this requirement on resume. */
 internal enum class GitHubIntegrationExecutionMode(val title: String, val description: String) {
     APPLICATION_CHECKS("Application checks", "The app runs the API checks and writes their report. The primary AI is not invoked; optional progress or explanations use the selected profile."),
-    AI_ASSISTED("AI-assisted checks", "The app runs the same authorized checks. The selected AI must complete a separate analysis: up to 60 seconds and 768 output tokens within the remaining task and profile budgets. An unavailable AI leaves this task incomplete.");
+    AI_ASSISTED("AI-assisted checks", "The app runs the same authorized checks. After repeated stalls the selected AI may rank authorized reads once, using up to 10 seconds and 128 output tokens. The selected AI must complete a separate analysis: up to 60 seconds and 768 output tokens within the remaining task and profile budgets. An unavailable AI leaves this task incomplete.");
 
     val marker: String get() = "GitHub integration execution: $name"
 

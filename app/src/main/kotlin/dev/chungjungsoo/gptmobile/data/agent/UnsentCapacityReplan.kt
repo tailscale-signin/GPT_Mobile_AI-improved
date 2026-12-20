@@ -8,8 +8,14 @@ import kotlinx.serialization.json.longOrNull
 internal object UnsentCapacityReplan {
     private const val SERIALIZATION_HEADROOM = 64L
 
+    data class Reduction(val target: Int, val prompt: Long, val ceiling: Long, val output: Long, val overage: Long)
+
     /** Null stops recovery. Zero means there is no room to shrink replay alone. */
-    fun replayTarget(code: String?, details: JsonObject?, replayTokens: Long, replayLimit: Int): Int? {
+    fun replayTarget(code: String?, details: JsonObject?, replayTokens: Long, replayLimit: Int): Int? =
+        plan(code, details, replayTokens, replayLimit)?.target
+
+    /** A further reduction needs measured progress on the same budget, never a looser ceiling or a smaller answer. */
+    fun plan(code: String?, details: JsonObject?, replayTokens: Long, replayLimit: Int, previous: Reduction? = null): Reduction? {
         if (details == null) return null
         fun contradicts(key: String, expected: Boolean) = details[key]?.let { it != JsonPrimitive(expected) } ?: false
         if (details["attempt_dispatch_state"] != JsonPrimitive("NOT_DISPATCHED") ||
@@ -48,6 +54,11 @@ internal object UnsentCapacityReplan {
         }
         val overage = prompt + safety + output - ceiling
         if (overage <= 0 || replayTokens <= 0 || replayLimit <= 0) return null
-        return (minOf(replayTokens, replayLimit.toLong()) - overage - SERIALIZATION_HEADROOM).coerceAtLeast(0).toInt()
+        if (previous != null) {
+            if (previous.ceiling != ceiling || previous.output != output || replayLimit > previous.target) return null
+            if (prompt >= previous.prompt || overage >= previous.overage) return null
+        }
+        val target = (minOf(replayTokens, replayLimit.toLong()) - overage - SERIALIZATION_HEADROOM).coerceAtLeast(0).toInt()
+        return Reduction(target, prompt, ceiling, output, overage)
     }
 }

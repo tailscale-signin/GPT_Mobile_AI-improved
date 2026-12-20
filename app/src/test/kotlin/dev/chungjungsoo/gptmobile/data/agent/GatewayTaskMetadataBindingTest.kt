@@ -61,7 +61,7 @@ class GatewayTaskMetadataBindingTest {
             source.withGatewayTaskMetadataBinding(role) { bound += it.jobId }.streamRound(emptyList(), emptyList()).toList()
         }
         assertEquals(List(6) { "canonical-job" }, bound)
-        for (role in listOf("reviewer", "github-review-preflight", "github-claim-extraction", "github-progress-summary", "answer_contract_rewrite")) {
+        for (role in listOf("reviewer", "github-review-preflight", "github-claim-extraction", "github-progress-summary", "github-read-replan", "answer_contract_rewrite")) {
             assertSame(source, source.withGatewayTaskMetadataBinding(role) { error("A helper must not replace task identity") })
         }
         for (untrusted in listOf(metadata.copy(transportVerified = false), metadata.copy(jobId = null))) {

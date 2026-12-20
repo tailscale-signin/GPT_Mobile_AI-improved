@@ -315,6 +315,9 @@ interface AgentProviderSession {
      */
     suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
 
+    /** Native receipt proof for terminal reporting only. Never grants another tool dispatch. */
+    suspend fun hasReconciledOperations(operations: List<JsonObject>): Boolean = false
+
     /** Persist a typed, known-read wait after useful replanning is exhausted; never dispatch here. */
     suspend fun deferTransportRecovery(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = null
 

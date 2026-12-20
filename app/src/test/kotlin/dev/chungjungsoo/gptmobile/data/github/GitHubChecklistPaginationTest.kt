@@ -210,6 +210,24 @@ class GitHubChecklistPaginationTest {
         assertEquals(listOf(remote), GitHubTestChecklist.pendingPages(records))
     }
 
+    @Test fun boundedCommitFilesAreNotStarvedByOtherInventorySamples() {
+        val bounded = "Test all GitHub tools\n${GitHubChecklistScope.BOUNDED_SCOPE}"
+        val commit = AgentToolDefinition("github_context", "Commit files", json("""{"properties":{"action":{"const":"commit"},"page":{"type":"integer"}}}"""))
+        val remote = json("""{"tool":"github_context","arguments":{"action":"commit","page":2,"commit_sha":"${"a".repeat(40)}"}}""")
+        val records = linkedMapOf("first" to json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"commit","commit_sha":"${"a".repeat(40)}"},"result":{"continuation_call":$remote}}"""))
+        for (action in listOf("branches", "commits")) {
+            records[action] = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"$action","page":2},"result":{}}""")
+        }
+        val available = listOf(commit)
+        assertEquals(remote, GitHubTestChecklist.paginationResume(bounded, records, available, remainingToolCalls = 190)["next_call"])
+        assertFalse("next_call" in GitHubTestChecklist.paginationResume(sampledTask, records, available))
+        assertFalse("next_call" in GitHubTestChecklist.paginationResume(bounded, records, available, remainingToolCalls = 1, verificationReserve = 1))
+        for (pageNumber in 3..4) {
+            records["commit$pageNumber"] = json("""{"trusted":true,"success":true,"tool":"github_context","arguments":{"action":"commit","page":$pageNumber},"result":{}}""")
+        }
+        assertFalse("next_call" in GitHubTestChecklist.paginationResume(bounded, records, available))
+    }
+
     @Test fun missingIssueDependencyDoesNotForceUnboundedRemotePagination() {
         val issueTools = listOf(AgentToolDefinition("github_issue", "Issue inventory", json("""{"properties":{"action":{"const":"list"},"page":{"type":"integer"}}}""")))
         val remote = json("""{"tool":"github_issue","arguments":{"action":"list","page":2}}""")

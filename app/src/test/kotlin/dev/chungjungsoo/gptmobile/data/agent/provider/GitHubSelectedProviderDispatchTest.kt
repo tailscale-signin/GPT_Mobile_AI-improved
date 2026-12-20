@@ -34,7 +34,7 @@ class GitHubSelectedProviderDispatchTest {
             }
         }
         val dispatcher = ProviderSessionDispatcher(forbidden, compatible, forbidden, forbidden) { _, _, _, _ -> error("An on-device alternative was opened") }
-        val roles = listOf("primary", "github-progress-summary", "github-final-explanation", "github-output-continuation", "github-visible-output-repair", "reviewer")
+        val roles = listOf("primary", "github-progress-summary", "github-read-replan", "github-final-explanation", "github-output-continuation", "github-visible-output-repair", "reviewer")
         for (role in roles) {
             val result = runCatching {
                 dispatcher.openSession(emptyList(), selected, RequestConstraints(requestRole = role, allowTools = false), localOptions = { error("Local preparation must remain lazy") }).streamRound(emptyList(), emptyList()).toList()

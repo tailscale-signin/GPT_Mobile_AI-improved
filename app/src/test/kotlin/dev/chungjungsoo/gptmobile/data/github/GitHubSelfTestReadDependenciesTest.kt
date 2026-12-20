@@ -21,6 +21,86 @@ class GitHubSelfTestReadDependenciesTest {
     private val issues = GitHubOperationTool.definition("github_issue").copy(name = "github_issue__selected")
     private val listed = receipt(inspect.name, """{"action":"list"}""", """{"pull_requests":[{"number":2651,"state":"open","head":{"sha":"$oldHead"}}]}""")
 
+    @Test fun restoredMixedInventoriesYieldSixteenIndependentFollowUpsWithoutSkippedLogs() {
+        val sha = "c".repeat(40)
+        val ci = GitHubOperationTool.definition("github_ci").copy(name = "github_ci__selected")
+        val releases = GitHubOperationTool.definition("github_release").copy(name = "github_release__selected")
+        val watch = GitHubOperationTool.definition("github_watch_checks").copy(name = "github_watch_checks__selected")
+        val tools = listOf(ci, releases, watch, inspect, full, issues)
+        val run = """{"id":10,"run_attempt":1,"head_sha":"$sha","status":"completed","conclusion":"skipped"}"""
+        val history = listOf(
+            selected,
+            receipt(issues.name, """{"action":"list"}""", """{"items":[{"number":7,"state":"closed"}]}"""),
+            receipt(issues.name, """{"action":"milestones"}""", """{"items":[]}"""),
+            receipt(inspect.name, """{"action":"list"}""", """{"pull_requests":[{"number":8,"state":"open","head":{"sha":"$oldHead"}}]}"""),
+            receipt(inspect.name, """{"action":"headers","pull_number":8,"expected_head_sha":"$oldHead"}""", """{"number":8,"head_sha":"$oldHead"}"""),
+            receipt(inspect.name, """{"action":"context","pull_number":8,"expected_head_sha":"$oldHead"}""", """{"number":8,"head_sha":"$oldHead"}"""),
+            receipt(releases.name, """{"action":"tags"}""", """{"items":[{"name":"v1"}]}"""),
+            receipt(releases.name, """{"action":"list"}""", """{"items":[{"id":9,"tag_name":"v1"}]}"""),
+            receipt(ci.name, """{"action":"runs","commit_sha":"$sha"}""", """{"workflow_runs":[$run]}"""),
+            receipt(ci.name, """{"action":"run","run_id":10,"expected_head_sha":"$sha"}""", run),
+            receipt(ci.name, """{"action":"status","run_id":10,"expected_head_sha":"$sha"}""", run),
+            receipt(ci.name, """{"action":"definitions","commit_sha":"$sha"}""", """{"items":[]}"""),
+            receipt(ci.name, """{"action":"artifacts","run_id":10,"expected_head_sha":"$sha"}""", """{"artifacts":[]}"""),
+            receipt(ci.name, """{"action":"failure","expected_head_sha":"$sha"}""", """{"no_failed_run":true}"""),
+            receipt(ci.name, """{"action":"jobs","run_id":10,"run_attempt":1,"expected_head_sha":"$sha"}""", """{"jobs":[{"run_id":10,"run_attempt":1,"id":11,"head_sha":"$sha","status":"completed","conclusion":"skipped","steps":[]}]}""")
+        )
+        val calls = GitHubSelfTestReads.available(tools, history)
+        val expected = mapOf(
+            "github_issue" to setOf("headers", "context", "comments", "history", "dependencies", "dependents"),
+            "github_pr" to setOf("comments", "reviews", "threads", "agent_merge_status", "copilot_tasks"),
+            "github_release" to setOf("status", "tag", "detail"),
+            "github_ci" to setOf("job"),
+            "github_watch_checks" to setOf("default")
+        )
+        assertEquals(
+            expected,
+            calls.groupBy { it.name.githubOperationFamily() }.mapValues { (_, group) ->
+                group.map { (it.arguments["action"] as? JsonPrimitive)?.content ?: "default" }.toSet()
+            }
+        )
+        assertEquals(16, calls.size)
+        assertEquals(JsonPrimitive(11), calls.single { it.name == ci.name }.arguments["job_id"])
+        assertEquals(JsonPrimitive(10), calls.single { it.name == watch.name }.arguments["run_id"])
+        assertTrue(calls.filter { it.name == issues.name }.all { it.arguments["issue_number"] == JsonPrimitive(7) })
+        assertTrue(calls.none { it.arguments["action"] == JsonPrimitive("logs") })
+    }
+
+    @Test fun retainedInventoriesSkipUnusableRowsAndPreferOpenIssuesAcrossPages() {
+        val releases = GitHubOperationTool.definition("github_release").copy(name = "github_release__selected")
+        val active = receipt(issues.name, """{"action":"list"}""", """{"items":[{"number":-1},{"number":4071,"state":"open"}]}""")
+        val historical = receipt(issues.name, """{"action":"list","page":2}""", """{"items":[{"number":74,"state":"closed"}]}""")
+        val release = receipt(releases.name, """{"action":"list"}""", """{"items":[{"id":-1},{"id":42,"tag_name":"v2"}]}""")
+        val tags = receipt(releases.name, """{"action":"tags"}""", """{"items":[{"name":null},{"name":"v2"}]}""")
+        val history = listOf(selected, active, historical, release, tags)
+        val calls = GitHubSelfTestReads.available(listOf(issues, releases), history)
+        assertEquals(JsonPrimitive(4071), calls.single { it.arguments["action"] == JsonPrimitive("headers") }.arguments["issue_number"])
+        assertEquals(JsonPrimitive(42), calls.single { it.arguments["action"] == JsonPrimitive("detail") }.arguments["release_id"])
+        assertEquals(JsonPrimitive("v2"), calls.single { it.arguments["action"] == JsonPrimitive("tag") }.arguments["tag_name"])
+        val foreign = GitHubSelfTestReads.available(listOf(releases.copy(name = "github_release__other")), history)
+        assertFalse(foreign.any { "release_id" in it.arguments || "tag_name" in it.arguments })
+    }
+
+    @Test fun opaqueTaskSelectorNeedsUsableIdentityOnTheSameConnection() {
+        val tasks = receipt(full.name, """{"action":"copilot_tasks"}""", """{"tasks":[{"id":null},{"request_id":"bad id"},{"task_id":"observed_42"}]}""")
+        fun status(record: JsonObject) = GitHubSelfTestReads.available(listOf(full), listOf(selected, record)).filter { it.arguments["action"] == JsonPrimitive("copilot_task_status") }
+        val call = status(tasks).single()
+        assertEquals(JsonPrimitive("observed_42"), call.arguments["task_id"])
+        assertTrue(GitHubSelfTestReads.valid(requireNotNull(GitHubActionSchema.project(full, "copilot_task_status")), call.arguments))
+        assertTrue(status(JsonObject(tasks + ("tool" to JsonPrimitive("github_pr__other")))).isEmpty())
+        val gateway = "cp_" + "a".repeat(32)
+        for ((schema, key, id) in listOf(
+            Triple("github.copilot-task.v1", "task_id", "native"),
+            Triple("github.copilot-tasks.v1", "gateway_job_id", gateway)
+        )) {
+            val source = json("""{"schema":"$schema","tasks":[{"name":"private-title","id":"native","gateway_job_id":"$gateway"}]}""")
+            val capture = requireNotNull(GitHubInventoryObservation.capture(source))
+            assertFalse(capture.toString().contains("private-title"))
+            val restored = JsonObject(tasks + mapOf("result" to json("""{"observationTruncated":true}"""), "inventory_observation" to capture))
+            assertEquals(JsonPrimitive(id), status(restored).single().arguments[key])
+        }
+    }
+
     @Test fun inspectedPullCanAcquireEveryReadOnTheSameConnectionsFullFacade() {
         val observations = listOf(selected, listed)
         val calls = GitHubSelfTestReads.available(listOf(inspect, full), observations)

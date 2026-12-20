@@ -90,7 +90,7 @@ def invalidate(data, *, adopted=False):
     if not adopted:
         return
     for name in ('tree', 'files', 'changes', 'graph_retrieval', 'read_batch', 'source_preparation', 'source_comparison', 'active_instructions',
-                 'workspace_receipts', 'workspace_task_plan', 'workspace_tool_profile', 'workspace_summaries',
+                 'workspace_receipts', 'last_workspace_request', 'workspace_task_plan', 'workspace_tool_profile', 'workspace_summaries',
                  'workspace_hypotheses', 'workspace_context_pack', 'workspace_next_edits', 'workspace_workers', 'workspace_dependency_updates',
                  'progress_notes', 'workflow', 'workflow_batch', 'after_edit_hook', 'summary', 'workspace_continue'):
         data.pop(name, None)

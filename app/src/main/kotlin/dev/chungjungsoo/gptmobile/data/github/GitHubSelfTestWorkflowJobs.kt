@@ -10,7 +10,12 @@ import kotlinx.serialization.json.longOrNull
 /** A successful jobs query can still leave job/log dependencies unresolved. */
 internal object GitHubSelfTestWorkflowJobs {
     private const val MAX_DEPENDENCY_PAGES = 8
-    data class Selection(val job: JsonObject?, val nextRun: JsonObject?, val runs: List<JsonObject> = emptyList())
+    data class Selection(
+        val job: JsonObject?,
+        val nextRun: JsonObject?,
+        val runs: List<JsonObject> = emptyList(),
+        val metadataJob: JsonObject? = job
+    )
 
     fun needsJobDependency(tools: List<AgentToolDefinition>, observations: List<JsonObject>): Boolean = tools.any { tool ->
         if (!tool.modelVisible || tool.name.githubOperationFamily() != "github_ci") return@any false
@@ -44,19 +49,12 @@ internal object GitHubSelfTestWorkflowJobs {
                 it["verification_eligible"] != JsonPrimitive(false) &&
                 it["repository_role"] != JsonPrimitive("READ_SOURCE")
         }
-        val source = trusted.lastOrNull {
-            it["success"] == JsonPrimitive(true) &&
-                it.text("tool").githubOperationFamily() == "github_context" &&
-                (it["arguments"] as? JsonObject)?.text("action") == "status" &&
-                GitHubInventoryObservation.planningRoot(it)?.get("commit_sha") == commitSha
-        }
-        if (source == null && (commitSha != null || trusted.any { it["binding"] != null || it["repository"] != null })) {
+        val selected = GitHubSelfTestPrerequisites.selected(trusted)
+        if (selected?.head != commitSha || selected == null && trusted.any { it["binding"] != null || it["repository"] != null }) {
             return Selection(null, null)
         }
-        // A matching SHA does not confer another task/repository's authority.
-        val observations = trusted.filter {
-            source == null || it["binding"] == source["binding"] && it["repository"] == source["repository"]
-        }
+        // An old A -> B -> A epoch must not supply a job or suppress a new attempt.
+        val observations = selected?.receipts ?: trusted
         val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).sortedWith(
             compareBy<JsonObject> { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.thenBy {
                 when {
@@ -89,6 +87,8 @@ internal object GitHubSelfTestWorkflowJobs {
                 val runAttempt = run?.get("run_attempt")
                 (job["id"] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true &&
                     (args["run_id"] == null || args["run_id"] == runId) &&
+                    (root["run_id"] == null || root["run_id"] == runId) &&
+                    (root["head_sha"] == null || root["head_sha"] == commitSha) &&
                     (commitSha == null || run != null && (job["head_sha"] == null || job["head_sha"] == commitSha)) &&
                     attempts.size <= 1 &&
                     (runAttempt == null || attempts.singleOrNull() == runAttempt)
@@ -118,7 +118,18 @@ internal object GitHubSelfTestWorkflowJobs {
                     }
             }
         }
-        return Selection(job, next, runs)
+        // A skipped job has readable metadata but cannot qualify logs or execution.
+        // Require an exact run, revision and attempt for that fallback. Never guess
+        // an ID from the skipped run itself or replay a job whose status is unknown.
+        val metadataJob = job ?: jobs.firstOrNull { candidate ->
+            commitSha != null &&
+                candidate["head_sha"] == commitSha &&
+                candidate.text("status") == "completed" &&
+                candidate.text("conclusion") == "skipped" &&
+                (candidate["run_attempt"] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true &&
+                byRun[candidate["run_id"]]?.get("run_attempt") == candidate["run_attempt"]
+        }
+        return Selection(job, next, runs, metadataJob)
     }
 
     /** Follow a real selected-revision continuation to satisfy a missing job/log dependency. */

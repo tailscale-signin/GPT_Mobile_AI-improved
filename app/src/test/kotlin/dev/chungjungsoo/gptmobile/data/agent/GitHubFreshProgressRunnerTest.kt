@@ -15,6 +15,14 @@ import org.junit.Test
 
 class GitHubFreshProgressRunnerTest {
     @Test fun nativeChecklistRetainsFreshIndependentReadAfterThreeFailures() = runTest {
+        independentAfterFailures(projectContext = false)
+    }
+
+    @Test fun nativeChecklistRefitsTheExactReadAfterItsActionSchemaWasDisplaced() = runTest {
+        independentAfterFailures(projectContext = true)
+    }
+
+    private suspend fun independentAfterFailures(projectContext: Boolean) {
         val ci = object : AgentTool {
             override val definition = GitHubOperationTool.definition("github_ci")
             override suspend fun execute(callId: String, arguments: JsonObject) =
@@ -38,7 +46,11 @@ class GitHubFreshProgressRunnerTest {
                 check(++round <= 6)
                 when {
                     tools.isEmpty() || round >= 5 -> emit(ProviderEvent.TextDelta("Retained observations and outstanding failed reads."))
-                    round == 4 -> emit(fresh)
+                    round == 4 -> {
+                        val offered = tools.single { it.name == fresh.name }
+                        assertTrue(ToolArgumentValidator.errors(fresh.arguments, offered.inputSchema).isEmpty())
+                        emit(fresh)
+                    }
                     else -> emit(
                         ProviderEvent.ToolCall(
                             "failure-$round",
@@ -55,7 +67,15 @@ class GitHubFreshProgressRunnerTest {
             }
         }
         val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxToolCalls = 12))
-            .run(session, listOf(ci, context)).toList()
+            .run(session, listOf(ci, context)) { definitions ->
+                definitions.map { tool ->
+                    if (projectContext && tool.name == context.definition.name) {
+                        requireNotNull(GitHubActionSchema.project(tool, "status"))
+                    } else {
+                        tool
+                    }
+                }
+            }.toList()
         assertEquals(1, healthyReads)
         assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("An authorized GitHub read remains") })
     }

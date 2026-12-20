@@ -154,7 +154,7 @@ class GitHubAcceptanceLedgerTest {
         assertEquals(JsonPrimitive(false), readiness["tested"])
     }
 
-    @Test fun runningAndInterruptedAcceptanceSurvivesRestorationBeforeAnyFinalAnswer() = runBlocking {
+    @Test fun interruptionSurvivesRestorationWithoutInventingACriterionBlocker() = runBlocking {
         val saved = linkedMapOf<String, JsonObject>()
         val book = GitHubEvidenceBook("task-binding", "owner/repo", "main", setOf("github_context"), save = { id, value -> saved[id] = value })
         book.retainProgress(task, tools)
@@ -166,7 +166,9 @@ class GitHubAcceptanceLedgerTest {
         val diagnostic = requireNotNull(restored.diagnostic())
         assertEquals(JsonPrimitive("INTERRUPTED"), diagnostic["phase"])
         assertEquals(JsonPrimitive(false), diagnostic["response_delivered"])
-        assertEquals(JsonPrimitive("BLOCKED"), diagnostic.getValue("acceptance_ledger").jsonObject.getValue("requirements").jsonArray.single().jsonObject["state"])
+        assertEquals(JsonPrimitive("LOCAL_SERVICE_UNREACHABLE"), diagnostic["failure_code"])
+        assertEquals(JsonPrimitive(false), diagnostic["completion_verified"])
+        assertEquals(JsonPrimitive("NOT_TESTED"), diagnostic.getValue("acceptance_ledger").jsonObject.getValue("requirements").jsonArray.single().jsonObject["state"])
     }
 
     @Test fun progressKeepsTheLastPublishedChecklistReferenceAcrossRestoration() = runBlocking {

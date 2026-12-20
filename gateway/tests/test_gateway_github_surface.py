@@ -198,6 +198,43 @@ class GitHubSurfaceTests(unittest.TestCase):
         self.assertEqual('/repos/owner/repo/milestones', urlsplit(self.calls[-1][1]).path)
         self.assertEqual({'state': ['all'], 'per_page': ['50'], 'page': ['2']}, parse_qs(urlsplit(self.calls[-1][1]).query))
 
+    def repeated_model_request(self, action):
+        from v14.engineering_recovery import record_workspace_progress
+        self.job['request']['next_action_policy'] = 'ACTIVE'
+        self.backend.identity = Mock(return_value=self.identity)
+        self.backend.model = Mock(return_value={'workspace_action': action})
+        for _ in range(4):
+            output = self.backend.step(self.job, 'IMPLEMENT')
+            self.job['data'].update(output)
+            self.assertFalse(record_workspace_progress(self.job, output))
+        self.assertEqual(4, self.backend.identity.call_count)
+        self.assertEqual(4, self.backend.model.call_count)
+        return output['workspace_receipts'][-1]
+
+    def test_stalled_model_uses_verified_github_cursor_and_preserves_filters(self):
+        link = '<https://api.github.com/repositories/7/milestones?state=all&per_page=50&page=2>; rel="next"'
+        self.documents = [response([{'id': 1, 'number': 1}], headers={'Link': link}),
+                          response([{'id': 2, 'number': 2}])]
+        result = self.repeated_model_request(dict(action='github_surface', operation='milestones',
+            capture_id='capture', head_sha=self.job['data']['head_sha'], state='all'))
+        self.assertEqual(2, result['page_number'])
+        self.assertTrue(result['pagination_complete'])
+        self.assertFalse(result['completion_authority'])
+        self.assertEqual(2, sum('/milestones?' in url for _, url, _ in self.calls))
+        self.assertEqual({'state': ['all'], 'per_page': ['50'], 'page': ['2']}, parse_qs(urlsplit(self.calls[-1][1]).query))
+
+    def test_stalled_model_consumes_local_preview_before_remote_cursor(self):
+        link = '<https://api.github.com/repositories/7/milestones?per_page=50&page=2>; rel="next"'
+        self.documents = [response([{'id': i, 'number': i, 'title': 'x' * 1900} for i in range(1, 21)],
+                                   headers={'Link': link})]
+        result = self.repeated_model_request(dict(action='github_surface', operation='milestones',
+            capture_id='capture', head_sha=self.job['data']['head_sha']))
+        self.assertEqual(self.job['data']['workspace_receipts'][0]['next_result_offset'], result['result_offset'])
+        self.assertGreater(result['result_offset'], 0)
+        self.assertTrue(result['retained_page'])
+        self.assertFalse(result['pagination_complete'])
+        self.assertEqual(1, sum('/milestones?' in url for _, url, _ in self.calls))
+
     def test_interrupted_page_preserves_cursor_and_retries_only_original_read(self):
         link = '<https://api.github.com/repos/owner/repo/environments?per_page=50&page=2>; rel="next"'
         self.documents = [response({'total_count': 2, 'environments': [{'id': 1}]}, headers={'Link': link}),

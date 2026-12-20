@@ -87,6 +87,27 @@ class GitHubIntegrationReportTest {
         assertFalse(rendered.contains("0 unauthorized"))
     }
 
+    @Test fun staleModeCountsAndFailedTotalsCannotContradictTheOperationRows() {
+        val request = "Test all GitHub tools read only."
+        val records = mapOf("source" to source())
+        val checkpoint = GitHubTestChecklist.checkpoint(request, records, tools, 200)
+        val report = checkpoint.getValue("conformance_report").jsonObject
+        val wrong = JsonPrimitive(999)
+        for ((field, value) in mapOf(
+            "mode_counts" to JsonArray(emptyList()),
+            "requested_counts" to JsonObject(report.getValue("requested_counts").jsonObject + ("FAILED" to wrong)),
+            "verification_summary" to JsonObject(report.getValue("verification_summary").jsonObject + ("failed" to wrong))
+        )) {
+            val changed = JsonObject(checkpoint + ("conformance_report" to JsonObject(report + (field to value))))
+            for (compact in listOf(false, true)) {
+                val rendered = GitHubIntegrationReport.render(request, records, tools, 200, checkpoint = changed, concise = compact)
+                assertFalse(rendered.contains("Authoritative suite result"))
+                assertFalse(rendered.contains("999 failed"))
+                assertTrue(rendered.contains("required API capabilities verified"))
+            }
+        }
+    }
+
     @Test fun detailedReportShowsIndependentHealthAndPrerequisiteResults() {
         val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
         val rendered = GitHubIntegrationReport.render(request, mapOf("source" to source()), tools, 200)

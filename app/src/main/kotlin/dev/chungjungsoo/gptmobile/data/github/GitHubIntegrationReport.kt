@@ -452,7 +452,8 @@ internal object GitHubIntegrationReport {
         }
     }
 
-    /** Small visible report; the unchanged checklist retains every capability, recipe and receipt. */
+    private val terminalStates = listOf("PASSED", "FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "INCONCLUSIVE", "PARTIAL", "CLEANUP_FAILED")
+
     private fun StringBuilder.appendCompact(
         checkpoint: JsonObject,
         receipts: Map<String, JsonObject>,
@@ -485,7 +486,7 @@ internal object GitHubIntegrationReport {
             }
         }.eachCount()
         append("| Required capability outcome | Count |\n| --- | ---: |\n")
-        val states = if (statuses.isNotEmpty()) listOf("PASSED", "FAILED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED", "SKIPPED_UNSAFE", "INCONCLUSIVE", "PARTIAL", "CLEANUP_FAILED") else listOf("Passed", "Prerequisites or approval pending", "Untested", "Failed or rejected")
+        val states = if (statuses.isNotEmpty()) terminalStates else listOf("Passed", "Prerequisites or approval pending", "Untested", "Failed or rejected")
         states.forEach { append("| $it | ${counts.getOrDefault(it, 0)} |\n") }
         val requests = observations.mapNotNull { it["execution"] as? JsonObject }
         fun requestCount(key: String) = requests.mapNotNull { it.number(key) }.takeIf { it.isNotEmpty() }?.sum()?.toString() ?: "unknown"
@@ -562,9 +563,15 @@ internal object GitHubIntegrationReport {
             return false
         }
         val summary = report["verification_summary"] as? JsonObject ?: return false
-        val required = checkpoint.array("capabilities").count { it["required"] == JsonPrimitive(true) }
-        return summary["requested"] == JsonPrimitive(required) &&
-            summary["verified"] == JsonPrimitive(statuses.values.count { it == "PASSED" })
+        val required = checkpoint.array("capabilities").filter { it["required"] == JsonPrimitive(true) }.mapTo(mutableSetOf()) { it.text("id") }
+        val denominatorFinal = report["catalog_denominator_final"] == JsonPrimitive(true)
+        val counts = report["requested_counts"] as? JsonObject ?: return false
+        val actual = rows.filter { it["required"] == JsonPrimitive(true) }.groupingBy { it.text("status") }.eachCount()
+        return rows.all { it["required"] == JsonPrimitive(it.text("operation") in required) } &&
+            summary == GitHubConformanceSummary.verificationSummary(rows, denominatorFinal) &&
+            summary["verified"] == JsonPrimitive(statuses.values.count { it == "PASSED" }) &&
+            report["mode_counts"] == JsonArray(GitHubConformanceSummary.modeCounts(rows, denominatorFinal)) &&
+            terminalStates.all { counts[it] == JsonPrimitive(actual[it] ?: 0) }
     }
 
     private fun StringBuilder.appendUnqualifiedDetails() {
@@ -663,11 +670,18 @@ internal object GitHubIntegrationReport {
     private fun StringBuilder.appendConformance(checkpoint: JsonObject) {
         val report = checkpoint["conformance_report"] as? JsonObject ?: return
         val revision = report["revision_state"] as? JsonObject
-        val counts = report["counts"] as? JsonObject ?: return
+        val counts = report["requested_counts"] as? JsonObject ?: return
         val context = report["execution_context"] as? JsonObject
         (report["verification_summary"] as? JsonObject)?.let { verification ->
             append("**Verified:** ${verification.text("verified")} · **Failed:** ${verification.text("failed")} · **Not verified:** ${verification.text("not_verified")} of ${verification.text("requested")} requested capabilities. ${verification.text("excluded")} excluded.\n\n")
             append("Configuration blocks, incomplete traversal, inconclusive evidence and unexecuted operations remain not verified. Cleanup obligations are reported separately.\n\n")
+        }
+        val provisional = checkpoint.array("capabilities").count { it["required"] == JsonPrimitive(true) && it.text("acceptance_state") == "PASS" }
+        if (provisional != counts.number("PASSED")) {
+            append("The checklist recorded $provisional preliminary passes. Only ${counts.text("PASSED")} satisfy the final evidence checks for the requested scope.\n\n")
+        }
+        if (counts.number("FAILED") == 0 && (counts.number("PASSED") ?: 0) < (report.number("requested_count") ?: 0)) {
+            append("No tested operation failed, but some requested checks are unfinished or lack proof.\n\n")
         }
         append("**Authoritative suite result** · ${counts.text("PASSED")} passed, ${counts.text("FAILED")} failed, ${counts.text("BLOCKED_PREREQUISITE")} blocked, ${counts.text("NOT_AUTHORIZED")} explicitly denied, ${counts.text("SKIPPED_UNSAFE")} excluded, ${counts.text("INCONCLUSIVE")} inconclusive, ${counts.text("PARTIAL")} partial, ${counts.text("CLEANUP_FAILED")} cleanup failed. These terminal operation results determine suite qualification; response observations alone do not.\n\n")
         append("Repository `${safe(report.text("tested_repository").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`, branch `${safe(context?.text("branch").orEmpty().ifBlank { "not observed" })}`, exact SHA `${safe(report.text("exact_revision").takeUnless { it == "null" }.orEmpty().ifBlank { "not observed" })}`. ")

@@ -313,6 +313,41 @@ internal object GitHubExecutionLedger {
     /** Receipt IDs settled by exact native readback, shared by checkpoint and continuation policy. */
     fun reconciledReceiptIds(receipts: Map<String, JsonObject>): Set<String> = reconciliationProofs(receipts).keys
 
+    /** Only the exact original call, tool and arguments may discharge a runner signature.
+     * Keep restored identities, unbound debt, pending approvals and in-flight operations blocked. */
+    fun settledForCompletion(receipts: Map<String, JsonObject>, operations: List<JsonObject>, binding: String): Boolean {
+        if (operations.isEmpty() || binding.isBlank() || GitHubPendingApproval.snapshot(receipts).isNotEmpty()) return false
+        val proofs = reconciliationProofs(receipts)
+        if (proofs.isEmpty()) return false
+        val originals = mutableMapOf<String, JsonObject>()
+        for ((id, row) in receipts) {
+            if (id !in proofs) {
+                if (receiptState(row) in setOf(ReceiptState.UNKNOWN_OUTCOME, ReceiptState.DISPATCHED) || hasGraphIndexUncertainty(row)) return false
+                continue
+            }
+            if (row.text("binding") != binding ||
+                row["verification_eligible"] != JsonPrimitive(true) ||
+                row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                row["shared_result"] == JsonPrimitive(true) ||
+                "source_observation_receipt_id" in row
+            ) {
+                return false
+            }
+            val hash = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("call", row.text("call_id")) ?: return false
+            if (originals.put(hash, row) != null) return false
+        }
+        return operations.all { observation ->
+            val original = originals.remove(observation.text("reconciliation_original_call_hash")) ?: return false
+            val arguments = original["arguments"] as? JsonObject ?: return false
+            observation["reconciliation_identity_state"] == JsonPrimitive("IDENTIFIED") &&
+                observation["reconciliation_tracked_operation_count"] == JsonPrimitive(1) &&
+                observation["reconciliation_original_dispatched"] == JsonPrimitive(true) &&
+                original["dispatched"] == JsonPrimitive(true) &&
+                original["error_code"] == observation["reconciliation_original_code"] &&
+                ToolReconciliationEvidence.matchesOriginal(observation, original.text("call_id"), original.text("tool"), arguments)
+        }
+    }
+
     private fun reconciliationProofs(receipts: Map<String, JsonObject>): Map<String, JsonPrimitive> {
         // A prior successful read is historical evidence. It cannot settle
         // another lost response with the same arguments after a restart.
@@ -331,6 +366,7 @@ internal object GitHubExecutionLedger {
         }.toMap()
         val graphProofs = receipts.mapNotNull { (id, receipt) ->
             if (receiptState(receipt) != ReceiptState.COMPLETED || receipt["success"] != JsonPrimitive(true) || receipt["dispatched"] != JsonPrimitive(true) || receipt["shared_result"] == JsonPrimitive(true) || receipt["verification_eligible"] == JsonPrimitive(false)) return@mapNotNull null
+            if (receipt["repository_role"] == JsonPrimitive("READ_SOURCE") || "source_observation_receipt_id" in receipt) return@mapNotNull null
             val execution = graphExecution(receipt) ?: return@mapNotNull null
             if (execution.text("phase") != "COMPLETED" || execution.text("action") !in setOf("status", "index")) return@mapNotNull null
             if (execution["current_index_outcome_unknown"] == JsonPrimitive(true) ||
@@ -408,7 +444,7 @@ internal object GitHubExecutionLedger {
         val binding = receipt.text("binding").takeIf(String::isNotBlank) ?: return null
         val repository = receipt.text("repository").takeIf(String::isNotBlank) ?: return null
         val branch = receipt.text("branch").takeIf(String::isNotBlank) ?: return null
-        return listOf(binding, repository, branch, hash).joinToString("\u0000")
+        return listOf(binding, repository, branch, receipt.text("tool"), hash).joinToString("\u0000")
     }
 
     /** Only operation-specific native readback can settle an exact uncertain claim. */

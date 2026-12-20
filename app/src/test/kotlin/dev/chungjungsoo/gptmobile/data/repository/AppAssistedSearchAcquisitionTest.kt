@@ -36,6 +36,12 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun appOwnsLegacyAcquisitionWithoutAnEffortOverride() = runBlocking { cases().appOwnsLegacyAcquisitionWithoutAnEffortOverride() }
 
+    @Test fun readerHistorySeparatesNavigationOriginsFromPublishers() = runBlocking { cases().readerHistorySeparatesNavigationOriginsFromPublishers() }
+
+    @Test fun readerFailuresKeepIndependentAlternativesWithinLimits() = runBlocking { cases().readerFailuresKeepIndependentAlternativesWithinLimits() }
+
+    @Test fun readerStopsOnSharedBudgetAndAuthorityInvalidation() = runBlocking { cases().readerStopsOnSharedBudgetAndAuthorityInvalidation() }
+
     @Test fun exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() = runBlocking { cases().exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() }
 
     @Test fun proInvestigatesPageOnlyConflictsOnceAndKeepsTheDispute() = runBlocking { cases().proInvestigatesPageOnlyConflictsOnceAndKeepsTheDispute() }
@@ -101,6 +107,8 @@ class AppAssistedSearchAcquisitionTest {
     @Test fun manyShortSentencesStayBoundedWithoutRepeatedPacketRendering() = cases().manyShortSentencesStayBoundedWithoutRepeatedPacketRendering()
 
     @Test fun unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() = runBlocking { cases().unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() }
+
+    @Test fun malformedAndFailedPageBodiesCannotBecomeEvidence() = runBlocking { cases().malformedAndFailedPageBodiesCannotBecomeEvidence() }
 
     @Test fun completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() = runBlocking { cases().completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() }
 

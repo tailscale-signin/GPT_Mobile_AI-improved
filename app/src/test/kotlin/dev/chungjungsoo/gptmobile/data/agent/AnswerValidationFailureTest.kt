@@ -21,6 +21,36 @@ class AnswerValidationFailureTest {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(*events)
     }
 
+    @Test fun rejectedRewriteReportsTheRetainedAnswersOwnDefect() = runBlocking {
+        val events = AnswerValidationSession(session(ProviderEvent.TextDelta(original), ProviderEvent.Completed), request) { _, _, _ ->
+            session(ProviderEvent.TextDelta("private incomplete response"), ProviderEvent.Completed)
+        }.streamRound(emptyList(), emptyList()).toList()
+        val failure = events.last() as ProviderEvent.Failed
+        assertEquals(JsonPrimitive("INCORRECT_ARITHMETIC_VALUE"), failure.failureDetails?.get("reason_code"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("answer_rewrite_attempted"))
+        assertFalse(failure.message.contains("EXPECTED_NUMBER_WITHOUT_UNITS"))
+        assertFalse(failure.failureDetails.toString().contains("private incomplete response"))
+        assertEquals(original, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+    }
+
+    @Test fun outputLimitAliasesRequireOneCompleteReplacement() = runBlocking {
+        for (reason in listOf("OUTPUT_LIMIT", "max_output_tokens", "Length", "MAX_TOKENS")) {
+            var calls = 0
+            val events = AnswerValidationSession(
+                session(ProviderEvent.TextDelta("Partial"), ProviderEvent.Usage(finishReason = reason), ProviderEvent.Completed),
+                "Explain the experiment"
+            ) { _, defects, _ ->
+                calls++
+                assertTrue("OUTPUT_TRUNCATED" in defects)
+                session(ProviderEvent.TextDelta("The experiment was inconclusive."), ProviderEvent.Completed)
+            }.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, calls)
+            assertEquals("The experiment was inconclusive.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertEquals(ProviderEvent.Completed, events.last())
+        }
+    }
+
     @Test fun failedPrivateRewritePreservesOriginalDraftAndFailureIdentity() = runBlocking {
         val failure = ProviderEvent.Failed("Unavailable", errorCode = "PROVIDER_UNAVAILABLE", invocationId = "rewrite-request")
         val saved = mutableListOf<Pair<String, Boolean>>()

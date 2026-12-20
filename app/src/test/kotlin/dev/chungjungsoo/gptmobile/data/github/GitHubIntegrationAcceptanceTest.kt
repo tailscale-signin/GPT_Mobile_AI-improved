@@ -552,7 +552,18 @@ class GitHubIntegrationAcceptanceTest {
 
             val stop = GitHubIntegrationReport.stopReason(task, records, authorizedTools, 200)
             assertEquals(JsonPrimitive(if (missingCapability) "CAPABILITY_PREREQUISITES_MISSING" else "ACCEPTANCE_EVIDENCE_MISSING"), stop["code"])
-            assertEquals(JsonPrimitive(if (missingCapability) "RESOLVE_CAPABILITY_PREREQUISITE" else "RESUME_UNVERIFIED_REQUIREMENTS"), stop["recovery_action"])
+            // The commit inventory has a validated independent read. It can
+            // resume without consuming the optional branch continuation.
+            assertEquals(JsonPrimitive("RESUME_UNVERIFIED_REQUIREMENTS"), stop["recovery_action"])
+            if (missingCapability) {
+                assertEquals(JsonPrimitive(1), stop["independent_read_candidates"])
+                val checkpoint = GitHubTestChecklist.checkpoint(task, records, authorizedTools, 200)
+                val revoked = GitHubIntegrationReport.stopReason(task, records, emptyList(), 200, checkpoint)
+                assertEquals(JsonPrimitive("RESOLVE_CAPABILITY_PREREQUISITE"), revoked["recovery_action"])
+                assertFalse("independent_read_candidates" in revoked)
+            } else {
+                assertFalse("independent_read_candidates" in stop)
+            }
             assertEquals(JsonPrimitive(1), stop["pending_continuations"])
             assertEquals(requirements, GitHubIntegrationAcceptance.requirements(task, records, authorizedTools))
             val budget = GitHubTestChecklist.checkpoint(task, records, authorizedTools, 2).getValue("stage_budget").jsonObject

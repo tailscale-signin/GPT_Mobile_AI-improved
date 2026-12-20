@@ -107,9 +107,22 @@ internal object GitHubChecklistSchedule {
             }
             return (call.arguments[selector] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true
         }
-        val observed = (GitHubSelfTestPrerequisites.selected(receipts.values.toList())?.receipts ?: receipts.values)
+        val observedRows = (GitHubSelfTestPrerequisites.selected(receipts.values.toList())?.receipts ?: receipts.values)
             .filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && it["repository_role"] != JsonPrimitive("READ_SOURCE") && it["success"] == JsonPrimitive(true) }
-            .mapNotNull { row -> (row["arguments"] as? JsonObject)?.let { row.text("tool") to it.text("action") } }.toSet()
+        val observed = observedRows.mapNotNull { row -> (row["arguments"] as? JsonObject)?.let { row.text("tool") to it.text("action") } }.toSet()
+
+        // Rank and select against the same repository and query. A completed
+        // open-issue inventory must not demote a pending closed-issue read.
+        fun observedInitial(candidate: ProviderEvent.ToolCall): Boolean {
+            val owner = candidate.arguments.text("owner")
+            val repo = candidate.arguments.text("repo")
+            val repository = if (owner.isNotBlank() && repo.isNotBlank()) {
+                "$owner/$repo"
+            } else {
+                authorized.firstOrNull { it.name == candidate.name }?.githubSelectedRepository
+            }
+            return observedRows.any { receipt -> sameInitialRead(receipt, candidate.name, candidate.arguments, repository) }
+        }
         val actions = authorized.filter { it.modelVisible }.associate { tool ->
             val action = (tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
             tool.name to (action?.get("enum") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
@@ -118,7 +131,7 @@ internal object GitHubChecklistSchedule {
         val potential = queue.associateWith { call ->
             val action = call.arguments.text("action")
             val downstream = dependencies[call.name.githubOperationFamily() to action] ?: return@associateWith 0
-            if ((call.name to action) in observed ||
+            if (observedInitial(call) ||
                 "view_cursor" in call.arguments ||
                 "cursor" in call.arguments ||
                 (call.arguments["page"] as? JsonPrimitive)?.longOrNull?.let { it != 1L } == true ||
@@ -355,8 +368,14 @@ internal object GitHubChecklistSchedule {
         }
         // If a targeted schema produced no usable read, take an available observation
         // before rotating to another action schema. Job and cleanup dependencies retain priority.
-        val readBeforeRediscovery = if (unconsumedSchema != null &&
-            (unconsumedSchema["arguments"] as? JsonObject)?.text("action").orEmpty().isNotBlank() &&
+        // If discovery is above its share, use up to two ready reads
+        // before another discretionary action lookup. Never defer a live
+        // job prerequisite, expiring page or cleanup for this preference.
+        val unusedAction = (unconsumedSchema?.get("arguments") as? JsonObject)?.text("action").orEmpty().isNotBlank()
+        val aboveDiscoveryTarget = discoveryCalls > 0 && discoveryCalls.toLong() * 4 > readCalls && readsSinceSchema < 2
+        // Establish live read context before looking up another inventory.
+        // Untrusted receipts and directory lookups do not count toward these reads.
+        val readBeforeRediscovery = if ((unusedAction || aboveDiscoveryTarget || readCalls < 2) &&
             discover != null &&
             scoped != null &&
             !jobPrerequisite(scoped) &&
@@ -395,11 +414,6 @@ internal object GitHubChecklistSchedule {
         // remaining allowance on nonurgent remote continuations. The exact page
         // recipes stay retained; neither the denominator nor the scope changes.
         val breadthPending = preferBreadth && acquisitionAllowed && (pendingReads.isNotEmpty() || hiddenPending.isNotEmpty())
-        val breadthObservations = if (breadthPending) {
-            GitHubSelfTestPrerequisites.selected(observations)?.receipts ?: observations
-        } else {
-            emptyList()
-        }
         fun unobservedRead(candidate: ProviderEvent.ToolCall): Boolean {
             val action = candidate.arguments.text("action")
             if (action.isBlank() ||
@@ -411,14 +425,7 @@ internal object GitHubChecklistSchedule {
             ) {
                 return false
             }
-            val owner = candidate.arguments.text("owner")
-            val repo = candidate.arguments.text("repo")
-            val repository = if (owner.isNotBlank() && repo.isNotBlank()) {
-                "$owner/$repo"
-            } else {
-                authorized.firstOrNull { it.name == candidate.name }?.githubSelectedRepository
-            }
-            return breadthObservations.none { receipt -> sameInitialRead(receipt, candidate.name, candidate.arguments, repository) }
+            return !observedInitial(candidate)
         }
         val breadthRead = if (breadthPending) ready.firstOrNull(::unobservedRead) else null
         val breadthDiscovery = if (breadthPending && breadthRead == null && discovery != null) {

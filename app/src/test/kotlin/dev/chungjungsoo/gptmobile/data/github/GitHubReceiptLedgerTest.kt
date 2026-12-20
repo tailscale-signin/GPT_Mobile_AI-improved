@@ -102,6 +102,21 @@ class GitHubReceiptLedgerTest {
         assertTrue(ledger.snapshot().containsKey("later"))
     }
 
+    @Test fun sampleAndPendingPageCachesStayIndependentAcrossReceiptChanges() {
+        val ledger = GitHubReceiptLedger()
+        ledger["first"] = receipt("first")
+        val initial = ledger.snapshot()
+        val rows = mutableListOf(receipt("first"))
+        assertEquals(rows, initial.remoteSamples { rows })
+        rows.clear()
+        assertTrue(initial.pendingPages { emptyList() }.isEmpty())
+        assertEquals(1, initial.remoteSamples { error("recomputed") }.size)
+        ledger["second"] = receipt("second")
+        val updated = ledger.snapshot()
+        assertEquals(2, updated.remoteSamples { updated.values.toList() }.size)
+        assertEquals(1, initial.remoteSamples { error("mutated old snapshot") }.size)
+    }
+
     @Test fun derivedPageProjectionIsComputedOncePerImmutableSnapshot() {
         val ledger = GitHubReceiptLedger()
         ledger["first"] = receipt("first")

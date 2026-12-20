@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.context
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -193,9 +194,20 @@ internal object ConfiguredDispatchAuthority {
     internal fun matchesPolicyRevision(revision: String, features: AppFeatureSettings, uid: String, chatId: Int?, scopeProfile: Boolean = true): Boolean {
         val fields = policyFields(features, uid, chatId, scopeProfile)
         val legacyTools = ToolPluginPolicyProjection.project(features.toolPluginStates + (ToolPluginId.VOICE_CHAT to true), ToolPluginId.optInServices)
-        fun matches(candidate: JsonObject): Boolean = researchHash(candidate.toString()) == revision ||
+        fun matchesTools(candidate: JsonObject): Boolean = researchHash(candidate.toString()) == revision ||
             researchHash(JsonObject(candidate + ("tools" to legacyTools)).toString()) == revision
+        fun matches(candidate: JsonObject): Boolean {
+            if (matchesTools(candidate)) return true
+            if (features.delegation != delegationDefaults && features.delegation != migratedDelegationDefaults) return false
+            return matchesTools(JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(delegationDefaults))))
+        }
         if (matches(fields)) return true
+        // Pre-migration waits hashed the exact defaults and sorted the profile's
+        // explicit plugin states. Match that representation only for equivalent policy.
+        val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
+        val previousProfile = behavior.copy(crawlerToolIds = behavior.crawlerToolIds.toSortedSet(), toolPluginStates = behavior.toolPluginStates.toSortedMap())
+        val oldFields = JsonObject(fields + ("profile" to Json.encodeToJsonElement(previousProfile)))
+        if (oldFields != fields && matches(oldFields)) return true
         // Earlier checkpoints serialized an unset profile as null and kept collection insertion order.
         val rawProfile = Json.encodeToJsonElement(features.profileBehavior[uid])
         val previous = JsonObject(fields + ("profile" to rawProfile))
@@ -210,6 +222,9 @@ internal object ConfiguredDispatchAuthority {
         return legacy.toString() != fields.toString() && matches(legacy)
     }
 
+    private val delegationDefaults = ModelDelegationSettings()
+    private val migratedDelegationDefaults = delegationDefaults.normalized()
+
     internal fun policyFields(features: AppFeatureSettings, uid: String, chatId: Int?, scopeProfile: Boolean = true, legacy: Boolean = false) =
         buildJsonObject {
             put("budget", Json.encodeToJsonElement(features.tokenBudget.copy(profileContextCeilings = features.tokenBudget.profileContextCeilings.filterKeys { !scopeProfile || it == uid })))
@@ -217,7 +232,10 @@ internal object ConfiguredDispatchAuthority {
             // Keep the actual rates and limits so a cost-changing edit still blocks dispatch.
             put("spend", Json.encodeToJsonElement(features.spendBudget.copy(prices = features.spendBudget.prices.filterKeys { !scopeProfile || it == uid && features.spendBudget.enforced }.mapValues { (_, price) -> price.copy(checkedAt = 0, source = "") })))
             val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
-            val canonicalBehavior = behavior.copy(crawlerToolIds = behavior.crawlerToolIds.toSortedSet(), toolPluginStates = behavior.toolPluginStates.toSortedMap())
+            val canonicalBehavior = behavior.copy(
+                crawlerToolIds = behavior.crawlerToolIds.toSortedSet(),
+                toolPluginStates = behavior.toolPluginStates.filter { (id, enabled) -> enabled != (id !in ToolPluginId.optInServices) }.toSortedMap()
+            )
             put("profile", if (legacy) Json.encodeToJsonElement(features.profileBehavior[uid]) else Json.encodeToJsonElement(canonicalBehavior))
             val plugins = Json.encodeToJsonElement(features.pluginExecution) as JsonObject
             put("plugins", if (legacy) plugins else JsonObject(plugins.toSortedMap()))
@@ -229,7 +247,10 @@ internal object ConfiguredDispatchAuthority {
             put("location", features.deviceLocationTool)
             put("assist", features.localAssist)
             put("assistPolicy", Json.encodeToJsonElement(features.localAssistPolicy))
-            put("delegation", Json.encodeToJsonElement(features.delegation))
+            // The first settings write can persist the v2 representation of
+            // untouched, disabled delegation. Never normalize a custom policy here.
+            val delegation = if (!legacy && features.delegation == delegationDefaults) migratedDelegationDefaults else features.delegation
+            put("delegation", Json.encodeToJsonElement(delegation))
             put("conversationDelegation", Json.encodeToJsonElement(chatId?.let { features.conversationDelegation[it] }))
             put("conversationResearch", Json.encodeToJsonElement(chatId?.let { features.conversationResearch[it]?.copy(crawlerProfileUid = null) }))
             put("conversationGateway", Json.encodeToJsonElement(chatId?.let { features.conversationGateway[it] }))
@@ -262,6 +283,7 @@ internal class DispatchPolicyChangedException(val fields: List<String>, val gate
             fields.isNotEmpty() && fields.all { it in setOf("githubProfileOverride", "githubProfileOverride.nextActionPolicy") } && "githubProfileOverride.nextActionPolicy" in fields -> "The next action policy changed."
             "providerPermissions" in fields || "tools" in fields || "profileBehavior.toolPluginStates" in fields -> "The permissions or available tools changed."
             fields.any { it == "profile" || it.startsWith("profile.") || it == "githubProfileSelection" } -> "The selected profile or model changed."
+            "delegation" in fields || "conversationDelegation" in fields -> "Worker permissions or delegation settings changed."
             "budget" in fields || "spend" in fields -> "The accepted execution limits changed."
             else -> "The task configuration changed."
         }

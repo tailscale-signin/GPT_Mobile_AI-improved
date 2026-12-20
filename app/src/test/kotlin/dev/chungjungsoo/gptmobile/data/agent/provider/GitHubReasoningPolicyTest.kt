@@ -179,7 +179,7 @@ class GitHubReasoningPolicyTest {
     @Test fun helperRolesAndTextContinuationsRetainEachExplicitUserContract() {
         for (originalMode in ReasoningMode.entries) {
             val original = RequestConstraints(reasoningModeOverride = originalMode, maximizeReasoning = true, lockSelectedRoute = true, permissionRevision = "accepted", contextCeiling = 8192)
-            for (role in listOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-review-preflight", "github-review-preflight-output-retry", "github-review-verdict")) {
+            for (role in listOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-read-replan", "github-review-preflight", "github-review-preflight-output-retry", "github-review-verdict")) {
                 val helper = original.forRole(role).withoutTools()
                 assertTrue(helper.allowReasoning)
                 assertEquals(originalMode, helper.reasoningModeOverride)

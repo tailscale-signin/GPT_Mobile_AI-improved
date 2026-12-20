@@ -63,9 +63,11 @@ internal object GitHubConformanceSummary {
         }
     }
 
+    fun modeCounts(rows: List<JsonObject>, denominatorFinal: Boolean) =
+        lanes.map { name -> group(name, rows.filter { lane(it) == name }, denominatorFinal) }
+
     fun snapshot(rows: List<JsonObject>, observations: List<JsonObject>, fixtures: List<JsonObject>, denominatorFinal: Boolean): JsonObject {
-        fun inLane(row: JsonObject, laneName: String) = lane(row) == laneName
-        val modes = lanes.map { name -> group(name, rows.filter { inLane(it, name) }, denominatorFinal) }
+        val modes = modeCounts(rows, denominatorFinal)
         val readRows = rows.filter { "READ_ONLY" in it.strings("categories") }
         val pagination = rows.filter {
             it.text("inventory_status").isNotBlank() || (it.number("pending_continuation_count") ?: 0) > 0

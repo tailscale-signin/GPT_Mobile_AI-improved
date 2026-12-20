@@ -89,7 +89,7 @@ data class RequestConstraints(
             reasoningModeOverride in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) &&
             gitHubIntelligenceLevel != null &&
             gitHubEffort != null
-        val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "intelligence-plan", "intelligence-review") || role.startsWith("github-review") && !role.endsWith("repair")
+        val briefHelper = visibleRepair || role in setOf("answer_contract_rewrite", "github-claim-extraction", "github-progress-summary", "github-read-replan", "intelligence-plan", "intelligence-review") || role.startsWith("github-review") && !role.endsWith("repair")
         return copy(
             requestRole = role,
             publicSavedChatId = null,

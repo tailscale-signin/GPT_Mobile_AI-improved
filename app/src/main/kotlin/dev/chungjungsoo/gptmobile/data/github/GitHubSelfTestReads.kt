@@ -57,10 +57,13 @@ internal object GitHubSelfTestReads {
             val tool = tools.firstOrNull { it.modelVisible && it.name == name && valid(it, args) } ?: return@forEachIndexed
             ready += ProviderEvent.ToolCall(id, tool.name, args)
         }
+        val selectorTools = listOf("github_issue", "github_release", "github_pr").associateWith { family ->
+            githubFamilyTools(tools, family).firstOrNull()?.name
+        }
         fun roots(tool: String, action: String? = null) = observations.filter {
             it["success"] == JsonPrimitive(true) &&
                 it.text("tool").githubOperationFamily() == tool &&
-                (tool != "github_issue" || tools.any { candidate -> candidate.modelVisible && candidate.name == it.text("tool") }) &&
+                (tool == "github_context" || selectorTools[tool]?.githubReadFacadeMatches(it.text("tool")) == true) &&
                 (action == null || (it["arguments"] as? JsonObject)?.text("action") == action)
         }.mapNotNull(GitHubInventoryObservation::planningRoot).asReversed()
         fun records(tool: String, action: String, vararg fields: String) = roots(tool, action).flatMap { root ->
@@ -80,19 +83,27 @@ internal object GitHubSelfTestReads {
         val job = workflowJobs.job
         val needsJobDependency = GitHubSelfTestWorkflowJobs.needsJobDependency(tools, observations)
         val jobsRun = if (needsJobDependency) workflowJobs.nextRun else run
-        val pull = GitHubSelfTestPullReads.select(observations)
+        val pull = GitHubSelfTestPullReads.select(
+            observations.filter {
+                it.text("tool").githubOperationFamily() != "github_pr" || selectorTools["github_pr"]?.githubReadFacadeMatches(it.text("tool")) == true
+            }
+        )
         val pr = pull?.row
         ready += GitHubSelfTestPullReads.recover(tools, observations, pull)
-        val issue = records("github_issue", "list", "items", "issues").firstOrNull { "pull_request" !in it }
-        val milestone = records("github_issue", "milestones", "items", "milestones").firstOrNull {
-            (it["number"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.longOrNull?.let { number -> number > 0 } == true
-        }
-        val release = records("github_release", "list", "items", "releases").firstOrNull()
+        // A malformed first row cannot strand usable authorized selectors later on
+        // the page. Prefer an open issue, even when page two contains older rows.
+        val issues = records("github_issue", "list", "items", "issues").filter { "pull_request" !in it && it.positiveId("number") != null }
+        val issue = issues.firstOrNull { it.text("state") == "open" } ?: issues.firstOrNull()
+        val milestone = records("github_issue", "milestones", "items", "milestones").firstOrNull { it.positiveId("number") != null }
+        val releases = records("github_release", "list", "items", "releases")
+        val release = releases.firstOrNull { it.positiveId("id") != null }
+            ?: releases.firstOrNull { it["draft"] != JsonPrimitive(true) && it.selector("tag_name") != null }
+            ?: releases.firstOrNull { it.selector("tag_name") != null }
             ?: roots("github_release", "status").firstNotNullOfOrNull { root ->
                 (root["release"] as? JsonObject)?.takeIf { it["tag_name"] is JsonPrimitive }
                     ?: root.takeIf { it["published"] == JsonPrimitive(true) && it["tag_name"] is JsonPrimitive }
             }
-        val tag = records("github_release", "tags", "items", "tags").firstOrNull()
+        val tag = records("github_release", "tags", "items", "tags").firstNotNullOfOrNull { it.selector("name") }
         val path = GitHubInventoryObservation.searchPath(observations)
         if (path == null) legacySearchSource(tools, observations)?.let { ready += it }
         val recipes = buildList<Pair<String, JsonObject>> {
@@ -151,13 +162,13 @@ internal object GitHubSelfTestReads {
             recipe("github_issue", "milestones", "state" to JsonPrimitive("all"))
             milestone?.get("number")?.let { recipe("github_issue", "milestone", "milestone_number" to it) }
             listOf("tags", "list").forEach { recipe("github_release", it) }
-            (release?.get("tag_name") ?: tag?.get("name"))?.let { recipe("github_release", "status", "tag_name" to it) }
-            tag?.get("name")?.let { recipe("github_release", "tag", "tag_name" to it) }
-            val releaseId = (release?.get("id") as? JsonPrimitive)?.takeIf { !it.isString && (it.longOrNull ?: 0) > 0 }
+            (release?.selector("tag_name") ?: tag)?.let { recipe("github_release", "status", "tag_name" to it) }
+            tag?.let { recipe("github_release", "tag", "tag_name" to it) }
+            val releaseId = release?.positiveId("id")
             if (releaseId != null && tools.any { it.name.githubOperationFamily() == "github_release" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("release_id") == true }) {
                 recipe("github_release", "detail", "release_id" to releaseId)
             } else {
-                release?.get("tag_name")?.takeIf { release["draft"] != JsonPrimitive(true) }?.let { recipe("github_release", "detail", "tag_name" to it) }
+                release?.selector("tag_name")?.takeIf { release["draft"] != JsonPrimitive(true) }?.let { recipe("github_release", "detail", "tag_name" to it) }
             }
             // Actions inventory includes deleted and generated workflows. Discover definitions
             // from the pinned source tree instead of assuming the first live ID exists there.
@@ -181,8 +192,10 @@ internal object GitHubSelfTestReads {
                 // Its no_failed_run response exercises the query, not failure repair.
                 recipe("github_ci", "failure", "run_id" to failedRun?.get("id"), "expected_head_sha" to sha)
             }
+            workflowJobs.metadataJob?.let { metadata ->
+                recipe("github_ci", "job", "job_id" to metadata["id"], "run_id" to metadata["run_id"], "run_attempt" to metadata["run_attempt"], "expected_head_sha" to sha)
+            }
             job?.get("id")?.let { id ->
-                recipe("github_ci", "job", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to sha)
                 recipe("github_ci", "logs", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to sha, "start_line" to JsonPrimitive(1), "end_line" to JsonPrimitive(40))
             }
             pr?.get("number")?.let { id ->
@@ -194,10 +207,13 @@ internal object GitHubSelfTestReads {
                 }
             }
             recipe("github_pr", "copilot_tasks")
-            records("github_pr", "copilot_tasks", "tasks").firstOrNull()?.let { observed ->
-                val key = listOf("gateway_job_id", "request_id", "id").firstOrNull { observed[it] is JsonPrimitive && observed.text(it).isNotBlank() }
-                if (key != null) recipe("github_pr", "copilot_task_status", (if (key == "id") "task_id" else key) to observed[key])
-            }
+            records("github_pr", "copilot_tasks", "tasks").firstNotNullOfOrNull { observed ->
+                listOf("gateway_job_id", "request_id", "task_id", "id").firstNotNullOfOrNull { key ->
+                    observed.selector(key)?.takeIf {
+                        it.content.length <= 256 && (key != "request_id" || it.content.matches(Regex("[A-Za-z0-9_.:-]{1,80}")))
+                    }?.let { (if (key == "id") "task_id" else key) to it }
+                }
+            }?.let { recipe("github_pr", "copilot_task_status", it) }
             issue?.get("number")?.let { id ->
                 listOf("headers", "context", "comments", "history", "dependencies", "dependents").forEach { recipe("github_issue", it, "issue_number" to id) }
             }
@@ -338,6 +354,12 @@ internal object GitHubSelfTestReads {
         // the shared acceptance budget. Failed batches still reconcile first.
         call.name.githubOperationFamily() == "repository_graph" && call.arguments.text("action") == "index" -> 4
         else -> 2
+    }
+
+    private fun JsonObject.positiveId(key: String) = (get(key) as? JsonPrimitive)?.takeIf { !it.isString && (it.longOrNull ?: 0) > 0 }
+
+    private fun JsonObject.selector(key: String) = (get(key) as? JsonPrimitive)?.takeIf {
+        it.isString && it.content.isNotBlank() && it.content.none(Char::isISOControl)
     }
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()

@@ -1763,6 +1763,12 @@ def _walk_prefetch_objects(value, inherited_repo=None):
     return found
 
 
+def catalog_owns_replay(route):
+    # Installed by the desktop service. Its dispatcher rechecks connection,
+    # schema, credential scope and owner on every receipt and immutable hit.
+    return route == "gateway_mcp" and globals().get("gateway_action_ledger") is not None
+
+
 def extract_prefetch_candidates(function_name, arguments, tool_text):
     if not PREFETCH_ENABLED:
         return []
@@ -1806,6 +1812,12 @@ def extract_prefetch_candidates(function_name, arguments, tool_text):
 
     unique, seen = [], set()
     for owner, repo, path_value, ref in candidates:
+        if catalog_owns_replay("gateway_mcp"):
+            # Only pinned reads can warm the exact router. A search hit may
+            # describe a different repository, never grant access to it.
+            if (not inherited_repo or not re.fullmatch(r"[a-fA-F0-9]{40}(?:[a-fA-F0-9]{24})?", str(ref or ""))
+                    or (owner, repo, ref) != (inherited_repo["owner"], inherited_repo["repo"], inherited_repo["ref"])):
+                continue
         key=(owner.lower(),repo.lower(),path_value,str(ref or ""))
         if key in seen:
             continue
@@ -1827,7 +1839,7 @@ def _run_prefetch_call(tool_name, arguments, signature, progress_callback=None):
         result=execute_mcp_tool(tool_name,arguments)
         tool_text=tool_result_to_text(result)
         if result_is_useful(tool_text) and not tool_result_is_failure_or_empty(tool_text):
-            stored = store_global_safe_read_result(
+            stored = catalog_owns_replay("gateway_mcp") or store_global_safe_read_result(
                 signature,
                 tool_text,
                 expected_generation=prefetch_generation,
@@ -1876,7 +1888,7 @@ def schedule_prefetch_candidates(candidates, progress_callback=None):
         if not tool_is_safe_read(tool_name):
             continue
         signature=make_tool_call_signature(tool_name,arguments)
-        if get_global_safe_read_result(signature) is not None:
+        if not catalog_owns_replay("gateway_mcp") and get_global_safe_read_result(signature) is not None:
             _prefetch_metric("cache_hits")
             continue
         with prefetch_inflight_lock:
@@ -8630,45 +8642,17 @@ def extract_text_content(content):
 # ============================================================
 
 def canonical_tool_arguments(arguments):
+    """Exact cache identity. Keep fuzzy normalization in argument_similarity.
+
+    Opaque cursors, Git refs, paths and source ranges may differ only by case.
+    A folded key could replay a different page before the tool even runs.
     """
-    Stable normalized representation used for repeated-call
-    detection.
-    """
-
-    try:
-        if isinstance(arguments, str):
-            try:
-                parsed = json.loads(
-                    arguments
-                    or "{}"
-                )
-            except Exception:
-                parsed = arguments.strip()
-
-        else:
-            parsed = arguments
-
-        if isinstance(
-            parsed,
-            (dict, list),
-        ):
-            return json.dumps(
-                parsed,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-            ).lower()
-
-        return re.sub(
-            r"\s+",
-            " ",
-            str(parsed).strip().lower(),
-        )
-
-    except Exception:
-        return str(
-            arguments
-        ).strip().lower()
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            pass
+    return json.dumps(arguments, ensure_ascii=True, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def make_tool_call_signature(tool_name, arguments):
@@ -8880,7 +8864,13 @@ def tool_novelty_target(arguments):
         "owner", "repo", "repository", "path", "file", "file_path",
         "filename", "query", "pattern", "url", "ref", "branch",
         "sha", "commit_sha", "pull_number", "issue_number",
-        "page", "cursor",
+        "action", "method", "mode", "page", "per_page", "cursor", "after", "before",
+        "offset", "start_line", "end_line", "line_count", "ranges", "path_suffix",
+        "run_id", "run_attempt", "job_id", "workflow_id", "release_id", "tag",
+        "artifact_id", "milestone_id", "base", "head", "tree_sha", "blob_sha",
+        "expected_head_sha", "state", "pullNumber", "issueNumber", "perPage",
+        "runId", "jobId", "workflowId", "startLine", "endLine", "result_offset", "index_cursor",
+        "page_token", "pageToken",
     )
     selected = {
         key: arguments.get(key)
@@ -8891,18 +8881,9 @@ def tool_novelty_target(arguments):
     if not selected:
         return ""
 
-    try:
-        rendered = json.dumps(
-            selected,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            default=str,
-        )
-    except Exception:
-        rendered = str(selected)
-
-    return normalized_similarity_text(rendered)
+    # Equality, never fuzzy matching, is used for scoped reads. Keep recent
+    # history bounded even when a request includes many disjoint ranges.
+    return hashlib.sha256(canonical_tool_arguments(selected).encode("utf-8")).hexdigest()
 
 
 def _tool_short_name(tool_name):
@@ -8938,11 +8919,8 @@ def tool_is_mutating(tool_name):
         else None
     )
 
-    if isinstance(annotations, dict):
-        if annotations.get("readOnlyHint") is True:
-            return False
-        if annotations.get("destructiveHint") is True:
-            return True
+    if isinstance(annotations, dict) and annotations.get("destructiveHint") is True:
+        return True
 
     short = _tool_short_name(name)
 
@@ -8977,14 +8955,10 @@ def tool_is_safe_read(tool_name):
         else None
     )
 
-    if isinstance(annotations, dict):
-        if annotations.get("readOnlyHint") is True:
-            return True
-        if annotations.get("destructiveHint") is True:
-            return False
-
     if tool_is_mutating(name):
         return False
+    if isinstance(annotations, dict) and annotations.get("readOnlyHint") is True:
+        return True
 
     short = _tool_short_name(name)
     return (
@@ -9000,12 +8974,8 @@ def tool_is_safe_read(tool_name):
 
 
 def result_fingerprint(text_value):
-    normalized = re.sub(
-        r"\s+",
-        " ",
-        str(text_value or "").strip().lower(),
-    )
-    return hashlib.sha256(normalized.encode("utf-8", errors="replace")).hexdigest()
+    # Code and Git references retain significant case and whitespace.
+    return hashlib.sha256(str(text_value or "").encode("utf-8", errors="replace")).hexdigest()
 
 
 def result_is_useful(text_value):
@@ -11220,9 +11190,26 @@ def repair_tool_arguments(
         "pull_number": "pullNumber",
     }
 
+    github_read = name.startswith("github-official_") and tool_is_safe_read(name)
+    if github_read and properties:
+        # Follow the actual server schema. Some installations publish camel
+        # case selectors and others snake case. Never guess between two IDs.
+        for snake, camel in (
+            ("per_page", "perPage"), ("pull_number", "pullNumber"), ("issue_number", "issueNumber"),
+            ("job_id", "jobId"), ("run_id", "runId"), ("workflow_id", "workflowId"),
+            ("start_line", "startLine"), ("end_line", "endLine"), ("page_token", "pageToken"),
+        ):
+            if (snake in properties) == (camel in properties):
+                continue
+            source, target = (snake, camel) if camel in properties else (camel, snake)
+            if source in result and target in result and result[source] != result[target]:
+                return result, repairs, [f"unambiguous {target}"]
+            aliases[source] = target
+
     for old_key, new_key in aliases.items():
         if (
             old_key in result
+            and (not properties or old_key not in properties)
             and new_key not in result
             and (not properties or new_key in properties)
         ):
@@ -11245,6 +11232,15 @@ def repair_tool_arguments(
             result["repo"] = repo_name
             repairs.append("split owner/repo")
 
+    if github_read and any(
+        result.get(key) and context_defaults.get(key)
+        and str(result[key]).casefold() != str(context_defaults[key]).casefold()
+        for key in ("owner", "repo", "repository_full_name")
+    ):
+        # An explicit change of target invalidates the other half of a saved
+        # owner/repository pair as well as the old branch hint.
+        context_defaults = {}
+        branch_hint = None
     known_owner = result.get("owner") or context_defaults.get("owner")
     known_repo = result.get("repo") or context_defaults.get("repo")
     known_full_repo = (
@@ -11309,7 +11305,7 @@ def repair_tool_arguments(
         and explicit_branch
     ):
         branch_value = str(explicit_branch)
-        if not branch_value.startswith("refs/"):
+        if not branch_value.startswith("refs/") and not re.fullmatch(r"[a-fA-F0-9]{40}(?:[a-fA-F0-9]{24})?", branch_value):
             branch_value = "refs/heads/" + branch_value
         result["ref"] = branch_value
         repairs.append("branch->ref")
@@ -11625,7 +11621,7 @@ def optimize_read_tool_arguments(
         and repo_profile
     ):
         if workflow_profile == "branch_audit":
-            result["perPage"] = BRANCH_AUDIT_TIP_COMMITS_PER_BRANCH
+            result.setdefault("perPage", BRANCH_AUDIT_TIP_COMMITS_PER_BRANCH)
         else:
             result.setdefault(
                 "perPage",
@@ -11664,6 +11660,10 @@ def optimize_read_tool_arguments(
         result.setdefault("detail", "stats")
         result.setdefault("perPage", 100)
 
+    # The second schema pass must not see an optimizer default competing
+    # with the explicitly supplied selector of a snake-case server.
+    if "per_page" in arguments and "perPage" not in arguments:
+        result.pop("perPage", None)
     return result
 
 
@@ -15867,40 +15867,6 @@ def _process_chat_payload_core(
 
                         continue
 
-                # Preserve useful repository defaults for later repairs.
-                for context_key in (
-                    "owner",
-                    "repo",
-                ):
-                    if arguments.get(
-                        context_key
-                    ):
-                        tool_context_defaults[
-                            context_key
-                        ] = arguments[
-                            context_key
-                        ]
-
-                if arguments.get(
-                    "ref"
-                ):
-                    ref_value = str(
-                        arguments[
-                            "ref"
-                        ]
-                    )
-
-                    if ref_value.startswith(
-                        "refs/heads/"
-                    ):
-                        tool_context_defaults[
-                            "branch"
-                        ] = ref_value[
-                            len(
-                                "refs/heads/"
-                            ):
-                        ]
-
                 # Keep the assistant tool-call record consistent with the
                 # gateway-normalized arguments actually sent to the tool.
                 try:
@@ -16064,19 +16030,11 @@ def _process_chat_payload_core(
                     >= effective_near_duplicate_limit
                 )
 
-                local_cached_safe_result = (
-                    safe_tool_result_cache.get(
-                        signature
-                    )
-                )
-
-                global_cached_safe_result = (
-                    get_global_safe_read_result(
-                        signature
-                    )
-                    if is_safe_read_call
-                    else None
-                )
+                # The legacy text cache has no policy binding. Let the exact
+                # router coalesce immutable reads and revalidate every replay.
+                use_text_cache = is_safe_read_call and not catalog_owns_replay(route)
+                local_cached_safe_result = safe_tool_result_cache.get(signature) if use_text_cache else None
+                global_cached_safe_result = get_global_safe_read_result(signature) if use_text_cache else None
 
                 cached_safe_result = (
                     local_cached_safe_result
@@ -16526,7 +16484,7 @@ def _process_chat_payload_core(
 
                             joined_prefetch_text = None
 
-                            if is_safe_read_call:
+                            if use_text_cache:
                                 joined_prefetch_text = (
                                     join_or_cancel_inflight_prefetch(
                                         signature
@@ -16712,6 +16670,21 @@ def _process_chat_payload_core(
                             else:
                                 local_tool_had_success = True
 
+                        # A rejected request or a read in a secondary repo must
+                        # never redirect later repairs. Keep the user's selected
+                        # repository, and learn missing defaults as a pair.
+                        if (is_safe_read_call and is_github_tool_name(function_name)
+                                and not hard_failure_result and not empty_success_result
+                                and all(isinstance(arguments.get(key), str) and arguments[key]
+                                        and str(tool_context_defaults.get(key) or arguments[key]).casefold()
+                                        == arguments[key].casefold() for key in ("owner", "repo"))):
+                            owner, repo = arguments["owner"], arguments["repo"]
+                            tool_context_defaults.update(owner=owner, repo=repo, repo_name=repo,
+                                                         repository_full_name=f"{owner}/{repo}")
+                            ref = str(arguments.get("ref") or "")
+                            if ref.startswith("refs/heads/") and not tool_context_defaults.get("branch"):
+                                tool_context_defaults["branch"] = ref[len("refs/heads/"):]
+
                         # v7.4: result-level progress tracking. Different
                         # queries that return the same material are not progress.
                         if (
@@ -16779,17 +16752,10 @@ def _process_chat_payload_core(
                                 function_name
                             ] = 0
 
-                            if tool_is_safe_read(
-                                function_name
-                            ):
-                                safe_tool_result_cache[
-                                    signature
-                                ] = tool_text
-
-                                store_global_safe_read_result(
-                                    signature,
-                                    tool_text,
-                                )
+                            if is_safe_read_call:
+                                if use_text_cache:
+                                    safe_tool_result_cache[signature] = tool_text
+                                    store_global_safe_read_result(signature, tool_text)
 
                                 try:
                                     round_prefetch_candidates.extend(

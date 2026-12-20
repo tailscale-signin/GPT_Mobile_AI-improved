@@ -48,10 +48,10 @@ def digest(value):
 
 base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/"
 owners = [base + name + ".kt" for name in (
-    "GitHubChecklistSchedule", "GitHubTransportRecovery", "GitHubReceiptLedger",
+    "GitHubChecklistSchedule", "GitHubEvidencePhase", "GitHubTransportRecovery", "GitHubReceiptLedger",
     "GitHubConformanceAdmissionDiagnostics", "GitHubIntegrationBudgetView", "GitHubRepresentativeScope", "GitHubRetainedProofRecovery", "GitHubSelfTestGraph", "GitHubCriterionBlocker", "GitHubSelfTestWorkflowJobs", "GitHubObservedWorkflowRuns"
 )] + ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/" + name + ".kt" for name in (
-    "GitHubChecklistGraphScheduleTest", "GitHubChecklistScheduleTest", "GitHubChecklistCompositeBudgetTest", "GitHubDiagnosticScopeTest", "GitHubOperativeBudgetCeilingsTest", "GitHubSelfTestGraphTest", "GitHubSelfTestWorkflowJobsTest"
+    "GitHubChecklistGraphScheduleTest", "GitHubChecklistScheduleTest", "GitHubChecklistCompositeBudgetTest", "GitHubDiagnosticScopeTest", "GitHubOperativeBudgetCeilingsTest", "GitHubSelfTestGraphTest", "GitHubSelfTestWorkflowJobsTest", "GitHubSelfTestReadDependenciesTest"
 )]
 manifest = {
     "scope": __doc__,
@@ -67,6 +67,16 @@ for path in owners:
     value = subprocess.check_output(["git", "show", args.baseline_revision + ":" + path], cwd=root) if args.baseline_revision and path == base + "GitHubChecklistSchedule.kt" else (root / path).read_bytes()
     (source / Path(path).name).write_bytes(value)
     manifest["whole_files"][path] = digest(value)
+
+# Keep scheduler timing and cancellation intact without writing Android logs.
+(source / "HostDiagnostics.kt").write_text("""package dev.chungjungsoo.gptmobile.data.diagnostics
+object AppLogRecorder {
+    fun record(tag: String, message: String) {
+        check(tag == "GitHubEvidencePhase" && message.isNotEmpty())
+    }
+}
+""")
+manifest["boundary_ports"]["HostDiagnostics.kt"] = {"scope": "Android log output only, scheduler timing executes unchanged"}
 
 # Compile the exact canonical correction and cursor parser against native schemas.
 def kotlin_block(value, marker):
@@ -107,7 +117,6 @@ fixture_path = "scripts/validation/fixtures/diagnostic_scheduling/GitHubCheckSum
 fixture = (root / fixture_path).read_text()
 compiled = fixture.replace("        // VALIDATED_PAGING_FROM_PRODUCTION", paging.rstrip()).replace("            // CHECK_SUMMARY_BODY_FROM_PRODUCTION", branch)
 branch_imports = {
-    "import kotlinx.coroutines.async", "import kotlinx.coroutines.coroutineScope",
     "import kotlinx.serialization.json.JsonArray", "import kotlinx.serialization.json.JsonNull",
     "import kotlinx.serialization.json.buildJsonObject", "import kotlinx.serialization.json.intOrNull",
     "import kotlinx.serialization.json.put"
@@ -241,10 +250,14 @@ manifest["declaration_slices"][graph_test_path] = {"source_sha256": manifest["wh
 existing_cases = [
     "anotherSelectorCanReacquireAnEvictedActionOnlyAfterAnObservedRead",
     "completedDifferentReadCanReopenAPreviouslyDisplacedPullRequestAction",
-    "successfulSingleNameDiscoveryDoesNotRepeatWithAnActionUnlessTheReceiptExplainsAnExclusion"
+    "successfulSingleNameDiscoveryGetsOneActionScopedRetryWhenTheSchemaIsStillHidden",
+    "highDiscoveryShareConsumesAReadyReadWithoutStarvingTheHiddenOperation"
 ]
 suite_files = ["GitHubChecklistGraphScheduleTest.kt", "GitHubChecklistCompositeBudgetTest.kt", "GitHubDiagnosticScopeTest.kt", "GitHubOperativeBudgetCeilingsTest.kt", "GitHubSelfTestGraphTest.kt", "GitHubSelfTestWorkflowJobsTest.kt", "GitHubIntegrationStopReasonTest.kt", "CanonicalSavedCursorCorrectionTest.kt", "ToolArgumentRepairStateTest.kt", "GitHubCheckSummaryPageFixture.kt"]
 executed_cases = {name: re.findall(r"@Test\s+fun (\w+)\(", (source / name).read_text()) for name in suite_files}
+# This cross-family replay needs the real CI selector, which is outside the
+# narrower github_self_test_dependencies_host.py boundary.
+executed_cases["GitHubSelfTestReadDependenciesTest.kt"] = ["restoredMixedInventoriesYieldSixteenIndependentFollowUpsWithoutSkippedLogs"]
 expected_cases = sum(map(len, executed_cases.values())) + len(existing_cases)
 runner = """import org.junit.runner.JUnitCore
 import org.junit.runner.Request
@@ -254,7 +267,7 @@ import dev.chungjungsoo.gptmobile.data.agent.GitHubIntegrationStopReasonTest
 import dev.chungjungsoo.gptmobile.data.agent.CanonicalSavedCursorCorrectionTest
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentRepairStateTest
 fun main() {
-    val requests = listOf(Request.aClass(GitHubChecklistGraphScheduleTest::class.java), Request.aClass(GitHubChecklistCompositeBudgetTest::class.java), Request.aClass(GitHubDiagnosticScopeTest::class.java), Request.aClass(GitHubOperativeBudgetCeilingsTest::class.java), Request.aClass(GitHubSelfTestGraphTest::class.java), Request.aClass(GitHubSelfTestWorkflowJobsTest::class.java), Request.aClass(GitHubIntegrationStopReasonTest::class.java), Request.aClass(CanonicalSavedCursorCorrectionTest::class.java), Request.aClass(ToolArgumentRepairStateTest::class.java), Request.aClass(GitHubCheckSummaryPageHostTest::class.java)) +
+    val requests = listOf(Request.method(GitHubSelfTestReadDependenciesTest::class.java, "restoredMixedInventoriesYieldSixteenIndependentFollowUpsWithoutSkippedLogs"), Request.aClass(GitHubChecklistGraphScheduleTest::class.java), Request.aClass(GitHubChecklistCompositeBudgetTest::class.java), Request.aClass(GitHubDiagnosticScopeTest::class.java), Request.aClass(GitHubOperativeBudgetCeilingsTest::class.java), Request.aClass(GitHubSelfTestGraphTest::class.java), Request.aClass(GitHubSelfTestWorkflowJobsTest::class.java), Request.aClass(GitHubIntegrationStopReasonTest::class.java), Request.aClass(CanonicalSavedCursorCorrectionTest::class.java), Request.aClass(ToolArgumentRepairStateTest::class.java), Request.aClass(GitHubCheckSummaryPageHostTest::class.java)) +
         METHODS.map { Request.method(GitHubChecklistScheduleTest::class.java, it) }
     var executed = 0
     var failures = 0
@@ -284,7 +297,7 @@ classpath = ":".join(map(str, jars))
 compiled = subprocess.run([
     "java", "-Xmx512m", "-cp", classpath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect",
     "-jvm-target", "17", "-classpath", classpath, "-d", str(output / "tests.jar"), *map(str, sorted(source.glob("*.kt")))
-], capture_output=True, text=True, timeout=120)
+], capture_output=True, text=True, timeout=240)
 (output / "compile.log").write_text(compiled.stdout + compiled.stderr)
 manifest["compile_exit"] = compiled.returncode
 if compiled.returncode == 0:

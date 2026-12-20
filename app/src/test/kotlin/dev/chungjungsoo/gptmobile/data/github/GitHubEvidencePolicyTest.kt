@@ -675,7 +675,7 @@ class GitHubEvidencePolicyTest {
     @Test fun failedOrTruncatedExtractorKeepsTheTaskIncompleteWithoutPublishingDraftOrReceipts() = runBlocking {
         val cases = listOf(
             Triple(flowOf(ProviderEvent.TextDelta("private broken JSON"), ProviderEvent.Failed("output limit", errorCode = "OUTPUT_LIMIT")), "OUTPUT_LIMIT", listOf(8)),
-            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":")), "GITHUB_EXTRACTION_FAILED", listOf(8)),
+            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":")), "INCOMPLETE_PROVIDER_STREAM", listOf(8, 8)),
             Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", listOf(8, 8))
         )
         for ((extractor, code, expectedLimits) in cases) {
@@ -699,13 +699,13 @@ class GitHubEvidencePolicyTest {
                 assertEquals(JsonPrimitive(true), terminal.failureDetails?.get("claim_extraction_repair_exhausted"))
                 assertEquals(JsonPrimitive(false), terminal.failureDetails?.get("retryable_without_new_input"))
             }
-            if (code == "GITHUB_EXTRACTION_FAILED") {
+            if (code == "INCOMPLETE_PROVIDER_STREAM") {
                 val details = requireNotNull(terminal.failureDetails)
                 val retainedFailure = requireNotNull(publication).getValue("verification_failure").jsonObject
                 for (failure in listOf(details, retainedFailure)) {
                     assertEquals(JsonPrimitive("claim_extraction"), failure["failed_stage"])
                     assertEquals(JsonPrimitive("INCOMPLETE_PROVIDER_STREAM"), failure["provider_error_code"])
-                    assertEquals(JsonPrimitive("UNKNOWN"), failure["remote_acceptance"])
+                    assertEquals(JsonPrimitive("YES"), failure["remote_acceptance"])
                     for (key in listOf("retryable", "request_replay_allowed", "logical_continuation_allowed")) assertEquals(JsonPrimitive(false), failure[key])
                     for (key in listOf("invocation_id", "dispatched", "http_status")) assertFalse(failure.containsKey(key))
                 }

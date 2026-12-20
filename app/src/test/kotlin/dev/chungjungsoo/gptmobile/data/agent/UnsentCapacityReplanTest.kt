@@ -27,6 +27,20 @@ class UnsentCapacityReplanTest {
         assertEquals(725, UnsentCapacityReplan.replayTarget("CONTEXT_CAPACITY_EXCEEDED", receipt, 4000, 2000))
     }
 
+    @Test fun secondReductionRequiresSmallerMeasuredInputAndDeficitOnTheSameBudget() {
+        val code = "CONTEXT_CAPACITY_EXCEEDED"
+        val first = requireNotNull(UnsentCapacityReplan.plan(code, receipt, 4000, 4000))
+        val smaller = JsonObject(receipt + ("prompt_tokens" to JsonPrimitive(5000)))
+        fun next(details: JsonObject, limit: Int = first.target) = UnsentCapacityReplan.plan(code, details, 2400, limit, first)
+        assertEquals(2271, next(smaller)?.target)
+        assertNull(next(receipt))
+        assertNull(next(smaller, first.target + 1))
+        for ((key, value) in mapOf("capacity_tokens" to 8200, "output_allowance" to 767, "safety_tokens" to 4000)) {
+            assertNull(key, next(JsonObject(smaller + (key to JsonPrimitive(value)))))
+        }
+        assertNull(next(JsonObject(smaller + ("partial_output_preserved" to JsonPrimitive(true)))))
+    }
+
     @Test fun noCapacityReplanForUnverifiedOrContradictoryAdmission() {
         for (key in receipt.keys) assertNull(key, target(JsonObject(receipt - key)))
         for ((key, value) in mapOf(

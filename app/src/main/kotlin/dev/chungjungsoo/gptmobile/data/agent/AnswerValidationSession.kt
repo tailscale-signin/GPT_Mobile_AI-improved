@@ -92,6 +92,7 @@ internal class AnswerValidationSession(
         }
         var active = initial
         var retained = ""
+        var retainedDefects = emptyList<String>()
         var retainedLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
         for (attempt in 0..1) {
             val text = StringBuilder()
@@ -154,6 +155,7 @@ internal class AnswerValidationSession(
                                     text.clear()
                                     candidateLineage = null
                                     mixedLineage = false
+                                    finish = null
                                     completed = false
                                 }
                                 emit(event)
@@ -198,7 +200,8 @@ internal class AnswerValidationSession(
                 failure == null &&
                     completed &&
                     control == null &&
-                    finish?.lowercase() !in setOf("length", "max_tokens", "output_limit", "content_filter", "refusal", "safety", "blocked") &&
+                    !AnswerCompletionChecks.truncated(finish) &&
+                    finish?.lowercase() !in setOf("content_filter", "refusal", "safety", "blocked") &&
                     it.length <= (maximumCharacters.takeIf { limit -> limit > 0 } ?: 1_048_576)
             }
             if (structured != null && structured.mappingStatus != StructuredTaskVerification.MappingStatus.NOT_APPLICABLE) {
@@ -228,6 +231,7 @@ internal class AnswerValidationSession(
             // answer checks succeed. Any rejected rewrite preserves the original.
             if (candidate.isNotBlank() && (attempt == 0 || failure == null && completed && defects.isEmpty())) {
                 retained = candidate
+                retainedDefects = defects
                 retainedLineage = lineage
             }
             if (failure == null && completed && defects.isEmpty()) {
@@ -253,11 +257,18 @@ internal class AnswerValidationSession(
             if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound) {
                 if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null) && !publishOrReport(retained, retainedLineage)) return@flow
                 save(retained, false)
+                // A rejected private rewrite can have entirely different defects. Attribute
+                // the visible draft to its own checks while retaining the failed invocation.
+                val reasons = retainedDefects.ifEmpty { defects.ifEmpty { listOf("GENERATION_INCOMPLETE") } }
                 emit(
                     failure ?: validationFailure(
                         "ANSWER_REQUEST_UNSATISFIED",
-                        "The answer did not satisfy ${defects.ifEmpty { listOf("GENERATION_INCOMPLETE") }.joinToString()}. The draft is retained; completion was not validated.",
-                        invocationId = lineage.invocationId
+                        "The answer did not satisfy ${reasons.joinToString()}. " +
+                            if (attempt == 1) "The correction was not verified. The original draft is retained." else "The draft is retained without a verified completion.",
+                        invocationId = lineage.invocationId,
+                        partial = retained.isNotBlank(),
+                        reviewReasons = reasons,
+                        rewriteAttempted = attempt == 1
                     )
                 )
                 return@flow
@@ -310,7 +321,7 @@ internal class AnswerValidationSession(
 
     private class AnswerRevisionOwnerChanged : IllegalStateException("ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved.")
 
-    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null, cause: Throwable? = null, partial: Boolean? = null) = ProviderEvent.Failed(
+    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null, cause: Throwable? = null, partial: Boolean? = null, reviewReasons: List<String> = emptyList(), rewriteAttempted: Boolean = false) = ProviderEvent.Failed(
         message,
         errorCode = code,
         taskOutcome = "PARTIAL",
@@ -325,6 +336,11 @@ internal class AnswerValidationSession(
             put("request_replay_allowed", false)
             put("logical_continuation_allowed", false)
             partial?.let { put("partial_output_preserved", it) }
+            if (reviewReasons.isNotEmpty()) {
+                put("answer_review_defect_count", reviewReasons.size)
+                put("answer_rewrite_attempted", rewriteAttempted)
+                reviewReasons.firstOrNull { it.matches(Regex("[A-Z][A-Z0-9_]{0,63}")) }?.let { put("reason_code", it) }
+            }
         }
     )
 }
@@ -367,6 +383,8 @@ internal object AnswerCompletionChecks {
         return false
     }
 
+    fun truncated(reason: String?): Boolean = reason?.trim()?.lowercase() in setOf("length", "max_tokens", "max_output_tokens", "output_limit")
+
     fun failures(request: String, answer: String, finishReason: String? = null, finalOutputContract: RequestedFinalOutput = RequestedFinalOutput.fromRequest(request)): List<String> = buildList {
         if (answer.isBlank()) {
             add("EMPTY_ANSWER")
@@ -382,7 +400,7 @@ internal object AnswerCompletionChecks {
         }
         val policy = CombinedAnswerPolicy.from(request)
         addAll(policy.violations(answer).filterNot { it == "DUPLICATE_SENTENCES" })
-        if (finishReason in setOf("length", "max_tokens", "MAX_TOKENS")) add("OUTPUT_TRUNCATED")
+        if (truncated(finishReason)) add("OUTPUT_TRUNCATED")
         val sentences = CombinedContentCoverage.sentences(answer).map { it.lowercase().replace(Regex("\\s+"), " ").trim() }.filter { it.length >= 25 }
         if (sentences.size >= 4 && sentences.distinct().size * 2 <= sentences.size) add("SUBSTANTIAL_REPETITION")
         val words = Regex("[\\p{L}\\p{N}]+").findAll(answer.lowercase()).map { it.value }.toList()

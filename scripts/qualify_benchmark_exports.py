@@ -295,6 +295,7 @@ def qualified_speed_evidence(sample):
     return (sample.get("outcome") == "PASSED" and sample.get("timingEligible") is True
             and terminal_dispatch_evidence(sample) and strict_grade_consistent(sample)
             and output_cutoff_observation(sample) is False
+            and repair_finish_allowed(sample.get("finishReason"))
             and sample.get("throughputExclusion") is None
             and sample.get("timingExclusionReason") is None
             and all(type(value) is int for value in (first, last, chunks, units))
@@ -960,7 +961,8 @@ def unexpected_unit_observations(fixture, sample):
     """Count only settled, consistent observations from the owned diagnostic vocabulary."""
     if (not terminal_dispatch_evidence(sample) or sample.get("outcome") not in ("PASSED", "FAILED")
             or output_cutoff_observation(sample) is not False
-            or not successful_transport_status_consistent(sample)):
+            or not successful_transport_status_consistent(sample)
+            or not repair_finish_allowed(sample.get("finishReason"))):
         return None
     evidence = sample.get("intelligenceSemantics")
     version = fixture.get("fixtureSetVersion")
@@ -1729,11 +1731,11 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     repeat_exclusions = []
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
-            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v5",
+            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v6",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v4",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v5",
-            "unitEvidencePolicy": "retained-semantic-observation-v4",
+            "unitEvidencePolicy": "retained-semantic-observation-v5",
             "workflowEvidencePolicy": "retained-workflow-inventory-v7",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",
             "gradingContractEvidencePolicy": "retained-grading-measurement-contract-v1",

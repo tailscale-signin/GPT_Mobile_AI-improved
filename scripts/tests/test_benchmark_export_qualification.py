@@ -1334,6 +1334,27 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertIs(result["runs"]["n"]["checks"]["unexpectedUnits"], False)
         self.assertEqual("MISSED", result["benchmarkTargetStatus"])
 
+    def test_speed_and_unit_evidence_require_final_answer_termination(self):
+        run = self.three[1]["runs"][0]
+        fixture, semantic = run["caseManifest"][0], run["samples"][0]
+        speed = run["samples"][-1]
+        for marker in ("content_filter", "refusal", "blocked", "safety", "error", "failed",
+                       "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use",
+                       " TOOL_CALLS ", False, [], {}):
+            with self.subTest(marker=marker):
+                measured = dict(speed, finishReason=marker)
+                self.assertFalse(qualification.qualified_speed_evidence(measured))
+                self.assertEqual("PASSED", measured["outcome"])
+                for outcome in ("PASSED", "FAILED"):
+                    observed = dict(semantic, finishReason=marker, outcome=outcome)
+                    self.assertIsNone(qualification.unexpected_unit_observations(fixture, observed))
+                    self.assertEqual(outcome, observed["outcome"])
+        for marker in (None, "stop", "response.completed"):
+            with self.subTest(marker=marker):
+                self.assertTrue(qualification.qualified_speed_evidence(dict(speed, finishReason=marker)))
+                self.assertEqual(0, qualification.unexpected_unit_observations(
+                    fixture, dict(semantic, finishReason=marker)))
+
     def test_unit_qualification_requires_consistent_terminal_generation(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for fields, valid in (

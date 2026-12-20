@@ -73,6 +73,27 @@ class BenchmarkDecemberContractsTest {
         }
     }
 
+    @Test fun acceptanceSpeedRejectsExplicitFinalNoAnswerTermination() {
+        val sample = BenchmarkSample(
+            "speed", "Speed", "speed", BenchmarkOutcome.PASSED,
+            firstTextMs = 0, lastTextMs = 1_000, chunks = 2,
+            referenceTokens = 150, referenceDecodeTokens = 100,
+            timingEligible = true, requestDispatched = true, terminalReceived = true
+        )
+        val markers = listOf(
+            "content_filter", "refusal", "blocked", "safety", "error", "failed",
+            "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
+        )
+        for (marker in markers) {
+            val invalid = sample.copy(finishReason = marker)
+            assertFalse(benchmarkAcceptanceSpeedMeasured(invalid))
+            assertEquals(BenchmarkOutcome.PASSED, invalid.outcome)
+        }
+        for (marker in listOf(null, "stop", "response.completed")) {
+            assertTrue(benchmarkAcceptanceSpeedMeasured(sample.copy(finishReason = marker)))
+        }
+    }
+
     @Test fun acceptanceBudgetObservesBothFailureFieldsAndWithholdsUncertainZero() {
         val sample = BenchmarkSample(
             "case",
@@ -161,6 +182,12 @@ class BenchmarkDecemberContractsTest {
             val second = BenchmarkRoundMetrics(1, 10, 768, false, "stop", true)
             assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(rounds = listOf(first, second))))
         }
+        for (marker in listOf("blocked", "refusal", "error", "incomplete", "tool_calls", "function_call", "tool_use")) {
+            for (outcome in listOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)) {
+                assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(finishReason = marker, outcome = outcome)))
+            }
+        }
+        assertEquals(0, benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(finishReason = "response.completed")))
         assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(failureCategory = BENCHMARK_OUTPUT_BUDGET_EXHAUSTED)))
         assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(failureCategory = " OTHER ")))
         assertEquals(

@@ -57,6 +57,7 @@ internal fun benchmarkAcceptanceSpeedMeasured(sample: BenchmarkSample): Boolean 
         benchmarkAcceptanceSuccessfulTransport(sample) &&
         benchmarkAcceptanceTerminalDispatch(sample) &&
         benchmarkAcceptanceOutputCutoff(sample) == false &&
+        benchmarkRepairFinishAllowed(sample.finishReason) &&
         sample.validation?.gradePassed != false &&
         sample.timingExclusionReason == null &&
         (sample.firstTextMs ?: -1L) >= 0L &&
@@ -106,7 +107,8 @@ internal fun benchmarkAcceptanceUnexpectedUnits(fixture: BenchmarkCase, sample: 
     if (!benchmarkAcceptanceTerminalDispatch(sample) ||
         !sample.completed ||
         !benchmarkAcceptanceSuccessfulTransport(sample) ||
-        benchmarkAcceptanceOutputCutoff(sample) != false
+        benchmarkAcceptanceOutputCutoff(sample) != false ||
+        !benchmarkRepairFinishAllowed(sample.finishReason)
     ) {
         return null
     }

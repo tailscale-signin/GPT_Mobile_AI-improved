@@ -3137,6 +3137,18 @@ internal fun ChatMessagePair(
                         onActionClick = onActionClick.takeIf { smartSuggestionsEnabled && !isSourceResponse }
                     )
                 }
+                if (isCombinedConversation && synthesisMessage != null && synthesisMessage.id > 0 &&
+                    combinedStatus != CombinedResponseStatus.GENERATING && combinedStatus != CombinedResponseStatus.PAUSED &&
+                    (assistantManifest != null || assistantContent.isNotBlank() && !isAssistantErrorMessage(assistantContent)) &&
+                    (combinedStatus == CombinedResponseStatus.COMPLETED || assistantManifest != null ||
+                        assistantTimeline.any { it.combinedQuality?.finalAssessment == true })
+                ) {
+                    CombinedReplyRating(
+                        message = synthesisMessage,
+                        report = assistantTimeline.lastOrNull { it.combinedQuality != null }?.combinedQuality,
+                        profileNames = combinedProfiles.associate { it.uid to it.name }
+                    )
+                }
                 if (design != null && designWorkspace != null && message.id > 0) {
                     val scopeKey = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(designWorkspace)
                     val designKey = "${message.chatId}:$scopeKey:${design.id}"

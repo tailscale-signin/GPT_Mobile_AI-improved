@@ -18,6 +18,10 @@ internal data class CombinedQualityDashboard(
     val profiles: List<CombinedProfileCoverage>,
     val usage: CombinedReportedUsage?
 ) {
+    /** Only fully linked distinct claims receive credit. Partial matches are shown separately. */
+    val coverageScore: Int?
+        get() = if (evaluated && claims > 0) (100L * linked / claims).toInt() else null
+
     companion object {
         fun from(report: CombinedQualityReport, displayedDigest: String): CombinedQualityDashboard? {
             if (!report.finalAssessment || report.answerDigest.isBlank() || report.answerDigest != displayedDigest) return null

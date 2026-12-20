@@ -9,13 +9,18 @@ import dev.chungjungsoo.gptmobile.data.accounting.SpendBudgetSettings
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupDatabase
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.AnswerSegment
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayConversationRecord
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayMessageRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApproval
 import dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletion
+import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
+import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
 import java.io.File
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -98,11 +103,54 @@ class RoadmapPersistenceTest {
         Unit
     }
 
+    @Test fun temporaryCleanupRemovesQueueOnlyFilesAndGatewayRowsWhileKeepingSavedPrivateOwners() = runBlocking {
+        val temporary = ChatRoomV2(title = "Temporary", isTemporary = true, privacyModeLocked = true)
+        val id = db.chatRoomDao().addChatRoom(temporary).toInt()
+        val saved = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "Keep", privacyModeLocked = true)).toInt()
+        val queued = File.createTempFile("queue-only-", ".pdf", context.filesDir)
+        val prepared = File.createTempFile("prepared-", ".pdf", context.cacheDir)
+        val shared = File.createTempFile("shared-", ".pdf", context.filesDir)
+        fun queuePayload(source: File, copy: File) = Json.encodeToString(
+            PendingPromptPayload(attachments = listOf(ChatAttachment(source.path, copy.path, "draft", "application/pdf", 0)))
+        )
+        db.pendingPromptDao().insert(PendingPrompt("queued", id, "", queuePayload(queued, prepared), 1))
+        db.pendingPromptDao().insert(PendingPrompt("another", id, "", queuePayload(shared, shared), 2))
+        db.pendingPromptDao().insert(PendingPrompt("shared", saved, "", queuePayload(shared, shared), 3))
+        for (chat in listOf(id, saved)) {
+            val key = "gateway-$chat"
+            db.gatewayJobDao().saveConversation(GatewayConversationRecord(key, "gateway", "principal", key, "p", "endpoint", "p", chat, "snapshot"))
+            db.gatewayJobDao().saveMessage(GatewayMessageRecord(key, "message", "turn", "assistant", "text", "done", 1, null, 0.0, null))
+        }
+        val message = db.agentPersistenceDao().insertMessage(MessageV2(chatId = id, content = "temporary", platformType = null)).toInt()
+        val answer = db.agentPersistenceDao().insertMessage(MessageV2(chatId = id, content = "", platformType = "p", linkedMessageId = message)).toInt()
+        db.agentRunDao().upsert(AgentRun("temporary", id, message, answer, "p", "test", "test"))
+        db.agentPersistenceDao().insertAnswerSegments(listOf(AnswerSegment("temporary", 0, 0, "secret", "digest", null, 6)))
+        db.workspaceDao().save(WorkspaceRecord("orphan", "context", "request", "sensitive", runId = "temporary"))
+        val receipt = ConversationDeletion(db, context).delete(listOf(temporary.copy(id = id), temporary.copy(id = saved)))
+        assertEquals(1, receipt.deletedConversations)
+        assertEquals(2, receipt.removedOwnedFiles)
+        assertEquals(1, receipt.retainedSharedFiles)
+        assertFalse(queued.exists() || prepared.exists())
+        assertTrue(shared.isFile)
+        assertTrue(db.pendingPromptDao().forChat(id).isEmpty())
+        assertEquals("shared", db.pendingPromptDao().forChat(saved).single().id)
+        assertTrue(db.agentPersistenceDao().rawAnswerSegments("temporary").isEmpty())
+        assertNull(db.workspaceDao().get("orphan"))
+        assertNull(db.gatewayJobDao().conversation("gateway-$id"))
+        assertTrue(db.gatewayJobDao().messages("gateway-$id").isEmpty())
+        assertEquals(1, db.gatewayJobDao().messages("gateway-$saved").size)
+        assertTrue(db.chatRoomDao().getChatRoom(saved)?.privacyModeLocked == true)
+        shared.delete()
+        Unit
+    }
+
     @Test fun portableDatabaseNeverContainsTemporaryConversationsOrTheirDerivedRecords() = runBlocking {
         val id = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "private", isTemporary = true)).toInt()
         db.chatRoomDao().addChatRoom(ChatRoomV2(title = "keep", draftText = "draft"))
         db.agentPersistenceDao().insertMessage(MessageV2(chatId = id, content = "private message", platformType = null))
         db.workspaceDao().save(WorkspaceRecord("evidence", "evidence", "private", "private source", id))
+        db.invocationDao().save(ModelInvocation("temporary-receipt", "missing", "$id:1", "provider", "model", "primary", 5, 2))
+        db.invocationDao().save(ModelInvocation("other-receipt", "missing", "${id}0:1", "provider", "model", "primary", 5, 2))
         val file = File(context.cacheDir, "private-backup-test.sqlite").also { it.delete() }
         CompleteBackupDatabase.snapshot(db.openHelper.writableDatabase, file)
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { copy ->
@@ -115,6 +163,11 @@ class RoadmapPersistenceTest {
             copy.rawQuery("SELECT COUNT(*) FROM workspace_records", null).use {
                 it.moveToFirst()
                 assertEquals(0, it.getInt(0))
+            }
+            copy.rawQuery("SELECT id FROM model_invocations", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("other-receipt", it.getString(0))
+                assertFalse(it.moveToNext())
             }
             copy.rawQuery("PRAGMA foreign_key_check", null).use { assertFalse(it.moveToFirst()) }
         }
@@ -152,6 +205,12 @@ class RoadmapPersistenceTest {
         val repository = WorkspaceRepository(db, vault)
         val fact = dev.chungjungsoo.gptmobile.data.rag.VaultFact("private-fact", dev.chungjungsoo.gptmobile.data.rag.MemoryLearning.observation("Private phrase BLUEBIRD"))
         val plan = dev.chungjungsoo.gptmobile.data.context.ContextPlan(emptyList(), "", emptyList(), 0, 256, "fixture")
+        for (restricted in listOf(room.copy(isTemporary = true), room.copy(privacyModeLocked = true), room.copy(privacyModeEnabled = true))) {
+            val restrictedId = db.chatRoomDao().addChatRoom(restricted).toInt()
+            repository.recordContext(restrictedId, "restricted", dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(name = "Test", uid = "p"), plan, emptyList(), dev.chungjungsoo.gptmobile.data.rag.FactRecall(listOf(fact)), "Document phrase REDBIRD", false, false)
+            assertTrue(repository.dao.list("context").isEmpty())
+            assertTrue(secrets.isEmpty())
+        }
         repository.recordContext(id, "run", dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2(name = "Test", uid = "p"), plan, emptyList(), dev.chungjungsoo.gptmobile.data.rag.FactRecall(listOf(fact)), "Document phrase REDBIRD", false, false)
         val entry = repository.dao.list("context").single()
         assertFalse(entry.payload.contains("BLUEBIRD"))

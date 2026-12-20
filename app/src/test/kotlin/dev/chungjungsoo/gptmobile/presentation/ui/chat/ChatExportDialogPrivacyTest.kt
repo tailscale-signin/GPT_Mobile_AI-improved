@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDisplayed
@@ -53,7 +55,9 @@ class ChatExportDialogPrivacyTest {
         assertTrue("The phone-sized fixture must exercise scrolling", normalScrolls + forensicScrolls > 0)
         compose.onNodeWithTag("forensic_export_preview").assertTextContains("Synthetic local sample")
         compose.runOnIdle { assertEquals(0, forensicCalls) }
-        compose.onNodeWithTag("confirm_forensic_export").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("confirm_forensic_export").assertIsNotEnabled()
+        clickVisibleExportOption("Include original private content")
+        compose.onNodeWithTag("confirm_forensic_export").assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, forensicCalls) }
     }
 
@@ -70,9 +74,35 @@ class ChatExportDialogPrivacyTest {
             }
         }
         clickVisibleExportOption("Resume full forensic capture")
+        compose.onNodeWithTag("confirm_forensic_export").assertIsNotEnabled()
+        clickVisibleExportOption("Include original private content")
         compose.onNodeWithText("Back", substring = false).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(0, calls) }
-        compose.onNodeWithText("Resume full forensic capture", substring = true).assertExists()
+        clickVisibleExportOption("Resume full forensic capture")
+        compose.onNodeWithTag("confirm_forensic_export").assertIsNotEnabled()
+    }
+
+    @Test fun privateAndTemporaryChatsOnlyOfferMetadataOrAnExplicitForensicReview() {
+        var exports = 0
+        compose.setContent {
+            MaterialTheme {
+                ChatExportDialog(
+                    onDismiss = {},
+                    debugMode = true,
+                    restrictedDiagnostics = true,
+                    onFullDebugExport = { error("Unrestricted history") },
+                    onResumeDebugExport = { error("Unrestricted resume") },
+                    onReducedDebugExport = { error("Unrestricted low memory") },
+                    onForensicDebugExport = { error("Unconfirmed forensic export") },
+                    onExport = { if (it == ChatExportFormat.DEBUG) exports++ }
+                )
+            }
+        }
+        compose.onNodeWithText("Full diagnostic history", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Low-memory diagnostics", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Resume redacted", substring = true).assertDoesNotExist()
+        clickVisibleExportOption("Privacy status")
+        compose.runOnIdle { assertEquals(1, exports) }
     }
 
     // A refused or non-progressing scroll must fail here instead of looping in performScrollTo.

@@ -1460,7 +1460,7 @@ class IncidentReportContractTest(unittest.TestCase):
 
     def test_every_claim_validation_stage_matches_the_producer_and_preserves_approved_bytes(self):
         stages = {"CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS",
-                  "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"}
+                  "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS"}
         root = Path(__file__).resolve().parents[1]
         producer = (root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt").read_text(encoding="utf-8")
         match = re.search(r"val validationStages = setOf\(([^)]+)\)", producer)

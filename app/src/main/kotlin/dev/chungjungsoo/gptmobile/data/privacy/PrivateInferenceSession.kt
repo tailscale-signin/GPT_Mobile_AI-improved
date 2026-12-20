@@ -140,16 +140,27 @@ internal class PrivateInferenceSession private constructor(
                     // Verify after acquiring the free-provider permit. Queued work cannot reuse
                     // the eligibility decision made when the conversation was opened.
                     val verified = verifier.verify(profile)
-                    val route = verified.route ?: throw RouteUnavailable(verified.decision)
+                    val route = verified.route?.takeIf { verified.decision.eligible && it.kind == profile.compatibleType }
+                        ?: throw RouteUnavailable(if (verified.decision.eligible) PrivacyProfileEligibility.Reason.VERIFICATION_UNAVAILABLE.decision() else verified.decision)
+                    val localGateway = route.kind == ClientType.LLAMA || route.kind == ClientType.OLLAMA
+                    if (localGateway) {
+                        check(route.url == VerifiedPrivateRoute.gateway(profile) && route.model == profile.model)
+                        check(route.gatewayBinding?.matches(Regex("[0-9a-f]{64}")) == true)
+                    }
                     val requestModel = route.model ?: profile.model
                     val body = wireBody(route, requestModel, messages, limit)
                     val config = dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig(
                         apiUrl = route.url, token = null, profileUid = profile.uid, providerType = profile.compatibleType.name,
                         lockedApiUrl = route.url, lockedModel = requestModel, contextCeiling = constraints.contextCeiling,
                         requireKnownCapacity = constraints.requireKnownCapacity, permissionRevision = privateAuthority.revision,
+                        allowToolRequests = false,
                         requestRole = constraints.requestRole ?: "primary"
                     )
-                    val wire = verifier.preparation.prepareQueued(body.toString(), config, requestModel, limit)
+                    // The queued serializer must preserve the exact masked text, endpoint
+                    // selectors, disabled plugins and absence of external tools.
+                    val serialized = body.toString()
+                    val wire = verifier.preparation.prepareQueued(serialized, config, requestModel, limit)
+                    if (wire != serialized) throw PrivateDispatchPolicyChanged()
                     protection?.flushInputs()
                     val request = Request.Builder().url(route.url).apply {
                         if (route.kind == ClientType.ANTHROPIC) {
@@ -160,7 +171,8 @@ internal class PrivateInferenceSession private constructor(
                         }
                         header("Cache-Control", "no-store")
                         if (route.kind == ClientType.OPENROUTER) header("X-OpenRouter-Cache", "false")
-                        if (route.kind in setOf(ClientType.LLAMA, ClientType.OLLAMA) && java.net.URI(route.url).path == VerifiedPrivateRoute.GATEWAY_PATH) {
+                        if (localGateway) {
+                            header(VerifiedPrivateRoute.GATEWAY_HEADER, requireNotNull(route.gatewayBinding))
                             when {
                                 constraints.requestRole == "retrieval-review" -> header("X-Melo-Workload", "verification")
                                 constraints.requestRole?.startsWith("retrieval-") == true -> header("X-Melo-Workload", "retrieval")
@@ -170,7 +182,9 @@ internal class PrivateInferenceSession private constructor(
                     // Recheck on the network thread just before the body can be written.
                     val attempted = java.util.concurrent.atomic.AtomicBoolean(false)
                     val dispatchContext = currentCoroutineContext()
-                    val client = verifier.http.newBuilder().addNetworkInterceptor { chain ->
+                    val client = verifier.http.newBuilder().apply {
+                        if (localGateway) proxy(java.net.Proxy.NO_PROXY)
+                    }.addNetworkInterceptor { chain ->
                         val proof = route.approval
                         if (!attempted.compareAndSet(false, true)) {
                             throw PrivateDispatchPolicyChanged()

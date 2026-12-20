@@ -501,7 +501,7 @@ fun ChatModelDialog(
                                 Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)
                                 Column(Modifier.weight(1f)) {
                                     Text("Temporary Conversation", style = MaterialTheme.typography.titleSmall)
-                                    if (isTemporary) Text("No memory · Removed when closed", style = MaterialTheme.typography.bodySmall)
+                                    Text("Removes this chat on close. Privacy Mode controls what can be sent.", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Switch(isTemporary, onTemporaryChanged)
                             }

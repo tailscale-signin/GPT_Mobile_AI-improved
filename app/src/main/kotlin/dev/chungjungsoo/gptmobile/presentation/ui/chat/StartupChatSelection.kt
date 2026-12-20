@@ -8,7 +8,8 @@ data class StartupChatSelection(
     val profileUids: List<String> = emptyList(),
     val ready: Boolean = false,
     val notice: String? = null,
-    val updating: Boolean = false
+    val updating: Boolean = false,
+    val privacySelected: Boolean = false
 )
 
 internal object StartupChatSelectionPolicy {
@@ -16,12 +17,26 @@ internal object StartupChatSelectionPolicy {
         availableProfileUids: List<String>,
         lastProfileUids: List<String>,
         restoredMode: String?,
-        restoredProfileUids: List<String>?
+        restoredProfileUids: List<String>?,
+        defaultPrivate: Boolean = false,
+        restoredPrivate: Boolean? = null,
+        persistedPrivate: Boolean? = null
     ): StartupChatSelection {
         // A fresh chat always starts in Single. A recreated destination retains the user's choice.
         val mode = NewChatType.entries.firstOrNull { it.name == restoredMode } ?: NewChatType.SINGLE
         val selected = restoredProfileUids ?: listOfNotNull(lastProfileUids.firstOrNull() ?: availableProfileUids.firstOrNull())
-        return StartupChatSelection(mode, normalize(mode, selected), ready = true)
+        // The stored lock wins over a stale Bundle. A pending upgrade must never become ordinary.
+        val privateChat = persistedPrivate == true || (restoredPrivate ?: persistedPrivate ?: defaultPrivate)
+        return StartupChatSelection(mode, normalize(mode, selected), ready = true, privacySelected = privateChat)
+    }
+
+    fun choosePrivacy(current: StartupChatSelection, enabled: Boolean, savedLock: Boolean): StartupChatSelection =
+        current.copy(privacySelected = enabled || savedLock, notice = null)
+
+    fun privateWorkflowBlocker(mode: NewChatType): String? = when (mode) {
+        NewChatType.GITHUB, NewChatType.RESEARCH, NewChatType.COMBINED ->
+            "This workflow needs services unavailable in Privacy Mode. Choose Single Chat or Multi-chat."
+        NewChatType.SINGLE, NewChatType.MULTI_CHAT -> null
     }
 
     fun chooseMode(current: StartupChatSelection, mode: NewChatType): StartupChatSelection =
@@ -49,6 +64,7 @@ internal object StartupChatSelectionPolicy {
         researchBlocker: (String) -> String? = { null }
     ): String? = when {
         !selection.ready -> "Loading your AI profiles…"
+        selection.privacySelected && privateWorkflowBlocker(selection.mode) != null -> privateWorkflowBlocker(selection.mode)
         selection.mode !in availableModes -> "This chat mode is unavailable. Enable its plugin or choose another mode."
         selection.profileUids.any { it !in enabledProfileUids } -> "The selected AI profile is unavailable. Choose another profile to continue."
         !selection.mode.isCountValid(selection.profileUids.size) -> when (selection.mode) {

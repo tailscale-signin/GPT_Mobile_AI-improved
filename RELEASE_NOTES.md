@@ -1,5 +1,13 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 20 · Privacy Mode and Temporary Chat
+
+- Choose Privacy Mode from the Home chat picker or New Chat. A saved private conversation stays locked when you change defaults or switch profiles.
+- Temporary Chat controls deletion. Select both options to get private sending and temporary storage. Saved private chats keep their local transcript until you delete them.
+- Private remote requests require a verified route. Switch to a supported profile if verification fails. Unverified web, research, delegated and attachment requests are blocked.
+- Routine diagnostics for private and temporary chats omit conversation content. A full forensic export requires a separate review and can reveal the original text.
+- Private Gateway chat requires matching Android and Gateway builds. Live provider settings, physical Android behavior and Windows inference still need hands-on verification. Previously shared diagnostic archives cannot be recalled.
+
 ## December 19 · Comparison recovery and intelligence diagnostics
 
 - Interaction reviews start with a file inventory. If a large response fails, the reviewer can traverse changed directories at the saved revisions. Partial observations keep their scope and outstanding criteria.

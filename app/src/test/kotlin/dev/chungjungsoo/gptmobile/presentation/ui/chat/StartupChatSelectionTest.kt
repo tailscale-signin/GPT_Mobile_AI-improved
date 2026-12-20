@@ -109,4 +109,34 @@ class StartupChatSelectionTest {
         assertFalse(StartupChatSelectionPolicy.canEdit(true, false, false, true, false))
         assertFalse(StartupChatSelectionPolicy.canEdit(true, false, false, false, true))
     }
+
+    @Test fun privacyDefaultOnlyAppliesToFreshDraftsAndNeverUnlocksAnExistingRoom() {
+        fun selection(default: Boolean, saved: Boolean?, locked: Boolean?) =
+            StartupChatSelectionPolicy.restore(profiles, listOf("one"), null, null, default, saved, locked)
+        assertTrue(selection(true, null, null).privacySelected)
+        assertFalse(selection(false, null, null).privacySelected)
+        assertFalse(selection(true, false, null).privacySelected)
+        assertFalse(selection(true, null, false).privacySelected)
+        assertTrue(selection(false, false, true).privacySelected)
+        assertTrue(selection(false, true, false).privacySelected)
+    }
+
+    @Test fun switchingModesAndParticipantsPreservesThePrivateChoiceUntilExplicitlyCleared() {
+        val fresh = StartupChatSelectionPolicy.restore(profiles, listOf("one"), null, null)
+        val privateChat = StartupChatSelectionPolicy.choosePrivacy(fresh, true, savedLock = false)
+        val multi = StartupChatSelectionPolicy.chooseMode(privateChat, NewChatType.MULTI_CHAT)
+        val two = StartupChatSelectionPolicy.chooseProfile(multi, "two")
+        assertTrue(two.privacySelected)
+        assertNull(StartupChatSelectionPolicy.blocker(two, profiles.toSet(), modes, false))
+        assertTrue(StartupChatSelectionPolicy.choosePrivacy(two, false, savedLock = true).privacySelected)
+        assertFalse(StartupChatSelectionPolicy.choosePrivacy(two, false, savedLock = false).privacySelected)
+    }
+
+    @Test fun privateModeBlocksUnsupportedWorkflowsBeforeAnyToolOrRepositoryChecks() {
+        for (mode in listOf(NewChatType.GITHUB, NewChatType.RESEARCH, NewChatType.COMBINED)) {
+            val selection = StartupChatSelection(mode, listOf("one"), ready = true, privacySelected = true)
+            val reason = StartupChatSelectionPolicy.blocker(selection, profiles.toSet(), modes, true) { error("No tool access") }
+            assertTrue(reason.orEmpty().contains("Privacy Mode"))
+        }
+    }
 }

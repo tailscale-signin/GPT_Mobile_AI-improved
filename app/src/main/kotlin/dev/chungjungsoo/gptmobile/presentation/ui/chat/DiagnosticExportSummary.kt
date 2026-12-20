@@ -9,6 +9,13 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun diagnosticExportSummary(manifest: JsonObject): String {
     val stages = (manifest["stages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
     fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.content.orEmpty()
+    if (stages.singleOrNull()?.text("id") == "privacy_state") {
+        return if (stages.single().text("status") == "COMPLETED") {
+            "Privacy status only. Messages, profiles, workspace data and logs are excluded."
+        } else {
+            "Privacy status could not be captured. No conversation content was collected."
+        }
+    }
     val logs = stages.filter { it.text("id") in setOf("critical_logs", "recent_logs") }.sumOf { it.text("evidenceRecords").toLongOrNull() ?: 0 }
     val unfinished = stages.count { it.text("status") in setOf("FAILED", "PARTIAL") }
     val pendingSections = stages.filter { it.text("status") in setOf("FAILED", "PARTIAL") }.map { it.text("id") }.filter(String::isNotBlank)

@@ -9,6 +9,21 @@ import org.junit.Test
 class FileUtilsTest {
 
     @Test
+    fun preparedImagesWithIdenticalNamesCannotOverwriteOrRemoveAnotherChatsCopy() {
+        val cache = java.nio.file.Files.createTempDirectory("upload-test").toFile()
+        try {
+            val first = FileUtils.newImageUploadFile(cache, "image/jpeg").apply { writeText("first") }
+            val second = FileUtils.newImageUploadFile(cache, "image/jpeg").apply { writeText("second") }
+            assertTrue(first != second)
+            assertTrue(second.delete())
+            assertEquals("first", first.readText())
+            assertTrue(runCatching { FileUtils.newImageUploadFile(cache, "image/../../other") }.isFailure)
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
     fun streamLimitChecksActualBytesIncludingTheExactBoundary() {
         val input = ByteArray(8200) { it.toByte() }
         for (limit in listOf(8199L, 8200L)) {

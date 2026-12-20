@@ -91,7 +91,7 @@ class PrivacyModeStore @Inject constructor(
             requestedPolicy = null
         }
 
-        /** The feature switch is availability, not authority to change any conversation. */
+        /** The new-chat default never changes an existing conversation. */
         fun active(): Boolean = ConversationPrivacyContext.currentOrNull()?.enabled == true
 
         /** Read-only diagnostic observation; unknown is not silently reported as disabled. */
@@ -142,10 +142,10 @@ class PrivacyModeStore @Inject constructor(
     /** UI intent takes effect before disk I/O; readers never wait for the persistence monitor. */
     fun snapshot(): PrivacyModeState = requested ?: readConsistent()
 
-    /** Availability changes do not invalidate a private chat's prepared mask or unlock it. */
+    /** A legacy masked-only preference cannot weaken a protected send. */
     fun effectiveSnapshot(privacyLocked: Boolean = active()): PrivacyModeState {
         val settings = snapshot()
-        return settings.copy(enabled = privacyLocked, revision = settings.protectionRevision)
+        return settings.copy(enabled = privacyLocked, revision = settings.protectionRevision, requireVerifiedRetention = privacyLocked || settings.requireVerifiedRetention)
     }
 
     private fun readConsistent(): PrivacyModeState {

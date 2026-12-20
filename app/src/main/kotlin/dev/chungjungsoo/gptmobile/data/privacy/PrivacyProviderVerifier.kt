@@ -137,14 +137,12 @@ class PrivacyProviderVerifier @Inject constructor(
                     val request = Request.Builder().url(gateway).apply {
                         profile.token?.takeIf(String::isNotBlank)?.let { header("Authorization", "Bearer $it") }
                     }.build()
-                    val metadata = readJson(metadataHttp, request)
-                    if (metadata["protocol"] == JsonPrimitive("private-local-text-v1") &&
-                        metadata["provider_kind"] == JsonPrimitive(profile.compatibleType.name) &&
-                        (metadata["models"] as? JsonArray)?.contains(JsonPrimitive(profile.model)) == true
-                    ) {
-                        Result(PrivacyProfileEligibility.Decision(true, "Private Windows Gateway · local model verified"), VerifiedPrivateRoute(gateway, profile.compatibleType))
+                    val direct = metadataHttp.newBuilder().proxy(java.net.Proxy.NO_PROXY).build()
+                    val route = VerifiedPrivateRoute.gatewayRoute(profile, readJson(direct, request))
+                    if (route != null) {
+                        Result(PrivacyProfileEligibility.Decision(true, "Private Windows Gateway · local model verified"), route)
                     } else {
-                        Result(base)
+                        Result(PrivacyProfileEligibility.Decision(false, "Update the Windows Gateway and recheck this local model. The private route could not be verified."))
                     }
                 }
                 remote != null && base.policyUrl != null -> {

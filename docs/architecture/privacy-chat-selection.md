@@ -1,0 +1,45 @@
+# Choosing privacy for a new conversation
+
+This change targets tailscale-signin/GPT_Mobile_AI-improved, draft PR #2651 on
+`feature/windows-native-benchmark-kit`. The initial review used
+`ed245abe4a05f582c98587bac516c9f588eb8b69` against main
+`6435462ac6f306d63b720205a9f2aafc33de1e4d`.
+
+## Interaction and storage
+
+The Home startup picker and the New Chat type picker both offer Privacy Mode.
+A fresh choice starts from the user's default. The choice follows the draft
+through profile selection and restoration. Saving a protected conversation
+locks it. Changing the default, selecting a different profile, retrying a
+message or returning to an older draft cannot unlock a saved conversation.
+
+Temporary Chat controls local retention. Privacy Mode controls outbound access.
+A user can choose both. Temporary chats can have working database rows during
+the session. Closing a temporary chat must clean up the associated work. A
+saved private chat retains its local transcript until the user deletes it.
+
+## Dispatch and evidence
+
+The saved room owns dispatch. Look up its protection at execution and check
+again after queuing. A missing or mismatched owner stops the attempt. Device
+inference can stay local. Protected remote text requires masking and an
+eligible, verified route. A failed account, endpoint, model or local Gateway
+check cannot select the ordinary provider session. Incompatible services
+remain blocked. Only reviewed transport-free tools may run locally.
+
+Temporary and protected sessions suppress ordinary journal and request
+snapshots. A metadata export can establish the selected protection and
+retention settings without disclosing message text. A full forensic export
+requires a separate explicit review. The exported settings cannot prove
+what a remote provider received or retained.
+
+## Acceptance
+
+Exercise both pickers with each default, explicit overrides, navigation back,
+restart and stale editor updates. Compare ordinary, temporary, private and
+private temporary chats. Repeat with a queued request whose owner changes,
+a missing room, a denied provider, a changed local Gateway backend, and
+unverified web, delegated and research work. Check an ordinary request still
+works after a denied private retry. Verify export refusal, temporary cleanup,
+and preservation of an unrelated saved chat. Device UI, live accounts and real
+Windows execution require matching installed builds for qualification.

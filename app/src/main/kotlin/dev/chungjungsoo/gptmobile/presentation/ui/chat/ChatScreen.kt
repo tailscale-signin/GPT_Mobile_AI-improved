@@ -163,6 +163,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
+import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.UiOperationContext
 import dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
@@ -678,15 +680,18 @@ private fun ChatScreenContent(
         pendingJumpKey = null
     }
     if (showExportOptions) {
-        ChatExportOptionsDialog(
-            chatViewModel = chatViewModel,
-            chatId = chatRoom.id,
-            debugMode = debugMode,
-            includeUserMessages = chatToolConfig.github != null,
-            context = context,
-            exportScope = scope,
-            onDismiss = { showExportOptions = false }
-        )
+        val exportOwner = chatRoom.diagnosticScope()
+        key(exportOwner, debugMode) {
+            ChatExportOptionsDialog(
+                chatViewModel = chatViewModel,
+                owner = exportOwner,
+                debugMode = debugMode && exportOwner.chatId > 0,
+                includeUserMessages = chatToolConfig.github != null,
+                context = context,
+                exportScope = scope,
+                onDismiss = { showExportOptions = false }
+            )
+        }
     }
 
     LaunchedEffect(isLoaded, groupedMessages.userMessages.size, visibleTurnCount, historyHeaderCount, pendingPrompts.size, combinedTargetSelected) {
@@ -2323,7 +2328,7 @@ internal fun ChatAvailabilityNotices(chatViewModel: ChatViewModel, onChooseProvi
 @Composable
 private fun ChatExportOptionsDialog(
     chatViewModel: ChatViewModel,
-    chatId: Int,
+    owner: DiagnosticExportScope,
     debugMode: Boolean,
     includeUserMessages: Boolean,
     context: Context,
@@ -2332,48 +2337,49 @@ private fun ChatExportOptionsDialog(
 ) {
     val diagnosticNotice by chatViewModel.diagnosticExportNotice.collectAsStateWithLifecycle()
     var resumableCapture by remember { mutableStateOf(false) }
-    var resumableForensicCapture by remember { mutableStateOf(false) }
-    LaunchedEffect(chatId, diagnosticNotice) {
-        resumableCapture = chatViewModel.hasResumableDiagnosticCapture()
-        resumableForensicCapture = chatViewModel.hasResumableDiagnosticCapture(DiagnosticContentMode.FULL_FORENSIC)
+    var resumableForensicSession by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(owner, diagnosticNotice) {
+        resumableCapture = chatViewModel.resumableDiagnosticSession(owner) != null
+        resumableForensicSession = chatViewModel.resumableDiagnosticSession(owner, DiagnosticContentMode.FULL_FORENSIC)
     }
     ChatExportDialog(
         onDismiss = { onDismiss() },
         debugMode = debugMode,
         includeUserMessages = includeUserMessages,
         diagnosticNotice = diagnosticNotice,
-        forensicPreview = chatViewModel::forensicDiagnosticPreview,
+        restrictedDiagnostics = owner.restricted,
+        forensicPreview = { chatViewModel.forensicDiagnosticPreview(owner) },
         onForensicDebugExport = {
+            val consent = ForensicExportConsent.confirmed(owner)
             onDismiss()
-            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, owner, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC, forensicConsent = consent) }
         },
-        onResumeForensicExport = if (resumableForensicCapture) {
+        onResumeForensicExport = resumableForensicSession?.let { reviewedSession ->
             {
+                val consent = ForensicExportConsent.confirmed(owner, reviewedSession)
                 onDismiss()
-                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) }
+                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, owner, resume = true, contentMode = DiagnosticContentMode.FULL_FORENSIC, forensicConsent = consent) }
             }
-        } else {
-            null
         },
         onFullDebugExport = {
             onDismiss()
-            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, fullHistory = true) }
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, owner, fullHistory = true) }
         },
         onReducedDebugExport = {
             onDismiss()
-            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, reducedMemory = true) }
+            exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, owner, reducedMemory = true) }
         },
         onResumeDebugExport = if (resumableCapture) {
             {
                 onDismiss()
-                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, resume = true) }
+                exportScope.launch { exportChat(context, chatViewModel, ChatExportFormat.DEBUG, owner, resume = true) }
             }
         } else {
             null
         }
     ) { format ->
         onDismiss()
-        exportScope.launch { exportChat(context, chatViewModel, format) }
+        exportScope.launch { exportChat(context, chatViewModel, format, owner) }
     }
 }
 
@@ -3691,15 +3697,26 @@ fun ChatDropdownMenu(
     }
 }
 
-private suspend fun exportChat(context: Context, chatViewModel: ChatViewModel, format: ChatExportFormat, reducedMemory: Boolean = false, resume: Boolean = false, fullHistory: Boolean = false, contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED) {
+private suspend fun exportChat(
+    context: Context,
+    chatViewModel: ChatViewModel,
+    format: ChatExportFormat,
+    owner: DiagnosticExportScope,
+    reducedMemory: Boolean = false,
+    resume: Boolean = false,
+    fullHistory: Boolean = false,
+    contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED,
+    forensicConsent: ForensicExportConsent? = null
+) {
+    var pendingDebugFile: File? = null
     try {
         if (format == ChatExportFormat.DEBUG) {
             Toast.makeText(context, "Preparing detailed conversation diagnostics…", Toast.LENGTH_SHORT).show()
         }
         val file = if (format == ChatExportFormat.DEBUG) {
             withContext(Dispatchers.IO) {
-                val output = File(context.cacheDir, "chat-exports").apply { mkdirs() }
-                chatViewModel.exportDebugFile(output, reducedMemory, resume, fullHistory, contentMode)
+                val output = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureStorage.shareDirectory(context, owner.chatId)
+                chatViewModel.exportDebugFile(output, owner, reducedMemory, resume, fullHistory, contentMode, forensicConsent).also { pendingDebugFile = it }
             }
         } else {
             val (fileName, fileContent) = chatViewModel.exportChat(format)
@@ -3731,7 +3748,9 @@ private suspend fun exportChat(context: Context, chatViewModel: ChatViewModel, f
             } ?: error("Export provider cannot open the file.")
             provided
         }
+        if (format == ChatExportFormat.DEBUG) chatViewModel.verifyDiagnosticOwner(owner)
         context.startActivity(chatExportChooser(uri, file.name, format.mimeType))
+        pendingDebugFile = null
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (_: dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportBusy) {
@@ -3739,8 +3758,11 @@ private suspend fun exportChat(context: Context, chatViewModel: ChatViewModel, f
     } catch (_: dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred) {
         Toast.makeText(context, "Not enough memory to export yet. Stop generation or reopen the chat, then try again.", Toast.LENGTH_LONG).show()
     } catch (e: Exception) {
-        Log.e("ChatExport", "Failed to export chat", e)
-        Toast.makeText(context, "Failed to export chat", Toast.LENGTH_SHORT).show()
+        if (format != ChatExportFormat.DEBUG && !owner.restricted) Log.e("ChatExport", "Failed to export chat", e)
+        val message = if (format == ChatExportFormat.DEBUG) "Could not share diagnostics. Review this chat and try again." else "Failed to export chat"
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    } finally {
+        pendingDebugFile?.delete()
     }
 }
 

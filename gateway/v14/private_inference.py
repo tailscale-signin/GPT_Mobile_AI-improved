@@ -1,9 +1,11 @@
 """Stateless local text inference. This path never enters the job, tool or conversation runtimes."""
-import ipaddress
 import asyncio
+import hmac
+import ipaddress
 import json
 import os
 import re
+import secrets
 import threading
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -17,6 +19,8 @@ from v14.inference_scheduler import install_scheduler
 from v14.prefix_cache import invalidate_unbound
 
 BASE = "/gateway/privacy/inference"
+PROTOCOL = "private-local-text-v2"
+ROUTE_HEADER = "X-Melo-Private-Route"
 MAX_BYTES = 2 * 1024 * 1024
 WORKLOADS = frozenset(('interactive', 'retrieval', 'search', 'crawl', 'verification'))
 
@@ -48,7 +52,7 @@ async def backend_json(client, method, url, payload=None):
         return await bounded_json(response.aiter_bytes())
 
 
-async def installed_models(client, root):
+async def llama_catalog(client, root):
     props = await backend_json(client, "GET", root + "/props")
     # llama.cpp model-server, not router mode or an Ollama cloud model/relay.
     path = props.get("model_path")
@@ -58,23 +62,52 @@ async def installed_models(client, root):
     rows = data["data"]
     if len(rows) != 1 or not isinstance(rows[0]["id"], str) or not rows[0]["id"]:
         raise ValueError()
-    return [rows[0]["id"]]
+    if (path.startswith(("//", "\\\\")) or props.get("remote_host") or props.get("remote_model")
+            or rows[0].get("remote_host") or rows[0].get("remote_model")):
+        raise ValueError()
+    return {rows[0]["id"]: path}
+
+
+async def ollama_catalog(client, root):
+    catalog = await backend_json(client, "GET", root + "/api/tags")
+    models, seen = {}, set()
+    for item in catalog["models"]:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]:
+            raise ValueError()
+        name = item["name"]
+        # Never accept a local entry alongside a conflicting remote alias.
+        if name in seen:
+            raise ValueError()
+        seen.add(name)
+        if (not name.lower().endswith((":cloud", "-cloud")) and not item.get("remote_host")
+                and not item.get("remote_model") and re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", item.get("digest", ""))
+                and item.get("details", {}).get("format") == "gguf" and item.get("size", 0) > 0):
+            models[name] = item["digest"]
+    return models
+
+
+async def installed_models(client, root):
+    return list(await llama_catalog(client, root))
 
 
 async def installed_ollama_models(client, root):
-    catalog = await backend_json(client, "GET", root + "/api/tags")
-    return [m["name"] for m in catalog["models"] if isinstance(m, dict)
-            and isinstance(m.get("name"), str) and not m["name"].endswith((":cloud", "-cloud"))
-            and not m.get("remote_host") and not m.get("remote_model")
-            and re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", m.get("digest", ""))
-            and m.get("details", {}).get("format") == "gguf" and m.get("size", 0) > 0]
+    return list(await ollama_catalog(client, root))
 
 
-async def local_ollama_text(client, root, payload):
+def local_route(runtime):
+    kind = str(getattr(runtime, "GATEWAY_INFERENCE_PROVIDER", None)
+               or os.getenv("GATEWAY_INFERENCE_PROVIDER", "LLAMA")).upper()
+    if kind not in {"LLAMA", "OLLAMA"}:
+        raise ValueError()
+    return local_backend(runtime.LLAMA_BASE), kind
+
+
+async def local_ollama_text(client, root, payload, recheck):
     show = await backend_json(client, "POST", root + "/api/show", {"model": payload["model"]})
     if (show.get("remote_model") or show.get("remote_host") or show.get("details", {}).get("format") != "gguf"
             or not show.get("model_info", {}).get("general.architecture")):
         raise ValueError()
+    await recheck()
     answer = await backend_json(client, "POST", root + "/api/chat",
                                 {"model": payload["model"], "messages": payload["messages"],
                                  "options": {"num_predict": payload["max_tokens"]}, "stream": False})
@@ -128,32 +161,58 @@ async def private_model_lease(runtime, payload, mode='interactive'):
 
 
 def install_private_inference(app, runtime):
+    # Opaque precondition, not authentication. Bind the observed local artifact to
+    # the admitted caller and this process without sending paths or saving prompts.
+    route_key = secrets.token_bytes(32)
+
     @app.api_route(BASE, methods=["GET", "POST"])
     async def private_inference(request: Request):
         try:
             # The application labels its own helper calls; this header is never
             # forwarded to the model server and cannot change qualified slots.
             workload = request.headers.get('X-Melo-Workload', 'interactive')
-            if workload not in WORKLOADS:
+            if (workload not in WORKLOADS or len(request.headers.getlist('X-Melo-Workload')) > 1
+                    or request.url.query or any(name.startswith("x-gateway-") and name not in
+                    {"x-gateway-control-principal", "x-gateway-management", "x-gateway-csrf"} for name in request.headers)):
                 raise ValueError()
-            root = local_backend(runtime.LLAMA_BASE)
+            expected = request.headers.get(ROUTE_HEADER, "")
+            if request.method == "POST" and (len(request.headers.getlist(ROUTE_HEADER)) != 1
+                    or not re.fullmatch("[0-9a-f]{64}", expected)):
+                raise ValueError()
+            root, kind = local_route(runtime)
+            principal = request.state.principal
+            if not principal.id or "chat" not in principal.scopes:
+                raise ValueError()
             async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=120) as client:
-                kind = str(getattr(runtime, "GATEWAY_INFERENCE_PROVIDER", None) or os.getenv("GATEWAY_INFERENCE_PROVIDER", "LLAMA")).upper()
-                if kind not in {"LLAMA", "OLLAMA"}:
-                    raise ValueError()
-                ollama = kind == "OLLAMA"
-                models = await (installed_ollama_models(client, root) if ollama else installed_models(client, root))
+                async def bindings():
+                    models = await (ollama_catalog(client, root) if kind == "OLLAMA" else llama_catalog(client, root))
+                    return {name: hmac.digest(route_key, json.dumps(
+                        [PROTOCOL, principal.id, root, kind, name, artifact]
+                    ).encode(), "sha256").hex() for name, artifact in models.items()}
+
+                verified = await bindings()
                 if request.method == "GET":
-                    return {"protocol": "private-local-text-v1", "provider_kind": kind, "models": models}
-                payload = text_request(await bounded_json(request.stream()), models)
-                async with private_model_lease(runtime, payload, workload):
-                    # Admission may have waited while the local server changed.
-                    current_models = await (installed_ollama_models(client, root) if ollama else installed_models(client, root))
-                    if payload['model'] not in current_models:
+                    return {"protocol": PROTOCOL, "provider_kind": kind, "models": list(verified), "bindings": verified}
+                payload = text_request(await bounded_json(request.stream()), verified)
+                if not hmac.compare_digest(expected, verified[payload["model"]]):
+                    raise ValueError()
+
+                async def recheck():
+                    # The queue and Ollama's /show can outlive the phone grant or
+                    # configuration. Never retry on ordinary inference or another host.
+                    current = await bindings()
+                    if not hmac.compare_digest(expected, current.get(payload["model"], "")):
                         raise ValueError()
-                    if ollama:
-                        message = await local_ollama_text(client, root, payload)
+                    if not await request.state.private_chat_authorized():
+                        raise ValueError()
+                    if local_route(runtime) != (root, kind):
+                        raise ValueError()
+
+                async with private_model_lease(runtime, payload, workload):
+                    if kind == "OLLAMA":
+                        message = await local_ollama_text(client, root, payload, recheck)
                     else:
+                        await recheck()
                         answer = await backend_json(client, "POST", root + "/v1/chat/completions", payload)
                         choice = answer["choices"][0]
                         if answer.get("model", payload["model"]) != payload["model"] or choice.get("finish_reason", "stop") != "stop":

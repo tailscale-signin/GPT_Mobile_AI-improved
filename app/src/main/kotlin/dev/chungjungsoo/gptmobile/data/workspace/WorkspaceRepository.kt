@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.withMeasuredCheckpointTransaction
 import dev.chungjungsoo.gptmobile.data.github.gitHubWorkTiming
+import dev.chungjungsoo.gptmobile.data.privacy.allowsRequestHistory
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
 import java.security.MessageDigest
@@ -101,8 +102,20 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
     val json = Json { ignoreUnknownKeys = true }
     suspend fun exclusions(chatId: Int): ContextExclusions = dao.get("exclusions:$chatId")?.let { json.decodeFromString(it.payload) } ?: ContextExclusions()
     suspend fun exclude(chatId: Int, value: ContextExclusions) = dao.save(WorkspaceRecord("exclusions:$chatId", "exclusions", "Next request exclusions", json.encodeToString(value), chatId))
+    private suspend fun requestHistoryAllowed(chatId: Int): Boolean =
+        chatId > 0 &&
+            !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&
+            database.chatRoomDao().getChatRoom(chatId).allowsRequestHistory()
+
+    /** A privacy change during preparation must win over the pending snapshot. */
+    private suspend fun saveRequestHistory(chatId: Int, record: WorkspaceRecord): Boolean = database.withMeasuredCheckpointTransaction {
+        if (!requestHistoryAllowed(chatId)) return@withMeasuredCheckpointTransaction false
+        dao.save(record)
+        true
+    }
+
     suspend fun recordContext(chatId: Int, runId: String, platform: PlatformV2, plan: ContextPlan, turns: List<ConversationTurn>, facts: FactRecall, documents: String, reasoning: Boolean?, delegation: Boolean) {
-        if (chatId <= 0) return
+        if (!requestHistoryAllowed(chatId)) return
         val receipt = ContextReceipt(platform.uid, platform.model, turns.flatMap { listOfNotNull(it.userMessage.id, it.assistantMessage?.id) }, facts.facts.associate { it.id to listOf(it.fact.entity.name, it.fact.relation.relationType, it.fact.target.name).joinToString(" ").take(1000) }, DiagnosticRedactor.redact(documents).take(16000), plan.tools.map { it.name }, turns.flatMap { it.userMessage.attachments + it.assistantMessage?.attachments.orEmpty() }.map { it.filePathForDisplay }.distinct(), digest(platform.systemPrompt.orEmpty()), plan.notice, plan.outputTokens, reasoning, delegation, digest(platform.systemPrompt.orEmpty() + turns.joinToString { it.userMessage.toString() + it.assistantMessage.toString() } + plan.tools.joinToString()))
         val id = UUID.randomUUID().toString()
         val reference = "workspace-memory-$chatId-$id"
@@ -116,10 +129,11 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             }
         }
         val metadata = if (hasPrivateContext) receipt.copy(facts = receipt.facts.mapValues { "Encrypted memory · ${it.key}" }, documents = "Protected document context. Restore the Memory section to recover source excerpts.", protectedReference = reference) else receipt
-        dao.save(WorkspaceRecord(id, "context", "${platform.name} · assembled request", json.encodeToString(metadata), chatId, runId))
+        val saved = saveRequestHistory(chatId, WorkspaceRecord(id, "context", "${platform.name} · assembled request", json.encodeToString(metadata), chatId, runId))
+        if (!saved && hasPrivateContext) vault.delete(reference)
     }
 
-    /** Request inputs are retained only while Debug mode is enabled, excluding temporary chats. */
+    /** Debug request snapshots require an ordinary saved conversation. */
     suspend fun recordDebugRequest(
         chatId: Int,
         runId: String,
@@ -130,7 +144,7 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         constraints: dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints
     ) {
         if (chatId <= 0 || !dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.enabled) return
-        if (database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary != false) return
+        if (!requestHistoryAllowed(chatId)) return
         val body = kotlinx.serialization.json.buildJsonObject {
             put("runId", kotlinx.serialization.json.JsonPrimitive(runId))
             put("requestKind", kotlinx.serialization.json.JsonPrimitive(kind))
@@ -172,7 +186,7 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
             )
         }
         val safe = dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(body, listOfNotNull(platform.token))
-        dao.save(WorkspaceRecord(UUID.randomUUID().toString(), "debug_request", "Assembled request · $kind", safe.toString(), chatId, runId))
+        saveRequestHistory(chatId, WorkspaceRecord(UUID.randomUUID().toString(), "debug_request", "Assembled request · $kind", safe.toString(), chatId, runId))
     }
 
     suspend fun synthesisCheckpoint(id: String): kotlinx.serialization.json.JsonObject? =

@@ -185,6 +185,46 @@ class ChatViewModelStartupTest {
         coVerify(exactly = 0) { repository.createDraftChat(any(), any(), any(), any(), any(), any()) }
     }
 
+    @Test fun startupPrivacyLocksAnAutosavedDraftAndSurvivesModeChanges() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(chatId = 0, startup = true)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        model.question.edit { append("Keep my draft") }
+        Snapshot.sendApplyNotifications()
+        advanceTimeBy(300)
+        runCurrent()
+        withTimeout(5_000) { model.chatRoom.first { it.id == 7 } }
+        model.setStartupPrivacy(true)
+        runCurrent()
+        assertTrue(model.startupSelection.value.privacySelected)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        coVerify { repository.configureEmptyChat(match { it.id == 7 && it.privacyModeLocked }, any()) }
+        model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.MULTI_CHAT)
+        runCurrent()
+        model.setStartupPrivacy(false)
+        assertTrue(model.startupSelection.value.privacySelected)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        assertEquals("Keep my draft", model.question.text.toString())
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun temporaryChatDoesNotSelectPrivacyAndPrivacyCanBeEnabledIndependently() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(chatId = 0, startup = true)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        coEvery { repository.updateTemporary(any(), true) } answers { firstArg<ChatRoomV2>().copy(isTemporary = true) }
+        model.setTemporary(true)
+        runCurrent()
+        assertTrue(model.chatRoom.value.isTemporary)
+        assertFalse(model.startupSelection.value.privacySelected)
+        model.setStartupPrivacy(true)
+        assertTrue(model.chatRoom.value.isTemporary)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        model.setStartupPrivacy(false)
+        assertFalse(model.chatRoom.value.privacyModeLocked)
+        assertTrue(model.chatRoom.value.isTemporary)
+    }
+
     @Test fun startupDoesNotReplaceADeletedLastProfileAndKeepsTheDraftOnSend() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(chatId = 0, startup = true, testFeatures = features.copy(lastChatProfileUids = listOf("deleted-profile")))

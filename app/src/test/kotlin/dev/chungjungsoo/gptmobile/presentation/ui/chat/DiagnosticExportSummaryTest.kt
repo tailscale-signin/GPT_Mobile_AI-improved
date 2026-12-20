@@ -9,6 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticExportSummaryTest {
+    @Test fun restrictedStatusDoesNotSuggestRestartingLoggingOrResumingPrivateContent() {
+        val summary = diagnosticExportSummary(manifest(stage("privacy_state", "COMPLETED", 1)))
+        assertTrue(summary.contains("Privacy status only"))
+        assertFalse(summary.contains("Resume"))
+        assertFalse(summary.contains("Enable"))
+        assertTrue(diagnosticExportSummary(manifest(stage("privacy_state", "FAILED", 0))).contains("could not be captured"))
+    }
+
     @Test fun protectedLimitsExplainWhyTheSameCaptureWillNotRecoverOmittedPayloads() {
         val limited = buildJsonObject {
             put("id", "workspace")

@@ -376,7 +376,10 @@ fun NavGraphBuilder.newChatNavigation(navController: NavHostController, revealOr
             val parentEntry = remember(entry) { navController.getBackStackEntry(Route.NEW_CHAT_FLOW) }
             val model: NewChatViewModel = hiltViewModel(parentEntry)
             val features by model.features.collectAsStateWithLifecycle()
+            val privacySelected by model.privacySelected.collectAsStateWithLifecycle()
             NewChatTypeScreen(
+                privacySelected = privacySelected,
+                onPrivacyChanged = model::setPrivacyMode,
                 features = features,
                 revealOrigin = revealOrigin(),
                 onBack = { navController.navigateUp() },

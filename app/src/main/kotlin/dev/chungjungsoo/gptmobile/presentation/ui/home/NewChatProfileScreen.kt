@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -64,12 +63,13 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.readiness.ConfiguredInferenceRoute
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ProfileLabelChip
 import dev.chungjungsoo.gptmobile.presentation.common.ProfileSearchField
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayModelPreparationContent
-import dev.chungjungsoo.gptmobile.presentation.ui.setting.PrivacyModePanel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 
@@ -254,78 +254,19 @@ internal fun NewChatProfileScreen(
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                     },
-                    actions = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Private chat", style = MaterialTheme.typography.labelSmall)
-                            Checkbox(
-                                checked = privacySelected,
-                                onCheckedChange = viewModel::setPrivacyMode,
-                                enabled = !creating && (privacy.enabled || privacySelected),
-                                modifier = Modifier.testTag("new_chat_privacy_mode")
-                            )
-                        }
-                    },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
                 )
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Text(
-                        if (privacySelected) {
-                            "Privacy will be permanent for this conversation and every selected AI profile, including after restart. Turning it off in Options will not unlock saved private chats."
-                        } else {
-                            "Select Private chat to protect this conversation permanently. New conversations start with this choice off."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("new_chat_privacy_scope")
+                    NewChatPrivacyControl(
+                        selected = privacySelected,
+                        enabled = !creating,
+                        onChanged = viewModel::setPrivacyMode,
+                        tag = "new_chat_privacy_mode",
+                        onSettings = { privacySettingsOpen = true }
                     )
-                    if (!privacy.enabled) {
-                        Text(
-                            if (privacySelected) {
-                                "Enable Privacy Mode in Options again to create this private conversation, or explicitly clear Private chat."
-                            } else {
-                                "Enable Privacy Mode in Options to make Private chat available."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (privacySelected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = { privacySettingsOpen = true }, modifier = Modifier.testTag("privacy_profile_settings")) { Text("Privacy options") }
-                    if (privacyUpdates.saving) Text("Saving privacy options…", style = MaterialTheme.typography.bodySmall)
-                    if (privacyUpdates.failed) {
-                        Text("Privacy options could not be saved. Review availability and retry.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { viewModel.retryPrivacySave() }, enabled = !privacyUpdates.saving, modifier = Modifier.testTag("new_chat_privacy_retry")) {
-                            Text("Retry saving")
-                        }
-                    }
-                    if (privacySelected) {
-                        Text("Profile privacy checks", style = MaterialTheme.typography.titleSmall)
-                        val counts = privacyDecisions.values.groupingBy { it.status }.eachCount()
-                        Text(
-                            listOf(
-                                "${counts[PrivacyProfileEligibility.Status.AVAILABLE] ?: 0} verified",
-                                "${counts[PrivacyProfileEligibility.Status.CHECKING] ?: 0} checking",
-                                "${counts[PrivacyProfileEligibility.Status.NOT_VERIFIED] ?: 0} not verified",
-                                "${counts[PrivacyProfileEligibility.Status.INCOMPATIBLE] ?: 0} incompatible"
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.testTag("privacy_profile_counts")
-                        )
-                        Text(
-                            if (privacy.requireVerifiedRetention) {
-                                "Every enabled profile is selectable. Sending requires on-device inference or a verified destination."
-                            } else {
-                                "Every enabled profile is selectable. For unverified providers, text is masked locally and the provider’s retention policy applies."
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { privacyRefresh++ }, enabled = !privacyChecking, modifier = Modifier.testTag("privacy_profiles_recheck")) {
-                                Text(if (privacyChecking) "Checking profiles…" else "Recheck profiles")
-                            }
-                        }
-                    }
                     ProfileSearchField(query, { query = it }, Modifier.testTag("new_chat_search"))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProfileFilter.entries.forEach { option ->
@@ -396,6 +337,42 @@ internal fun NewChatProfileScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (privacySelected || privacyUpdates.saving || privacyUpdates.failed) {
+                item(key = "privacy_status") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (privacyUpdates.saving) Text("Saving privacy options…", style = MaterialTheme.typography.bodySmall)
+                        if (privacyUpdates.failed) {
+                            Text("Privacy options could not be saved. Review the default and retry.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { viewModel.retryPrivacySave() }, enabled = !privacyUpdates.saving, modifier = Modifier.testTag("new_chat_privacy_retry")) {
+                                Text("Retry saving")
+                            }
+                        }
+                        if (privacySelected) {
+                            Text("Profile privacy checks", style = MaterialTheme.typography.titleSmall)
+                            val counts = privacyDecisions.values.groupingBy { it.status }.eachCount()
+                            Text(
+                                listOf(
+                                    "${counts[PrivacyProfileEligibility.Status.AVAILABLE] ?: 0} verified",
+                                    "${counts[PrivacyProfileEligibility.Status.CHECKING] ?: 0} checking",
+                                    "${counts[PrivacyProfileEligibility.Status.NOT_VERIFIED] ?: 0} not verified",
+                                    "${counts[PrivacyProfileEligibility.Status.INCOMPATIBLE] ?: 0} incompatible"
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("privacy_profile_counts")
+                            )
+                            Text(
+                                "You can open a local draft with any enabled profile. Sending requires on-device inference or a verified destination.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { privacyRefresh++ }, enabled = !privacyChecking, modifier = Modifier.testTag("privacy_profiles_recheck")) {
+                                    Text(if (privacyChecking) "Checking profiles…" else "Recheck profiles")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (kind == NewChatType.SINGLE || kind == NewChatType.RESEARCH) {
                 item(key = "profile_recommendations") {
                     Column {
@@ -540,14 +517,7 @@ internal fun NewChatProfileScreen(
             }
         }
     }
-    if (privacySettingsOpen) {
-        dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet(onDismissRequest = { privacySettingsOpen = false }) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                TextButton(onClick = { privacySettingsOpen = false }, modifier = Modifier.align(Alignment.End)) { Text("Done") }
-                PrivacyModePanel()
-            }
-        }
-    }
+    if (privacySettingsOpen) NewChatPrivacyOptions { privacySettingsOpen = false }
     if (optionsOpen) {
         dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet(onDismissRequest = { optionsOpen = false }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

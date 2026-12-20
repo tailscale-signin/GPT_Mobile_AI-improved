@@ -132,15 +132,10 @@ internal class PrivacyComparisonProviderBinding(
                             PrivateLocalToolSession(store, input.profile, input.turns, emptyList()) { turns, target ->
                                 input.validate(target, turns)
                                 validate()
-                                if (policy.requireVerifiedRetention || store.verifier.verify(target).route != null) {
-                                    input.route("STRICT_PRIVATE_TEXT")
-                                    PrivateInferenceSession.synthetic(store.verifier, store, target, turns, constraints, input) { "" }
-                                } else {
-                                    input.route("MASKED_TEXT")
-                                    maskedSyntheticProviderSession(store, target, turns, input) { masked, maskedProfile ->
-                                        openProvider(masked, maskedProfile, constraints)
-                                    }
-                                }
+                                // Use the same dispatch verification as a real private conversation,
+                                // including when an older preference allowed masking alone.
+                                input.route("STRICT_PRIVATE_TEXT")
+                                PrivateInferenceSession.synthetic(store.verifier, store, target, turns, constraints, input) { "" }
                             }
                         } else {
                             input.route(if (local) "LOCAL" else "ORDINARY_TEXT")

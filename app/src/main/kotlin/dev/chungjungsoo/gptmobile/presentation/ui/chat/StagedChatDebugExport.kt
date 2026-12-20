@@ -20,11 +20,13 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentRedactor
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSource
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportGate
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportMemory
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticIncidentEnvelope
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticLogSnapshot
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStageSink
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticValueProjector
+import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalRuntimeIncidentHistory
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCapture
@@ -43,13 +45,22 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
+internal fun ChatRoomV2.diagnosticScope() = DiagnosticExportScope(id, createdAt, isTemporary, privacyModeEnabled, privacyModeLocked)
+
 internal fun diagnosticCaptureIdentity(
-    chatId: Int,
+    owner: DiagnosticExportScope,
     fullHistory: Boolean = false,
     contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED
-): String = "${BuildConfig.APPLICATION_ID}:$chatId:${BuildConfig.APP_COMMIT}:staged-v5:${contentMode.captureIdentity}" + if (fullHistory) "" else "-summary"
+): String = "${BuildConfig.APPLICATION_ID}:${owner.captureKey}:${BuildConfig.APP_COMMIT}:staged-v6:${contentMode.captureIdentity}" + if (fullHistory) "" else "-summary"
 
-/** UI snapshots are small references; history comes from bounded database/file producers. */
+internal fun diagnosticResumeTarget(directory: File, owner: DiagnosticExportScope, contentMode: DiagnosticContentMode): Triple<String, String, Boolean>? {
+    if (owner.temporary || owner.restricted && contentMode == DiagnosticContentMode.REDACTED) return null
+    return listOf(false, true).firstNotNullOfOrNull { full ->
+        val identity = diagnosticCaptureIdentity(owner, full, contentMode)
+        StagedDiagnosticCapture.findResumableSession(directory, identity)?.let { Triple(it, identity, full) }
+    }
+}
+
 /** Select the existing bounded mode before history allocation on constrained ART heaps. */
 internal fun diagnosticCaptureUsesReducedMemory(requested: Boolean, memory: DiagnosticExportMemory): Boolean = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.reduced(requested, memory)
 
@@ -69,24 +80,31 @@ internal suspend fun writeStagedChatDiagnostics(
     fullHistory: Boolean = false,
     workspace: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository? = null,
     contentMode: DiagnosticContentMode = DiagnosticContentMode.REDACTED,
+    forensicConsent: ForensicExportConsent? = null,
     memorySampler: () -> DiagnosticExportMemory = AndroidDiagnosticExportMemory::sample,
     stillAuthorized: () -> Unit
 ): DiagnosticCaptureResult = DiagnosticExportGate.run {
     withContext(Dispatchers.IO) {
         val guard = DiagnosticCaptureStorage.guard(room.id)
-        val workDirectory = if (room.isTemporary) File(context.cacheDir, "temporary-diagnostic-capture-${UUID.randomUUID()}") else DiagnosticCaptureStorage.directory(context, room.id)
-        val resumed = if (resume && !room.isTemporary) {
-            listOf(false, true).firstNotNullOfOrNull { full ->
-                // A default export must never resume a previously consented forensic
-                // capture. Content policy is frozen with the resumable source identity.
-                val candidate = diagnosticCaptureIdentity(room.id, full, contentMode)
-                StagedDiagnosticCapture.findResumableSession(workDirectory, candidate)?.let { Triple(it, candidate, full) }
-            } ?: error("No unfinished diagnostic capture is available for this conversation.")
+        guard()
+        stillAuthorized()
+        val owner = room.diagnosticScope()
+        require(owner.chatId > 0) { "Open a saved conversation before exporting diagnostics." }
+        val metadataOnly = owner.restricted && contentMode == DiagnosticContentMode.REDACTED
+        val transientCapture = room.isTemporary || metadataOnly
+        val workDirectory = if (transientCapture) File(DiagnosticCaptureStorage.transientDirectory(context, room.id), UUID.randomUUID().toString()) else DiagnosticCaptureStorage.directory(context, room.id)
+        val resumed = if (resume) {
+            checkNotNull(diagnosticResumeTarget(workDirectory, owner, contentMode)) { "No matching unfinished diagnostic capture is available." }
         } else {
             null
         }
-        val includeHistory = resumed?.third ?: fullHistory
-        val identity = resumed?.second ?: diagnosticCaptureIdentity(room.id, includeHistory, contentMode)
+        if (contentMode == DiagnosticContentMode.FULL_FORENSIC) {
+            checkNotNull(forensicConsent) { "Confirm the forensic export before collecting original content." }.consume(owner, resumed?.first)
+        } else {
+            check(forensicConsent == null)
+        }
+        val includeHistory = !metadataOnly && (resumed?.third ?: fullHistory)
+        val identity = resumed?.second ?: diagnosticCaptureIdentity(owner, includeHistory, contentMode)
         var sessionDirectory: File? = null
         val initialMemory = memorySampler()
         val useReducedMemory = diagnosticCaptureUsesReducedMemory(reducedMemory, initialMemory)
@@ -106,8 +124,8 @@ internal suspend fun writeStagedChatDiagnostics(
                 val finish: () -> Unit = { dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace.end(trace) }
                 finish
             },
-            resumable = !room.isTemporary,
-            deferArchiveHandoff = !room.isTemporary,
+            resumable = !transientCapture,
+            deferArchiveHandoff = !transientCapture,
             cooperativeHeapRecovery = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy.cooperative(initialMemory, useReducedMemory),
             releaseOptionalCaches = {
                 dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("diagnostic_export")
@@ -119,7 +137,7 @@ internal suspend fun writeStagedChatDiagnostics(
         // A single measured source row may exceed one JSONL record; redact it once, then chunk.
         val maximumSourceCharacters = if (useReducedMemory) 256 * 1024 else 1024 * 1024
         val json = Json { encodeDefaults = true }
-        val redactor = DiagnosticContentRedactor(contentMode, profiles.mapNotNull { it.token })
+        val redactor = DiagnosticContentRedactor(contentMode, if (metadataOnly) emptyList() else profiles.mapNotNull { it.token })
         // Never retain full forensic text. Reuse is local to this capture and cannot skip protected-source checks.
         val redactionReuse = if (contentMode == DiagnosticContentMode.REDACTED) {
             dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticRedactionReuse(
@@ -602,12 +620,13 @@ internal suspend fun writeStagedChatDiagnostics(
                 evidence = false
             )
         }
+        val approvedStages = owner.captureStages(stages, BuildConfig.VERSION_CODE, forensicConsent != null) { AppLogRecorder.privateSessionActive }
         try {
             authorized()
             val session = resumed?.first
             if (session != null) sessionDirectory = File(workDirectory, "diagnostic-capture-checkpoints/$session")
             val result = session?.let { StagedDiagnosticCapture.pendingArchive(workDirectory, identity, it) }
-                ?: StagedDiagnosticCapture.capture(workDirectory, identity, stages, options, session)
+                ?: StagedDiagnosticCapture.capture(workDirectory, identity, approvedStages, options, session)
             authorized()
             check(destinationDirectory.mkdirs() || destinationDirectory.isDirectory)
             val share = DiagnosticArchiveBundle.prepare(result, listOf(workDirectory, destinationDirectory), guard = ::authorized)
@@ -621,7 +640,7 @@ internal suspend fun writeStagedChatDiagnostics(
                 authorized()
                 check(partial.renameTo(destination)) { "Unable to publish diagnostic archive" }
                 publishedFile = destination
-                if (room.isTemporary) result.file.delete() else StagedDiagnosticCapture.acknowledgeArchiveHandoff(workDirectory, result, retainArchive = true)
+                if (transientCapture) result.file.delete() else StagedDiagnosticCapture.acknowledgeArchiveHandoff(workDirectory, result, retainArchive = true)
                 share.copy(file = destination)
             } finally {
                 partial.delete()
@@ -641,7 +660,7 @@ internal suspend fun writeStagedChatDiagnostics(
                     workDirectory.listFiles().orEmpty().filter { it.isFile && session.name in it.name }.forEach { it.delete() }
                 }
             }
-            if (room.isTemporary) workDirectory.deleteRecursively()
+            if (transientCapture) workDirectory.deleteRecursively()
             if (invalidation != null) throw invalidation
         }
     }

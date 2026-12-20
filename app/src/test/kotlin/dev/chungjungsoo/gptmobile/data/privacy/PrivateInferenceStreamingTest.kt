@@ -56,6 +56,50 @@ class PrivateInferenceStreamingTest {
     }
 
     @Test
+    fun privateRouteMasksSystemAndEveryHistoryRoleBeforeSerialization() = runBlocking {
+        val fixture = Fixture(withHistory = true)
+        fixture.serve({ exchange, token ->
+            exchange.startStream()
+            exchange.responseBody.use { it.write((frame(token) + "data: [DONE]\n\n").toByteArray()) }
+        }) {
+            val events = fixture.events()
+            assertEquals(ProviderEvent.Completed, events.last())
+            assertEquals(SECRET, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+            val body = requireNotNull(fixture.wire)
+            assertFalse(body.toString().contains(SECRET))
+            assertFalse(body.containsKey("tools"))
+            val messages = (body.getValue("messages") as JsonArray).map { it.jsonObject }
+            assertEquals(listOf("system", "user", "assistant", "user"), messages.map { it.getValue("role").jsonPrimitive.content })
+            val marker = messages.last().getValue("content").jsonPrimitive.content.removePrefix("value=")
+            assertTrue(marker.startsWith("[PRIVATE_"))
+            assertTrue(messages.all { marker in it.getValue("content").jsonPrimitive.content })
+        }
+    }
+
+    @Test
+    fun ineligibleDecisionCannotDispatchEvenWhenARouteIsPresent() = runBlocking {
+        val fixture = Fixture(eligible = false)
+        fixture.serve({ _, _ -> error("Unexpected private transmission") }) {
+            val failure = fixture.events().filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("PRIVACY_PROVIDER_INELIGIBLE", failure.errorCode)
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+            assertEquals(0, fixture.calls.get())
+        }
+    }
+
+    @Test
+    fun privateRouteRejectsChangedMaskedPayloadBeforeSendingAnyBytes() = runBlocking {
+        val fixture = Fixture()
+        fixture.modifyWire = { it.replace("\"messages\"", "\"tools\"") }
+        fixture.serve({ _, _ -> error("Unexpected private transmission") }) {
+            val failure = fixture.events().filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("DISPATCH_POLICY_CHANGED", failure.errorCode)
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+            assertEquals(0, fixture.calls.get())
+        }
+    }
+
+    @Test
     fun verifiedCloudRoutePublishesOnlyRestoredTextBeforeUpstreamCompletion() = runBlocking {
         val gate = CountDownLatch(1)
         val fixture = Fixture()
@@ -138,8 +182,37 @@ class PrivateInferenceStreamingTest {
     }
 
     @Test
+    fun privateGatewayMustBindTheSelectedModelAndProviderWithoutAmbiguousOrLegacyMetadata() {
+        val profile = PlatformV2(uid = "local", name = "Local", compatibleType = ClientType.LLAMA, model = "selected", apiUrl = "http://127.0.0.1:8090/v1")
+        val binding = "a".repeat(64)
+        val catalog = Json.parseToJsonElement("""{"protocol":"private-local-text-v2","models":["selected"],"bindings":{"selected":"$binding"},"provider_kind":"LLAMA"}""").jsonObject
+        val route = requireNotNull(VerifiedPrivateRoute.gatewayRoute(profile, catalog))
+        assertEquals(binding, route.gatewayBinding)
+        assertEquals("http://127.0.0.1:8090/gateway/privacy/inference", route.url)
+        for (replacement in listOf(
+            "provider_kind" to JsonPrimitive("OLLAMA"),
+            "protocol" to JsonPrimitive("private-local-text-v1"),
+            "models" to JsonArray(listOf(JsonPrimitive("selected"), JsonPrimitive("selected"))),
+            "bindings" to JsonObject(mapOf("other" to JsonPrimitive(binding))),
+            "bindings" to JsonObject(mapOf("selected" to JsonPrimitive("invalid")))
+        )) {
+            assertEquals(null, VerifiedPrivateRoute.gatewayRoute(profile, JsonObject(catalog + replacement)))
+        }
+    }
+
+    @Test
+    fun ordinaryGatewayPathCannotReceivePrivateInference() = runBlocking {
+        val fixture = Fixture(ClientType.LLAMA, routePath = "/v1/chat/completions")
+        fixture.serve({ _, _ -> error("The ordinary route cannot receive a private prompt") }) {
+            val failure = fixture.events().filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("PRIVACY_PROVIDER_INELIGIBLE", failure.errorCode)
+            assertEquals(0, fixture.calls.get())
+        }
+    }
+
+    @Test
     fun gatewayCompletionContractIsExplicitlyBufferedAndRestoresWithTheSameProof() = runBlocking {
-        val fixture = Fixture(ClientType.LLAMA)
+        val fixture = Fixture(ClientType.LLAMA, routePath = VerifiedPrivateRoute.GATEWAY_PATH)
         fixture.serve({ exchange, token ->
             val bytes = JsonObject(mapOf("text" to JsonPrimitive("Answer: $token"))).toString().toByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
@@ -161,6 +234,7 @@ class PrivateInferenceStreamingTest {
                 val fixture = Fixture(kind, requestRole = role, routePath = VerifiedPrivateRoute.GATEWAY_PATH)
                 fixture.serve({ exchange, token ->
                     assertEquals(if (kind == ClientType.OPENAI) null else expected, exchange.requestHeaders.getFirst("X-Melo-Workload"))
+                    assertEquals(if (kind == ClientType.OPENAI) null else "a".repeat(64), exchange.requestHeaders.getFirst(VerifiedPrivateRoute.GATEWAY_HEADER))
                     if (kind == ClientType.OPENAI) {
                         exchange.startStream()
                         exchange.responseBody.use { it.write((frame("Answer: $token") + "data: [DONE]\n\n").toByteArray()) }
@@ -240,7 +314,9 @@ class PrivateInferenceStreamingTest {
         private val input: String = "value=$SECRET",
         categories: Set<PrivacyCategory> = setOf(PrivacyCategory.CUSTOM),
         private val requestRole: String? = null,
-        private val routePath: String = "/"
+        private val routePath: String = "/",
+        private val withHistory: Boolean = false,
+        private val eligible: Boolean = true
     ) {
         private val store = mockk<PrivacyModeStore>()
         private val verifier = mockk<PrivacyProviderVerifier>()
@@ -254,6 +330,7 @@ class PrivateInferenceStreamingTest {
         var wire: JsonObject? = null
         var configRevision = ""
         var routingAllowed = true
+        var modifyWire: (String) -> String = { it }
 
         init {
             every { store.effectiveSnapshot(true) } answers { state }
@@ -266,10 +343,11 @@ class PrivateInferenceStreamingTest {
             coEvery { preparation.prepareQueued(any(), any(), any(), any()) } coAnswers {
                 proof = requireNotNull(currentCoroutineContext()[PrivateDispatchContext])
                 val config = secondArg<ProviderRequestConfig>()
+                assertFalse(config.allowToolRequests)
                 configRevision = config.permissionRevision
                 requireNotNull(currentCoroutineContext()[RequestAuthorizationGuard]).validate()
                 finalWireReceipt = requireNotNull(proof).validate(firstArg(), config.permissionRevision)
-                firstArg<String>()
+                modifyWire(firstArg())
             }
         }
 
@@ -286,9 +364,23 @@ class PrivateInferenceStreamingTest {
             }
             server.start()
             val url = "http://127.0.0.1:${server.address.port}$routePath"
-            val profile = PlatformV2(uid = "verified", name = "Private fixture", compatibleType = kind, model = "fixture", apiUrl = url)
-            coEvery { verifier.verify(profile) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(true, "Verified fixture"), VerifiedPrivateRoute(url, kind))
-            session = PrivateInferenceSession(verifier, store, profile, listOf(ConversationTurn(MessageV2(content = input, platformType = null), null, true)), RequestConstraints(requestRole = requestRole)) { "" }
+            val local = kind == ClientType.LLAMA || kind == ClientType.OLLAMA
+            val profile = PlatformV2(
+                uid = "verified",
+                name = "Private fixture",
+                compatibleType = kind,
+                model = "fixture",
+                apiUrl = if (local) url.removeSuffix(routePath) else url,
+                systemPrompt = if (withHistory) "system $SECRET" else null
+            )
+            val route = if (local) VerifiedPrivateRoute(url, kind, model = profile.model, gatewayBinding = "a".repeat(64)) else VerifiedPrivateRoute(url, kind)
+            coEvery { verifier.verify(profile) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(eligible, "Fixture"), route)
+            fun message(text: String) = MessageV2(content = text, platformType = null)
+            val turns = buildList {
+                if (withHistory) add(ConversationTurn(message("question $SECRET"), message("answer $SECRET"), false))
+                add(ConversationTurn(message(input), null, true))
+            }
+            session = PrivateInferenceSession(verifier, store, profile, turns, RequestConstraints(requestRole = requestRole)) { "" }
             try {
                 block()
             } finally {

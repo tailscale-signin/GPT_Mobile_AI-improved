@@ -46,10 +46,10 @@ class PrivacyModeStoreTest {
     }
 
     @Test
-    fun verifiedRetentionSurvivesRestartAndInvalidatesPreparedPrivateDispatch() {
+    fun privateDispatchAlwaysRequiresVerificationEvenAfterRestoringLegacyOptOut() {
         val fixture = Fixture()
         val initial = fixture.store.effectiveSnapshot(true)
-        assertFalse(initial.requireVerifiedRetention)
+        assertTrue(initial.requireVerifiedRetention)
         fixture.store.requestVerifiedRetention(true)
         val strict = fixture.store.effectiveSnapshot(true)
         assertTrue(strict.requireVerifiedRetention)
@@ -59,7 +59,7 @@ class PrivacyModeStoreTest {
         fixture.store.requestVerifiedRetention(false)
         fixture.awaitUpdates()
         val restored = fixture.recreate().effectiveSnapshot(true)
-        assertFalse(restored.requireVerifiedRetention)
+        assertTrue(restored.requireVerifiedRetention)
         assertTrue(restored.revision > strict.revision)
     }
 

@@ -194,7 +194,7 @@ class SharedMultiChatCreationTest {
                     firstArg<(AppFeatureSettings) -> AppFeatureSettings>().invoke(features).also { features = it }
                 }
                 coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns
-                    ChatRoomV2(id = 64, title = "Research Chat", enabledPlatform = listOf(profile.uid))
+                    ChatRoomV2(id = 64, title = "Research Chat", enabledPlatform = listOf(profile.uid), privacyModeLocked = true)
                 val refresh = backgroundScope.launch { fixture.model.checkPrivacyProfiles(listOf(profile)) }
                 runCurrent()
                 assertEquals(PrivacyProfileEligibility.Status.CHECKING, fixture.model.privacyDecision(profile).status)
@@ -344,7 +344,8 @@ class SharedMultiChatCreationTest {
             val observer = backgroundScope.launch { viewModel.profiles.collect {} }
             runCurrent()
             viewModel.chooseSuggestedProfile(profile.uid, false)
-            assertEquals(listOf(profile.uid), viewModel.selectedUids.value)
+            assertTrue(viewModel.selectedUids.value.isEmpty())
+            assertTrue(viewModel.error.value.orEmpty().contains("privacy requirements"))
             coEvery { verifier.verify(profile) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(true, "Verified"))
             viewModel.checkPrivacyProfiles(listOf(profile))
             viewModel.chooseSuggestedProfile(profile.uid, false)
@@ -353,7 +354,7 @@ class SharedMultiChatCreationTest {
             viewModel.checkPrivacyProfiles(listOf(profile))
             viewModel.chooseSuggestedProfile(profile.uid, false)
             assertEquals(listOf(profile.uid), viewModel.selectedUids.value)
-            assertTrue(viewModel.error.value.isNullOrEmpty())
+            assertTrue(viewModel.error.value.orEmpty().contains("privacy requirements"))
             observer.cancel()
         } finally {
             store.clear()
@@ -531,25 +532,28 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun privacyAvailabilityDoesNotSelectPrivacyForANewChat() = runTest {
+    fun freshChatUsesTheConfiguredDefaultButExplicitOffOverridesIt() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
             val profile = PlatformV2(uid = "p", name = "Profile")
-            val fixture = privacyFixture(listOf(profile), handle = SavedStateHandle(mapOf("new_chat_type" to NewChatType.SINGLE.name, "new_chat_uids" to listOf(profile.uid))))
+            val handle = SavedStateHandle(mapOf("new_chat_type" to NewChatType.SINGLE.name, "new_chat_uids" to listOf(profile.uid)))
+            val fixture = privacyFixture(listOf(profile), handle = handle)
             store.put("ordinary", fixture.model)
-            coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
-            coEvery { fixture.settings.providerActivationRequired(any()) } returns false
-            coEvery { fixture.settings.mutateFeatureSettings(any()) } returns AppFeatureSettings()
-            coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns ChatRoomV2(id = 12, title = "Ordinary")
-
-            assertTrue(fixture.model.privacyState.value.enabled)
+            assertTrue(fixture.model.privacySelected.value)
+            fixture.model.setPrivacyMode(false)
             assertFalse(fixture.model.privacySelected.value)
-            fixture.model.start {}
+            val restored = privacyFixture(listOf(profile), handle = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) }))
+            store.put("restored", restored.model)
+            assertFalse(restored.model.privacySelected.value)
+            coEvery { restored.settings.fetchPlatformV2s() } returns listOf(profile)
+            coEvery { restored.settings.providerActivationRequired(any()) } returns false
+            coEvery { restored.settings.mutateFeatureSettings(any()) } returns AppFeatureSettings()
+            coEvery { restored.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns ChatRoomV2(id = 12, title = "Ordinary")
+            restored.model.start {}
             runCurrent()
-
-            assertTrue(fixture.model.error.value.isNullOrEmpty())
-            coVerify(exactly = 1) { fixture.chats.createDraftChat(listOf("p"), ConversationMode.STANDARD, "New Chat", "p", null, false) }
+            assertTrue(restored.model.error.value.isNullOrEmpty())
+            coVerify(exactly = 1) { restored.chats.createDraftChat(listOf("p"), ConversationMode.STANDARD, "New Chat", "p", null, false) }
             verify(exactly = 0) { fixture.privacy.requestEnabled(any()) }
         } finally {
             store.clear()
@@ -559,34 +563,58 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun privateChoiceSurvivesSavedStateAndUnavailableOptionsNeverSilentlyDowngradeIt() = runTest {
+    fun perChatPrivacyWorksWithDefaultOffAndSurvivesRestoration() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
             val profile = PlatformV2(uid = "p", name = "Profile")
-            val first = privacyFixture(listOf(profile), listOf(profile.uid), privateChat = false)
+            val first = privacyFixture(listOf(profile), listOf(profile.uid), privateChat = false, privacyAvailable = false)
             store.put("first", first.model)
             first.model.setPrivacyMode(true)
             val restoredState = SavedStateHandle(first.handle.keys().associateWith { first.handle.get<Any?>(it) })
             val restored = privacyFixture(listOf(profile), privacyAvailable = false, handle = restoredState)
             store.put("restored", restored.model)
-
             assertTrue(restored.model.privacySelected.value)
             assertEquals(listOf(profile.uid), restored.model.selectedUids.value)
+            coEvery { restored.settings.fetchPlatformV2s() } returns listOf(profile)
+            coEvery { restored.settings.providerActivationRequired(any()) } returns false
+            coEvery { restored.settings.mutateFeatureSettings(any()) } returns AppFeatureSettings()
+            coEvery { restored.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns
+                ChatRoomV2(id = 42, title = "Private", privacyModeLocked = true)
             var opened = false
             restored.model.start { opened = true }
             runCurrent()
-            assertFalse(opened)
-            assertTrue(restored.model.error.value.orEmpty().contains("Options"))
-            assertTrue(restored.model.privacySelected.value)
-            coVerify(exactly = 0) { restored.chats.createDraftChat(any(), any(), any(), any(), any(), any()) }
-
-            restored.model.setPrivacyMode(false)
-            assertFalse(restored.model.privacySelected.value)
-            restored.model.setPrivacyMode(true)
-            assertFalse(restored.model.privacySelected.value)
-            assertTrue(restored.model.error.value.orEmpty().contains("Options"))
+            assertTrue(opened)
+            coVerify(exactly = 1) { restored.chats.createDraftChat(listOf("p"), ConversationMode.STANDARD, "New Chat", "p", null, true) }
+            verify(exactly = 0) { first.privacy.requestEnabled(any()) }
             verify(exactly = 0) { restored.privacy.requestEnabled(any()) }
+        } finally {
+            store.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun missingPrivateLockNeverOpensAnOrdinaryChat() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            val profile = PlatformV2(uid = "p", name = "Profile")
+            val fixture = privacyFixture(listOf(profile), listOf(profile.uid))
+            store.put("private", fixture.model)
+            coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
+            coEvery { fixture.settings.providerActivationRequired(any()) } returns false
+            coEvery { fixture.settings.mutateFeatureSettings(any()) } returns AppFeatureSettings()
+            coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns ChatRoomV2(id = 7, title = "Unlocked")
+            coEvery { fixture.chats.deleteChatsV2(any()) } returns Unit
+            var opened = false
+            fixture.model.start { opened = true }
+            runCurrent()
+            assertFalse(opened)
+            assertTrue(fixture.model.privacySelected.value)
+            assertTrue(fixture.model.error.value.orEmpty().contains("lock"))
+            coVerify { fixture.chats.deleteChatsV2(match { it.single().id == 7 }) }
         } finally {
             store.clear()
             runCurrent()
@@ -671,7 +699,7 @@ class SharedMultiChatCreationTest {
             coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
             coEvery { fixture.settings.providerActivationRequired(any()) } returns false
             coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns
-                ChatRoomV2(id = 42, title = "New Chat", enabledPlatform = listOf(profile.uid))
+                ChatRoomV2(id = 42, title = "New Chat", enabledPlatform = listOf(profile.uid), privacyModeLocked = true)
             coEvery { fixture.settings.mutateFeatureSettings(any()) } returns AppFeatureSettings()
 
             val refresh = backgroundScope.launch { fixture.model.checkPrivacyProfiles(listOf(profile)) }
@@ -714,7 +742,7 @@ class SharedMultiChatCreationTest {
             coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
             coEvery { fixture.verifier.verify(profile) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(false, "Account evidence revoked"))
             coEvery { fixture.settings.providerActivationRequired(any()) } returns false
-            coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns mockk(relaxed = true)
+            coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns ChatRoomV2(id = 42, title = "Private", privacyModeLocked = true)
             coEvery { fixture.settings.mutateFeatureSettings(any()) } returns AppFeatureSettings()
             var created = false
             fixture.model.start { created = true }

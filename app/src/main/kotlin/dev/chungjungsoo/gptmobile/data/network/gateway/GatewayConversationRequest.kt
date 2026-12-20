@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 /** Only application-owned messages cross the provider boundary. */
 internal class GatewayTurnRejected(val reason: Reason, cause: Throwable? = null) : IllegalStateException(reason.guidance, cause) {
     enum class Reason(val code: String, val guidance: String) {
+        PRIVACY("PRIVACY_SERVICE_UNVERIFIED", "Private chats require verified stateless inference. No Gateway job was submitted."),
         MODEL("SELECTED_MODEL_NOT_AVAILABLE", "Select a model in the Gateway profile before sending. No model request was sent."),
         OWNER("ENGINEERING_STATE_OR_INPUT_CHANGED", "Reopen the original chat and check its Gateway profile and pending jobs. No model request was sent."),
         CALLBACK("GATEWAY_UNSUPPORTED_CONTRACT", "Gateway history is unavailable and no model request was sent. Reopen the chat to reconnect.")
@@ -68,13 +69,31 @@ internal suspend fun <T> gatewayStorageOperation(operation: String, block: suspe
     }
 }
 
+/** A private conversation can use only the separately verified stateless transport.
+ * Recheck even a prebuilt request when the caller resumes or arms its command.
+ */
+private fun requireOrdinaryGatewayRoute(config: ProviderRequestConfig) {
+    if (config.gatewayConversationSync ||
+        config.requireGatewayConversation ||
+        config.gatewayExclusiveLevel != null ||
+        config.providerType in setOf("LLAMA", "OLLAMA") ||
+        config.extraHeaders.keys.any { it.startsWith("X-Gateway-", true) }
+    ) {
+        val policy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.capture()
+        policy?.requireKnownAuthority()
+        if (policy?.enabled == true) throw GatewayTurnRejected(GatewayTurnRejected.Reason.PRIVACY)
+    }
+}
+
 internal data class GatewayConversationRequest(val payload: String, val commandId: String? = null) {
     suspend fun armDispatch(config: ProviderRequestConfig) {
+        requireOrdinaryGatewayRoute(config)
         if (commandId == null) return
         config.onGatewayCommandDispatching?.invoke(commandId)
     }
 
     suspend fun beforeDispatch(config: ProviderRequestConfig) {
+        requireOrdinaryGatewayRoute(config)
         if (commandId == null) return
         currentCoroutineContext().ensureActive()
         val reserve = config.onGatewayCommandPrepared ?: throw GatewayTurnRejected(GatewayTurnRejected.Reason.CALLBACK)
@@ -101,6 +120,7 @@ internal data class GatewayConversationRequest(val payload: String, val commandI
 
 /** Add history metadata only to a gateway that explicitly supports this contract. */
 internal fun gatewayConversationRequest(serialized: String, config: ProviderRequestConfig): GatewayConversationRequest {
+    requireOrdinaryGatewayRoute(config)
     check(!config.requireGatewayConversation || config.gatewayConversationSync && gatewayStoresVisibleTurn(config) && config.onGatewayCommandPrepared != null && config.onGatewayCommandDispatching != null) {
         "GATEWAY_QUEUE_DURABILITY_REQUIRED: The original Gateway did not confirm saved conversation support. The queued turn was not dispatched."
     }

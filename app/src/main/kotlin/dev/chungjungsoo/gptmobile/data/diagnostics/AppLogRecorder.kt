@@ -97,7 +97,7 @@ object AppLogRecorder {
             queue.clear()
             coalescer.clear()
             dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiagnostics.clear()
-            if (mutableEnabled.value) mutableError.value = "Logging is paused for a temporary conversation. Toggle tracking after leaving it to restart Android log capture."
+            if (mutableEnabled.value) mutableError.value = "Logging is paused for a private or temporary conversation. Toggle tracking after leaving it to restart Android log capture."
         } else {
             if (privateSessions.remove(owner) && privateSessions.isEmpty()) {
                 // An admission can race entry after checking the enabled flag.

@@ -92,11 +92,18 @@ Protocol references: [ZDR and Safety Retention](https://openrouter.ai/docs/guide
 
 OpenAI uses stateless Chat Completions with storage disabled. Anthropic uses Messages. Google requires an independently approved Vertex OpenAI-compatible deployment and a current bearer token. The standard Gemini Developer API stays blocked. Of the bundled free routes, only the fixed anonymous OVHcloud API can use an account administrator’s exact-model approval. Automatic routers, volunteer workers, retired endpoints and routes without independently enforceable upstream privacy remain unavailable.
 
-## Require verified retention
+## Protected conversations
 
-Enable **Require verified retention** in Privacy Options to apply it to sends and retries in every locked private conversation on this device. All enabled profiles remain selectable. On-device inference stays available. A Gateway or cloud profile must pass the existing route, account and model checks before inference. When verification is unavailable, the message stays in the chat and the provider receives no conversation content. Verification can make metadata requests without sending the conversation. A change to this setting invalidates requests prepared under the previous policy.
+Choose Privacy Mode when starting a chat. Options sets the default for new
+conversations. The saved choice remains locked on existing private chats.
+Temporary Chat separately controls whether local history is kept after exit.
 
-The option starts off for existing installations. In that mode an unverified cloud profile may receive locally masked text under the provider’s own policy.
+All protected remote sends and retries require a verified destination. An
+older preference permitting masked-only fallback no longer relaxes this rule.
+Metadata checks may contact the provider before sending any conversation text.
+If verification fails, choose an eligible profile or recheck the original
+profile. An on-device model can still run locally. The phone and Windows
+Gateway must both support the same private local inference protocol.
 
 ## What is sent
 

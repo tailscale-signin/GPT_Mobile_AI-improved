@@ -267,7 +267,7 @@ name/syntax-derived relationships labelled as candidates.
 
 ## Conversation privacy and profiles
 
-Options controls availability when creating private conversations. A saved chat's
+The [new chat privacy choice](privacy-chat-selection.md) starts from the Options default. A saved chat's
 privacy authority belongs to that conversation and follows its queued work,
 provider requests, memory, speech and restoration. UI availability and profile
 selection are distinct from dispatch authorization. Check both user interaction

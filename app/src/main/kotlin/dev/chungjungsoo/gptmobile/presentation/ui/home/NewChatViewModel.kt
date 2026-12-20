@@ -62,7 +62,9 @@ class NewChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppFeatureSettings())
     val privacyState: StateFlow<PrivacyModeState> = privacyMode?.state ?: MutableStateFlow(PrivacyModeState())
     val privacyUpdates: StateFlow<PrivacySettingsSaveState> = privacyMode?.updates ?: MutableStateFlow(PrivacySettingsSaveState())
-    val privacySelected = savedStateHandle.getStateFlow("new_chat_privacy_selected", false)
+
+    // SavedStateHandle retains an explicit off choice even if the device default is on.
+    val privacySelected = savedStateHandle.getStateFlow("new_chat_privacy_selected", privacyState.value.enabled)
     private val privacySelectionRevision = AtomicLong()
     val typeName = savedStateHandle.getStateFlow("new_chat_type", "")
     internal val gatewayAvailability = combine(profiles, features, typeName) { savedProfiles, settings, type ->
@@ -170,10 +172,6 @@ class NewChatViewModel @Inject constructor(
     }
 
     fun setPrivacyMode(enabled: Boolean) {
-        if (enabled && !privacySelected.value && !privacyState.value.enabled) {
-            _error.value = "Enable Privacy Mode in Options before selecting it for this conversation."
-            return
-        }
         if (privacySelected.value == enabled) return
         privacySelectionRevision.incrementAndGet()
         privacyCheckGeneration.incrementAndGet()
@@ -355,8 +353,8 @@ class NewChatViewModel @Inject constructor(
                 val creationPrivacy = privacyMode?.snapshot()
                 val privacyLocked = privacySelected.value
                 val selectionRevision = privacySelectionRevision.get()
-                require(!privacyLocked || creationPrivacy?.enabled == true) {
-                    "Privacy Mode is unavailable in Options. Enable it again or explicitly clear Privacy for this new conversation."
+                require(!privacyLocked || creationPrivacy != null) {
+                    "Privacy protection is unavailable. This draft remains private."
                 }
                 // Opening a workspace or saving a draft does not dispatch provider or tool work.
                 // Outbound operations retain their own live privacy and permission checks.
@@ -394,6 +392,9 @@ class NewChatViewModel @Inject constructor(
                 require(selected.all { uid -> currentProfiles.firstOrNull { it.uid == uid && it.enabled } == available.first { it.uid == uid } }) {
                     "A selected AI profile changed while checking. Recheck your selection before starting."
                 }
+                require(privacyMode?.snapshot() == creationPrivacy && privacySelectionRevision.get() == selectionRevision) {
+                    "Privacy settings changed while checking. Recheck your profiles before starting."
+                }
                 if (choice == NewChatType.GITHUB) {
                     val nextRoute = "github_chat/${android.net.Uri.encode(selected.single())}?privacyLocked=$privacyLocked"
                     savedStateHandle["new_chat_finished_route"] = nextRoute
@@ -417,6 +418,9 @@ class NewChatViewModel @Inject constructor(
                         firstMessage.value.takeIf { it.isNotBlank() && choice in setOf(NewChatType.SINGLE, NewChatType.RESEARCH) },
                         privacyModeLocked = privacyLocked
                     )
+                    require(!privacyLocked || created.single().privacyModeLocked) {
+                        "The private lock could not be saved. Try again."
+                    }
                     val chatId = created.single().id
                     settings.mutateFeatureSettings {
                         if (choice == NewChatType.RESEARCH) {

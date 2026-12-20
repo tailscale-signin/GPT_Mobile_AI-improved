@@ -24,6 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,16 +35,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.presentation.common.FeatureMaturityBadge
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions
+import dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewChatTypeScreen(
+    privacySelected: Boolean,
+    onPrivacyChanged: (Boolean) -> Unit,
     features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     revealOrigin: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Unspecified,
     onBack: () -> Unit,
     onChoose: (NewChatType) -> Unit
 ) {
+    var privacyOptions by rememberSaveable { mutableStateOf(false) }
+    PrivateConversationScreenProtection(privacySelected)
+    if (privacyOptions) NewChatPrivacyOptions { privacyOptions = false }
     NewChatRevealPanel(revealOrigin) {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -61,6 +73,15 @@ internal fun NewChatTypeScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "privacy") {
+                    NewChatPrivacyControl(
+                        selected = privacySelected,
+                        enabled = true,
+                        onChanged = onPrivacyChanged,
+                        tag = "new_chat_type_privacy",
+                        onSettings = { privacyOptions = true }
+                    )
+                }
                 val options = dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes(features)
                 items(options, key = { it.name }) { option ->
                     if (option == options.firstOrNull { it.requiredPluginId != null }) {

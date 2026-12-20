@@ -1407,7 +1407,7 @@ class AgentRunCoordinator @Inject constructor(
             } catch (_: Exception) {
                 null
             }
-            persistenceAllowed?.let { allowed -> RunDiagnostics.journal?.setRunPrivacy(request.runId, isTemporary = !allowed) }
+            RunDiagnostics.journal?.setRunPrivacy(request.runId, isTemporary = locked || persistenceAllowed != true)
             currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
             request.providerWaitAuthority?.validate(settingRepository)
             researchLifecycle = prepareResearchLifecycle(request, eligibilityFailure)
@@ -1426,7 +1426,7 @@ class AgentRunCoordinator @Inject constructor(
             if (!ownsExecution) return false
             observeClaimedProviderWait()
             val gatewayHandoff = try {
-                gatewayChatSubmission?.submitIfSupported(request) { decision ->
+                gatewayChatSubmission?.takeUnless { locked }?.submitIfSupported(request) { decision ->
                     val retained = assistantMessage.timeline.filterNot { it.gatewayRoute?.runId == request.runId }
                     assistantMessage = assistantMessage.copy(timeline = retained + dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE, gatewayRoute = decision))
                     chatRepository.updateAgentMessage(assistantMessage)

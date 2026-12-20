@@ -1500,6 +1500,8 @@ interface AgentPersistenceDao :
             requireNotNull(getChatRoom(chatRoom.id)) { "This draft is no longer available." }
         }
         val configured = current.copy(
+            // An autosaved draft can be upgraded by the picker. A stale editor cannot unlock it.
+            privacyModeLocked = current.privacyModeLocked || chatRoom.privacyModeLocked,
             enabledPlatform = selected,
             activePlatform = selected,
             conversationMode = dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.normalize(chatRoom.conversationMode),

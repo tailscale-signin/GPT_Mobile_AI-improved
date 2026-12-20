@@ -138,11 +138,15 @@ class Admission:
             await JSONResponse({"error": {"code": code}}, status_code=status, headers={"Cache-Control": "no-store", "X-Gateway-Admission-Error": code})(scope, receive, send)
         pairs = [(k.decode("latin1").lower(), v.decode("latin1")) for k, v in scope.get("headers", [])]
         sensitive = {"host", "origin", "authorization", "tailscale-user-login", "x-gateway-csrf", "x-gateway-management",
-                     "x-gateway-profile-id", "x-gateway-profile-name-base64", "x-gateway-conversation-retention",
+                     "x-melo-private-route", "x-gateway-profile-id", "x-gateway-profile-name-base64", "x-gateway-conversation-retention",
                      "x-gateway-installation-id", "x-gateway-principal-id", "idempotency-key", "x-gateway-control-principal"}
         if any(sum(k == name for k, _ in pairs) > 1 for name in sensitive):
             return await deny("duplicate_admission_header", 400)
         headers = dict(pairs)
+        # A private dispatch can never be interpreted as an ordinary task, even
+        # if the client posts to an old route or a proxy rewrites the path.
+        if "x-melo-private-route" in headers and (scope.get("path") != "/gateway/privacy/inference" or scope["method"] != "POST"):
+            return await deny("PRIVACY_SERVICE_UNVERIFIED")
         host = headers.get("host", "")
         # Open network mode accepts the actual destination IP plus explicitly
         # configured hostnames. Arbitrary DNS names would allow DNS rebinding.
@@ -221,6 +225,11 @@ class Admission:
         if len(parts) >= 3 and parts[:2] == ["gateway", "jobs"] and not await control_call(self.store.owns, parts[2], principal.id):
             return await deny("unknown_job", 404)
         scope.setdefault("state", {})["principal"] = principal
+        if request_path == "/gateway/privacy/inference":
+            async def private_chat_authorized():
+                current = await self.resolver.resolve(scope, headers)
+                return current is not None and current.id == principal.id and "chat" in current.scopes
+            scope["state"]["private_chat_authorized"] = private_chat_authorized
         marker = current_device.set(principal.id)
         async def private_send(message):
             if message["type"] == "http.response.start":

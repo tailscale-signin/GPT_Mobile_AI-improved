@@ -146,7 +146,7 @@ class ActivityMiddleware:
 
     async def __call__(self, scope, receive, send):
         path = scope.get('path', '').removeprefix('/v1')
-        if scope['type'] != 'http' or path.startswith('/gateway/admin/') or path in {'/gateway/live', '/gateway/ready', '/gateway/dashboard'}:
+        if scope['type'] != 'http' or path.startswith('/gateway/admin/') or path in {'/gateway/live', '/gateway/ready', '/gateway/dashboard', '/gateway/privacy/inference'}:
             return await self.app(scope, receive, send)
         headers = dict(scope.get('headers', []))
         peer = self.tracker.enter((scope.get('client') or ('unknown', 0))[0], headers.get(b'user-agent', b'').decode('latin1'))

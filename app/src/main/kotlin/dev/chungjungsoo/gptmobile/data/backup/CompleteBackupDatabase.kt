@@ -4,6 +4,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.chungjungsoo.gptmobile.data.database.RunPolicySnapshotDatabase
+import dev.chungjungsoo.gptmobile.data.privacy.TemporaryConversationSql
 import java.io.File
 
 /** Copies logical rows under the caller's Room transaction, including data still in the WAL. */
@@ -37,23 +38,18 @@ internal object CompleteBackupDatabase {
                 copy.endTransaction()
             }
             // Work on the copy only. FK cascades remove messages, queues, evidence and project links.
+            // The database file itself is exported. Clear deleted payloads from its pages as well as its logical rows.
+            copy.rawQuery("PRAGMA secure_delete = ON", null).use { check(it.moveToFirst() && it.getInt(0) == 1) }
             copy.setForeignKeyConstraintsEnabled(true)
             copy.beginTransaction()
             try {
                 if (copy.rawQuery("PRAGMA table_info(chats_v2)", null).use { rows -> generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "is_temporary" } }) {
                     copy.execSQL("DELETE FROM tool_approvals WHERE runId IN (SELECT run_id FROM agent_runs WHERE chat_id IN (SELECT chat_id FROM chats_v2 WHERE is_temporary = 1))")
-                    copy.execSQL("DELETE FROM model_invocations WHERE parentRunId IN (SELECT run_id FROM agent_runs WHERE chat_id IN (SELECT chat_id FROM chats_v2 WHERE is_temporary = 1))")
+                    copy.execSQL(TemporaryConversationSql.BACKUP_INVOCATIONS)
+                    copy.execSQL(TemporaryConversationSql.BACKUP_RUN_WORKSPACE)
                     if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='gateway_conversations'", null).use { it.moveToFirst() }) {
-                        val temporary = "SELECT chat_id FROM chats_v2 WHERE is_temporary = 1"
-                        val conversations = "SELECT `key` FROM gateway_conversations WHERE localChatId IN ($temporary)"
-                        copy.execSQL("DELETE FROM gateway_messages WHERE conversationKey IN ($conversations)")
-                        if (copy.rawQuery("SELECT name FROM sqlite_master WHERE name='gateway_message_parts'", null).use { it.moveToFirst() }) copy.execSQL("DELETE FROM gateway_message_parts WHERE conversationKey IN ($conversations)")
-                        copy.execSQL("DELETE FROM gateway_jobs WHERE conversationKey IN ($conversations)")
-                        copy.execSQL("DELETE FROM gateway_conversations WHERE localChatId IN ($temporary)")
-                        copy.execSQL("DELETE FROM gateway_engineering_events WHERE requestId IN (SELECT requestId FROM gateway_engineering_bindings WHERE chatId IN ($temporary))")
-                        copy.execSQL("DELETE FROM gateway_engineering_bindings WHERE chatId IN ($temporary)")
-                        copy.execSQL("DELETE FROM gateway_submissions WHERE chatId IN ($temporary)")
-                        copy.execSQL("DELETE FROM gateway_migrations WHERE `key` IN (SELECT 'conversation-client-key:' || chat_id FROM chats_v2 WHERE is_temporary = 1)")
+                        val includeParts = copy.rawQuery("SELECT name FROM sqlite_master WHERE name='gateway_message_parts'", null).use { it.moveToFirst() }
+                        TemporaryConversationSql.gateway(backup = true, includeParts = includeParts).forEach { copy.execSQL(it) }
                     }
                     copy.execSQL("DELETE FROM chats_v2 WHERE is_temporary = 1")
                     copy.execSQL("UPDATE chats_v2 SET last_share_token = NULL")

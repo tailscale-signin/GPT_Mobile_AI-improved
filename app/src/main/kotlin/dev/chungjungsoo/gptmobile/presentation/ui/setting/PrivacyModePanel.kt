@@ -60,8 +60,6 @@ class PrivacyModeViewModel @Inject constructor(
 
     fun setEnabled(enabled: Boolean) = store.requestEnabled(enabled)
 
-    fun setVerifiedRetention(required: Boolean) = store.requestVerifiedRetention(required)
-
     fun retrySaving() = store.retrySaving()
 
     suspend fun privateTerms() = withContext(Dispatchers.IO) { store.privateTerms().joinToString("\n") }
@@ -70,7 +68,7 @@ class PrivacyModeViewModel @Inject constructor(
     fun setCategory(category: PrivacyCategory, enabled: Boolean) = store.requestCategory(category, enabled)
 }
 
-/** Availability for new private conversations; saved conversation locks remain permanent. */
+/** Default for fresh drafts. The saved lock on an existing chat is independent. */
 @Composable
 internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,9 +82,9 @@ internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel())
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Privacy Mode", style = MaterialTheme.typography.titleMedium)
+                Text("Privacy Mode by default", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (state.enabled) "Available for new private chats" else "Unavailable for new private chats",
+                    if (state.enabled) "On for new text chats" else "Off for new text chats",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -105,25 +103,16 @@ internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel())
             }
         }
         Text(
-            "Enable this option to make Private chat available in New Chat. Select it there to permanently enable that conversation's privacy policy for every selected AI profile. New chats start unchecked. Turning this option off only prevents new private chats; it does not unlock saved private chats.",
+            "Choose Privacy Mode separately for each new text chat. This default never changes an open draft or unlocks a saved chat. Temporary Chat controls removal on close independently.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Require verified retention", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (state.requireVerifiedRetention) {
-                        "Private chats can use on-device inference, a verified local Gateway, or a verified cloud route. An unavailable verification blocks sending and keeps your conversation on the device."
-                    } else {
-                        "An unverified cloud provider may receive locally masked text under its own retention policy."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = state.requireVerifiedRetention, onCheckedChange = viewModel::setVerifiedRetention, modifier = Modifier.testTag("settings_verified_retention"))
-        }
+        Text("Verified retention required", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("settings_verified_retention"))
+        Text(
+            "Private chats use on-device inference, a verified local Gateway or a verified cloud endpoint. If verification fails, sending stops and your draft stays on this device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             "The lock marks the conversation's permanent policy. Yellow text marks confirmed replacements or local restoration for that message; it does not mean every sensitive detail was detected or that the whole conversation stayed on this device. Review custom terms when a detail needs explicit protection.",
             style = MaterialTheme.typography.bodySmall,
@@ -156,7 +145,7 @@ internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel())
             Text(if (details) "Hide protection details" else "How protection works")
         }
         if (details) {
-            Text("A verified strict cloud route requires its account, model and upstream checks, including no routine content retention. Require verified retention applies to private conversations at send time. With that option off, an unverified profile can receive locally masked text under its own policy. External tools, attachments and voice require their own destination checks.", style = MaterialTheme.typography.bodySmall)
+            Text("Cloud access requires verification of the account, model, endpoint and upstream retention policy before sending. Private text never falls back to an unverified provider. External services and attachments require their own checks.", style = MaterialTheme.typography.bodySmall)
             Text("Enabled calculator, current-date and text-slicing tools run on this device. Their results pass through the same personal-data permissions and local masking before reaching a model. GitHub, Research and connected service tools remain blocked until their external routes meet the privacy requirements.", style = MaterialTheme.typography.bodySmall)
             Text("Route verification reports only the checks it actually passed. Not verified means evidence is incomplete; incompatible means a strict-route requirement is unmet. These labels do not disable profile selection or prove that automated masking found every private detail.", style = MaterialTheme.typography.bodySmall)
             Text("Automated masking recognizes common formats and your custom terms. Provider agreements may allow legally required exceptions and non-content usage metadata. Other cloud providers require their applicable account and endpoint approvals.", style = MaterialTheme.typography.bodySmall)

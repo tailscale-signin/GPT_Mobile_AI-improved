@@ -127,7 +127,9 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
 import dev.chungjungsoo.gptmobile.data.network.gateway.observedResponseSource
 import dev.chungjungsoo.gptmobile.data.orchestration.assistEnabled
 import dev.chungjungsoo.gptmobile.data.orchestration.effectiveAssistPolicy
+import dev.chungjungsoo.gptmobile.data.privacy.ConversationDispatchPolicy
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.privacy.allowsRequestHistory
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
@@ -1076,7 +1078,7 @@ class ChatRepositoryImpl(
         ) ?: error("Research invocation accounting is unavailable")
     }
 
-    override suspend fun researchPersistenceAllowed(chatId: Int): Boolean = agentPersistenceDao.getChatRoom(chatId)?.isTemporary == false
+    override suspend fun researchPersistenceAllowed(chatId: Int): Boolean = agentPersistenceDao.getChatRoom(chatId).allowsRequestHistory()
 
     override suspend fun persistIntelligenceRunRevision(revision: dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRevision, expectedRevision: Int): Boolean =
         workspace?.saveIntelligenceRunRevision(revision, expectedRevision) == true
@@ -2405,13 +2407,24 @@ class ChatRepositoryImpl(
         }
         val inheritedPrivacy = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext]
         inheritedPrivacy?.requireKnownAuthority()
-        if (inheritedPrivacy?.enabled == true && (room?.privacyModeLocked != true || inheritedPrivacy.chatId != chatId)) {
+        if (inheritedPrivacy?.enabled == true &&
+            (room?.privacyModeLocked != true || inheritedPrivacy.chatId != chatId) ||
+            inheritedPrivacy?.chatId?.let { it != chatId } == true ||
+            userMessages.any { it.chatId > 0 && it.chatId != chatId } ||
+            assistantMessages.any { turn -> turn.any { it.chatId > 0 && it.chatId != chatId } }
+        ) {
             emit(ApiState.Error("Private conversation content cannot be sent through an ordinary conversation.", errorCode = "CONVERSATION_PRIVACY_MISMATCH", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)
             return@flow
         }
-        val privacy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(chatId, room?.privacyModeLocked == true, policyRevision = privacyMode?.snapshot()?.protectionRevision, taskBinding = runId)
-        privacy.requireKnownAuthority()
+        val owner = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(chatId, room?.privacyModeLocked == true, policyRevision = privacyMode?.snapshot()?.protectionRevision, taskBinding = runId)
+        owner.requireKnownAuthority()
+        val privacy = if (room == null) {
+            owner
+        } else {
+            val parent = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]
+            owner + ConversationDispatchPolicy(room).guard(parent, agentPersistenceDao::getChatRoom)
+        }
         val policy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(userMessages, chatToolConfig?.voiceResponsePolicy)
         val tools = if (exclusive) {
             ChatMcpToolConfig(
@@ -2495,10 +2508,25 @@ class ChatRepositoryImpl(
         if (privateMode != null) {
             userMessages.lastOrNull()?.chatId?.takeIf { it > 0 }?.let { agentPersistenceDao.markPrivacyModeUsed(it) }
         }
-        if (privateMode != null && (chatToolConfig?.github != null || chatToolConfig?.research?.researchToggle == true || chatToolConfig?.combined != null || stage != null || userMessages.any { it.attachments.isNotEmpty() })) {
+        if (privateMode != null && (chatToolConfig?.github != null || chatToolConfig?.research?.researchToggle == true || chatToolConfig?.combined != null || stage != null || userMessages.any { it.attachments.isNotEmpty() } || assistantMessages.any { turn -> turn.any { it.attachments.isNotEmpty() } })) {
             emit(ApiState.Error("This conversation uses an unverified tool, attachment or workflow. Choose a text chat with a verified profile.", errorCode = "PRIVACY_SERVICE_UNVERIFIED", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)
             return@privateChat
+        }
+        if (privateMode != null && platform.compatibleType != ClientType.LITERT_LM) {
+            // Reject before preparing context. PrivateInferenceSession checks again at dispatch.
+            val verified = try {
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) { privacyMode?.verifier?.verify(platform) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (verified?.decision?.eligible != true || verified.route?.kind != platform.compatibleType) {
+                emit(ApiState.Error("Privacy Mode could not verify this profile. Choose a verified profile or an on-device model.", errorCode = "PRIVACY_PROVIDER_INELIGIBLE", taskOutcome = "BLOCKED"))
+                emit(ApiState.Done)
+                return@privateChat
+            }
         }
         retainToolAdmission(runId, platform, userMessages.lastOrNull()?.chatId, dev.chungjungsoo.gptmobile.data.agent.RunToolAdmissionStage.STAGE_NOT_REACHED)
         val auditUser = userMessages.lastOrNull()
@@ -2796,7 +2824,7 @@ class ChatRepositoryImpl(
         val currentIntent = dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(greeting?.content.orEmpty())
         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.let { journal ->
             val room = greeting?.let { agentPersistenceDao.getChatRoom(it.chatId) }
-            journal.setRunPrivacy(runId, isTemporary = room?.isTemporary != false)
+            journal.setRunPrivacy(runId, isTemporary = !room.allowsRequestHistory())
             journal.record(runId, if (currentIntent.conversational) dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INTENT_CONVERSATIONAL else dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INTENT_SUBSTANTIVE)
         }
         if (chatToolConfig?.github != null && voicePolicy?.fixesReplyLanguage != true && stage == null && greeting?.attachments.isNullOrEmpty() && currentIntent.conversational) {
@@ -2822,7 +2850,7 @@ class ChatRepositoryImpl(
             suspend fun emit(state: ApiState) = send(state)
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.takeIf { it.enabled }?.let { journal ->
                 val room = userMessages.lastOrNull()?.let { agentPersistenceDao.getChatRoom(it.chatId) }
-                journal.setRunPrivacy(runId, isTemporary = room?.isTemporary != false)
+                journal.setRunPrivacy(runId, isTemporary = !room.allowsRequestHistory())
             }
             if (voicePolicy?.translationOnly == true) {
                 val source = userMessages.last()
@@ -2895,7 +2923,7 @@ class ChatRepositoryImpl(
                         context.filesDir,
                         user.chatId,
                         "${user.chatId}:${acceptedSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}",
-                        persistent = agentPersistenceDao.getChatRoom(user.chatId)?.isTemporary == false
+                        persistent = agentPersistenceDao.getChatRoom(user.chatId).allowsRequestHistory()
                     ).requireFreshPersonalContext()
                 }
             }
@@ -7361,7 +7389,7 @@ class ChatRepositoryImpl(
         authority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
         includeCurrent: Boolean = false
     ): RestoredGatewayHandoff? {
-        if (platform.compatibleType != ClientType.LLAMA) return null
+        if (platform.compatibleType != ClientType.LLAMA || PrivacyModeStore.active()) return null
         val rootWorkId = "$chatId:$sourceMessageId"
         val taskMessages = agentPersistenceDao.getMessages(chatId).filter { message ->
             message.platformType == platform.uid && (message.linkedMessageId == sourceMessageId || message.timeline.any { it.recovery?.rootWorkId == rootWorkId } || message.revisions.any { revision -> revision.timeline.any { it.recovery?.rootWorkId == rootWorkId } })
@@ -7455,7 +7483,7 @@ class ChatRepositoryImpl(
         } else {
             null
         }
-        val savedRoom = latestUser?.let { agentPersistenceDao.getChatRoom(it.chatId) }?.takeUnless { it.isTemporary }
+        val savedRoom = latestUser?.let { agentPersistenceDao.getChatRoom(it.chatId) }?.takeIf { it.allowsRequestHistory() }
         val savedGatewayConversation = latestUser?.takeIf { savedRoom != null }
             ?.let { gatewayConversations?.requestBinding(it.chatId, platform.uid, platform.apiUrl, platform.model) }
         val githubPreferences = taskScope.planningPreferences(features.githubProfileOverrides[platform.uid])
@@ -7487,8 +7515,8 @@ class ChatRepositoryImpl(
             nextToolResultReserveTokens = dev.chungjungsoo.gptmobile.data.context.ToolResultReservation.forRequest(contextPlan.toolResultBytes / 3, !editorialPass && chatToolConfig?.voiceResponsePolicy?.translationOnly != true, contextPlan.tools.any { it.modelVisible }, if (editorialPass) "synthesis" else "primary").toInt(),
             requestRole = if (editorialPass) "synthesis" else "primary",
             queueScope = latestUser?.let { "${it.chatId}:${it.id}:$runId" },
-            queuePersistent = latestUser?.let { agentPersistenceDao.getChatRoom(it.chatId)?.isTemporary == false } == true,
-            gatewayConversationKey = latestUser?.takeIf { it.chatId > 0 && agentPersistenceDao.getChatRoom(it.chatId)?.isTemporary == false }
+            queuePersistent = savedRoom != null,
+            gatewayConversationKey = latestUser?.takeIf { it.chatId == savedRoom?.id }
                 ?.let { settingRepository.ensureConversationIdentity(it.chatId) },
             gatewayConversationId = savedGatewayConversation?.conversationId,
             requireGatewayConversation = latestUser?.let { agentPersistenceDao.getChatRoom(it.chatId)?.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY } == true,
@@ -7660,7 +7688,7 @@ class ChatRepositoryImpl(
                 val memory = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.LocalMemoryResumeContext]?.saved?.toolCheckpoint
                 val binding = outputContinuation?.toolCheckpointBinding ?: memory?.binding ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}"
                 check(memory == null || binding.startsWith("${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:")) { "MEMORY_WAIT_TASK_CHANGED" }
-                dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(context.filesDir, user.chatId, binding, persistent = agentPersistenceDao.getChatRoom(user.chatId)?.isTemporary == false, jobContext = checkpointJob, expectedProviderEvidenceDigest = outputContinuation?.toolCheckpointEvidenceDigest ?: memory?.evidenceDigest, expectedProviderJournalDigest = outputContinuation?.toolCheckpointJournalDigest ?: memory?.journalDigest)
+                dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.forTurn(context.filesDir, user.chatId, binding, persistent = agentPersistenceDao.getChatRoom(user.chatId).allowsRequestHistory(), jobContext = checkpointJob, expectedProviderEvidenceDigest = outputContinuation?.toolCheckpointEvidenceDigest ?: memory?.evidenceDigest, expectedProviderJournalDigest = outputContinuation?.toolCheckpointJournalDigest ?: memory?.journalDigest)
             },
             healthCatalog = catalog,
             verificationOnlyRequested = verificationOnlyRequested,
@@ -8050,12 +8078,10 @@ class ChatRepositoryImpl(
                     turns,
                     if (!constraints.allowTools) emptyList() else effectiveTools.map { it.tool }.filter { objectiveScope.permits(it.definition) }
                 ) { privateTurns, privateProfile ->
-                    if (store.effectiveSnapshot(true).requireVerifiedRetention || store.verifier.verify(privateProfile).route != null) {
-                        dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools()) { privacyAlternatives(platform) }
-                            .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
-                    } else {
-                        dev.chungjungsoo.gptmobile.data.privacy.maskedProviderSession(store, privateProfile, privateTurns, ::providerSession)
-                    }
+                    // Verification runs inside the admitted session after queuing. A failed check
+                    // must never open an ordinary provider or durable Gateway session.
+                    dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools()) { privacyAlternatives(platform) }
+                        .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
                 }
             } else {
                 providerSession(turns, invocationPlatform)
@@ -11520,7 +11546,7 @@ class ChatRepositoryImpl(
         chatId: Int?
     ): String? {
         val room = chatId?.takeIf { it > 0 }?.let { agentPersistenceDao.getChatRoom(it) }
-        if (PrivacyModeStore.active() || room == null || room.privacyModeLocked) return null
+        if (PrivacyModeStore.active() || !room.allowsRequestHistory()) return null
         if (settingRepository.getFeatureSettings().spendBudget.enforced) return null
         val authority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, platform)
         return withContext(authority) { titleSummarizer?.summarize(userMessage, assistantMessage, platform) }

@@ -78,6 +78,25 @@ class StartupEmptyChatConfigurationTest {
         }
     }
 
+    @Test fun autosavedDraftAcceptsPrivacyUpgradeAndIgnoresStaleDowngrade() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.agentPersistenceDao()
+            val draft = dao.configureEmptyChat(ChatRoomV2(title = "Autosaved", draftText = "Keep locally"), emptyMap())
+            val locked = dao.configureEmptyChat(draft.copy(privacyModeLocked = true), emptyMap())
+            assertTrue(locked.privacyModeLocked)
+            assertEquals(locked, dao.getChatRoom(draft.id))
+            val stale = dao.configureEmptyChat(draft.copy(activePlatform = listOf("b")), emptyMap())
+            assertTrue(stale.privacyModeLocked)
+            assertEquals(stale, dao.getChatRoom(draft.id))
+            assertEquals(draft.draftText, stale.draftText)
+            assertFalse(stale.isTemporary)
+            assertFalse(dao.hasAcceptedChatMessages(draft.id))
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun acceptedUserMessagePreventsConfigurationAndKeepsEveryStoredRow() = runBlocking {
         assertAcceptedMessageRejectsConfiguration(platformUid = null)
     }

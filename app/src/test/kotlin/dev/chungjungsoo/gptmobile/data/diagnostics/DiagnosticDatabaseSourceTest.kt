@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchDatabase
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.diagnosticScope
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.writeStagedChatDiagnostics
 import java.io.File
 import java.util.zip.ZipFile
@@ -334,7 +335,8 @@ class DiagnosticDatabaseSourceTest {
         val context = RuntimeEnvironment.getApplication()
         val destination = File(context.cacheDir, "latest-large-workspace-export").apply { mkdirs() }
         try {
-            val result = writeStagedChatDiagnostics(context, destination, ChatRoomV2(id = chat, title = "Large workspace"), emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) {}
+            val room = ChatRoomV2(id = chat, title = "Large workspace")
+            val result = writeStagedChatDiagnostics(context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC, forensicConsent = ForensicExportConsent.confirmed(room.diagnosticScope())) {}
             ZipFile(result.file).use { zip ->
                 val names = zip.entries().asSequence().map { it.name }.toList()
                 assertTrue(names.indexOf("latest-state.jsonl") < names.indexOf("workspace.jsonl"))
@@ -1153,7 +1155,7 @@ class DiagnosticDatabaseSourceTest {
             val room = ChatRoomV2(id = chat, title = "Tool argument evidence")
             val exported = writeStagedChatDiagnostics(
                 context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(),
-                source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC
+                source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC, forensicConsent = ForensicExportConsent.confirmed(room.diagnosticScope())
             ) {}
             ZipFile(exported.file).use { zip ->
                 for (entryName in listOf("latest-state.jsonl", "tool-receipts.jsonl")) {
@@ -1235,7 +1237,7 @@ class DiagnosticDatabaseSourceTest {
                 for (original in originals + connectionLabel) assertFalse(original, allRecords.contains(original))
             }
             assertEquals(exported.manifest, StagedDiagnosticCapture.verify(exported.file))
-            val forensic = writeStagedChatDiagnostics(context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) {}
+            val forensic = writeStagedChatDiagnostics(context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC, forensicConsent = ForensicExportConsent.confirmed(room.diagnosticScope())) {}
             val originalRows = ZipFile(forensic.file).use { zip -> zip.getInputStream(zip.getEntry("tool-receipts.jsonl")).bufferedReader().use { it.readText() } }
             for (original in originals + connectionLabel) assertTrue(original, originalRows.contains(original))
             assertEquals(forensic.manifest, StagedDiagnosticCapture.verify(forensic.file))
@@ -1305,7 +1307,8 @@ class DiagnosticDatabaseSourceTest {
         val context = RuntimeEnvironment.getApplication()
         val destination = File(context.cacheDir, "large-message-export").apply { mkdirs() }
         try {
-            val result = writeStagedChatDiagnostics(context, destination, ChatRoomV2(id = chat, title = "Chunk verification"), emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC) {}
+            val room = ChatRoomV2(id = chat, title = "Chunk verification")
+            val result = writeStagedChatDiagnostics(context, destination, room, emptyList(), ChatMcpToolConfig(), AppFeatureSettings(), "", emptyList(), source, null, false, false, fullHistory = true, contentMode = DiagnosticContentMode.FULL_FORENSIC, forensicConsent = ForensicExportConsent.confirmed(room.diagnosticScope())) {}
             val lines = ZipFile(result.file).use { zip ->
                 zip.getInputStream(zip.getEntry("conversation.jsonl")).bufferedReader().use { it.readLines() }
             }

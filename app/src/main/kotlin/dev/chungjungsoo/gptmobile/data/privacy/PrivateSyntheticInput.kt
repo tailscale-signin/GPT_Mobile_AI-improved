@@ -75,7 +75,7 @@ internal class PrivateSyntheticInput private constructor(
     }
 
     fun route(kind: String) {
-        require(kind in setOf("ORDINARY_TEXT", "MASKED_TEXT", "STRICT_PRIVATE_TEXT", "LOCAL"))
+        require(kind in setOf("ORDINARY_TEXT", "STRICT_PRIVATE_TEXT", "LOCAL"))
         routeKind = kind
         if (kind == "STRICT_PRIVATE_TEXT") comparisonLimitation = "STRICT_ROUTE_SETTINGS_UNVERIFIED"
     }

@@ -49,7 +49,7 @@ private fun appAuditFixtureStateText(state: AppAuditFixtureState): String = buil
 internal fun AppAuditPrivacyDetails(policy: AppAuditPrivacyEvidence?) {
     if (policy == null) return
     policy.featureAvailable?.let { available ->
-        Text("Private chat available in New Chat: ${if (available) "yes" else "no"}", style = MaterialTheme.typography.bodySmall)
+        Text("Privacy Mode default for new text chats: ${if (available) "yes" else "no"}", style = MaterialTheme.typography.bodySmall)
     }
     Text(
         "${if (policy.featureAvailable != null) "Conversation protection during this probe" else "Recorded legacy privacy setting"}: ${when (policy.enabled) {

@@ -170,15 +170,16 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun savedPrivateConversationRemainsMaskedWhenOptionsAreOffAndOrdinaryChatStaysIndependent() = runBlocking {
+    fun unverifiedPrivateSendAndReopenedRetryNeverFallBackToOrdinaryChat() = runBlocking {
         val secret = "private-code-4927"
         val persistence = persistenceFixture()
         coEvery { persistence.getChatRoom(51) } returns ChatRoomV2(id = 51, title = "Private", privacyModeLocked = true)
         coEvery { persistence.getChatRoom(52) } returns ChatRoomV2(id = 52, title = "Ordinary", privacyModeLocked = false)
         val verifier = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyProviderVerifier>()
         coEvery { verifier.verify(any()) } returns dev.chungjungsoo.gptmobile.data.privacy.PrivacyProviderVerifier.Result(
-            dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Decision(false, "Fixture route uses masked text")
+            dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Decision(false, "Fixture route is unverified")
         )
+        coEvery { verifier.alternatives(any(), any()) } returns "Choose a verified profile."
         var availability = false
         val privacy = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore>()
         every { privacy.verifier } returns verifier
@@ -191,23 +192,26 @@ class ChatRepositoryImplTest {
         val repository = createRepository(openAIAPI = api, persistenceOverride = persistence, privacyModeOverride = privacy)
         val profile = customPlatform().copy(disableAllTools = true)
         val user = MessageV2(id = 1, chatId = 51, content = "Explain the project named $secret.", platformType = null)
+        val mixed = repository.completeChat(listOf(user, user.copy(chatId = 52)), emptyList(), profile, "mixed-history").toList()
+        assertTrue(mixed.toString(), mixed.any { it is ApiState.Error && it.errorCode == "CONVERSATION_PRIVACY_MISMATCH" })
+        assertTrue(api.requests.isEmpty())
         val first = repository.completeChat(listOf(user), emptyList(), profile, "private-first").toList()
-        assertTrue(first.toString(), first.any { it is ApiState.Success })
-        assertFalse(api.requests.single().toString().contains(secret))
-        assertEquals(listOf(true), api.requestPrivacy)
+        assertTrue(first.toString(), first.any { it is ApiState.Error && it.errorCode == "PRIVACY_PROVIDER_INELIGIBLE" })
+        assertTrue(api.requests.isEmpty())
+        assertTrue(api.requestPrivacy.isEmpty())
 
         availability = true
         val ordinary = repository.completeChat(listOf(user.copy(id = 2, chatId = 52)), emptyList(), profile, "ordinary").toList()
         assertTrue(ordinary.toString(), ordinary.any { it is ApiState.Success })
-        assertTrue(api.requests[1].toString().contains(secret))
-        assertEquals(listOf(true, false), api.requestPrivacy)
+        assertTrue(api.requests.single().toString().contains(secret))
+        assertEquals(listOf(false), api.requestPrivacy)
 
         availability = false
         val reopened = createRepository(openAIAPI = api, persistenceOverride = persistence, privacyModeOverride = privacy)
         val retry = reopened.completeChat(listOf(user), emptyList(), profile, "private-reopened-retry").toList()
-        assertTrue(retry.toString(), retry.any { it is ApiState.Success })
-        assertFalse(api.requests[2].toString().contains(secret))
-        assertEquals(listOf(true, false, true), api.requestPrivacy)
+        assertTrue(retry.toString(), retry.any { it is ApiState.Error && it.errorCode == "PRIVACY_PROVIDER_INELIGIBLE" })
+        assertEquals(1, api.requests.size)
+        assertEquals(listOf(false), api.requestPrivacy)
         io.mockk.coVerify(exactly = 2) { persistence.markPrivacyModeUsed(51) }
         io.mockk.coVerify(exactly = 0) { persistence.markPrivacyModeUsed(52) }
     }
@@ -3557,7 +3561,7 @@ class ChatRepositoryImplTest {
     private fun persistenceFixture(): dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao =
         mockk<dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao>(relaxed = true).also { dao ->
             coEvery { dao.getChatRoom(any()) } answers {
-                firstArg<Int>().takeIf { it > 0 }?.let { ChatRoomV2(id = it, title = "Conversation fixture") }
+                firstArg<Int>().takeIf { it > 0 }?.let { ChatRoomV2(id = it, title = "Conversation fixture", createdAt = 1L) }
             }
         }
 

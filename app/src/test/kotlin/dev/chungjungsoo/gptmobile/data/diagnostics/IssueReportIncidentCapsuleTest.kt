@@ -807,7 +807,7 @@ class IssueReportIncidentCapsuleTest {
     }
 
     @Test fun everyClaimValidationStageSurvivesApprovedDiagnosticsWithoutAdmittingRawOutput() {
-        val stages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
+        val stages = setOf("CLAIM_LIST", "CLAIM_COUNT", "CLAIM_RECORD", "REQUIREMENT_MAP", "REQUIREMENT_IDS", "CLAIM_INDEXES", "RECOMMENDATION_MAPPING", "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS", "QUESTIONS")
         assertEquals(stages, dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.validationStages)
         for (stage in stages) {
             val context = capture(

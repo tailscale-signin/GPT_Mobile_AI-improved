@@ -29,6 +29,9 @@ class OpenRouterAccountClient internal constructor(private val connectionFactory
         val connection = connectionFactory(URL("$base/$resource")).apply {
             requestMethod = "GET"
             instanceFollowRedirects = false
+            // Account and per-endpoint checks must use current, non-retained metadata.
+            useCaches = false
+            setRequestProperty("Cache-Control", "no-cache, no-store")
             connectTimeout = 8_000
             readTimeout = 8_000
             setRequestProperty("Authorization", "Bearer $key")

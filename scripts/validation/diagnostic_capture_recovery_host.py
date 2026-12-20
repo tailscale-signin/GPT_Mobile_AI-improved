@@ -43,7 +43,7 @@ for name in names:
     jars.append(jar)
 base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/'
 paths = [base + name + '.kt' for name in (
-    'StagedDiagnosticCapture', 'DiagnosticEvidencePreflight', 'DiagnosticCaptureRecovery', 'DiagnosticCaptureMemoryPolicy',
+    'StagedDiagnosticCapture', 'DiagnosticExportScope', 'DiagnosticEvidencePreflight', 'DiagnosticCaptureRecovery', 'DiagnosticCaptureMemoryPolicy',
     'DiagnosticCaptureTimings', 'DiagnosticIntervalCoverage', 'DiagnosticExportMemory', 'DiagnosticExportGate',
     'DiagnosticRecordChunks', 'DiagnosticPayloadReferences', 'DiagnosticPayloadBodies',
     'DiagnosticInvocationCoverage', 'JavaHeapWorkGate', 'BackgroundPreparationSignal',
@@ -51,6 +51,7 @@ paths = [base + name + '.kt' for name in (
 )] + [
     'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummary.kt',
     'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt',
+    'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportScopeTest.kt',
     'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEvidencePreflightTest.kt',
     'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureContinuationTest.kt',
     'app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummaryTest.kt'
@@ -83,6 +84,7 @@ if compiled.returncode == 0:
     tested = subprocess.run([
         'java', '-Xmx256m', '-cp', str(out / 'tests.jar') + ':' + classpath, 'org.junit.runner.JUnitCore',
         'dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCaptureTest',
+        'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScopeTest',
         'dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticEvidencePreflightTest',
         'dev.chungjungsoo.gptmobile.data.diagnostics.StagedDiagnosticCaptureContinuationTest',
         'dev.chungjungsoo.gptmobile.presentation.ui.chat.DiagnosticExportSummaryTest'

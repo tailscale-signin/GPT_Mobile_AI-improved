@@ -49,6 +49,7 @@ internal class GatewayCrawlerClient(private val network: NetworkClient) : Gatewa
         }
 
     override suspend fun infer(config: ProviderRequestConfig, request: JsonObject): JsonObject {
+        dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val operationId = (request["operationId"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         require(operationId.matches(Regex("[a-f0-9]{64}")))
         return gatewayClientExchange(config, "crawler", safeRead = false, method = "POST", operationId = operationId) { headers ->

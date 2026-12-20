@@ -19,6 +19,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -50,6 +52,36 @@ class ChatStartupContentInstrumentedTest {
         PlatformV2(uid = "last", name = "Last used profile", model = "saved-model")
     )
     private val modes = listOf(NewChatType.SINGLE, NewChatType.MULTI_CHAT, NewChatType.COMBINED, NewChatType.GITHUB, NewChatType.RESEARCH)
+
+    @Test
+    fun privacySwitchIsDirectlyAccessibleAndCannotUnlockSavedChats() {
+        var selected by mutableStateOf(false)
+        var saved by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                ChatStartupContent(
+                    mode = NewChatType.SINGLE,
+                    modes = modes,
+                    profiles = profiles,
+                    selectedProfileUids = listOf("last"),
+                    onModeSelected = {},
+                    onProfileSelected = {},
+                    onManageProfiles = {},
+                    modifier = Modifier.fillMaxSize(),
+                    animate = false,
+                    privacySelected = selected,
+                    privacyLocked = saved,
+                    onPrivacyChanged = { selected = it }
+                )
+            }
+        }
+        val toggle = compose.onNodeWithTag("chat_startup_privacy")
+        toggle.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff().performClick()
+        toggle.assertIsOn()
+        compose.onNodeWithTag("chat_startup_privacy_status_last").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { saved = true }
+        toggle.performScrollTo().assertIsOn().assertIsNotEnabled()
+    }
 
     @Test
     fun singleSelectionAndRestoredProfileHaveAccessibleIdentity() {

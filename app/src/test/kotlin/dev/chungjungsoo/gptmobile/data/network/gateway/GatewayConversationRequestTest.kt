@@ -30,6 +30,32 @@ class GatewayConversationRequestTest {
         profileUid = "selected"
     )
 
+    @Test
+    fun privateAndUnknownOwnersCannotPrepareReserveOrArmAnOrdinaryCommand() = runTest {
+        var reservations = 0
+        var dispatches = 0
+        val selected = config.copy(onGatewayCommandPrepared = { reservations++ }, onGatewayCommandDispatching = { dispatches++ })
+        val prepared = gatewayConversationRequest(payload, selected)
+        kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(28, true)) {
+            for (request in listOf(selected, selected.copy(gatewayConversationSync = false, providerType = "LLAMA"), selected.copy(requestRole = "github-review"))) {
+                val failure = runCatching { gatewayConversationRequest(payload, request) }.exceptionOrNull() as GatewayTurnRejected
+                assertEquals("PRIVACY_SERVICE_UNVERIFIED", failure.reason.code)
+                assertEquals(JsonPrimitive(false), failure.details()["request_replay_allowed"])
+                assertTrue(runCatching { prepared.beforeDispatch(request) }.exceptionOrNull() is GatewayTurnRejected)
+                assertTrue(runCatching { prepared.armDispatch(request) }.exceptionOrNull() is GatewayTurnRejected)
+            }
+        }
+        kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.unknown(28)) {
+            assertTrue(runCatching { prepared.armDispatch(selected) }.exceptionOrNull() is dev.chungjungsoo.gptmobile.data.privacy.PrivacyAuthorityUnavailable)
+        }
+        assertEquals(0, reservations)
+        assertEquals(0, dispatches)
+        prepared.beforeDispatch(selected)
+        prepared.armDispatch(selected)
+        assertEquals(1, reservations)
+        assertEquals(1, dispatches)
+    }
+
     @Test fun gatewayAdmissionRejectionKeepsItsTypedPrecheckAndNoDispatch() = runTest {
         val blocked = dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionException(
             dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionReason.TRANSPORT_INTERRUPTED,

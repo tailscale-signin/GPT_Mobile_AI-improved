@@ -335,8 +335,13 @@ class GitHubClaimExtractionTest {
         assertEquals(JsonPrimitive("SCHEMA_REJECTED"), schema.providerFailure?.failureDetails?.get("claim_extraction_failure_kind"))
         assertEquals(JsonPrimitive("CLAIM_COUNT"), schema.providerFailure?.failureDetails?.get("claim_extraction_validation_stage"))
 
-        assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failed(flowOf(ProviderEvent.TextDelta("{\"claims\":["), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)).code)
-        assertEquals("INCOMPLETE_PROVIDER_STREAM", failed(flowOf(ProviderEvent.TextDelta(response))).code)
+        for (reason in listOf("length", "max_tokens", "max_output_tokens", "token_limit", "output_limit")) {
+            assertEquals("GITHUB_EXTRACTION_OUTPUT_LIMIT", failed(flowOf(ProviderEvent.TextDelta("{\"claims\":["), ProviderEvent.Usage(finishReason = reason), ProviderEvent.Completed)).code)
+        }
+        val interrupted = failed(flowOf(ProviderEvent.TextDelta(response)))
+        assertEquals("INCOMPLETE_PROVIDER_STREAM", interrupted.code)
+        assertFalse(requireNotNull(interrupted.providerFailure).transportComplete)
+        assertEquals(JsonPrimitive(false), interrupted.providerFailure?.failureDetails?.get("request_replay_allowed"))
     }
 
     @Test fun oversizedStreamIsDrainedBeforeItsCompletedLimitAllowsRepair() = runBlocking {

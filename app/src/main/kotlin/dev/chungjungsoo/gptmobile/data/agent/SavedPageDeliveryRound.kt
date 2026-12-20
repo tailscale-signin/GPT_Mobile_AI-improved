@@ -108,7 +108,13 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                     }
                     is ProviderEvent.ToolCall, is ProviderEvent.ToolResult, is ProviderEvent.CombinedAnswer -> reject("UNSUPPORTED_OUTPUT")
                     ProviderEvent.Completed -> completed = true
-                    is ProviderEvent.Usage, is ProviderEvent.RequestConfigured -> emit(event)
+                    is ProviderEvent.Usage -> {
+                        // The adapter can finish transport successfully with a truncated
+                        // generation. Only the original delivered page can supply notes.
+                        if (event.advisoryRole == null && event.finishReason.isGitHubOutputLimit()) reject("NOTE_LIMIT")
+                        emit(event)
+                    }
+                    is ProviderEvent.RequestConfigured -> emit(event)
                     else -> Unit
                 }
             }
@@ -128,6 +134,7 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                 emit(ProviderEvent.Completed)
             } else if (!reportedFailure) {
                 val reason = when {
+                    firstReason == "NOTE_LIMIT" -> "The saved-page reader reached its output limit before finishing its notes."
                     failed -> "The saved-page reader returned output other than reading notes."
                     !completed || !read.freshRequestCompleted -> "The saved-page request has no matching fresh completion."
                     else -> "The saved-page reader returned no usable notes within its allowance."

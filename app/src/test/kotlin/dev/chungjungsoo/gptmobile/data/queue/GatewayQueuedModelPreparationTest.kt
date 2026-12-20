@@ -104,8 +104,9 @@ class GatewayQueuedModelPreparationTest {
             assertEquals(GatewayQueuedState.BLOCKED, preparation.admission(request, availability(testScheduler.currentTime)) { true }?.state)
             assertEquals("A newer route observation only permits a read-only exact-model recheck", 1, operations.size)
             if (unknown) {
-                // An explicit pause/resume can reconcile, but uses the retained operation ID.
-                preparation.retain(emptySet())
+                // Explicit retry may reconcile, but must reuse the retained operation ID.
+                assertTrue(preparation.retryBlocked(request.owner))
+                assertTrue(!preparation.retryBlocked(request.owner))
                 preparation.admission(request, availability(testScheduler.currentTime)) { true }
                 runCurrent()
                 assertEquals(2, operations.size)

@@ -16,6 +16,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderTransportFailureTest {
+    @Test fun unknownAcceptedStreamFailureRetainsVisibleBoundaryAndNeverAuthorizesReplay() {
+        for (visible in listOf(false, true)) {
+            val details = providerTransportFailureDetails(
+                buildJsonObject {
+                    put("code", "PROVIDER_INVOCATION_FAILED")
+                    put("failed_stage", "stage_not_recorded")
+                },
+                IllegalStateException("private exception text"),
+                ProviderResponseTiming(httpStatus = 200), true, true, visible, false, true, false
+            )
+            assertEquals(JsonPrimitive("response_stream"), details["failed_stage"])
+            assertEquals(JsonPrimitive(if (visible) "PARTIAL_TEXT_EMITTED" else "NO_TEXT_EMITTED"), details["stream_answer_state"])
+            assertEquals(JsonPrimitive(if (visible) "AFTER_VISIBLE_OUTPUT" else "BEFORE_VISIBLE_OUTPUT"), details["failure_boundary"])
+            assertEquals(JsonPrimitive("YES"), details["remote_acceptance"])
+            assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+            assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+            assertFalse(details.toString().contains("private exception text"))
+        }
+    }
+
     @Test fun onlyAnUnsentAdmissionWithoutAnExplicitVetoCanConsiderASmallerRequest() {
         val error = RequestCapacityException("CONTEXT_CAPACITY_EXCEEDED", "Admission", 6146, 2570, 768, 8273, TokenMeasurementKind.UTF8_ESTIMATE)
         for (case in listOf("unsent", "explicitDenial", "dispatched", "partial", "visible", "completed", "httpStarted", "reconcile", "opaque")) {
@@ -95,6 +115,8 @@ class ProviderTransportFailureTest {
             assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
             assertEquals(JsonPrimitive(if (partial) "response_stream" else "stage_not_recorded"), details["failed_stage"])
             assertEquals(JsonPrimitive(partial), details["partial_output_preserved"])
+            assertEquals(JsonPrimitive("NO_TEXT_EMITTED"), details["stream_answer_state"])
+            assertEquals(JsonPrimitive(false), details["retryable"])
             assertFalse(details.toString().contains("private parser failure"))
         }
     }

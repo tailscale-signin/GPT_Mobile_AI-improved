@@ -17,6 +17,8 @@ class ToolAdmissionFailureReceiptTest {
     private val profile = PlatformV2(uid = "selected-profile", name = "Selected", model = "selected-model")
     private val requiredCodes = listOf(
         "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+        "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE",
+        "REQUIRED_TOOL_SCHEMA_UNAVAILABLE",
         "REQUIRED_TOOL_ACQUISITION_PENDING",
         "REQUIRED_TOOL_ACQUISITION_TIMED_OUT",
         "REQUIRED_TOOL_ACQUISITION_FAILED",

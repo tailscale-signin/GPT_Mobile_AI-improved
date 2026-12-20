@@ -77,6 +77,19 @@ class GitHubPinnedRevisionReplayTest {
         )
     }
 
+    @Test fun baseOnlyChangesPinsTheSelectedHeadBeforeContinuingAnOversizedTree() = runTest {
+        replay(
+            "73e24d7aa4f9358f2b6db43f1078c391c955ed39",
+            "4263626f7770f9d18bad8aa26762f1bd4316f3aa",
+            "23684bf1bdf386dccd7911542b72b6ff9c6d4fc1",
+            "a372972d300f8ffb87324a27656ed16017d99817",
+            raw.trimIndent(),
+            directories = 37,
+            expectedPaths = 25,
+            baseOnly = true
+        )
+    }
+
     @Test fun deploymentDeltaRequiresTwentyFourWalksAndThreeDistinctFilePages() = runTest {
         replay(
             "178ca14f157c9c46b884f04d407c3c067946cfed",
@@ -96,7 +109,8 @@ class GitHubPinnedRevisionReplayTest {
         headTree: String,
         fixture: String,
         directories: Int,
-        expectedPaths: Int
+        expectedPaths: Int,
+        baseOnly: Boolean = false
     ) {
         val changes = fixture.trimEnd().lines().map { line ->
             val fields = line.removePrefix(":").split(' ', limit = 6)
@@ -133,6 +147,7 @@ class GitHubPinnedRevisionReplayTest {
                 }
             },
             commit = { _, _ -> error("Read-only replay") },
+            initialRepositoryContext = if (baseOnly) GitHubConversationContext("test", "owner", "repo", "work", head, "profile") else null,
             adaptiveReview = true
         )
         val pair = GitHubAdaptiveReview.PairScope("owner/repo", "binding", "test", base, head)
@@ -141,8 +156,10 @@ class GitHubPinnedRevisionReplayTest {
         var input = buildJsonObject {
             put("action", "changes")
             put("base_sha", base)
-            put("commit_sha", head)
-            put("include_patches", false)
+            if (!baseOnly) {
+                put("commit_sha", head)
+                put("include_patches", false)
+            }
         }
         val paths = mutableSetOf<String>()
         val walks = (directories + 3) / 4
@@ -193,6 +210,8 @@ class GitHubPinnedRevisionReplayTest {
             if (page < 1) {
                 input = requireNotNull(next) { "Lost continuation after walk $wave" }.arguments
                 assertEquals(JsonPrimitive(true), input["verify_live"])
+                assertEquals(JsonPrimitive(head), input["commit_sha"])
+                assertEquals(JsonPrimitive(base), input["base_sha"])
             } else {
                 assertNull(next)
                 if (page < pages) {

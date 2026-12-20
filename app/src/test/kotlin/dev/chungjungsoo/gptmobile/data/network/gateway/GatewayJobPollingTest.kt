@@ -74,6 +74,29 @@ class GatewayJobPollingTest {
         }
     }
 
+    @Test fun acceptedQueueReceiptsRemainWaitingWithoutClaimingTheJobHasStarted() = runBlocking {
+        var elapsed = 0L
+        val statuses = listOf("queued", "pending", "running")
+        val replies = statuses.iterator()
+        HttpClient(
+            MockEngine {
+                respond("""{"job_id":"saved","status":"${replies.next()}","terminal":false}""", HttpStatusCode.Accepted, headersOf(HttpHeaders.RetryAfter, "2"))
+            }
+        ).use { http ->
+            val network = mockk<NetworkClient>()
+            every { network.gatewayReadClient() } returns http
+            val api = GatewayAPIImpl(network, GatewayJobPollCoordinator({ elapsed }, { elapsed }))
+            val config = ProviderRequestConfig("https://queue-polling.example/v1", "selected-account")
+            for (expected in statuses) {
+                val receipt = requireNotNull(api.getJobResult("saved", config))
+                assertEquals(expected, receipt.status)
+                assertEquals(GatewayResultDisposition.WAITING, receipt.recoveryDisposition)
+                assertEquals(2_000L, api.jobObservation("saved", config).nextObservationDelayMillis)
+                elapsed += 2_000L
+            }
+        }
+    }
+
     @Test fun independentlyConstructedApisUseTheSameNetworkOwner() = runBlocking {
         var reads = 0
         HttpClient(

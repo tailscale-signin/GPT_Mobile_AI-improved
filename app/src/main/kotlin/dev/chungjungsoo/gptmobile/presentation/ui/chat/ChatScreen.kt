@@ -168,9 +168,12 @@ import dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
+import dev.chungjungsoo.gptmobile.data.queue.GatewayQueueBlockerKind
+import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet as ModalBottomSheet
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
@@ -1369,9 +1372,7 @@ private fun ChatScreenContent(
                         Text(reason, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                gatewayQueueState?.takeIf {
-                    it.state == dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.BLOCKED
-                }?.let { queued ->
+                gatewayQueueState?.takeIf(GatewayQueueUi::showDetails)?.let { queued ->
                     item(key = "gateway-queue-state") {
                         androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Column(Modifier.padding(16.dp)) {
@@ -1390,18 +1391,18 @@ private fun ChatScreenContent(
                                     }
                                 }
                                 queued.queuePositionLabel(queueObservationTime)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
-                                queued.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                GatewayQueueUi.message(queued)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 queued.blocker?.let { blocker ->
                                     blocker.title?.takeIf { it != queued.message }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                     val blockingChat = blocker.chatId
                                     if (blockingChat != null && blockingChat != chatRoom.id) {
                                         TextButton(onClick = { chatViewModel.leaveConversation { onOpenConversation(blockingChat, false) } }) { Text("Open task") }
-                                    } else if (blockingChat == null) {
+                                    } else if (blockingChat == null || blocker.kind == GatewayQueueBlockerKind.CONFIGURATION || blocker.kind == GatewayQueueBlockerKind.CONNECTION) {
                                         blocker.connectionProfileUid?.let { uid -> TextButton(onClick = { onProfileSettings(uid) }) { Text("Gateway settings") } }
                                     }
                                 }
                                 if (queued.queuedCount > 0) Text("${queued.queuedCount} saved message${if (queued.queuedCount == 1) "" else "s"} waiting", style = MaterialTheme.typography.bodySmall)
-                                if (queued.state != dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.RUNNING) {
+                                if (queued.state != GatewayQueuedState.PREPARING) {
                                     TextButton(onClick = chatViewModel::checkGatewayQueue) { Text("Check saved jobs") }
                                 }
                                 if (queued.canRetryModelPreparation) {

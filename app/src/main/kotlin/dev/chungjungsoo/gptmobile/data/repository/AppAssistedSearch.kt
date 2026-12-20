@@ -737,7 +737,12 @@ internal object AppAssistedSearch {
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "DISCOVERY · run=$runId · clusters=${graph.findings.size} · pageClusters=${graph.pageFindings} · possibleConflicts=${graph.conflicts}")
             }
             val partialGuidance = if (settledReads != null) "Only completed read-only sources are included. Another read outcome is unresolved; do not claim all searches finished or replay it.\n" else ""
-            val guidance = partialGuidance + if (maxCharacters < 2_000) {
+            val budgetGuidance = if (reason in setOf("TOOL_BUDGET_EXHAUSTED", "VERIFICATION_BUDGET_EXHAUSTED")) {
+                "Report unverified claims and unresolved conflicts. No more searches or page reads are available this turn.\n"
+            } else {
+                ""
+            }
+            val guidance = partialGuidance + budgetGuidance + if (maxCharacters < 2_000) {
                 "Read " + receipt.pagesRead + " pages. Previews do not verify facts. Gaps: " + receipt.unresolvedReasons.joinToString() + "\n"
             } else {
                 contract.guidance(receipt) + if (graph != null && graph.conflicts > 0) {

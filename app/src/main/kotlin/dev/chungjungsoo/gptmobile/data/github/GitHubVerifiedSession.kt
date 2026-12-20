@@ -3419,16 +3419,20 @@ internal class GitHubVerifiedSession(
             return ClaimExtraction(text to retained, failure)
         }
         checkpointFailure?.let { return failed("GITHUB_CHECKPOINT_${it.reason.name}") }
+        val workerBudget = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget]
         return try {
             for (window in requests.indices.chunked(GitHubClaimBatches.MAX_BATCHES)) {
-                if (window.all { completed[it] != null }) continue
+                val pending = window.filter { completed[it] == null }
+                if (pending.isEmpty()) continue
                 if (requests.size > GitHubClaimBatches.MAX_BATCHES) progress("Verifying evidence window ${window.first() / GitHubClaimBatches.MAX_BATCHES + 1} of ${(requests.size + GitHubClaimBatches.MAX_BATCHES - 1) / GitHubClaimBatches.MAX_BATCHES}")
-                // Each bounded window gets a finite extraction allowance. The accepted
-                // task deadline and publication authority are checked before every batch.
-                val finished = withTimeoutOrNull(90_000) {
-                    saveBatches(pending = true)
-                    for (index in window) {
-                        if (completed[index] != null) continue
+                // A later batch cannot inherit a nearly expired timer from an earlier,
+                // durably completed batch. Retries share the same batch allowance and
+                // neither the accepted task deadline nor the worker deadline can move.
+                for (index in pending) {
+                    evidence.taskAdmissionFailure()?.let { throw GitHubClaimExtraction.Failure(it.errorCode ?: "GITHUB_TASK_INCOMPLETE", it) }
+                    val allowance = minOf(90_000L, evidence.remainingTaskMillis() ?: Long.MAX_VALUE, workerBudget?.remainingMillis() ?: Long.MAX_VALUE)
+                    val finished = withTimeoutOrNull(allowance) {
+                        if (index == pending.first()) saveBatches(pending = true)
                         validatePublication()
                         evidence.taskAdmissionFailure()?.let { throw GitHubClaimExtraction.Failure(it.errorCode ?: "GITHUB_TASK_INCOMPLETE", it) }
                         val request = requests[index]
@@ -3461,24 +3465,24 @@ internal class GitHubVerifiedSession(
                         saveBatches(pending = true)
                         completedBatches++
                         savingBatch = null
+                        true
                     }
-                    true
-                }
-                if (finished != true) {
-                    savingBatch?.let { index ->
-                        if (!retainInterruptedBatch(index)) {
-                            return failed(
-                                "GITHUB_CHECKPOINT_IO",
-                                observations = buildJsonObject {
-                                    put("interrupted_during", "GITHUB_EXTRACTION_TIMEOUT")
-                                    put("checkpoint_confirmed", false)
-                                }
-                            )
+                    if (finished != true) {
+                        savingBatch?.let { index ->
+                            if (!retainInterruptedBatch(index)) {
+                                return failed(
+                                    "GITHUB_CHECKPOINT_IO",
+                                    observations = buildJsonObject {
+                                        put("interrupted_during", "GITHUB_EXTRACTION_TIMEOUT")
+                                        put("checkpoint_confirmed", false)
+                                    }
+                                )
+                            }
+                            completedBatches++
+                            savingBatch = null
                         }
-                        completedBatches++
-                        savingBatch = null
+                        return failed(attempt.terminalFailure?.errorCode ?: "GITHUB_EXTRACTION_TIMEOUT", attempt.failureAtDeadline())
                     }
-                    return failed(attempt.terminalFailure?.errorCode ?: "GITHUB_EXTRACTION_TIMEOUT", attempt.failureAtDeadline())
                 }
             }
             withTimeoutOrNull(90_000) {

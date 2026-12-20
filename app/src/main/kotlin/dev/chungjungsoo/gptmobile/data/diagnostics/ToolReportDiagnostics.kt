@@ -480,28 +480,31 @@ internal object ToolReportDiagnostics {
         val receipt = result.executionReceipt
         // Retain only a bounded hash of an already-captured, sanitized exception
         // type. Never infer one from generic TOOL_FAILURE text or a precheck label.
-        // A source-owned, call-bound receipt must establish that no operation ran.
-        if (
-            result.isError &&
-            result.errorCode == "TOOL_FAILURE" &&
-            !result.dispatched &&
+        val githubPrecheck = !result.dispatched &&
             event.modelToolName.substringBefore("__").startsWith("github_") &&
+            receipt?.get("schema") in setOf(JsonPrimitive("github.dispatch.v1"), JsonPrimitive("gptmobile.tool-execution.v1")) &&
+            receipt?.get("phase") in setOf(JsonPrimitive("PREFLIGHT_REJECTED"), JsonPrimitive("tool_precheck"))
+        val caughtExecution = result.dispatched &&
+            receipt?.get("schema") == JsonPrimitive("gptmobile.tool-execution.v1") &&
+            receipt["tool"] == JsonPrimitive(event.modelToolName) &&
+            receipt["phase"] == JsonPrimitive("tool_execution") &&
+            receipt["failed_stage"] == JsonPrimitive("tool_execution")
+        if (result.isError &&
+            result.errorCode == "TOOL_FAILURE" &&
+            (githubPrecheck || caughtExecution) &&
             receipt != null &&
-            receipt["schema"] in setOf(JsonPrimitive("github.dispatch.v1"), JsonPrimitive("gptmobile.tool-execution.v1")) &&
             receipt["call_id"] == JsonPrimitive(result.callId) &&
             receipt["error_code"] == JsonPrimitive(result.errorCode) &&
-            receipt["dispatched"] == JsonPrimitive(false) &&
-            receipt["requires_reconciliation"] == JsonPrimitive(false) &&
-            receipt["phase"] in setOf(JsonPrimitive("PREFLIGHT_REJECTED"), JsonPrimitive("tool_precheck"))
+            receipt["dispatched"] == JsonPrimitive(result.dispatched) &&
+            receipt["requires_reconciliation"] == JsonPrimitive(false)
         ) {
             val observed = (receipt["cause_types"] as? JsonArray)
-                ?.takeIf { it.size in 1..8 }
-                ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull }
+                ?.takeIf { it.size in 1..16 }
                 ?.takeIf { types ->
-                    types.isNotEmpty() &&
-                        types.all { it.length in 1..160 && it.matches(Regex("[A-Za-z0-9_.$]+")) }
+                    types.all { it is JsonPrimitive && it.isString && it.content.length in 1..160 && it.content.matches(Regex("[A-Za-z0-9_.$]+")) }
                 }
-            observed?.distinct()?.mapNotNull { IssueReportContext.identifierHash("tool-exception-type", it) }
+                ?.map { (it as JsonPrimitive).content }
+            observed?.distinct()?.take(8)?.mapNotNull { IssueReportContext.identifierHash("tool-exception-type", it) }
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { put("exception_type_hashes", JsonArray(it.map(::JsonPrimitive))) }
         }

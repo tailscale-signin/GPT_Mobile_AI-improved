@@ -32,6 +32,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubDecisionToolTest {
+    @Test fun invalidChoiceFieldsOfferAnExplicitLosslessCorrectionWithoutSavingOrApproving() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        val tool = GitHubDecisionTool(decisions, 1, 2, "profile", workspace, false, { true })
+        val original = Json.parseToJsonElement("""{"question":"Which layout?","context":"Two choices","options":[{"label":"Compact","description":"One line"},{"label":"Spacious"}]}""").jsonObject
+        fun reject(input: kotlinx.serialization.json.JsonObject) =
+            dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.rejection("bad", tool.definition.name, input, tool.definition.inputSchema)
+        val rejected = reject(original)
+        assertFalse(rejected.dispatched)
+        assertTrue(decisions.decisions.value.isEmpty())
+        val response = (rejected.content as ToolResultContent.Json).value.jsonObject
+        val correction = response.getValue("correction_call").jsonObject
+        assertEquals(tool.definition.name, correction.getValue("tool").jsonPrimitive.content)
+        val fixed = correction.getValue("arguments").jsonObject
+        assertEquals(Json.parseToJsonElement(original.toString().replace("description", "detail")), fixed)
+        for (bad in listOf(original.toString().replace("description", "id"), original.toString().replace("description", """detail":"Existing","description"""))) {
+            val failure = reject(Json.parseToJsonElement(bad).jsonObject)
+            assertFalse("correction_call" in (failure.content as ToolResultContent.Json).value.jsonObject)
+        }
+        assertTrue(decisions.decisions.value.isEmpty())
+        assertEquals(GitHubDecisionTool.PENDING, tool.execute("corrected", fixed).errorCode)
+        assertEquals(null, decisions.decisions.value.single().answer)
+    }
+
     private val workspace = GitHubConversationContext("connection", "owner", "repo", "main", "a".repeat(40), "profile")
     private val arguments = Json.parseToJsonElement("""{"question":"Which layout?","options":[{"label":"Compact"},{"label":"Spacious"}],"recommended":0}""").jsonObject
 

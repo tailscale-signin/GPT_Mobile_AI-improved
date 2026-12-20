@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.github.GatewayConversationAttachment
 import dev.chungjungsoo.gptmobile.data.github.GatewayConversationSnapshot
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
@@ -65,6 +66,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedChatState
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayTranscriptDialog
@@ -98,11 +100,17 @@ internal fun GatewayConversationsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var details by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val localChats = remember(state.localChats, state.localConversationChats, query) {
-        val accepted = state.localConversationChats.values.toSet()
-        state.localChats.filter {
-            (it.conversationMode != dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY || it.id in accepted) &&
-                (query.isBlank() || it.title.contains(query.trim(), ignoreCase = true))
+    val attachedIds = remember(state.localConversationChats) { state.localConversationChats.values.toSet() }
+    val localChats = remember(state.localChats, attachedIds, state.queuedCounts, state.activeChatIds, state.gatewayStates, query) {
+        state.localChats.filter { chat ->
+            val visible = chat.conversationMode != ConversationMode.GATEWAY ||
+                GatewayQueueUi.showRoom(
+                    attached = chat.id in attachedIds,
+                    pending = state.queuedCounts[chat.id] ?: 0,
+                    active = chat.id in state.activeChatIds,
+                    queue = state.gatewayStates[chat.id]
+                )
+            visible && (query.isBlank() || chat.title.contains(query.trim(), ignoreCase = true))
         }
     }
     val remoteChats = remember(state.page, state.localChats, state.localConversationChats, query) {
@@ -214,6 +222,7 @@ internal fun GatewayConversationsScreen(
                 itemsIndexed(localChats, key = { _, chat -> "local:${chat.id}" }) { index, chat ->
                     val profile = state.profileChoices.firstOrNull { it.profileUid in chat.activePlatform }
                     val queue = state.gatewayStates[chat.id] ?: remoteLocalStates[chat.id]
+                    val localOnly = chat.conversationMode == ConversationMode.GATEWAY && chat.id !in attachedIds
                     val serverWorking = !state.cachedInventory &&
                         state.page?.let { page ->
                             page.items.any { conversation ->
@@ -225,7 +234,7 @@ internal fun GatewayConversationsScreen(
                             chatRoom = chat,
                             idx = index,
                             chatListState = listState,
-                            isGenerating = chat.id in state.activeChatIds || queue?.state == GatewayQueuedState.RUNNING || serverWorking,
+                            isGenerating = GatewayQueueUi.isGenerating(chat.id in state.activeChatIds, queue, serverWorking),
                             hasUnreadResponse = chat.id in state.unreadChatIds,
                             usingPlatform = profile?.name ?: stringResource(R.string.gateway_menu_title),
                             profileLabels = emptyList(),
@@ -237,9 +246,11 @@ internal fun GatewayConversationsScreen(
                             onItemLongClick = { viewModel.openLocalChat(chat, onOpenLocalChat) }
                         )
                         val queued = state.queuedCounts[chat.id] ?: 0
-                        if (queue != null || queued > 0) {
+                        if (localOnly || queue != null || queued > 0) {
+                            val status = queue?.let { gatewayQueuedLabel(it) }
+                                ?: if (queued > 0) stringResource(R.string.gateway_home_chat_queued, queued) else null
                             Text(
-                                queue?.let { gatewayQueuedLabel(it) } ?: stringResource(R.string.gateway_home_chat_queued, queued),
+                                listOfNotNull(GatewayQueueUi.SAVED_LOCALLY.takeIf { localOnly }, status).joinToString(" · "),
                                 Modifier.padding(start = 72.dp, end = 16.dp, bottom = 10.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (queue?.state == GatewayQueuedState.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant

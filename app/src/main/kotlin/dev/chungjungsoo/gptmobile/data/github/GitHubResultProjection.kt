@@ -16,6 +16,45 @@ internal object GitHubResultProjection {
         "github_pr" to setOf("list")
     )
 
+    // Large check pages often repeat the same 40-character revision 100 times.
+    // Preserve all projected fields, including absent values and null conclusions.
+    private const val CHECK_COLUMNS = "captured_check_columns"
+
+    private fun packCheckRows(page: JsonObject): JsonObject {
+        val details = page["check_details"] as? JsonObject ?: return page
+        val rows = details["check_runs"] as? JsonArray ?: return page
+        if (rows.size !in 2..100 || CHECK_COLUMNS in page || page.toString().encodeToByteArray().size < 8192) return page
+        val first = rows.first() as? JsonObject ?: return page
+        if ("id" !in first || rows.any { it !is JsonObject || it.keys != first.keys || it.values.any { field -> field is JsonArray } }) return page
+        if (rows.map { (it as JsonObject)["id"] }.distinct().size < 2) return page
+        val columns = buildJsonObject {
+            first.keys.forEach { field ->
+                val values = rows.map { (it as JsonObject).getValue(field) }
+                put(field, if (values.all { it == values.first() }) values.first() else JsonArray(values))
+            }
+        }
+        val packed = buildJsonObject {
+            details["total_count"]?.let { put("total_count", it) }
+            put("row_count", rows.size)
+            put("columns", columns)
+        }
+        return JsonObject(page - "check_details" + (CHECK_COLUMNS to packed))
+    }
+
+    /** Expand only a complete set of columns before normal identity and pagination checks. */
+    fun checkDetails(page: JsonObject): JsonObject? {
+        if (CHECK_COLUMNS !in page) return page["check_details"] as? JsonObject
+        if ("check_details" in page || (page["projection"] as? JsonObject)?.get("kind") != JsonPrimitive("CAPTURED_STATUS_COUNTS")) return null
+        val packed = page[CHECK_COLUMNS] as? JsonObject ?: return null
+        val count = (packed["row_count"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 2..100 } ?: return null
+        val columns = packed["columns"] as? JsonObject ?: return null
+        if (columns["id"] !is JsonArray || columns.values.any { it is JsonArray && it.size != count }) return null
+        return buildJsonObject {
+            packed["total_count"]?.let { put("total_count", it) }
+            put("check_runs", JsonArray(List(count) { index -> JsonObject(columns.mapValues { (_, value) -> if (value is JsonArray) value[index] else value }) }))
+        }
+    }
+
     fun project(operation: String, request: JsonObject, source: JsonObject, retainedSource: JsonElement = source): JsonObject {
         if (operation == "github_release" && request["response_detail"] != JsonPrimitive("full") && request["action"] in setOf(JsonPrimitive("list"), JsonPrimitive("status"))) {
             var notes = 0
@@ -113,7 +152,8 @@ internal object GitHubResultProjection {
                     )
                 }
             )
-            return if (data === source) compact else JsonObject(source + ("data" to compact))
+            val page = packCheckRows(compact)
+            return if (data === source) page else JsonObject(source + ("data" to page))
         }
         if (operation == "github_ci" && request["action"] == JsonPrimitive("workflows")) {
             val data = GitHubSemanticSummary.data(source)

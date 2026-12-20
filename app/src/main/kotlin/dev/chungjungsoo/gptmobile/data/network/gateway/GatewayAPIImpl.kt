@@ -404,7 +404,7 @@ class GatewayAPIImpl internal constructor(
                                         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=JOB_IDENTITY_MISMATCH · http=${response.status.value}", "W")
                                         return@execute null
                                     }
-                                    if (response.status == HttpStatusCode.Accepted && saved.status.lowercase() !in setOf("running", "resuming", "waiting_for_client_tool")) {
+                                    if (response.status == HttpStatusCode.Accepted && saved.status.lowercase() !in setOf("queued", "pending", "running", "resuming", "waiting_for_client_tool")) {
                                         GatewayJobResult(jobId = jobId, status = "RUNNING")
                                     } else {
                                         // A waiting result can contain the original assistant call.

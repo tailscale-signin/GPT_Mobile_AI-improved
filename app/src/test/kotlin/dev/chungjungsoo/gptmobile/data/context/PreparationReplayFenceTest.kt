@@ -25,6 +25,22 @@ class PreparationReplayFenceTest {
         assertFalse(fence.canRebuild(stale, 0))
     }
 
+    @Test fun wrappedCatalogRejectionRebuildsOnlyBeforeAnyAttemptAndOnlyFromTypedEvidence() {
+        val fence = PreparationReplayFence()
+        fun wrapped(cause: Throwable) = java.io.IOException("DISPATCH_POLICY_CHANGED: failed authorization", cause)
+        val stale = DispatchPolicyChangedException(listOf("tools"))
+        assertTrue(fence.canRebuild(wrapped(stale), 0))
+        assertFalse(fence.canRebuild(wrapped(stale), 3))
+        assertFalse(fence.canRebuild(wrapped(kotlinx.coroutines.CancellationException()), 0))
+        assertFalse(fence.canRebuild(wrapped(DispatchPolicyChangedException(listOf("providerPermissions"))), 0))
+        assertFalse(fence.canRebuild(java.io.IOException("GATEWAY_OUTCOME_UNKNOWN: response lost", stale), 0))
+        val delivered = DispatchPolicyChangedException(listOf("delegation"), blockedStage = "delivery")
+        assertFalse(fence.canRebuild(delivered, 0))
+        assertFalse(fence.canRebuild(wrapped(delivered), 0))
+        fence.dispatched()
+        assertFalse(fence.canRebuild(wrapped(stale), 0))
+    }
+
     @Test fun arbitraryInputErrorsAndPermissionDenialsNeverReplay() {
         val fence = PreparationReplayFence()
         assertFalse(fence.canRebuild(IllegalArgumentException("invalid input"), 0))

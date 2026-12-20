@@ -198,22 +198,24 @@ internal object ConfiguredDispatchAuthority {
             researchHash(JsonObject(candidate + ("tools" to legacyTools)).toString()) == revision
         fun matches(candidate: JsonObject): Boolean {
             if (matchesTools(candidate)) return true
-            if (features.delegation != delegationDefaults && features.delegation != migratedDelegationDefaults) return false
+            // A saved wait may predate migration or include the original display-only fields.
+            // Only reconstruct prior representations of the current effective delegation policy.
+            val delegation = features.delegation
+            val previous = JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(delegation)))
+            if (previous.toString() != candidate.toString() && matchesTools(previous)) return true
+            if (delegation != delegationDefaults && delegation != migratedDelegationDefaults) return false
             return matchesTools(JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(delegationDefaults))))
         }
         if (matches(fields)) return true
-        // Pre-migration waits hashed the exact defaults and sorted the profile's
-        // explicit plugin states. Match that representation only for equivalent policy.
         val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
         val previousProfile = behavior.copy(crawlerToolIds = behavior.crawlerToolIds.toSortedSet(), toolPluginStates = behavior.toolPluginStates.toSortedMap())
-        val oldFields = JsonObject(fields + ("profile" to Json.encodeToJsonElement(previousProfile)))
-        if (oldFields != fields && matches(oldFields)) return true
+        val previous = JsonObject(fields + ("profile" to Json.encodeToJsonElement(previousProfile)))
+        if (previous != fields && matches(previous)) return true
         // Earlier checkpoints serialized an unset profile as null and kept collection insertion order.
         val rawProfile = Json.encodeToJsonElement(features.profileBehavior[uid])
-        val previous = JsonObject(fields + ("profile" to rawProfile))
-        if (matches(previous)) return true
-        if ((features.profileBehavior[uid] ?: ProfileBehaviorSettings()) == ProfileBehaviorSettings() &&
-            matches(JsonObject(fields + ("profile" to kotlinx.serialization.json.JsonNull)))
+        if (matches(JsonObject(previous + ("profile" to rawProfile)))) return true
+        if (behavior == ProfileBehaviorSettings() &&
+            matches(JsonObject(previous + ("profile" to kotlinx.serialization.json.JsonNull)))
         ) {
             return true
         }
@@ -234,7 +236,7 @@ internal object ConfiguredDispatchAuthority {
             val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
             val canonicalBehavior = behavior.copy(
                 crawlerToolIds = behavior.crawlerToolIds.toSortedSet(),
-                toolPluginStates = behavior.toolPluginStates.filter { (id, enabled) -> enabled != (id !in ToolPluginId.optInServices) }.toSortedMap()
+                toolPluginStates = ToolPluginPolicyProjection.overrides(behavior.toolPluginStates, ToolPluginId.optInServices)
             )
             put("profile", if (legacy) Json.encodeToJsonElement(features.profileBehavior[uid]) else Json.encodeToJsonElement(canonicalBehavior))
             val plugins = Json.encodeToJsonElement(features.pluginExecution) as JsonObject
@@ -247,10 +249,19 @@ internal object ConfiguredDispatchAuthority {
             put("location", features.deviceLocationTool)
             put("assist", features.localAssist)
             put("assistPolicy", Json.encodeToJsonElement(features.localAssistPolicy))
-            // The first settings write can persist the v2 representation of
-            // untouched, disabled delegation. Never normalize a custom policy here.
-            val delegation = if (!legacy && features.delegation == delegationDefaults) migratedDelegationDefaults else features.delegation
-            put("delegation", Json.encodeToJsonElement(delegation))
+            // Legacy synthesis length and the migration banner do not control dispatch.
+            // Engine membership matters, but its persistence order does not.
+            val delegation = features.delegation
+            val canonicalDelegation = delegation.copy(
+                remoteSynthesisOutputTokens = delegationDefaults.remoteSynthesisOutputTokens,
+                deepResearch = delegation.deepResearch.copy(
+                    migrationNotice = "",
+                    disabledEngineIds = delegation.deepResearch.disabledEngineIds.toSortedSet()
+                )
+            )
+            // The first save migrates untouched defaults. A custom policy keeps all its limits.
+            val effective = if (canonicalDelegation == delegationDefaults) migratedDelegationDefaults else canonicalDelegation
+            put("delegation", Json.encodeToJsonElement(if (legacy) delegation else effective))
             put("conversationDelegation", Json.encodeToJsonElement(chatId?.let { features.conversationDelegation[it] }))
             put("conversationResearch", Json.encodeToJsonElement(chatId?.let { features.conversationResearch[it]?.copy(crawlerProfileUid = null) }))
             put("conversationGateway", Json.encodeToJsonElement(chatId?.let { features.conversationGateway[it] }))

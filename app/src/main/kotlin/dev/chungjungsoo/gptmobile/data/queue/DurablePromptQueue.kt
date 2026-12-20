@@ -8,7 +8,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunRequest
 import dev.chungjungsoo.gptmobile.data.agent.temperatureFor
 import dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
-import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
@@ -32,8 +33,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,9 +46,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -99,7 +107,9 @@ class DurablePromptQueue @Inject constructor(
 
     private val _gatewayStates = MutableStateFlow<Map<Int, GatewayQueuedChatState>>(emptyMap())
     val gatewayStates = _gatewayStates.asStateFlow()
-    private val submittedRuns = mutableSetOf<String>()
+
+    // start() posts to the coordinator asynchronously. A posted start is not a durable acknowledgement.
+    private val submittedRuns = mutableMapOf<String, Long>()
     private var queueRevision = 0L
 
     private data class QueueSource(val prompts: List<PendingPrompt>, val leases: List<GatewaySubmissionRecord>, val profiles: List<PlatformV2>, val features: AppFeatureSettings)
@@ -121,7 +131,6 @@ class DurablePromptQueue @Inject constructor(
                 )
             }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
@@ -133,17 +142,36 @@ class DurablePromptQueue @Inject constructor(
             } catch (_: Exception) {
                 // A background scheduler cannot revoke input that Room already owns.
             }
-            val source = combine(pending, gatewayStore.active, settings.observePlatformV2s(), settings.observeFeatureSettings(), ::QueueSource)
-                .stateIn(scope, SharingStarted.Eagerly, QueueSource(emptyList(), emptyList(), emptyList(), AppFeatureSettings()))
-            val availability = source.map(::targets).distinctUntilChanged().flatMapLatest(gatewayAvailability::observe)
-                .stateIn(scope, SharingStarted.Eagerly, emptyMap())
-            val preparationWake = combine(wake, modelPreparations.changes, database.gatewayJobDao().observeCachedJobs()) { requested, prepared, jobs -> Triple(requested, prepared, jobs) }
-            combine(source, database.agentRunDao().observeActive(), coordinator.activeRuns, availability, preparationWake) { snapshot, active, live, ready, _ ->
-                Triple(snapshot, active.map { it.chatId }.toSet() + live.values.map { it.chatId }, ready)
-            }.collect { (snapshot, busyChats, ready) ->
-                dispatchSnapshot(snapshot, busyChats, ready)
-            }
-        }
+            observeDispatches()
+        }.invokeOnCompletion { started.set(false) }
+    }
+
+    /** A nested network timeout must not permanently detach the only pending-input or readiness observer. */
+    private fun <T> Flow<T>.retryQueueObservation(phase: String): Flow<T> = retryWhen { cause, attempt ->
+        currentCoroutineContext().ensureActive()
+        if (cause !is Exception) return@retryWhen false
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
+            "GatewayQueue",
+            "QUEUE_OBSERVATION_RETRY · phase=$phase · failure=${cause.javaClass.simpleName}",
+            "W"
+        )
+        delay(1_000L shl attempt.coerceAtMost(4).toInt())
+        true
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal suspend fun observeDispatches() = coroutineScope {
+        // Wait for Room's real snapshot. A fabricated empty snapshot can cancel a wake in progress.
+        val source = combine(pending, gatewayStore.active, settings.observePlatformV2s(), settings.observeFeatureSettings(), ::QueueSource)
+            .distinctUntilChanged().retryQueueObservation("source").shareIn(this, SharingStarted.Eagerly, replay = 1)
+        val availability = source.map(::targets).distinctUntilChanged().flatMapLatest(gatewayAvailability::observe)
+            .retryQueueObservation("availability").stateIn(this, SharingStarted.Eagerly, emptyMap())
+        val preparationWake = combine(wake, modelPreparations.changes, database.gatewayJobDao().observeCachedJobs()) { requested, prepared, jobs -> Triple(requested, prepared, jobs) }
+        combine(source, database.agentRunDao().observeActive(), coordinator.activeRuns, availability, preparationWake) { snapshot, active, live, ready, _ ->
+            Triple(snapshot, active.map { it.chatId }.toSet() + live.values.map { it.chatId }, ready)
+        }.onEach { (snapshot, busyChats, ready) ->
+            dispatchSnapshot(snapshot, busyChats, ready)
+        }.retryQueueObservation("dispatch").collect {}
     }
 
     /** Keep flow collection small enough for ART to compile; each transition still runs serially. */
@@ -485,7 +513,13 @@ class DurablePromptQueue @Inject constructor(
             val configured = ConfiguredDispatchAuthority.capture(settings, request.platform, request.chatId)
             val features = settings.getFeatureSettings()
             val credentialRevision = requireNotNull(gatewayScopes.configurationRevision(request.platform)) { "The original Gateway credentials are unavailable." }
-            val mode = ReasoningPolicy.preference(request.platform.reasoning, features.llamaReasoningModes[selected.profileUid], original.accepted.tools.reasoning)
+            val acceptedTools = original.accepted.tools
+            val mode = ProfileReasoningPolicy.forRequest(
+                request.platform.reasoning,
+                acceptedTools.profileReasoningPreferences?.get(selected.profileUid),
+                features.llamaReasoningModes[selected.profileUid],
+                acceptedTools.reasoning
+            )
             suspend fun validate() {
                 currentCoroutineContext().ensureActive()
                 configured.validate()
@@ -522,7 +556,8 @@ class DurablePromptQueue @Inject constructor(
                 return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
             }
             gatewayStore.verifyDestination(selected)
-            if (observation?.canQueueSelectedModel != true) {
+            // Server-side queuing does not verify a requested template toggle.
+            if (!observation.canQueueSelectedModel || mode != ReasoningMode.AUTO) {
                 val preparation = modelPreparations.admission(
                     GatewayQueuedModelPreparation.Request(preparationOwner(lease), request.platform, mode, credentialRevision, checkReadyModel = true),
                     observation,
@@ -533,7 +568,7 @@ class DurablePromptQueue @Inject constructor(
                 }
                 if (preparation != null) {
                     gatewayStore.captureBlocker("MODEL_PREPARATION")
-                    return preparation.copy(runId = runId, canCancelUnsubmitted = true)
+                    return preparation.copy(runId = runId, canCancelUnsubmitted = true, canRetryModelPreparation = preparation.state == GatewayQueuedState.BLOCKED)
                 }
             }
             // The owned lease and fresh route evidence still gate dispatch.
@@ -542,7 +577,7 @@ class DurablePromptQueue @Inject constructor(
                 return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
             }
             coordinator.start(listOf(request))
-            submittedRuns += runId
+            submittedRuns[runId] = android.os.SystemClock.elapsedRealtime()
             modelPreparations.cancel(preparationOwner(lease))
             GatewayQueuedChatState(GatewayQueuedState.SENDING, runId = runId)
         } catch (cancelled: CancellationException) {
@@ -572,6 +607,21 @@ class DurablePromptQueue @Inject constructor(
         coordinator.activeRuns.value.none { (runId, run) -> runId != ownedRunId && (run.chatId == chatId || run.profileUid == profileUid) } &&
             database.agentRunDao().rawObserveActive().first().none { it.runId != ownedRunId && (it.chatId == chatId || it.profileUid == profileUid) } &&
             gatewayStore.externalWorkBlocker() == null
+
+    /** Only recover a lost local handoff. The same run, reply fence and lease must still be unstarted. */
+    internal suspend fun recoverUnclaimedStart(lease: GatewaySubmissionRecord) {
+        val runId = requireNotNull(lease.runId)
+        val postedAt = submittedRuns[runId] ?: return
+        if (android.os.SystemClock.elapsedRealtime() - postedAt < 15_000L || coordinator.hasActiveRuns(lease.chatId)) return
+        withTimeoutOrNull(3_000L) {
+            coordinator.withChatGate(lease.chatId) {
+                if (!coordinator.hasActiveRuns(lease.chatId) && gatewayStore.ownsUnstartedTurn(lease)) {
+                    submittedRuns.remove(runId)
+                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GatewayQueue", "QUEUE_LOCAL_START_UNCLAIMED · runId=$runId", "W")
+                }
+            }
+        }
+    }
 
     private suspend fun reconcile(lease: GatewaySubmissionRecord, profiles: List<PlatformV2>, ready: Map<String, GatewayAvailability>): GatewayQueuedChatState {
         val runId = requireNotNull(lease.runId)
@@ -608,11 +658,12 @@ class DurablePromptQueue @Inject constructor(
                 ) {
                     return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
                 }
+                recoverUnclaimedStart(lease)
                 if (runId !in submittedRuns) {
                     val profile = profiles.singleOrNull { it.uid == selected.profileUid } ?: return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "The original Gateway profile is unavailable.", runId = runId)
-                    gatewayStore.resumedRequest(lease, profile)?.let {
-                        return startGatewayTurn(lease, it, observation)
-                    }
+                    val request = gatewayStore.resumedRequest(lease, profile)
+                        ?: return GatewayQueuedChatState(GatewayQueuedState.RECONCILING, message = "Checking the saved message and reply owner before starting.", runId = runId)
+                    return startGatewayTurn(lease, request, observation)
                 }
                 return GatewayQueuedChatState(GatewayQueuedState.SENDING, message = "Starting the saved message on its original Gateway.", runId = runId)
             }
@@ -631,8 +682,7 @@ class DurablePromptQueue @Inject constructor(
                 }
                 GatewayQueuedChatState(GatewayQueuedState.QUEUED, message = "The previous Gateway job has ended.")
             } else {
-                gatewayStore.refresh(lease)
-                coordinator.recoverInterruptedGatewayRuns()
+                recoverSavedResult(lease)
                 GatewayQueuedChatState(GatewayQueuedState.RECONCILING, message = "Checking the original Gateway job before starting the next message.", runId = runId)
             }
         } catch (cancelled: CancellationException) {
@@ -642,12 +692,22 @@ class DurablePromptQueue @Inject constructor(
         }
     }
 
+    /** A stalled transcript read must not suppress independent recovery of the original saved result. */
+    internal suspend fun recoverSavedResult(lease: GatewaySubmissionRecord) {
+        try {
+            withTimeoutOrNull(12_000L) { gatewayStore.refresh(lease) }
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+        }
+        currentCoroutineContext().ensureActive()
+        coordinator.recoverInterruptedGatewayRuns()
+    }
+
     private suspend fun reconcileDelivery(lease: GatewaySubmissionRecord): GatewayQueuedChatState {
         if (lease.receipt == "BACKUP_RESTORED") return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "This saved reply was restored from a backup. Check its original job before continuing this chat.", runId = lease.runId)
         return try {
             if (!gatewayStore.deliveryReady(lease)) {
-                gatewayStore.refresh(lease)
-                coordinator.recoverInterruptedGatewayRuns()
+                recoverSavedResult(lease)
             }
             if (gatewayStore.deliveryReady(lease)) {
                 gatewayStore.finishDelivery(lease)
@@ -772,7 +832,11 @@ class DurablePromptQueue @Inject constructor(
     /** Separate from saved-job checks: the user explicitly retries the exact blocked model load. */
     suspend fun retryGatewayModelPreparation(chatId: Int, runId: String): Boolean {
         val lease = database.gatewayJobDao().queuedDispatches().singleOrNull { it.chatId == chatId && it.runId == runId } ?: return false
-        val resumed = gatewayStore.resumeModelPreparation(lease)
+        val resumed = if (lease.receipt == GatewayQueueStore.MODEL_PREPARATION_BLOCKED) {
+            gatewayStore.resumeModelPreparation(lease)
+        } else {
+            gatewayStore.ownsUnstartedTurn(lease) && modelPreparations.retryBlocked(preparationOwner(lease))
+        }
         if (resumed) {
             modelPreparations.cancel(preparationOwner(lease))
             wake()

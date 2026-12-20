@@ -109,6 +109,28 @@ class AnswerValidationStructuredTest {
         assertEquals(ProviderEvent.Completed, finalRound.last())
     }
 
+    @Test fun earlierToolUsageCannotMarkACompleteFinalAnswerAsTruncated() = runBlocking {
+        val call = toolCall("internal-read")
+        for (truncatedFinal in listOf(false, true)) {
+            val truncated = ProviderEvent.Usage(finishReason = "length")
+            val events = AnswerValidationSession(
+                internalSession(
+                    truncated,
+                    call,
+                    toolResult(call),
+                    ProviderEvent.TextDelta(corrected, model),
+                    if (truncatedFinal) truncated else ProviderEvent.Usage(),
+                    ProviderEvent.Completed
+                ),
+                request
+            ) { _, _, _ -> error("No replacement writer in a native tool round") }.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(!truncatedFinal, events.contains(ProviderEvent.Completed))
+            val failure = events.filterIsInstance<ProviderEvent.Failed>().singleOrNull()
+            assertEquals(truncatedFinal, failure != null)
+            if (truncatedFinal) assertEquals(JsonPrimitive(true), failure?.failureDetails?.get("partial_output_preserved"))
+        }
+    }
+
     @Test fun internalToolRoundWithoutFinalTextCannotPublishAnEarlierStructuredDraft() = runBlocking {
         val call = toolCall("unfinished-read")
         val saved = mutableListOf<Pair<String, Boolean>>()
@@ -120,7 +142,9 @@ class AnswerValidationStructuredTest {
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().isEmpty())
         assertEquals(listOf("" to false), saved)
         assertFalse(events.contains(ProviderEvent.Completed))
-        assertEquals("ANSWER_REQUEST_UNSATISFIED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("ANSWER_REQUEST_UNSATISFIED", failure.errorCode)
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("partial_output_preserved"))
     }
 
     @Test fun incompleteInternalToolJsonStaysPrivateAndCannotRequestARewrite() = runBlocking {

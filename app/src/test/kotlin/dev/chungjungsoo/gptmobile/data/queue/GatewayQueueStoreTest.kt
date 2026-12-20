@@ -81,6 +81,8 @@ class GatewayQueueStoreTest {
         coEvery { settings.getFeatureSettings() } answers { features }
         coEvery { jobs.originalRoute(profile.uid, profile.apiUrl) } returns route
         coEvery { conversations.reconcileOrdinaryAdmissions(any(), any(), any(), any()) } returns Unit
+        val admissions = GatewayConversationRepository(database, settings, client, jobs, mockk(), gateway)
+        coEvery { conversations.acceptOrdinaryReceipt(any(), any()) } coAnswers { admissions.acceptOrdinaryReceipt(firstArg(), secondArg()) }
         store = newStore()
     }
 
@@ -317,6 +319,31 @@ class GatewayQueueStoreTest {
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
     }
 
+    @Test fun externalCheckBindsALostAdmissionBeforeSettlementAndRetriesIfItsStateChanged() = runBlocking {
+        val (turn, lease) = claim()
+        val saved = reservation(lease, state = "PENDING_ORDINARY")
+        val run = turn.runs.single().copy(status = "INTERRUPTED", completedAt = 2)
+        database.agentRunDao().upsert(run)
+        val receipt = receipt(saved.commandId)
+        val result = GatewayJobResult(receipt.jobId, "completed", job = GatewaySavedJob(profile.model, receipt.jobId))
+        val dispatching = saved.copy(state = "DISPATCHING_ORDINARY")
+        coEvery { client.observeCommand(config, saved.commandId) } returns receipt
+        coEvery { gateway.getJobResult(receipt.jobId, config) } coAnswers {
+            database.gatewayJobDao().saveSubmission(dispatching)
+            result
+        }
+        assertNotNull(store.externalWorkBlocker())
+        assertEquals(dispatching, database.gatewayJobDao().submission(saved.commandId))
+        assertNull(database.agentRunDao().getById(run.runId)?.gatewayJobId)
+        coEvery { gateway.getJobResult(receipt.jobId, config) } returns result
+        assertNull(store.externalWorkBlocker())
+        val settled = requireNotNull(database.gatewayJobDao().submission(saved.commandId))
+        assertEquals("SETTLED", settled.state)
+        assertEquals(receipt, Json.decodeFromString<GatewayCommandReceipt>(requireNotNull(settled.receipt)))
+        assertEquals(receipt.jobId, database.agentRunDao().getById(run.runId)?.gatewayJobId)
+        coVerify(exactly = 0) { client.command(any(), any()) }
+    }
+
     @Test fun anExternalOrdinaryRejectionEndsOnlyItsOriginalUnknownAdmission() = runBlocking {
         val (result, lease) = claim()
         val saved = reservation(lease)
@@ -440,6 +467,8 @@ class GatewayQueueStoreTest {
         coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
         coEvery { conversations.refreshChat(lease.chatId) } throws IOException("transcript unavailable")
         assertTrue(store.remoteSettled(lease))
+        assertEquals("saved-job", database.agentRunDao().getById(requireNotNull(lease.runId))?.gatewayJobId)
+        assertEquals("SETTLED", database.gatewayJobDao().submission(saved.commandId)?.state)
         coVerify(exactly = 0) { conversations.refreshChat(any()) }
         assertTrue(store.release(lease, "VERIFIED_REMOTE_TERMINAL"))
         assertTrue(runCatching { store.refresh(lease) }.isFailure)

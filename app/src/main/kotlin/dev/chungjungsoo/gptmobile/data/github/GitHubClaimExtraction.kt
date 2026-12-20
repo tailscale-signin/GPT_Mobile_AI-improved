@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.isGitHubOutputLimit
 import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision
@@ -265,7 +266,7 @@ internal object GitHubClaimExtraction {
             val observed = terminalFailure ?: ProviderEvent.Failed("Evidence formatting attempted an operation.", errorCode = "TOOL_PROTOCOL_INVALID_FRAME", transportComplete = true)
             throw Failure(observed.errorCode ?: "GITHUB_EXTRACTION_FAILED", observed)
         }
-        val outputLimited = oversized || completedLimit || finishReason?.lowercase() in setOf("length", "max_tokens", "max_output_tokens", "token_limit")
+        val outputLimited = oversized || completedLimit || finishReason.isGitHubOutputLimit()
         if (oversized) throw Failure("GITHUB_EXTRACTION_OUTPUT_LIMIT", terminalFailure, repairAllowed = true, observations = observations())
         var invalidKind = "INVALID_JSON"
         var validationStage: String? = null

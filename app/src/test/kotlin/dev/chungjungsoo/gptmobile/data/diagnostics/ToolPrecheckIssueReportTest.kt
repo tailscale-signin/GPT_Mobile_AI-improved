@@ -356,13 +356,9 @@ class ToolPrecheckIssueReportTest {
 
     @Test fun exhaustedSourcePreflightIsABudgetRestrictionAndNotAnAppError() = runBlocking {
         LocalDiagnosticsPolicy.setEnabled(true)
-        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 24, maxToolOutputBytes = 1536))
-        val prior = object : AgentTool {
-            override val definition = AgentToolDefinition("prior", "", buildJsonObject {})
-            override suspend fun execute(callId: String, arguments: JsonObject) =
-                AgentToolResult(callId, ToolResultContent.Text("x".repeat(1532)), false)
-        }
-        budget.bind(prior).execute("prior", buildJsonObject {})
+        // Source projections have their own allowance. Spending ordinary output
+        // cannot exhaust them. Use the actual closed source budget for this report.
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 24, maxToolOutputBytes = 0))
         var executions = 0
         var authorizations = 0
         val search = budget.bind(
@@ -375,7 +371,7 @@ class ToolPrecheckIssueReportTest {
                 )
                 override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
                     executions++
-                    error("The source must not run with four evidence bytes remaining.")
+                    error("The source must not run without evidence capacity.")
                 }
             },
             authorize = { _, _ ->
@@ -390,10 +386,10 @@ class ToolPrecheckIssueReportTest {
         assertTrue(result.outputBudgetExhausted)
         assertEquals(0, executions)
         assertEquals(0, authorizations)
-        assertEquals(1, budget.usedCalls())
-        assertEquals(4, budget.remainingOutputBytes())
-        assertEquals(1532, result.toolResultBudgetUsedBytes)
-        assertEquals(1536, result.toolResultBudgetLimitBytes)
+        assertEquals(0, budget.usedCalls())
+        assertEquals(0, budget.remainingOutputBytes())
+        assertEquals(0, result.toolResultBudgetUsedBytes)
+        assertEquals(0, result.toolResultBudgetLimitBytes)
         val envelope = ToolResultEnvelope.document("web_search", result)
         assertEquals(JsonPrimitive("BUDGET"), (envelope["error"] as JsonObject)["category"])
         val report = record("web_search", result, arguments)
@@ -407,8 +403,8 @@ class ToolPrecheckIssueReportTest {
         assertEquals(false, context.requiresReconciliation)
         assertEquals(JsonPrimitive("RESULT_BYTES"), values["tool_budget_kind"])
         assertEquals(JsonPrimitive("BEFORE_DISPATCH"), values["tool_budget_phase"])
-        assertEquals(JsonPrimitive(1532), values["tool_result_bytes_used"])
-        assertEquals(JsonPrimitive(1536), values["tool_result_bytes_limit"])
+        assertEquals(JsonPrimitive(0), values["tool_result_bytes_used"])
+        assertEquals(JsonPrimitive(0), values["tool_result_bytes_limit"])
         assertFalse(report.approvedPayload().contains("private query"))
     }
 

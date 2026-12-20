@@ -66,6 +66,38 @@ class ReadUrlToolTest {
         }
     }
 
+    @Test fun cachedAccessAndPaymentRefusalsKeepTheOriginalCauseWithoutSpendingAnotherPage() = runBlocking {
+        for (status in listOf(401, 402, 403)) {
+            val requests = AtomicInteger()
+            val page = server { exchange ->
+                requests.incrementAndGet()
+                exchange.respond(status, "text/plain", "private access challenge")
+            }
+            val reader = tool(allowTestLoopback = true)
+            val policy = AdaptiveWebSearch(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, 1, 2, 1, 10000L)
+            withContext(policy) {
+                val arguments = args(page.url("fixture.test", "/private"))
+                val first = reader.execute("refusal", arguments)
+                val repeated = reader.withOutputLimit(2048).execute("repeated", arguments)
+                assertEquals(if (status == 402) "SOURCE_PAYMENT_REQUIRED" else "SOURCE_ACCESS_BLOCKED", first.errorCode)
+                assertTrue(first.dispatched)
+                assertEquals(first.errorCode, repeated.errorCode)
+                assertFalse(repeated.dispatched)
+                assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("requestSent"))
+                assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("retryable"))
+                assertEquals(JsonPrimitive(status), repeated.executionReceipt?.get("sourceHttpStatus"))
+                assertFalse(repeated.text().contains("private access challenge"))
+                if (status != 402) {
+                    val other = reader.execute("same-origin", args(page.url("fixture.test", "/other")))
+                    assertFalse(other.dispatched)
+                    assertEquals("SOURCE_ACCESS_BLOCKED", other.errorCode)
+                }
+            }
+            assertEquals(1, policy.usedPages)
+            assertEquals(1, requests.get())
+        }
+    }
+
     @Test fun missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest() = runBlocking {
         for (status in listOf(404, 405, 410)) {
             val requests = AtomicInteger()
@@ -226,6 +258,39 @@ class ReadUrlToolTest {
         assertEquals("BUDGET_EXHAUSTED", download.errorCode)
         assertTrue(download.dispatched)
         assertEquals(1, requests)
+    }
+
+    @Test fun invalidDocumentIsAConfirmedReaderFailureWithoutTransportRetries() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val context = io.mockk.mockk<android.content.Context>()
+            io.mockk.every { context.cacheDir } returns directory
+            val page = server { exchange ->
+                exchange.respond(200, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "private invalid document")
+            }
+            val reader = ReadUrlTool(
+                dns = dns("fixture.test", "127.0.0.1"),
+                allowAddress = { it.isLoopbackAddress },
+                documentContext = context
+            )
+            val result = reader.execute(
+                "document",
+                buildJsonObject {
+                    put("url", page.url("fixture.test", "/private"))
+                    put("documentPageStart", 1)
+                    put("documentPageLimit", 100)
+                    put("extractDocument", true)
+                }
+            )
+            assertTrue(result.dispatched)
+            assertEquals("READER_FAILED", result.errorCode)
+            assertEquals(JsonPrimitive(true), result.executionReceipt?.get("requestSent"))
+            assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+            assertFalse(result.text().contains("private"))
+            assertTrue(directory.listFiles().orEmpty().isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun `document download requires EOF within the byte limit`() = runBlocking {
@@ -587,6 +652,14 @@ class ReadUrlToolTest {
         assertEquals(JsonPrimitive("FAILED"), normalized.executionReceipt?.get("execution_state"))
         assertEquals("FAILED", ToolResultEnvelope.executionState(normalized))
         assertFalse(SearchFailureRecovery.requiresReconciliation(normalized))
+        val policy = AdaptiveWebSearch(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, 1, 2, 1, 10000L)
+        val repeated = withContext(policy) {
+            reader.withOutputLimit(2048).execute("repeat", args(page.url("fixture.test", "/redirect")))
+        }
+        assertFalse(repeated.dispatched)
+        assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("requestSent"))
+        assertEquals(JsonPrimitive("TIMEOUT_COOLDOWN"), repeated.executionReceipt?.get("source_availability_observation"))
+        assertEquals(0, policy.usedPages)
         assertEquals(1, requests)
     }
 

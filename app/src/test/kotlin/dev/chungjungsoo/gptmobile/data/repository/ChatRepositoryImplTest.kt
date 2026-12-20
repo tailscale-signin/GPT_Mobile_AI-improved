@@ -79,6 +79,8 @@ import dev.chungjungsoo.gptmobile.data.network.OpenAIAPI
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.network.UploadedProviderFile
 import dev.chungjungsoo.gptmobile.data.network.error.CircuitBreakerOpenException
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.research.currentReviewRecord
@@ -226,6 +228,40 @@ class ChatRepositoryImplTest {
             assertTrue(states.toString(), states.any { it is ApiState.Success })
         }
         assertEquals(listOf(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF), api.reasoningModes)
+    }
+
+    @Test fun knownGatewayAllowsOrdinaryChatButRespectsExclusiveAndPinnedConnections() = runBlocking {
+        val profile = customPlatform().copy(uid = "known-gateway", compatibleType = ClientType.LLAMA, apiUrl = "http://192.168.1.11:8090/v1", model = "selected-model")
+        val route = ProviderRequestConfig(profile.apiUrl, profile.token, profileUid = profile.uid)
+        GatewayClientDiagnostics.observeInstance(route, "b".repeat(32))
+        assertEquals("b".repeat(32), GatewayClientDiagnostics.runtimeEpoch(route))
+        val key = gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+        val ordinary = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+            llamaReasoningModes = mapOf(profile.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO)
+        )
+        var policy = ordinary
+        val settings = mockk<SettingRepository>(relaxed = true)
+        coEvery { settings.getFeatureSettings() } answers { policy }
+        coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+        val reply = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "The model is running locally."), finishReason = "stop"))))
+        val api = RecordingOpenAIAPI(ArrayDeque(listOf(reply)))
+        val repository = createRepository(settingsOverride = settings, openAIAPI = api)
+        val user = MessageV2(id = 1, chatId = 7, content = "Explain what a local model does.", platformType = null)
+        suspend fun send(runId: String) = repository.completeChat(listOf(user), emptyList(), profile, runId, ChatMcpToolConfig()).toList()
+
+        val result = send("ordinary")
+        assertTrue(result.toString(), result.any { it is ApiState.Success })
+        assertEquals(profile.model, api.requests.single().model)
+        assertEquals(profile.uid to profile.apiUrl, api.routes.single())
+
+        policy = ordinary.copy(gatewayExclusiveConnections = setOf(key))
+        assertEquals("GATEWAY_EXCLUSIVE_WORKFLOW_UNSUPPORTED", send("exclusive").filterIsInstance<ApiState.Error>().single().errorCode)
+        policy = ordinary.copy(gatewayExclusiveChats = mapOf(user.chatId to key))
+        assertEquals("GATEWAY_EXCLUSIVE_WORKFLOW_UNSUPPORTED", send("pinned").filterIsInstance<ApiState.Error>().single().errorCode)
+        val otherKey = gatewayExclusiveConnectionKey(profile.uid, "http://192.168.1.12:8090/v1")
+        policy = ordinary.copy(gatewayExclusiveChats = mapOf(user.chatId to otherKey))
+        assertEquals("GATEWAY_EXCLUSIVE_ROUTE_CHANGED", send("changed").filterIsInstance<ApiState.Error>().single().errorCode)
+        assertEquals(1, api.streamChatCompletionCalls)
     }
 
     @Test
@@ -3554,11 +3590,13 @@ class ChatRepositoryImplTest {
         powerService: () -> Any? = { null }
     ): ChatRepositoryImpl = ChatRepositoryImpl(
         context = contextOverride ?: object : ContextWrapper(null) {
+            override fun getApplicationContext(): android.content.Context = this
             override fun getFilesDir(): File = testFiles.root
             override fun getSystemService(name: String): Any? =
                 if (name == android.content.Context.POWER_SERVICE) powerService() else null
 
             override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences = mockk {
+                every { getBoolean(any(), any()) } answers { secondArg() }
                 every { getString(any(), any()) } answers { secondArg() }
                 // Android exposes a mutable platform type; MockK otherwise casts
                 // Kotlin's immutable emptySet default to MutableSet before returning it.
@@ -3718,6 +3756,7 @@ class ChatRepositoryImplTest {
     ) : OpenAIAPI {
         var streamChatCompletionCalls = 0
         val requests = mutableListOf<ChatCompletionRequest>()
+        val routes = mutableListOf<Pair<String?, String>>()
         val requestPrivacy = mutableListOf<Boolean>()
         val reasoningModes = mutableListOf<dev.chungjungsoo.gptmobile.data.context.ReasoningMode>()
 
@@ -3728,6 +3767,7 @@ class ChatRepositoryImplTest {
         ): Flow<ChatCompletionChunk> {
             streamChatCompletionCalls += 1
             requests += request
+            routes += config.profileUid to config.apiUrl
             reasoningModes += config.reasoningMode
             requestPrivacy += dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
             return chatRounds.removeFirstOrNull() ?: emptyFlow()

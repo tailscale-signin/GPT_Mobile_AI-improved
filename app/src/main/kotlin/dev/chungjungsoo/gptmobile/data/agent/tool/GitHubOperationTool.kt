@@ -1422,9 +1422,9 @@ internal class GitHubOperationTool(
                 val fields = if (canonical == "github_pr") {
                     setOf("owner", "repo", "action", "pull_number", "state", "head", "base", "sort", "direction", "page", "per_page", "include_health", "expected_head_sha", "expected_base_sha", "include_files", "include_checks", "include_patches", "review_inventory", "inventory_after_page", "check_page", "verify_live", "view_cursor", "view_query", "response_detail")
                 } else {
-                    setOf("owner", "repo", "action", "ref", "branch", "commit_sha", "page", "per_page", "include_patches", "verify_live", "view_cursor", "view_query", "response_detail")
+                    setOf("owner", "repo", "action", "ref", "branch", "base_sha", "commit_sha", "page", "per_page", "include_patches", "verify_live", "view_cursor", "view_query", "response_detail")
                 }
-                val actions = if (canonical == "github_pr") listOf("list", "headers", "context") else listOf("resolve", "status", "branches", "branch", "commits", "commit", "checks", "repository")
+                val actions = if (canonical == "github_pr") listOf("list", "headers", "context") else listOf("resolve", "status", "branches", "branch", "commits", "commit", "checks", "repository", "changes")
                 val properties = (full.inputSchema["properties"] as JsonObject).filterKeys { it in fields }.mapValues { (field, value) ->
                     JsonObject((value as JsonObject).filterKeys { it != "description" || field == "view_cursor" })
                 }.toMutableMap()
@@ -1433,7 +1433,7 @@ internal class GitHubOperationTool(
                     put("enum", JsonArray(actions.map(::JsonPrimitive)))
                 }
                 return full.copy(
-                    description = if (canonical == "github_pr") "Read PRs: list discovers pull_number; headers/context require it. Ordinary context include_health checks readiness. ${dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.PR_INVENTORY_GUIDANCE} Discover github_pr for other actions. Follow exact continuation_call." else "Read pinned repository context; follow continuation_call.",
+                    description = if (canonical == "github_pr") "Read PRs: list discovers pull_number; headers/context require it. Ordinary context include_health checks readiness. ${dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.PR_INVENTORY_GUIDANCE} Discover github_pr for other actions. Follow exact continuation_call." else "Read pinned repository context. Changes requires base_sha. Follow continuation_call.",
                     inputSchema = buildJsonObject {
                         put("type", "object")
                         put("properties", JsonObject(properties))

@@ -85,7 +85,7 @@ internal data class GatewayConversationRequest(val payload: String, val commandI
             }
             if (failure is kotlinx.coroutines.CancellationException || failure !is Exception) throw failure
             when (failure) {
-                is GatewayReservationFailure, is GatewayTurnRejected -> throw failure
+                is GatewayReservationFailure, is GatewayTurnRejected, is dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionException -> throw failure
                 is java.io.IOException, is android.database.sqlite.SQLiteException -> throw GatewayReservationFailure(failure)
                 else -> throw GatewayTurnRejected(GatewayTurnRejected.Reason.OWNER, failure)
             }

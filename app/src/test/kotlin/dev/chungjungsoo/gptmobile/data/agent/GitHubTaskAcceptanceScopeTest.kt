@@ -15,6 +15,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubTaskAcceptanceScopeTest {
+    @Test fun exactRepositoryReadSelectsOnlyOneExistingNativeConnectionAndRef() {
+        val second = target.copy(connectionUid = "other", toolSuffix = "__other", repository = repository.copy(repo = "second"))
+        for (request in listOf("Inspect the GitHub repository owner/project", "List GitHub issues in https://github.com/OWNER/project")) {
+            val scope = GitHubTaskScope.select(request, null, listOf(target, second), true)
+            assertEquals(1, scope.targetCount)
+            assertEquals(repository, scope.repository)
+            assertEquals("connection", scope.connectionUid)
+            assertEquals(target.observedCommitSha, scope.observedCommitSha)
+            requireNativeGitHubTarget(scope.requiresAcceptance, scope.targetCount, request)
+        }
+        for (request in listOf("Inspect the GitHub repository owner/missing", "Inspect the GitHub repository owner/project and other/repo", "Fix app.kt in owner/project")) {
+            assertNull(GitHubTaskScope.select(request, null, listOf(target, second), true).repository)
+        }
+        val sameRepository = second.copy(repository = repository)
+        val read = "Inspect the GitHub repository owner/project"
+        assertNull(GitHubTaskScope.select(read, null, listOf(target, sameRepository), true).repository)
+        assertEquals(repository, GitHubTaskScope.select("Inspect the GitHub repository owner/second", workspace, listOf(target, second), true).repository)
+    }
+
     private val repository = GitHubRepositoryContext("owner", "project", "main")
     private val target = GitHubPlanningContext("connection", "", repository, "a".repeat(40))
     private val workspace = GitHubConversationContext("connection", "owner", "project", "main", "a".repeat(40), "profile")

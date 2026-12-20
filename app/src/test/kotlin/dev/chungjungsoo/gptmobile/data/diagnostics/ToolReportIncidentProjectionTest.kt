@@ -838,6 +838,36 @@ class ToolReportIncidentProjectionTest {
 
     private fun event(arguments: String) = ToolEvent("private-event", "private-run", 1, "private-call", null, null, "github_issue", "github_issue", arguments, null, null, "FAILED")
 
+    @Test fun dispatchedToolFailureRetainsOnlyCallBoundObservedExceptionHashes() {
+        val call = event("""{"url":"private"}""").copy(modelToolName = "read_url")
+        val caught = dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence.attach(
+            AgentToolResult(call.callId, ToolResultContent.Text("private tool output"), true, errorCode = "TOOL_FAILURE", dispatched = true),
+            IllegalStateException("private provider details"),
+            "tool_execution"
+        )
+        val failure = dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.receipt(caught, call.modelToolName)
+        val fields = ToolReportDiagnostics.fields(call, failure)
+        val report = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", fields, 1_800_000_000_000))
+        val expected = JsonPrimitive(IssueReportContext.identifierHash("tool-exception-type", "java.lang.IllegalStateException"))
+        assertEquals(JsonArray(listOf(expected)), report.values["exception_type_hashes"])
+        assertTrue(report.isValid())
+        assertFalse(report.toString().contains("private"))
+        assertFalse(report.toString().contains("IllegalStateException"))
+        val receipt = requireNotNull(failure.executionReceipt)
+        for ((key, changed) in mapOf(
+            "tool" to JsonPrimitive("web_search"),
+            "call_id" to JsonPrimitive("different"),
+            "dispatched" to JsonPrimitive(false),
+            "error_code" to JsonPrimitive("OTHER"),
+            "failed_stage" to JsonPrimitive("tool_precheck"),
+            "requires_reconciliation" to JsonPrimitive(true),
+            "cause_types" to JsonArray(listOf(JsonPrimitive("private words")))
+        )) {
+            val other = failure.copy(executionReceipt = JsonObject(receipt + (key to changed)))
+            assertFalse("exception_type_hashes" in ToolReportDiagnostics.fields(call, other))
+        }
+    }
+
     @Test fun genericGitHubPrecheckOnlyReportsHashesFromExactObservedExceptionReceipt() {
         val event = event("""{"action":"ranges","ranges":[{"path":"README.md"}]}""")
             .copy(modelToolName = "github_read__selected")

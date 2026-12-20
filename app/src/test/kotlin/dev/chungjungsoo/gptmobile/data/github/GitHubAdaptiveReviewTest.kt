@@ -256,6 +256,29 @@ class GitHubAdaptiveReviewTest {
         }
     }
 
+    @Test fun partialBaseOnlyReadPinsTheObservedHeadForTheNextReviewStep() {
+        if (!GitHubAdaptiveReview.enabled) return
+        val rows = origin()
+        val query = json("""{"action":"changes","base_sha":"$installed"}""")
+        val result = json(
+            """{"comparison_method":"PINNED_TREE_PAIR","base_sha":"$installed","head_sha":"$head","tree_complete":false,"files":[],
+            "base_tree_sha":"${"a".repeat(40)}","head_tree_sha":"${"b".repeat(40)}","tree_walk":{"status":"IN_PROGRESS","directories_compared":4}}"""
+        )
+        rows["walk"] = row("walk", "github_context", query, result)
+        val step = requireNotNull(GitHubReviewComparison.plan(task, tools, rows)?.nextCall)
+        assertEquals("PINNED_TREE_ADVANCE:4", step.localReadReason)
+        assertEquals(JsonObject(args(false) + ("verify_live" to JsonPrimitive(true))), step.arguments)
+        val pair = GitHubAdaptiveReview.PairScope(repository, "accepted", "", installed, head)
+        for (selector in listOf("head", "ref", "branch", "commit_sha")) {
+            val other = JsonObject(query + (selector to JsonPrimitive(base)))
+            assertNull(GitHubAdaptiveReview.advance(pair, listOf(row("other", "github_context", other, result))))
+        }
+        val foreign = JsonObject(query + mapOf("owner" to JsonPrimitive("other"), "repo" to JsonPrimitive("repo")))
+        assertNull(GitHubAdaptiveReview.advance(pair, listOf(row("foreign", "github_context", foreign, result))))
+        assertNull(GitHubAdaptiveReview.advance(pair.copy(head = base), rows.values))
+        assertNull(GitHubAdaptiveReview.advance(pair.copy(binding = "other"), rows.values))
+    }
+
     @Test fun advancingWalksSurviveDispatchWithoutRelaxingTheRepeatGuard() {
         if (!GitHubAdaptiveReview.enabled) return
         val rows = origin()

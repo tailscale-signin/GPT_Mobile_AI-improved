@@ -85,7 +85,7 @@ class AgentCapacityReplanTest {
         val details = providerTransportFailureDetails(rejection.failureDetails, error, null, false, false, false, false, false, false)
         assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
         assertFalse(details.containsKey("logical_continuation_allowed"))
-        for (scenario in listOf("settled", "unsupported", "prohibited", "nonSearch", "secondRejection", "alreadySpent")) {
+        for (scenario in listOf("settled", "lastRound", "unsupported", "prohibited", "nonSearch", "secondRejection", "alreadySpent", "lastRoundSpent")) {
             val checkpoint = ToolBatchCheckpoint(null, "capacity-$scenario")
             val catalogs = mutableListOf<List<String>>()
             var executions = 0
@@ -111,7 +111,7 @@ class AgentCapacityReplanTest {
                             emit(ProviderEvent.Completed)
                         }
                         2 -> {
-                            if (scenario == "alreadySpent") assertTrue(checkpoint.tryReserveAnswerSynthesis("accepted"))
+                            if (scenario == "alreadySpent" || scenario == "lastRoundSpent") assertTrue(checkpoint.tryReserveAnswerSynthesis("accepted"))
                             emit(failed)
                         }
                         3 -> {
@@ -130,11 +130,13 @@ class AgentCapacityReplanTest {
                     }
                 }
             }
-            val events = AgentRunner(limits, checkpoint, loopAllowanceOwner = "accepted").run(provider, listOf(tool)).toList()
+            val budget = if (scenario.startsWith("lastRound")) limits.copy(maxRounds = 2) else limits
+            val events = AgentRunner(budget, checkpoint, loopAllowanceOwner = "accepted").run(provider, listOf(tool)).toList()
             assertEquals(scenario, 1, executions)
-            assertEquals(scenario, if (scenario in setOf("settled", "secondRejection")) 3 else 2, catalogs.size)
-            assertEquals(scenario, scenario == "settled", events.providerEvents().last() == ProviderEvent.Completed)
-            if (scenario != "settled") assertEquals(scenario, rejection.code, events.providerEvents().filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+            assertEquals(scenario, if (scenario in setOf("settled", "lastRound", "secondRejection")) 3 else 2, catalogs.size)
+            val completed = scenario == "settled" || scenario == "lastRound"
+            assertEquals(scenario, completed, events.providerEvents().last() == ProviderEvent.Completed)
+            if (!completed) assertEquals(scenario, rejection.code, events.providerEvents().filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         }
     }
 

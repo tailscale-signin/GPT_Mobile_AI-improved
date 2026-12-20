@@ -30,6 +30,8 @@ class ServiceState:
         self.preparing_models = {}
         self.recovery_tasks = set()
         self.recovering_jobs = set()
+        self._startup_recovery = None
+        self._retiring = False
         self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
         self.recovery_controls = ExecutionLane(1, 'gateway-recovery-control')
         self.capability_reads = ExecutionLane(2, 'gateway-capabilities')
@@ -512,17 +514,43 @@ class ServiceState:
                 task = worker_entry['task']
                 if task.cancelled():
                     completed(task)
-            task = asyncio.create_task(self.recovery_lane.call(physical_call,
-                _on_submitted=lambda entry=worker_entry: entry.update(physical_submitted=True),
-                _on_physical_done=physical_done))
+            # Reserve the original single-flight identity before allowing HTTP
+            # admission. Desktop startup begins quiesced: no physical worker may
+            # exit as deferred before the manager has opened the startup gate.
+            async def start(call=physical_call, entry=worker_entry, done=physical_done, gate=self._startup_recovery):
+                if gate is not None:
+                    await gate.wait()
+                    if self.draining:
+                        return 503, {'_gateway_deferred': True}
+                return await self.recovery_lane.call(call,
+                    _on_submitted=lambda: entry.update(physical_submitted=True),
+                    _on_physical_done=done)
+            task = asyncio.create_task(start())
             worker_entry['task'] = task
             self.recovery_tasks.add(task)
             with runtime.singleflight_lock:
                 runtime.singleflight_workers[job_id] = worker_entry
             task.add_done_callback(completed)
 
+    def resume_admission(self, runtime):
+        """Release the original startup observers; a retry never scans live submissions."""
+        with self.lock:
+            if self._retiring or self.state_closing:
+                return False
+            self.maintenance_generation += 1
+            self.draining = runtime.gateway_draining = False
+            self._release_startup_recovery()
+            return True
+
+    def _release_startup_recovery(self):
+        """Called on the lifespan event loop, on verified resume or retirement."""
+        gate, self._startup_recovery = self._startup_recovery, None
+        if gate is not None:
+            gate.set()
+
     def begin_drain(self):
         with self.lock:
+            self._retiring = True
             self.draining = True
             if self.runtime is not None:
                 self.runtime.gateway_draining = True
@@ -542,8 +570,10 @@ class ServiceState:
                     yield
                 return
             with self.lock:
+                self._retiring = False
                 self.draining = os.getenv("GATEWAY_START_QUIESCED") == "1"
                 runtime.gateway_draining = self.draining
+                self._startup_recovery = asyncio.Event() if self.draining else None
             # Database validation and recovery must finish before HTTP admission.
             try:
                 await state_to_thread(self, runtime.start_gateway_background_services)
@@ -551,12 +581,14 @@ class ServiceState:
             except BaseException:
                 runtime.startup_services_started = False
                 self.begin_drain()
+                self._release_startup_recovery()
                 await state_to_thread(self, runtime.close_all_mcp_sessions)
                 raise
             try:
                 yield
             finally:
                 self.begin_drain()
+                self._release_startup_recovery()
                 deadline = time.monotonic() + grace
                 while self.snapshot()['activeWorkers'] and time.monotonic() < deadline:
                     await asyncio.sleep(0.05)

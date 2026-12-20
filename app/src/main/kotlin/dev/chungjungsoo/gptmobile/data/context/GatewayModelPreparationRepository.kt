@@ -316,6 +316,8 @@ class GatewayModelPreparationRepository internal constructor(
     }
 }
 
+internal class SelectedModelCheckTimeout : IllegalStateException("The selected model check timed out.")
+
 /** A user Send can wake only the selected local model after its gateway reported a loadable state. */
 internal suspend fun ReasoningCapabilityRepository.checkForSelectedSend(
     profile: PlatformV2,
@@ -325,7 +327,9 @@ internal suspend fun ReasoningCapabilityRepository.checkForSelectedSend(
     validateSelection: suspend () -> Unit,
     onState: (GatewayModelPreparationState?) -> Unit = {}
 ): ReasoningCapabilityObservation {
-    val observation = check(profile, mode, forceRefresh)
+    // Include time queued behind a background probe. The inner probe has its own 12 s budget.
+    val observation = withTimeoutOrNull(15_000L) { check(profile, mode, forceRefresh) }
+        ?: throw SelectedModelCheckTimeout()
     if (preparation == null ||
         !profile.enabled ||
         profile.compatibleType != ClientType.LLAMA ||
@@ -337,7 +341,10 @@ internal suspend fun ReasoningCapabilityRepository.checkForSelectedSend(
         return observation
     }
     validateSelection()
-    val prepared = preparation.prepareSelectedWhile(profile, mode, forceRefresh = true, validateSelection = validateSelection, onState = onState)
-    validateSelection()
-    return prepared?.observation ?: observation
+    // Preserve the longer wake budget and the repository's persisted operation ID on timeout.
+    return withTimeoutOrNull(125_000L) {
+        val prepared = preparation.prepareSelectedWhile(profile, mode, forceRefresh = true, validateSelection = validateSelection, onState = onState)
+        validateSelection()
+        prepared?.observation ?: observation
+    } ?: throw SelectedModelCheckTimeout()
 }

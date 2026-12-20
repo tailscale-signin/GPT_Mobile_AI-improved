@@ -264,7 +264,11 @@ internal class AnswerValidationSession(
                     failure ?: validationFailure(
                         "ANSWER_REQUEST_UNSATISFIED",
                         "The answer did not satisfy ${reasons.joinToString()}. " +
-                            if (attempt == 1) "The correction was not verified. The original draft is retained." else "The draft is retained without a verified completion.",
+                            when {
+                                retained.isBlank() -> "No answer was available to retain."
+                                attempt == 1 -> "The correction was not verified. The original draft is retained."
+                                else -> "The draft is retained without a verified completion."
+                            },
                         invocationId = lineage.invocationId,
                         partial = retained.isNotBlank(),
                         reviewReasons = reasons,

@@ -366,8 +366,9 @@ class AppAssistedSearchBudgetTest {
             assertTrue(case.name, packet.contains("no usable source evidence was obtained"))
             assertTrue(case.name, packet.contains("Failure code: TOOL_BUDGET_EXHAUSTED"))
             assertTrue(case.name, packet.contains(SearchTaskRecovery.noSourceInstruction(false)))
+            assertFalse(case.name, packet.contains("https://"))
             assertTrue(case.name, events.any { it is ApiState.Notice })
-            assertFalse(case.name, events.any { it is ApiState.Error })
+            assertFalse(case.name, events.any { it is ApiState.Error || it is ApiState.Done })
             assertFalse(budget.admitPlannedOutputAllowance(8192))
         }
     }
@@ -378,6 +379,7 @@ class AppAssistedSearchBudgetTest {
         var checks = 0
         var expireOnSecondCheck = false
         var calls = 0
+        val verificationCalls = mutableListOf<String>()
         val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString(), { now }) {
             checks++
             if (expireOnSecondCheck && checks == 2) now = 300_000_000_000L
@@ -387,7 +389,12 @@ class AppAssistedSearchBudgetTest {
             override val coordinatesChildWork = true
             override val definition = AgentToolDefinition("web_search", "Authorized aggregate", buildJsonObject {})
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                calls++
+                if (callId == "expiry-test:app-search") {
+                    calls++
+                } else {
+                    check(callId.startsWith("expiry-test:verify:"))
+                    verificationCalls += callId
+                }
                 return AgentToolResult(
                     callId,
                     ToolResultContent.Json(
@@ -431,14 +438,18 @@ class AppAssistedSearchBudgetTest {
         expireOnSecondCheck = false
         assertTrue(lookup(instant).cachedStatus != null)
         assertEquals(2, calls)
+        assertTrue(verificationCalls.isEmpty())
+        // Deeper modes can seek additional evidence, but must reuse the original lookup.
         for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filter { it != instant }) {
-            val before = calls
+            val before = verificationCalls.size
             val state = lookup(effort)
             assertEquals(null, state.cachedStatus)
             // Reuse the preview without treating the Instant verdict as a deeper
             // review. Only the new mode’s independently recorded checks may run.
-            assertEquals(requireNotNull(state.evidenceReceipt).verificationSearches, calls - before)
+            assertEquals(requireNotNull(state.evidenceReceipt).verificationSearches, verificationCalls.size - before)
+            assertEquals(2, calls)
         }
+        assertTrue(verificationCalls.isNotEmpty())
     }
 
     @Test fun insufficientConcurrentEvidenceDoesNotSatisfyAnotherTurn() = runBlocking {

@@ -117,16 +117,31 @@ internal class GitHubRepositorySession(
         )
     }
 
+    /** The Git metadata endpoint omits the potentially oversized REST commit patch list. */
+    private suspend fun comparisonHeadTree(owner: String, repo: String, head: String): String {
+        require(head.sha())
+        val observed = request("${root(owner, repo)}/git/commits/$head") as? JsonObject ?: GitHubApiContract.invalidField("comparison_head:object")
+        val tree = (observed["tree"] as? JsonObject)?.get("sha") as? JsonPrimitive
+        if (observed["sha"] != JsonPrimitive(head) || tree == null || !tree.isString || !tree.content.sha() || tree.content.length != head.length) {
+            throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head did not identify the requested immutable commit and tree.") })
+        }
+        return tree.content
+    }
+
     /** Seed the frozen chat target before a first historical read, without replacing a concurrent selection. */
-    private suspend fun initialSnapshot(owner: String, repo: String): GitHubTaskSnapshot? {
+    private suspend fun initialSnapshot(owner: String, repo: String, metadataOnly: Boolean = false): GitHubTaskSnapshot? {
         val bound = initialRepositoryContext?.takeIf {
             it.connectionUid == connectionUid && it.owner.equals(owner, true) && it.repo.equals(repo, true)
         } ?: return null
-        val response = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(bound.commitSha)}").jsonObject
-        val sha = response.s("sha")
-        val treeSha = response["commit"]?.jsonObject?.get("tree")?.jsonObject?.s("sha").orEmpty()
-        require(sha.equals(bound.commitSha, true) && treeSha.sha()) { "GitHub did not supply the bound immutable commit and tree." }
-        val pinned = GitHubTaskSnapshot(accountId, connectionUid, conversationId, taskId, owner, repo, bound.ref, sha, treeSha)
+        val treeSha = if (metadataOnly) {
+            comparisonHeadTree(owner, repo, bound.commitSha)
+        } else {
+            val response = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(bound.commitSha)}").jsonObject
+            val tree = response["commit"]?.jsonObject?.get("tree")?.jsonObject?.s("sha").orEmpty()
+            require(response.s("sha").equals(bound.commitSha, true) && tree.sha()) { "GitHub did not supply the bound immutable commit and tree." }
+            tree
+        }
+        val pinned = GitHubTaskSnapshot(accountId, connectionUid, conversationId, taskId, owner, repo, bound.ref, bound.commitSha, treeSha)
         val selected = store.update(scope, "snapshot") { existing ->
             existing?.takeIf { decodeSnapshot(it) != null } ?: (codec.encodeToJsonElement(GitHubTaskSnapshot.serializer(), pinned) as JsonObject)
         }
@@ -476,19 +491,25 @@ internal class GitHubRepositorySession(
                 }
             }
         }
-        val context = if (action == "changed_since" && adaptiveReview && requested.s("commit_sha").sha() && requested.s("base").sha()) {
-            // The REST commit endpoint can include an oversized patch list.
-            // Git's metadata resource resolves the exact tree without it and
-            // this historical read never changes the task's selected head.
-            val head = requested.s("commit_sha")
-            val retained = snapshot()?.takeIf { it.owner == owner && it.repo == repo && it.commitSha == head && !forceLiveReads() }
-            retained ?: run {
-                val observed = request("${root(owner, repo)}/git/commits/$head") as? JsonObject ?: GitHubApiContract.invalidField("comparison_head:object")
-                val tree = (observed["tree"] as? JsonObject)?.s("sha").orEmpty()
-                if (observed["sha"] != JsonPrimitive(head) || !tree.sha() || tree.length != head.length || (observed["tree"] as? JsonObject)?.get("sha") != JsonPrimitive(tree)) {
-                    throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head did not identify the requested immutable commit and tree.") })
+        val comparing = action == "changed_since" && adaptiveReview && requested.s("base").sha()
+        // Base-only reads have the same immutable head as the task. Retain that
+        // selection before using it to scope the bounded directory comparison.
+        val selected = if (comparing && GitHubAdaptiveReview.usesSelectedHead(requested)) {
+            (snapshot() ?: initialSnapshot(owner, repo, metadataOnly = true))?.takeIf { it.owner.equals(owner, true) && it.repo.equals(repo, true) }
+        } else {
+            null
+        }
+        val context = if (comparing && (requested.s("commit_sha").sha() || selected != null)) {
+            val head = selected?.commitSha ?: requested.s("commit_sha")
+            val retained = selected ?: snapshot()?.takeIf { it.owner == owner && it.repo == repo && it.commitSha == head }
+            if (retained != null && !forceLiveReads()) {
+                retained
+            } else {
+                val tree = comparisonHeadTree(owner, repo, head)
+                if (retained != null && retained.treeSha != tree) {
+                    throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head tree differs from the pinned revision.") })
                 }
-                GitHubTaskSnapshot(accountId, connectionUid, conversationId, taskId, owner, repo, head, head, tree)
+                retained ?: GitHubTaskSnapshot(accountId, connectionUid, conversationId, taskId, owner, repo, head, head, tree)
             }
         } else if (action in setOf("stage_patch", "commit_staged_patch")) {
             patchContext(action, owner, repo, args)
@@ -2688,7 +2709,7 @@ internal class GitHubRepositorySession(
         if (baseRef.sha() && !baseRef.equals(base.commitSha, true)) {
             throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The base commit returned for the tree comparison differs from the requested SHA.") })
         }
-        val adaptive = adaptiveReview && immutableBase && args.s("commit_sha").sha()
+        val adaptive = adaptiveReview && immutableBase && (args.s("commit_sha").sha() || GitHubAdaptiveReview.usesSelectedHead(args))
         var oldTree: JsonObject? = null
         var newTree: JsonObject? = null
         val checkpoints = if (adaptive) {

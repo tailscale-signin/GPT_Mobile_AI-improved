@@ -1229,8 +1229,20 @@ internal object GitHubReviewComparison {
                 return state("HEAD_REQUIRED", "Read the pull request's base and head without requesting its file or check pages.", call("github_pr", arguments, receipt?.text("tool")))
             }
             if (prior == null) return readRevisions(null)
+            // A moving PR can exhaust the composite read's single retry. Read only
+            // its current identity once, without carrying over files or checks.
+            val headRace = prior.text("error_code") == "GITHUB_PR_HEAD_CHANGED" &&
+                prior.text("binding").isNotBlank() &&
+                prior["dispatched"] == JsonPrimitive(true) &&
+                (prior["execution"] as? JsonObject)?.get("phase") == JsonPrimitive("READ_FAILED") &&
+                prior["shared_result"] != JsonPrimitive(true) &&
+                prior["source_observation_receipt_id"] == null &&
+                GitHubTransportRecovery.provenNoMutation(prior) &&
+                !inventoryRetryBlocked(prior) &&
+                (args(prior)["page"] ?: JsonPrimitive(1)) == JsonPrimitive(1) &&
+                (args(prior)["check_page"] ?: JsonPrimitive(1)) == JsonPrimitive(1)
             if (prior["success"] == JsonPrimitive(false) &&
-                prior.text("error_code") in setOf("READ_DEADLINE", "APP_ERROR", "GITHUB_UNEXPECTED_RESPONSE", "GITHUB_RESPONSE_TOO_LARGE") &&
+                (headRace || prior.text("error_code") in setOf("READ_DEADLINE", "APP_ERROR", "GITHUB_UNEXPECTED_RESPONSE", "GITHUB_RESPONSE_TOO_LARGE")) &&
                 args(prior)["expected_head_sha"] == null &&
                 args(prior)["expected_base_sha"] == null &&
                 args(prior)["expected_head"] == null &&

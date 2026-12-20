@@ -172,6 +172,49 @@ class ToolReconciliationEvidenceTest {
         assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(explicit))
     }
 
+    @Test fun savedReadFailuresDoNotBecomeUnresolvedWritesWhenTheirToolsAreUnavailable() {
+        fun exchange(id: String, effect: ToolOperationEffect): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(id, "tool-$id", arguments)
+            val transport = ToolResultEnvelope.error(id, "DISPATCH_OUTCOME_UNKNOWN", "response unavailable", dispatched = true)
+            return AgentToolExchange(listOf(call), listOf(ObservedExecutionOutcome.attach(transport, effect)))
+        }
+        val saved = ToolBatchRecoverySnapshot(
+            pending = emptyList(),
+            dispatchedCount = 2,
+            pendingDispatchedIds = emptySet(),
+            pendingRetainedIds = emptySet(),
+            loadMillis = 0,
+            objectiveMillis = null,
+            objectiveStatus = "NOT_CONFIGURED",
+            completedExchanges = listOf(exchange("first", ToolOperationEffect.READ_ONLY)),
+            pendingCompletedExchange = exchange("second", ToolOperationEffect.READ_ONLY)
+        )
+        assertTrue(ToolReconciliationEvidence.retainedObservations(saved) { false }.isEmpty())
+        val write = exchange("write", ToolOperationEffect.MUTATION)
+        val mixed = saved.copy(pendingCompletedExchange = write)
+        for (availableRead in listOf(false, true)) {
+            val evidence = ToolReconciliationEvidence.retainedObservations(mixed) { availableRead }.values.single()
+            assertTrue(ToolReconciliationEvidence.matchesOriginal(evidence, "write", "tool-write", arguments))
+            assertFalse(ToolReconciliationEvidence.blocked("repeat", evidence).dispatched)
+        }
+    }
+
+    @Test fun refusalForMultipleUnknownOperationsPreservesTheOriginalCountAndNoReplayDecision() {
+        val summary = ToolReconciliationEvidence.summary(listOf(original("first"), original("second")))
+        val blocked = ToolReconciliationEvidence.blocked("repeat", summary)
+        val retained = ToolReconciliationEvidence.observation(ProviderEvent.ToolCall("repeat", "aggregate", arguments), blocked)
+        assertEquals(summary, retained)
+        val failure = requireNotNull(ToolReconciliationEvidence.completionFailure(true, listOf(retained), true, true))
+        assertTrue(failure.message.contains("2 tracked"))
+        val details = requireNotNull(failure.failureDetails)
+        assertEquals(JsonPrimitive("RECONCILIATION_REQUIRED"), details["recovery_observation"])
+        assertEquals(JsonPrimitive(1), details["reconciliation_tracked_signature_count"])
+        assertEquals(JsonPrimitive(2), details["reconciliation_tracked_operation_count"])
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), details["resume_allowed"])
+        assertFalse(blocked.dispatched)
+    }
+
     @Test fun readApprovalCannotOverrideAnUnmatchedReceiptOrMutationDebt() {
         for (code in ToolResultEnvelope.unknownOutcomeCodes) {
             val failed = ToolResultEnvelope.error("read", code, "result unavailable", dispatched = true)

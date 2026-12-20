@@ -85,6 +85,24 @@ class GatewaySavedJobObservationTest {
         }
     }
 
+    @Test fun saturatedReplayCannotStarveTheSavedResultOnTheNextRecoveryPass() = runBlocking {
+        Fixture("saturated").use { fixture ->
+            fixture.eventStatus = HttpStatusCode.TooManyRequests
+            fixture.eventRetryAfter = "2"
+            assertNull(fixture.api.observeSavedJobResult("saved", 0, fixture.config))
+            assertTrue(fixture.api.jobObservation("saved", fixture.config).resultReadDeferred)
+
+            // The recovery monitor wakes well after both the server and stream cooldowns.
+            fixture.elapsed = 60_000L
+            val first = async { fixture.api.observeSavedJobResult("saved", 0, fixture.config) }
+            val second = async { fixture.api.observeSavedJobResult("saved", 0, fixture.config.copy(profileUid = "jobs")) }
+            assertEquals("completed", first.await()?.status)
+            assertEquals("completed", second.await()?.status)
+            assertEquals(listOf("capabilities", "events", "result"), fixture.routes)
+            assertFalse(fixture.api.jobObservation("saved", fixture.config).resultReadDeferred)
+        }
+    }
+
     @Test fun changedAuthorityAtTheReplayResponseCannotPublishProgressOrReadTheSavedResult() = runBlocking {
         Fixture("authority").use { fixture ->
             var allowed = true

@@ -175,7 +175,7 @@ class MultiEngineSearchTool(
                 ) {
                     val checkedAt = clock.millis()
                     val successes = initial.mapIndexedNotNull { index, response ->
-                        if (response.outcome != "success" || !AuthoritativeSearchEvidence.cacheable(resultSources(response.result)) || response.needsReconciliation || response.result.outputBudgetExhausted || response.result.toolCallBudgetExhausted) return@mapIndexedNotNull null
+                        if (response.outcome != "success" || !AuthoritativeSearchEvidence.cacheable(resultSources(response.result)) || response.needsReconciliation || response.budgetSpent) return@mapIndexedNotNull null
                         index to (retained[index] ?: (checkedAt to response))
                     }.toMap()
                     if (successes.isNotEmpty()) {
@@ -197,7 +197,8 @@ class MultiEngineSearchTool(
                 !result.isError &&
                 !reconciliation &&
                 !result.outputBudgetExhausted &&
-                !result.toolCallBudgetExhausted
+                !result.toolCallBudgetExhausted &&
+                !result.combinedWorkBudgetExhausted
             ) {
                 resultCache.entries.removeIf { now - it.value.first > 30_000L }
                 if (resultCache.size >= 32) resultCache.keys.firstOrNull()?.let(resultCache::remove)
@@ -210,6 +211,7 @@ class MultiEngineSearchTool(
 
     private data class Response(val result: AgentToolResult, val outcome: String, val effectiveCount: Int, val approvedRead: Boolean = false) {
         val needsReconciliation: Boolean get() = SearchFailureRecovery.requiresReconciliation(result, approvedRead)
+        val budgetSpent: Boolean get() = result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted
     }
     private data class Prepared(val invoke: suspend () -> AgentToolResult, val effectiveCount: Int)
 
@@ -449,7 +451,10 @@ class MultiEngineSearchTool(
             }
             val text = resultText(result)
             val outcome = when {
-                result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted -> "budget_exhausted"
+                // A dispatched final call can succeed or fail independently of
+                // whether there is capacity for another call. Keep both facts.
+                result.isError && result.errorCode in setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED", "RESULT_BYTE_PREFLIGHT") -> "budget_exhausted"
+                result.isError && !result.dispatched && (result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted) -> "budget_exhausted"
                 result.isError && result.errorCode == "SEARCH_EFFORT_EXHAUSTED" -> "effort_exhausted"
                 result.isError && result.errorCode in setOf("DUPLICATE_ACTION", "DUPLICATE_INVOCATION") -> "duplicate"
                 result.isError && result.errorCode in setOf("PERMISSION_DENIED", "PERMISSION_REVOKED") -> "denied"
@@ -509,8 +514,11 @@ class MultiEngineSearchTool(
                     return failure(id, "cooldown", "Search provider became unavailable in the queue.")
                 }
                 val response = attempt(index, ready, refill, recovery, onDispatch)
+                // A local DNS or admission failure did not reach this engine.
+                // Its own cooldown would veto a permitted bounded recovery.
                 if (effort != null &&
                     ready.effectiveCount > 0 &&
+                    response.result.dispatched &&
                     !response.result.sharedResult &&
                     response.outcome in setOf("success", "partial_success", "empty", "timeout", "unavailable", "dns_failed", "failed", "authentication_failed", "rate_limited", "challenge")
                 ) {
@@ -585,10 +593,7 @@ class MultiEngineSearchTool(
                             matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes)
                         }
                     }
-                    fun terminal(response: Response) = response.needsReconciliation ||
-                        response.result.toolCallBudgetExhausted ||
-                        response.result.outputBudgetExhausted ||
-                        response.result.combinedWorkBudgetExhausted
+                    fun terminal(response: Response) = response.needsReconciliation || response.budgetSpent
                     fun record(member: Int, response: Response) {
                         responses[member] = response
                         handled += member
@@ -637,6 +642,14 @@ class MultiEngineSearchTool(
             }
             ).toMutableList()
         val allAttempts = initial.filterNot { it.outcome == "policy_skipped" }.toMutableList()
+
+        // Even a successful sibling can spend the last shared call or result byte.
+        // Keep its evidence but do not start optional work on a closed budget.
+        fun optionalWorkAvailable(): Boolean {
+            if (allAttempts.any { it.needsReconciliation || it.budgetSpent }) return false
+            val snapshot = budgetSnapshot?.invoke()
+            return (snapshot?.canExecute ?: canExecute()) && (snapshot?.remainingOutputBytes ?: remainingBytes()) >= 1024
+        }
         val recoveredAttempts = mutableMapOf<Int, Response>()
         // Retry only an admitted read member, within the same deadline and child
         // budget. Successful siblings and the original failed receipt remain.
@@ -651,8 +664,8 @@ class MultiEngineSearchTool(
                 if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
                 if (effort != null && effort.usedSearches >= effort.dispatches) break
                 if (SearchFailureRecovery.blocked(prior.result)) continue
-                if (prior.result.outputBudgetExhausted || prior.result.toolCallBudgetExhausted || prior.result.combinedWorkBudgetExhausted || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue
-                if (remainingMillis() <= 0 || !canExecute() || remainingBytes() < 1024) break
+                if (prior.budgetSpent || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue
+                if (remainingMillis() <= 0 || !optionalWorkAvailable()) break
                 val retryAt = (providerPayload(prior.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
                 if (retryAt > clock.millis()) continue
                 val ready = prepareOptional(index, false, recovery = true) ?: continue
@@ -682,13 +695,11 @@ class MultiEngineSearchTool(
         }
         var merged = merge()
         val refillResponses = mutableMapOf<Int, Response>()
-        if (!focused && merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024 && allAttempts.none { it.needsReconciliation }) {
+        if (!focused && merged.sources.size < target && remainingMillis() > 0 && optionalWorkAvailable()) {
             val eligible = selected.indices.filter { index ->
                 val response = initial[index]
                 !response.result.isError &&
                     index !in previousEngines &&
-                    !response.result.outputBudgetExhausted &&
-                    !response.result.toolCallBudgetExhausted &&
                     response.effectiveCount > 0 &&
                     resultSources(response.result).size >= response.effectiveCount &&
                     WebSearchEngineAdapter.forTool(selected[index].realToolName, selected[index].tool.definition)?.nextPage(fetchRequest, clock) != null
@@ -783,8 +794,8 @@ class MultiEngineSearchTool(
             }
         }
         val crawlStarted = nanoTime()
-        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages) && allAttempts.none { it.needsReconciliation }
-        val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty()) {
+        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages)
+        val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty() && optionalWorkAvailable()) {
             try {
                 withTimeoutOrNull(minOf(30_000L, callerDeadline?.optionalMillis() ?: Long.MAX_VALUE)) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
             } catch (_: TimeoutCancellationException) {
@@ -821,7 +832,7 @@ class MultiEngineSearchTool(
                     put("returnedCount", sources.size)
                     put("retainedCount", merged.retainedSources.size)
                     put("deliveryLimited", sources.size < merged.retainedSources.size)
-                    put("partial", allAttempts.any { it.result.isError || it.outcome in setOf("partial_success", "unstructured") || evidenceHasTruncation(resultPayload(it.result)) || it.result.outputBudgetExhausted || it.result.toolCallBudgetExhausted })
+                    put("partial", allAttempts.any { it.result.isError || it.outcome in setOf("partial_success", "unstructured") || evidenceHasTruncation(resultPayload(it.result)) || it.budgetSpent })
                     put("searchDurationMs", searchDuration)
                     put("crawlDurationMs", crawlDuration)
                 }

@@ -58,7 +58,8 @@ class GatewayModelLifecycle internal constructor(
                             val result = preparation.prepareSelectedWhile(selected, mode, forceRefresh = false, validateSelection = ::validate)
                             if (result?.phase == GatewayModelPreparationPhase.READY ||
                                 result?.retryRequiresUserAction == true ||
-                                result?.failureCode in PERMANENT_FAILURES
+                                result?.failureCode in PERMANENT_FAILURES ||
+                                result?.observation?.safeReasonCode in PERMANENT_FAILURES
                             ) {
                                 return@launch
                             }

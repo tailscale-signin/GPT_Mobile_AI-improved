@@ -19,6 +19,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -363,6 +364,68 @@ class ConfiguredDispatchAuthorityTest {
         assertEquals(ConfiguredDispatchAuthority.policyRevision(before, "p", 1), ConfiguredDispatchAuthority.policyRevision(defaults, "p", 1))
         val revoked = before.copy(toolPluginStates = mapOf("news" to !before.isToolPluginEnabled("news")))
         assertFalse(ConfiguredDispatchAuthority.policyRevision(before, "p", 1) == ConfiguredDispatchAuthority.policyRevision(revoked, "p", 1))
+    }
+
+    @Test fun savingImplicitProfileToolsPreservesLiveAndRestoredAuthorityUntilAGrantChanges() = runTest {
+        val profile = PlatformV2(id = 7, uid = "profile", name = "Selected", model = "model")
+        val initial = AppFeatureSettings()
+        var features = initial
+        val settings = selectionSettings({ listOf(profile) }, { features })
+        val guard = ConfiguredDispatchAuthority.capture(settings, profile, 7)
+        val saved = requireNotNull(guard.authority)
+        val explicit = initial.withProfileToolPluginEnabled(profile.uid, ToolPluginId.NEWS, false)
+            .withProfileToolPluginEnabled(profile.uid, ToolPluginId.GITHUB, true)
+        features = explicit
+        guard.validate()
+        saved.validate(settings)
+        val fields = ConfiguredDispatchAuthority.policyFields(explicit, profile.uid, 7)
+        val previous = JsonObject(fields + ("profile" to Json.encodeToJsonElement(explicit.profileBehavior.getValue(profile.uid))))
+        val legacy = saved.copy(policyRevision = researchHash(previous.toString()))
+        legacy.validate(settings)
+        for (changed in listOf(
+            explicit.withProfileToolPluginEnabled(profile.uid, ToolPluginId.GITHUB, false),
+            explicit.withProfileToolPluginEnabled(profile.uid, ToolPluginId.NEWS, true),
+            explicit.withToolPluginEnabled(ToolPluginId.GITHUB, false)
+        )) {
+            features = changed
+            val stale = runCatching { guard.validate() }.exceptionOrNull() as DispatchPolicyChangedException
+            assertTrue("tools" in stale.fields || "profileBehavior.toolPluginStates" in stale.fields)
+            assertTrue(runCatching { saved.validate(settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+            assertTrue(runCatching { legacy.validate(settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+        }
+    }
+
+    @Test fun deliveryIgnoresOnlyInertDelegationEditsAndPreservesWorkerAndResearchLimits() = runTest {
+        val profile = PlatformV2(id = 7, uid = "profile", name = "Selected", model = "model")
+        val initial = AppFeatureSettings()
+        val delegation = initial.delegation.copy(deepResearch = initial.delegation.deepResearch.copy(disabledEngineIds = linkedSetOf("z", "a")))
+        var features = initial.copy(delegation = delegation)
+        val settings = selectionSettings({ listOf(profile) }, { features })
+        val guard = ConfiguredDispatchAuthority.capture(settings, profile, 7)
+        val saved = requireNotNull(guard.authority)
+        val previous = JsonObject(ConfiguredDispatchAuthority.policyFields(features, profile.uid, 7) + ("delegation" to Json.encodeToJsonElement(delegation)))
+        val legacy = saved.copy(policyRevision = researchHash(previous.toString()))
+        legacy.validate(settings)
+        val edited = delegation.copy(
+            remoteSynthesisOutputTokens = 1024,
+            deepResearch = delegation.deepResearch.copy(migrationNotice = "Migrated", disabledEngineIds = linkedSetOf("a", "z"))
+        )
+        features = initial.copy(delegation = edited)
+        guard.validate()
+        saved.validate(settings)
+        for (changed in listOf(
+            edited.withRemoteWorkersAllowed(true),
+            edited.copy(targetProfileUid = "private-worker"),
+            edited.copy(maxOutputTokens = 128),
+            edited.copy(deepResearch = edited.deepResearch.copy(disabledEngineIds = setOf("a")))
+        )) {
+            features = initial.copy(delegation = changed)
+            val stale = runCatching { guard.validate() }.exceptionOrNull() as DispatchPolicyChangedException
+            assertEquals(listOf("delegation"), stale.fields)
+            assertTrue(stale.recoveryMessage().contains("delegation settings changed"))
+            assertFalse(stale.recoveryMessage().contains("private-worker"))
+            assertTrue(runCatching { saved.validate(settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+        }
     }
 
     @Test fun voiceChatTogglePreservesActiveAndLegacyGitHubAuthority() = runTest {

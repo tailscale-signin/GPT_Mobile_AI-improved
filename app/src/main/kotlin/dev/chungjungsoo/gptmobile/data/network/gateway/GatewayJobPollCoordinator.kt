@@ -262,6 +262,9 @@ internal class GatewayJobPollCoordinator(
         val entry = entries["$identity|$jobId"] ?: return@synchronized false
         refreshRuntime(entry, runtime)
         if (entry.resultExpired || entry.observation?.terminal == true || entry.streamState in setOf(GatewayJobStreamState.CONNECTING, GatewayJobStreamState.ACTIVE)) return@synchronized false
+        // A late recovery pass can miss the gap between result and stream deadlines.
+        // Give a deferred result its turn before a busy events endpoint can defer it again.
+        if (entry.resultReadDeferred) return@synchronized false
         if (entry.streamAttemptRuntime == runtime && entry.streamRetryAt > elapsedMillis()) return@synchronized false
         entry.streamAttemptRuntime = runtime
         entry.streamState = GatewayJobStreamState.CONNECTING

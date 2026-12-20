@@ -9,6 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestReadsTest {
+    @Test fun incompleteInventoryRowsCannotHideAnObservedIssueOrReleasePrerequisite() {
+        val tools = listOf("github_issue", "github_release").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
+        val issues = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"list"},"result":{"items":[{"number":0},{"number":8,"pull_request":{}},{"number":27}]}}""")
+        val releases = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"list"},"result":{"items":[{},{"id":81,"tag_name":"v1"}]}}""")
+        val tags = json("""{"trusted":true,"success":true,"tool":"github_release","arguments":{"action":"tags"},"result":{"items":[{},{"name":"v1"}]}}""")
+        val calls = GitHubSelfTestReads.available(tools, listOf(issues, releases, tags))
+        fun arguments(action: String) = calls.single { it.arguments["action"] == JsonPrimitive(action) }.arguments
+        assertEquals(JsonPrimitive(27), arguments("context")["issue_number"])
+        assertEquals(JsonPrimitive(81), arguments("detail")["release_id"])
+        assertEquals(JsonPrimitive("v1"), arguments("tag")["tag_name"])
+        val foreign = JsonObject(issues + ("repository_role" to JsonPrimitive("READ_SOURCE")))
+        assertTrue(GitHubSelfTestReads.available(tools, listOf(foreign)).none { "issue_number" in it.arguments })
+    }
+
     @Test fun compactPullInventoryKeepsTheOpenPullAndItsObservedRevision() {
         val head = "a".repeat(40)
         val original = json("""{"pull_requests":[{"number":2014,"state":"closed"},{"number":1970,"state":"open","head":{"sha":"$head"}}]}""")

@@ -5,6 +5,7 @@ import contextvars
 import hashlib
 import importlib
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -570,6 +571,112 @@ class ConversationHTTPTests(unittest.TestCase):
         finally:
             admission_context.reset(marker)
         return payload
+
+    def test_desktop_resume_wakes_queued_generations_once_and_result_polling_finishes(self):
+        from v14.maintenance import install_maintenance
+        job_id = 'desktop-queued'
+        self.register_pending_generation(job_id)
+        generation = self.runtime.job_registry[job_id]['generation']
+        self.runtime.job_registry.clear()
+        self.runtime.durable_job_initialized = False
+        service = ServiceState(1)
+        app = FastAPI(lifespan=service.lifespan(self.runtime, 2))
+        install_maintenance(app, self.runtime, service, self.gateway.engineering)
+        app.router.routes.extend(self.runtime.app.router.routes)
+        app.add_middleware(Admission, config=Config(mode='loopback', host='127.0.0.1',
+                           allowed_hosts=('testserver',), allowed_origins=(), management_token='fixture-control'))
+        endpoint = '/gateway/jobs/' + job_id + '/result'
+        entered, release = threading.Event(), threading.Event()
+
+        def complete(*args):
+            entered.set()
+            if not release.wait(5):
+                raise AssertionError('The test did not release the model')
+            return self.completion(*args)
+
+        with patch.dict(os.environ, GATEWAY_START_QUIESCED='1'), \
+                patch.object(self.runtime, 'process_chat_payload', side_effect=complete) as model:
+            service.install(self.runtime)
+            with TestClient(app, client=('127.0.0.1', 2222)) as client:
+                def resume():
+                    response = client.post('/gateway/admin/maintenance', json={'action': 'resume'},
+                                           headers={'X-Gateway-Management': 'fixture-control'})
+                    self.assertEqual(200, response.status_code, response.text)
+
+                before = client.get(endpoint)
+                self.assertEqual(202, before.status_code, before.text)
+                self.assertEqual('queued', before.json()['status'])
+                self.assertEqual('2', before.headers['Retry-After'])
+                model.assert_not_called()
+                try:
+                    resume()
+                    self.assertTrue(entered.wait(3), 'A quiesced desktop restart stranded a saved job')
+                    resume()  # A lost supervisor response must not launch a second worker.
+                    running = client.get(endpoint)
+                    self.assertEqual(202, running.status_code, running.text)
+                    self.assertEqual('running', running.json()['status'])
+                finally:
+                    release.set()
+                deadline = time.monotonic() + 3
+                while (result := client.get(endpoint)).status_code == 202 and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertEqual(200, result.status_code, result.text)
+                self.assertTrue(result.json()['terminal'])
+                self.assertEqual('completed', result.json()['status'])
+                self.assertEqual('SQLite reply', result.json()['content'])
+                self.assertEqual(generation, result.json()['job']['generation'])
+                resume()
+                self.assertEqual('finished', self.runtime.gateway_conversations.pending_generation(job_id)['dispatch_state'])
+                model.assert_called_once()
+
+    def test_quiesced_shutdown_and_stale_resume_preserve_undispatched_work(self):
+        job_id = 'retire-before-resume'
+        self.register_pending_generation(job_id)
+        service = ServiceState(1)
+
+        async def retire():
+            async with service.lifespan(self.runtime, 1)(None):
+                self.assertTrue(service.draining)
+                self.assertIn(job_id, service.recovering_jobs)
+                self.assertTrue(service.recovery_lane.idle())
+                service.begin_drain()
+                self.assertFalse(service.resume_admission(self.runtime))
+            await asyncio.gather(*service.recovery_tasks)
+            self.assertFalse(service.physical_calls)
+            self.assertFalse(service.recovering_jobs)
+
+        with patch.dict(os.environ, GATEWAY_START_QUIESCED='1'), \
+                patch.object(self.runtime, 'process_chat_payload') as model:
+            service.install(self.runtime)
+            asyncio.run(retire())
+            model.assert_not_called()
+        self.assertEqual('queued', self.runtime.gateway_conversations.pending_generation(job_id)['dispatch_state'])
+
+    def test_resume_expires_overdue_work_and_skips_cancelled_jobs_before_next_chat(self):
+        with patch('time.time', return_value=time.time() - 901):
+            self.register_pending_generation('overdue')
+        self.register_pending_generation('cancelled')
+        self.register_pending_generation('ready')
+        service = ServiceState(1)
+
+        async def resume():
+            async with service.lifespan(self.runtime, 2)(None):
+                self.assertEqual({'overdue', 'cancelled', 'ready'}, service.recovering_jobs)
+                self.assertTrue(self.runtime.cancel_gateway_job('cancelled')['canceled'])
+                self.assertTrue(service.resume_admission(self.runtime))
+                self.assertTrue(service.resume_admission(self.runtime))
+                await asyncio.wait_for(asyncio.gather(*service.recovery_tasks), 5)
+
+        with patch.dict(os.environ, GATEWAY_START_QUIESCED='1'), \
+                patch.object(self.runtime, 'process_chat_payload', side_effect=self.completion) as model:
+            service.install(self.runtime)
+            asyncio.run(resume())
+            model.assert_called_once()
+            self.assertEqual('ready', model.call_args.args[0]['_gateway_job_id'])
+        self.assertEqual(504, self.runtime.job_registry['overdue']['status_code'])
+        self.assertEqual('cancelled', self.runtime.job_registry['cancelled']['status'])
+        self.assertEqual('completed', self.runtime.job_registry['ready']['status'])
+        self.assertEqual([], self.runtime.gateway_conversations.pending_generation())
 
     def test_generation_contract_rejects_changed_client_input_before_preparation(self):
         job_id = 'changed-client'

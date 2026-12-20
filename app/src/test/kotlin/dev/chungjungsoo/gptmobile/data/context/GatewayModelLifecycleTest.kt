@@ -41,6 +41,29 @@ class GatewayModelLifecycleTest {
         assertEquals(1, reads)
     }
 
+    @Test fun missingModelObservationStopsWarmupUntilAnotherExplicitSelection() = runTest {
+        val settings = mockk<SettingRepository>()
+        coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(conversationGateway = mapOf(1 to selection))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+        var attempts = 0
+        val repository = GatewayModelPreparationRepository(
+            { GatewayCapabilities(gatewayVersion = "18.1.6") },
+            { selected, mode ->
+                attempts++
+                ReasoningCapabilityObservation(selected.uid, selected.model, mode, ReasoningCapabilityStatus.UNVERIFIED, "revision", null, 1L, "SELECTED_MODEL_NOT_AVAILABLE", false, false)
+            },
+            { _, _ -> error("A missing model cannot be loaded") },
+            { testScheduler.currentTime }
+        )
+        val lifecycle = GatewayModelLifecycle(settings, repository, backgroundScope)
+        lifecycle.warm(1, selection)
+        advanceTimeBy(120_000)
+        assertEquals(1, attempts)
+        lifecycle.warm(1, selection)
+        runCurrent()
+        assertEquals(2, attempts)
+    }
+
     @Test fun changedSelectionCannotLoadAndTransientFailureRetries() = runTest {
         val settings = mockk<SettingRepository>()
         coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(conversationGateway = mapOf(1 to selection))

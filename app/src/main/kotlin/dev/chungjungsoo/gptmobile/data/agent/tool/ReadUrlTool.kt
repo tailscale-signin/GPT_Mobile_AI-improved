@@ -58,12 +58,13 @@ class ReadUrlTool(
     private val documentContext: android.content.Context? = null,
     private val unavailableUrls: MutableSet<String> = ConcurrentHashMap.newKeySet(),
     private val preserveLineBreaks: Boolean = false,
-    private val unavailableStatuses: MutableMap<String, Int> = ConcurrentHashMap()
+    private val unavailableStatuses: MutableMap<String, Int> = ConcurrentHashMap(),
+    private val timedOutUntil: MutableMap<String, Long> = ConcurrentHashMap()
 ) : AgentTool,
     dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
     override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
 
-    fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses)
+    fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses, timedOutUntil)
 
     override val definition: AgentToolDefinition = AgentToolDefinition(
         name = "read_url",
@@ -141,6 +142,7 @@ class ReadUrlTool(
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
         val url = parseUrl(arguments)?.toASCIIString() ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
+        val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
@@ -148,14 +150,27 @@ class ReadUrlTool(
                     return sourceUnavailable(callId, "This host is rate-limited. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
                 }
                 return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
-            } else {
-                if (missing != null) missingUntil.remove(url, missing)
-                return executeOnce(callId, arguments)
             }
+            if (missing != null) missingUntil.remove(url, missing)
+            if (metadata) return executeOnce(callId, arguments)
+            // Coalesce a burst of retries for the same slow page, including those
+            // already waiting on the striped lock. Other URLs remain eligible.
+            val until = timedOutUntil[url]
+            if (until != null && until > System.nanoTime()) {
+                return sourceUnavailable(callId, "This page just timed out. Choose another source or retry after the cooldown.", "TIMEOUT_COOLDOWN")
+            }
+            if (until != null) timedOutUntil.remove(url, until)
+            val result = executeOnce(callId, arguments)
+            if (result.errorCode == "TIMEOUT") {
+                val now = System.nanoTime()
+                if (timedOutUntil.size >= 256) timedOutUntil.entries.removeAll { it.value <= now }
+                if (timedOutUntil.size < 256) timedOutUntil[url] = now + TIMEOUT_COOLDOWN_NANOS
+            }
+            return result
         }
         // Robots has its own scoped lock and may be called between content redirects.
         // It must not recursively wait for the content URL's striped lock.
-        return if (kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null) cached() else requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock { cached() }
+        return if (metadata) cached() else requestLocks[(url.hashCode() and Int.MAX_VALUE) % requestLocks.size].withLock { cached() }
     }
 
     private suspend fun executeOnce(callId: String, arguments: JsonObject): AgentToolResult {
@@ -166,11 +181,9 @@ class ReadUrlTool(
         if (policy?.searchAllowed == false) {
             return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
         }
-        // Reject known denials before charging either page budget. The hop-level check
-        // below remains necessary for redirects and concurrent responses.
-        if (readUrlCacheOrigin(start) in deniedHosts) {
-            return observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
-        }
+        // A previously denied origin must not consume a page allowance. Check
+        // redirects again inside read because they can change the origin.
+        if (readUrlCacheOrigin(start) in deniedHosts) return deniedOrigin(callId)
         val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
         // A content read may need a nested robots lookup on the same host.
@@ -313,9 +326,7 @@ class ReadUrlTool(
             if (!dev.chungjungsoo.gptmobile.data.research.researchDomainAllowed(current.toString(), includeDomains, excludeDomains)) throw ReadUrlException("redirect or source outside allowed domain scope", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
             crawlerPolicy?.validate(current.toString(), metadata = robotsRequest != null)
             val authority = readUrlCacheOrigin(current)
-            if (authority in deniedHosts) {
-                return observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
-            }
+            if (authority in deniedHosts) return deniedOrigin(callId)
             val cooldown = CrawlerOriginCooldown.remainingMillis(current.toString())
             if (cooldown > 0) return error(callId, "Read URL failed: this host is rate-limited for another ${(cooldown + 999) / 1000} seconds. Choose another source.", code = "RATE_LIMITED")
             val research = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]
@@ -382,8 +393,17 @@ class ReadUrlTool(
                             }
                             documentSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                             if (expectedDocumentSha256 != null && expectedDocumentSha256 != documentSha256) throw ReadUrlException("SOURCE_CHANGED: the document changed since the previous excerpt; restart reading instead of combining different versions", dispatched = true)
-                            kotlinx.coroutines.runInterruptible {
-                                dev.chungjungsoo.gptmobile.util.DocumentTextExtractor.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                            try {
+                                kotlinx.coroutines.runInterruptible {
+                                    dev.chungjungsoo.gptmobile.util.DocumentTextExtractor.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                // This is a local parser rejection after the download,
+                                // not an unknown network outcome that a retry can fix.
+                                throw ReadUrlException("unable to extract this document range. Check the page range and document permissions or choose another source", dispatched = true)
                             }
                         } finally {
                             file.delete()
@@ -680,8 +700,12 @@ class ReadUrlTool(
     private fun observedFailure(result: AgentToolResult, observation: String) =
         result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("reader_refusal" to JsonPrimitive(observation))))
 
+    private fun deniedOrigin(callId: String) =
+        observedFailure(error(callId, "Read URL failed: this host denied access earlier in this turn. Choose another source.", code = "SOURCE_ACCESS_BLOCKED"), "TURN_DENIAL_CACHE")
+
     private fun sourceUnavailable(callId: String, detail: String, observation: String, status: Int? = null): AgentToolResult {
         val code = when (status) {
+            401, 403 -> "SOURCE_ACCESS_BLOCKED"
             402 -> "SOURCE_PAYMENT_REQUIRED"
             429 -> "RATE_LIMITED"
             503 -> "SOURCE_SERVER_ERROR"
@@ -754,6 +778,7 @@ class ReadUrlTool(
         const val MAX_BODY_BYTES = 1024 * 1024 // 1 MB bounded buffer to prevent OOM
         const val MAX_OUTPUT_BYTES = 64 * 1024 // 64 KB output limit aligned with tests
         const val ERROR_BYTES = 2000
+        const val TIMEOUT_COOLDOWN_NANOS = 10_000_000_000L
         const val MAX_REDIRECTS = 5
         val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
     }
@@ -958,7 +983,7 @@ internal suspend fun copyCompleteDocument(read: suspend (ByteArray) -> Int, writ
             yield()
             continue
         }
-        require(count <= maxBytes - total) { "Document exceeds the bounded 16 MiB extraction limit. Attach it or choose another source." }
+        if (count > maxBytes - total) throw ReadUrlException("document exceeds the bounded extraction limit. Attach it or choose another source", dispatched = true)
         write(buffer, count)
         total += count
     }

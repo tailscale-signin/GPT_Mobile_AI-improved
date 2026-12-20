@@ -210,6 +210,30 @@ class GitHubStatusPlanningBudgetTest {
         )
     }
 
+    @Test fun incompleteHealthIdentityGetsOneLiveRefreshBeforeAnyPinnedReads() {
+        for (missing in listOf("branch", "commit_sha")) {
+            val original = initial(1).values.single()
+            val incomplete = JsonObject(original + ("result" to JsonObject(original.getValue("result").jsonObject - missing)))
+            val rows = linkedMapOf("partial" to incomplete)
+            val refresh = requireNotNull(next(rows, 6))
+            assertEquals("github_context", refresh.name)
+            assertEquals(JsonPrimitive("status"), refresh.arguments["action"])
+            assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+            rows["live"] = JsonObject(incomplete + ("arguments" to refresh.arguments))
+            assertFalse(next(rows, 5)?.arguments?.get("action") == JsonPrimitive("status"))
+            rows["live"] = receipt(refresh)
+            val checks = requireNotNull(next(rows, 5))
+            assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
+            assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
+        }
+    }
+
+    @Test fun incompleteStatusWithAnUnresolvedOutcomeCannotStartALiveRefresh() {
+        val original = initial(1).values.single()
+        val row = JsonObject(original + mapOf("result" to JsonObject(emptyMap()), "requires_reconciliation" to JsonPrimitive(true)))
+        assertFalse(next(mapOf("partial" to row), 6)?.arguments?.get("verify_live") == JsonPrimitive(true))
+    }
+
     @Test fun acceptedHealthScopeKeepsIndependentRequirementsAheadOfAnAllConsumingCheckReserve() {
         assertEquals(7, criteria.size)
         val rows = initial()

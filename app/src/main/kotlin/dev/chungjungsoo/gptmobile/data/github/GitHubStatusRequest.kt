@@ -120,7 +120,14 @@ internal object GitHubStatusRequest {
                         (receipt["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) ||
                             GitHubStatusEvidence.data(receipt)?.get("observationTruncated") == JsonPrimitive(true)
                         )
-                if (unusableClock(last)) {
+                // A successful but incomplete status response cannot scope any dependent
+                // health reads. Refresh the selected repository once before giving up.
+                val missingHealthIdentity = action == "status" &&
+                    acceptedRepository != null &&
+                    health(task) &&
+                    last["success"] == JsonPrimitive(true) &&
+                    (head == null || branch == null)
+                if (unusableClock(last) || missingHealthIdentity) {
                     if (last["success"] != JsonPrimitive(true) ||
                         (last["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true) ||
                         last["remote_mutation"] == JsonPrimitive(true) ||

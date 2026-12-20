@@ -101,10 +101,8 @@ def install_maintenance(app, runtime, state, engineering):
             if not await asyncio.to_thread(prepare, runtime, state, engineering, generation):
                 return JSONResponse({'error': 'work_in_progress'}, status_code=409)
         elif command == 'resume':
-            with state.lock:
-                state.maintenance_generation += 1
-                state.draining = False
-                runtime.gateway_draining = False
+            if not state.resume_admission(runtime):
+                return JSONResponse({'error': 'gateway_retiring'}, status_code=409)
             # Admission confirmation must not wait for a journal/dashboard read.
             return {'accepted': True, 'service': {'draining': False}}
         elif command == 'shutdown':

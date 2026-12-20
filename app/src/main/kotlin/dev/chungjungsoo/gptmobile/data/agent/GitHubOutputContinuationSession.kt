@@ -21,6 +21,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
+internal fun String?.isGitHubOutputLimit(): Boolean = when (this?.lowercase()) {
+    "length", "max_tokens", "max_output_tokens", "token_limit", "output_limit" -> true
+    else -> false
+}
+
 /** Resume a complete, output-limited text segment without taking tools away from unfinished work. */
 internal class GitHubOutputContinuationSession(
     private val delegate: AgentProviderSession,
@@ -161,12 +166,15 @@ internal class GitHubOutputContinuationSession(
         // start at the selected adapter, never by reopening an ordinary draft.
         // Only the runner's ToolBatchCheckpoint may commit a completed note.
         val generated = collectSegment(delegate, emptyList(), exchanges, "") { _, _, _ -> }
-        val limited = generated.finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") ||
+        val limited = generated.finishReason.isGitHubOutputLimit() ||
             generated.failure?.let { isProviderOutputLimitFailure(it.message) } == true
         when {
             generated.failure != null -> emit(generated.failure)
             generated.calls.isNotEmpty() || generated.receivedToolResult -> emit(SavedPageDeliveryRound.blocked("The private saved-page read proposed or observed a tool; its notes were not accepted.", "response_stream"))
-            limited || !generated.completed -> emit(ProviderEvent.Failed("The private saved-page read did not reach a complete response boundary; its notes were not accepted.", errorCode = if (limited) "OUTPUT_LIMIT" else "INCOMPLETE_PROVIDER_STREAM"))
+            !generated.completed -> emit(ProviderEvent.Failed("The private saved-page read did not reach a complete response boundary; its notes were not accepted.", errorCode = if (limited) "OUTPUT_LIMIT" else "INCOMPLETE_PROVIDER_STREAM"))
+            // Usage already records the limit. Propagate only the transport boundary
+            // so the outer reader can extract from its digest-verified source.
+            limited -> emit(ProviderEvent.Completed)
             else -> {
                 if (generated.text.isNotEmpty()) emit(ProviderEvent.TextDelta(generated.text, generated.lineage))
                 emit(ProviderEvent.Completed)
@@ -546,7 +554,7 @@ internal class GitHubOutputContinuationSession(
             if (novel.isNotEmpty()) draftLineage.append(generated.lineage)
             draft += novel
             if (novel.isNotBlank() || calls.isNotEmpty()) noOutputProgress.completeVisibleOutputRepair()
-            val limited = finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit") || failure?.let { isProviderOutputLimitFailure(it.message) } == true
+            val limited = finishReason.isGitHubOutputLimit() || failure?.let { isProviderOutputLimitFailure(it.message) } == true
             val (continuationPermitted, safeBoundary) = classifySegmentBoundary(failure, completed, receivedToolResult, calls)
             if (safeBoundary && novel.isBlank() && (limited || failure == null && completed)) {
                 val repair = noOutputProgress.observe(

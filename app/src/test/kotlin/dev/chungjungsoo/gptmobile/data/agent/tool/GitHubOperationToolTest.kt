@@ -37,6 +37,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubOperationToolTest {
+    @Test fun compactContextDispatchesPinnedChangesAndNeverGuessesTheBase() = runBlocking {
+        val backend = Backend()
+        val operation = GitHubOperationTool("github_context", backend, "changes", "github_context_inspect__selected")
+        val proposed = args("""{"action":"changes","owner":"owner","repo":"repo"}""")
+        val result = operation.execute("unbound", proposed)
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertTrue(backend.calls.isEmpty())
+        val pinned = args("""{"action":"changes","owner":"owner","repo":"repo","base_sha":"${"a".repeat(40)}","commit_sha":"${"b".repeat(40)}"}""")
+        val projected = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.project(operation.definition, "changes"))
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.admission(pinned, projected, operation.definition).second.isEmpty())
+        operation.execute("pinned", pinned)
+        val call = backend.calls.single()
+        assertEquals("changed_since", call.getValue("action").jsonPrimitive.content)
+        assertEquals(pinned["base_sha"], call["base"])
+        assertEquals(pinned["commit_sha"], call["commit_sha"])
+        assertEquals(pinned["owner"], call["owner"])
+        assertEquals(pinned["repo"], call["repo"])
+    }
+
     @Test fun selectorlessWatchOffersScopedPinnedRunDiscoveryWithoutSubscribing() = runBlocking {
         val backend = object : AgentTool {
             override val definition = AgentToolDefinition("github", "backend", buildJsonObject {})

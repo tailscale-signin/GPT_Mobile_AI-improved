@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.context.RequestMeasurement
 import dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint
 import dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -71,6 +72,34 @@ class AdaptiveAdmissionTest {
             assertEquals(2570L, failure.safetyTokens)
             assertEquals(8273L, failure.capacityTokens)
         }
+    }
+
+    @Test fun openRouterFinalAnswerFitsReportedSearchBudgetWithoutDroppingAnyMessage() {
+        // Match #4041 using the actual UTF-8 estimator and serialized component sizes.
+        fun sized(template: String, tokens: Int): String = template.replace("@", "x".repeat(tokens * 3 - template.length + 1))
+        val system = sized("""{"role":"system","content":"@Keep authority."}""", 4584)
+        val request = sized("""{"role":"user","content":"Read the source and report the result.@"}""", 31)
+        val call = sized("""{"role":"assistant","tool_calls":[{"id":"source","type":"function","function":{"name":"lookup","arguments":"{}"}}],"content":"@"}""", 70)
+        val result = sized("""{"role":"tool","tool_call_id":"source","content":"Saved evidence.@"}""", 1110)
+        val tools = sized("""[{"type":"function","function":{"name":"lookup","description":"@","parameters":{"type":"object","properties":{}}}}]""", 249)
+        val payload = sized("""{"model":"model","messages":[$system,$request,$call,$result],"tools":$tools,"max_tokens":768,"stop":["@"]}""", 6146)
+        val root = Json.parseToJsonElement(payload).jsonObject
+        val capacity = CapacitySnapshot(route, 8273)
+        val failure = assertThrows(RequestCapacityException::class.java) {
+            prepareModelOutput(root, "OPENROUTER", 768, capacity, CapacityAdmissionObservation(capacity), 768, toolResultReserveTokens = modelToolResultReserve(root, 1034, true, "primary"))
+        }
+        assertEquals(6146L, failure.promptTokens)
+        assertEquals(2570L, failure.safetyTokens)
+        assertEquals(1211L, failure.promptTokens + failure.safetyTokens + 768 - 8273)
+
+        val answer = JsonObject(root - "tools")
+        val reserve = modelToolResultReserve(answer, 1034, false, "primary")
+        val prepared = prepareModelOutput(answer, "OPENROUTER", 768, capacity, CapacityAdmissionObservation(capacity), 768, toolResultReserveTokens = reserve)
+        val wire = prepared.root.toString()
+        val admitted = RequestAdmission.prepare(wire, "primary", capacity, RequestAdmission.estimate(wire), prepared.allowance.tokens, "policy")
+        assertEquals(0L, reserve)
+        assertEquals(768L, admitted.receipt.outputTokens)
+        assertEquals(answer, Json.parseToJsonElement(admitted.dispatchPayload(route, "policy")))
     }
 
     @Test fun serializedEstimatesAreRecountedAfterEachChangeUntilTheExactCapFits() {

@@ -57,7 +57,7 @@ class MultiEngineSearchToolTest {
         }
     }
 
-    @Test fun sufficientDelayedBackupCancelsOnlyTheOptionalRead() = runBlocking {
+    @Test fun instantBackupStartsOnlyAfterTimedOutReadReleasesItsPermit() = runBlocking {
         var released = false
         val slow = engine("race-slow") { _, _ ->
             try {
@@ -67,6 +67,7 @@ class MultiEngineSearchToolTest {
             }
         }
         val backup = engine("race-fast") { id, _ ->
+            assertTrue(released)
             AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."), false)
         }
         val engines = listOf(slow, backup).map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY) }
@@ -77,8 +78,9 @@ class MultiEngineSearchToolTest {
         assertFalse(result.isError)
         assertTrue(released)
         assertEquals(2, policy.usedSearches)
-        assertEquals(2, policy.enginePermits.availablePermits)
-        assertTrue(result.content.toString().contains("superseded"))
+        assertEquals(1, policy.enginePermits.availablePermits)
+        val statuses = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
+        assertEquals(listOf("timeout", "success"), statuses.map { it.jsonObject.getValue("outcome").jsonPrimitive.content })
     }
 
     @Test fun focusedTransientReadCanRecoverWithinTheOriginalAllowance() = runBlocking {
@@ -96,7 +98,9 @@ class MultiEngineSearchToolTest {
         }
         assertFalse(result.isError)
         assertEquals(2, calls)
-        assertTrue(policy.usedSearches <= policy.dispatches)
+        assertEquals(1, policy.usedSearches)
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("attemptCount"))
+        assertEquals(JsonPrimitive(1), result.executionReceipt?.get("dispatchedAttemptCount"))
     }
 
     @Test fun aggregateRetainsReadApprovalOnlyForEveryApprovedChildAndEnrichment() {
@@ -247,6 +251,62 @@ class MultiEngineSearchToolTest {
         val engines = (result.content as ToolResultContent.Json).value.jsonObject["engines"] as JsonArray
         assertEquals(setOf("DNS_FAILED", "AUTH_REQUIRED"), engines.map { it.jsonObject.getValue("errorCode").jsonPrimitive.content }.toSet())
         assertEquals(setOf("typed-failure:engine:0", "typed-failure:engine:1"), engines.map { it.jsonObject.getValue("callId").jsonPrimitive.content }.toSet())
+    }
+
+    @Test fun finalAdmittedCallReportsTheActualOutcomeAndNeverRetriesIt() = runBlocking {
+        for (timeout in listOf(false, true)) {
+            var calls = 0
+            val selected = engine("last") { id, _ ->
+                calls++
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Text(if (timeout) "Timeout" else "Title: Evidence\nURL: https://example.org/report\nDescription: Verified report"),
+                    isError = timeout,
+                    errorCode = if (timeout) "TIMEOUT" else null,
+                    dispatched = true,
+                    toolCallBudgetExhausted = true,
+                    toolCallBudgetUsed = 3,
+                    toolCallBudgetLimit = 3
+                )
+            }
+            val result = MultiEngineSearchTool(listOf(selected)).execute("last", buildJsonObject { put("query", "evidence") })
+            assertEquals(1, calls)
+            assertEquals(timeout, result.isError)
+            assertTrue(result.toolCallBudgetExhausted)
+            val payload = (result.content as ToolResultContent.Json).value.jsonObject
+            val status = payload.getValue("engines").jsonArray.single().jsonObject
+            assertEquals(JsonPrimitive(if (timeout) "timeout" else "success"), status["outcome"])
+            assertEquals(if (timeout) 0 else 1, payload.getValue("results").jsonArray.size)
+            if (timeout) assertEquals(JsonPrimitive(0), result.executionReceipt?.get("budgetRejectedAttemptCount"))
+        }
+    }
+
+    @Test fun optionalPageEnrichmentStopsWhenSearchSpendsTheLastSharedAllowance() = runBlocking {
+        for (limit in listOf("calls", "bytes", "combined", "none")) {
+            var pageReads = 0
+            val selected = engine("final") { id, _ ->
+                AgentToolResult(
+                    id,
+                    ToolResultContent.Text("Title: Evidence\nURL: https://example.org/report\nDescription: Verified report"),
+                    isError = false,
+                    toolCallBudgetExhausted = limit == "calls",
+                    outputBudgetExhausted = limit == "bytes",
+                    combinedWorkBudgetExhausted = limit == "combined"
+                )
+            }
+            val search = MultiEngineSearchTool(
+                listOf(selected),
+                afterSearch = { _, _ ->
+                    pageReads++
+                    buildJsonObject {}
+                }
+            )
+            val result = search.execute("final", buildJsonObject { put("query", "evidence") })
+            assertEquals(if (limit == "none") 1 else 0, pageReads)
+            assertFalse(result.isError)
+            val payload = (result.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(1, payload.getValue("results").jsonArray.size)
+        }
     }
 
     @Test fun mixedLocalBudgetAndReadinessRefusalsRetainTheBudgetAndDispatchEvidence() = runBlocking {
@@ -906,15 +966,18 @@ class MultiEngineSearchToolTest {
         assertEquals(2, calls)
     }
 
-    @Test fun `valid empty searches reuse normalized query and stop empty cascades`() = runBlocking {
+    @Test fun `valid empty searches reuse only identical queries and stop empty cascades`() = runBlocking {
         var calls = 0
         val empty = engine("empty") { id, _ ->
             calls++
             AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false)
         }
         val tool = MultiEngineSearchTool(listOf(empty))
-        tool.execute("one", buildJsonObject { put("query", "Hydrogen   inhalation") })
-        assertTrue(tool.execute("same", buildJsonObject { put("query", " hydrogen inhalation ") }).sharedResult)
+        val original = buildJsonObject { put("query", "Hydrogen   inhalation") }
+        tool.execute("one", original)
+        assertTrue(tool.execute("same", original).sharedResult)
+        assertFalse(tool.execute("different", buildJsonObject { put("query", " hydrogen inhalation ") }).sharedResult)
+        assertEquals(2, calls)
         for (index in 1..27) tool.execute("different$index", buildJsonObject { put("query", "distinct study $index") })
         assertEquals(3, calls)
     }

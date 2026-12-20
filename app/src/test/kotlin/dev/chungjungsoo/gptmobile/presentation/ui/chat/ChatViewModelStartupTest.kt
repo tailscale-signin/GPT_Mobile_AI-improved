@@ -17,9 +17,14 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerRevisionTarget
 import dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext
 import dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver
 import dev.chungjungsoo.gptmobile.data.agent.CombinedQualityReport
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.chat.ConversationReadStateStore
 import dev.chungjungsoo.gptmobile.data.chat.GenerationCompletionStore
+import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation
+import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository
+import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
@@ -44,6 +49,7 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
 import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
@@ -59,6 +65,7 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -703,7 +710,7 @@ class ChatViewModelStartupTest {
         verifyGatewayCoordinatorHandoff(backgroundScope, pendingSubmission = true, imported = true)
     }
 
-    @Test fun retryCannotReplaceAnUnacknowledgedGatewayCommandWithANewRun() = runTest(dispatcher) {
+    @Test fun waitingRemoteJobRejectsRetryBeforeAnySecondSubmission() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         coEvery { coordinator.gatewayConversationWriteBlocker(any()) } returns null
         coEvery { coordinator.gatewayOwnsConversation(any()) } returns false
@@ -711,6 +718,21 @@ class ChatViewModelStartupTest {
         val answer = MessageV2(id = 2, chatId = 7, content = "", platformType = profiles.first().uid, currentRunId = "saved-run")
         messages.value = listOf(user, answer)
         runs.value = listOf(AgentRun("saved-run", 7, 1, 2, profiles.first().uid, profiles.first().compatibleType.name, profiles.first().model, AgentRunStatus.WAITING_REMOTE_JOB))
+        val model = createViewModel(combined = false)
+        model.retryChat(0, 0)
+        assertTrue(model.attachmentNotice.value.orEmpty().contains("Check the existing remote job"))
+        coVerify(exactly = 0) { repository.persistAgentRetry(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun retryCannotReplaceAnUnacknowledgedGatewayCommandWithANewRun() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        coEvery { coordinator.gatewayConversationWriteBlocker(any()) } returns null
+        coEvery { coordinator.gatewayOwnsConversation(any()) } returns false
+        val user = MessageV2(id = 1, chatId = 7, content = "Original saved request", platformType = null)
+        val answer = MessageV2(id = 2, chatId = 7, content = "", platformType = profiles.first().uid, currentRunId = "saved-run")
+        messages.value = listOf(user, answer)
+        runs.value = listOf(AgentRun("saved-run", 7, 1, 2, profiles.first().uid, profiles.first().compatibleType.name, profiles.first().model, AgentRunStatus.FAILED))
         val checked = CompletableDeferred<Unit>()
         coEvery { coordinator.gatewayOwnsRequest("saved-run") } coAnswers {
             checked.complete(Unit)
@@ -768,6 +790,25 @@ class ChatViewModelStartupTest {
         observing.cancel()
         observing.join()
         coVerify(exactly = 1) { repository.refreshGatewayConversation(7) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun savedResultsRemainRecoverableWhenTranscriptRefreshFailsOrTimesOut() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        var reads = 0
+        coEvery { repository.refreshGatewayConversation(7) } coAnswers {
+            if (++reads == 1) throw java.io.IOException("Transcript offline")
+            awaitCancellation()
+        }
+        val model = createViewModel(combined = false)
+        val observing = backgroundScope.launch(dispatcher) { model.observeGatewayConversation(7) }
+        coVerify(exactly = 1) { coordinator.recoverInterruptedGatewayRuns() }
+        advanceTimeBy(20_001)
+        coVerify(exactly = 2) { coordinator.recoverInterruptedGatewayRuns() }
+        advanceTimeBy(5_000)
+        observing.cancelAndJoin()
+        assertEquals(3, reads)
+        coVerify(exactly = 2) { coordinator.recoverInterruptedGatewayRuns() }
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
@@ -1183,12 +1224,13 @@ class ChatViewModelStartupTest {
         StartupRecoveryGate.start(backgroundScope) {}
         seedTurn(listOf(AgentRunStatus.COMPLETED, AgentRunStatus.FAILED, AgentRunStatus.FAILED))
         val first = createViewModel()
-        val expected = first.combinedFailures.value
+        val expected = withContext(Dispatchers.Default) { withTimeout(10_000) { first.combinedFailures.first { it.isNotEmpty() } } }
         assertEquals(2, expected.size)
         clearViewModels()
         StartupRecoveryGate.start(backgroundScope) {}
         val reopened = createViewModel()
-        assertEquals(expected, reopened.combinedFailures.value)
+        val restored = withContext(Dispatchers.Default) { withTimeout(10_000) { reopened.combinedFailures.first { it.isNotEmpty() } } }
+        assertEquals(expected, restored)
         assertEquals("Saved draft", reopened.question.text.toString())
         verify(exactly = 0) { coordinator.start(any()) }
     }
@@ -1674,6 +1716,203 @@ class ChatViewModelStartupTest {
         coVerify(exactly = 1) { capabilities.check(any(), any(), any()) }
         coVerify(exactly = 1) { repository.persistAgentTurn(any()) }
         verify(exactly = 1) { coordinator.start(any()) }
+    }
+
+    // A configured LAN profile in a normal chat runs route selection, model
+    // qualification and the saved-conversation check. An explicit Gateway room
+    // takes the durable queue path instead and cannot reproduce this regression.
+    private inner class GatewayComposer(private val effort: IntelligenceEffort? = null) {
+        private val profile = profiles.first().copy(
+            compatibleType = dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA,
+            apiUrl = "http://192.168.1.7:8090/v1"
+        )
+        private val selected = profile.copy(model = "exact-chat-override")
+        private val mode = if (effort == null) ReasoningMode.OFF else ReasoningMode.AUTO
+        private val known = mockk<GatewayKnownProfileStore>()
+        private val capabilities = mockk<ReasoningCapabilityRepository>()
+        private val settings = mockk<SettingRepository>(relaxed = true)
+        private val saved = MutableStateFlow(features.copy(conversationIntelligenceEffort = effort?.let { mapOf(7 to it) }.orEmpty()))
+        private val dispatched = CompletableDeferred<AgentRunRequest>()
+        val ready = ReasoningCapabilityObservation(
+            selected.uid, selected.model, mode, ReasoningCapabilityStatus.SUPPORTED,
+            "config", "runtime", System.currentTimeMillis(), null, true, true
+        )
+        var check = CompletableDeferred<ReasoningCapabilityObservation>()
+        val admission = CompletableDeferred<String?>()
+        val model: ChatViewModel
+
+        init {
+            profiles = listOf(profile)
+            coEvery { capabilities.check(any(), any(), any()) } coAnswers { check.await() }
+            coEvery { repository.persistAgentTurn(any()) } answers {
+                val request = firstArg<PersistAgentTurnRequest>()
+                val draft = request.runs.single()
+                val user = request.userMessage.copy(id = 71)
+                val answer = MessageV2(id = 72, chatId = 7, content = "", platformType = draft.profileUid, linkedMessageId = user.id, currentRunId = draft.runId)
+                val run = AgentRun(draft.runId, 7, user.id, answer.id, draft.profileUid, draft.providerSnapshot, draft.modelSnapshot)
+                PersistAgentTurnResult(request.chatRoom, user, listOf(answer), listOf(run))
+            }
+            every { coordinator.start(any()) } answers {
+                dispatched.complete(firstArg<List<AgentRunRequest>>().single())
+                Unit
+            }
+            model = createViewModel(
+                combined = false,
+                settings = settings,
+                featureHistory = saved,
+                reasoningCapabilities = capabilities,
+                knownGatewayProfiles = known,
+                configureDependencies = {
+                    coEvery { settings.getFeatureSettings() } answers { saved.value }
+                    coEvery { repository.fetchChatPlatformModels(7) } returns mapOf(selected.uid to selected.model)
+                }
+            )
+            coEvery { coordinator.gatewayConversationWriteBlocker(7) } coAnswers { admission.await() }
+        }
+
+        suspend fun makeExclusive() {
+            val key = gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+            saved.value = saved.value.copy(gatewayExclusiveConnections = setOf(key))
+            withTimeout(5_000) { model.featureSettings.first { key in it.gatewayExclusiveConnections } }
+        }
+
+        fun assertKept() {
+            assertEquals("Saved draft", model.question.text.toString())
+            assertEquals(ConversationMode.STANDARD, model.chatRoom.value.conversationMode)
+            assertTrue(model.sendPreparation.value.isEmpty())
+            assertFalse(model.attachmentNotice.value.isNullOrBlank())
+            coVerify(exactly = 0) { known.matchingRoute(any(), any()) }
+            coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+            verify(exactly = 0) { coordinator.start(any()) }
+        }
+
+        suspend fun assertSentOnce(checks: Int = 1) {
+            val request = withTimeout(5_000) { dispatched.await() }
+            withTimeout(5_000) { model.sendPreparation.first { it.isEmpty() } }
+            assertEquals("Saved draft", request.userMessages.single().content)
+            assertEquals(selected, request.platform)
+            assertEquals(effort, request.chatToolConfig?.intelligenceEffort)
+            assertEquals(ConversationMode.STANDARD, model.chatRoom.value.conversationMode)
+            assertEquals("", model.question.text.toString())
+            coVerify(exactly = checks) { capabilities.check(selected, mode, any()) }
+            coVerify(exactly = 0) { known.matchingRoute(any(), any()) }
+            coVerify(exactly = 1) { coordinator.hasUnconfirmedGatewayAdmission(7, selected.uid) }
+            coVerify(exactly = 1) { repository.persistAgentTurn(any()) }
+            verify(exactly = 1) { coordinator.start(any()) }
+        }
+    }
+
+    @Test fun ordinaryGatewayProfileSendsWhenAllChecksCompleteInline() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        for (effort in IntelligenceEffort.entries) {
+            val chat = GatewayComposer(effort)
+            chat.check.complete(chat.ready)
+            chat.admission.complete(null)
+            chat.model.askQuestion()
+            chat.assertSentOnce()
+            clearViewModels()
+            clearMocks(repository, coordinator, answers = false, recordedCalls = true)
+        }
+    }
+
+    @Test fun ordinaryGatewayProfileResumesOnceAcrossBothSuspensionsAndRepeatedTaps() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer(IntelligenceEffort.PRO)
+        chat.model.askQuestion()
+        assertTrue(ChatViewModel.SendPreparation.MODEL_CHECK in chat.model.sendPreparation.value)
+        repeat(4) { chat.model.askQuestion() }
+        chat.check.complete(chat.ready)
+        withTimeout(5_000) { chat.model.sendPreparation.first { it == setOf(ChatViewModel.SendPreparation.GATEWAY_CHECK) } }
+        assertEquals("Saved draft", chat.model.question.text.toString())
+        repeat(4) { chat.model.askQuestion() }
+        chat.admission.complete(null)
+        chat.assertSentOnce()
+    }
+
+    @Test fun ordinaryGatewayProfileStillHonoursTheSavedConversationBlocker() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer()
+        chat.check.complete(chat.ready)
+        chat.admission.complete("This conversation is read-only.")
+        chat.model.askQuestion()
+        withTimeout(5_000) { chat.model.sendPreparation.first { it.isEmpty() } }
+        chat.assertKept()
+        assertEquals("This conversation is read-only.", chat.model.attachmentNotice.value)
+    }
+
+    @Test fun changingGatewayOwnershipDuringModelCheckDoesNotSwitchRoutes() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer()
+        chat.admission.complete(null)
+        chat.model.askQuestion()
+        assertTrue(ChatViewModel.SendPreparation.MODEL_CHECK in chat.model.sendPreparation.value)
+        chat.makeExclusive()
+        chat.check.complete(chat.ready)
+        withTimeout(5_000) { chat.model.sendPreparation.first { it.isEmpty() } }
+        chat.assertKept()
+    }
+
+    @Test fun stalledGatewaySelectionCheckReleasesSendAndLetsTheUserRetry() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer()
+        chat.admission.complete(null)
+        chat.model.askQuestion()
+        assertTrue(ChatViewModel.SendPreparation.MODEL_CHECK in chat.model.sendPreparation.value)
+        advanceTimeBy(150_000)
+        runCurrent()
+        chat.assertKept()
+        val message = chat.model.attachmentNotice.value.orEmpty().lowercase()
+        assertTrue(message.contains("timed out") || message.contains("too long") || message.contains("taking longer"))
+        chat.check.complete(chat.ready)
+        runCurrent()
+        chat.assertKept()
+        chat.model.askQuestion()
+        chat.assertSentOnce(checks = 2)
+    }
+
+    @Test fun stalledConversationCheckCannotDispatchLateOrBlockARetry() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer()
+        chat.check.complete(chat.ready)
+        chat.model.askQuestion()
+        assertTrue(ChatViewModel.SendPreparation.GATEWAY_CHECK in chat.model.sendPreparation.value)
+        advanceTimeBy(16_000)
+        runCurrent()
+        chat.assertKept()
+        assertTrue(chat.model.attachmentNotice.value.orEmpty().contains("timed out"))
+        chat.admission.complete(null)
+        runCurrent()
+        chat.assertKept()
+        chat.model.askQuestion()
+        chat.assertSentOnce(checks = 2)
+    }
+
+    @Test fun mismatchedModelProofCannotDispatchOrSubstituteAnotherModel() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer()
+        chat.check.complete(chat.ready.copy(model = "another-model"))
+        chat.admission.complete(null)
+        chat.model.askQuestion()
+        withTimeout(5_000) { chat.model.sendPreparation.first { it.isEmpty() } }
+        chat.assertKept()
+        coVerify(exactly = 0) { coordinator.hasUnconfirmedGatewayAdmission(any(), any()) }
+    }
+
+    @Test fun staleRecheckCannotCancelAnActiveGatewaySendOrLeaveItBusy() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val chat = GatewayComposer()
+        chat.admission.complete(null)
+        chat.check.complete(chat.ready.copy(status = ReasoningCapabilityStatus.UNSUPPORTED, supportVerified = false, safeReasonCode = "REASONING_OFF_UNSUPPORTED"))
+        chat.model.askQuestion()
+        withTimeout(5_000) { chat.model.sendPreparation.first { it.isEmpty() } }
+        chat.assertKept()
+        assertEquals(ReasoningMode.OFF, chat.model.reasoningAdmissionNotice.value?.requested)
+        chat.check = CompletableDeferred()
+        chat.model.askQuestion()
+        assertTrue(ChatViewModel.SendPreparation.MODEL_CHECK in chat.model.sendPreparation.value)
+        chat.model.recheckReasoningAdmission()
+        chat.check.complete(chat.ready)
+        chat.assertSentOnce(checks = 2)
     }
 
     @Test fun connectionChangedDuringGatewayCheckCannotReuseTheEarlierModelAdmission() = runTest(dispatcher) {

@@ -82,9 +82,13 @@ class GatewayConversationRepository @Inject constructor(
                 return current
             }
             for (record in records.filter { it.executionProfileUid in chat.activePlatform }) {
-                val original = json.decodeFromString<GatewayConversationSnapshot>(record.snapshot)
+                val saved = json.decodeFromString<GatewayConversationSnapshot>(record.snapshot)
                 val observed = identity(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId)
                 check(observed.gatewayId == record.gatewayId && observed.principalId == record.principalId) { "The original gateway or account changed. Saved history remains read-only." }
+                // A receipt can arrive before the first snapshot. Its empty placeholder
+                // model cannot authorize a send or permanently block the original model.
+                val receiptOnly = saved.revision == -1L && saved.model.isBlank()
+                val original = if (receiptOnly) recoverReceiptSnapshot(record, submissions) else saved
                 val profile = selected(record.executionProfileUid, original.model)
                 if (original.repository == null) {
                     check(profile.apiUrl.trimEnd('/') == record.endpoint && profile.uid == record.connectionProfileUid) { "The original model endpoint changed. Restore it before continuing this conversation." }
@@ -104,7 +108,7 @@ class GatewayConversationRepository @Inject constructor(
                 val selectedGateway = features.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid
                 check(selectedGateway == record.connectionProfileUid || selectedGateway == null && bindings.none { it.request.profileId == profile.uid }) { "The original engineering gateway selection changed. Restore it before continuing." }
                 val route = jobs.originalRoute(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId)
-                val fresh = client.conversation(route.config, record.conversationId)
+                val fresh = if (receiptOnly) original else client.conversation(route.config, record.conversationId)
                 requireSameIdentity(fresh, record.gatewayId, record.principalId, record.conversationId)
                 check(fresh.profileId == profile.uid && fresh.model == original.model && fresh.repository == original.repository && GatewayGitHubHostPolicy.identity(fresh.githubHost) == GatewayGitHubHostPolicy.identity(original.githubHost) && (original.sourceBranch == null || original.sourceBranch == fresh.sourceBranch) && (original.sourceSha == null || original.sourceSha == fresh.sourceSha)) { "The saved conversation execution destination changed." }
                 verifyCurrentSelection(profile, prior?.executionSelection, fresh.executionBinding, features.gatewayLlamaPolicy(profile, chatId))
@@ -132,6 +136,23 @@ class GatewayConversationRepository @Inject constructor(
         } catch (failure: Exception) {
             failure.message ?: "The original gateway selection could not be verified. Saved history remains readable."
         }
+    }
+
+    private suspend fun recoverReceiptSnapshot(record: GatewayConversationRecord, submissions: List<GatewaySubmissionRecord>): GatewayConversationSnapshot {
+        val chatId = requireNotNull(record.localChatId)
+        requireUnprotectedConversation(chatId)
+        val route = jobs.originalRoute(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId)
+        val snapshot = client.conversation(route.config, record.conversationId)
+        requireSameIdentity(snapshot, record.gatewayId, record.principalId, record.conversationId)
+        check(snapshot.model.isNotBlank() && snapshot.profileId == record.executionProfileUid) { "The original Gateway profile or model is unavailable." }
+        check(jobs.originalRoute(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId).config == route.config) { "The original gateway credentials changed during verification." }
+        requireUnprotectedConversation(chatId)
+        for (submission in submissions.filter { it.conversationKey == record.key }) {
+            val run = submission.runId?.let { database.agentRunDao().getById(it) } ?: continue
+            check(run.modelSnapshot == snapshot.model) { "The gateway changed the original model." }
+        }
+        checkNotNull(retainSnapshot(record, route, snapshot)) { "The original conversation was removed during verification." }
+        return snapshot
     }
 
     private suspend fun verifyCurrentSelection(profile: PlatformV2, saved: GatewayExecutionSelection?, binding: JsonObject?, llamaPolicy: GatewayLlamaPolicy?) {
@@ -476,27 +497,86 @@ class GatewayConversationRepository @Inject constructor(
             val reservation = json.decodeFromString<GatewayOrdinaryReservation>(pending.payload)
             val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint)
             val receipt = pendingCommand(pending, route.config, reservation.gatewayId, reservation.principalId, "generation", forceRefresh) ?: continue
-            check(receipt.jobKind == "generation" && receipt.gatewayId == reservation.gatewayId && receipt.principalId == reservation.principalId && (receipt.profileId == null || receipt.profileId == pending.executionProfileUid) && (receipt.model == null || receipt.model == reservation.model)) { "The original gateway command account or execution profile changed." }
-            val conversationKey = gatewayIdentityKey(receipt.gatewayId, receipt.principalId, receipt.conversationId)
-            database.withTransaction {
-                dao.saveSubmission(pending.copy(state = "ACCEPTED", conversationKey = conversationKey, receipt = json.encodeToString(receipt)))
-                if (dao.localChat(pending.chatId) != null) retainReceipt(pending.chatId, pending.connectionProfileUid, pending.endpoint, receipt.gatewayId, receipt.principalId, receipt.conversationId, pending.executionProfileUid)
-                pending.runId?.let { runId ->
-                    val run = database.agentRunDao().getById(runId)
-                    if (run != null && dao.latestSubmissionForRun(runId)?.commandId == pending.commandId) {
-                        val existingRecovery = GatewayOutcomeRecovery.canReadSavedResult(run)
-                        val terminalError = run.terminalError.orEmpty()
-                        val acceptedTransportFailure = run.status in setOf("FAILED", "PARTIAL", "EVIDENCE_MISSING") &&
-                            terminalError != "BACKUP_RESTORED" &&
-                            !terminalError.startsWith("POLICY_SNAPSHOT_") &&
-                            !terminalError.contains("GATEWAY_SAVED_RESULT_") &&
-                            !terminalError.contains("GATEWAY_RECOVERED_RESULT_UNVERIFIED")
-                        if (existingRecovery || acceptedTransportFailure || run.status in setOf("QUEUED", "RUNNING", "WAITING_REMOTE_JOB")) {
-                            dao.bindOrdinaryReceipt(runId, run.assistantMessageId, run.ownershipFence, receipt.jobId, pending.endpoint, run.status, run.terminalError, restoreInterrupted = acceptedTransportFailure && !existingRecovery)
-                        }
+            acceptOrdinaryReceipt(pending, receipt)
+        }
+    }
+
+    /** A queue observer and the chat observer can discover the same admission concurrently. */
+    internal suspend fun acceptOrdinaryReceipt(pending: GatewaySubmissionRecord, receipt: GatewayCommandReceipt): GatewaySubmissionRecord? {
+        require(pending.state in setOf("RESERVED_ORDINARY", "PENDING_ORDINARY", "DISPATCHING_ORDINARY"))
+        val reservation = json.decodeFromString<GatewayOrdinaryReservation>(pending.payload)
+        check(matchesOrdinaryReceipt(pending, reservation, receipt)) { "The original gateway command account or execution profile changed." }
+        val conversationKey = gatewayIdentityKey(receipt.gatewayId, receipt.principalId, receipt.conversationId)
+        return database.withTransaction {
+            // Never downgrade a settled command or replace a newer admission after the GET.
+            if (dao.submission(pending.commandId) != pending) return@withTransaction null
+            val accepted = pending.copy(state = "ACCEPTED", conversationKey = conversationKey, receipt = json.encodeToString(receipt))
+            dao.saveSubmission(accepted)
+            if (dao.localChat(pending.chatId) != null) retainReceipt(pending.chatId, pending.connectionProfileUid, pending.endpoint, receipt.gatewayId, receipt.principalId, receipt.conversationId, pending.executionProfileUid)
+            pending.runId?.let { runId ->
+                val run = database.agentRunDao().getById(runId)
+                if (run != null && dao.latestSubmissionForRun(runId)?.commandId == pending.commandId) {
+                    val existingRecovery = GatewayOutcomeRecovery.canReadSavedResult(run)
+                    val acceptedTransportFailure = canRestoreTransportFailure(run)
+                    if (existingRecovery || acceptedTransportFailure || run.status in setOf("QUEUED", "RUNNING", "WAITING_REMOTE_JOB")) {
+                        dao.bindOrdinaryReceipt(runId, run.assistantMessageId, run.ownershipFence, receipt.jobId, pending.endpoint, run.status, run.terminalError, restoreInterrupted = acceptedTransportFailure && !existingRecovery)
                     }
                 }
             }
+            accepted
+        }
+    }
+
+    private fun matchesOrdinaryReceipt(pending: GatewaySubmissionRecord, reservation: GatewayOrdinaryReservation, receipt: GatewayCommandReceipt): Boolean =
+        reservation.reservationKind == "ordinary" &&
+            receipt.schemaVersion == 1 &&
+            receipt.commandId == pending.commandId &&
+            receipt.jobId.isNotBlank() &&
+            receipt.conversationId.isNotBlank() &&
+            receipt.jobKind == "generation" &&
+            receipt.gatewayId == reservation.gatewayId &&
+            receipt.principalId == reservation.principalId &&
+            (receipt.profileId == null || receipt.profileId == pending.executionProfileUid) &&
+            (receipt.model == null || receipt.model == reservation.model)
+
+    private fun canRestoreTransportFailure(run: AgentRun): Boolean {
+        val error = run.terminalError.orEmpty()
+        return run.status in setOf("FAILED", "PARTIAL", "EVIDENCE_MISSING") &&
+            error != "BACKUP_RESTORED" &&
+            !error.startsWith("POLICY_SNAPSHOT_") &&
+            !error.contains("GATEWAY_SAVED_RESULT_") &&
+            !error.contains("GATEWAY_RECOVERED_RESULT_UNVERIFIED")
+    }
+
+    /** Older queues could retain terminal proof before attaching its job to the interrupted reply. */
+    private suspend fun restoreSettledDelivery(lease: GatewaySubmissionRecord) {
+        if (lease.receipt != "VERIFIED_REMOTE_TERMINAL") return
+        val runId = lease.runId ?: return
+        database.withTransaction {
+            val run = database.agentRunDao().getById(runId) ?: return@withTransaction
+            if (run.gatewayJobId != null || run.terminalError == "BACKUP_RESTORED" || dao.submission(lease.commandId) != lease) return@withTransaction
+            val recoverable = GatewayOutcomeRecovery.canReadSavedResult(run)
+            if (!recoverable && !canRestoreTransportFailure(run)) return@withTransaction
+            val command = dao.latestSubmissionForRun(runId)?.takeIf { it.state == "SETTLED" } ?: return@withTransaction
+            val reservation = runCatching { json.decodeFromString<GatewayOrdinaryReservation>(command.payload) }.getOrNull() ?: return@withTransaction
+            val receipt = runCatching { json.decodeFromString<GatewayCommandReceipt>(requireNotNull(command.receipt)) }.getOrNull() ?: return@withTransaction
+            if (!matchesOrdinaryReceipt(command, reservation, receipt) || reservation.model != run.modelSnapshot || dao.binding(command.commandId) != null) return@withTransaction
+            val sameTurn = listOf(lease, command).all {
+                it.chatId == run.chatId &&
+                    it.userMessageId == run.userMessageId &&
+                    it.assistantMessageId == run.assistantMessageId &&
+                    it.connectionProfileUid == run.profileUid &&
+                    it.executionProfileUid == run.profileUid &&
+                    it.endpoint == lease.endpoint
+            }
+            if (!sameTurn || run.gatewayBaseUrl?.trimEnd('/')?.let { it != lease.endpoint } == true) return@withTransaction
+            val original = gatewayIdentityKey(command.commandId, run.profileUid, lease.endpoint, run.modelSnapshot, run.chatId.toString(), run.userMessageId.toString(), run.assistantMessageId.toString(), runId)
+            if (command.fingerprint != original) return@withTransaction
+            val key = gatewayIdentityKey(receipt.gatewayId, receipt.principalId, receipt.conversationId)
+            if (command.conversationKey != null && command.conversationKey != key) return@withTransaction
+            if (dao.bindOrdinaryReceipt(runId, run.assistantMessageId, run.ownershipFence, receipt.jobId, command.endpoint, run.status, run.terminalError, restoreInterrupted = !recoverable) != 1) return@withTransaction
+            retainReceipt(run.chatId, run.profileUid, command.endpoint, receipt.gatewayId, receipt.principalId, receipt.conversationId, run.profileUid)
+            if (command.conversationKey == null) dao.saveSubmission(command.copy(conversationKey = key))
         }
     }
 
@@ -764,6 +844,8 @@ class GatewayConversationRepository @Inject constructor(
 
     private suspend fun refreshChatBound(chatId: Int, conditions: (() -> GatewayObservationPolicy.Decision)?) = attachmentLock.withLock {
         requireUnprotectedConversation(chatId)
+        // Repair saved ownership locally even when the next transcript GET times out.
+        dao.queuedDeliveries(chatId).forEach { restoreSettledDelivery(it) }
         var reads = 0
         val canObserve: (() -> Boolean)? = conditions?.let { observe ->
             {

@@ -109,6 +109,8 @@ data class ProviderFailureReceipt(
             "REQUIRED_TOOL_ACQUISITION_TIMED_OUT",
             "REQUIRED_TOOL_ACQUISITION_FAILED",
             "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE",
+            "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE",
+            "REQUIRED_TOOL_SCHEMA_UNAVAILABLE",
             "REQUIRED_TOOL_AMBIGUOUS_CONFIGURATION",
             "REQUIRED_TOOL_AUTHORIZATION_REQUIRED"
         )
@@ -119,7 +121,7 @@ data class ProviderFailureReceipt(
             "ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS",
             "MODEL_PREPARATION_INCOMPLETE", "MODEL_PREPARATION_REJECTED", "MODEL_PREPARATION_STORAGE_UNAVAILABLE", "MODEL_PREPARATION_CONNECTION_FAILED",
             "UNCLASSIFIED_PROVIDER_FAILURE", "BUDGET_RESTRICTED", "HTTP_ERROR", "TRANSPORT_ERROR", "OUTPUT_LIMIT", "CONTEXT_CAPACITY_EXCEEDED",
-            "LOCAL_SERVICE_UNREACHABLE", "GATEWAY_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "RUN_DEADLINE_REACHED",
+            "LOCAL_STORAGE_FAILURE", "LOCAL_SERVICE_UNREACHABLE", "GATEWAY_OUTCOME_UNKNOWN", "TIMEOUT_OUTCOME_UNKNOWN", "RUN_DEADLINE_REACHED",
             "DISPATCH_POLICY_CHANGED", "SAVED_EVIDENCE_REVOKED", "REPLAY_EVIDENCE_REQUIRED", "NOT_DISPATCHED",
             "GITHUB_REVIEW_INCOMPATIBLE", "GITHUB_REVIEW_INVALID_VERDICT", "GITHUB_REVIEW_INDETERMINATE",
             "GITHUB_REVIEW_REQUIRED", "GITHUB_REVIEW_BLOCKED", "GITHUB_REVIEW_UNAVAILABLE", "GITHUB_REVIEW_CAPACITY",
@@ -179,11 +181,22 @@ data class ProviderFailureReceipt(
                 classified.dispatchState != "DISPATCHED"
             val privacyFinalOutcome = PrivacyFinalRequestFailureEvidence.observedOutcome(failure.errorCode, failure.failureDetails)
             val privacyFinalUnsent = privacyFinalOutcome != null && classified.dispatched == false && classified.remoteAcceptance == dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.NO
+            val localReservationRejected = code == "LOCAL_STORAGE_FAILURE" &&
+                failedStage == "local_reservation" &&
+                failure.failureDetails["failure_origin"] == JsonPrimitive("APPLICATION") &&
+                classified.dispatched == false &&
+                classified.remoteAcceptance == dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance.NO &&
+                classified.httpRequestDispatched != true &&
+                classified.upstreamInferenceDispatched != true &&
+                classified.dispatchState !in setOf("DISPATCHED", "UNKNOWN", "UNKNOWN_OUTCOME") &&
+                failure.failureDetails["requires_reconciliation"] != JsonPrimitive(true) &&
+                status == null
+            val noProviderUsage = applicationGuard || comparisonPrerequisite || privacyFinalUnsent || requiredToolAdmissionRejected || localReservationRejected
             val invocationId = failure.invocationId ?: classified.invocationId
-            val matchingUsage = usage?.takeUnless { failure.localBudgetRefusal || applicationGuard || comparisonPrerequisite || privacyFinalUnsent || requiredToolAdmissionRejected }?.takeIf {
+            val matchingUsage = usage?.takeUnless { failure.localBudgetRefusal || noProviderUsage }?.takeIf {
                 if (invocationId != null || it.invocationId != null) invocationId != null && invocationId == it.invocationId else role != "github-delivery"
             }
-            val retainedUsage = dev.chungjungsoo.gptmobile.data.accounting.GatewayRecoveryUsage.from(failure.failureDetails)?.event(invocationId)?.takeUnless { applicationGuard || comparisonPrerequisite || privacyFinalUnsent || requiredToolAdmissionRejected }
+            val retainedUsage = dev.chungjungsoo.gptmobile.data.accounting.GatewayRecoveryUsage.from(failure.failureDetails)?.event(invocationId)?.takeUnless { noProviderUsage }
             // A finish-only stream frame cannot hide usage already attached to
             // this failure. Never fill it from another invocation's last frame.
             val correlatedUsage = matchingUsage?.copy(
@@ -209,6 +222,7 @@ data class ProviderFailureReceipt(
                 classified.category !in setOf(dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.ERROR_CODE, "TOOL_OUTCOME_UNKNOWN")
             val privacyAdmissionRejected = code == PrivacyFailureEvidence.CODE && failedStage == "provider_admission"
             val stage = when {
+                localReservationRejected -> ProviderFailureStage.ADMISSION
                 applicationGuard || comparisonPrerequisite -> ProviderFailureStage.ENGINEERING_GUARD
                 code == PrivacyFinalRequestFailureEvidence.CODE -> if (privacyFinalOutcome != null) ProviderFailureStage.ADMISSION else ProviderFailureStage.GENERATION
                 // The failed preparation stage does not establish whether prior
@@ -255,7 +269,7 @@ data class ProviderFailureReceipt(
                 },
                 generationCompleted = classified.generationCompleted,
                 requestReplayAllowed = if (requiredToolOutcomeUncertain) false else classified.requestReplayAllowed,
-                logicalContinuationAllowed = if (requiredToolOutcomeUncertain || code == PrivacyFinalRequestFailureEvidence.CODE || classified.category in setOf("GATEWAY_OUTCOME_UNKNOWN", "TOOL_OUTCOME_UNKNOWN") || failure.failureDetails?.get("requires_reconciliation") == JsonPrimitive(true)) {
+                logicalContinuationAllowed = if (localReservationRejected || requiredToolOutcomeUncertain || code == PrivacyFinalRequestFailureEvidence.CODE || classified.category in setOf("GATEWAY_OUTCOME_UNKNOWN", "TOOL_OUTCOME_UNKNOWN") || failure.failureDetails?.get("requires_reconciliation") == JsonPrimitive(true)) {
                     false
                 } else {
                     (failure.failureDetails?.get("logical_continuation_allowed") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
@@ -264,7 +278,7 @@ data class ProviderFailureReceipt(
                 generationId = dev.chungjungsoo.gptmobile.data.network.safeProviderRequestIdentity((failure.failureDetails?.get("generation_id") as? JsonPrimitive)?.contentOrNull),
                 causeTypes = classified.causeTypes,
                 failureDomain = when {
-                    applicationGuard -> FailureDomain.APPLICATION_VERIFICATION
+                    applicationGuard || localReservationRejected -> FailureDomain.APPLICATION_VERIFICATION
                     comparisonPrerequisite -> if (code == "REVIEW_INPUT_REQUIRED") FailureDomain.APPLICATION_VERIFICATION else FailureDomain.TOOL_EXECUTION
                     code == PrivacyFinalRequestFailureEvidence.CODE -> if (privacyFinalOutcome != null) FailureDomain.APPLICATION_VERIFICATION else FailureDomain.UNKNOWN
                     profileSelectionRejected || githubCooldownActive || code == PrivacyFailureEvidence.CODE || failure.localBudgetRefusal || requiredToolAdmissionRejected -> FailureDomain.APPLICATION_VERIFICATION

@@ -947,14 +947,19 @@ internal object GitHubEvidencePolicy {
             )
         }
         val (text, report) = render(buildJsonObject { put("claims", JsonArray(renderClaims)) }, scopedReceipts, now, epoch, task, includeRemainingWork = false)
-        val completed = requirements.isNotEmpty() && requirements.all { it["status"] == JsonPrimitive("PASSED") }
+        // A retained short status contract can restrict acquisition. It cannot
+        // establish a full health assessment while health observations are missing.
+        val health = GitHubStatusRequest.health(task)
+        val completed = requirements.isNotEmpty() &&
+            requirements.all { it["status"] == JsonPrimitive("PASSED") } &&
+            (!health || missing.isEmpty())
         val outcome = JsonObject(
             report + buildJsonObject {
                 put("completion_verified", completed)
                 put("task_outcome", if (completed) "COMPLETED" else "PARTIAL")
                 put("partial", !completed)
                 put("status_coverage", JsonArray(coverage.map { it.row() }))
-                put("task_kind", if (GitHubStatusRequest.health(task)) "STATUS_HEALTH" else "STATUS_SNAPSHOT")
+                put("task_kind", if (health) "STATUS_HEALTH" else "STATUS_SNAPSHOT")
                 put("check_inventory", inventory.row())
                 put("displayed_status_claims", displayedClaims.size)
                 put("omitted_status_claims", claims.size - displayedClaims.size)

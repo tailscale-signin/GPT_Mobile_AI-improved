@@ -377,7 +377,9 @@ class GitHubPaginationRuntimeResumeTest {
             put("owner", "o")
             put("repo", "r")
             put("state", "all")
-            put("per_page", 100)
+            put("sort", "updated")
+            put("direction", "desc")
+            put("per_page", 10)
         }
         val token = "scope:2:issued-cursor"
         val native = requireNotNull(GitHubOperationTool.nativeArguments("github_issue", first))
@@ -442,6 +444,12 @@ class GitHubPaginationRuntimeResumeTest {
                     )
             )
         )
+        val continuationNative = requireNotNull(GitHubOperationTool.nativeArguments("github_issue", continuation))
+        for (time in listOf(1_001L, 3_600_000L)) {
+            val boundary = GitHubPaginationBoundary(epochMillis = { time })
+            assertEquals("INCONSISTENT", boundary.restore("github_issue", continuationNative, conflicting))
+            assertTrue(boundary.needsRestore("github_issue", continuationNative))
+        }
         for (checkpoint in listOf(malformed, conflicting)) {
             val restored = GitHubOperationTool("github_issue", backend, "scope", loadPaginationCheckpoint = { checkpoint })
             val rejected = restored.execute("bad-checkpoint", continuation)

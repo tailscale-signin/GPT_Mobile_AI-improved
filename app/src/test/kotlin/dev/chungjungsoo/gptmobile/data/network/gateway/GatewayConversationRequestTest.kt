@@ -30,6 +30,20 @@ class GatewayConversationRequestTest {
         profileUid = "selected"
     )
 
+    @Test fun gatewayAdmissionRejectionKeepsItsTypedPrecheckAndNoDispatch() = runTest {
+        val blocked = dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionException(
+            dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionReason.TRANSPORT_INTERRUPTED,
+            null,
+            null,
+            dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSurface.CONVERSATIONS
+        )
+        val unsent = mutableListOf<String>()
+        val selected = config.copy(onGatewayCommandPrepared = { throw blocked }, onGatewayCommandNotDispatched = { unsent += it })
+        val request = gatewayConversationRequest(payload, selected)
+        assertSame(blocked, runCatching { request.beforeDispatch(selected) }.exceptionOrNull())
+        assertEquals(listOf(request.commandId), unsent)
+    }
+
     @Test fun storageFailuresRetainOperationWithoutPublishingPrivateMessages() = runTest {
         val cause = IOException("private database path")
         val failure = runCatching {

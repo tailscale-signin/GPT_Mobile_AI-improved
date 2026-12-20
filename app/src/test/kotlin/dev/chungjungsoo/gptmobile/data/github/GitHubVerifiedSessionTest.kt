@@ -707,6 +707,40 @@ class GitHubVerifiedSessionTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun verifiedBatchProgressCannotStarveTheNextBatchOrRenewTheWorkerDeadline() = runTest {
+        for (workerMillis in listOf(120_000L, 75_000L)) {
+            val start = testScheduler.currentTime
+            val budget = dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget(workerMillis, java.util.concurrent.atomic.AtomicInteger(), clock = { testScheduler.currentTime })
+            val book = GitHubEvidenceBook("b", "o/r", "main", emptySet(), now = { 1000 })
+            val attempts = mutableListOf<Int>()
+            var published: JsonObject? = null
+            val gate = GitHubVerifiedSession(
+                answer("Private candidate"), book,
+                "Explain the change\n- Document the source\n- Explain the effect\n- List the remaining work\n- Give the result", { 8192 },
+                { prompt ->
+                    attempts += Json.parseToJsonElement(prompt).jsonObject.getValue("batch").toString().toInt()
+                    object : AgentProviderSession {
+                        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                            kotlinx.coroutines.delay(50_000)
+                            emit(ProviderEvent.TextDelta("""{"claims":[{"kind":"not_measured","subject":"Feature acceptance"}]}"""))
+                            emit(ProviderEvent.Completed)
+                        }
+                    }
+                },
+                {}, {}, now = { 1000 }, computationDispatcher = StandardTestDispatcher(testScheduler),
+                onPublication = { published = it }
+            )
+            val events = kotlinx.coroutines.withContext(budget) { gate.streamRound(emptyList(), emptyList()).toList() }
+            assertEquals(listOf(1, 2), attempts)
+            assertEquals(minOf(workerMillis, 100_000L), testScheduler.currentTime - start)
+            assertEquals(JsonPrimitive(if (workerMillis > 100_000L) 2 else 1), published?.get("extraction_batches_completed"))
+            assertEquals(workerMillis < 100_000L, events.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "GITHUB_EXTRACTION_TIMEOUT" })
+            assertFalse(published?.get("completion_verified") == JsonPrimitive(true))
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun extractionDeadlineKeepsCompletedBatchesAndMarksOnlyTheUnfinishedAttempt() = runTest {
         val stored = mutableMapOf<String, JsonObject>()
         val book = GitHubEvidenceBook("b", "o/r", "main", emptySet(), now = { 1000 }, load = { stored[it] }, save = { key, value -> stored[key] = value })

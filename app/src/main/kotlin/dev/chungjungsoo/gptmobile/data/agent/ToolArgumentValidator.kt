@@ -64,8 +64,12 @@ internal object ToolArgumentValidator {
             "github_watch_checks" ->
                 "Use github_ci action=runs with head_sha to discover a run_id, or github_pr action=list to discover a pr_number. " +
                     "For all checks on an observed commit, pass all_checks=true and its exact commit_sha. "
+            "github_decide" ->
+                "Supply question and 2-4 options. Each option must contain label and may include detail (text) and enter_value (boolean). " +
+                    "Use recommended only as a zero-based index. Keep the original question, choices and order. "
             "github_context" ->
-                "For saved content use the exact view_cursor from continuation_call, optionally with the declared view_query to query captured records. " +
+                "For action=changes, provide the observed base_sha and pin commit_sha to the intended head. Discover the changes action if the current schema omits it. " +
+                    "For saved content use the exact view_cursor from continuation_call, optionally with the declared view_query to query captured records. " +
                     "For a fresh page use per_page=1..100. Do not copy an action from a different request. "
             "github_issue" ->
                 "For issue inventory continuations, copy the exact continuation_call including its after cursor, filters and page size. " +
@@ -463,6 +467,20 @@ internal object ToolArgumentValidator {
     }
 
     private fun discoveryCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
+        // A choice is never submitted on the user's behalf. Offer only an
+        // unambiguous description-to-detail rename as a new proposal.
+        if (toolName == "github_decide") {
+            val options = arguments["options"] as? JsonArray ?: return null
+            if (options.size !in 2..4) return null
+            val corrected = options.map { item ->
+                val option = item as? JsonObject ?: return null
+                val description = option["description"] ?: return@map option
+                if ("detail" in option) return null
+                JsonObject(option - "description" + ("detail" to description))
+            }
+            val candidate = JsonObject(arguments + ("options" to JsonArray(corrected)))
+            return candidate.takeIf { it != arguments && errors(it, schema).isEmpty() }
+        }
         if (toolName == ProgressiveToolCatalog.NAME &&
             arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
             arguments["catalog_only"] in setOf(null, JsonPrimitive(true))

@@ -74,7 +74,7 @@ internal object GitHubInteractionComparison {
                     row.text("tool").githubOperationFamily() == "github_context" &&
                     args.text("action") == "changes" &&
                     args.text("base_sha") == from &&
-                    args.text("commit_sha") == head
+                    (args.text("commit_sha") == head || GitHubAdaptiveReview.enabled && args != null && GitHubAdaptiveReview.matchesSelectedPair(row, args, from, head))
             }
             val result = delta?.takeIf { it["success"] == JsonPrimitive(true) }?.let(::data)?.takeIf { it.text("base_sha") == from && it.text("head_sha") == head }
             val files = (result?.get("files") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()

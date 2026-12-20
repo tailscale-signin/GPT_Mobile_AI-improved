@@ -40,6 +40,7 @@ import dev.chungjungsoo.gptmobile.data.queue.FollowUpProgress
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import dev.chungjungsoo.gptmobile.data.queue.QueueManagementPolicy
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
+import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import kotlinx.coroutines.delay
 
@@ -69,7 +70,8 @@ internal fun QueuedPromptBubble(
     }
     LaunchedEffect(canChange) { if (!canChange) editing = false }
     LaunchedEffect(merging) { if (merging) opacity.animateTo(0f, tween(400)) }
-    val attachments = remember(prompt.payload) { runCatching { prompt.details().attachments }.getOrDefault(emptyList()) }
+    val details = remember(prompt.payload) { runCatching { prompt.details() }.getOrNull() }
+    val attachments = details?.attachments.orEmpty()
     val preview = listOf(prompt.text, attachments.joinToString(" · ") { it.resolvedDisplayName }).filter { it.isNotBlank() }.joinToString("\n")
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).graphicsLayer { alpha = opacity.value },
@@ -97,6 +99,7 @@ internal fun QueuedPromptBubble(
                         deadline != null && remaining == 0L -> "Adding to original question…"
                         deadline != null -> "Adding in ${(remaining + 999L) / 1000L}s"
                         prompt.paused -> "Paused"
+                        details?.gateway != null || details?.gatewayHandoff != null -> GatewayQueueUi.SAVED_LOCALLY
                         else -> "Queued"
                     },
                     style = MaterialTheme.typography.labelSmall,

@@ -13,7 +13,16 @@ internal class SendAttemptTrace(
     private val stopRequested: AtomicBoolean = AtomicBoolean(),
     val voicePortuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null
 ) {
+    enum class Stage { ROUTING, MODEL_CHECK, MODEL_LOAD, CONVERSATION_CHECK, READY_TO_SUBMIT }
+
     private val closed = AtomicBoolean()
+    private val tappedAt = System.nanoTime()
+
+    fun stage(stage: Stage) {
+        if (closed.get() || stopped) return
+        val elapsedMillis = (System.nanoTime() - tappedAt) / 1_000_000L
+        record("SEND_PREFLIGHT · requestId=$requestId · stage=$stage · elapsedMs=$elapsedMillis")
+    }
 
     init {
         record("SEND_TAPPED · requestId=$requestId")

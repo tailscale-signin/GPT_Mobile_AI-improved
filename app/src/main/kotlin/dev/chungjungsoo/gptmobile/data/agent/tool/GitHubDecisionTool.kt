@@ -39,7 +39,7 @@ internal class GitHubDecisionTool(
     override val managesExecutionBudget = true
     override val definition = AgentToolDefinition(
         NAME,
-        "Ask a consequential feature/design question with 2-4 durable button choices. For a routine context or permission question, include resolution with a typed current-workspace selector or EXISTING_TOOL_AUTHORITY plus exact tool and arguments. The host checks accepted context and current grants first. Unresolved questions are saved. This tool cannot approve GitHub writes or choose designs from model labels.",
+        "Ask a consequential feature/design question with 2-4 button choices. Each option needs label and may include only detail and enter_value. Use recommended for a zero-based index. For a routine context or permission question, include resolution with a typed current-workspace selector or EXISTING_TOOL_AUTHORITY plus exact tool and arguments. The host checks accepted context and current grants first. Unresolved questions are saved. This tool cannot approve GitHub writes or choose designs from model labels.",
         buildJsonObject {
             put("type", "object")
             put(

@@ -31,6 +31,11 @@ internal class GatewayQueuedModelPreparation(
         var job: Job? = null
         var state: GatewayModelPreparationState? = null
         var finishedAt: Long? = null
+        val qualified: Boolean get() = state?.let { current ->
+            current.phase == GatewayModelPreparationPhase.READY &&
+                current.observation?.permitsRequest == true &&
+                current.observation.routeVerified
+        } == true
     }
 
     private val lock = Any()
@@ -43,6 +48,14 @@ internal class GatewayQueuedModelPreparation(
     }
 
     fun cancel(owner: String) = synchronized(lock) { entries.remove(owner)?.job?.cancel() }
+
+    /** Discard only a finished local blocker. The repository still owns any uncertain load identity. */
+    fun retryBlocked(owner: String): Boolean = synchronized(lock) {
+        val entry = entries[owner] ?: return@synchronized false
+        if (entry.finishedAt == null || entry.qualified) return@synchronized false
+        entries.remove(owner)
+        true
+    }
 
     /** Null leaves the existing fresh availability gate in charge of dispatch. */
     fun admission(request: Request, observed: GatewayAvailability?, onRejected: suspend () -> Unit = {}, isCurrent: suspend () -> Boolean): GatewayQueuedChatState? = synchronized(lock) {
@@ -61,7 +74,7 @@ internal class GatewayQueuedModelPreparation(
             val needsPreparation = request.profile.compatibleType == ClientType.LLAMA &&
                 observed?.conversationSyncSupported == true &&
                 observed.freshnessRemainingMillis(now()) > 0 &&
-                (observed.failureCode in MODEL_LOAD_CODES || observed.readinessFailureCode in MODEL_LOAD_CODES || request.checkReadyModel && observed.isOnline)
+                (observed.failureCode in MODEL_LOAD_CODES || observed.readinessFailureCode in MODEL_LOAD_CODES || request.checkReadyModel && (observed.isOnline || observed.canQueueSelectedModel))
             if (!needsPreparation) return@synchronized null
             entry = Entry(request)
             entries[request.owner] = entry
@@ -81,7 +94,7 @@ internal class GatewayQueuedModelPreparation(
         val state = entry.state
         when {
             entry.finishedAt == null -> waiting(state?.message ?: "Checking the saved Gateway model before this message starts.")
-            state?.phase != GatewayModelPreparationPhase.READY || state.observation?.permitsRequest != true ->
+            !entry.qualified ->
                 GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = state?.message ?: "The selected model could not be prepared. The queued message is kept; review its original Gateway and model.")
             observed?.isOnline == true &&
                 observed.conversationSyncSupported &&

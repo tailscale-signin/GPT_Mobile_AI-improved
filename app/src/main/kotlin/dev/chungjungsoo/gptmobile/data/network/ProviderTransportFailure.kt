@@ -111,14 +111,13 @@ internal fun providerTransportFailureDetails(
             }
         }
         if (kind == NetworkFailureKind.UNKNOWN && details?.get("code") == JsonPrimitive("PROVIDER_INVOCATION_FAILED")) {
-            // A partially parsed response establishes a stream boundary even
-            // when its parser exception has no classified transport cause.
-            if (streamObserved &&
-                !generationCompleted &&
-                effectiveDispatch == JsonPrimitive(true) &&
-                (details["failed_stage"] == null || details["failed_stage"] == JsonPrimitive("stage_not_recorded"))
-            ) {
-                put("failed_stage", "response_stream")
+            // Headers prove acceptance, but only a parsed frame proves we reached the response stream.
+            if ((accepted || streamObserved) && !generationCompleted && effectiveDispatch == JsonPrimitive(true)) {
+                if (streamObserved && (details["failed_stage"] == null || details["failed_stage"] == JsonPrimitive("stage_not_recorded"))) {
+                    put("failed_stage", "response_stream")
+                }
+                put("failure_boundary", if (receivedVisibleText) "AFTER_VISIBLE_OUTPUT" else "BEFORE_VISIBLE_OUTPUT")
+                put("stream_answer_state", if (receivedVisibleText) "PARTIAL_TEXT_EMITTED" else "NO_TEXT_EMITTED")
                 put("retryable", false)
             }
             val captured = IssueReportIncidentCapsule.exceptionFields(error, IssueReportIncidentCapsule.ExceptionCaptureSite.OPENAI_ADAPTER_STREAM_CATCH)

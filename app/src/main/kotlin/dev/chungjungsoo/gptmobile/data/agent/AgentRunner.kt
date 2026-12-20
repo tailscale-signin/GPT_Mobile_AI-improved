@@ -338,7 +338,7 @@ class AgentRunner(
             (recovery?.completedExchanges.orEmpty() + listOfNotNull(recovery?.pendingCompletedExchange)).any { exchange ->
                 val results = exchange.results.associateBy { it.callId }
                 exchange.calls.any { call ->
-                    results[call.callId]?.let { ToolReconciliationEvidence.requiresReconciliation(it, replayableRead(call, tools[call.name])) } == true
+                    results[call.callId]?.let { ToolReconciliationEvidence.requiresRestoredReconciliation(it, replayableRead(call, tools[call.name])) } == true
                 }
             }
 
@@ -1160,7 +1160,10 @@ class AgentRunner(
             limits.githubMode ||
             limits.researchAcquisition ||
             verificationOnlyRequested ||
-            rounds >= limits.maxRounds ||
+            // At equality prepareNextRound still owns one final delivery slot.
+            // This preparation was unsent, so use that slot without resetting rounds.
+            rounds > limits.maxRounds ||
+            roundLimitFinalizationAttempted ||
             restoredCalls.isNotEmpty() ||
             savedPageReading != null ||
             emptyAnswerRecoveryAttempted ||
@@ -1987,7 +1990,7 @@ class AgentRunner(
                 retained.forEach { exchange ->
                     val results = exchange.results.associateBy { it.callId }
                     for (call in exchange.calls) {
-                        if (ToolReconciliationEvidence.requiresReconciliation(results.getValue(call.callId), replayableRead(call, toolByName[call.name]))) {
+                        if (ToolReconciliationEvidence.requiresRestoredReconciliation(results.getValue(call.callId), replayableRead(call, toolByName[call.name]))) {
                             unknownOutcomes.putIfAbsent(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(call.arguments), ToolReconciliationEvidence.observation(call, results.getValue(call.callId)))
                         }
                     }
@@ -2013,7 +2016,7 @@ class AgentRunner(
                     }
                     // Replayed receipts remain visible as shared results, without a fresh dispatch.
                     emit(AgentRunEvent.ToolFinished(call, restored))
-                    if (ToolReconciliationEvidence.requiresReconciliation(result, replayableRead(call, toolByName[call.name]))) {
+                    if (ToolReconciliationEvidence.requiresRestoredReconciliation(result, replayableRead(call, toolByName[call.name]))) {
                         unknownOutcomes.putIfAbsent(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(call.arguments), ToolReconciliationEvidence.observation(call, results.getValue(call.callId)))
                     }
                     if (restored !== result) {

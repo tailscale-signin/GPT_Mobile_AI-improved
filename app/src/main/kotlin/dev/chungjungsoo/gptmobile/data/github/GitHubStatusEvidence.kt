@@ -209,7 +209,7 @@ internal object GitHubStatusEvidence {
         pages.toSortedMap().forEach { (page, source) ->
             val (id, data) = source
             ids += id
-            val checkDetails = data["check_details"] as? JsonObject
+            val checkDetails = GitHubResultProjection.checkDetails(data)
             val statusDetails = data["status_details"] as? JsonObject
             val checkTotal = data.integer("checks") ?: checkDetails?.integer("total_count")
             val statusTotal = data.integer("statuses") ?: statusDetails?.integer("total_count")

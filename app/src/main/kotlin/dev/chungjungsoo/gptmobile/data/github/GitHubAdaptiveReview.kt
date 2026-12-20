@@ -20,6 +20,31 @@ internal object GitHubAdaptiveReview {
     data class PairScope(val repository: String, val binding: String?, val connection: String?, val base: String, val head: String)
     data class Advance(val tool: String, val arguments: JsonObject, val directories: Int)
 
+    /** A base-only comparison takes its other endpoint from the selected task. */
+    fun usesSelectedHead(args: JsonObject) = args["refresh"] != JsonPrimitive(true) &&
+        listOf("commit_sha", "head", "ref", "branch").none { it in args }
+
+    fun matchesSelectedPair(row: JsonObject, args: JsonObject, base: String, head: String): Boolean {
+        if (!usesSelectedHead(args) ||
+            row["success"] != JsonPrimitive(true) ||
+            row["dispatched"] != JsonPrimitive(true) ||
+            row["shared_result"] == JsonPrimitive(true) ||
+            row["source_observation_receipt_id"] != null
+        ) {
+            return false
+        }
+        val observed = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: return false)
+        if (listOf(args, observed).any {
+                ("owner" in it || "repo" in it) && !"${it.text("owner")}/${it.text("repo")}".equals(row.text("repository"), true)
+            }
+        ) {
+            return false
+        }
+        return observed["comparison_method"] in setOf(JsonPrimitive("PINNED_TREE_PAIR"), JsonPrimitive("PINNED_RECURSIVE_TREES")) &&
+            observed["head_sha"] == JsonPrimitive(head) &&
+            observed["base_sha"] == JsonPrimitive(base)
+    }
+
     private fun PairScope.matches(row: JsonObject): Boolean {
         val args = row["arguments"] as? JsonObject ?: return false
         return row["trusted"] == JsonPrimitive(true) &&
@@ -31,7 +56,7 @@ internal object GitHubAdaptiveReview {
             (connection == null || row.text("tool").substringAfter("__", "") == connection) &&
             args.text("action") == "changes" &&
             args.text("base_sha") == base &&
-            args.text("commit_sha") == head &&
+            (args.text("commit_sha") == head || matchesSelectedPair(row, args, base, head)) &&
             args["include_patches"] != JsonPrimitive(true) &&
             "view_cursor" !in args &&
             (args["page"] ?: JsonPrimitive(1)) == JsonPrimitive(1)
@@ -85,6 +110,6 @@ internal object GitHubAdaptiveReview {
         }
         val last = previous ?: return null
         val args = last["arguments"] as JsonObject
-        return Advance(last.text("tool"), JsonObject(args + mapOf("include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true))), directories)
+        return Advance(last.text("tool"), JsonObject(args + mapOf("commit_sha" to JsonPrimitive(pair.head), "include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true))), directories)
     }
 }

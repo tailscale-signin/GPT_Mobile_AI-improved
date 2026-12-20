@@ -306,6 +306,9 @@ internal class GitHubPaginationBoundary(
             }
             restored.issuedIssueCursors[hash] = number
         }
+        // Conflicting native cursor issuances cannot authorize either a continuation
+        // or a restart, even when the original pages have also expired.
+        if ((changed || inconsistent) && continuesObservedIssueInventory(operation, args, restored)) return "INCONSISTENT"
         // An expired snapshot is never installed as current coverage. Only a
         // fully validated issued cursor can authorize proposing a fresh read.
         if (expired) {

@@ -100,6 +100,37 @@ class GitHubReviewProgressTest {
         assertNull(GitHubReviewComparison.plan(request, tools, mapOf("failed" to broad, "narrow" to narrower))?.nextCall)
     }
 
+    @Test fun movingPullGetsOneLiveMetadataReadWithoutReusingItsSupersededPages() {
+        val request = "Inspect PR #2651"
+        val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
+        val tools = listOf(pull, contextTool, readTool)
+        val input = json("""{"action":"context","pull_number":2651}""")
+        val dispatch = json(
+            """{"error_code":"GITHUB_PR_HEAD_CHANGED","dispatched":true,"execution":{"schema":"github.dispatch.v1",
+            "phase":"READ_FAILED","requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,"rejected_mutations":0,"unknown_mutations":0}}"""
+        )
+        fun drift(args: JsonObject) = JsonObject(receipt(pull.name, args, json("{}"), success = false) + dispatch)
+        val failed = drift(input)
+        val first = requireNotNull(GitHubReviewComparison.plan(request, tools, mapOf("failed" to failed)))
+        val refresh = requireNotNull(first.nextCall)
+        assertEquals(pull.name, refresh.name)
+        assertEquals(JsonPrimitive(2651), refresh.arguments["pull_number"])
+        assertEquals(JsonPrimitive(false), refresh.arguments["include_files"])
+        assertEquals(JsonPrimitive(false), refresh.arguments["include_checks"])
+        assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+        assertEquals(JsonPrimitive(false), first.checkpoint["comparison_verified"])
+        assertNull(GitHubReviewComparison.plan(request, tools, mapOf("failed" to failed, "metadata" to drift(refresh.arguments)))?.nextCall)
+        for (invalid in listOf(
+            JsonObject(failed - "execution"),
+            JsonObject(failed + ("requires_reconciliation" to JsonPrimitive(true))),
+            drift(JsonObject(input + ("page" to JsonPrimitive(2)))),
+            drift(JsonObject(input + ("check_page" to JsonPrimitive(2)))),
+            drift(JsonObject(input + mapOf("expected_head_sha" to JsonPrimitive(head), "include_files" to JsonPrimitive(false))))
+        )) {
+            assertNull(GitHubReviewComparison.plan(request, tools, mapOf("failed" to invalid))?.nextCall)
+        }
+    }
+
     @Test fun explicitLargePullUsesAuthorizedNativeInventoryAndRefreshesAfterMovement() {
         val task = "Inspect PR #2651"
         val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")

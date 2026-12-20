@@ -301,8 +301,7 @@ class ChatRepositoryImpl(
     conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
     private val retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory? = null,
     private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
-    private val searchEvidenceStore: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
-    private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null
+    private val searchEvidenceStore: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null
 ) : ChatRepository {
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
     private val transientIntelligenceWork = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.ConcurrentHashMap<String, JsonObject>>()
@@ -2370,14 +2369,8 @@ class ChatRepositoryImpl(
             emit(ApiState.Done)
             return@flow
         }
-        if (room?.conversationMode != dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY &&
-            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
-            knownGatewayProfiles?.matchingRoute(platform, settingRepository.fetchPlatformV2s()) != null
-        ) {
-            emit(ApiState.Error("This Gateway profile requires a saved Gateway-owned conversation. The request was not dispatched.", errorCode = "GATEWAY_EXCLUSIVE_ROUTE_REQUIRED", taskOutcome = "BLOCKED"))
-            emit(ApiState.Done)
-            return@flow
-        }
+        // Discovery also happens during benchmarks. Only an explicit opt-in or a saved
+        // Gateway conversation owns execution. Ordinary chat still uses the selected endpoint.
         val exclusiveKey = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(platform.uid, platform.apiUrl)
         val gatewaySettings = settingRepository.getFeatureSettings()
         val originalExclusive = chatId?.let(gatewaySettings.gatewayExclusiveChats::get)

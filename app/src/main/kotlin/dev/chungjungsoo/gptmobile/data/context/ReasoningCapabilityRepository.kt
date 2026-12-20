@@ -78,18 +78,25 @@ class ReasoningCapabilityRepository internal constructor(
 
     suspend fun check(profile: PlatformV2, requested: ReasoningMode, forceRefresh: Boolean = false): ReasoningCapabilityObservation {
         val entry = entry(profile.uid)
-        // A route binding is bookkeeping, not a verified gateway observation.
-        // Do it before the cache key so registration cannot invalidate this check.
-        GatewayClientDiagnostics.observeInstance(ProviderRequestConfig(profile.apiUrl, profile.token, profileUid = profile.uid), null)
-        // This key remains private in memory. Only the unrelated random revision is exposed.
-        val identity = "${ConfiguredDispatchAuthority.profileRevision(profile)}|$requested|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.profileCapabilityEpoch(profile.uid, profile.apiUrl)}"
         return entry.mutex.withLock {
+            // Compute after acquiring the lock. A preceding probe can observe a gateway restart.
+            // A route binding is bookkeeping, not a verified gateway observation.
+            // Do it before the cache key so registration cannot invalidate this check.
+            GatewayClientDiagnostics.observeInstance(ProviderRequestConfig(profile.apiUrl, profile.token, profileUid = profile.uid), null)
+            // This key remains private in memory. Only the unrelated random revision is exposed.
+            val identity = "${ConfiguredDispatchAuthority.profileRevision(profile)}|$requested|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.profileCapabilityEpoch(profile.uid, profile.apiUrl)}"
             if (entry.identity != identity) {
                 entry.identity = identity
                 entry.revision = UUID.randomUUID().toString()
                 entry.flow.value = null
             }
-            entry.flow.value?.takeIf { !forceRefresh && now() - it.observedAtMillis in 0 until FRESH_MILLIS }?.let { return@withLock it }
+            // Auto can share the benchmark or warm-up proof. Its permission alone does
+            // not establish readiness, and a failed probe must not suppress a new Send.
+            entry.flow.value?.takeIf {
+                !forceRefresh &&
+                    now() - it.observedAtMillis in 0 until FRESH_MILLIS &&
+                    (requested != ReasoningMode.AUTO || it.routeVerified && it.permitsRequest && it.safeReasonCode == null)
+            }?.let { return@withLock it }
             val result = if (profile.compatibleType == ClientType.LLAMA) {
                 try {
                     withTimeoutOrNull(12_000L) { probe(profile, forceRefresh) }

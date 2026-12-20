@@ -158,9 +158,16 @@ internal data class GitHubTaskScope(
 
         fun select(request: String, workspace: GitHubConversationContext?, contexts: List<GitHubPlanningContext>, hasNativeTools: Boolean): GitHubTaskScope {
             if (GitHubTaskContinuity.offlineEvidence(request)) return GitHubTaskScope(false, null, null, null, 0)
-            val targets = contexts.filter { it.repository != null && it.connectionUid.isNotBlank() }.distinctBy { it.connectionUid to it.repository }
+            val selected = contexts.filter { it.repository != null && it.connectionUid.isNotBlank() }.distinctBy { it.connectionUid to it.repository }
+            // Only an exact read can disambiguate already selected native targets.
+            // An identical repository on two connections or refs still needs a choice.
+            val explicitRead = if (workspace == null && hasNativeTools) GitHubMcpRepositoryRead.from(request) else null
+            val matched = explicitRead?.let { read ->
+                selected.singleOrNull { it.repository?.fullName?.equals(read.repository.fullName, ignoreCase = true) == true }
+            }
+            val targets = if (matched != null) listOf(matched) else selected
             val count = if (workspace != null) 1 else targets.size
-            val boundedRead = hasNativeTools && count > 0 && (GitHubLookupRoute.from(request) != null || GitHubCiObservationReport.matches(request))
+            val boundedRead = hasNativeTools && count > 0 && (matched != null || GitHubLookupRoute.from(request) != null || GitHubCiObservationReport.matches(request))
             val required = boundedRead || requiresNativeGitHubAcceptance(request, hasNativeTools)
             val relevantWorkspace = workspace?.takeIf { IntelligenceIntent.from(request, selectedRepository = true).repository }
             val inferred = targets.singleOrNull()?.takeIf { required && hasNativeTools }

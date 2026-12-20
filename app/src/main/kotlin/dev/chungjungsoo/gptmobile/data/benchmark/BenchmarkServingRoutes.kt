@@ -39,7 +39,9 @@ internal fun benchmarkServingRoutes(sample: BenchmarkSample): BenchmarkServingRo
                 }
             }
         }
-        val invalid = conflictingGeneration || observations.any { timing ->
+        val invalid =
+            conflictingGeneration ||
+                observations.any { timing ->
             val route = timing.servingRoute ?: return@any false
             route.status in setOf(ProviderServingRouteStatus.CONFLICTING, ProviderServingRouteStatus.INVALID) ||
                 route.source != OPENROUTER_SERVING_ROUTE_SOURCE ||

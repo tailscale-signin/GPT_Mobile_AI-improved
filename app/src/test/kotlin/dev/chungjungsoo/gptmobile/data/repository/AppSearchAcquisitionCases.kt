@@ -23,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -796,14 +798,15 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     fun blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery() {
         val claim = "Orion did not launch on December 15, 2026 because the weather constraint remained in force."
-        for (page in listOf<String?>(null, "", "   \n\t")) {
+        for (page in listOf<JsonElement?>(null, JsonNull, JsonPrimitive(""), JsonPrimitive("   \n\t"), JsonPrimitive(true), JsonPrimitive(42), JsonArray(emptyList()), buildJsonObject {})) {
             val useful = source("https://example.org/orion/launch", claim).let { source ->
-                if (page == null) source else JsonObject(source + ("pageText" to JsonPrimitive(page)))
+                if (page == null) source else JsonObject(source + ("pageText" to page))
             }
             val discovery = source("https://reuters.com", "")
             val packet = AppAssistedSearch.compactEvidence("Orion launch", listOf(discovery, useful), 600)
             assertTrue(packet.contains(claim))
             assertTrue(packet.contains("[S2] https://example.org/orion/launch"))
+            assertFalse(packet.contains("Page excerpt:"))
             if (packet.contains("https://reuters.com")) assertTrue(packet.indexOf("orion/launch") < packet.indexOf("https://reuters.com"))
         }
     }

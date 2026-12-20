@@ -8439,7 +8439,10 @@ class ChatRepositoryImpl(
                     recoverTransientFailures = contextPlan.multipass == null && (!editorialPass || chatToolConfig?.combined?.requested?.singlePass != true),
                     initialDraft = restoredDraft,
                     allowInternalToolRecovery = editorialPass,
-                    continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE,
+                    continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE ||
+                        chatToolConfig?.combined?.let {
+                            it.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR && it.requested.appendContinuations
+                        } == true,
                     effectiveOutputCap = resolvedOutputCap,
                     maxAnswerCharacters = budgetSettings.responseCharacterLimit,
                     combined = chatToolConfig?.combined,

@@ -236,7 +236,7 @@ internal class OutputLimitRecoverySession(
             // cap still establishes the budget; absent usage must not disable the
             // visible-progress guard and fund repeated reasoning-only requests.
             val outputBudget = reportedOutputTokens ?: effectiveOutputCap ?: 0
-            lowYieldLimitRounds = if (limitFailure && outputBudget >= 1024 && ReplayUtf8.byteCount(novel) <= 256) lowYieldLimitRounds + 1 else 0
+            lowYieldLimitRounds = if (limitFailure && (outputBudget >= 1024 || answer.isBlank()) && ReplayUtf8.byteCount(novel) <= 256) lowYieldLimitRounds + 1 else 0
             if (lowYieldLimitRounds >= 2) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))

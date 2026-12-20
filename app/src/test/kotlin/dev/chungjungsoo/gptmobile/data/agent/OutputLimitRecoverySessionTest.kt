@@ -1229,4 +1229,27 @@ class OutputLimitRecoverySessionTest {
         assertEquals("OUTPUT_CONTINUATION_NO_PROGRESS", received.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
         assertTrue(received.none { it == ProviderEvent.Completed })
     }
+
+    @Test fun permittedEmptyOutputRecoveryStopsAfterTwoSmallReasoningOnlyPackets() = runTest {
+        var continued = 0
+        fun emptyPacket() = session {
+            emit(ProviderEvent.ThinkingDelta("Reasoning only"))
+            emit(ProviderEvent.Usage(outputTokens = 768, reasoningTokens = 768, finishReason = "length"))
+            emit(ProviderEvent.Failed("The response reached its output limit."))
+        }
+        val wrapper = OutputLimitRecoverySession(
+            emptyPacket(),
+            maxContinuations = 10,
+            continueEmptyOutput = true,
+            effectiveOutputCap = 768
+        ) { draft, _ ->
+            assertTrue(draft.isEmpty())
+            continued++
+            emptyPacket()
+        }
+        val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, continued)
+        assertTrue(events.filterIsInstance<ProviderEvent.Failed>().single().message.contains("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS"))
+        assertFalse(events.contains(ProviderEvent.Completed))
+    }
 }

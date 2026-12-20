@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "86a27f3b109664a95df0bbbd4b179fd5aade2625fd501967bbacd0f7b1197b87"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "772809904024d3389f472889ad5a113d2de359f620104647b97172d4fb0fbe9a"
+    val sourceDigest: String = "d9a0a959a948abb8f62ecc785e640e894b8a4dc1e6a625716ca5523ad82cc4dc"
     val fileCount: Int = 4181
-    val lineCount: Int = 747952
+    val lineCount: Int = 748008
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -30,7 +30,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9444),
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 771, 135696),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 211, 9562),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 365, 72303),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 365, 72344),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 133, 32144),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5205),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
@@ -44,7 +44,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5303),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 118, 17942),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 147, 23733),
-        AppAuditSourceArea("benchmark", "Benchmarks and app audit", 198, 35712),
+        AppAuditSourceArea("benchmark", "Benchmarks and app audit", 198, 35727),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 60, 8817),
         AppAuditSourceArea("voice_and_media", "Voice and media", 293, 51083),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),

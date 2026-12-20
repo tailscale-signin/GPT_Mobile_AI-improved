@@ -1005,6 +1005,69 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun proReviewRepairsSettledJsonSyntaxOnceAndRestoresWithoutRedispatch() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        var checks = 0
+        var originalPacket: JsonObject? = null
+        fixture.response = { role, instruction ->
+            if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                answer(PLAN)
+            } else if (++checks == 1) {
+                originalPacket = reviewPacket(instruction)
+                answer("not valid json")
+            } else {
+                assertTrue("earlier advisory response was not valid JSON" in instruction)
+                assertEquals(originalPacket, reviewPacket(instruction))
+                answer(verdict(instruction))
+            }
+        }
+        repeat(2) {
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(2, checks)
+            assertEquals(1, session.receipt().completedChecks)
+            assertEquals("CONSISTENT", session.receipt().reviewStatus)
+            assertEquals(ProviderEvent.Completed, events.last())
+            val stages = (requireNotNull(fixture.saved).getValue("stages") as JsonArray).map { it.jsonObject }
+            val reviews = stages.filter { it.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }
+            assertEquals(2, reviews.size)
+            assertEquals("JSON_INVALID", reviews.first().text("rejectionCode"))
+            assertFalse("output" in reviews.first())
+            assertEquals(reviews.first().text("key") + ":format", reviews.last().text("key"))
+        }
+    }
+
+    @Test
+    fun proPlanFormatRepairSharesOneSlotWithReviewAndNeverRetriesWrongDigest() = runBlocking {
+        for (wrongDigest in listOf(false, true)) {
+            val fixture = Fixture()
+            assertTrue(fixture.policy.planningEnabled)
+            var plans = 0
+            var checks = 0
+            fixture.response = { role, instruction ->
+                if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                    if (++plans == 1) answer("not valid json") else answer(PLAN)
+                } else {
+                    checks++
+                    val valid = Json.parseToJsonElement(verdict(instruction)).jsonObject
+                    answer(if (wrongDigest) JsonObject(valid + ("evidenceDigest" to JsonPrimitive("wrong"))).toString() else "not valid json")
+                }
+            }
+            repeat(2) {
+                val session = fixture.session()
+                session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(2, plans)
+                assertEquals(1, checks)
+                assertEquals("COMPLETED", session.receipt().planningStatus)
+                assertEquals(0, session.receipt().completedChecks)
+                assertTrue((if (wrongDigest) "ADVISORY_EVIDENCE_DIGEST_MISMATCH" else "ADVISORY_JSON_INVALID") in session.receipt().unresolvedReasons)
+            }
+            val stages = (requireNotNull(fixture.saved).getValue("stages") as JsonArray).map { it.jsonObject }
+            assertEquals(1, stages.count { it.text("key").endsWith(":format") })
+        }
+    }
+
+    @Test
     fun proResearchDoesNotRetryContentFilteredOrUncertainReview() = runBlocking {
         for (filtered in listOf(true, false)) {
             val fixture = Fixture(task = "Research the published findings and explain the sources")

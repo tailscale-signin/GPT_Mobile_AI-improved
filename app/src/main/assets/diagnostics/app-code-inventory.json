@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "772809904024d3389f472889ad5a113d2de359f620104647b97172d4fb0fbe9a",
+  "source_digest": "d9a0a959a948abb8f62ecc785e640e894b8a4dc1e6a625716ca5523ad82cc4dc",
   "file_count": 4181,
-  "indexed_line_count": 747952,
+  "indexed_line_count": 748008,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 365,
-      "indexed_line_count": 72303
+      "indexed_line_count": 72344
     },
     {
       "id": "agent_tools",
@@ -139,7 +139,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 198,
-      "indexed_line_count": 35712
+      "indexed_line_count": 35727
     },
     {
       "id": "auth_and_security",
@@ -2134,8 +2134,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "ba6951c399adddd1ca3dd52fa438122ca196c580e75a82ab73b6a927fab32802",
-      "indexed_lines": 965
+      "sha256": "4660b68755d9c8530f7bd6f6f486514f2d64b41d3be5b45aece7b3396b7918f8",
+      "indexed_lines": 1006
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -5410,8 +5410,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFinalRepair.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "9013f0ddc09f8e335110460db2e58d67290bf05ff9f6fc0c6b6e9cca7f7ace36",
-      "indexed_lines": 191
+      "sha256": "b4fdcd8525ffed5625e33e6bb428cb283179b25e30de57054a73cc765e655867",
+      "indexed_lines": 206
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureSchemas.kt",

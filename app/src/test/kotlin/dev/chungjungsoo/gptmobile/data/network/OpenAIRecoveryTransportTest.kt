@@ -573,6 +573,21 @@ class OpenAIRecoveryTransportTest {
         }
     }
 
+    @Test fun responsesCanRecoverFromATransientDnsFailureWithinTheSameOperation() = runTest {
+        var attempts = 0
+        withApi(
+            MockEngine {
+                if (++attempts == 1) throw UnknownHostException("Temporary DNS failure")
+                respond("data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\"}}\n\n", headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+        ) { api ->
+            val input = listOf(ResponseInputMessage("user", ResponseInputContent.text("Transport fixture request.")))
+            val events = api.streamResponses(ResponsesRequest(model = "fixture", input = input, maxOutputTokens = 128), 5, config).toList()
+            assertEquals(2, attempts)
+            assertTrue(events.last() is ResponseCompletedEvent)
+        }
+    }
+
     @Test
     fun `permanent DNS outage stops after three attempts`() = runTest {
         var attempts = 0
@@ -588,6 +603,13 @@ class OpenAIRecoveryTransportTest {
             assertEquals(1, chunks.count { it.error != null })
             assertEquals(listOf(1, 2), chunks.mapNotNull { it.retryAttempts })
             assertTrue(chunks.none { it.choices != null })
+            assertEquals(3, attempts)
+
+            // Exhaustion publishes the host cooldown before another operation can dispatch.
+            val blocked = requireNotNull(api.streamChatCompletion(request, 5, config).toList().last().error)
+            assertEquals("DNS_RESOLUTION_FAILED", blocked.code)
+            assertEquals("provider_admission", blocked.failureDetails?.get("failed_stage")?.jsonPrimitive?.content)
+            assertEquals("false", blocked.failureDetails?.get("dispatched")?.jsonPrimitive?.content)
             assertEquals(3, attempts)
         }
     }

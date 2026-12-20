@@ -253,7 +253,7 @@ class OpenAIAPIImpl @Inject constructor(
                             dispatchRetryGuard.mayRetry(receivedAssistantPayload || receivedGatewayToolActivity)
                         },
                         onRetry = { attempt, delay, failure ->
-                            ProviderConnectivityPreflight.failed(config.apiUrl, failure)
+                            // Publish a DNS cooldown only after the bounded retries fail. Each attempt still checks connectivity.
                             LocalServiceHealth.recordLocalFailure(config.apiUrl, failure)
                             transportRetries = attempt
                             if (ResilientStreamingClient.isPrematureConnectionClose(failure)) LocalEndpointConnectionPolicy.peerClosed(endpoint)
@@ -990,7 +990,7 @@ class OpenAIAPIImpl @Inject constructor(
                         dispatchRetryGuard.mayRetry(receivedResponsePayload)
                     },
                     onRetry = { attempt, delay, failure ->
-                        ProviderConnectivityPreflight.failed(effectiveConfig.apiUrl, failure)
+                        // As in chat, a transient DNS failure must not block its own recovery attempt.
                         LocalServiceHealth.recordLocalFailure(effectiveConfig.apiUrl, failure)
                         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
                             "ProviderRetry",

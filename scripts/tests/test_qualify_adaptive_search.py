@@ -173,9 +173,11 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.events = [e for e in self.events if e['runId'] != run]
         report = self.assess()['ip39']
         self.assertFalse(report['passed'])
-        pair = report['ip39']['pairedWarmLookupVsInstant']['PRO']
+        pair = report['pairedWarmLookupVsInstant']['PRO']
         self.assertEqual(30, pair['plannedPairs'])
         self.assertEqual(0, pair['ineligibleColdPairs'])
+        self.assertEqual(29, pair['observedPairs'])
+        self.assertEqual(0, pair['unsuccessfulPairs'])
         self.assertEqual(1, pair['unobservedPairs'])
         self.assertEqual(29, pair['successfulPairs'])
 

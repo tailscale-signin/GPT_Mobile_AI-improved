@@ -265,6 +265,7 @@ for test in (
     'removedQueuedProfileCannotDispatchOrOverwriteCurrentMembership',
     'persistAgentTurn_assignsIdsAndQueuesEveryProfileInOneTransaction',
     'interruptActiveRuns_marksQueuedAndRunningWithoutTouchingTerminalRuns',
+    'startupRestoresOnlyBlankInterruptedDirectRepliesOnce',
     'finishActiveRun_terminalizesRunningRunBeforeLateCompletion',
     'persistAgentRetry_preservesPriorRunRevisionAndQueuesNewRun',
     'finalAnswerCommit_rollsBackAnswerWhenTerminalStatusWriteFails',

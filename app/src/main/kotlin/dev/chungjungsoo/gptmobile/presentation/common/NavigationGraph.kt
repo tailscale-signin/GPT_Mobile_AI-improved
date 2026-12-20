@@ -127,11 +127,15 @@ private fun AppNavHost(
         navController = navController,
         startDestination = Route.CHAT_LIST,
         enterTransition = {
-            if (targetState.arguments?.getBoolean("startup") == true) androidx.compose.animation.EnterTransition.None else forwardSlideFadeEnter()
+            if (targetState.arguments?.getBoolean("startup") == true ||
+                initialState.destination.route == Route.NEW_CHAT_PROFILES
+            ) fadeIn(tween(220)) else forwardSlideFadeEnter()
         },
         exitTransition = {
             when {
-                targetState.arguments?.getBoolean("startup") == true -> androidx.compose.animation.ExitTransition.None
+                targetState.arguments?.getBoolean("startup") == true ||
+                    initialState.destination.route == Route.NEW_CHAT_TYPE ||
+                    initialState.destination.route == Route.NEW_CHAT_PROFILES -> fadeOut(tween(220))
                 targetState.destination.route == Route.NEW_CHAT_TYPE -> fadeOut(tween(1000), targetAlpha = 1f)
                 else -> forwardSlideFadeExit()
             }

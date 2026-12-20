@@ -45,6 +45,11 @@ class GitHubSessionBootstrapper @Inject constructor(private val store: GitHubWor
         )
     }
 
+    /** A user-submitted command makes this workspace the default for new chats. */
+    suspend fun rememberUsedWorkspace(context: GitHubConversationContext) {
+        store.set(context.connectionUid, context.repository)
+    }
+
     suspend fun rememberConversation(context: GitHubConversationContext, chatId: Int?, hasRecoverableDraft: Boolean) = store.updateSession(context.connectionUid) { previous ->
         val sameRepository = previous?.repository == context.repository
         GitHubSessionSnapshot(

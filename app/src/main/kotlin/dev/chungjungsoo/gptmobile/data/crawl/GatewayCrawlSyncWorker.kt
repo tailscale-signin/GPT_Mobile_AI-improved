@@ -53,7 +53,7 @@ class GatewayCrawlSyncWorker @AssistedInject constructor(
     private val resolver: AgentToolResolver
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
+        dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
         val id = inputData.getString("id") ?: return Result.success()
         if (runAttemptCount >= 18) return Result.success()
         return try {

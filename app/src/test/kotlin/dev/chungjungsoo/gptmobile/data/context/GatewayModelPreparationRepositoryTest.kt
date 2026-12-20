@@ -64,6 +64,39 @@ class GatewayModelPreparationRepositoryTest {
         assertEquals(ReasoningMode.OFF, result?.observation?.requested)
     }
 
+    @Test fun transientMetadataFailureRecoversWithoutDispatchingAnUnverifiedLoad() = runTest {
+        var reads = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                reads++
+                if (reads == 1) observation(selected, mode, "REASONING_CAPABILITY_TIMEOUT")
+                else observation(selected, mode, reason = null, ready = true)
+            },
+            { _, _ -> error("A transient metadata failure cannot authorize a load") },
+            { testScheduler.currentTime },
+            pause = {}
+        )
+        assertEquals(GatewayModelPreparationPhase.READY, repository.prepareSelected(profile, ReasoningMode.OFF)?.phase)
+        assertEquals(2, reads)
+    }
+
+    @Test fun persistentMetadataFailureStopsAfterBoundedReads() = runTest {
+        var reads = 0
+        val repository = GatewayModelPreparationRepository(
+            { capabilities },
+            { selected, mode ->
+                reads++
+                observation(selected, mode, "REASONING_CAPABILITY_UNAVAILABLE")
+            },
+            { _, _ -> error("An unavailable probe cannot authorize a load") },
+            { testScheduler.currentTime },
+            pause = {}
+        )
+        assertEquals(GatewayModelPreparationPhase.BLOCKED, repository.prepareSelected(profile, ReasoningMode.OFF)?.phase)
+        assertEquals(3, reads)
+    }
+
     @Test fun alreadyLoadedAndAlreadyLoadingModelsNeverSendALoad() = runTest {
         for (initiallyReady in listOf(true, false)) {
             var reads = 0

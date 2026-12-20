@@ -139,6 +139,16 @@ class GatewayModelPreparationRepository internal constructor(
                     }
                     return result
                 }
+                // Retry only transient, read-only metadata probes within the outer deadline.
+                suspend fun observeWithRecovery(): ReasoningCapabilityObservation {
+                    var result = observe()
+                    repeat(2) {
+                        if (result.safeReasonCode !in TRANSIENT_PROBE_FAILURES) return result
+                        pause()
+                        result = observe()
+                    }
+                    return result
+                }
                 validate()
                 // A Send that arrived during an exact wake can consume its fresh proof.
                 // A read-only check's negative result cannot veto a subsequent authorized load.
@@ -188,7 +198,7 @@ class GatewayModelPreparationRepository internal constructor(
                         }
                         validate()
                         repeat(2) preparation@{ preparationPass ->
-                            observation = observe()
+                            observation = observeWithRecovery()
                             if (observation?.routeVerified == true) {
                                 resolved()
                                 return@withTimeoutOrNull publishReady(profile, observation!!, ::publish)
@@ -301,6 +311,7 @@ class GatewayModelPreparationRepository internal constructor(
     )
 
     private companion object {
+        val TRANSIENT_PROBE_FAILURES = setOf("REASONING_CAPABILITY_TIMEOUT", "REASONING_CAPABILITY_UNAVAILABLE")
         val DEFINITE_BLOCKERS = setOf("SELECTED_MODEL_NOT_AVAILABLE", "BACKEND_METADATA_DENIED", "BACKEND_CONFIGURATION_INVALID", "GATEWAY_REMOTE_SURFACE_NOT_ADMITTED", "EXECUTION_MODEL_IDENTITY_INVALID")
 
         fun configuration(profile: PlatformV2) = ProviderRequestConfig(

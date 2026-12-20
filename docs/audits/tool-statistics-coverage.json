@@ -372,6 +372,14 @@
       "probe": "Passive connection metadata only; no arbitrary business operation probe",
       "configuration": "Shared ToolStatisticsPanel/ToolStatisticsLink in service, profile, connection and MCP selectors",
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/GatewayResearchReader.kt",
+      "canonicalOwner": "Delegated native read_url identity through the selected Gateway research reader",
+      "capture": "The outer tool execution owns statistics; Gateway acquisition retains its bounded research ledger and evidence",
+      "outcome": "Preserve typed refusals, partial evidence and uncertain dispatch; do not infer Gateway-internal retries",
+      "probe": "No independent probe. Only explicitly admitted research reads dispatch",
+      "configuration": "Crawlers plugin, selected Gateway and current research permissions"
     }
   ]
 }

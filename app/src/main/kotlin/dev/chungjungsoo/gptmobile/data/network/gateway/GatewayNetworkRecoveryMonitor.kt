@@ -15,7 +15,7 @@ import dev.chungjungsoo.gptmobile.data.github.rememberVerifiedGateway
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
-import dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker
+import dev.chungjungsoo.gptmobile.data.readiness.ApplicationVisibility
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -165,7 +165,7 @@ class GatewayNetworkRecoveryMonitor @Inject internal constructor(
         }
         scope.launch {
             val automatic = settings.observeFeatureSettings().map { it.gatewayAutomatic }.distinctUntilChanged()
-            kotlinx.coroutines.flow.combine(routeChanges, AppForegroundTracker.visibility, automatic) { _, visible, enabled ->
+            kotlinx.coroutines.flow.combine(routeChanges, ApplicationVisibility.visibility, automatic) { _, visible, enabled ->
                 visible && enabled && validatedNetwork != null
             }.collectLatest { allowed ->
                 if (allowed) {
@@ -204,7 +204,7 @@ class GatewayNetworkRecoveryMonitor @Inject internal constructor(
     private suspend fun refreshSavedOwners() {
         if (PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false) return
         for (profile in settings.fetchPlatformV2s().filter(GatewayChatProfilePolicy::supportsConnection)) {
-            if (AppForegroundTracker.isBackgrounded ||
+            if (ApplicationVisibility.isBackgrounded ||
                 validatedNetwork == null ||
                 !settings.getFeatureSettings().gatewayAutomatic ||
                 PrivacyModeStore.active() ||

@@ -48,24 +48,21 @@ class ChatStartupToolbarTest {
         }
     }
 
-    @Test fun savedConversationOffersANewPrivateChatWithoutChangingHistory() {
-        var opened = 0
+    @Test fun creationPrivacySwitchChangesTheDraftSelection() {
+        val selected = mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
-                dev.chungjungsoo.gptmobile.presentation.common.ComposerPrivacyControl(
-                    selected = false,
-                    locked = false,
+                dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
+                    selected = selected.value,
                     enabled = true,
-                    onChanged = { error("An existing conversation must stay unchanged") },
-                    onNewPrivateChat = { opened++ }
+                    onChanged = { selected.value = it },
+                    tag = "new_chat_privacy"
                 )
             }
         }
+        compose.onNodeWithTag("new_chat_privacy").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(true, selected.value) }
         compose.onNodeWithTag("chat_startup_privacy").assertDoesNotExist()
-        compose.onNodeWithTag("chat_start_private").assertIsDisplayed().assertIsEnabled().performClick()
-        compose.onNodeWithTag("chat_privacy_options").assertIsEnabled()
-        compose.onNodeWithText("unverified", substring = true, ignoreCase = true).assertDoesNotExist()
-        compose.runOnIdle { assertEquals(1, opened) }
     }
 
     @Test fun deliberateNewChatMenuActionRemainsAvailable() {

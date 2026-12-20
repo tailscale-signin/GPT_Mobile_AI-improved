@@ -685,7 +685,17 @@ class GitHubProgrammerViewModel @Inject constructor(
                 val tools = ChatMcpToolConfig(allowAllByDefault = false, enabledToolIds = setOf(context.connectionUid), github = context, githubDraftRepair = repair)
                 val prompt = "GitHub workspace: ${context.owner}/${context.repo}\nBranch: ${context.ref}\n\n" + text
                 queue.enqueue(chatId, prompt, PendingPromptPayload(profileUids = listOf(profile.uid), models = mapOf(profile.uid to profile.model), tools = tools, gateway = gatewaySelection), deduplicationKey)
-                if (repair == null && mutable.value.context?.sameWorkspace(context) == true) observeConversation(chatId)
+                if (repair == null && publication == null && mutable.value.context?.sameWorkspace(context) == true) {
+                    // A preference failure must not turn an already queued command into a duplicate.
+                    try {
+                        bootstrapper?.rememberUsedWorkspace(context)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Retain the previous default if local storage failed.
+                    }
+                    observeConversation(chatId)
+                }
                 withContextMain { accepted(chatId) }
             } catch (cancelled: CancellationException) {
                 throw cancelled

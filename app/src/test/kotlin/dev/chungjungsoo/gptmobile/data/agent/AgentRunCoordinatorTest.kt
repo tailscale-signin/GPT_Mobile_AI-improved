@@ -8,7 +8,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
 import dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState
 import dev.chungjungsoo.gptmobile.util.LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
-import dev.chungjungsoo.gptmobile.util.STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -243,10 +242,10 @@ class AgentRunCoordinatorTest {
             isCharging = true,
             isPowerSaveMode = false
         )
-        assertEquals(STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS, resolvePublishInterval(normalHighMem, isHighMemoryDevice = true))
+        assertEquals(33L, resolvePublishInterval(normalHighMem, isHighMemoryDevice = true))
 
         // Normal standard memory device gets 33ms standard interval
-        assertEquals(STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS, resolvePublishInterval(normalHighMem, isHighMemoryDevice = false))
+        assertEquals(33L, resolvePublishInterval(normalHighMem, isHighMemoryDevice = false))
 
         // Moderate thermal pressure downshifts high-memory device to 33ms
         val moderateThermal = DeviceHardwareState(
@@ -254,7 +253,7 @@ class AgentRunCoordinatorTest {
             batteryPct = 80,
             isCharging = false
         )
-        assertEquals(STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS, resolvePublishInterval(moderateThermal, isHighMemoryDevice = true))
+        assertEquals(33L, resolvePublishInterval(moderateThermal, isHighMemoryDevice = true))
 
         // Severe thermal pressure downshifts even high-memory device to 250ms low-power mode
         val severeThermal = DeviceHardwareState(
@@ -271,5 +270,14 @@ class AgentRunCoordinatorTest {
             isCharging = false
         )
         assertEquals(LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS, resolvePublishInterval(lowBattery, isHighMemoryDevice = true))
+
+        // Missing telemetry cannot enable the faster high-memory native cadence.
+        for (highMemory in listOf(true, false)) {
+            assertEquals(33L, resolvePublishInterval(DeviceHardwareState(), highMemory))
+            assertEquals(33L, resolvePublishInterval(normalHighMem.copy(isPowerSaveMode = null), highMemory))
+            assertEquals(250L, resolvePublishInterval(normalHighMem.copy(isPowerSaveMode = true), highMemory))
+            assertEquals(250L, resolvePublishInterval(normalHighMem.copy(thermalHeadroom = 1f), highMemory))
+            assertEquals(33L, resolvePublishInterval(normalHighMem, highMemory))
+        }
     }
 }

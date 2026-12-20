@@ -31,6 +31,8 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.recoveryDisposition
 import dev.chungjungsoo.gptmobile.data.network.gateway.savedFailure
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.research.ResearchBackgroundRuns
+import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
 import dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService
 import dev.chungjungsoo.gptmobile.util.ApiStateFlowOutcome
 import dev.chungjungsoo.gptmobile.util.LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
@@ -111,7 +113,8 @@ data class ActiveAgentRun(
     val intelligenceEstimateStartedNanos: Long? = null,
     val acceptedIntelligenceEffort: IntelligenceEffort? = null,
     val intelligenceForecast: IntelligenceLatencyForecast? = null,
-    val intelligenceControl: IntelligenceRunControlSnapshot? = null
+    val intelligenceControl: IntelligenceRunControlSnapshot? = null,
+    val researchRootWorkId: String? = null
 )
 
 data class AgentRunNotice(
@@ -180,6 +183,11 @@ class AgentRunCoordinator @Inject constructor(
 
     val activeRuns = _activeRuns.asStateFlow()
     val notices = _notices.asSharedFlow()
+
+    internal fun activeResearchAttemptId(rootWorkId: String): String? =
+        researchLifecycles.values
+            .filter { it.rootWorkId == rootWorkId && jobs[it.runId]?.isActive == true }
+            .maxByOrNull { it.attempt.generation }?.attempt?.attemptId
 
     fun start(requests: List<AgentRunRequest>) {
         scope.launch {
@@ -508,6 +516,11 @@ class AgentRunCoordinator @Inject constructor(
                         chatId = request.chatId,
                         profileUid = request.platform.uid,
                         assistantMessageId = request.assistantMessage.id.takeIf { it > 0 },
+                        researchRootWorkId = if (request.chatToolConfig?.research?.researchToggle == true || request.chatToolConfig?.combined?.requested?.acceptedResearch != null) {
+                            request.stage?.acceptedTask?.rootWorkId ?: rootWorkId(request.userMessages, request.runId)
+                        } else {
+                            null
+                        },
                         combinedStage = request.chatToolConfig?.combined?.let { if (it.role.finalization) CombinedDeliveryPhase.VALIDATING else CombinedDeliveryPhase.COLLECTING },
                         acceptedIntelligenceEffort = request.chatToolConfig?.intelligenceEffort
                     )
@@ -730,6 +743,7 @@ class AgentRunCoordinator @Inject constructor(
             if (isInterrupted || cancelCombined) {
                 researchRoots.forEach { lifecycle ->
                     runCatching {
+                        ResearchBackgroundRuns.clear(lifecycle.rootWorkId, lifecycle.attempt.attemptId)
                         lifecycle.terminal(if (isInterrupted) dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.INTERRUPTED else dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED, origin.name)
                     }.onFailure { AppLogRecorder.record("Research", "TERMINAL_JOURNAL_PENDING · root=${lifecycle.rootWorkId} · reason=${it.javaClass.simpleName}", "W") }
                 }
@@ -1063,7 +1077,7 @@ class AgentRunCoordinator @Inject constructor(
             dev.chungjungsoo.gptmobile.data.research.researchHash(featurePolicy + policy), authority, persistent,
             acceptedPolicyJson = kotlinx.serialization.json.JsonObject(mapOf("features" to kotlinx.serialization.json.Json.parseToJsonElement(featurePolicy), "chat" to kotlinx.serialization.json.Json.parseToJsonElement(policy))).toString(),
             sourceScope = combined?.requested?.acceptedResearch?.contentScope ?: selection?.scope?.name ?: research.contentScope.name,
-            targetSources = combined?.requested?.acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: research.customSourceTarget ?: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings.targetForEffort(selection?.depth ?: research.effort),
+            targetSources = sourceGoal,
             requestedModels = combined?.requested?.requestedModels ?: profiles.filter { it.uid in participants }.associate { it.uid to it.model },
             researchIntelligencePolicyJson = intelligencePolicy
         )
@@ -1120,7 +1134,7 @@ class AgentRunCoordinator @Inject constructor(
                 }
             if (active) return
             val retained = store.exportTurn(request.chatId, setOf(lifecycle.rootWorkId))
-            val readable = retained.flatMap { it.snapshot.sources }.filter { it.readable }.map { it.equivalenceGroup.ifBlank { it.canonicalUrl.ifBlank { it.id } } }.distinct().size
+            val readable = retained.flatMap { it.snapshot.sources }.readableWorkCount()
             val receipt = message.timeline.mapNotNull { it.researchDeliveryReceipt }.lastOrNull { it.matchesRevision(message.content) }
             val combined = message.timeline.mapNotNull { it.combinedQuality }.lastOrNull { it.answerDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(message.content) }
             val checkpoint = receipt?.revisionId ?: combined?.answerDigest
@@ -1147,7 +1161,18 @@ class AgentRunCoordinator @Inject constructor(
                 readable > 0 -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY
                 else -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE
             }
-            lifecycle.terminal(state, if (allBlocked) "ALL_SELECTED_PROFILES_INCOMPATIBLE" else reason, checkpoint, readable)
+            val settled = lifecycle.terminal(state, if (allBlocked) "ALL_SELECTED_PROFILES_INCOMPATIBLE" else reason, checkpoint, readable)
+            val background = AgentRunForegroundService.isResearchInBackground(lifecycle)
+            if (settled != null && checkpoint != null && !contributorsExhausted) {
+                try {
+                    store.retainPublishedReport(settled, lifecycle, message, receipt, aggregate, completion.complete, request.chatToolConfig?.research?.continuation?.reportId, unread = background)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    AppLogRecorder.record("Research", "REPORT_LIBRARY_WRITE_FAILED · reason=${failure.javaClass.simpleName}", "W")
+                }
+            }
+            AgentRunForegroundService.publishResearchCompletion(context, lifecycle, settled, message, checkpoint, chatRepository, settingRepository, background)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -1501,7 +1526,22 @@ class AgentRunCoordinator @Inject constructor(
             val forecast = authorizedLatencyAdmission()?.let(IntelligenceLatencyHistory.shared::forecast)
             val writerHint = forecast?.let(::WriterLatencyHint) ?: kotlin.coroutines.EmptyCoroutineContext
             val researchRoot = researchLifecycle?.let { researchRuntimeFactory?.context(it.rootWorkId, it.persistent) }
-            return response.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
+            val selection = request.chatToolConfig?.research
+            val timed = if (recovered == null && researchRoot != null && selection?.researchToggle == true && selection.effortPreset != null) {
+                researchRoot.runtime.limitToDeadline(
+                    response,
+                    terminal = { it == dev.chungjungsoo.gptmobile.data.dto.ApiState.Done || it is dev.chungjungsoo.gptmobile.data.dto.ApiState.Error },
+                    expired = {
+                        dev.chungjungsoo.gptmobile.data.dto.ApiState.Error(
+                            "Research reached the time limit. Any saved sources and partial results are still available.",
+                            errorCode = "RESEARCH_DEADLINE_REACHED"
+                        )
+                    }
+                )
+            } else {
+                response
+            }
+            return timed.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
                 restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,

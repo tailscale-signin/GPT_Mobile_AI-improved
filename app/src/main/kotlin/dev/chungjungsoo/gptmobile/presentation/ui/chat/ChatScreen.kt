@@ -208,7 +208,8 @@ fun ChatScreen(
     onExportHandled: () -> Unit = {},
     bottomInteractionContent: (@Composable () -> Unit)? = null,
     onManageProfiles: () -> Unit = {},
-    onNewChat: (() -> Unit)? = null
+    onNewChat: (() -> Unit)? = null,
+    onNewResearch: (() -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
     val chartDraft: (String) -> Unit = { prompt ->
@@ -241,6 +242,7 @@ fun ChatScreen(
                 bottomInteractionContent = bottomInteractionContent,
                 onManageProfiles = onManageProfiles,
                 onNewChat = onNewChat,
+                onNewResearch = onNewResearch,
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight
             )
@@ -267,6 +269,7 @@ private fun ChatScreenContent(
     bottomInteractionContent: (@Composable () -> Unit)?,
     onManageProfiles: () -> Unit,
     onNewChat: (() -> Unit)?,
+    onNewResearch: (() -> Unit)?,
     viewportWidth: Dp,
     viewportHeight: Dp
 ) {
@@ -471,6 +474,33 @@ private fun ChatScreenContent(
     val turnDecisions = rememberGitHubTurnDecisions(nativeDecisions, groupedMessages.userMessages, pendingPrompts)
     val choicesByMessage = remember(transcriptDecisions) { transcriptDecisions.filter { it.answer != null }.groupBy { it.sourceMessageId } }
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
+    val context = LocalContext.current
+    val researchLanding = when {
+        !showTopBar || !allowResearchPanels || chatToolConfig.github != null -> false
+        startup.visible -> startup.selection.ready && startup.selection.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH
+        startup.destination || !isLoaded || !showResearchPanels || chatRoom.id !in featureSettings.researchChatIds -> false
+        groupedMessages.userMessages.isNotEmpty() || hasOlderHistory || hasNewerHistory || pendingPrompts.isNotEmpty() -> false
+        else -> loadingStates.all { it == ChatViewModel.LoadingState.Idle }
+    }
+    var researchLibraryOpen by rememberSaveable { mutableStateOf(false) }
+    if (researchLibraryOpen && allowResearchPanels && chatToolConfig.github == null) {
+        dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchLibraryDialog(
+            onDismiss = { researchLibraryOpen = false },
+            onContinue = {
+                researchLibraryOpen = false
+                chatViewModel.continueSavedResearch(it)
+            },
+            onNewResearch = {
+                researchLibraryOpen = false
+                when {
+                    chatRoom.isTemporary -> Toast.makeText(context, "Close this temporary chat before starting new research.", Toast.LENGTH_LONG).show()
+                    onNewResearch != null -> onNewResearch()
+                    startup.visible -> chatViewModel.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH)
+                    else -> onNewChat?.invoke()
+                }
+            }
+        )
+    }
     val debugMode by observations.research.debugMode
     val debugMemorySources by observations.research.debugMemorySources
     val researchSessions by observations.research.researchSessions
@@ -490,7 +520,6 @@ private fun ChatScreenContent(
         val release = dev.chungjungsoo.gptmobile.data.diagnostics.FrameTimingRecorder.screen("Chat")
         onDispose { release() }
     }
-    val context = LocalContext.current
     val lastMessageIndex = groupedMessages.userMessages.lastIndex
     val newestPromptKey = groupedMessages.userMessages.lastOrNull()?.let { chatMessagePairKey(it, lastMessageIndex) }
     val githubPromptMode = chatToolConfig.github != null
@@ -598,6 +627,28 @@ private fun ChatScreenContent(
     val submitWithPermissions = rememberChatQuestionSubmission(chatViewModel, observations.composer.needsLocalNetworkAccess, ::submitQuestion)
 
     val scope = rememberCoroutineScope()
+    var requestingBackground by remember(chatRoom.id) { mutableStateOf(false) }
+    val backgroundResearch: (String) -> Unit = { rootWorkId ->
+        if (chatRoom.isTemporary) {
+            Toast.makeText(context, "Keep this temporary chat open while research runs.", Toast.LENGTH_LONG).show()
+        } else if (!requestingBackground) {
+            val owner = chatRoom.id
+            requestingBackground = true
+            scope.launch {
+                try {
+                    val reason = dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService.requestResearchBackground(context, rootWorkId)
+                    val current = chatViewModel.chatRoom.value
+                    if (current.id == owner && !current.isTemporary) {
+                        val status = if (current.privacyModeLocked || current.privacyModeEnabled) "Research running in background." else "Research running in background. Find results in Library."
+                        Toast.makeText(context, reason ?: status, Toast.LENGTH_LONG).show()
+                        if (reason == null) chatViewModel.leaveConversation(onBackAction)
+                    }
+                } finally {
+                    requestingBackground = false
+                }
+            }
+        }
+    }
     LaunchedEffect(pendingJumpKey, firstVisibleTurn, historyHeaderCount) {
         val key = pendingJumpKey ?: return@LaunchedEffect
         val index = groupedMessages.userMessages.withIndex().firstOrNull { (turn, message) -> chatMessagePairKey(message, turn) == key }?.index ?: -1
@@ -879,7 +930,9 @@ private fun ChatScreenContent(
             .githubCompletionEdgeGlow(completionGlow.value, MaterialTheme.colorScheme.primary),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (showTopBar) {
+            if (researchLanding) {
+                ResearchLaunchBar(startup, chatViewModel::chooseStartupMode, onBackFromChat) { researchLibraryOpen = true }
+            } else if (showTopBar) {
                 ChatTopBar(
                     startup = startup.visible,
                     revealProgress = startup.progress,
@@ -940,6 +993,30 @@ private fun ChatScreenContent(
                 .imePadding()
         ) {
             ChatStartupBackground(startup)
+            if (researchLanding) {
+                val draft = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection()
+                val options = draft.forResearchEditor(chatToolConfig.intelligenceEffort)
+                ResearchLauncher(
+                    model = chatViewModel,
+                    startup = startup,
+                    selection = options,
+                    features = featureSettings,
+                    profiles = appAllPlatforms,
+                    participants = if (startup.visible) startup.selection.profileUids else activePlatformUids,
+                    canSend = canUseChat && (!startup.visible || startup.canSubmit),
+                    gatewayBlocker = gatewayWriteBlocker,
+                    onSubmit = {
+                        if (draft.effortPreset == null) {
+                            chatViewModel.setConversationResearch(options)
+                        }
+                        submitWithPermissions()
+                    },
+                    onManageProfiles = onManageProfiles,
+                    onProfileSettings = onProfileSettings,
+                    modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
+                )
+                return@GlassBackdropBox
+            }
             LazyColumn(
                 modifier = Modifier
                     .then(transcriptTiming)
@@ -1181,7 +1258,15 @@ private fun ChatScreenContent(
                     researchExecution?.takeIf { showResearchPanels }?.let { execution ->
                         val managed = execution.accepted.researchIntelligencePolicyJson?.let { runCatching { dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.decode(it).enabled }.getOrDefault(false) } == true
                         val root = execution.accepted.rootWorkId
+                        val reportActions = dev.chungjungsoo.gptmobile.presentation.ui.research.researchReportActions(
+                            identity = "$root:${execution.attempt.attemptId}",
+                            allowDownloads = !chatRoom.isTemporary && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled,
+                            onContinue = chatViewModel::continueSavedResearch
+                        ) { chatViewModel.loadResearchReport(root) }
                         ResearchAttemptProgressCard(
+                            onOpenReport = reportActions.open,
+                            onContinue = reportActions.continueResearch,
+                            onBackground = { backgroundResearch(root) },
                             execution = execution,
                             onStop = { chatViewModel.stopResearchAttempt(execution.accepted.rootWorkId) },
                             onRetry = { chatViewModel.retryResearch(execution.accepted.rootWorkId) },
@@ -1222,6 +1307,17 @@ private fun ChatScreenContent(
                         val combinedQuality = displayedTimeline.lastOrNull { it.combinedQuality != null }?.combinedQuality
                         val combinedComplete = combinedQuality?.let { it.complete && !it.correctionRequired && it.answerDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(owner?.effectiveContent().orEmpty()) && it.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") }
                         val failure = if (accepted || combinedComplete == true) null else displayedTimeline.lastOrNull { it.runError != null }?.runError ?: owner?.takeUnless { it.hasHistoricalRevisionSelected() }?.currentRunId?.let(agentRunsById::get)?.takeIf { it.status == "FAILED" }?.terminalError
+                        val reportActions = if (owner != null && receipt != null && receipt.matchesRevision(owner.effectiveContent())) {
+                            dev.chungjungsoo.gptmobile.presentation.ui.research.researchReportActions(
+                                identity = "${owner.id}:${receipt.revisionId}",
+                                allowDownloads = !chatRoom.isTemporary && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled,
+                                onContinue = chatViewModel::continueSavedResearch
+                            ) {
+                                dev.chungjungsoo.gptmobile.presentation.ui.research.transcriptResearchReport(owner, receipt, chatResearch)
+                            }
+                        } else {
+                            null
+                        }
                         ResearchProgressCard(
                             chatResearch,
                             turnRuns.filter { it.runId in activeAgentRuns }.mapTo(mutableSetOf()) { it.runId },
@@ -1231,6 +1327,9 @@ private fun ChatScreenContent(
                             deliveryReceipt = receipt,
                             cancelWriting = { chatViewModel.cancelResearchWriting(message.id) },
                             deliveryRevisionText = owner?.effectiveContent(),
+                            onOpenReport = reportActions?.open,
+                            onContinue = reportActions?.continueResearch,
+                            onBackground = { backgroundResearch(chatResearch.first().snapshot.rootWorkId) },
                             profileStatistics = researchProfileStatistics[chatResearch.first().turnId].orEmpty(),
                             profileNames = appAllPlatforms.associate { it.uid to it.name } + turnRuns.associate { run -> run.runId to (appAllPlatforms.firstOrNull { it.uid == run.profileUid }?.name ?: run.profileUid) },
                             deliveryComplete = combinedComplete,
@@ -1364,13 +1463,15 @@ private fun ChatScreenContent(
                 )
             }
 
-            ChatStartupOverlay(
-                state = startup,
-                model = chatViewModel,
-                onManageProfiles = onManageProfiles,
-                onManageConnections = onReviewEvidenceAccess,
-                modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = composerHeight + 12.dp)
-            )
+            if (startup.visible || startup.selection.mode != dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH) {
+                ChatStartupOverlay(
+                    state = startup,
+                    model = chatViewModel,
+                    onManageProfiles = onManageProfiles,
+                    onManageConnections = onReviewEvidenceAccess,
+                    modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = composerHeight + 12.dp)
+                )
+            }
 
             CombinedChatComposer(
                 visible = true,
@@ -1465,17 +1566,16 @@ private fun ChatScreenContent(
                         }
                     }
                     chatToolConfig.research?.takeIf { showResearchPanels }?.let { selection ->
-                        val profileUid = activePlatformUids.firstOrNull().orEmpty()
-                        val managed = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(featureSettings, chatRoom.id, chatToolConfig)
-                            .settings?.takeIf { it.supported && it.enabled }
-                        val effort = chatToolConfig.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
-                        val target = selection.applyTo(featureSettings.delegationFor(profileUid)).deepResearch.maxPages
                         ChatStartupControlReveal(startup) { enabled ->
-                            androidx.compose.material3.AssistChip(
-                                onClick = chatViewModel::openChatModelDialog,
-                                enabled = enabled,
-                                label = { Text(if (managed != null) "Research · ${effort.title}" else "Research · ${selection.depth}% · target $target") },
-                                modifier = Modifier.padding(horizontal = 16.dp)
+                            ResearchNextTurn(
+                                model = chatViewModel,
+                                selection = selection,
+                                features = featureSettings,
+                                profiles = appAllPlatforms,
+                                participants = activePlatformUids,
+                                onProfileSettings = onProfileSettings,
+                                onLibrary = { researchLibraryOpen = true },
+                                enabled = enabled && sendPreparation.isEmpty()
                             )
                         }
                     }
@@ -1541,14 +1641,18 @@ private fun ChatScreenContent(
                         composerActions = { leadingActions, trailingActions ->
                             // Reset only the effort editor when its room or send admission changes.
                             // The message field keeps its own focus and draft lifecycle.
-                            key(effortOwner, effortEnabled) {
-                                IntelligenceEffortControls(
-                                    effort = chatToolConfig.intelligenceEffort,
-                                    onSelect = { effort -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort) },
-                                    enabled = effortEnabled,
-                                    leadingActions = leadingActions,
-                                    trailingActions = trailingActions
-                                )
+                            if (showResearchPanels) {
+                                ChatComposerActionRow(leadingActions, trailingActions)
+                            } else {
+                                key(effortOwner, effortEnabled) {
+                                    IntelligenceEffortControls(
+                                        effort = chatToolConfig.intelligenceEffort,
+                                        onSelect = { effort -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort) },
+                                        enabled = effortEnabled,
+                                        leadingActions = leadingActions,
+                                        trailingActions = trailingActions
+                                    )
+                                }
                             }
                         }
                     ) {
@@ -2015,6 +2119,8 @@ private fun ChatConfigurationDialogs(
             delegationProfiles = appAllPlatforms.filter { it.enabled && it.uid !in activePlatformUids && !it.excludesMemory() },
             usesDefaultDelegation = chatToolConfig.delegation == null,
             researchSelection = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(currentProfileUid).strategy),
+            researchProfiles = appAllPlatforms,
+            researchDefaults = featureSettings.researchFeature.intelligence,
             researchEffort = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(featureSettings, chatRoom.id, chatToolConfig)
                 .settings?.takeIf { it.supported && it.enabled }?.let { chatToolConfig.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED },
             researchUnlockReason = dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(), featureSettings, currentProfileUid, appAllPlatforms.firstOrNull { it.uid == currentProfileUid }?.let { !it.disableAllTools && !it.disableRemoteTools } == true),

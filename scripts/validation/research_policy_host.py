@@ -51,7 +51,7 @@ def main():
         'data/model/ResearchIntelligenceSettings.kt', 'data/model/ResearchIntelligenceSettingsSerializer.kt',
         'data/model/FeatureSettingsJson.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/ConversationCombinedSettings.kt',
         'data/model/CrawlerIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt', 'data/model/SearchSafeSearch.kt', 'data/model/ProfileBehaviorSettings.kt',
-        'data/model/MultiSearchResearchSelection.kt', 'data/model/DeepResearchSettings.kt', 'data/model/ResearchUserLimits.kt', 'data/model/ResearchReportDetail.kt',
+        'data/model/MultiSearchResearchSelection.kt', 'data/model/EffectiveResearchPlan.kt', 'data/agent/ResearchEffortAllocation.kt', 'data/model/DeepResearchSettings.kt', 'data/model/ResearchUserLimits.kt', 'data/model/ResearchReportDetail.kt',
         'data/model/ClientType.kt', 'data/model/FreeAiProvider.kt', 'data/amazon/AmazonProducts.kt',
         'data/database/entity/PlatformV2.kt', 'data/retrieval/RetrievalProfileResolver.kt',
         'data/research/ResearchIntelligencePolicy.kt', 'data/research/CompiledResearchEnvelope.kt', 'data/research/ResearchProviderBudget.kt',
@@ -63,8 +63,8 @@ def main():
         whole(base + path)
 
     selected(base + 'data/agent/IntelligenceEffort.kt', 'IntelligenceEffort.kt',
-             lambda value: value[:value.index('    internal val budget:')].replace('import kotlin.coroutines.AbstractCoroutineContextElement\n', '').replace('import kotlin.coroutines.CoroutineContext\n', '') + '}\n',
-             'Exact persisted intelligence enum names and constructor values; budget and coroutine helpers are outside this policy fixture.')
+             lambda value: value[:value.index('    internal val budget:')].replace('import kotlin.coroutines.AbstractCoroutineContextElement\n', '').replace('import kotlin.coroutines.CoroutineContext\n', '') + value[value.index('    internal val combinedStop:'):value.index('    // Preserve persisted nominal limits')] + '}\n',
+             'Exact persisted intelligence enum names and constructor values plus stable slider stops; budget and coroutine helpers are outside this policy fixture.')
 
     def app(value):
         names = ['edgeFades', 'researchFeature', 'conversationResearch', 'delegation', 'profileBehavior', 'pluginExecution', 'toolPluginStates']
@@ -83,12 +83,13 @@ def main():
              'Exact persisted permission enums.')
 
     def delegation(value):
-        names = ['enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly']
+        names = ['strategy', 'maxSearchQueries', 'searchResultsPerEngine', 'maxPages', 'crawlDepth', 'maxPageCharacters', 'evidenceSufficiencyPercent', 'enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
         consent = value[value.index('    fun remoteWorkersAllowed()'):value.index('    fun withRemoteWorkersAllowed(')]
+        strategy = value[value.index('    fun withStrategy('):value.index('    /** Higher amounts favor')]
         locality = value[value.index('fun dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2.isPrivateDestination()'):value.index('/** UI workload presets')]
-        return 'package dev.chungjungsoo.gptmobile.data.model\n@kotlinx.serialization.Serializable\ndata class ModelDelegationSettings(\n' + ',\n'.join(fields) + '\n) {\n' + consent + '\nfun withStrategy(value: Int): ModelDelegationSettings = error("Delegation strategy outside this fixture")\n}\n' + locality
-    selected(base + 'data/model/ModelDelegationSettings.kt', 'ModelDelegationSettings.kt', delegation, 'Exact consumed data fields, remote consent and destination locality. Unexecuted legacy strategy transformation fails closed.')
+        return 'package dev.chungjungsoo.gptmobile.data.model\n@kotlinx.serialization.Serializable\ndata class ModelDelegationSettings(\n' + ',\n'.join(fields) + '\n) {\n' + consent + strategy + '}\n' + locality
+    selected(base + 'data/model/ModelDelegationSettings.kt', 'ModelDelegationSettings.kt', delegation, 'Exact consumed data fields, remote consent and destination locality. The production strategy transformation executes.')
     selected(base + 'data/context/ConfiguredDispatchAuthority.kt', 'ConfiguredDispatchAuthority.kt',
              lambda value: 'package dev.chungjungsoo.gptmobile.data.context\nimport dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.research.researchHash\nimport kotlinx.serialization.encodeToString\nimport kotlinx.serialization.json.Json\ninternal object ConfiguredDispatchAuthority {\n' + next(line for line in value.splitlines() if 'internal fun profileRevision(' in line) + '\n}\n',
              'Actual credential-sensitive profile revision; permission lookup/transport are not exercised.')
@@ -124,7 +125,7 @@ def main():
     port('OutputAllowancePort.kt', 'package dev.chungjungsoo.gptmobile.data.context\nobject EffectiveOutputAllowance { const val DEFAULT_TOKENS = 2048L }\n', 'Unexercised default output constant for ProviderOutputLimits.effective; budget tests supply explicit caps.')
 
     classes = []
-    for path in ['data/research/ResearchIntelligencePolicyTest.kt', 'data/model/ResearchIntelligenceSettingsMigrationTest.kt', 'data/research/CompiledResearchEnvelopeTest.kt', 'data/research/ResearchProviderBudgetTest.kt']:
+    for path in ['data/model/ResearchPresetPolicyTest.kt', 'data/research/ResearchIntelligencePolicyTest.kt', 'data/model/ResearchIntelligenceSettingsMigrationTest.kt', 'data/research/CompiledResearchEnvelopeTest.kt', 'data/research/ResearchProviderBudgetTest.kt']:
         whole(tests + path)
         classes.append('dev.chungjungsoo.gptmobile.' + path.removesuffix('.kt').replace('/', '.'))
     lock_path = root / 'gradle/verification-metadata.xml'

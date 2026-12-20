@@ -36,6 +36,7 @@ internal class ResearchDispatchScope(
     private val attempts = ConcurrentHashMap.newKeySet<String>()
     private val lock = Mutex()
     private var permit: Long? = null
+    private var activity: Long? = null
     private val writer = kind.contains("synthesis") || kind.contains("report") || kind == "primary" || kind == "research-contributor-brief"
     private val examiner = kind.startsWith("research-study-review") || kind.contains("examin", true) || kind.contains("appraisal", true)
     private val requiredReview = !examiner && !writer && (kind.contains("review") || kind.contains("verifier")) && root.policy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT
@@ -63,6 +64,18 @@ internal class ResearchDispatchScope(
         // Recheck authority after a durable write, immediately before physical entry.
         route(actual)
         currentCoroutineContext().ensureActive()
+        val origin = currentCoroutineContext()[ResearchAnalysisSource]
+        lock.withLock {
+            if (activity == null) {
+                val role = when {
+                    writer -> ResearchWorkerRole.WRITER
+                    priority == ResearchWorkScheduler.Priority.DISCOVERY -> ResearchWorkerRole.PLANNER
+                    kind.contains("review") || kind.contains("verifier") -> ResearchWorkerRole.REVIEWER
+                    else -> ResearchWorkerRole.ANALYST
+                }
+                activity = ResearchLiveActivity.start(root.rootWorkId, role, origin)
+            }
+        }
     }
 
     suspend fun notDispatched(attemptId: String) {
@@ -89,6 +102,8 @@ internal class ResearchDispatchScope(
 
     private suspend fun releasePermit() = withContext(NonCancellable) {
         lock.withLock {
+            ResearchLiveActivity.finish(activity)
+            activity = null
             permit?.let { root.scheduler.release(it) }
             permit = null
         }

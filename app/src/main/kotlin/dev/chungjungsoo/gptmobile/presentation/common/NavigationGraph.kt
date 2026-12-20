@@ -443,6 +443,12 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 type = NavType.IntType
                 defaultValue = 0
             },
+            navArgument("researchReportId") { defaultValue = "" },
+            navArgument("startupChatMode") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
             navArgument("targetMessageId") {
                 type = NavType.IntType
                 defaultValue = -1
@@ -491,6 +497,15 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
         } else {
             val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel()
             val activeChat by conversation.chatRoom.collectAsStateWithLifecycle()
+            val reportId = it.arguments?.getString("researchReportId").orEmpty()
+            if (reportId.isNotEmpty() && activeChat.id == chatId) {
+                dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchNotificationReport(
+                    reportId = reportId,
+                    messageId = it.arguments?.getInt("targetMessageId") ?: -1,
+                    room = activeChat,
+                    conversation = conversation
+                )
+            }
             val availableConnections = routing?.let { current ->
                 current.connections.filter { connection ->
                     connection.type == ToolConnectionType.GITHUB &&
@@ -511,6 +526,13 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                         onNewChat = {
                             conversation.leaveConversation {
                                 navController.navigate(Route.STARTUP_CHAT) { popUpTo(Route.CHAT_ROOM) { inclusive = true } }
+                            }
+                        },
+                        onNewResearch = {
+                            conversation.leaveConversation {
+                                navController.navigate(Route.STARTUP_CHAT + "&startupChatMode=RESEARCH") {
+                                    popUpTo(Route.CHAT_ROOM) { inclusive = true }
+                                }
                             }
                         },
                         onReviewEvidenceAccess = { navController.navigate(Route.TOOL_CONNECTIONS) },

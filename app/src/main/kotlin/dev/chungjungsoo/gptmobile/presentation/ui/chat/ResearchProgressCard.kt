@@ -50,18 +50,23 @@ internal fun ResearchProgressCard(
     onPause: (() -> Unit)? = null,
     onResume: (() -> Unit)? = null,
     onStop: (() -> Unit)? = null,
-    paused: Boolean = false
+    paused: Boolean = false,
+    onBackground: (() -> Unit)? = null,
+    onOpenReport: (() -> Unit)? = null,
+    onContinue: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showWorkflow by remember { mutableStateOf(false) }
     val activeSessions = sessions.filter { it.runId in activeRunIds && !it.snapshot.complete }
     val latest = (activeSessions.ifEmpty { sessions }).maxByOrNull { it.snapshot.updatedAt } ?: return
-    val snapshot = latest.snapshot
+    val snapshot = remember(sessions, latest) {
+        latest.snapshot.copy(sources = sessions.flatMap { it.snapshot.sources }, claims = sessions.flatMap { it.snapshot.claims })
+    }
     val collecting = activeSessions.any { session -> session.snapshot.phase.lowercase().let { phase -> !phase.contains("report") && !phase.contains("writing") && !phase.contains("summary") && !phase.contains("handoff") && phase !in setOf("complete", "completed", "ready") } }
     val writing = activeRunIds.isNotEmpty() && !collecting
     val active = collecting || writing
     val displayedValidity = deliveryReceipt?.displayValidityFor(deliveryRevisionText)
-    val readable = snapshot.sources.readableWorkCount()
+    val readable = remember(snapshot.sources) { snapshot.sources.readableWorkCount() }
     val counts = remember(snapshot) { researchProgressCounts(snapshot) }
     val complete = deliveryComplete ?: (displayedValidity == dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED)
     Card(
@@ -83,14 +88,13 @@ internal fun ResearchProgressCard(
                         },
                         style = MaterialTheme.typography.titleMedium
                     )
-                    if (!complete || readable < snapshot.targetSources) Text("${if (sessions.size > 1) (profileNames[latest.runId] ?: "Latest profile") + ": " else ""}$readable of ${snapshot.targetSources} read", style = MaterialTheme.typography.bodySmall)
                     if (complete && readable < snapshot.targetSources) Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_limited_coverage), style = MaterialTheme.typography.bodySmall)
                 }
                 if (active && !paused) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
-            Text(counts.summary, style = MaterialTheme.typography.bodySmall)
+            ResearchLiveProgress(snapshot.rootWorkId.ifBlank { latest.turnId }, readable, snapshot.targetSources, active, paused, snapshot.sources)
+            if (debugMode) Text(counts.summary, style = MaterialTheme.typography.bodySmall)
             if (collecting) ResearchFindingPreview(snapshot)
-            if (active && !paused) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
                 val checked = counts.reviewedClaims
@@ -120,6 +124,11 @@ internal fun ResearchProgressCard(
                 researchFailureAction(writerFailure)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!active && onOpenReport != null) androidx.compose.material3.Button(onClick = onOpenReport) { Text("Open report") }
+                if (!active && onContinue != null) OutlinedButton(onClick = onContinue) { Text("Continue research") }
+                if (active && !paused && onBackground != null && snapshot.rootWorkId.isNotBlank()) {
+                    androidx.compose.material3.TextButton(onClick = onBackground) { Text("Run in background") }
+                }
                 androidx.compose.material3.FilledTonalButton(onClick = { expanded = true }) {
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Description, contentDescription = null)
                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_sources), modifier = Modifier.padding(start = 6.dp))
@@ -137,7 +146,7 @@ internal fun ResearchProgressCard(
                 if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
                 if (!active && !complete && onRecovery != null) {
                     if (writerFailure != null || deliveryReceipt?.retryEligible == true) OutlinedButton(onClick = { onRecovery("Retry writing") }) { Text("Retry writing") }
-                    if (!snapshot.complete || readable < snapshot.targetSources) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }
+                    if (onContinue == null && (!snapshot.complete || readable < snapshot.targetSources)) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }
                 }
             }
         }

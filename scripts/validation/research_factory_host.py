@@ -83,12 +83,13 @@ def main():
     selected(base + 'data/model/AppFeatureSettings.kt', 'AppFeatureSettings.kt', app, 'Exact factory-consumed enclosing field declarations, permissions and plugin identities; unrelated settings remain preserved by actual FeatureSettingsJson.')
 
     def delegation(value):
-        names = ['enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly', 'reviewerEnabled', 'reviewerProfileUid', 'targetProfileUid', 'reviewMode', 'taskPlan']
+        names = ['strategy', 'maxSearchQueries', 'searchResultsPerEngine', 'maxPages', 'crawlDepth', 'maxPageCharacters', 'evidenceSufficiencyPercent', 'enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly', 'reviewerEnabled', 'reviewerProfileUid', 'targetProfileUid', 'reviewMode', 'taskPlan']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
         consent = value[value.index('    fun remoteWorkersAllowed()'):value.index('    /** Research depth changes')]
+        strategy = value[value.index('    fun withStrategy('):value.index('    /** Higher amounts favor')]
         locality = value[value.index('fun dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2.isPrivateDestination()'):value.index('/** UI workload presets')]
-        return 'package dev.chungjungsoo.gptmobile.data.model\n@kotlinx.serialization.Serializable\ndata class ModelDelegationSettings(\n' + ',\n'.join(fields) + '\n) {\n' + consent + '\nfun withStrategy(value: Int): ModelDelegationSettings = error("Legacy strategy outside factory fixture")\n}\n' + locality
-    selected(base + 'data/model/ModelDelegationSettings.kt', 'ModelDelegationSettings.kt', delegation, 'Exact consumed persisted fields, cloud permission owner and locality. Unexercised legacy strategy method fails closed.')
+        return 'package dev.chungjungsoo.gptmobile.data.model\n@kotlinx.serialization.Serializable\ndata class ModelDelegationSettings(\n' + ',\n'.join(fields) + '\n) {\n' + consent + strategy + '}\n' + locality
+    selected(base + 'data/model/ModelDelegationSettings.kt', 'ModelDelegationSettings.kt', delegation, 'Exact consumed persisted fields, cloud permission owner and locality. The production strategy transformation executes.')
     selected(base + 'data/delegation/DelegationAdmissionResolver.kt', 'DelegationReviewMode.kt', lambda value: 'package dev.chungjungsoo.gptmobile.data.delegation\n@kotlinx.serialization.Serializable\n' + next(line for line in value.splitlines() if line.startswith('enum class DelegationReviewMode')) + '\n', 'Exact review requirement enum.')
     selected(base + 'data/assist/AssistContextDecision.kt', 'AssistContextMode.kt', lambda value: 'package dev.chungjungsoo.gptmobile.data.assist\n@kotlinx.serialization.Serializable\n' + next(line for line in value.splitlines() if line.startswith('enum class AssistContextMode')) + '\n', 'Exact persisted context mode enum.')
     selected(base + 'data/agent/tool/ReviewerPolicy.kt', 'ReviewerPolicy.kt', lambda value: value[:value.index('\ninternal fun sameDelegationModel')], 'Exact reservedReviewer and reviewerEligible; legacy automatic ranking is an explicit unexercised port.')

@@ -98,10 +98,8 @@ internal class ResearchDispatchLifecycle(
         )
     }
 
-    suspend fun terminal(state: ResearchAttemptState, reason: String?, checkpointId: String? = null, readableSources: Int? = null) {
-        store.updateExecution(
-            rootWorkId, attempt, state, persistent, reason = reason?.take(500), runId = runId,
-            profileUid = profileUid, checkpointId = checkpointId, readableSources = readableSources
-        )
-    }
+    suspend fun terminal(state: ResearchAttemptState, reason: String?, checkpointId: String? = null, readableSources: Int? = null): ResearchExecutionRecord? = store.updateExecution(
+        rootWorkId, attempt, state, persistent, reason = reason?.take(500), runId = runId,
+        profileUid = profileUid, checkpointId = checkpointId, readableSources = readableSources
+    )
 }

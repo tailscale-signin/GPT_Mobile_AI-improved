@@ -5,9 +5,13 @@ import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalAttemptStatus
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudget
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -69,6 +73,23 @@ class ResearchRootRuntime internal constructor(
     val control: ResearchRootControl get() = record.control
     val revision: Long get() = record.revision
     internal fun snapshot(): ResearchRootRecord = record
+
+    /**
+     * Admission closes the door to new work. This also cancels a request already in flight
+     * at the accepted wall deadline. Checkpoint cleanup finishes before the timeout event,
+     * and the downstream reducer remains outside the cancellable scope.
+     */
+    internal fun <T> limitToDeadline(upstream: Flow<T>, terminal: (T) -> Boolean, expired: () -> T): Flow<T> = channelFlow {
+        val remaining = policy.deadlineAtMillis - now()
+        val finished = withTimeoutOrNull(remaining) {
+            upstream.takeWhile { item ->
+                send(item)
+                !terminal(item)
+            }.collect {}
+            true
+        }
+        if (finished == null) send(expired())
+    }.buffer(0)
 
     internal fun requireAdmission(completion: Boolean = false, allowPaused: Boolean = false) {
         if (poisoned) throw PhysicalAttemptRejected("RESEARCH_ROOT_STORAGE_UNAVAILABLE")

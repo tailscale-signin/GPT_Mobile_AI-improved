@@ -17,8 +17,14 @@ internal object ResearchSourceDiversity {
         val publisherIndependenceVerified: Boolean get() = false
     }
 
-    fun observe(sources: Collection<ResearchSource>): Observation {
-        val captures = sources.filter { it.readable }
+    data class Identity(val id: String, val aliases: Set<String>, val textIdentity: String?)
+
+    fun identity(source: ResearchSource): Identity = Identity(source.id, workAliases(source), source.diversityTextIdentity)
+
+    fun observe(sources: Collection<ResearchSource>): Observation =
+        observeIdentities(sources.filter { it.readable }.map(::identity))
+
+    fun observeIdentities(captures: List<Identity>): Observation {
         val parents = IntArray(captures.size) { it }
         fun root(index: Int): Int {
             var current = index
@@ -38,8 +44,8 @@ internal object ResearchSourceDiversity {
         val work = mutableMapOf<String, Int>()
         val text = mutableMapOf<String, Int>()
         captures.forEachIndexed { index, source ->
-            workAliases(source).forEach { key -> work.putIfAbsent(key, index)?.let { join(index, it, "SAME_IDENTIFIED_WORK") } }
-            source.diversityTextIdentity?.let { key -> text.putIfAbsent(key, index)?.let { join(index, it, "SHARED_CAPTURED_TEXT") } }
+            source.aliases.forEach { key -> work.putIfAbsent(key, index)?.let { join(index, it, "SAME_IDENTIFIED_WORK") } }
+            source.textIdentity?.let { key -> text.putIfAbsent(key, index)?.let { join(index, it, "SHARED_CAPTURED_TEXT") } }
         }
         val reasons = mutableMapOf<Int, MutableSet<String>>()
         edges.forEach { (first, _, reason) -> reasons.getOrPut(root(first)) { linkedSetOf() } += reason }

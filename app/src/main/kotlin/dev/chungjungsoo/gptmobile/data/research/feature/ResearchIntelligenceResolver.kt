@@ -19,8 +19,20 @@ internal object ResearchIntelligenceResolver {
         taskOverride: ResearchIntelligenceSettings? = null
     ): ResolvedResearchIntelligence {
         val conversation = features.conversationResearch[chatId]
+        val preset = tools.research?.takeIf { it.researchToggle && it.depth > 0 && it.effortPreset != null }
         val (selected, origin) = when {
             taskOverride != null -> taskOverride to ResearchSettingsOrigin.TASK_OVERRIDE
+            // A fresh Research launch freezes the selected routes and clock before dispatch.
+            // Older chat preferences can supply missing values, never override this launch.
+            preset != null -> {
+                val preferences = preset.intelligence ?: conversation?.intelligence ?: features.researchFeature.intelligence ?: ResearchIntelligenceSettings()
+                val managed = if (preferences.supported) {
+                    preferences.copy(enabled = true, verification = true).explicit()
+                } else {
+                    preferences
+                }
+                managed to ResearchSettingsOrigin.TASK_OVERRIDE
+            }
             conversation?.intelligence != null -> conversation.intelligence to ResearchSettingsOrigin.CONVERSATION
             tools.research?.intelligence != null -> tools.research.intelligence to ResearchSettingsOrigin.PLUGIN
             features.researchFeature.intelligence != null -> features.researchFeature.intelligence to ResearchSettingsOrigin.VERSIONED_DEFAULT

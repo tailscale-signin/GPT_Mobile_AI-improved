@@ -14,7 +14,7 @@ import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
-import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
+import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAvailabilityTargets
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
@@ -76,7 +76,14 @@ class NewChatViewModel @Inject constructor(
         if (!_creating.value && value.length <= 8192) savedStateHandle["new_chat_first_message"] = value
     }
 
-    val researchDepth = savedStateHandle.getStateFlow("new_chat_research_depth", 50)
+    private val _researchOptions = MutableStateFlow(
+        savedStateHandle.get<String>("new_chat_research_options")?.let { saved ->
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<MultiSearchResearchSelection>(saved) }.getOrNull()
+        } ?: MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY).withEffortPreset(
+            dev.chungjungsoo.gptmobile.presentation.ui.chat.researchPresetForDepth(savedStateHandle.get<Int>("new_chat_research_depth") ?: 50)
+        )
+    )
+    val researchOptions = _researchOptions.asStateFlow()
     private val _creating = MutableStateFlow(false)
     val creating = _creating.asStateFlow()
     private val _approvingResearch = MutableStateFlow(false)
@@ -236,7 +243,7 @@ class NewChatViewModel @Inject constructor(
             }
         }
         if (research) {
-            researchStartBlockReason(researchSelection(), features.value, uid, !profile.disableAllTools && !profile.disableRemoteTools)?.let {
+            researchReadinessReason(researchSelection(), features.value, uid, !profile.disableAllTools && !profile.disableRemoteTools)?.let {
                 _error.value = it
                 return
             }
@@ -255,8 +262,11 @@ class NewChatViewModel @Inject constructor(
         if (uid in selectedUids.value) savedStateHandle["new_chat_primary"] = uid
     }
 
-    fun setResearchDepth(value: Int) {
-        savedStateHandle["new_chat_research_depth"] = value.coerceIn(1, 100)
+    fun updateResearchOptions(value: MultiSearchResearchSelection) {
+        if (_creating.value || type != NewChatType.RESEARCH) return
+        val clean = value.normalized().copy(continuation = null)
+        _researchOptions.value = clean
+        savedStateHandle["new_chat_research_options"] = kotlinx.serialization.json.Json.encodeToString(clean)
     }
 
     fun toggleFavorite(uid: String) {
@@ -281,7 +291,7 @@ class NewChatViewModel @Inject constructor(
         val selection = researchSelection()
         val current = features.value
         return profiles.value.filter { it.uid in selected }.mapNotNull { profile ->
-            researchStartBlockReason(
+            researchReadinessReason(
                 selection,
                 current,
                 profile.uid,
@@ -291,19 +301,18 @@ class NewChatViewModel @Inject constructor(
     }
 
     /** Explicit opt-in, not a permission elevation triggered by entering the picker. */
-    fun grantWebResearchAccess() {
-        if (_approvingResearch.value || type != NewChatType.RESEARCH) return
-        val uids = selectedUids.value
-        if (uids.isEmpty()) return
+    fun grantResearchAccess(uid: String, papers: Boolean) {
+        if (_approvingResearch.value || type != NewChatType.RESEARCH || uid !in selectedUids.value) return
+        if (papers != (researchSelection().scope != ResearchContentScope.WEB_ONLY)) return
         _approvingResearch.value = true
         viewModelScope.launch {
             try {
                 settings.mutateFeatureSettings { before ->
-                    var updated = before.withToolPluginEnabled(ToolPluginId.DEEP_RESEARCH, true)
-                    uids.forEach { uid ->
-                        updated = updated.withProfileToolPluginEnabled(uid, ToolPluginId.DEEP_RESEARCH, true)
-                    }
-                    updated
+                    val updated = before.withToolPluginEnabled(ToolPluginId.DEEP_RESEARCH, true)
+                        .withProfileToolPluginEnabled(uid, ToolPluginId.DEEP_RESEARCH, true)
+                    val behavior = updated.profileBehavior[uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+                    val granted = behavior.copy(researchEnabledOverride = true, academicSourcesAllowed = if (papers) true else behavior.academicSourcesAllowed)
+                    updated.copy(profileBehavior = updated.profileBehavior + (uid to granted))
                 }
                 clearError()
             } catch (cancelled: CancellationException) {
@@ -316,11 +325,7 @@ class NewChatViewModel @Inject constructor(
         }
     }
 
-    private fun researchSelection(): MultiSearchResearchSelection = MultiSearchResearchSelection(
-        researchToggle = true,
-        depth = researchDepth.value.coerceIn(1, 100),
-        scope = ResearchContentScope.WEB_ONLY
-    ).normalized()
+    private fun researchSelection(): MultiSearchResearchSelection = researchOptions.value
 
     fun start(onCreated: (String) -> Unit) {
         if (_creating.value) return
@@ -370,7 +375,7 @@ class NewChatViewModel @Inject constructor(
                     val selection = researchSelection()
                     selected.forEach { uid ->
                         val profile = available.first { it.uid == uid }
-                        val reason = researchStartBlockReason(
+                        val reason = researchReadinessReason(
                             selection,
                             liveSettings,
                             uid,

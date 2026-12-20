@@ -55,11 +55,11 @@ def main():
         text = 'package dev.chungjungsoo.gptmobile.data.' + package + '\n' + body
         (source / name).write_text(text)
         receipt['ports'][name] = {'sha256': sha(text.encode()), 'boundary': boundary}
-    for name in ['research/ResearchRootRuntime', 'research/ResearchDispatchScope', 'research/ResearchWorkScheduler', 'research/ResearchCompletionFeasibility', 'retrieval/RetrievalBudget', 'retrieval/RetrievalDispatchScope', 'context/PhysicalAttemptBoundary', 'context/PreparationReplayFence', 'accounting/SpendBudget']:
+    for name in ['research/ResearchRootRuntime', 'research/ResearchLiveActivity', 'research/ResearchDispatchScope', 'research/ResearchWorkScheduler', 'research/ResearchCompletionFeasibility', 'retrieval/RetrievalBudget', 'retrieval/RetrievalDispatchScope', 'context/PhysicalAttemptBoundary', 'context/PreparationReplayFence', 'accounting/SpendBudget']:
         whole(base + name + '.kt')
     whole('core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/UsageMath.kt')
     classes = receipt['test_command'][receipt['test_command'].index('org.junit.runner.JUnitCore') + 1:]
-    for name in ['ResearchRootRuntimeTest', 'ResearchWorkSchedulerTest', 'ResearchCompletionFeasibilityTest']:
+    for name in ['ResearchLiveActivityTest', 'ResearchRootRuntimeTest', 'ResearchWorkSchedulerTest', 'ResearchCompletionFeasibilityTest']:
         whole(tests + 'research/' + name + '.kt')
         classes.append('dev.chungjungsoo.gptmobile.data.research.' + name)
     whole(tests + 'retrieval/RetrievalBudgetTest.kt')

@@ -33,6 +33,27 @@ class ResearchEvidencePersistenceHostTest {
         }
     }
 
+    @Test fun checkpointSeparatesLocalDistinctSourcesFromSharedTurnProgressAcrossRestart() = runBlocking {
+        directory { directory ->
+            val store = ResearchTaskStore(directory)
+            val accepted = task.copy(targetSources = 5)
+            store.accept(accepted, true)
+            val first = snapshot(1)
+            val duplicate = first.sources.single().copy(id = "S2")
+            val captured = first.copy(sources = first.sources + duplicate)
+            store.checkpoint(accepted, "run", "allowed", 1, captured, true)
+            assertEquals(1, store.execution(accepted.rootWorkId, true)?.attempt?.readableSources)
+            val attempt = requireNotNull(store.execution(accepted.rootWorkId, true)).attempt
+            store.checkpoint(accepted, "run", "allowed", 1, captured.copy(updatedAt = 3000), true, attempt.attemptId, attempt.generation) { 3 }
+            store.checkpoint(accepted, "stale", "other", 1, captured, true, "stale", attempt.generation) {
+                error("A stale attempt must not update shared progress")
+            }
+            val reopened = ResearchTaskStore(directory)
+            assertEquals(3, reopened.execution(accepted.rootWorkId, true)?.attempt?.readableSources)
+            assertEquals(1, reopened.manifest(accepted.rootWorkId, true)?.revisions?.last()?.readableSources)
+        }
+    }
+
     @Test fun stageOnlySaveWritesZeroCorpusPagesAndOneNewClaimWritesOnlyThree() = runBlocking {
         directory { directory ->
             val store = ResearchTaskStore(directory)

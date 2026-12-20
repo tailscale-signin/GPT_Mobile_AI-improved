@@ -6,13 +6,28 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.research.ResearchAnalysisSource
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchJournal
+import dev.chungjungsoo.gptmobile.data.research.ResearchModelCoordinator
+import dev.chungjungsoo.gptmobile.data.research.ResearchModelEndpoint
+import dev.chungjungsoo.gptmobile.data.research.ResearchModelReply
+import dev.chungjungsoo.gptmobile.data.research.ResearchModelStage
+import dev.chungjungsoo.gptmobile.data.research.ResearchRootRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntime
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
+import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -825,6 +840,76 @@ class AndroidResearchWorkflowTest {
         assertEquals("Paused for device resources", journal.snapshot?.phase)
         assertEquals(0, result.pagesRead)
         assertEquals(0, calls)
+    }
+
+    @Test fun simultaneousAnalystsRespectRootSlotsAndCommitEachCaptureOnce() = runBlocking {
+        val task = "Research documented request limits"
+        val profile = PlatformV2(uid = "fixture", name = "Fixture", model = "fixture", apiUrl = "https://example.org/v1")
+        for (slots in 1..2) {
+            val policy = ResearchIntelligencePolicy.freeze(ResearchIntelligenceSettings(inferenceSlots = slots), profile, listOf(profile), emptySet(), 1000, "permission", 2)
+            val initial = ResearchRootRecord(
+                chatId = 1,
+                rootWorkId = "1:2",
+                policyDigest = policy.digest(),
+                acceptedAtMillis = policy.acceptedAtMillis,
+                deadlineAtMillis = policy.deadlineAtMillis,
+                budget = RetrievalBudgetSnapshot(cloudLimitMicros = policy.cloudBudgetMicros, pageLimit = policy.pageAttemptLimit, queryLimit = 256, inferenceLimit = 512)
+            )
+            val runtime = ResearchRootRuntime(policy, initial, {}, { 1000 })
+            val journal = object : Journal() {
+                override suspend fun rootRuntime() = runtime
+            }
+            journal.snapshot = ResearchSnapshot(
+                task,
+                questions = listOf("What is the request limit?"),
+                sources = listOf(
+                    ResearchSource("S1", "https://first.org/source", "First", "Read", passage, retrievedAt = System.currentTimeMillis()),
+                    ResearchSource("S2", "https://second.org/source", "Second", "Read", "The second independent research guide places no limits on simultaneous access by readers on the same connection.", retrievedAt = System.currentTimeMillis())
+                )
+            )
+            val rendezvous = CompletableDeferred<Unit>()
+            val active = AtomicInteger()
+            val peak = AtomicInteger()
+            val hosts = mutableListOf<String>()
+            val endpoint = ResearchModelEndpoint("fixture", "fixture", "fixture", false, { true }) { stage, prompt, cap ->
+                if (stage == ResearchModelStage.EXTRACT) {
+                    val host = requireNotNull(currentCoroutineContext()[ResearchAnalysisSource]).host
+                    synchronized(hosts) { hosts += host }
+                    val count = active.incrementAndGet()
+                    peak.updateAndGet { maxOf(it, count) }
+                    if (count == slots) rendezvous.complete(Unit)
+                    withTimeout(3000) { rendezvous.await() }
+                    active.decrementAndGet()
+                    ResearchModelReply("""{"claims":[]}""", "fixture")
+                } else {
+                    ResearchModelReply(model(prompt, cap), "fixture")
+                }
+            }
+            AndroidResearchWorkflow(config(2), emptyList(), ::model, journal, modelCoordinator = ResearchModelCoordinator(listOf(endpoint))).run(task, "parallel")
+            assertEquals(slots, peak.get())
+            assertEquals(listOf("first.org", "second.org"), hosts.sorted())
+            assertEquals(2, requireNotNull(journal.snapshot).extractedSourceVersions.size)
+        }
+    }
+
+    @Test fun archiveAndExplicitLinksRespectTheNewContentScope() = runBlocking {
+        val site = ResearchSource("web", "https://example.org/web", "Web")
+        val paper = ResearchSource("paper", "https://example.org/paper", "Paper", paperId = "paper123")
+        for (scope in listOf(ResearchContentScope.WEB_ONLY, ResearchContentScope.PAPERS_ONLY)) {
+            val journal = object : Journal() {
+                override suspend fun archiveLeads(task: String) = listOf(site, paper)
+            }
+            val settings = config().let { it.copy(deepResearch = it.deepResearch.copy(contentScope = scope, academicSources = true)) }
+            AndroidResearchWorkflow(settings, listOf(reader()), ::model, journal).run("Research documented limits at https://example.org/extra", "archive")
+            val sources = requireNotNull(journal.snapshot).sources
+            if (scope == ResearchContentScope.WEB_ONLY) {
+                assertTrue(sources.any { it.url == site.url })
+                assertTrue(sources.none { it.paperId.isNotBlank() || it.url == paper.url })
+            } else {
+                assertEquals(listOf(paper.paperId), sources.map { it.paperId })
+                assertFalse(sources.single().readable)
+            }
+        }
     }
 
     private val passage = "The research device supports two parallel page requests. This documented limit applies to all ordinary page retrieval operations."

@@ -1190,6 +1190,7 @@ class ChatViewModel @Inject constructor(
         _chatToolConfig.update { config ->
             config.copy(
                 research = research,
+                intelligenceEffort = research?.effortPreset ?: config.intelligenceEffort,
                 github = config.github.takeIf { selection.mode == NewChatType.GITHUB && selected.singleOrNull() == it?.mainProfileUid },
                 combined = null
             )
@@ -1211,10 +1212,12 @@ class ChatViewModel @Inject constructor(
         startupDraftSaveFailure = null
     }
 
-    private fun startupResearchSelection(): dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection =
-        _chatToolConfig.value.research ?: savedStateHandle.get<String>("startupResearchSelection")?.let { saved ->
+    private fun startupResearchSelection(): dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection {
+        val intent = _chatToolConfig.value.research ?: savedStateHandle.get<String>("startupResearchSelection")?.let { saved ->
             runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection>(saved) }.getOrNull()
-        } ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(true, 50, dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY)
+        } ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(scope = dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY)
+        return intent.withEffortPreset(intent.effortPreset ?: if (intent.depth > 0) researchPresetForDepth(intent.depth) else dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED)
+    }
 
     private fun updateStartupSelection(next: StartupChatSelection, lastSelectedUid: String? = null) {
         val previous = _startupSelection.value
@@ -1325,7 +1328,7 @@ class ChatViewModel @Inject constructor(
         return StartupChatSelectionPolicy.blocker(selection, profiles.keys, availableNewChatTypes(features).toSet(), workspaceReady) { uid ->
             val profile = profiles.getValue(uid)
             val research = tools.research ?: return@blocker "Choose your Research options before sending."
-            dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(research, features, uid, !profile.disableAllTools && !profile.disableRemoteTools)
+            dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(research, features, uid, !profile.disableAllTools && !profile.disableRemoteTools)
                 ?.let { reason -> "${profile.name}: $reason" }
         }
     }
@@ -2020,6 +2023,7 @@ class ChatViewModel @Inject constructor(
                             return@launch
                         }
                         if (transcriptWindow.value.end != null) returnToLatest()
+                        pendingResearchContinuation = null
                         attempt.finish("DURABLY_QUEUED")
                         markStartupTurnAccepted(roomId)
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
@@ -2049,6 +2053,7 @@ class ChatViewModel @Inject constructor(
             question.clearText()
             _selectedAttachments.value = emptyList()
             if (transcriptWindow.value.end != null) returnToLatest()
+            pendingResearchContinuation = null
             attempt.finish("SESSION_QUEUED")
             return
         }
@@ -2076,7 +2081,16 @@ class ChatViewModel @Inject constructor(
 
     private fun captureCombinedTools(text: String, priorUsers: List<MessageV2>): ChatMcpToolConfig {
         val tools = _chatToolConfig.value.let { current ->
-            if (dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(text)) current.copy(research = current.research?.copy(researchToggle = false)) else current
+            val selected = current.research ?: featureSettings.value.conversationResearch[_chatRoom.value.id]
+            when {
+                selected == null || !selected.researchToggle || selected.depth <= 0 -> current
+                dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(text) -> current.copy(research = selected.copy(researchToggle = false, continuation = null))
+                else -> {
+                    val effort = selected.effortPreset ?: researchPresetForDepth(selected.depth)
+                    val link = pendingResearchContinuation?.takeIf { it.questionDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(text.trim()) }
+                    current.copy(research = selected.withEffortPreset(effort).copy(continuation = link), intelligenceEffort = effort)
+                }
+            }
         }
         val room = _chatRoom.value
         if (room.conversationMode != ConversationMode.COMBINED) return tools.copy(combined = null)
@@ -2753,6 +2767,10 @@ class ChatViewModel @Inject constructor(
         val needsReview = record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RECONCILE_REQUESTS
         if (needsReview && reviewed?.execution != record) return
         if (!record.attempt.state.terminal && record.attempt.state != dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION) return
+        if (record.requiresFreshDraft(System.currentTimeMillis())) {
+            prepareResearchDraft(record.accepted.taskText, record.accepted.targetSources)
+            return
+        }
         val turn = _groupedMessages.value.userMessages.indexOfFirst { it.id == record.accepted.originatingUserMessageId }
         if (turn < 0 || !pendingResearchRecoveries.add(record.attempt.attemptId)) return
         viewModelScope.launch {
@@ -2989,21 +3007,89 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    // A continuation belongs to one explicit send, never to the permanent conversation defaults.
+    private var pendingResearchContinuation: dev.chungjungsoo.gptmobile.data.model.ResearchContinuation? =
+        savedStateHandle.get<String>("pendingResearchContinuation")?.let { saved ->
+            runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.ResearchContinuation>(saved) }.getOrNull()
+        }
+        set(value) {
+            field = value
+            val room = _chatRoom.value
+            if (value == null || room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) {
+                savedStateHandle.remove<String>("pendingResearchContinuation")
+            } else {
+                savedStateHandle["pendingResearchContinuation"] = kotlinx.serialization.json.Json.encodeToString(value)
+            }
+        }
+
+    internal suspend fun loadResearchReport(rootWorkId: String): dev.chungjungsoo.gptmobile.data.research.SavedResearchReport? {
+        val room = _chatRoom.value
+        val report = researchSessionStore?.reportForDisplay(rootWorkId, room.id, !room.isTemporary) ?: return null
+        return report.takeIf { _chatRoom.value.id == room.id && it.chatId == room.id && it.rootWorkId == rootWorkId }
+    }
+
+    internal fun continueSavedResearch(report: dev.chungjungsoo.gptmobile.data.research.SavedResearchReport) =
+        prepareResearchDraft(report.question, report.snapshot.targetSources, report)
+
+    private fun prepareResearchDraft(prompt: String, target: Int, report: dev.chungjungsoo.gptmobile.data.research.SavedResearchReport? = null) {
+        val room = _chatRoom.value
+        val current = _chatToolConfig.value
+        val draft = question.text.toString()
+        val reason = when {
+            prompt.isBlank() || report != null && !report.receipt.matchesRevision(report.text) -> "This saved report is unavailable."
+            isGenerationBusy() || _sendPreparation.value.isNotEmpty() -> "Finish the current task before continuing a report."
+            draft.isNotBlank() && draft.trim() != prompt.trim() || _selectedAttachments.value.isNotEmpty() -> "Save or clear your draft before continuing a report."
+            current.github != null || room.conversationMode == ConversationMode.GATEWAY -> "Open Research to continue this report."
+            startupDestination && !_startupFirstTurnAccepted.value && !startupCanEdit() -> "Wait for Research to finish loading."
+            else -> null
+        }
+        if (reason != null) {
+            _attachmentNotice.value = reason
+            return
+        }
+        val base = current.research ?: startupResearchSelection()
+        val level = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.firstOrNull {
+            base.withEffortPreset(it).presetSourceTarget == target
+        } ?: base.effortPreset ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
+        val selection = base.withEffortPreset(level).copy(continuation = null)
+        setConversationResearch(selection)
+        pendingResearchContinuation = report?.let {
+            dev.chungjungsoo.gptmobile.data.model.ResearchContinuation(
+                it.id,
+                it.chatId,
+                it.rootWorkId,
+                dev.chungjungsoo.gptmobile.data.research.researchHash(prompt.trim())
+            )
+        }
+        question.edit { replace(0, length, prompt) }
+        _attachmentNotice.value = if (report == null) {
+            "Review your question and send to start a new run with a fresh time limit."
+        } else {
+            "Continue from version ${report.revision}. Review the source target and send to recheck eligible sources. Your original report stays saved."
+        }
+    }
+
     fun setConversationResearch(value: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection) {
         if (startupDestination && !_startupFirstTurnAccepted.value && !startupCanEdit()) return
-        _chatToolConfig.update { it.copy(research = value.normalized()) }
+        val intent = value.normalized().copy(continuation = null)
+        val selectedEffort = intent.effortPreset?.takeIf { intent.researchToggle && intent.depth > 0 }
+        if (selectedEffort != null && selectedEffort != _chatToolConfig.value.intelligenceEffort) {
+            setComposerSettings(selectedEffort, null)
+        }
+        _chatToolConfig.update { it.copy(research = intent, intelligenceEffort = selectedEffort ?: it.intelligenceEffort) }
         if (startupDestination && !_startupFirstTurnAccepted.value) {
-            savedStateHandle["startupResearchSelection"] = kotlinx.serialization.json.Json.encodeToString(value.normalized())
+            savedStateHandle["startupResearchSelection"] = kotlinx.serialization.json.Json.encodeToString(intent)
             refreshStartupNotice()
         }
         val id = _chatRoom.value.id
         if (!value.researchToggle || value.depth <= 0) {
+            pendingResearchContinuation = null
             researchSessionStore?.sessions?.value?.values?.filter { it.chatId == id && !it.snapshot.complete }?.forEach { researchSessionStore?.stop(it.runId) }
         }
-        if (id <= 0) return
+        if (id <= 0 || _chatRoom.value.isTemporary) return
         viewModelScope.launch {
             conversationDelegationMutex.withLock {
-                settingRepository.mutateFeatureSettings { latest -> latest.copy(conversationResearch = latest.conversationResearch + (id to value.normalized())) }
+                settingRepository.mutateFeatureSettings { latest -> latest.copy(conversationResearch = latest.conversationResearch + (id to intent)) }
             }
         }
     }
@@ -3011,12 +3097,13 @@ class ChatViewModel @Inject constructor(
     fun grantAcademicResearch(profileUid: String, includePapers: Boolean = true) {
         viewModelScope.launch {
             conversationDelegationMutex.withLock {
-                settingRepository.mutateFeatureSettings { latest ->
+                val updated = settingRepository.mutateFeatureSettings { latest ->
                     val granted = latest.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH, true)
                         .withProfileToolPluginEnabled(profileUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH, true)
                     val behavior = granted.profileBehavior[profileUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
                     granted.copy(profileBehavior = granted.profileBehavior + (profileUid to behavior.copy(researchEnabledOverride = true, academicSourcesAllowed = if (includePapers) true else behavior.academicSourcesAllowed)))
                 }
+                if (startupDestination && !_startupFirstTurnAccepted.value) refreshStartupNotice(updated)
             }
         }
     }
@@ -3059,7 +3146,12 @@ class ChatViewModel @Inject constructor(
         effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
     ) {
         if (!composerIntelligenceOwnerMatches(owner)) return
-        setComposerSettings(effort, null)
+        val research = _chatToolConfig.value.research
+        if (research != null && research.researchToggle && research.depth > 0) {
+            setConversationResearch(research.withEffortPreset(effort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED))
+        } else {
+            setComposerSettings(effort, null)
+        }
     }
 
     internal fun applyComposerAnswerDetail(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail?) {
@@ -5176,7 +5268,25 @@ class ChatViewModel @Inject constructor(
                             val originalMessageId = recoveryTask?.sourceMessageId ?: persisted.userMessage.id
                             val taskText = recoveryTask?.originalRequest ?: persisted.userMessage.content
                             val acceptedResearch = dispatchTools.combined?.requested?.acceptedResearch
-                            val acceptedFeatures = featureSettings.value
+                            val selectedResearch = dispatchTools.research?.takeIf { it.researchToggle && it.effortPreset != null }?.copy(continuation = null)
+                            val acceptedFeatures = if (selectedResearch != null && !persisted.chatRoom.isTemporary) {
+                                // The live paper permission check reads persisted preferences. Wait for the
+                                // editor write and never roll back newer settings for a queued request.
+                                conversationDelegationMutex.withLock {
+                                    val roomId = persisted.chatRoom.id
+                                    val latest = settingRepository.getFeatureSettings()
+                                    val saved = latest.conversationResearch[roomId]
+                                    if (_chatToolConfig.value.research == selectedResearch && (saved == null || saved.effortPreset == null && saved.researchToggle && saved.depth > 0)) {
+                                        settingRepository.mutateFeatureSettings { live ->
+                                            if (live.conversationResearch[roomId] == saved) live.copy(conversationResearch = live.conversationResearch + (roomId to selectedResearch)) else live
+                                        }
+                                    } else {
+                                        latest
+                                    }
+                                }
+                            } else {
+                                featureSettings.value
+                            }
                             val researchSettings = (dispatchTools.research ?: acceptedFeatures.conversationResearch[persisted.chatRoom.id])?.normalized()
                             val rootWorkId = "${persisted.chatRoom.id}:$originalMessageId"
                             val persistentResearch = !persisted.chatRoom.isTemporary
@@ -5443,6 +5553,7 @@ class ChatViewModel @Inject constructor(
         updateSendPreparation(SendPreparation.TURN_SAVE, true)
         completeChat(
             onSaved = {
+                if (clearComposer) pendingResearchContinuation = null
                 if (clearComposer && _voiceAdmission.value?.requestId != attempt.requestId) {
                     if (question.text.toString() == questionText) question.clearText()
                     attachments.forEach { it.preparedFilePath?.let(AttachmentPayloadCache::remove) }
@@ -5678,10 +5789,17 @@ class ChatViewModel @Inject constructor(
                     room.isTemporary,
                     savedStateHandle.get<String>("draftIntelligenceEffort")
                 )
+                val editableResearch = features.conversationResearch[room.id]?.let { saved ->
+                    if (saved.researchToggle && saved.depth > 0) {
+                        saved.withEffortPreset(saved.effortPreset ?: researchPresetForDepth(saved.depth)).copy(continuation = null)
+                    } else {
+                        saved
+                    }
+                }
                 it.copy(
                     delegation = features.conversationDelegation[room.id],
                     reasoning = features.conversationReasoning[room.id],
-                    intelligenceEffort = restoredEffort,
+                    intelligenceEffort = editableResearch?.takeIf { it.researchToggle && it.depth > 0 }?.effortPreset ?: restoredEffort,
                     // Advanced saved overrides survive reload. Automatic length is resolved
                     // when the next turn is accepted; queued runs retain their own snapshot.
                     answerDetail = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.restoreAnswerDetail(
@@ -5690,7 +5808,7 @@ class ChatViewModel @Inject constructor(
                         room.isTemporary,
                         savedStateHandle.get<String>("draftAnswerDetail")
                     ),
-                    research = features.conversationResearch[room.id],
+                    research = editableResearch,
                     // A GitHub conversation retains the user's ordinary tool selection.
                     // Live profile, connection and per-tool policy still control dispatch.
                     github = workspace

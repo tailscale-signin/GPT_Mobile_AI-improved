@@ -48,7 +48,7 @@ class ResearchStartupReconciler @Inject constructor(
         }
         if (related.any { it.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_REMOTE_JOB, "STOPPING") }) return
         val retained = store.exportTurn(accepted.chatId, setOf(accepted.rootWorkId))
-        val readable = retained.flatMap { it.snapshot.sources }.filter { it.readable }.distinctBy { source -> source.equivalenceGroup.ifBlank { source.canonicalUrl.ifBlank { source.url } } }.size
+        val readable = retained.flatMap { it.snapshot.sources }.readableWorkCount()
         val currentMessages = related.mapNotNull { run ->
             messages.recoveryMessage(run.assistantMessageId)?.takeIf { it.currentRunId == run.runId && it.ownershipFence == run.ownershipFence }?.let { run to it }
         }
@@ -56,8 +56,25 @@ class ResearchStartupReconciler @Inject constructor(
         val deliveries = currentMessages.filter { (run, _) ->
             !combined || run.synthesisKey != null || CombinedAcceptedTurn.context(run.synthesisSnapshot)?.role?.finalization == true
         }
-        val complete = deliveries.firstNotNullOfOrNull { (run, message) -> delivery(run, message, complete = true) }.takeIf { readable > 0 }
-        val partial = deliveries.firstNotNullOfOrNull { (run, message) -> delivery(run, message, complete = false) }.takeIf { readable > 0 }
+        val delivered = deliveries.firstNotNullOfOrNull { (run, message) -> delivery(run, message, complete = true) }.takeIf { readable > 0 }
+        // A crash between attachment and settlement must not promote a short or unverified
+        // report to Completed. Apply the same accepted-goal gates as live delivery.
+        val policy = accepted.researchIntelligencePolicyJson?.let(ResearchIntelligencePolicy::decode)
+            ?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
+        val complete = delivered?.takeIf {
+            if (policy == null) return@takeIf true
+            val projections = retained.map { store.deliveryProjection(accepted.chatId, accepted.rootWorkId, it.snapshot) }
+            val aggregate = projections.lastOrNull()?.let { mergeResearchSnapshots(projections.dropLast(1), it) }
+            assessResearchCompletion(
+                aggregate,
+                accepted.targetSources,
+                policy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT,
+                reportAccepted = true,
+                reportAttached = true,
+                automaticSourceGoal = policy.automaticEffortFor(accepted.taskText) != null
+            ).complete
+        }
+        val partial = delivered ?: deliveries.firstNotNullOfOrNull { (run, message) -> delivery(run, message, complete = false) }.takeIf { readable > 0 }
         val allBlocked = related.isNotEmpty() &&
             currentMessages.size == related.size &&
             currentMessages.all { (run, message) ->

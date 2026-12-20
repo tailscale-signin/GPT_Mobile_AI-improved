@@ -118,6 +118,8 @@ fun ChatModelDialog(
     usesDefaultDelegation: Boolean = true,
     researchSelection: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection = dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(),
     researchUnlockReason: String? = "Research is off",
+    researchProfiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(),
+    researchDefaults: dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings? = null,
     researchEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
     academicGateways: Map<String, String> = emptyMap(),
     onResearchChanged: (dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection) -> Unit = {},
@@ -460,7 +462,7 @@ fun ChatModelDialog(
                                 onCheckedChange = onWebSearchToolsChanged
                             )
                         }
-                        MultiSearchResearchPanel(researchSelection, delegationSettings, researchUnlockReason, academicGateways, onResearchChanged, onAcademicConsent, onSaveResearchDefault, researchEffort)
+                        MultiSearchResearchPanel(researchSelection, delegationSettings, researchUnlockReason, academicGateways, onResearchChanged, onAcademicConsent, onSaveResearchDefault, researchEffort, researchProfiles, researchDefaults)
                         var showConnectedTools by rememberSaveable { mutableStateOf(false) }
                         FilledTonalButton(onClick = { showConnectedTools = !showConnectedTools }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                             Icon(Icons.Rounded.Hub, null)

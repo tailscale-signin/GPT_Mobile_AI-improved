@@ -380,7 +380,7 @@ private fun StartupModeCard(
 }
 
 @Composable
-private fun StartupProfileDropdown(
+internal fun StartupProfileDropdown(
     mode: NewChatType,
     profiles: List<PlatformV2>,
     selectedProfileUids: List<String>,

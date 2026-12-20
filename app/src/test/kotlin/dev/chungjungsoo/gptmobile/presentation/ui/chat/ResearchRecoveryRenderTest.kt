@@ -58,7 +58,7 @@ class ResearchRecoveryRenderTest {
             phase = "Writing report",
             targetSources = 12,
             sources = listOf(source),
-            claims = listOf(ResearchClaim("Enrollment", "S1", source.passage, exactQuoteVerified = true, reviewedSourceVersion = capturedResearchVersion(source)))
+            claims = listOf(ResearchClaim("Enrollment", "S1", source.passage, verdict = "Supported", exactQuoteVerified = true, reviewedSourceVersion = capturedResearchVersion(source), reviewInvocationId = "review"))
         )
         var writing by mutableStateOf(false)
         val recovery = mutableListOf<String>()

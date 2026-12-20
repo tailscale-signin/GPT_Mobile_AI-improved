@@ -150,7 +150,12 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         val messageId = if (intent.hasExtra(EXTRA_TARGET_MESSAGE_ID)) intent.getIntExtra(EXTRA_TARGET_MESSAGE_ID, -1) else intent.getStringExtra("message_id")?.toIntOrNull() ?: -1
         if (chatId <= 0) return
         var route = "chat_room/$chatId"
-        if (messageId > 0) route += "?targetMessageId=$messageId"
+        if (messageId > 0) {
+            route += "?targetMessageId=$messageId"
+            intent.getStringExtra(EXTRA_RESEARCH_REPORT_ID)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let {
+                route += "&researchReportId=$it"
+            }
+        }
         intent.getStringExtra("incomingShare")?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) }?.let { route += (if ('?' in route) "&" else "?") + "incomingShare=$it" }
         mainViewModel.enqueueNavigation(route, eventId)
     }
@@ -160,7 +165,9 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 mainViewModel.pendingNavigation.collect { events ->
                     events.firstOrNull()?.let { event ->
-                        navigate(event.substringAfter('|')) { launchSingleTop = true }
+                        val route = event.substringAfter('|')
+                        // A notification for another report needs its own SavedStateHandle and message owner.
+                        navigate(route) { launchSingleTop = "&researchReportId=" !in route }
                         mainViewModel.consumeNavigation(event)
                     }
                 }
@@ -248,6 +255,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         const val EXTRA_NOTIFICATION_EVENT_ID = "notificationEventId"
         const val EXTRA_CHAT_ROOM_ID = "chatRoomId"
         const val EXTRA_TARGET_MESSAGE_ID = "targetMessageId"
+        const val EXTRA_RESEARCH_REPORT_ID = "researchReportId"
         private const val OAUTH_LAUNCH_DEBOUNCE_MS = 1000L
     }
 }

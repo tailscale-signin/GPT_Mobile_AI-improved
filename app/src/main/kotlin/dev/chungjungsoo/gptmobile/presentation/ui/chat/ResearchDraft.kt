@@ -1,0 +1,45 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
+import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
+import dev.chungjungsoo.gptmobile.data.research.ResearchNextAction
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.RetrievalProfileItem
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.retrievalProfileChoices
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.retrievalProfileIssue
+import kotlin.math.roundToInt
+
+/** Legacy slider values snap to the nearest stop only when editing a new task. */
+internal fun researchPresetForDepth(depth: Int): IntelligenceEffort =
+    IntelligenceEffort.fromSlider((depth.coerceIn(1, 100) / 25f).roundToInt())
+
+internal fun MultiSearchResearchSelection.forResearchEditor(fallback: IntelligenceEffort? = null) =
+    withEffortPreset(effortPreset ?: fallback ?: researchPresetForDepth(depth)).copy(researchToggle = researchToggle)
+
+internal fun researchProfileChoices(profiles: List<PlatformV2>) =
+    retrievalProfileChoices(profiles.map { RetrievalProfileItem(it.uid, it.name, it.model, it.enabled) }, allowNone = false)
+
+/** The button and keyboard shortcut must enforce the same profile eligibility. */
+internal fun ResearchIntelligenceSettings.researchRouteIssue(profiles: List<PlatformV2>): String? =
+    if (supported) retrievalProfileIssue(defaultProfile, researchProfileChoices(profiles)) else "Update the app to use these research settings."
+
+/** A stopped scheduler cannot be reopened. Preserve delivery-only and reconciliation actions. */
+internal fun ResearchExecutionRecord.requiresFreshDraft(now: Long): Boolean {
+    if (!attempt.state.terminal ||
+        attempt.state == ResearchAttemptState.COMPLETED ||
+        attempt.nextAction == ResearchNextAction.RECONCILE_REQUESTS
+    ) {
+        return false
+    }
+    val policy = accepted.researchIntelligencePolicyJson?.let { runCatching { ResearchIntelligencePolicy.decode(it) }.getOrNull() }
+    return policy?.enabled == true &&
+        (
+            attempt.state == ResearchAttemptState.CANCELLED ||
+                attempt.nextAction != ResearchNextAction.RETRY_DELIVERY &&
+                now >= policy.deadlineAtMillis
+            )
+}

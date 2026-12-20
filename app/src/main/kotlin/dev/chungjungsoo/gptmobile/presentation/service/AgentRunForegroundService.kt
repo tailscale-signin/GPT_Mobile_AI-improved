@@ -20,25 +20,36 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.research.ResearchBackgroundRuns
+import dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle
+import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
 import dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker
+import dev.chungjungsoo.gptmobile.presentation.StartupDependencies
 import dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class AgentRunForegroundService : Service() {
@@ -65,9 +76,9 @@ class AgentRunForegroundService : Service() {
     private var stopReason = "SERVICE_DESTROYED_WITHOUT_STOP_RECEIPT"
     private var wasActive = false
     private var isForeground = false
-    private var lastActiveProfileUid: String? = null
+    private var lastOrdinaryRun: ActiveAgentRun? = null
     private var lastActiveChatId: Int? = null
-    private var lastAssistantMessageId: Int? = null
+    private var lastProgressMessageId: Int? = null
     private var lastNotificationUpdateTime = 0L
     private var lastNotificationText: String? = null
 
@@ -104,11 +115,8 @@ class AgentRunForegroundService : Service() {
                 .collect { (isActive, _, runs) ->
                     if (isActive) {
                         idleStopJob?.cancel()
-                        runs.firstOrNull()?.let {
-                            lastActiveProfileUid = it.profileUid
-                            lastActiveChatId = it.chatId
-                            lastAssistantMessageId = it.assistantMessageId
-                        }
+                        // Research finalizes per accepted root. Do not also alert on service idle.
+                        runs.firstOrNull { it.researchRootWorkId == null }?.let { lastOrdinaryRun = it }
                         updateNotification(runs)
                         wasActive = true
                     } else {
@@ -122,7 +130,7 @@ class AgentRunForegroundService : Service() {
         latestStartId = startId
         idleStopJob?.cancel()
         // Re-promote an existing instance if a previous run was stopping.
-        updateNotification(emptyList())
+        updateNotification(agentRunCoordinator.activeRuns.value.values.toList())
         AppLogRecorder.record("AgentService", "START_DELIVERED · serviceId=$serviceInstanceId · startId=$startId · activeRunIds=${agentRunCoordinator.activeRuns.value.keys.joinToString(",")} · elapsedMs=${SystemClock.elapsedRealtime()}")
         if (activeRunsJob == null) observeActiveRuns()
         if (intent?.action == ACTION_CANCEL_ALL) {
@@ -150,7 +158,7 @@ class AgentRunForegroundService : Service() {
             if (stopSelfResult(startId)) {
                 ServiceCompat.stopForeground(this@AgentRunForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 isForeground = false
-                promoted.set(false)
+                promoted.value = false
                 if (stopReason !in setOf("USER_CANCEL_ALL", "PLATFORM_TIMEOUT")) stopReason = if (wasActive) "ACTIVE_RUNS_SETTLED" else "NO_ACTIVE_RUN_OBSERVED"
                 AppLogRecorder.record("AgentService", "STOPPED · serviceId=$serviceInstanceId · startId=$startId · reason=$stopReason · lifetimeMs=${SystemClock.elapsedRealtime() - createdAtMs} · activeRunCount=0 · providerOutcome=SEE_RUN_RECEIPTS")
             }
@@ -167,7 +175,7 @@ class AgentRunForegroundService : Service() {
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         isForeground = false
-        promoted.set(false)
+        promoted.value = false
         stopSelf()
     }
 
@@ -175,7 +183,7 @@ class AgentRunForegroundService : Service() {
 
     override fun onDestroy() {
         AppLogRecorder.record("AgentService", "SERVICE_DESTROYED · serviceId=$serviceInstanceId · reason=$stopReason · activeRunIds=${agentRunCoordinator.activeRuns.value.keys.joinToString(",")} · lifetimeMs=${SystemClock.elapsedRealtime() - createdAtMs}")
-        promoted.set(false)
+        promoted.value = false
         activeRunsJob?.cancel()
         serviceScope.cancel()
         releaseWakeLock()
@@ -208,11 +216,15 @@ class AgentRunForegroundService : Service() {
         val contentText = resolveNotificationContentText(this, activeRuns)
         val now = SystemClock.uptimeMillis()
 
-        // Batch notifications: suppress identical text within throttle window to save battery
-        if (isForeground && contentText == lastNotificationText && (now - lastNotificationUpdateTime < NOTIFICATION_THROTTLE_MS)) {
+        // Several tasks can have identical status text. A handoff must immediately retarget the tap.
+        val target = activeRuns.firstOrNull()
+        val sameTarget = target?.chatId == lastActiveChatId && target?.assistantMessageId == lastProgressMessageId
+        if (isForeground && sameTarget && contentText == lastNotificationText && (now - lastNotificationUpdateTime < NOTIFICATION_THROTTLE_MS)) {
             return
         }
 
+        lastActiveChatId = target?.chatId
+        lastProgressMessageId = target?.assistantMessageId
         lastNotificationText = contentText
         lastNotificationUpdateTime = now
 
@@ -225,7 +237,7 @@ class AgentRunForegroundService : Service() {
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
             )
             isForeground = true
-            promoted.set(true)
+            promoted.value = true
             AppLogRecorder.record("AgentService", "FOREGROUND_ENTERED · elapsedMs=${SystemClock.elapsedRealtime()}")
         } else {
             val manager = getSystemService(NotificationManager::class.java)
@@ -235,7 +247,7 @@ class AgentRunForegroundService : Service() {
 
     private fun buildNotification(contentText: String, activeRuns: List<ActiveAgentRun>): Notification {
         // Use the new fancy AI notification icon
-        val openApp = buildOpenAppPendingIntent(1, lastActiveChatId)
+        val openApp = buildOpenAppPendingIntent(1, lastActiveChatId, lastProgressMessageId)
 
         val cancelIntent = Intent(this, AgentRunForegroundService::class.java).apply {
             action = ACTION_CANCEL_ALL
@@ -282,17 +294,21 @@ class AgentRunForegroundService : Service() {
     }
 
     private suspend fun showCompletionNotification() {
+        val ordinary = lastOrdinaryRun ?: return
+        lastOrdinaryRun = null
         val features = runCatching { settingRepository.getFeatureSettings() }.getOrNull()
         if (features?.responseNotifications == false) return
 
-        val chatId = lastActiveChatId
-        val targetMessageId = lastAssistantMessageId
-        val platformName = lastActiveProfileUid?.let { uid ->
+        val chatId = ordinary.chatId.takeIf { it > 0 }
+        val targetMessageId = ordinary.assistantMessageId
+        val platformName = ordinary.profileUid.let { uid ->
             settingRepository.fetchPlatformV2s().firstOrNull { it.uid == uid }?.name
         }
         val room = chatId?.takeIf { it > 0 }?.let { chatRepository.fetchChatRoom(it) }
         val completedMessage = chatId?.takeIf { it > 0 }?.let { chatRepository.completionMessage(it, targetMessageId) }
 
+        if (targetMessageId != null && completedMessage?.id != targetMessageId) return
+        if (completedMessage?.timeline?.any { it.researchDeliveryReceipt != null } == true) return
         val title = room?.title?.takeIf { it.isNotBlank() }
             ?: platformName?.takeIf { it.isNotBlank() }
                 ?.let { getString(R.string.agent_completion_platform_title, it) }
@@ -364,6 +380,7 @@ class AgentRunForegroundService : Service() {
     ): PendingIntent {
         val openAppIntent = Intent().setClass(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (requestCode == 2) identifier = "reply/$chatId/$targetMessageId"
             if (chatId != null && chatId > 0) {
                 putExtra(MainActivity.EXTRA_CHAT_ROOM_ID, chatId)
                 putExtra(MainActivity.EXTRA_NOTIFICATION_EVENT_ID, java.util.UUID.randomUUID().toString())
@@ -402,7 +419,7 @@ class AgentRunForegroundService : Service() {
     }
 
     companion object {
-        private val promoted = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val promoted = MutableStateFlow(false)
         private const val CHANNEL_ID = "agent_runs"
         private const val COMPLETION_CHANNEL_ID = "agent_completion"
         private const val NOTIFICATION_ID = 8001
@@ -412,13 +429,72 @@ class AgentRunForegroundService : Service() {
         private const val WAKELOCK_TIMEOUT_MS = 60 * 60 * 1000L // 1 hour max safeguard
         private const val NOTIFICATION_THROTTLE_MS = 500L // Throttle notification updates
 
-        fun canStartNow(): Boolean = promoted.get() || !AppForegroundTracker.isBackgrounded
+        internal fun isResearchInBackground(lifecycle: ResearchDispatchLifecycle): Boolean =
+            AppForegroundTracker.isBackgrounded || ResearchBackgroundRuns.wasRequested(lifecycle.rootWorkId, lifecycle.attempt.attemptId)
+
+        internal suspend fun publishResearchCompletion(
+            context: Context,
+            lifecycle: ResearchDispatchLifecycle,
+            settled: ResearchExecutionRecord?,
+            message: MessageV2,
+            checkpoint: String?,
+            chats: ChatRepository,
+            settings: SettingRepository,
+            background: Boolean
+        ) {
+            val root = lifecycle.rootWorkId
+            val attemptId = lifecycle.attempt.attemptId
+            try {
+                if (!lifecycle.persistent || settled == null || settled.accepted.rootWorkId != root) return
+                if (!background) return
+                val target = researchNotificationTarget(settled, attemptId, lifecycle.runId, message.id, checkpoint) ?: return
+                if (message.chatId != target.chatId || !settings.getFeatureSettings().responseNotifications) return
+                val room = chats.fetchChatRoom(target.chatId) ?: return
+                if (room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) return
+                withContext(Dispatchers.IO) { ResearchCompletionNotifications.post(context, target) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Notification failure must not change a committed report or restart a provider call.
+                AppLogRecorder.record("Research", "NOTIFICATION_UNAVAILABLE · ${error.javaClass.simpleName}", "W")
+            } finally {
+                if (settled?.attempt?.state?.terminal == true) ResearchBackgroundRuns.clear(root, attemptId)
+            }
+        }
+
+        fun canStartNow(): Boolean = promoted.value || !AppForegroundTracker.isBackgrounded
+
+        /**
+         * The singleton coordinator owns the running jobs independently of the chat screen.
+         * Do not leave the screen until Android actually promotes this service. A one-off tap
+         * also works with automatic background generation disabled, without changing that setting.
+         */
+        suspend fun requestResearchBackground(context: Context, rootWorkId: String): String? = withContext(Dispatchers.Main.immediate) {
+            val app = context.applicationContext
+            val coordinator = EntryPointAccessors.fromApplication(app, StartupDependencies::class.java).agentRunCoordinator()
+            val attempt = coordinator.activeResearchAttemptId(rootWorkId)
+                ?: return@withContext "Research is no longer active. Check its latest status."
+            try {
+                start(app)
+            } catch (_: RuntimeException) {
+                return@withContext "Android could not start background research. Keep the app open."
+            }
+            if (withTimeoutOrNull(4000) { promoted.first { it } } != true) {
+                return@withContext "Waiting for Android to allow background research. Keep the app open."
+            }
+            ResearchBackgroundRuns.mark(rootWorkId, attempt)
+            if (coordinator.activeResearchAttemptId(rootWorkId) != attempt) {
+                ResearchBackgroundRuns.clear(rootWorkId, attempt)
+                return@withContext "Research changed. Check its latest status."
+            }
+            null
+        }
 
         @androidx.annotation.MainThread
         fun start(context: Context) {
             // Active runs are published before this call. The existing observer updates the
             // notification; a contributor-to-writer handoff must not request a background start.
-            if (promoted.get()) return
+            if (promoted.value) return
             AppLogRecorder.record("AgentService", "START_REQUESTED · elapsedMs=${SystemClock.elapsedRealtime()}")
             ContextCompat.startForegroundService(
                 context,
@@ -441,6 +517,7 @@ internal fun resolveNotificationContentText(context: Context, activeRuns: List<A
     val count = activeRuns.size.coerceAtLeast(1)
     if (activeRuns.size == 1) {
         val singleRun = activeRuns.first()
+        if (singleRun.researchRootWorkId != null) return "Research in progress"
         singleRun.gatewayMessage?.takeIf { it.isNotBlank() }?.let { return it.take(120) }
         singleRun.gatewayStage?.takeIf { it.isNotBlank() }?.let {
             return it.replace('_', ' ').replaceFirstChar(Char::uppercase)

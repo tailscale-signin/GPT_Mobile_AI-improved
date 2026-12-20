@@ -25,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,13 +53,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
-import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
-import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
-import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
+import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.pricing.decimalRate
 import dev.chungjungsoo.gptmobile.data.pricing.priceContextKey
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
@@ -115,7 +112,7 @@ internal fun NewChatProfileScreen(
     val selected by viewModel.selectedUids.collectAsStateWithLifecycle()
     val modelPreparation by viewModel.gatewayModelPreparation.collectAsStateWithLifecycle()
     val primary by viewModel.primaryUid.collectAsStateWithLifecycle()
-    val researchDepth by viewModel.researchDepth.collectAsStateWithLifecycle()
+    val researchPolicy by viewModel.researchOptions.collectAsStateWithLifecycle()
     val creating by viewModel.creating.collectAsStateWithLifecycle()
     val firstMessage by viewModel.firstMessage.collectAsStateWithLifecycle()
     val suggestedMode = remember(firstMessage) { routeForFirstMessage(firstMessage) }
@@ -151,7 +148,6 @@ internal fun NewChatProfileScreen(
     var labelKey by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOpen by rememberSaveable { mutableStateOf(false) }
     var primaryOpen by rememberSaveable { mutableStateOf(false) }
-    var researchExpanded by rememberSaveable { mutableStateOf(false) }
     var detailsUid by rememberSaveable { mutableStateOf<String?>(null) }
     var detailsRoute by rememberSaveable { mutableStateOf<ConfiguredInferenceRoute?>(null) }
     var detailsContext by rememberSaveable { mutableStateOf<String?>(null) }
@@ -176,9 +172,6 @@ internal fun NewChatProfileScreen(
         profiles.filter { it.enabled }.mapTo(mutableSetOf()) { it.uid }
     }
     val currentSelection = remember(selected, availableUids) { selected.filter { it in availableUids } }
-    val researchPolicy = remember(researchDepth) {
-        MultiSearchResearchSelection(researchToggle = true, depth = researchDepth, scope = ResearchContentScope.WEB_ONLY)
-    }
     val baseOrder = remember(profiles, sort, insights) {
         when (sort) {
             ProfileSort.FAVORITES -> orderedChatProfiles(profiles).map { it.second }
@@ -204,7 +197,7 @@ internal fun NewChatProfileScreen(
                 ProfileFilter.FAVORITES -> profile.isFavorite
                 ProfileFilter.LOCAL -> isLocalOrSelfHosted(profile)
                 ProfileFilter.REMOTE -> !isLocalOrSelfHosted(profile)
-                ProfileFilter.RESEARCH -> researchStartBlockReason(
+                ProfileFilter.RESEARCH -> researchReadinessReason(
                     researchPolicy,
                     features,
                     profile.uid,
@@ -343,7 +336,15 @@ internal fun NewChatProfileScreen(
                             )
                         }
                     }
-                    TextButton(onClick = { optionsOpen = true }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_options)) }
+                    TextButton(onClick = { optionsOpen = true }) {
+                        Text(
+                            if (kind == NewChatType.RESEARCH) {
+                                "Research options · ${researchPolicy.presetSourceTarget} sources"
+                            } else {
+                                stringResource(R.string.audit_options)
+                            }
+                        )
+                    }
                 }
             }
         },
@@ -355,8 +356,15 @@ internal fun NewChatProfileScreen(
                     if (kind == NewChatType.RESEARCH && blockers.isNotEmpty()) {
                         Text(blockers.joinToString("\n"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = viewModel::grantWebResearchAccess, enabled = !approvingResearch) { Text("Enable Research plugin globally") }
-                            TextButton(onClick = onManageTools) { Text("Tools & Permissions") }
+                            dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchPermissions(
+                                researchPolicy,
+                                features,
+                                profiles,
+                                currentSelection,
+                                !approvingResearch && !creating,
+                                viewModel::grantResearchAccess,
+                                { onManageTools() }
+                            )
                         }
                     }
                     if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -421,7 +429,7 @@ internal fun NewChatProfileScreen(
                                 val target = remember(rank, research, visible, availableUids, insights, gatewayAvailability, features, researchPolicy, privacySelected, privacyDecisions) {
                                     recommendedChatProfile(rank, visible.filter { it.uid in availableUids }, insights, gatewayAvailability, research, profileAllowed = { !privacySelected || privacyDecisions[it.uid]?.eligible == true }) { profile ->
                                         features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) &&
-                                            researchStartBlockReason(researchPolicy, features, profile.uid, !profile.disableAllTools && !profile.disableRemoteTools) == null
+                                            researchReadinessReason(researchPolicy, features, profile.uid, !profile.disableAllTools && !profile.disableRemoteTools) == null
                                     }
                                 }
                                 TextButton(onClick = {
@@ -544,28 +552,13 @@ internal fun NewChatProfileScreen(
         dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet(onDismissRequest = { optionsOpen = false }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (kind == NewChatType.RESEARCH) {
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_research_depth), color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Web research · Depth " + researchDepth + "% · " + if (combined) "Combined" else "Combined when 2+ are selected",
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            TextButton(onClick = { researchExpanded = !researchExpanded }) {
-                                Text(if (researchExpanded) "Hide research settings" else "Adjust research depth")
-                            }
-                            if (researchExpanded) {
-                                Slider(
-                                    value = researchDepth.toFloat(),
-                                    onValueChange = { viewModel.setResearchDepth(it.toInt()) },
-                                    valueRange = 1f..100f,
-                                    steps = 98
-                                )
-                                Text("Web only until Papers & Studies are explicitly permitted.", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
+                    dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchRunOptions(
+                        selection = researchPolicy,
+                        defaults = features.researchFeature.intelligence,
+                        profiles = profiles,
+                        onChange = viewModel::updateResearchOptions,
+                        enabled = !creating
+                    )
                 } else {
                     Text(
                         when (kind) {

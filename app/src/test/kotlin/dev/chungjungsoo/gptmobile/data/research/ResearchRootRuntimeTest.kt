@@ -17,6 +17,10 @@ import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -35,6 +39,61 @@ class ResearchRootRuntimeTest {
     private fun initial(policy: ResearchIntelligencePolicy) = ResearchRootRecord(chatId = 1, rootWorkId = "1:2", policyDigest = policy.digest(), acceptedAtMillis = policy.acceptedAtMillis, deadlineAtMillis = policy.deadlineAtMillis, budget = RetrievalBudgetSnapshot(cloudLimitMicros = policy.cloudBudgetMicros, pageLimit = policy.pageAttemptLimit, queryLimit = 256, inferenceLimit = 512))
     private fun receipt() = RequestAdmissionReceipt("research-extract", "fixture-v1", RuntimeFingerprint("profile", "fixture", "credential", "fixture", "fixture", "runtime", "template", "allocation"), "permission", 10, 20, 2, 128, CapacityProvenance.DECLARED, TokenMeasurementKind.UTF8_ESTIMATE, true)
     private fun scope(root: ResearchRootRuntime, role: String = "research-extract", local: Boolean = false) = ResearchDispatchScope(root, role) { ResearchPhysicalRoute(local, if (local) null else price) }
+
+    @Test fun liveActivityTracksOnlyAdmittedAttemptsAndStopsDuringBackoff() = runBlocking {
+        val policy = policy()
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { 1000 })
+        val worker = scope(runtime)
+        val workers = ResearchLiveActivity.observe(runtime.rootWorkId)
+        assertTrue(workers.first().isEmpty())
+        try {
+            withContext(worker + ResearchAnalysisSource("https://example.org/report?secret=123")) {
+                PhysicalAttemptBoundary.dispatch(receipt())
+                assertEquals(ResearchWorkerActivity(ResearchWorkerRole.ANALYST, "example.org"), workers.first().single())
+                worker.backoff()
+                assertTrue(workers.first().isEmpty())
+                PhysicalAttemptBoundary.dispatch(receipt())
+                assertEquals(1, workers.first().size)
+            }
+        } finally {
+            worker.finish()
+        }
+        assertTrue(workers.first().isEmpty())
+    }
+
+    @Test fun acceptedDeadlineCancelsInFlightWorkAfterRetainingEarlierProgress() = runBlocking {
+        val policy = policy()
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { policy.deadlineAtMillis - 100 })
+        var cleaned = false
+        val busy = flow {
+            try {
+                emit("saved")
+                awaitCancellation()
+            } finally {
+                cleaned = true
+            }
+        }
+        val results = runtime.limitToDeadline(busy, { false }) { if (cleaned) "expired" else "cleanup pending" }.toList()
+        assertEquals(listOf("saved", "expired"), results)
+    }
+
+    @Test fun acceptedDeadlineNeverRenewsOrRestartsAnExpiredRequest() = runBlocking {
+        val policy = policy()
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { policy.deadlineAtMillis })
+        val expired = runtime.limitToDeadline(flow { emit("unexpected dispatch") }, { false }) { "expired" }
+        assertEquals(listOf("expired"), expired.toList())
+    }
+
+    @Test fun deliveredPartialReportStopsTheProducerWithoutAnExtraTimeoutEvent() = runBlocking {
+        val policy = policy()
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { 1000L })
+        val report = flow {
+            emit("partial")
+            emit("done")
+            fail("Producer continued after publishing a terminal event")
+        }
+        assertEquals(listOf("partial", "done"), runtime.limitToDeadline(report, { it == "done" }) { "expired" }.toList())
+    }
 
     @Test fun workerReviewerAndWriterShareOneDurableCloudCap() = runBlocking {
         val policy = policy(64).copy(reviewRequirement = ResearchReviewRequirement.REQUIRED_INDEPENDENT)

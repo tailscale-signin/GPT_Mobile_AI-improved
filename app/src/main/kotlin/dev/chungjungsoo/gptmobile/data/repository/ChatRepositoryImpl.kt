@@ -5279,13 +5279,19 @@ class ChatRepositoryImpl(
         recordEffectiveSourcePolicy(input, runFeatures, toolPreparation.resolvedTools, toolBudgetLimits)
         val explicitResearchSelection = chatToolConfig?.research
         val researchBlocked = explicitResearchSelection?.takeIf { it.researchToggle }?.let {
-            dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(it, runFeatures, platform.uid, !platform.disableAllTools && !platform.disableRemoteTools)
+            val networkAllowed = !platform.disableAllTools && !platform.disableRemoteTools
+            if (it.effortPreset != null) {
+                dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(it, runFeatures, platform.uid, networkAllowed)
+            } else {
+                dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(it, runFeatures, platform.uid, networkAllowed)
+            }
         }
         if (!synthesisRun && researchBlocked != null) {
             emit(ApiState.Notice("Research could not start: $researchBlocked. Open this conversation's Research permissions to resolve it.", persistent = true))
             AppLogRecorder.record("Research", "ACQUISITION_SKIPPED · reason=$researchBlocked · executionAttempted=false", "W")
         }
-        val explicitResearch = !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(researchTask) &&
+        val explicitResearch = researchBlocked == null &&
+            !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(researchTask) &&
             !resumeWriterOnly &&
             taskRecovery?.primaryOnly != true &&
             explicitResearchSelection?.let { selection ->
@@ -6894,7 +6900,7 @@ class ChatRepositoryImpl(
                 chatToolConfig?.combined?.requested?.preferredOwnerUid, settingsRevision, authorityRevision, persistent,
                 acceptedPolicyJson = policy,
                 sourceScope = chatToolConfig?.combined?.requested?.acceptedResearch?.contentScope ?: chatToolConfig?.research?.scope?.name ?: research.contentScope.name,
-                targetSources = chatToolConfig?.combined?.requested?.acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: research.customSourceTarget ?: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings.targetForEffort(chatToolConfig?.research?.depth ?: research.effort),
+                targetSources = sourceGoal,
                 requestedModels = chatToolConfig?.combined?.requested?.requestedModels ?: admittedProfiles.associate { it.uid to it.model },
                 researchIntelligencePolicyJson = intelligencePolicy
             )?.let { accepted -> stage?.acceptedTask?.validate(accepted) }

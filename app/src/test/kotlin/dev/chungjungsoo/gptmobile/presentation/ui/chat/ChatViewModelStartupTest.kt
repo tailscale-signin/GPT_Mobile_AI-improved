@@ -219,6 +219,65 @@ class ChatViewModelStartupTest {
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
+    @Test fun researchStartupLinksDepthAndSourcesWithoutDispatchingOrChangingTheClock() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH
+        val enabled = features.withToolPluginEnabled(plugin, true).withProfileToolPluginEnabled("profile-1", plugin, true)
+        val model = createViewModel(chatId = 0, startup = true, testFeatures = enabled)
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+        }
+        model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH)
+        val initial = requireNotNull(model.chatToolConfig.value.research)
+        assertEquals(10, initial.presetSourceTarget)
+        val customClock = dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings(wallDeadlineSeconds = 1200).explicit()
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.forEachIndexed { index, effort ->
+            model.setConversationResearch(initial.copy(intelligence = customClock).withEffortPreset(effort))
+            val current = model.chatToolConfig.value
+            val choice = requireNotNull(current.research)
+            assertEquals(effort, current.intelligenceEffort)
+            assertEquals(listOf(2, 5, 10, 30, 100)[index], choice.presetSourceTarget)
+            assertEquals(1200, choice.intelligence?.wallDeadlineSeconds)
+            assertTrue(choice.depth > 0 && choice.researchToggle)
+        }
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun continuingResearchKeepsThePublishedRevisionAndWaitsForExplicitSend() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH
+        val model = createViewModel(chatId = 0, startup = true, testFeatures = features.withToolPluginEnabled(plugin, true))
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+        }
+        model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH)
+        val report = dev.chungjungsoo.gptmobile.data.research.SavedResearchReport(
+            "Compare the memory cost", "8:42", 8, "reader", 2,
+            dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot("Compare the memory cost", targetSources = 30),
+            "Earlier answer",
+            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt(
+                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE,
+                true,
+                "packet",
+                researchHash("Earlier answer")
+            ),
+            123L
+        )
+        model.continueSavedResearch(report.copy(text = "Different revision"))
+        assertTrue(model.question.text.isBlank())
+        model.continueSavedResearch(report)
+        assertEquals(report.question, model.question.text.toString())
+        assertEquals(30, model.chatToolConfig.value.research?.presetSourceTarget)
+        assertEquals(null, model.chatToolConfig.value.research?.continuation)
+        model.question.edit { append(" plus mipmaps") }
+        model.continueSavedResearch(report)
+        assertEquals(report.question + " plus mipmaps", model.question.text.toString())
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
     @Test fun startupRejectsSingleParticipantMultiWithoutOptimisticAcceptance() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(chatId = 0, startup = true)

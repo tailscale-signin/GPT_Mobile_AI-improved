@@ -162,11 +162,11 @@ internal class ResearchTaskStore(private val directory: File) {
         acceptUnlocked(value, persistent)
     }
     suspend fun resume(value: ResearchResumeRequest, persistent: Boolean, currentLegacyPolicyRevision: String? = null) = task(value.rootWorkId) { resumeUnlocked(value, persistent, currentLegacyPolicyRevision) }
-    suspend fun checkpoint(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, persistent: Boolean, expectedAttemptId: String? = null, expectedAttemptGeneration: Long? = null) = task(task.rootWorkId) {
+    suspend fun checkpoint(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, persistent: Boolean, expectedAttemptId: String? = null, expectedAttemptGeneration: Long? = null, committedSourceCount: (() -> Int)? = null) = task(task.rootWorkId) {
         check(!isDeleted(task.chatId)) { "Conversation was deleted" }
         val current = executionUnlocked(task.rootWorkId, persistent)?.attempt
         if (expectedAttemptId != null && (current?.attemptId != expectedAttemptId || current.generation != expectedAttemptGeneration || current.state.terminal)) return@task
-        checkpointUnlocked(task, runId, authority, generation, snapshot, persistent)
+        checkpointUnlocked(task, runId, authority, generation, snapshot, persistent, committedSourceCount)
     }
     suspend fun manifest(root: String, persistent: Boolean) = task(root) { manifestUnlocked(root, persistent) }
     suspend fun retainedEvidence(root: String, authorities: Set<String>, persistent: Boolean) = task(root) { retainedEvidenceUnlocked(root, authorities, persistent) }
@@ -568,12 +568,13 @@ internal class ResearchTaskStore(private val directory: File) {
         return value
     }
 
-    private fun checkpointUnlocked(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, persistent: Boolean) {
+    private fun checkpointUnlocked(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, persistent: Boolean, committedSourceCount: (() -> Int)?) {
         require(snapshot.task == task.taskText) { "RESEARCH_CHECKPOINT_TASK_MISMATCH" }
         val dependencies = snapshot.sources.map { source -> ResearchEvidenceDependency(source.id, source.versionId, researchHash(source.passage), authority, source.publicCapture && source.retrievalReceipt.isNotBlank(), source.engines, (source.providerReceipts + source.retrievalReceipt).filter(String::isNotBlank).distinct(), task.sourceAuthorityRevision) }
         val revision = researchHash(snapshot.sources.joinToString { "${it.id}:${it.versionId}:${researchHash(it.passage)}" } + snapshot.claims.joinToString { "${it.sourceId}:${it.quote}:${it.verdict}" })
         write("checkpoint", "$runId:$authority", json.encodeToString(ResearchTaskCheckpoint(task.taskId, runId, authority, generation, snapshot.phase, revision, dependencies, snapshot.updatedAt)), persistent)
-        retainEvidence(task, runId, authority, generation, snapshot, persistent)
+        val readable = snapshot.sources.readableWorkCount()
+        retainEvidence(task, runId, authority, generation, snapshot, readable, persistent)
         executionUnlocked(task.rootWorkId, persistent)?.let { record ->
             val phase = when {
                 snapshot.phase.contains("search", true) -> ResearchAttemptState.SEARCHING
@@ -583,14 +584,14 @@ internal class ResearchTaskStore(private val directory: File) {
             }
             // Session generation is independently checked by its journal; attempt identity
             // is frozen at dispatch, so old attempts cannot update this projection.
-            val next = record.transition(record.attempt.attemptId, record.attempt.generation, phase, snapshot.updatedAt, checkpointId = runId, evidenceRevision = revision, readableSources = snapshot.sources.count { it.readable })
+            val next = record.transition(record.attempt.attemptId, record.attempt.generation, phase, snapshot.updatedAt, checkpointId = runId, evidenceRevision = revision, readableSources = committedSourceCount?.invoke() ?: readable)
             if (next != record) writeExecution(next, persistent)
         }
     }
 
     private fun manifestUnlocked(root: String, persistent: Boolean): ResearchEvidenceManifest? = read("manifest", root, persistent)?.let { json.decodeFromString(it) }
 
-    private fun retainEvidence(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, persistent: Boolean) {
+    private fun retainEvidence(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, readable: Int, persistent: Boolean) {
         // Keep the journal's bounded page format in a protected filename namespace.
         // Older binaries collect unreferenced .source/.claim/.index/.chunk files;
         // those collectors must not erase a newer task's durable evidence graph.
@@ -611,7 +612,7 @@ internal class ResearchTaskStore(private val directory: File) {
         if (old.revisions.any { it.id == id }) return
         // The immutable page is durable before its manifest pointer can be observed.
         write("evidence", id, encoded, persistent)
-        val entry = ResearchEvidenceRevision(id, runId, authority, generation, snapshot.evidenceRevisionDigest(), snapshot.phase, snapshot.sources.count { it.readable }, snapshot.claims.count { it.exactQuoteVerified && it.verdict != "Unreviewed" }, snapshot.sources.size, snapshot.updatedAt)
+        val entry = ResearchEvidenceRevision(id, runId, authority, generation, snapshot.evidenceRevisionDigest(), snapshot.phase, readable, snapshot.claims.count { it.exactQuoteVerified && it.verdict != "Unreviewed" }, snapshot.sources.size, snapshot.updatedAt)
         write("manifest", task.rootWorkId, json.encodeToString(old.copy(revisions = old.revisions + entry)), persistent)
     }
 

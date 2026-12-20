@@ -17,12 +17,28 @@ LEVELS = ('INSTANT', 'FAST', 'BALANCED', 'DEEP', 'PRO')
 
 def summarize(events):
     runs = defaultdict(dict)
+    conflicts = set()
+    relevant = set()
     for event in events:
         if event.get('runId') and event.get('processSession') and event.get('eventId'):
-            runs[event['runId'], event['processSession']][event['eventId']] = event
+            key = (event['runId'], event['processSession'])
+            event_id = event['eventId']
+            if event.get('kind') in ('INPUT_PERSISTED', 'CACHE_OBSERVATION') and event.get('searchEffort'):
+                relevant.add(key)
+            bucket = runs[key]
+            if event_id in bucket:
+                # Canonical JSON preserves type distinctions lost by Python equality.
+                if json.dumps(bucket[event_id], sort_keys=True, separators=(',', ':')) != json.dumps(
+                        event, sort_keys=True, separators=(',', ':')):
+                    conflicts.add(key)
+            else:
+                bucket[event_id] = event
     samples = {level: [] for level in LEVELS}
     incomplete = 0
-    for group in runs.values():
+    for key, group in runs.items():
+        if key in conflicts and key in relevant:
+            incomplete += 1
+            continue
         rows = list(group.values())
         starts = [r for r in rows if r['kind'] == 'INPUT_PERSISTED' and r.get('searchEffort')]
         ends = [r for r in rows if r['kind'] == 'CACHE_OBSERVATION' and r.get('searchEffort')]

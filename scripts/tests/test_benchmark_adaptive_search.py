@@ -47,3 +47,29 @@ class AdaptiveSearchJournalTest(unittest.TestCase):
         self.assertFalse(over['passed'])
         self.assertEqual(1, over['levels']['INSTANT']['budgetViolations'])
         self.assertFalse(summarize(others)['passed'])
+
+    def test_conflicting_duplicate_events_never_qualify_in_either_order(self):
+        rows = [row for level in LEVELS for row in trial(level)]
+        for index, mutation in ((1, {'monotonicNanos': 101}),
+                                (2, {'successful': False}),
+                                (2, {'fence': 2.0})):
+            changed = dict(rows[index], **mutation)
+            for records in ([changed] + rows, rows + [changed]):
+                with self.subTest(index=index, mutation=mutation, first=records[0] is changed):
+                    report = summarize(records)
+                    self.assertFalse(report['passed'])
+                    self.assertEqual(1, report['incompleteRuns'])
+                    self.assertEqual(0, report['levels']['INSTANT']['trials'])
+                    self.assertEqual(1, report['levels']['PRO']['trials'])
+
+    def test_conflicting_receipt_cannot_disappear_by_replacing_its_kind(self):
+        rows = trial('INSTANT')
+        changed = dict(rows[0], kind='OTHER')
+        changed.pop('searchEffort')
+        # Even when both relevant receipts are overwritten, count the conflict.
+        changed_end = dict(rows[-1], kind='OTHER')
+        changed_end.pop('searchEffort')
+        for records in (rows + [changed, changed_end], [changed, changed_end] + rows):
+            report = summarize(records)
+            self.assertEqual(1, report['incompleteRuns'])
+            self.assertEqual(0, report['levels']['INSTANT']['trials'])

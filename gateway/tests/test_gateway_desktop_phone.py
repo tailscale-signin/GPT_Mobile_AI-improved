@@ -17,6 +17,7 @@ class CanonicalPhoneControlsTests(unittest.TestCase):
         self.transport = transport_fixture.PairedControlTlsTests()
         self.addCleanup(self.transport.doCleanups)
         self.transport.setUp()
+        self.transport.request_timeout = (3, 15)
         self.control = self.transport.control
 
     def command(self, snapshot, **changes):

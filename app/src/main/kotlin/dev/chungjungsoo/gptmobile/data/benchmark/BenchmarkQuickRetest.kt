@@ -254,12 +254,15 @@ internal fun benchmarkQuickRetestSource(
 
 private fun BenchmarkSample.responseSchemaFailure(): Boolean =
     category == "json" &&
-        outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.SKIPPED) ||
+        (
+            outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.SKIPPED) ||
+                outcome == BenchmarkOutcome.PASSED && !readinessPassConsistent()
+            ) ||
         failureCategory in setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "BENCHMARK_SETUP_IDENTITY_CHANGED")
 
-/** A scored visible-answer cutoff disproves the retained workload qualification. */
+/** Confirmed or ambiguous retained cutoff evidence prevents reuse of visible-answer qualification. */
 private fun BenchmarkSample.visibleBudgetQualificationFailed(): Boolean =
-    category == "speed" && (failure?.code ?: failureCategory) == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED
+    category == "speed" && benchmarkAcceptanceOutputCutoff(this) != false
 
 /** Revocation lives on the original observation so deleting a failed retest cannot resurrect it. */
 internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =

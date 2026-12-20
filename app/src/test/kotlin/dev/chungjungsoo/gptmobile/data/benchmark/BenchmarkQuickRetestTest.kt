@@ -174,6 +174,33 @@ class BenchmarkQuickRetestTest {
         assertNull(benchmarkQuickRetestSource(listOf(source(), newer), current().copy(startedAt = 400), plan, 400))
     }
 
+    @Test fun contradictoryScoredGenerationRevokesRetainedSetup() {
+        val original = source()
+        val base = sample(plan.single())
+        val speed = base.copy(category = "speed")
+        val cutoff = BenchmarkRoundMetrics(1, 10, 10, false, "length", true)
+        val invalid = listOf(
+            speed.copy(finishReason = "length"),
+            speed.copy(finishReason = "stop", rounds = listOf(cutoff)),
+            speed.copy(answerTruncated = true),
+            speed.copy(finishReason = " "),
+            base.copy(finishReason = "refusal"),
+            base.copy(providerHttpStatus = 429),
+            base.copy(validation = BenchmarkValidationResult(plan.single().validatorVersion, gradePassed = false)),
+            base.copy(finishReason = "stop", rounds = listOf(cutoff))
+        )
+        for (observation in invalid) {
+            val newer = current().copy(id = "contradictory", finished = true, samples = listOf(observation))
+            assertTrue(newer.invalidatesRetainedSetup())
+            assertNull(benchmarkQuickRetestSource(listOf(original, newer), current().copy(startedAt = 400), plan, 400))
+        }
+        for (observation in listOf(base, speed.copy(finishReason = "stop"), speed.copy(outcome = BenchmarkOutcome.FAILED))) {
+            val newer = current().copy(id = "compatible", finished = true, samples = listOf(observation))
+            assertFalse(newer.invalidatesRetainedSetup())
+            assertNotNull(benchmarkQuickRetestSource(listOf(original, newer), current().copy(startedAt = 400), plan, 400))
+        }
+    }
+
     @Test fun interruptedBeforeFirstReadinessReceiptRevokesOlderSetupProof() {
         val stopped = current().copy(id = "prior-interrupted", finished = true)
         val invalidators = listOf(

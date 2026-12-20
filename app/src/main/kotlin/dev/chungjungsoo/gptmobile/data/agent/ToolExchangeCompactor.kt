@@ -117,11 +117,11 @@ internal object ToolExchangeCompactor {
      */
     fun compactProtocol(exchanges: List<AgentToolExchange>, maxReplayTokens: Int, maxResultTokens: Int): List<AgentToolExchange> {
         if (exchanges.isEmpty()) return exchanges
+        require(protocolPairOwnershipValid(exchanges.map { exchange -> exchange.calls.map { it.callId } to exchange.results.map { it.callId } })) {
+            "Pending protocol must contain unique, nonblank calls and results paired within their original exchange."
+        }
         val calls = exchanges.flatMap { it.calls }
         val results = exchanges.flatMap { it.results }
-        require(calls.map { it.callId }.distinct().size == calls.size && results.map { it.callId }.distinct().size == results.size && results.map { it.callId }.toSet() == calls.map { it.callId }.toSet()) {
-            "Pending protocol must contain unique paired calls and results."
-        }
         if (estimateTokens(exchanges) <= maxReplayTokens) return exchanges
         val grouped = compact(listOf(AgentToolExchange(calls, results)), maxReplayTokens, maxResultTokens).single()
         val projected = grouped.results.associateBy { it.callId }

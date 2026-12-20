@@ -163,9 +163,10 @@ def assess(manifest, events):
                       and end.get('fence') is not None and whole(e.get('monotonicNanos'))
                       and begin <= e['monotonicNanos']]
         visible = bool(draws)
-        if visible:
+        successful = end.get('successful') is True and visible
+        if successful:
             finish = max(finish, min(draws))
-        return actual, end.get('successful') is True and visible, (finish - begin) / 1e6, start.get('capturedAtMillis')
+        return actual, successful, (finish - begin) / 1e6, start.get('capturedAtMillis')
 
     cells = defaultdict(list)
     warm_cells = defaultdict(list)

@@ -100,7 +100,7 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertEqual(29, cell['completed'])
         self.assertEqual(1, cell['measuredFailures'])
         self.assertEqual(2000, cell['p95Ms'])
-        self.assertEqual(100, cell['failureP50Ms'])
+        self.assertAlmostEqual(0.000001, cell['failureP50Ms'])
         self.assertEqual(29, report['warmLookup']['INSTANT']['planned'])
 
     def test_fast_error_cannot_help_latency(self):

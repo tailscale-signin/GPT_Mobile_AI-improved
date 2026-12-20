@@ -196,15 +196,23 @@ def assess(manifest, events):
         if not whole(begin) or not whole(finish) or finish < begin:
             raise ValueError("Missing or reversed duration")
         origin = 'APPLICATION_REPORT' if actual.get('answeredFromCache') else 'MODEL_TEXT'
-        draws = [e['monotonicNanos'] for e in group if e.get('kind') == 'FIRST_VISIBLE_TEXT' and e.get('measured') is True
+        draws = [e for e in group if e.get('kind') == 'FIRST_VISIBLE_TEXT' and e.get('measured') is True
                       and e.get('outputOrigin') == origin and e.get('fence') == end.get('fence')
                       and end.get('fence') is not None and whole(e.get('monotonicNanos'))
                       and begin <= e['monotonicNanos']]
         visible = bool(draws)
         successful = end.get('successful') is True and visible
+        started_at, settled_at = start.get('capturedAtMillis'), end.get('capturedAtMillis')
+        if not whole(started_at) or not whole(settled_at) or settled_at < started_at:
+            raise ValueError('Missing or reversed trial observation interval')
         if successful:
-            finish = max(finish, min(draws))
-        return actual, successful, (finish - begin) / 1e6, start.get('capturedAtMillis')
+            first_visible = min(draws, key=lambda e: e['monotonicNanos'])
+            visible_at = first_visible.get('capturedAtMillis')
+            if not whole(visible_at) or visible_at < started_at:
+                raise ValueError('Missing or reversed visible observation time')
+            finish = max(finish, first_visible['monotonicNanos'])
+            settled_at = max(settled_at, visible_at)
+        return actual, successful, (finish - begin) / 1e6, started_at, settled_at
 
     cells = defaultdict(list)
     warm_cells = defaultdict(list)
@@ -228,11 +236,11 @@ def assess(manifest, events):
         if row.get('appliedEffort') != level or not whole(row.get('contextLimit')) or not row['contextLimit']:
             errors.append('missing_provider_propagation')
         try:
-            actual, success, duration, stamp = read(row.get('runId'), level)
-            if not whole(stamp) or stamp <= last:
+            actual, success, duration, stamp, settled = read(row.get('runId'), level)
+            if stamp <= last:
                 errors.append('unconfirmed_trial_order')
-            else:
-                last = stamp
+            # Even a failed or overlapping trial occupies its observed interval.
+            last = max(last, settled)
             if actual.get('acceptedWorkingContext') != row.get('contextLimit'):
                 errors.append('context_disagreement')
             if success and (actual.get('providerRequestEffort') != level
@@ -266,17 +274,16 @@ def assess(manifest, events):
                     warm_review_errors.add('ungraded_warm_response')
                 elif row['warmCorrect'] is False:
                     warm_review_errors.add('incorrect_warm_response')
-                reused, delivered, warm_duration, when = read(row.get('reuseRunId'), level)
+                reused, delivered, warm_duration, when, warm_settled = read(row.get('reuseRunId'), level)
                 warm_success = (delivered and bool(reused['cacheHits']) and not reused['physicalDispatches']
-                                and whole(when) and when > last
+                                and when > last
                                 and bool((reused.get('evidence') or {}).get('sourceCount')))
                 graded_warm_success = warm_success and row.get('warmCorrect') is True
                 warm_cells[level].append((graded_warm_success, warm_duration))
                 paired_warm[row['repeat']][level] = (row.get('promptDigest'), graded_warm_success, warm_duration)
                 if not warm_success:
                     errors.append('failed_fresh_reuse')
-                elif when > last:
-                    last = when
+                last = max(last, warm_settled)
         except (KeyError, TypeError, ValueError) as error:
             errors.append('trial ' + str(n) + ' ' + str(error))
     if len(environments) != 1 or any(len(v) != 1 for v in prompts.values()):

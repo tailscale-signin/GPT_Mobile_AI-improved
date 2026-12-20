@@ -174,6 +174,39 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertAlmostEqual(0.000001, cell['failureP50Ms'])
         self.assertEqual(29, report['warmLookup']['INSTANT']['planned'])
 
+    def test_trial_order_requires_previous_terminal_and_visible_observation(self):
+        cold = self.event('PRO', 'lookup', 'RUN_TERMINAL')
+        warm = self.event('PRO', 'lookup', 'INPUT_PERSISTED', warm=True)
+        original = cold['capturedAtMillis']
+        cold['capturedAtMillis'] = warm['capturedAtMillis']
+        report = self.assess()
+        self.assertFalse(report['passed'])
+        self.assertIn('failed_fresh_reuse', report['violations'])
+        self.assertEqual(29, report['ip39']['warmLookup']['PRO']['completed'])
+        cold['capturedAtMillis'] = original
+        visible = self.event('PRO', 'lookup', 'FIRST_VISIBLE_TEXT')
+        visible['capturedAtMillis'] = warm['capturedAtMillis']
+        self.assertIn('failed_fresh_reuse', self.assess()['violations'])
+
+    def test_later_cold_trial_cannot_overlap_even_failed_previous_trial(self):
+        first, second = self.manifest['trials'][:2]
+        terminal_run = first.get('reuseRunId', first['runId'])
+        terminal = next(e for e in self.events if e['runId'] == terminal_run
+                        and e['kind'] == 'RUN_TERMINAL')
+        start = next(e for e in self.events if e['runId'] == second['runId']
+                     and e['kind'] == 'INPUT_PERSISTED')
+        terminal.update(capturedAtMillis=start['capturedAtMillis'], successful=False)
+        self.assertIn('unconfirmed_trial_order', self.assess()['violations'])
+
+    def test_reject_missing_or_reversed_trial_observation_interval(self):
+        start = self.event('FAST', 'direct', 'INPUT_PERSISTED')
+        end = self.event('FAST', 'direct', 'RUN_TERMINAL')
+        for stamp in (None, start['capturedAtMillis'] - 1):
+            end['capturedAtMillis'] = stamp
+            report = self.assess()
+            self.assertFalse(report['passed'])
+            self.assertTrue(any('trial observation interval' in v for v in report['violations']))
+
     def test_fast_error_cannot_help_latency(self):
         self.event('INSTANT', 'lookup', 'RUN_TERMINAL').update(successful=False, monotonicNanos=1)
         report = self.assess()

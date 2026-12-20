@@ -126,8 +126,15 @@ class GitHubBoundTransportInstrumentedTest {
             assertEquals(JsonPrimitive(false), normalization["semantic_repair"])
             assertEquals(JsonPrimitive(true), normalization["dispatched"])
             assertEquals(JsonPrimitive("SUCCEEDED"), normalization["outcome"])
-            assertEquals(JsonPrimitive(3), result.executionReceipt?.get("read_requests"))
-            assertEquals(setOf("$root/branches/main", "$root/branches/main/protection", "$root/rules/branches/main"), requests.toSet())
+            // The second branch read fences the policy observations to the same head.
+            // Counting unique endpoints would hide this required physical read.
+            val expectedReads = listOf("$root/branches/main", "$root/branches/main/protection", "$root/rules/branches/main", "$root/branches/main")
+            assertEquals(expectedReads, requests)
+            assertEquals(JsonPrimitive(expectedReads.size), receipt["read_requests"])
+            assertEquals(JsonPrimitive(0), receipt["mutation_requests"])
+            val data = (result.content as ToolResultContent.Json).value.jsonObject.getValue("data").jsonObject
+            assertEquals(JsonPrimitive(head), data["observed_head_sha"])
+            assertEquals(JsonPrimitive("MATCHED"), data["revision_state"])
             val denied = tool.execute(
                 "foreign",
                 buildJsonObject {
@@ -139,13 +146,14 @@ class GitHubBoundTransportInstrumentedTest {
             )
             assertTrue(denied.isError)
             assertFalse(denied.dispatched)
-            assertEquals(3, requests.size)
+            assertEquals(expectedReads, requests)
             evidence(
                 "bound-read",
                 started,
                 requests.size,
                 buildJsonObject {
                     put("repository_bound", true)
+                    put("branch_revision_matched", true)
                     put("foreign_target_dispatched", false)
                 }
             )

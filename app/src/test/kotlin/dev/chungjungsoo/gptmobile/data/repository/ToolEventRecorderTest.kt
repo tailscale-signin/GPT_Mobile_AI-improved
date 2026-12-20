@@ -1552,4 +1552,5 @@ private interface UnusedPolicySnapshotAccess : dev.chungjungsoo.gptmobile.data.d
     override suspend fun removeUnusedPolicies(chatId: Int) = Unit
     override suspend fun rawInsertPolicyRun(run: AgentRun) = Unit
     override suspend fun rawUpsertPolicyRun(run: AgentRun) = Unit
+    override suspend fun blankInterruptedReplies(): List<String> = unused()
 }

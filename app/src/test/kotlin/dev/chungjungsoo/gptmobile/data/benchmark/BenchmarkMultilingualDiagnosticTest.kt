@@ -38,6 +38,7 @@ class BenchmarkMultilingualDiagnosticTest {
         assertNull(benchmarkMultilingualEnumDiagnostic(listOf("JA", "NEIN"), "NO", "NO").first)
         assertTrue(benchmarkMultilingualEnumDiagnostic(listOf("JA", "NEIN"), "NEIN", "nein").first == true)
     }
+
     @Test fun rejectsNoncanonicalCaseAliasesWithoutChangingGrades() {
         val portuguese = BenchmarkIntelligenceQuestion("pt", "multilingual-4", "Multilingual", "Portuguese", "SIM")
         val german = BenchmarkIntelligenceQuestion("de", "multilingual-3", "Multilingual", "German", "NEIN")

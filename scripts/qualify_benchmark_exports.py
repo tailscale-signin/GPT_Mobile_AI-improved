@@ -1781,7 +1781,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
-            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v6",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v7",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v9",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",

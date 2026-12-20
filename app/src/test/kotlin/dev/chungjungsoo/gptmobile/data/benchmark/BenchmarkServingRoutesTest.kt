@@ -136,6 +136,36 @@ class BenchmarkServingRoutesTest {
         }
     }
 
+    @Test fun physicalAttemptCannotBelongToTwoInvocationsEvenWithDistinctGenerations() {
+        val first = timing()
+        for (separate in listOf(false, true)) {
+            for (samePhysical in listOf(false, true)) {
+                for (sameInvocation in listOf(false, true)) {
+                    val second = first.copy(
+                        physicalAttemptIdHash = benchmarkHash(if (samePhysical) "physical-one" else "physical-two"),
+                        invocationIdHash = benchmarkHash(if (sameInvocation) "invocation-one" else "invocation-two"),
+                        requestIdHash = "d".repeat(64),
+                        generationIdHash = "e".repeat(64),
+                        servingRoute = first.servingRoute?.copy(responseIdHash = "e".repeat(64))
+                    )
+                    val rounds = if (separate) {
+                        listOf(round(first), round(second))
+                    } else {
+                        listOf(round().copy(providerTimingObservations = listOf(first, second)))
+                    }
+                    val value = sample(rounds).copy(
+                        physicalRequestIds = if (samePhysical) listOf("physical-one") else listOf("physical-one", "physical-two"),
+                        invocationIds = if (sameInvocation) listOf("invocation-one") else listOf("invocation-one", "invocation-two")
+                    )
+                    val expected = !samePhysical || sameInvocation
+                    assertEquals(expected, benchmarkServingRoutes(value).complete)
+                    assertEquals(!expected, benchmarkServingRoutes(value).contradictory)
+                    assertEquals(expected, benchmarkServingRouteFields(value).containsKey("observedProviderRoute"))
+                }
+            }
+        }
+    }
+
     @Test fun freshCanaryRouteChangesAndContradictionsInvalidateSetupReuse() {
         val original = benchmarkObservedSetupIdentity(listOf(sample()))
         val same = benchmarkObservedSetupIdentity(listOf(sample()))

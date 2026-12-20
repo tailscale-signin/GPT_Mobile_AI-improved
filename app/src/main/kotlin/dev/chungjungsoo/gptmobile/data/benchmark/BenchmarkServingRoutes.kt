@@ -26,12 +26,18 @@ internal fun benchmarkServingRoutes(sample: BenchmarkSample): BenchmarkServingRo
     val expectedInvocations = sample.invocationIds.mapNotNull(::benchmarkRequestIdentityHash).toSet()
     val observedInvocations = linkedSetOf<String>()
     val generationOwners = mutableMapOf<String, Pair<String?, String?>>()
+    val physicalOwners = mutableMapOf<String, String>()
     fun String?.boundHash() = this?.matches(Regex("[a-f0-9]{64}")) == true
     for (round in sample.rounds) {
         val observations = round.providerTimingObservations
         var conflictingGeneration = false
         for (timing in observations) {
             val owner = timing.physicalAttemptIdHash to timing.invocationIdHash
+            val physical = timing.physicalAttemptIdHash
+            val invocation = timing.invocationIdHash
+            if (physical != null && invocation != null && physicalOwners.getOrPut(physical) { invocation } != invocation) {
+                conflictingGeneration = true
+            }
             val generations = listOfNotNull(timing.generationIdHash, timing.servingRoute?.responseIdHash)
             for (generation in generations) {
                 if (generationOwners.getOrPut(generation) { owner } != owner) {

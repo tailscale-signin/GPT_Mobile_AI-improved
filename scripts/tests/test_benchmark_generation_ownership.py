@@ -47,6 +47,21 @@ class BenchmarkGenerationOwnershipTest(unittest.TestCase):
         self.assertFalse(generation_ownership_consistent([
             dict(providerTimingObservations=[self.receipt(("p1", "i1"), [])])]))
 
+    def test_physical_attempt_has_one_invocation_owner_across_rounds(self):
+        for physical in ("p1", "p2"):
+            for invocation in ("i1", "i2"):
+                for separate in (False, True):
+                    for identified in (False, True):
+                        first = self.receipt(("p1", "i1"), "g1", "g1")
+                        second = self.receipt((physical, invocation), "g2" if identified else None)
+                        rounds = [dict(providerTimingObservations=[first, first, second])]
+                        if separate:
+                            rounds = [dict(providerTimingObservations=[first, first]),
+                                      dict(providerTimingObservations=[second])]
+                        with self.subTest(physical=physical, invocation=invocation, separate=separate, identified=identified):
+                            self.assertEqual(physical != "p1" or invocation == "i1",
+                                             generation_ownership_consistent(rounds))
+
 
 if __name__ == "__main__":
     unittest.main()

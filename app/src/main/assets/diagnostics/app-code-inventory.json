@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ea9cf33ac04b1a193b4b75becd532030934ad31f811c79ba81c79ea7d48bbe02",
+  "source_digest": "22a61095ac4e1dc4961e103f1a57cdaccc898f4b733aa5d0b51bb11f02edef9f",
   "file_count": 4179,
-  "indexed_line_count": 747653,
+  "indexed_line_count": 747656,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 515,
-      "indexed_line_count": 98203
+      "indexed_line_count": 98206
     },
     {
       "id": "research",
@@ -9743,8 +9743,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonPreflight.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "6cdb66dce64ea50710ef9a78cb259676da0a6f28a82685e40c4849da7f71a37d",
-      "indexed_lines": 61
+      "sha256": "7e04bad618656446d6ac346930b0a7a442f9d1ef13fc8cfa5dc2559a1560aabc",
+      "indexed_lines": 26
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompoundAnalysis.kt",
@@ -11059,15 +11059,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositorySession.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a481b125567f051ef277fd1ba2bc24880e15fa0589657703965d013ce2741795",
+      "sha256": "f9d975bb5a152928f1e31edf0cc1fa8195e4aed90d0f4c634fd93547ddf2b7ce",
       "indexed_lines": 2865
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "6b86cb5b5d58739b1bd843ea5742fde73993a97ea4c62899fa721f80ce09d7ae",
-      "indexed_lines": 856
+      "sha256": "1dc63d30c0347a0272169474ea17d6e972c0f135e2a1619babe3cb366acff31c",
+      "indexed_lines": 894
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepresentativeScope.kt",

@@ -124,7 +124,7 @@ class GitHubPinnedTreeComparisonTest {
 
     @Test fun bulkRejectionIsTemporaryAndScopedToAnExactPairAndPrincipal() {
         var nanos = 1L
-        val policy = GitHubComparisonPreflight { nanos }
+        val policy = GitHubComparisonRefusals { nanos }
         fun key(account: String = "a", connection: String = "c", conversation: String = "chat", repo: String = "Owner/Repo", from: String = base, to: String = head) =
             policy.identity(account, connection, conversation, repo, from, to)
         policy.rejected(key())
@@ -132,7 +132,7 @@ class GitHubPinnedTreeComparisonTest {
         for (other in listOf(key(account = ""), key(account = "b"), key(connection = "d"), key(conversation = "different"), key(repo = "other/repo"), key(from = left), key(to = right))) {
             assertFalse(policy.recentlyRejected(other))
         }
-        nanos += GitHubComparisonPreflight.TTL_NANOS
+        nanos += GitHubComparisonRefusals.TTL_NANOS
         assertFalse(policy.recentlyRejected(key()))
         policy.rejected(key())
         nanos = 0

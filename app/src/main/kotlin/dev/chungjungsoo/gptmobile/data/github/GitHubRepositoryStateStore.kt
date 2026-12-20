@@ -25,7 +25,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -62,7 +64,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         require(publicationClaimLimit > 0)
         require(protectedCapacityBytes in MAX_PROTECTED_RECORD_BYTES.toLong()..MAX_PROTECTED_BYTES)
     }
-    internal val comparisonPreflight = GitHubComparisonPreflight()
+    internal val comparisonRefusals = GitHubComparisonRefusals()
     private val mutex = Mutex()
     private val directory: File? by lazy(directoryProvider)
     private val values = LinkedHashMap<String, JsonObject>(16, 0.75f, true)
@@ -852,5 +854,41 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         private val CLAIM_KEY = Regex("(?:execution|fixture):[a-f0-9]{64}")
         private const val KEY = "github-repository-state-v1"
         fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).toHexString()
+    }
+}
+
+/**
+ * Process-local scheduling hints. No response, source text or credential is
+ * retained. A hint can only suppress an optional bulk GET. The caller still
+ * obtains the pinned inventory under the current task's authorization.
+ */
+internal class GitHubComparisonRefusals(private val nanos: () -> Long = System::nanoTime) {
+    private val refusals = linkedMapOf<String, Long>()
+
+    fun identity(account: String, connection: String, conversation: String, repository: String, base: String, head: String): String? {
+        if (account.isBlank() || connection.isBlank() || conversation.isBlank()) return null
+        val parts = listOf(account, connection, conversation, repository.lowercase(), base.lowercase(), head.lowercase())
+        return GitHubRepositoryStateStore.digest(JsonArray(parts.map { JsonPrimitive(it) }).toString())
+    }
+
+    @Synchronized
+    fun rejected(key: String?) {
+        if (key == null) return
+        refusals.remove(key)
+        refusals[key] = nanos()
+        if (refusals.size > 64) refusals.remove(refusals.keys.first())
+    }
+
+    @Synchronized
+    fun recentlyRejected(key: String?): Boolean {
+        if (key == null) return false
+        val time = refusals[key] ?: return false
+        if (nanos() - time in 0L until TTL_NANOS) return true
+        refusals.remove(key)
+        return false
+    }
+
+    companion object {
+        const val TTL_NANOS = 600_000_000_000L
     }
 }

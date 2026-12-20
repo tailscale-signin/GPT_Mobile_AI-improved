@@ -639,7 +639,9 @@
     "Bind 500 Engine 20 work items to their observed source and regression targets, keep the benchmark regression evidence and document independent rollback controls.",
     "Reject Gateway distributions missing the comparison service or its required source authorization module.",
     "Skip high-risk bulk patches by file count, projected bytes and recent scoped refusals. Report omitted generated, binary and oversized Gateway details.",
-    "Bind directory counts and omitted partitions to the verified Gateway comparison manifest."
+    "Bind directory counts and omitted partitions to the verified Gateway comparison manifest.",
+    "Keep comparison refusal history within repository state so historical validation tools retain their exact source bindings.",
+    "Refresh the Gateway source manifest after correcting the generated-file rename fixture."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",

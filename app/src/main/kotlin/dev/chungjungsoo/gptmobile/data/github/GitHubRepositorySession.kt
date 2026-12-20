@@ -2747,7 +2747,7 @@ internal class GitHubRepositorySession(
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val comparePath = "$repository/compare/${base.commitSha}...${context.commitSha}?per_page=1&page=1"
         val hint = if (adaptive && includePatches && paired == null) {
-            store.comparisonPreflight.identity(accountId, connectionUid, conversationId, repository, base.commitSha, context.commitSha)
+            store.comparisonRefusals.identity(accountId, connectionUid, conversationId, repository, base.commitSha, context.commitSha)
         } else {
             null
         }
@@ -2756,7 +2756,7 @@ internal class GitHubRepositorySession(
             paired?.complete == false -> "TREE_DISCOVERY_INCOMPLETE"
             paired != null -> "PINNED_TREE_METADATA_ONLY"
             synchronized(oversizedComparisons) { comparePath in oversizedComparisons } -> "GITHUB_RESPONSE_TOO_LARGE"
-            store.comparisonPreflight.recentlyRejected(hint) -> "PRIOR_PATCH_SIZE_REJECTION"
+            store.comparisonRefusals.recentlyRejected(hint) -> "PRIOR_PATCH_SIZE_REJECTION"
             else -> GitHubComparisonPreflight.bulkPatchRisk(changes, before, after)
         }
         // A rejected optional patch response must never discard the exact
@@ -2773,7 +2773,7 @@ internal class GitHubRepositorySession(
                 }
             } catch (failure: GitHubResponseTooLarge) {
                 if (!adaptive) throw failure
-                store.comparisonPreflight.rejected(hint)
+                store.comparisonRefusals.rejected(hint)
                 synchronized(oversizedComparisons) {
                     oversizedComparisons.add(comparePath)
                     if (oversizedComparisons.size > 32) oversizedComparisons.remove(oversizedComparisons.first())

@@ -32,7 +32,7 @@ def main():
     scopes = [
         ([G / "GitHubClaimWindows.kt", G / "GitHubClaimBatches.kt", G / "GitHubCandidateBlocks.kt", BASE / "agent/ReplayUtf8.kt", TEST / "GitHubClaimWindowsTest.kt"], "GitHubClaimWindowsTest", "digest"),
         ([G / "GitHubCheckSummary.kt", TEST / "GitHubCheckSummaryTest.kt"], "GitHubCheckSummaryTest", ""),
-        ([G / "GitHubRepositoryStateStore.kt", G / "GitHubComparisonPreflight.kt", BASE / "agent/ReplayUtf8.kt", BASE / "agent/ReplayJsonBytes.kt", TEST / "GitHubClaimStorageTest.kt"], "GitHubClaimStorageTest", "android"),
+        ([G / "GitHubRepositoryStateStore.kt", BASE / "agent/ReplayUtf8.kt", BASE / "agent/ReplayJsonBytes.kt", TEST / "GitHubClaimStorageTest.kt"], "GitHubClaimStorageTest", "android"),
         ([G / "GitHubDiagnosisLedger.kt", BASE / "agent/ReplayUtf8.kt", TEST / "GitHubDiagnosisLedgerTest.kt"], "GitHubDiagnosisLedgerTest", "digest"),
     ]
     results = []

@@ -107,6 +107,36 @@ class McpOutputContractTest {
         }
     }
 
+    @Test fun providerGatesRejectSubsequentOperationsWithoutInventingAnotherUncertainWrite() = runBlocking {
+        for ((message, code) in listOf("quota exhausted" to "MCP_BACKOFF_ACTIVE", "invalid api key" to "AUTH_REQUIRED")) {
+            withResults(listOf("""{"isError":true,"content":[{"type":"text","text":"$message"}]}""")) { manager, config, methods ->
+                val tool = McpAgentTool(
+                    definition = AgentToolDefinition("mcp__fixture__create_ticket", "Fixture write", buildJsonObject { put("type", "object") }),
+                    authType = ToolConnectionAuthType.NONE,
+                    config = { _, _ -> config },
+                    remoteToolName = "create_ticket",
+                    clientManager = manager
+                )
+                val first = tool.execute("first", JsonObject(emptyMap()))
+                assertTrue(first.dispatched)
+                assertEquals("DISPATCH_OUTCOME_UNKNOWN", first.errorCode)
+                assertEquals(JsonPrimitive(true), first.executionReceipt?.get("requires_reconciliation"))
+                repeat(2) { index ->
+                    val blocked = tool.execute("other-$index", JsonObject(emptyMap()))
+                    assertTrue(blocked.isError)
+                    assertFalse(blocked.dispatched)
+                    assertEquals(code, blocked.errorCode)
+                    assertEquals(JsonPrimitive("LOCAL_CATALOGUE_PRECHECK"), blocked.executionReceipt?.get("dispatch_evidence"))
+                    assertEquals(JsonPrimitive("PRECHECK_REJECTED"), blocked.executionReceipt?.get("execution_state"))
+                    assertEquals(JsonPrimitive(false), blocked.executionReceipt?.get("requires_reconciliation"))
+                    assertEquals(JsonPrimitive(false), blocked.executionReceipt?.get("retryable"))
+                }
+                assertEquals(1, methods.count { it == "tools/list" })
+                assertEquals(1, methods.count { it == "tools/call" })
+            }
+        }
+    }
+
     private suspend fun withResults(
         results: List<String>,
         outputSchema: String? = """{"type":"object","properties":{"ticket_id":{"type":"string"}},"required":["ticket_id"],"additionalProperties":false}""",

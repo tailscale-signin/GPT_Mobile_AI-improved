@@ -5,12 +5,14 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -55,6 +57,73 @@ class AdaptiveWebSearchTest {
         assertTrue(SearchAllowanceFinalization.shouldFinalize(emptyList(), listOf(search, blocked("RETRIEVAL_PAGE_BUDGET_EXHAUSTED"))))
         assertFalse(SearchAllowanceFinalization.shouldFinalize(listOf(search.errorCode), listOf(page.copy(dispatched = true))))
         assertFalse(SearchAllowanceFinalization.shouldFinalize(listOf(search.errorCode), listOf(page, blocked("DNS_FAILED"))))
+    }
+
+    @Test fun onlyCompleteLocalSearchRefusalsPauseTheFacade() = runBlocking {
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition("engine", "Web search", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("No dispatch expected")
+        }
+        val engine = ResolvedAgentTool(tool, "fixture", "Fixture", "web_search", "engine", searchPreflight = { "cooldown" })
+        val search = MultiEngineSearchTool(listOf(engine, engine.copy(connectionUid = "other")))
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 1, 1, 10, 1000)
+        val args = buildJsonObject { put("query", "fixture") }
+        withContext(policy) {
+            val blocked = search.execute("blocked", args)
+            assertEquals("PROVIDER_COOLDOWN", blocked.errorCode)
+            assertEquals(0, policy.usedSearches)
+            assertTrue(SearchAllowanceFinalization.pauseAggregate(listOf(blocked)))
+            val receipt = requireNotNull(blocked.executionReceipt)
+            val measured = blocked.copy(executionReceipt = JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(false)) + ("dispatched" to JsonPrimitive(false))))
+            assertTrue(SearchAllowanceFinalization.pauseAggregate(listOf(measured)))
+            for ((key, value) in listOf(
+                "callId" to JsonPrimitive("other"),
+                "providerCount" to JsonPrimitive(5),
+                "completedProviders" to JsonPrimitive(1),
+                "returnedSources" to JsonPrimitive(1),
+                "requires_reconciliation" to JsonPrimitive(true),
+                "dispatched" to JsonPrimitive(true),
+                "dispatchedAttemptCount" to JsonPrimitive(1)
+            )) {
+                val changed = blocked.copy(executionReceipt = JsonObject(receipt + (key to value)))
+                assertFalse(SearchAllowanceFinalization.pauseAggregate(listOf(changed)))
+            }
+            assertFalse(SearchAllowanceFinalization.pauseAggregate(emptyList()))
+            assertFalse(SearchAllowanceFinalization.pauseAggregate(listOf(blocked, blocked.copy(isError = false))))
+            assertFalse(SearchAllowanceFinalization.pauseAggregate(listOf(blocked.copy(dispatched = true))))
+            assertFalse(SearchAllowanceFinalization.pauseAggregate(listOf(blocked.copy(executionReceipt = null))))
+            assertTrue(policy.reserveSearch())
+            val spent = search.execute("spent", args)
+            assertEquals("SEARCH_EFFORT_EXHAUSTED", spent.errorCode)
+            assertTrue(SearchAllowanceFinalization.pauseAggregate(listOf(spent)))
+            assertTrue(policy.reservePage())
+        }
+    }
+
+    @Test fun aChallengePausesOnlyTheFullyBlockedSelection() = runBlocking {
+        fun engine(name: String, blocked: Boolean): ResolvedAgentTool {
+            val tool = object : AgentTool {
+                override val definition = AgentToolDefinition(
+                    name,
+                    "Web search",
+                    buildJsonObject { put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) }) }
+                )
+                override suspend fun execute(callId: String, arguments: JsonObject) = if (blocked) {
+                    AgentToolResult(callId, ToolResultContent.Text("Challenge"), true, errorCode = "CHALLENGE")
+                } else {
+                    AgentToolResult(callId, ToolResultContent.Text("Title: Captured source\nURL: https://example.org/x\nDescription: Evidence"), false)
+                }
+            }
+            return ResolvedAgentTool(tool, name, name, "web_search", name)
+        }
+        val args = buildJsonObject { put("query", "fixture") }
+        val challenged = engine("challenged", true)
+        val blocked = MultiEngineSearchTool(listOf(challenged)).execute("challenge", args)
+        assertTrue(blocked.dispatched)
+        assertTrue(SearchAllowanceFinalization.pauseAggregate(listOf(blocked)))
+        val partial = MultiEngineSearchTool(listOf(challenged, engine("healthy", false))).execute("mixed", args)
+        assertFalse(partial.isError)
+        assertFalse(SearchAllowanceFinalization.pauseAggregate(listOf(partial)))
     }
 
     @Test fun routingRespectsCooldownPreflightAndFreshRecovery() {

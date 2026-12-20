@@ -12,6 +12,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreparedContextBudgetTest {
+    @Test fun ordinaryWorkingWindowIncludesTheActualReplySafetyAndNextResultAtReportedPressures() {
+        // Prior targets in #4041 and #4095 admitted the initial prompt, then failed during
+        // serialization or replay despite an available larger route window.
+        for ((current, required, output, wire) in listOf(
+            listOf(4096, 4433, 768, 6177),
+            listOf(4096, 1590, 256, 3920),
+            listOf(4096, 4001, 384, 6126),
+            listOf(4096, 4185, 384, 5605),
+            listOf(16384, 5896, 4096, 12278),
+            listOf(4096, 4227, 768, 4227)
+        )) {
+            val window = PreparedContextBudget.ordinaryWindow(current, 32768, required, output, simpleWriter = false, hasTools = true)
+            val next = minOf(8192, window / 8)
+            assertTrue("window=$window wire=$wire", wire + RequestAdmission.estimateSafety(wire.toLong()) + next + output <= window)
+            assertTrue(window in current..32768)
+        }
+    }
+
+    @Test fun workingWindowKeepsSmallRequestsAndHonorsHardCeilingsWithoutIntegerOverflow() {
+        assertEquals(4096, PreparedContextBudget.ordinaryWindow(4096, 16384, 128, 768, simpleWriter = true, hasTools = false))
+        assertEquals(4096, PreparedContextBudget.ordinaryWindow(4096, 4096, 4227, 768, simpleWriter = false, hasTools = true))
+        assertEquals(8192, PreparedContextBudget.ordinaryWindow(4096, 8192, Int.MAX_VALUE, Int.MAX_VALUE, simpleWriter = false, hasTools = true))
+    }
+
     @Test fun engineeringPromptShrinksBeforeTheNextTurnExhaustsTheWindow() {
         assertTrue(PreparedContextBudget.needsCompactEngineeringPrompt(4096, 768, 4227))
         assertTrue(PreparedContextBudget.needsCompactEngineeringPrompt(8273, 768, 6146))

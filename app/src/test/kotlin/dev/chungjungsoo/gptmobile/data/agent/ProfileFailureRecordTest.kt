@@ -671,6 +671,27 @@ class ProfileFailureRecordTest {
         assertEquals(listOf("RETRY_AFTER_CONFIGURATION_CHANGE"), failure.recoveryActions)
     }
 
+    @Test fun upstreamOutageRetainsTheOriginalDeadlineWithoutGrantingReplay() {
+        val deadline = System.currentTimeMillis() + 5000
+        fun record(stage: String, status: Int) = ProfileFailureRecord.fromProvider(
+            "Unexpected response",
+            status.toString(),
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"failed_stage":"$stage","http_status":$status,"dispatched":true,"remote_acceptance":"UNKNOWN","retry_after_ms":5000,"retry_at_ms":$deadline,"retryable":false,"request_replay_allowed":false}"""
+            ) as kotlinx.serialization.json.JsonObject
+        )
+        for (status in listOf(502, 503, 504)) {
+            val outage = record("model_invocation", status)
+            assertEquals("UPSTREAM_UNAVAILABLE", outage.category)
+            assertEquals(deadline, outage.retryAfterMillis)
+            assertEquals(RemoteRequestAcceptance.UNKNOWN, outage.remoteAcceptance)
+            assertFalse(outage.retryAllowed)
+            assertEquals(false, outage.requestReplayAllowed)
+        }
+        assertEquals(null, record("tool_precheck", 503).retryAfterMillis)
+        assertEquals(null, record("model_invocation", 400).retryAfterMillis)
+    }
+
     @Test fun unrelatedToolStatusCannotBecomeAProviderEndpointFailure() {
         val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"tool_precheck","http_status":410,"dispatched":false}""") as kotlinx.serialization.json.JsonObject
         val failure = ProfileFailureRecord.fromProvider("Tool prerequisite missing", "GITHUB_PAGINATION_INCOMPLETE", details)

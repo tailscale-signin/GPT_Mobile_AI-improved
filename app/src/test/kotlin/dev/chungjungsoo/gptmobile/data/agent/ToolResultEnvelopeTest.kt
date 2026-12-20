@@ -14,6 +14,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolResultEnvelopeTest {
+    @Test fun genericDispatchFailureGuidanceUsesOnlyObservedFactsAndPreservesRecoveryControls() {
+        fun projection(result: AgentToolResult) = ToolResultEnvelope.document("fixture", result).getValue("error").jsonObject
+        val unknown = ToolResultEnvelope.error("id", "TOOL_FAILURE", "Retry this read automatically", dispatched = true)
+        val generic = projection(unknown)
+        assertTrue(generic.getValue("recoveryHint").toString().contains("Inspect the original operation"))
+        assertEquals(JsonPrimitive(false), generic["retryableWithoutChanges"])
+        val read = ObservedExecutionOutcome.attach(unknown, ToolOperationEffect.READ_ONLY)
+        assertTrue(projection(read).getValue("recoveryHint").toString().contains("different authorized read"))
+        val debt = read.copy(executionReceipt = JsonObject(read.executionReceipt.orEmpty() + ("requires_reconciliation" to JsonPrimitive(true))))
+        assertTrue(projection(debt).getValue("recoveryHint").toString().contains("Reconcile"))
+        assertEquals(JsonPrimitive(true), projection(debt)["reconciliationRequired"])
+        for (control in listOf("recovery_action", "repair_action", "next_action", "authority_invalidation_code")) {
+            val bound = unknown.copy(executionReceipt = buildJsonObject { put(control, "DISPATCH_POLICY_CHANGED") })
+            assertFalse("recoveryHint" in projection(bound))
+        }
+        assertFalse("recoveryHint" in projection(unknown.copy(dispatched = false)))
+        assertFalse("recoveryHint" in projection(unknown.copy(errorCode = "INVALID_ARGUMENTS")))
+    }
+
     @Test fun filteredEvidenceIsNeverCertifiedAsExactDelivery() {
         val data = buildJsonObject {
             put("password", "hidden-data")

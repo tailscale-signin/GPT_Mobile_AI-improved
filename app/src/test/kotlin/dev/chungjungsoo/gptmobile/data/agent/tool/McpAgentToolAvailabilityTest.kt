@@ -188,7 +188,25 @@ class McpAgentToolAvailabilityTest {
         assertEquals(JsonPrimitive("gptmobile.selected-tool-contract.v1"), result.executionReceipt?.get("selected_catalog_contract")?.jsonObject?.get("schema"))
     }
 
-    private suspend fun executeLive(output: JsonObject): Pair<AgentToolResult, Int> {
+    @Test fun sameTransportFailureRequiresReconciliationOnlyAfterToolCallAdmission() = runBlocking {
+        for (failureAt in listOf("tools/list", "tools/call")) {
+            dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
+            try {
+                val (result, writes) = executeLive(supported, failureAt)
+                val admitted = failureAt == "tools/call"
+                assertEquals(if (admitted) 1 else 0, writes)
+                assertEquals(admitted, result.dispatched)
+                assertEquals(if (admitted) "DISPATCH_OUTCOME_UNKNOWN" else "MCP_CONNECTION_UNAVAILABLE", result.errorCode)
+                assertEquals(JsonPrimitive(admitted), result.executionReceipt?.get("requires_reconciliation"))
+                assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+                if (!admitted) assertFalse(result.content.toString().contains("private-endpoint"))
+            } finally {
+                dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkChanged()
+            }
+        }
+    }
+
+    private suspend fun executeLive(output: JsonObject, failureAt: String? = null): Pair<AgentToolResult, Int> {
         var writes = 0
         val declaration = buildJsonObject {
             put("name", "create_ticket")
@@ -201,11 +219,13 @@ class McpAgentToolAvailabilityTest {
                 val response = when (body["method"]) {
                     JsonPrimitive("server/discover") -> Json.parseToJsonElement("""{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}""").jsonObject
                     JsonPrimitive("tools/list") -> buildJsonObject {
+                        if (failureAt == "tools/list") throw java.net.ConnectException("Connection refused private-endpoint")
                         put("resultType", "complete")
                         put("tools", JsonArray(listOf(declaration)))
                     }
                     JsonPrimitive("tools/call") -> {
                         writes++
+                        if (failureAt == "tools/call") throw java.net.ConnectException("Connection refused private-endpoint")
                         Json.parseToJsonElement("""{"resultType":"complete","content":[],"structuredContent":{"ticket_id":"created-17"}}""").jsonObject
                     }
                     else -> error("Unexpected RPC method")
@@ -233,6 +253,7 @@ class McpAgentToolAvailabilityTest {
                     expectedDeclaration = declaration,
                     selectedContract = buildJsonObject { put("schema", "gptmobile.selected-tool-contract.v1") }
                 )
+                if (failureAt != null) return MeasuredAgentTool(tool).execute("transport", JsonObject(emptyMap())) to writes
                 val result = tool.execute("live-contract", JsonObject(emptyMap()))
                 assertEquals(0, manager.healthSnapshot("fixture").consecutiveFailures)
                 assertEquals(listOf("create_ticket"), manager.peekTools(config).orEmpty().map { it.name })

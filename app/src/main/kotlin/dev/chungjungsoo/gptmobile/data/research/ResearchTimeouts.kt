@@ -74,7 +74,9 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
     @Synchronized fun deadline(host: String, ceiling: Long): Long {
         val limit = ceiling.coerceAtLeast(1)
         val observation = hosts[host.lowercase()] ?: return limit
-        if (observation.successes < 2) return limit
+        // A timeout invalidates the fast-page estimate. Give the next eligible
+        // read (including a half-open probe) the original bounded window.
+        if (observation.successes < 2 || observation.timeouts > 0) return limit
         return (observation.duration * 3 + 1000).coerceIn(minOf(3000, limit), limit)
     }
 
@@ -82,7 +84,8 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
         val key = host.lowercase()
         val old = hosts[key] ?: Observation()
         val duration = elapsed.coerceIn(1, 25_000)
-        save(key, Observation(if (old.successes == 0) duration else (old.duration * 3 + duration) / 4, (old.successes + 1).coerceAtMost(100)))
+        val fresh = old.successes == 0 || old.timeouts > 0
+        save(key, Observation(if (fresh) duration else (old.duration * 3 + duration) / 4, if (fresh) 1 else (old.successes + 1).coerceAtMost(100)))
     }
 
     @Synchronized fun timeout(host: String) {

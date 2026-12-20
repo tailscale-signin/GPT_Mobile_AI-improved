@@ -71,6 +71,23 @@ class IntelligenceResearchPacketTest {
         assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("battery", rows.take(3), 12))
     }
 
+    @Test fun researchReviewKeepsTheCitedRecordAndApplicableCorrectionBeforeUncitedRepetitions() {
+        val rows = listOf(
+            IntelligenceResearchPacket.Observation("Battery study capacity voltage energy duration laboratory testing https://c.example/other", true),
+            IntelligenceResearchPacket.Observation("Battery study estimate 80 https://a.example/original", true),
+            IntelligenceResearchPacket.Observation("Correction: battery study estimate revised to 60 https://b.example/update", true),
+            IntelligenceResearchPacket.Observation("Updated itinerary https://d.example/unrelated", true)
+        )
+        val choice = IntelligenceResearchPacket.select("battery study", rows, 2, "Estimate 80 [source](https://a.example/original)")
+        assertEquals(setOf(1, 2), choice.toSet())
+        assertEquals(listOf(2), IntelligenceResearchPacket.select("battery study", rows, 1, "https://a.example/Original"))
+    }
+
+    @Test fun repeatedFailureTextDoesNotCrowdOutADifferentAcquisitionGap() {
+        val rows = listOf("timed out", "timed out", "payment required").map { IntelligenceResearchPacket.Observation(it, false) }
+        assertEquals(listOf(0, 2), IntelligenceResearchPacket.select("battery study", rows))
+    }
+
     @Test fun unrelatedAndDuplicateReportsDoNotFillRemainingSlots() {
         val rows = listOf(
             IntelligenceResearchPacket.Observation("battery study capacity 60 https://a.example/one", true),

@@ -145,6 +145,7 @@ data class ProfileFailureRecord(
             val providerStatusCode = if (details?.get("failed_stage") in setOf(JsonPrimitive("model_invocation"), JsonPrimitive("provider_generation"), JsonPrimitive("response_stream"))) {
                 when (details?.get("http_status")) {
                     JsonPrimitive(403) -> "ACCESS_FORBIDDEN"
+                    JsonPrimitive(502), JsonPrimitive(503), JsonPrimitive(504) -> "SERVICE_UNAVAILABLE"
                     JsonPrimitive(410) -> "ENDPOINT_RETIRED"
                     else -> null
                 }
@@ -152,7 +153,9 @@ data class ProfileFailureRecord(
                 null
             }
             val retainedCode = retainedProviderCode(errorCode)
-            val code = providerStatusCode?.takeIf { retainedCode == null || retainedCode in setOf("PROVIDER_INVOCATION_FAILED", "PROVIDER_GENERATION_FAILED") }
+            val code = providerStatusCode?.takeIf {
+                retainedCode == null || it != "SERVICE_UNAVAILABLE" && retainedCode in setOf("PROVIDER_INVOCATION_FAILED", "PROVIDER_GENERATION_FAILED")
+            }
                 ?: retainedCode ?: "REQUEST_REJECTED".takeIf { rejectedStatus }
                 ?: "429".takeIf { errorCode == "429" || details?.get("http_status") == JsonPrimitive(429) }
             // Check the original prefix before adding the current provider code.
@@ -258,6 +261,10 @@ data class ProfileFailureRecord(
             val repositoryPrecheck = dispatched == false && legacy.category in repositoryAdmissionCodes && stage == "repository_admission"
             val retryAfter = (details?.get("retry_after_ms") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it in 0L..86_400_000L }
             val retryAt = (details?.get("retry_at_ms") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
+            val upstreamCooldown = legacy.category == "UPSTREAM_UNAVAILABLE" &&
+                providerStatusCode == "SERVICE_UNAVAILABLE" &&
+                dispatched == true &&
+                details?.get("requires_reconciliation") != JsonPrimitive(true)
             val typedProviderCooldown = legacy.category == "RATE_LIMIT" &&
                 (stage in setOf("model_invocation", "provider_admission", "response_stream") || claimCheckpoint) &&
                 (
@@ -294,7 +301,7 @@ data class ProfileFailureRecord(
                     null
                 } else if (legacy.category == "BILLING_UNAVAILABLE" && details?.get("provider_budget_kind") == JsonPrimitive("IN_FLIGHT_BUDGET") && details["provider_budget_retry"] == JsonPrimitive("MANUAL_AFTER_PROVIDER_DELAY")) {
                     retryAt ?: retryAfter?.let { System.currentTimeMillis() + it }
-                } else if (typedProviderCooldown) {
+                } else if (typedProviderCooldown || upstreamCooldown) {
                     retryAt ?: retryAfter?.let { System.currentTimeMillis() + it } ?: legacy.retryAfterMillis
                 } else if ((localCircuitRejection || repositoryPrecheck) && retryAfter != null) {
                     System.currentTimeMillis() + retryAfter

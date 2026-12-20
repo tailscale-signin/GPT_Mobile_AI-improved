@@ -43,6 +43,18 @@ class GitHubVerificationCatalogTest {
         assertEquals(ledger, GitHubVerificationCatalog.currentReviewReceipts(ledger, 400000))
     }
 
+    @Test fun latestRefreshRetiresTheWholeUnchangedPredecessorChainWithoutRewritingHistory() {
+        val old = receipt(1000)
+        val middle = receipt(208000, true)
+        val fresh = JsonObject(receipt(410000, true) + ("previous_attempt_ids" to JsonArray(listOf(JsonPrimitive("middle")))))
+        val ledger = mapOf("old" to old, "middle" to middle, "fresh" to fresh)
+        assertEquals(setOf("fresh"), GitHubVerificationCatalog.currentReviewReceipts(ledger, 420000).keys)
+        assertEquals(3, ledger.size)
+        val changed = Json.parseToJsonElement(middle.toString().replace("abc", "other")) as JsonObject
+        val interrupted = ledger + ("middle" to changed)
+        assertEquals(interrupted, GitHubVerificationCatalog.currentReviewReceipts(interrupted, 420000))
+    }
+
     @Test fun changedOrIneligibleRefreshCannotDisplaceEvidence() {
         val fresh = receipt(208000, true)
         val variants = listOf(
@@ -53,6 +65,9 @@ class GitHubVerificationCatalogTest {
             JsonObject(fresh + ("verification_eligible" to JsonPrimitive(false))),
             JsonObject(fresh + ("trusted" to JsonPrimitive(false))),
             JsonObject(fresh + ("success" to JsonPrimitive(false))),
+            JsonObject(fresh + ("dispatched" to JsonPrimitive(false))),
+            JsonObject(fresh + ("shared_result" to JsonPrimitive(true))),
+            JsonObject(fresh + ("evidence_origin" to JsonPrimitive("CACHED"))),
             Json.parseToJsonElement(fresh.toString().replace("abc", "def")) as JsonObject,
             Json.parseToJsonElement(fresh.toString().replace("\"page\":1", "\"page\":2")) as JsonObject,
             Json.parseToJsonElement(fresh.toString().replace("\"complete\":true", "\"complete\":false")) as JsonObject

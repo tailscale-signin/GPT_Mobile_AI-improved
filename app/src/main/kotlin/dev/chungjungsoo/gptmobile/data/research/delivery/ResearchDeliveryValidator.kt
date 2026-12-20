@@ -56,7 +56,13 @@ internal object ResearchDeliveryValidator {
         val ids = paragraphs.flatMapTo(linkedSetOf()) { ResearchReportReferences.cited(it, packet) }
         val known = (packet.studies + packet.unread).associateBy { it.id }
         if (text.isBlank()) issues += "EMPTY_REPORT"
-        if (allIds.any { it !in known }) issues += "UNKNOWN_CITATION"
+        val unknown = allIds.filterNot(known::containsKey)
+        if (unknown.isNotEmpty()) {
+            issues += "UNKNOWN_CITATION"
+            fun labels(ids: List<String>) = ids.take(12).joinToString(" ") { "[${it.take(64)}]" }.ifEmpty { "none" }
+            repairHints += "Unregistered citations ${labels(unknown)}. Use a readable ID only when its passage supports the finding, or remove the unsupported finding. " +
+                "Readable IDs include ${labels(packet.studies.map { it.id })}. Unread leads include ${labels(packet.unread.map { it.id })} and must be described as unread."
+        }
         NumericalClaimCheck.failure(body)?.let { issues += it }
         if (!packet.snapshot.complete && !Regex("(?i)partial|incomplete|coverage.*limited|limited.*coverage").containsMatchIn(text.take(1200))) issues += "PARTIAL_COVERAGE_NOT_DISCLOSED"
         if (!ResearchReportReviewStatus.hasDisclosure(text)) issues += "REVIEW_STATUS_NOT_DISCLOSED"

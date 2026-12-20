@@ -192,6 +192,60 @@ class GitHubPinnedTreeComparisonTest {
         assertEquals(requests.distinct(), requests)
     }
 
+    @Test fun interruptedComparisonRetainsFinishedPairsAndRetriesOnlyTheUnfinishedDirectory() = runTest {
+        val requests = mutableListOf<String>()
+        val timeout = java.net.SocketTimeoutException("interrupted directory")
+        val client = session { path ->
+            requests += path
+            when (path) {
+                "$root/git/trees/$left?recursive=1" -> throw GitHubResponseTooLarge()
+                "$root/git/trees/$left" -> tree(left, listOf(entry("src", id(1), "040000"), entry("gone", id(8))))
+                "$root/git/trees/$right" -> tree(right, listOf(entry("src", id(2), "040000"), entry("new", id(9))))
+                "$root/git/trees/${id(1)}" -> tree(id(1), listOf(entry("file", id(3))))
+                "$root/git/trees/${id(2)}" -> {
+                    if (requests.count { it == path } == 1) throw timeout
+                    tree(id(2), listOf(entry("file", id(4))))
+                }
+                else -> error(path)
+            }
+        }
+        assertEquals(timeout, runCatching { client.execute("changed_since", "owner", "repo", args) }.exceptionOrNull())
+        val resumed = client.execute("changed_since", "owner", "repo", args).jsonObject
+        assertEquals(JsonPrimitive(true), resumed["tree_complete"])
+        assertEquals(JsonPrimitive(3), resumed["files_total"])
+        assertEquals(listOf("gone", "new", "src/file").map(::JsonPrimitive), resumed.getValue("files").jsonArray.map { it.jsonObject["filename"] })
+        assertEquals(1, requests.count { it.endsWith("?recursive=1") })
+        assertEquals(1, requests.count { it.endsWith(left) })
+        assertEquals(1, requests.count { it.endsWith(right) })
+        assertEquals(2, requests.count { it.endsWith(id(1)) })
+        assertEquals(2, requests.count { it.endsWith(id(2)) })
+    }
+
+    @Test fun interruptedWalkSavesOnlyUnderContinuingAuthorityAndPreservesTheReadLimit() = runTest {
+        for (failure in listOf(GitHubReadRequestBudgetExceeded(), GitHubRetryAllowanceExhausted("deleted"), kotlinx.coroutines.CancellationException())) {
+            var saved: JsonObject? = null
+            val checkpoint = GitHubPinnedTreeComparison.Checkpoints("task", { null }, { _, body -> saved = body }, {})
+            val error = runCatching {
+                GitHubPinnedTreeComparison.collect(checkpoint, root, base, head, left, right, { false }) { sha ->
+                    when (sha) {
+                        left -> tree(left, emptyList())
+                        right -> tree(right, listOf(entry("new", id(1)), entry("folder", id(2), "040000")))
+                        else -> throw failure
+                    }
+                }
+            }.exceptionOrNull()
+            assertEquals(failure, error)
+            if (failure is GitHubReadRequestBudgetExceeded) {
+                val body = requireNotNull(saved).getValue("body").jsonObject
+                assertEquals(JsonPrimitive(1), body["compared"])
+                assertEquals(JsonPrimitive("new"), body.getValue("files").jsonArray.single().jsonObject["filename"])
+                assertEquals(JsonPrimitive("folder"), body.getValue("pending").jsonArray.single().jsonObject["path"])
+            } else {
+                assertEquals(null, saved)
+            }
+        }
+    }
+
     @Test fun truncatedMalformedAndOversizedDirectoriesCannotProveAbsence() = runTest {
         for (kind in listOf("truncated", "oversized", "traversal", "duplicate", "unknown-mode", "wrong-hash")) {
             val client = session { path ->

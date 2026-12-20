@@ -184,6 +184,20 @@ class ReadUrlTool(
         // A previously denied origin must not consume a page allowance. Check
         // redirects again inside read because they can change the origin.
         if (readUrlCacheOrigin(start) in deniedHosts) return deniedOrigin(callId)
+        // A previous URL on this origin may have supplied Retry-After. Preserve
+        // the last page for another source and recheck on each redirect below.
+        CrawlerOriginCooldown.deadline(start.toASCIIString())?.let { until ->
+            val limited = error(callId, "Read URL failed: this origin is rate-limited. Choose another source or retry after the cooldown.", code = "RATE_LIMITED")
+            return limited.copy(
+                executionReceipt = JsonObject(
+                    limited.executionReceipt.orEmpty() + buildMap {
+                        put("retryAfterAtMillis", JsonPrimitive(until))
+                        put("request_replay_allowed", JsonPrimitive(false))
+                        put("source_availability_observation", JsonPrimitive("HOST_COOLDOWN"))
+                    }
+                )
+            )
+        }
         val health = dev.chungjungsoo.gptmobile.data.research.PageReadHealth.shared
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
         // A content read may need a nested robots lookup on the same host.

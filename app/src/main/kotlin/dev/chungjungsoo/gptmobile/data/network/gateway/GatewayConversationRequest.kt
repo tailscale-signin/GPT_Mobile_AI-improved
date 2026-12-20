@@ -52,8 +52,14 @@ internal suspend fun <T> gatewayStorageOperation(operation: String, block: suspe
         } catch (failure: Exception) {
             val causes = generateSequence<Throwable>(failure) { it.cause?.takeUnless { next -> next === it } }.take(16).toList()
             causes.filterIsInstance<kotlinx.coroutines.CancellationException>().firstOrNull()?.let { throw it }
-            val storage = causes.firstOrNull { it is java.io.IOException || it is android.database.sqlite.SQLiteException }
-            if (storage == null || failure is GatewayTurnRejected || failure is GatewayReservationFailure) throw failure
+            // An I/O wrapper must not obscure an ownership failure, restart a
+            // completed retry allowance or hide a transient SQLite lock.
+            causes.firstOrNull {
+                it is GatewayTurnRejected || it is GatewayReservationFailure || it is dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionException
+            }?.let { throw it }
+            val storage = causes.filterIsInstance<android.database.sqlite.SQLiteException>().firstOrNull()
+                ?: causes.filterIsInstance<java.io.IOException>().firstOrNull()
+                ?: throw failure
             if (retries >= 2 || storage !is android.database.sqlite.SQLiteDatabaseLockedException && storage !is android.database.sqlite.SQLiteTableLockedException) {
                 throw GatewayReservationFailure(failure, operation)
             }

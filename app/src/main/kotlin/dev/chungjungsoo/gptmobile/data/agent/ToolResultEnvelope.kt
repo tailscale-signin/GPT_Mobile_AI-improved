@@ -119,8 +119,21 @@ internal object ToolResultEnvelope {
                             code
                         )
                         put("category", category(code))
-                        put("reconciliationRequired", ToolReconciliationEvidence.requiresRetainedReconciliation(result))
+                        val uncertain = ToolReconciliationEvidence.requiresRetainedReconciliation(result)
+                        put("reconciliationRequired", uncertain)
                         put("retryableWithoutChanges", false)
+                        if (code == "TOOL_FAILURE" && result.dispatched && ToolFailureMetadata.authorityCode(result) == null) {
+                            val receipt = result.executionReceipt.orEmpty()
+                            if (receipt.keys.none { it in setOf("recovery_action", "recoveryAction", "repair_action", "next_action") }) {
+                                val outcome = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)
+                                val hint = when {
+                                    uncertain -> "Reconcile the original receipt before continuing. Do not repeat the operation."
+                                    outcome.supported && outcome.effect == ToolOperationEffect.READ_ONLY -> "Keep useful evidence. Use a different authorized read if available, otherwise report the missing evidence."
+                                    else -> "Keep successful results. Inspect the original operation before any repeat and report what remains unverified."
+                                }
+                                put("recoveryHint", hint)
+                            }
+                        }
                     }
                 )
             }

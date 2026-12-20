@@ -45,6 +45,42 @@ class CombinedCollectionTest {
         assertFalse(mapping.claims.single { "b" in it.profileUids }.fullyLinked)
     }
 
+    @Test fun finalHeadingScopeRestoresOnlyTheMatchingContributorWithoutLosingOffsets() {
+        val body = "The panel recorded a change in walking distance."
+        val gas = "## Inhalation\n\n$body"
+        val water = "## Hydrogen-rich water\n\n$body"
+        val sources = listOf(source("a", gas), source("b", water))
+        val answer = "$gas\n\n$water"
+        val mapping = CombinedAnswerMappings.get(answer, sources)
+        assertTrue(mapping.matches(answer))
+        assertEquals(2, mapping.claims.size)
+        assertTrue(mapping.claims.all { it.fullyLinked })
+        assertEquals(answer.indexOf(body), mapping.claims.single { "a" in it.profileUids }.links.single().startUtf16)
+        assertEquals(answer.lastIndexOf(body), mapping.claims.single { "b" in it.profileUids }.links.single().startUtf16)
+        val compact = answer.replace("\n\n", "\r\n")
+        val compactMapping = CombinedAnswerMappings.get(compact, sources)
+        assertTrue(compactMapping.matches(compact))
+        assertTrue(compactMapping.claims.all { it.fullyLinked })
+        assertEquals(compact.indexOf(body), compactMapping.claims.single { "a" in it.profileUids }.links.single().startUtf16)
+        val unscoped = CombinedAnswerMappings.get(body, sources)
+        assertFalse(unscoped.claims.any { it.fullyLinked })
+        val result = CombinedFinalCheck.check(answer, sources, CombinedEvidenceLedger(), CombinedAnswerPolicy())
+        assertFalse(result.requiredFailures.any { it.startsWith("SEMANTIC_CONTRIBUTION_UNRESOLVED") })
+    }
+
+    @Test fun finalConflictsStayWithinMatchingSectionScopes() {
+        val first = "## Inhalation\n\nThe panel recorded 12 positive walking outcomes."
+        val second = "## Hydrogen-rich water\n\nThe panel recorded 14 positive walking outcomes."
+        fun conflicts(right: String) = CombinedFinalCheck.check(
+            "$first\n\n$right",
+            listOf(source("a", first), source("b", right)),
+            CombinedEvidenceLedger(),
+            CombinedAnswerPolicy()
+        ).checks.any { it.category == "CONFLICT" }
+        assertFalse(conflicts(second))
+        assertTrue(conflicts(second.replace("Hydrogen-rich water", "Inhalation")))
+    }
+
     @Test fun retainedEvidenceCannotCrossSectionsThroughTheComparisonCache() {
         val finding = "Patients reported improved walking distance after treatment."
         val claims = CombinedClaimSemantics.records(listOf(source("a", "## Inhalation\n\n$finding"), source("b", "## Hydrogen-rich water\n\n$finding")))

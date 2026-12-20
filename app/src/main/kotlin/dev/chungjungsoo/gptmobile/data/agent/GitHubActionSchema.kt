@@ -190,6 +190,7 @@ internal object GitHubActionSchema {
             "github_ci" to "runs" -> " Runs filters use status; returned runs include conclusion."
             "github_ci" to "logs" -> " Supply an observed job_id. Line bounds must be positive, ordered and span at most 2000 lines."
             "github_pr" to "context" -> " $PR_INVENTORY_GUIDANCE"
+            "github_context" to "changes" -> " Supply the observed base_sha and pin commit_sha to the requested head. Resolve a missing baseline first."
             "github_context" to "organization_repositories" -> " Supply an exact organization login in the selected account context. Preserve every account and organization continuation binding."
             else -> ""
         }

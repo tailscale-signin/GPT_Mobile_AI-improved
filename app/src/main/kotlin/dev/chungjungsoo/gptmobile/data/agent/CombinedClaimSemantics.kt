@@ -159,6 +159,22 @@ internal object CombinedClaimSemantics {
 
     fun records(sources: List<CombinedModelResponse>): List<CombinedClaimRecord> = CombinedContentIndexes.get(sources).records
 
+    /** Use the same topic boundaries for contributor and final answer spans. */
+    class SectionScope(private val sections: List<CombinedEditorialView.Section>) {
+        private val cache = mutableMapOf<String, CombinedClaimQualifiers>()
+
+        fun qualify(explicit: CombinedClaimQualifiers, start: Int): CombinedClaimQualifiers {
+            val index = sections.binarySearchBy(start) { it.start }
+            val heading = sections.getOrNull(if (index >= 0) index else -index - 2)?.heading ?: return explicit
+            val scope = cache.getOrPut(heading) { qualifiers(heading) }
+            return explicit.copy(
+                routes = explicit.routes.ifEmpty { scope.routes },
+                populations = explicit.populations.ifEmpty { scope.populations },
+                studyTypes = explicit.studyTypes.ifEmpty { scope.studyTypes }
+            )
+        }
+    }
+
     internal fun extractRecords(sources: List<CombinedModelResponse>): List<CombinedClaimRecord> {
         val candidates = sources.flatMapIndexed { sourceIndex, source ->
             var cursor = 0
@@ -166,9 +182,7 @@ internal object CombinedClaimSemantics {
             val spans = CombinedTextSpanIndex(source.content)
             val view = if (source.claimExtractionVersion >= 3) CombinedEditorialView.prepare(source.content) else null
             val controls = view?.omissions.orEmpty().filter { it.reason == "STANDALONE_SELF_EDITING" }
-            val sections = view?.spans.orEmpty()
-            val scopeCache = mutableMapOf<String, CombinedClaimQualifiers>()
-            var section = 0
+            val scope = if (source.claimExtractionVersion >= 5) SectionScope(view?.sections.orEmpty()) else null
             val extracted = if (source.claimExtractionVersion >= 2) CombinedSourceClaims.units(source.content, source.contentCompleteness == "PARTIAL", excludeStructural = source.claimExtractionVersion >= 4).filterNot { unit -> controls.any { unit.start >= it.start && unit.end <= it.end } } else null
             val texts = extracted?.map { it.text } ?: CombinedContentCoverage.sentences(CombinedContentCoverage.sourceCoverageText(source.content))
             texts.mapIndexed { index, text ->
@@ -177,19 +191,7 @@ internal object CombinedClaimSemantics {
                 if (sourceSpan != null) cursor = sourceSpan.endUtf16
                 // A heading can be the only place that specifies how an intervention was delivered.
                 val explicit = qualifiers(text)
-                val start = sourceSpan?.startUtf16 ?: -1
-                while (section < sections.size && sections[section].sourceEnd <= start) section++
-                val heading = sections.getOrNull(section)?.takeIf { source.claimExtractionVersion >= 5 && start >= it.sourceStart }?.topic
-                val scope = heading?.let { scopeCache.getOrPut(it) { qualifiers(it.substringAfterLast(" / ")) } }
-                val qualifiers = if (scope == null) {
-                    explicit
-                } else {
-                    explicit.copy(
-                        routes = explicit.routes.ifEmpty { scope.routes },
-                        populations = explicit.populations.ifEmpty { scope.populations },
-                        studyTypes = explicit.studyTypes.ifEmpty { scope.studyTypes }
-                    )
-                }
+                val qualifiers = scope?.qualify(explicit, sourceSpan?.startUtf16 ?: -1) ?: explicit
                 val id = "C${sourceIndex + 1}.${index + 1}"
                 // Word normalization removes signs, decimal marks and percent symbols.
                 // Preserve legacy identities for ordinary prose, never merge distinct values.

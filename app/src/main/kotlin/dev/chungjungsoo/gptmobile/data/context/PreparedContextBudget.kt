@@ -2,6 +2,25 @@ package dev.chungjungsoo.gptmobile.data.context
 
 /** Optional repository context never displaces admitted user input or tool evidence. */
 internal object PreparedContextBudget {
+    /**
+     * Size the ordinary working window after assembling the actual prompt. Keep the
+     * serialized envelope, replay and the next result separate from the estimator's
+     * uncertainty. The configured/profile route ceiling and final wire check still win.
+     */
+    fun ordinaryWindow(current: Int, ceiling: Int, required: Int, output: Int, simpleWriter: Boolean, hasTools: Boolean): Int {
+        require(current > 0 && ceiling > 0 && required >= 0 && output >= 0)
+        val toolTurn = hasTools && !simpleWriter
+        val baseline = required.toLong() + output + if (simpleWriter) 1_536 else 3_072
+        // Leave room for a bounded schema, a prior exchange and its short history.
+        val replay = if (toolTurn) (3L * current / 8).coerceIn(2_048, 8_192) else 0L
+        val prompt = required.toLong() + 512 + replay
+        val occupied = prompt + RequestAdmission.estimateSafety(prompt) + output
+        // ContextBudgetService reserves min(window / 8, 8192) for the NEXT result.
+        // Solve window >= occupied + window / 8 without repeatedly growing the plan.
+        val nextResult = if (toolTurn) minOf(8_192L, (occupied + 6) / 7) else 0L
+        return maxOf(current.toLong(), baseline, occupied + nextResult).coerceAtMost(ceiling.toLong()).toInt()
+    }
+
     /** Reserve a result and the next tool turn before adding optional engineering instructions. */
     fun needsCompactEngineeringPrompt(context: Int, output: Int, mandatory: Int): Boolean {
         if (context !in 1 until Int.MAX_VALUE || mandatory < 0) return false

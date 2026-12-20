@@ -9,7 +9,7 @@ import java.util.Locale
  * diversity hint only. Claims still require evidence validation by their owner.
  */
 internal object IntelligenceResearchPacket {
-    data class Observation(val text: String, val successful: Boolean)
+    data class Observation(val text: String, val successful: Boolean, val failureCode: String? = null)
 
     private val words = Regex("[\\p{L}\\p{N}]{3,}|\\p{N}+")
     private val urls = Regex("""https?://[^\s"<>]+""", RegexOption.IGNORE_CASE)
@@ -121,24 +121,38 @@ internal object IntelligenceResearchPacket {
     }
 
     /** Return indices in priority order. Input order is newest first. */
-    fun select(task: String, observations: List<Observation>, limit: Int = 12): List<Int> {
+    fun select(task: String, observations: List<Observation>, limit: Int = 12, candidateAnswer: String = ""): List<Int> {
         if (limit <= 0 || observations.isEmpty()) return emptyList()
         val query = terms(task)
-        data class Candidate(val index: Int, val relevant: Set<String>, val details: Set<String>, val hosts: Set<String>)
+        val citations = destinations(candidateAnswer.take(65_536))
+        data class Candidate(
+            val index: Int,
+            val relevant: Set<String>,
+            val details: Set<String>,
+            val hosts: Set<String>,
+            val cited: Boolean,
+            val correction: Boolean
+        )
         val candidates = observations.take(96).mapIndexed { index, item ->
             // URL paths and hostnames are provenance hints, not novel factual content.
-            val contentTerms = terms(urls.replace(item.text.take(12_000), " "))
-            Candidate(index, contentTerms.intersect(query), contentTerms - query, hosts(item.text))
+            val bounded = item.text.take(12_000)
+            val content = urls.replace(bounded, " ")
+            val contentTerms = terms(content)
+            val relevant = contentTerms.intersect(query)
+            val cited = citations.isNotEmpty() && destinations(bounded).any { it in citations }
+            Candidate(index, relevant, contentTerms - query, hosts(bounded), cited, relevant.isNotEmpty() && disputed.containsMatchIn(content))
         }
         // When query-matching evidence exists, do not fill the packet with
         // unrelated pages. Keep the fallback for paraphrases when no page
         // shares query terms. Identical reports from the same host add no evidence.
         val hasRelevant = candidates.any { observations[it.index].successful && it.relevant.isNotEmpty() }
         val seenReports = mutableSetOf<Pair<Set<String>, String>>()
-        val eligible = candidates.filter { candidate ->
+        // Keep the actual cited URL when a newer mirror on the same host repeats
+        // its text. A citation gives priority for checking, never proof of a claim.
+        val eligible = candidates.sortedByDescending { it.cited }.filter { candidate ->
             if (!observations[candidate.index].successful) {
                 false
-            } else if (hasRelevant && candidate.relevant.isEmpty()) {
+            } else if (hasRelevant && candidate.relevant.isEmpty() && !candidate.cited) {
                 false
             } else if (candidate.hosts.isEmpty()) {
                 true
@@ -152,11 +166,15 @@ internal object IntelligenceResearchPacket {
         val covered = mutableSetOf<String>()
         val seenDetails = mutableSetOf<String>()
         val seenHosts = mutableSetOf<String>()
+        var citedSelected = false
+        var correctionSelected = false
         fun add(index: Int) {
             val candidate = candidates[index]
             chosen += index
             // Failed acquisition is a limitation, never coverage of a topic or publisher.
             if (!observations[index].successful) return
+            citedSelected = citedSelected || candidate.cited
+            correctionSelected = correctionSelected || candidate.correction
             covered += candidate.relevant
             seenDetails += candidate.details
             seenHosts += candidate.hosts
@@ -166,23 +184,33 @@ internal object IntelligenceResearchPacket {
         val capacity = minOf(limit, candidates.size)
         val hasEvidence = eligible.isNotEmpty()
         val failureSlots = minOf(2, if (hasEvidence) capacity / 2 else capacity)
-        candidates.filter { !observations[it.index].successful }.take(failureSlots).forEach { add(it.index) }
+        val failures = candidates.filter { !observations[it.index].successful }
+        // Prefer different causes over two copies of the latest timeout. If only
+        // one cause exists, retain the second receipt when the allowance permits.
+        val distinctFailures = failures.distinctBy {
+            val result = observations[it.index]
+            result.failureCode?.takeIf(String::isNotBlank) ?: result.text.take(512)
+        }
+        (distinctFailures + failures).distinctBy { it.index }.take(failureSlots).forEach { add(it.index) }
         while (chosen.size < capacity) {
             val next = candidates.asSequence()
                 .filter { it.index !in chosen && it.index in eligible }.maxWithOrNull(
-                    compareBy<Candidate> {
-                        val relevant = it.relevant.size
-                        val newTerms = it.relevant.count { term -> term !in covered }
-                        val newHosts = it.hosts.count { host -> host !in seenHosts }
-                        // Novelty is bounded and requires a query match; unrelated long pages
-                        // cannot win by accumulating words. A different host is not corroboration.
-                        val newDetails = if (relevant > 0) it.details.count { term -> term !in seenDetails } else 0
-                        if (query.isNotEmpty() && relevant == 0) {
-                            0
-                        } else {
-                            newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2
-                        }
-                    }.thenBy { -it.index }
+                    compareBy<Candidate> { it.cited && !citedSelected }
+                        .thenBy { it.correction && !correctionSelected }
+                        .thenBy { it.cited }
+                        .thenBy {
+                            val relevant = it.relevant.size
+                            val newTerms = it.relevant.count { term -> term !in covered }
+                            val newHosts = it.hosts.count { host -> host !in seenHosts }
+                            // Novelty is bounded and requires a query match; unrelated long pages
+                            // cannot win by accumulating words. A different host is not corroboration.
+                            val newDetails = if (relevant > 0) it.details.count { term -> term !in seenDetails } else 0
+                            if (query.isNotEmpty() && relevant == 0) {
+                                0
+                            } else {
+                                newTerms * 4 + relevant * 2 + minOf(newHosts, 2) * 3 + minOf(newDetails, 6) * 2
+                            }
+                        }.thenBy { -it.index }
                 ) ?: break
             add(next.index)
         }

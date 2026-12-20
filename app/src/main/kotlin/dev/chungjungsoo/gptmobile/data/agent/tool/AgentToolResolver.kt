@@ -4,7 +4,9 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IndexedFeatureToolSelection
+import dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.agent.matchesTool
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonHtmlProvider
 import dev.chungjungsoo.gptmobile.data.amazon.SerpApiAmazonClient
@@ -2909,31 +2911,32 @@ internal class McpAgentTool(
             JsonObject(arguments + safeSearchArguments)
         }
 
-        val beforeDispatch: (suspend () -> Unit)? = argumentAdmission?.let { admission -> { admission(remoteArguments) } }
         try {
-            beforeDispatch?.invoke()
+            argumentAdmission?.invoke(remoteArguments)
         } catch (rejected: McpLocalToolRejection) {
             return localRejection(callId, rejected, connectionUid)
+        } catch (error: Exception) {
+            return preDispatchFailure(callId, connectionUid, error, "arguments")
         }
 
         val initialConfig = try {
             config(false, null)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (error: Exception) {
-            return dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, "MCP_CONNECTION_UNAVAILABLE", "MCP connection unavailable. Check installation, enable state and credentials in Tool connections.")
-                .copy(
-                    executionReceipt = JsonObject(
-                        clientManager.failureReportFields(connectionUid, error, "configuration") + buildJsonObject {
-                            put("failed_stage", "tool_precheck")
-                            put("dispatched", false)
-                            put("requires_reconciliation", false)
-                            put("retryable", false)
-                        }
-                    )
-                )
+            return preDispatchFailure(callId, connectionUid, error, "configuration")
         }
-        val trustedMetadata = metadata?.invoke()
+        val trustedMetadata = try {
+            metadata?.invoke()
+        } catch (error: Exception) {
+            return preDispatchFailure(callId, initialConfig.connectionUid, error, "configuration")
+        }
+        // Both transports call this after catalogue preparation and before tools/call.
+        // A metadata request cannot establish dispatch of the requested operation.
+        // Once admitted, keep that uncertainty across continuations and OAuth refresh.
+        var admitted = false
+        val beforeDispatch: suspend () -> Unit = {
+            argumentAdmission?.invoke(remoteArguments)
+            admitted = true
+        }
         val result = try {
             try {
                 clientManager.callTool(initialConfig, remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch, expectedTool, expectedDeclaration)
@@ -2942,6 +2945,8 @@ internal class McpAgentTool(
                 clientManager.callTool(config(true, initialConfig.authorizationHeader), remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch, expectedTool, expectedDeclaration)
             }
         } catch (rejected: McpLocalToolRejection) {
+            // The transport also checks the live contract after the callback.
+            // A refusal after an earlier request is a McpContinuationAdmissionRejected.
             return localRejection(callId, rejected, initialConfig.connectionUid)
         } catch (rejected: McpOutputContractRejected) {
             return invalidOutput(mapMcpToolResult(callId, rejected.result, startLine, endLine), rejected.message.orEmpty(), rejected.result)
@@ -2950,6 +2955,9 @@ internal class McpAgentTool(
                 dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, rejected.code, rejected.message.orEmpty()),
                 rejected.code
             )
+        } catch (error: Exception) {
+            if (admitted) throw error
+            return preDispatchFailure(callId, initialConfig.connectionUid, error, "discovery")
         }
         val mapped = mapMcpToolResult(callId, result, startLine, endLine)
         if (firecrawlRead && firecrawlAnonymousAccessRejected(result)) {
@@ -2980,6 +2988,38 @@ internal class McpAgentTool(
         ),
         "MCP_OUTPUT_INVALID"
     )
+
+    private fun preDispatchFailure(callId: String, connection: String?, error: Exception, phase: String): AgentToolResult {
+        error.mcpCancellationCause()?.let { throw it }
+        if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(error) != null ||
+            error is dev.chungjungsoo.gptmobile.data.research.ResearchProviderDeferred
+        ) {
+            throw error
+        }
+        ToolFailureMetadata.authorityPrecheck(callId, definition.name, error)?.let { return it }
+        if (error is dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected) throw error
+        val (code, recovery, message) = when {
+            error.isMcpUnauthorized() -> Triple("AUTH_REQUIRED", "RETRY_AFTER_CONFIGURATION_CHANGE", "Reconnect this MCP server and verify its credentials before trying again.")
+            error is McpBackoffException && error.retryAtMs != Long.MAX_VALUE -> Triple("MCP_BACKOFF_ACTIVE", "RETRY_AFTER_BACKOFF", "This connection is cooling down. Use another authorized source or wait for recovery.")
+            error is McpCatalogInvalidatedException -> Triple("MCP_DISCOVERY_REQUIRED", "REFRESH_TOOL_CATALOG", "The MCP catalogue changed. Reload its current declaration before preparing a new call.")
+            else -> Triple("MCP_CONNECTION_UNAVAILABLE", "RETRY_AFTER_CONFIGURATION_CHANGE", "Check the selected MCP connection and refresh its tools before trying again.")
+        }
+        val failure = ToolResultEnvelope.error(callId, code, "The requested tool was not dispatched. $message")
+        return ToolFailureMetadata.receipt(
+            failure.copy(
+                executionReceipt = buildJsonObject {
+                    put("schema", "gptmobile.mcp-operation.v1")
+                    put("dispatch_evidence", if (phase == "arguments") "LOCAL_ARGUMENT_PRECHECK" else "LOCAL_CATALOGUE_PRECHECK")
+                    put("failed_stage", "tool_precheck")
+                    put("recovery_action", recovery)
+                    if (error is McpBackoffException && error.retryAtMs in 1 until Long.MAX_VALUE) put("retry_at_ms", error.retryAtMs)
+                    clientManager.failureReportFields(connection, error, phase).forEach { (key, value) -> put(key, value) }
+                }
+            ),
+            definition.name,
+            replaySafe = approvedReadOnly
+        )
+    }
 
     private fun localRejection(callId: String, rejected: McpLocalToolRejection, connection: String?): AgentToolResult =
         dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.receipt(

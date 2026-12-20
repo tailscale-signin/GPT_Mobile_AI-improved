@@ -305,7 +305,10 @@ internal object CombinedFinalCheck {
             }
         }
         if (policy.requestedLanguage != null) checks += CombinedAnswerCheck("LANGUAGE:${policy.requestedLanguage}", "REQUEST", "NEEDS_REVIEW", message = "Requested language is preserved in the frozen contract; deterministic lexical checks do not certify language")
-        val finalConflicts = CombinedConflictDetector.scan(listOf(CombinedModelResponse("final", "Final", content = answer)))
+        // A result under a different intervention or population heading is not
+        // competing evidence. Keep legacy extraction for pre-scope revisions.
+        val finalVersion = if (sources.isNotEmpty() && sources.all { it.claimExtractionVersion >= 5 }) 5 else 1
+        val finalConflicts = CombinedConflictDetector.scan(listOf(CombinedModelResponse("final", "Final", content = answer, claimExtractionVersion = finalVersion)))
         finalConflicts.candidates.forEach { conflict ->
             // Explicitly qualified disagreements are legitimate. Unresolved aligned
             // conflicts block checked publication without inventing a factual correction.

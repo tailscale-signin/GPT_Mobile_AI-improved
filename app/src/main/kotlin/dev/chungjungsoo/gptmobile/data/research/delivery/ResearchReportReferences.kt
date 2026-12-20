@@ -47,8 +47,26 @@ internal object ResearchReportReferences {
         }
     }
 
+    private val linkedId = Regex("""\[(S[0-9a-f]+)]\((https?://[^\s()<>]+)\)""")
+
+    /** Repair a label only when the writer supplied the exact, unique registered URL.
+     * Bare IDs, omitted sources and ambiguous links still require the checked repair. */
+    private fun restoreLinkedIds(text: String, packet: ResearchDeliveryPacket): String {
+        if (!linkedId.containsMatchIn(text)) return text
+        val sources = packet.studies + packet.unread
+        val known = (sources + packet.snapshot.sources).mapTo(hashSetOf()) { it.id }
+        val byUrl = sources.flatMap { source ->
+            listOf(source.url, source.canonicalUrl).distinct().filter(String::isNotBlank).map { it to source.id }
+        }.groupBy({ it.first }, { it.second })
+        return linkedId.replace(text) { link ->
+            val (label, url) = link.destructured
+            val id = byUrl[url]?.singleOrNull()
+            if (label in known || id == null) link.value else "[$id]($url)"
+        }
+    }
+
     fun render(text: String, packet: ResearchDeliveryPacket): String {
-        val normalized = normalize(text)
+        val normalized = normalize(restoreLinkedIds(text, packet))
         val cited = cited(body(normalized, packet), packet)
         val missing = (packet.studies + packet.unread).filter { it.id in cited && it.url !in normalized && it.canonicalUrl !in normalized }
         if (missing.isEmpty()) return normalized

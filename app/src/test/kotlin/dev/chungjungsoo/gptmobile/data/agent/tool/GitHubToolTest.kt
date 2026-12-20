@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -59,6 +60,43 @@ class GitHubToolTest {
             assertEquals(JsonPrimitive("COMMIT_LOOKUP"), captured.values["github_validation_endpoint"])
             assertEquals(JsonArray(listOf(JsonPrimitive("sha"))), captured.values["github_error_fields"])
             assertFalse(captured.toString().contains("private"))
+        }
+    }
+
+    @Test fun latestPullComparisonChoosesCreationTimeEvenWhenAnOlderPullWasUpdatedFirst() = runTest {
+        HttpClient(
+            MockEngine { request ->
+                assertEquals("/repos/owner/repo/pulls", request.url.encodedPath)
+                respond(
+                    """[
+                       {"number":7,"state":"open","created_at":"2026-10-05T13:00:00Z","updated_at":"2026-12-04T11:00:00Z"},
+                       {"number":8,"state":"open","created_at":"2026-11-06T13:00:00Z","updated_at":"2026-11-06T13:00:00Z"}
+                    ]"""
+                )
+            }
+        ).use { http ->
+            val tools = GitHubTool("token", http, repositoryContext = GitHubRepositoryContext("owner", "repo", "main")).operations()
+            val definitions = tools.map { it.definition }
+            val task = "Review the latest PR branch."
+            val list = requireNotNull(GitHubReviewComparison.plan(task, definitions, emptyMap())?.nextCall)
+            val response = tools.single { it.definition.name == list.name }.execute(list.callId, list.arguments)
+            assertFalse(response.toString(), response.isError)
+            val result = when (val body = response.retainedContent ?: response.content) {
+                is ToolResultContent.Json -> body.value
+                is ToolResultContent.Text -> Json.parseToJsonElement(body.text)
+                else -> error("Expected a pull request inventory")
+            }
+            val receipt = buildJsonObject {
+                put("tool", list.name)
+                put("arguments", list.arguments)
+                put("binding", "session")
+                put("repository", "owner/repo")
+                put("trusted", true)
+                put("success", true)
+                put("result", result)
+            }
+            val next = requireNotNull(GitHubReviewComparison.plan(task, definitions, mapOf("inventory" to receipt)))
+            assertEquals(next.checkpoint.toString(), JsonPrimitive(8), next.nextCall?.arguments?.get("pull_number"))
         }
     }
 

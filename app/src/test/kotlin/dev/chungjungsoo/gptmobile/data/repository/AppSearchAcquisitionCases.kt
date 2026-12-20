@@ -277,7 +277,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(listOf(0, 3), history.select(queue, 4))
         history.observe(0, "SOURCE_ACCESS_BLOCKED", false)
         assertEquals(listOf(2, 3), history.select(queue, 4))
-        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "TIMEOUT")) {
+        for (failure in listOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "APP_ERROR", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED", "TIMEOUT")) {
             history.observe(2, failure, false)
             assertEquals(listOf(3, 2), history.select(queue, 4))
             history.observe(2, "READ", true)

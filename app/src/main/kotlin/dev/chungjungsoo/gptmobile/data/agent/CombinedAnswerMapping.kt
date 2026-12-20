@@ -92,8 +92,13 @@ internal object CombinedAnswerMappings {
         key: Key,
         claimIds: Set<String>?
     ): CombinedAnswerMapping {
-        val destinations = destinations(answer)
-        val prints = destinations.map { CombinedClaimMatcher.fingerprint(it.text) }
+        val scoped = sources.isNotEmpty() && sources.all { it.claimExtractionVersion >= 5 }
+        val scope = if (scoped && '#' in answer) CombinedClaimSemantics.SectionScope(CombinedEditorialView.prepare(answer).sections) else null
+        val destinations = destinations(answer, scoped)
+        val prints = destinations.map { destination ->
+            val print = CombinedClaimMatcher.fingerprint(destination.text)
+            if (scope == null) print else print.copy(qualifiers = scope.qualify(print.qualifiers, destination.span.startUtf16))
+        }
         val byTerm = mutableMapOf<String, MutableSet<Int>>()
         prints.forEachIndexed { i, value -> value.terms.forEach { byTerm.getOrPut(it) { linkedSetOf() } += i } }
         var comparisons = 0L
@@ -232,7 +237,7 @@ internal object CombinedAnswerMappings {
         return result
     }
 
-    private fun destinations(answer: String): List<Destination> = CombinedSourceClaims.units(answer).flatMap { unit ->
+    private fun destinations(answer: String, scoped: Boolean): List<Destination> = CombinedSourceClaims.units(answer, excludeStructural = scoped).flatMap { unit ->
         val text = answer.substring(unit.start, unit.end)
         val whole = Destination(unit.text, CombinedCoverageLink(unit.start, unit.end, researchHash(text)))
         if (unit.cells.isNotEmpty()) {

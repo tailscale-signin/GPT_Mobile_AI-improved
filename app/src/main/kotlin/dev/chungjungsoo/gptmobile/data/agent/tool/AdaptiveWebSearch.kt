@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import java.net.URI
 import java.util.Locale
@@ -12,6 +13,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** Applied at the dispatch boundary, independently of provider tool-calling support. */
 internal class AdaptiveWebSearch(
@@ -258,7 +260,39 @@ internal object SearchAllowanceFinalization {
         }.keys
     }
 
-    fun shouldFinalize(previousCodes: Collection<String?>, current: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolResult>): Boolean {
+    // A new query cannot reopen a provider cooldown or replenish an effort budget.
+    // Withdraw the search facade for this response only when every engine
+    // returned a challenge or a local refusal. Keep unaffected siblings live.
+    fun pauseAggregate(results: List<AgentToolResult>): Boolean = results.isNotEmpty() && results.all(::allEnginesRejected)
+
+    private fun allEnginesRejected(result: AgentToolResult): Boolean {
+        if (!result.isError || result.sharedResult) return false
+        val challenge = result.errorCode == "CHALLENGE"
+        if (result.dispatched != challenge) return false
+        val receipt = result.executionReceipt ?: return false
+        val count = (receipt["providerCount"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return false
+        val rejected = when (result.errorCode) {
+            "CHALLENGE", "PROVIDER_COOLDOWN" -> 0
+            "SEARCH_EFFORT_EXHAUSTED" -> count
+            else -> return false
+        }
+        return count > 0 &&
+            receipt["schema"] == JsonPrimitive("gptmobile.search-operation.v1") &&
+            receipt["callId"] == JsonPrimitive(result.callId) &&
+            receipt["provider"] == JsonPrimitive("selected_search_engines") &&
+            receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION") &&
+            receipt["state"] == JsonPrimitive(if (challenge) "FAILED" else "PRECHECK_REJECTED") &&
+            receipt["errorCode"] == JsonPrimitive(result.errorCode) &&
+            receipt["attemptCount"] == JsonPrimitive(count) &&
+            receipt["budgetRejectedAttemptCount"] == JsonPrimitive(rejected) &&
+            receipt["completedProviders"] == JsonPrimitive(0) &&
+            receipt["dispatchedAttemptCount"] == JsonPrimitive(if (challenge) count else 0) &&
+            receipt["returnedSources"] == JsonPrimitive(0) &&
+            receipt["requires_reconciliation"]?.let { it != JsonPrimitive(false) } != true &&
+            receipt["dispatched"]?.let { it != JsonPrimitive(result.dispatched) } != true
+    }
+
+    fun shouldFinalize(previousCodes: Collection<String?>, current: List<AgentToolResult>): Boolean {
         if (current.isEmpty() || current.any { !it.isError || it.dispatched || it.errorCode !in budgetCodes }) return false
         val currentCodes = current.map { it.errorCode }
         val codes = previousCodes + currentCodes

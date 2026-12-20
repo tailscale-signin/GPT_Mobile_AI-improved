@@ -108,6 +108,7 @@ data class CombinedAnswerPolicy(
         }
         requestedItems?.takeIf { it > 1 }?.let { required ->
             val actual = when (requiredFormat) {
+                "TABLE" -> CombinedSourceClaims.tableRows(answer)
                 "BULLETS" -> bulletCount
                 "NUMBERED_LIST" -> numberedCount
                 else -> maxOf(bulletCount, numberedCount)

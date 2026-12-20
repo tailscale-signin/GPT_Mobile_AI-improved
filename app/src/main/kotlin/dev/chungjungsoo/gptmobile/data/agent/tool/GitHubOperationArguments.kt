@@ -57,6 +57,18 @@ internal object GitHubOperationArguments {
 
     /** Advertise the same conditional prerequisites enforced before dispatch. */
     fun schemaAlternatives(operation: String, allowedActions: List<String>? = null): JsonArray? {
+        if (operation == "github_context") {
+            // Retain the default resolve and cursor-only contracts. An explicit
+            // comparison always needs a base, even on the compact read facade.
+            val ordinary = buildJsonObject {
+                put("properties", buildJsonObject { put("action", buildJsonObject { put("not", buildJsonObject { put("const", "changes") }) }) })
+            }
+            val comparison = buildJsonObject {
+                put("properties", buildJsonObject { put("action", buildJsonObject { put("enum", JsonArray(listOf(JsonPrimitive("changes")))) }) })
+                put("required", JsonArray(listOf("action", "base_sha").map(::JsonPrimitive)))
+            }
+            return JsonArray(listOf(ordinary, comparison))
+        }
         val selectors = when (operation) {
             "github_watch_checks" -> watchSelectors
             "github_read" -> listOf("ranges", "evidence_id")
@@ -238,6 +250,7 @@ internal object GitHubOperationArguments {
                 }
             }
             "github_context" -> {
+                if (text("action") == "changes") required("base_sha")
                 if (text("action") == "repositories") required("query")
                 if (text("action") == "organization_repositories") {
                     required("organization")

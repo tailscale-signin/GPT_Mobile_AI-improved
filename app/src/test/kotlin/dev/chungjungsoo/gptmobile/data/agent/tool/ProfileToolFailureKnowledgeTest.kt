@@ -46,6 +46,18 @@ class ProfileToolFailureKnowledgeTest {
         assertNull(ProfileToolFailureKnowledge.remedy("arbitrary model repair"))
     }
 
+    @Test fun missingCatalogAndBlockedConnectionAdviseDistinctRecoveryWithoutGrantingAccess() {
+        for ((error, expected) in listOf(
+            "MCP_DISCOVERY_REQUIRED" to ProfileToolFailureKnowledge.Remedy.REFRESH_CONTRACT,
+            "MCP_CONNECTION_UNAVAILABLE" to ProfileToolFailureKnowledge.Remedy.CHECK_AUTHORITY,
+            "MCP_BACKOFF_ACTIVE" to ProfileToolFailureKnowledge.Remedy.WAIT_FOR_CAPACITY
+        )) {
+            val lesson = ProfileToolFailureKnowledge.lessons(listOf(observation(error)), setOf("schema"), now).single()
+            assertEquals(expected, lesson.remedy)
+            assertEquals("false", lesson.receipt(now).getValue("execution_authority").toString())
+        }
+    }
+
     @Test fun lessonCountIsBoundedAndCorrectionsRemainActionSpecific() {
         val lessons = ProfileToolFailureKnowledge.lessons((1..80).map { observation("INVALID_ARGUMENTS", action = "action_$it") }, setOf("schema"), now)
         assertEquals(32, lessons.size)

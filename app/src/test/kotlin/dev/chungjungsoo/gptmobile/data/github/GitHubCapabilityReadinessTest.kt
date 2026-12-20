@@ -28,6 +28,20 @@ class GitHubCapabilityReadinessTest {
         assertFalse(ready["digest"] == GitHubCapabilityReadiness.roundEvidence(catalog, 2)["digest"])
     }
 
+    @Test fun authorizedInventoryWithoutAnExecutorRetainsTheCheckpointUntilRebound() {
+        val known = (1..14).map { AgentToolDefinition("github_read_$it", "Read source", JsonObject(emptyMap())) }
+        val blocked = requireNotNull(GitHubCapabilityReadiness.initialFailure(emptyList(), known, emptyList()))
+        assertEquals("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", blocked.errorCode)
+        val details = requireNotNull(blocked.failureDetails)
+        assertEquals(JsonPrimitive(14), details["github_authorized_tool_count"])
+        assertEquals(JsonPrimitive(0), details["github_executable_tool_count"])
+        assertEquals(JsonPrimitive(0), details["github_advertised_tool_count"])
+        assertEquals(JsonPrimitive("REFRESH_TOOL_CATALOG"), details["recovery_action"])
+        assertEquals(JsonPrimitive(true), details["resume_from_checkpoint"])
+        assertEquals(JsonPrimitive(false), details["dispatched"])
+        assertEquals(null, GitHubCapabilityReadiness.initialFailure(known.take(1), known, known.take(1)))
+    }
+
     @Test fun capturedReadinessBindsScopeAuthoritySchemasAndCurrentExecutors() {
         val tool = GitHubOperationTool.definition("github_context").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")
         val read = listOf(tool)

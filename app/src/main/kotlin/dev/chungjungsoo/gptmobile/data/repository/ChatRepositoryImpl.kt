@@ -4936,8 +4936,14 @@ class ChatRepositoryImpl(
             // project rules and mandatory input even when larger than the preset.
             val requiredTurns = if (dev.chungjungsoo.gptmobile.data.context.ConversationContextCoverage.requiresHistoryDiagnostics(requestedTask)) contextTurns else contextTurns.filter { it.isCurrentTurn }
             val required = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(requiredTurns, requestPlatform.systemPrompt.orEmpty(), emptyList()).total
-            val minimum = required.toLong() + limits.outputTokens + if (simpleWriter) 1_536 else 3_072
-            val expanded = minOf(admission.capacityDecision.tokens.toLong(), minimum).toInt()
+            val expanded = dev.chungjungsoo.gptmobile.data.context.PreparedContextBudget.ordinaryWindow(
+                limits.contextTokens,
+                admission.capacityDecision.tokens,
+                required,
+                limits.outputTokens,
+                simpleWriter,
+                exposedTools.isNotEmpty()
+            )
             if (expanded > limits.contextTokens) limits = limits.copy(contextTokens = expanded)
         }
         suspend fun planRunContext(turns: List<ConversationTurn>, prompt: String, tools: List<ResolvedAgentTool>, settings: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings) =

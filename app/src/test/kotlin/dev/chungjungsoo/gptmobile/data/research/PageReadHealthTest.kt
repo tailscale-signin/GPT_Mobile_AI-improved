@@ -64,6 +64,26 @@ class PageReadHealthTest {
         assertTrue(health.available("example"))
     }
 
+    @Test fun timeoutResetsTheFastEstimateAndLetsTheRecoveryProbeUseItsOriginalWindow() {
+        var time = 0L
+        val health = PageReadHealth { time }
+        repeat(2) { health.success("host", 350) }
+        assertEquals(3_000L, health.deadline("host", 15_000))
+        health.timeout("host")
+        assertEquals(15_000L, health.deadline("host", 15_000))
+        health.timeout("host")
+        assertFalse(health.available("host"))
+        time += 20_000
+        val probe = requireNotNull(health.acquire("host"))
+        assertEquals(15_000L, health.deadline("host", 15_000))
+        health.success(probe, 4_000)
+        health.release(probe)
+        assertEquals(15_000L, health.deadline("host", 15_000))
+        health.success("host", 4_000)
+        assertEquals(13_000L, health.deadline("host", 15_000))
+        assertEquals(3_000L, health.deadline("host", 3_000))
+    }
+
     @Test fun deadlinesStayWithinTheSelectedEffortAndAdaptAfterObservations() {
         val health = PageReadHealth()
         val ceiling = PageReadHealth.ceiling(IntelligenceEffort.PRO)

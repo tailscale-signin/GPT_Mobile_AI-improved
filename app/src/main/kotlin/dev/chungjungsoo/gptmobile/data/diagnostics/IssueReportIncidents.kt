@@ -444,6 +444,24 @@ internal object IssueReportIncidents {
                 input.requiresReconciliation != true &&
                 rejection == "PERMISSION"
         val providerReceipt = input.diagnostics?.values
+        // An upstream 503 can carry a cooldown without proving whether the
+        // request was accepted. Keep the original dispatch and replay evidence.
+        val generationFailure = input.provider != null &&
+            input.requiresReconciliation != true &&
+            providerReceipt?.get("provider_failure_domain") == JsonPrimitive("PROVIDER") &&
+            providerReceipt["provider_failure_stage"] == JsonPrimitive("GENERATION")
+        val upstreamOutage = generationFailure &&
+            input.dispatched == true &&
+            input.stage in setOf("model_invocation", "provider_generation", "response_stream") &&
+            input.httpStatus in setOf(502, 503, 504) &&
+            providerReceipt["provider_failure_code"] == JsonPrimitive("HTTP_ERROR")
+        val unsentGeneration = generationFailure &&
+            input.dispatched == false &&
+            input.remoteAcceptance == "NO" &&
+            input.httpStatus == null &&
+            input.retryable == false &&
+            providerReceipt["provider_failure_code"] == JsonPrimitive("UNCLASSIFIED_PROVIDER_FAILURE") &&
+            providerReceipt["request_replay_allowed"] == JsonPrimitive(false)
         val rejectedProviderAttempt = !localRecovery &&
             specificCode == null &&
             input.provider != null &&
@@ -492,6 +510,8 @@ internal object IssueReportIncidents {
                 observedPermissionDenial -> "SOURCE_ACCESS_BLOCKED"
                 rejectedHttpCode != null -> rejectedHttpCode
                 rateLimited || observedRateLimit -> "PROVIDER_RATE_LIMITED"
+                upstreamOutage -> "SERVICE_UNAVAILABLE"
+                unsentGeneration -> "PROVIDER_INVOCATION_FAILED"
                 else -> "CHAT_FAILED"
             }
         }

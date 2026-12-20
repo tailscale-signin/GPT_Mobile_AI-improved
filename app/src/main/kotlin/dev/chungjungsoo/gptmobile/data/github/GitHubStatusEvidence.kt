@@ -78,6 +78,10 @@ internal object GitHubStatusEvidence {
 
     fun data(receipt: JsonObject): JsonObject? = (receipt["result"] as? JsonObject)?.let(GitHubSemanticSummary::data)
 
+    /** Older unbound records may inform local status, never a different selected repository. */
+    fun matchesRepository(status: JsonObject?, repository: String?): Boolean =
+        repository.isNullOrBlank() || (status?.get("repository") as? JsonObject)?.text("full_name").equals(repository, ignoreCase = true)
+
     /** Read-source observations remain valid evidence for their source, never for the accepted target. */
     fun selected(receipts: Map<String, JsonObject>, acceptedRepository: String?, contextTool: String? = null): Map<String, JsonObject> = receipts.filterValues { receipt ->
         val tool = receipt.text("tool")
@@ -446,8 +450,9 @@ internal object GitHubStatusEvidence {
         val contextData = context?.value?.let(::data)
         val head = contextData?.text("commit_sha").orEmpty()
         val branch = contextData?.text("branch").orEmpty()
-        val contextIds = setOfNotNull(context?.key)
-        val selected = head.matches(Regex("[a-fA-F0-9]{40}")) && branch.isNotBlank() && (contextData?.get("repository") as? JsonObject)?.text("full_name").orEmpty().isNotBlank()
+        val repositoryMatches = matchesRepository(contextData, context?.value?.text("repository"))
+        val contextIds = setOfNotNull(context?.key?.takeIf { repositoryMatches })
+        val selected = repositoryMatches && head.matches(Regex("[a-fA-F0-9]{40}")) && branch.isNotBlank() && (contextData?.get("repository") as? JsonObject)?.text("full_name").orEmpty().isNotBlank()
         fun pageIntact(data: JsonObject, rows: JsonArray?): Boolean = rows != null && (data.integer("returned")?.let { it == rows.size } != false) && rows.all { it is JsonObject }
         val commits = matching("github_context", "commits") { data, _ ->
             data.text("commit_sha") == head &&
@@ -465,7 +470,7 @@ internal object GitHubStatusEvidence {
             Coverage("Recent commits", selected && commits.isNotEmpty(), commits.keys, summary = commits.values.lastOrNull()?.let { "Recent commits: ${(data(it)?.get("items") as? JsonArray)?.size ?: 0} captured at the selected commit." }.orEmpty()),
             Coverage("Open pull requests (draft/ready)", pulls.isNotEmpty(), pulls.keys, summary = if (pulls.isEmpty()) "" else "Open pull requests: ${pullRows.size} captured rows ($pullScope)."),
             Coverage("Checks and statuses for the current commit", selected && checks.complete, checks.receiptIds, if (checks.complete) "" else "Captured ${checks.observedChecks} of ${checks.totalChecks ?: "unknown"} check runs and ${checks.observedStatuses} of ${checks.totalStatuses ?: "unknown"} statuses; complete matching pages are required."),
-            Coverage("Latest workflow", latestAvailable, contextIds)
+            Coverage("Latest workflow", latestAvailable && repositoryMatches, contextIds)
         )
         if (!GitHubStatusRequest.health(task)) return rows
         val policy = matching("github_context", "branch") { data, args ->

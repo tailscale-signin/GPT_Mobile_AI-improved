@@ -23,34 +23,52 @@ internal object GitHubVerificationCatalog {
     /** Prefer the explicit live refresh during extraction only. Never rewrite a claim or the ledger. */
     fun currentReviewReceipts(receipts: Map<String, JsonObject>, now: Long): Map<String, JsonObject> {
         val superseded = mutableSetOf<String>()
-        fun eligible(row: JsonObject): Boolean {
-            val args = row["arguments"] as? JsonObject ?: return false
-            val result = row["result"] as? JsonObject ?: return false
-            return (row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() == "github_pr" &&
-                args["action"] == JsonPrimitive("list") &&
-                args["verify_live"] == JsonPrimitive(true) &&
-                row["trusted"] == JsonPrimitive(true) &&
-                row["success"] == JsonPrimitive(true) &&
-                row["verification_eligible"] == JsonPrimitive(true) &&
-                row["immutable"] == JsonPrimitive(false) &&
-                result["complete"] == JsonPrimitive(true) &&
-                result["has_more"] == JsonPrimitive(false) &&
-                (result["pull_requests"] as? JsonArray)?.isNotEmpty() == true
+        fun eligibleList(row: JsonObject): JsonArray? {
+            val args = row["arguments"] as? JsonObject ?: return null
+            val result = row["result"] as? JsonObject ?: return null
+            if ((row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() != "github_pr" ||
+                args["action"] != JsonPrimitive("list") ||
+                args["verify_live"] != JsonPrimitive(true) ||
+                row["trusted"] != JsonPrimitive(true) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["verification_eligible"] != JsonPrimitive(true) ||
+                row["immutable"] != JsonPrimitive(false) ||
+                row["shared_result"] == JsonPrimitive(true) ||
+                row["dispatched"] == JsonPrimitive(false) ||
+                ("evidence_origin" in row && row["evidence_origin"] != JsonPrimitive("LIVE")) ||
+                result["complete"] != JsonPrimitive(true) ||
+                result["has_more"] != JsonPrimitive(false) ||
+                result["pagination_inconsistent"] == JsonPrimitive(true) ||
+                result["observationTruncated"] == JsonPrimitive(true)
+            ) {
+                return null
+            }
+            return (result["pull_requests"] as? JsonArray)?.takeIf { it.isNotEmpty() }
         }
         val scope = listOf("binding", "repository", "epoch", "tool", "arguments", "repository_role")
-        for (fresh in receipts.values) {
-            if (fresh["repeat_reason"] != JsonPrimitive("MUTABLE_OBSERVATION_REFRESH") || !eligible(fresh)) continue
+        val refresh = JsonPrimitive("MUTABLE_OBSERVATION_REFRESH")
+        for ((freshId, fresh) in receipts) {
+            if (freshId in superseded || fresh["repeat_reason"] != refresh) continue
             val timestamp = (fresh["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
             if (timestamp <= 0 || timestamp > now || now - timestamp > GitHubEvidencePolicy.MAX_AGE_MS) continue
-            for (previous in (fresh["previous_attempt_ids"] as? JsonArray).orEmpty()) {
-                val id = (previous as? JsonPrimitive)?.contentOrNull ?: continue
-                val old = receipts[id] ?: continue
-                val observed = (old["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
-                if (observed <= 0 || observed >= timestamp || !eligible(old)) continue
-                if (scope.any { fresh[it] == null || fresh[it] != old[it] }) continue
-                // Preserve both sides of any actual change, including a reordered list.
-                if ((fresh["result"] as JsonObject)["pull_requests"] == (old["result"] as JsonObject)["pull_requests"]) {
+            val latest = eligibleList(fresh) ?: continue
+            // The book records only the immediate predecessor. A long review can
+            // outlive several refreshes. Follow each identical link once, stopping
+            // at any change in order, data, authority or observation chronology.
+            val pending = ArrayDeque<JsonObject>()
+            pending.add(fresh)
+            while (pending.isNotEmpty()) {
+                val current = pending.removeFirst()
+                val currentTime = (current["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+                for (previous in (current["previous_attempt_ids"] as? JsonArray).orEmpty()) {
+                    val id = (previous as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
+                    if (id in superseded) continue
+                    val old = receipts[id] ?: continue
+                    val observed = (old["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
+                    if (observed <= 0 || observed >= currentTime || scope.any { fresh[it] == null || fresh[it] != old[it] }) continue
+                    if (latest != eligibleList(old)) continue
                     superseded += id
+                    if (old["repeat_reason"] == refresh) pending.add(old)
                 }
             }
         }

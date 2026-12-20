@@ -458,6 +458,7 @@ class MultiEngineSearchTool(
                 result.isError && result.errorCode in setOf("BUDGET_EXHAUSTED", "COMBINED_BUDGET_EXHAUSTED", "RESULT_BYTE_PREFLIGHT") -> "budget_exhausted"
                 result.isError && !result.dispatched && (result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted) -> "budget_exhausted"
                 result.isError && result.errorCode == "SEARCH_EFFORT_EXHAUSTED" -> "effort_exhausted"
+                result.isError && result.errorCode == "PROVIDER_COOLDOWN" -> "cooldown"
                 result.isError && result.errorCode in setOf("DUPLICATE_ACTION", "DUPLICATE_INVOCATION") -> "duplicate"
                 result.isError && result.errorCode in setOf("PERMISSION_DENIED", "PERMISSION_REVOKED") -> "denied"
                 result.isError && result.errorCode == "SOURCE_ACCESS_BLOCKED" -> "access_blocked"

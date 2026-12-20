@@ -395,6 +395,28 @@ class ConfiguredDispatchAuthorityTest {
         }
     }
 
+    @Test fun savingCustomLocalDelegationDoesNotInvalidateAnIdenticalWorkerPolicy() = runTest {
+        val profile = PlatformV2(id = 7, uid = "profile", name = "Selected", model = "model")
+        val base = AppFeatureSettings()
+        val custom = base.delegation.copy(targetProfileUid = "local-worker", maxPages = 6, reviewerMinimumScore = 80)
+        var features = base.copy(delegation = custom)
+        val settings = selectionSettings({ listOf(profile) }, { features })
+        val live = ConfiguredDispatchAuthority.capture(settings, profile, 7)
+        val saved = requireNotNull(live.authority)
+        val oldFields = JsonObject(ConfiguredDispatchAuthority.policyFields(features, profile.uid, 7) + ("delegation" to Json.encodeToJsonElement(custom)))
+        val old = saved.copy(policyRevision = researchHash(oldFields.toString()))
+        val migrated = custom.normalized()
+        features = base.copy(delegation = migrated)
+        live.validate()
+        saved.validate(settings)
+        old.validate(settings)
+        for (edit in listOf(migrated.copy(maxPages = 5), migrated.copy(targetProfileUid = "other"), migrated.withRemoteWorkersAllowed(true))) {
+            features = base.copy(delegation = edit)
+            assertTrue(runCatching { live.validate() }.exceptionOrNull() is DispatchPolicyChangedException)
+            assertTrue(runCatching { old.validate(settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+        }
+    }
+
     @Test fun deliveryIgnoresOnlyInertDelegationEditsAndPreservesWorkerAndResearchLimits() = runTest {
         val profile = PlatformV2(id = 7, uid = "profile", name = "Selected", model = "model")
         val initial = AppFeatureSettings()

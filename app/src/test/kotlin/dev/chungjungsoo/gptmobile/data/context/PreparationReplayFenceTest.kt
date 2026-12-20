@@ -41,6 +41,21 @@ class PreparationReplayFenceTest {
         assertFalse(fence.canRebuild(wrapped(stale), 0))
     }
 
+    @Test fun onlyTypedPreDispatchCatalogChangesCanReplanASavedChecklistThroughTheHttpBridge() {
+        val fence = PreparationReplayFence()
+        fence.dispatched()
+        fun bridge(failure: Throwable) = java.io.IOException("DISPATCH_POLICY_CHANGED: recheck", failure)
+        val tools = bridge(DispatchPolicyChangedException(listOf("tools")))
+        assertTrue(fence.canResumeGitHubChecklist(tools, 0, true))
+        assertFalse(fence.canRebuild(tools, 0))
+        assertFalse(fence.canResumeGitHubChecklist(tools, 0, false))
+        assertFalse(fence.canResumeGitHubChecklist(tools, 3, true))
+        val delivery = DispatchPolicyChangedException(listOf("tools"), blockedStage = "delivery")
+        for (failure in listOf(delivery, bridge(delivery), bridge(DispatchPolicyChangedException(listOf("tools", "providerPermissions"))), bridge(kotlinx.coroutines.CancellationException()))) {
+            assertFalse(fence.canResumeGitHubChecklist(failure, 0, true))
+        }
+    }
+
     @Test fun arbitraryInputErrorsAndPermissionDenialsNeverReplay() {
         val fence = PreparationReplayFence()
         assertFalse(fence.canRebuild(IllegalArgumentException("invalid input"), 0))

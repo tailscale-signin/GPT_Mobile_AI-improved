@@ -630,9 +630,9 @@ internal class IntelligenceWorkflowSession(
                     is ToolResultContent.Json -> value.value.toString().take(12_000)
                     is ToolResultContent.ResourceLinks -> value.links.take(16).joinToString(" ") { it.uri.toString() }
                 }
-                IntelligenceResearchPacket.Observation(text, result.dispatched && !result.isError)
+                IntelligenceResearchPacket.Observation(text, result.dispatched && !result.isError, result.errorCode)
             }
-            IntelligenceResearchPacket.select(task, packet).map { candidates[it] }.asReversed()
+            IntelligenceResearchPacket.select(task, packet, candidateAnswer = candidate).map { candidates[it] }.asReversed()
         } else {
             distinct.take(12).asReversed()
         }

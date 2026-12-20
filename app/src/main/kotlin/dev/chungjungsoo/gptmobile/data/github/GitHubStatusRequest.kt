@@ -48,8 +48,12 @@ internal object GitHubStatusRequest {
             if (contextTool == null || !sameOperation(name, contextTool.name) || (receipt["arguments"] as? JsonObject)?.get("action") != JsonPrimitive("status") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt)) return@firstNotNullOfOrNull null
             GitHubStatusEvidence.data(receipt)
         }
-        val head = (context?.get("commit_sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
-        val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+        // A valid-looking SHA alone does not establish that the status body belongs
+        // to the selected repository. Match the acceptance check before spending
+        // calls on dependent checks, commits and branch policy.
+        val repositoryMatches = GitHubStatusEvidence.matchesRepository(context, acceptedRepository)
+        val head = (context?.get("commit_sha") as? JsonPrimitive)?.contentOrNull?.takeIf { repositoryMatches && it.matches(Regex("[a-fA-F0-9]{40}")) }
+        val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf { repositoryMatches && it.isNotBlank() }
         val inventory by lazy { head?.takeIf { needsChecks }?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) } }
         fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null, retainAttemptIdentity: Boolean = false): ProviderEvent.ToolCall? {
             val family = tools.filter {
@@ -122,12 +126,11 @@ internal object GitHubStatusRequest {
                         )
                 // A successful but incomplete status response cannot scope any dependent
                 // health reads. Refresh the selected repository once before giving up.
-                val missingHealthIdentity = action == "status" &&
+                val missingStatusIdentity = action == "status" &&
                     acceptedRepository != null &&
-                    health(task) &&
                     last["success"] == JsonPrimitive(true) &&
-                    (head == null || branch == null)
-                if (unusableClock(last) || missingHealthIdentity) {
+                    (!repositoryMatches || health(task) && (head == null || branch == null))
+                if (unusableClock(last) || missingStatusIdentity) {
                     if (last["success"] != JsonPrimitive(true) ||
                         (last["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true) ||
                         last["remote_mutation"] == JsonPrimitive(true) ||

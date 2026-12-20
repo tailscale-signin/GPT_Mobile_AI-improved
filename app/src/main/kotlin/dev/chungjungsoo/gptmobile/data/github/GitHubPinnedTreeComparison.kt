@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.ReplayJsonBytes
+import java.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
@@ -142,6 +143,7 @@ internal object GitHubPinnedTreeComparison {
                 queue.add(directory("", baseTree, headTree))
             }
             val initialCount = compared
+            var interrupted: Exception? = null
             // Keep each directory atomic. A missing or truncated listing can
             // never turn an unknown sibling into an addition or deletion.
             while (queue.isNotEmpty() && reason.isEmpty() && compared - initialCount < MAX_PAIRS) {
@@ -178,6 +180,14 @@ internal object GitHubPinnedTreeComparison {
                     reason = blocked.reason
                 } catch (_: GitHubResponseTooLarge) {
                     reason = "GITHUB_RESPONSE_TOO_LARGE"
+                } catch (failure: Exception) {
+                    if (compared == initialCount || failure !is IOException && failure !is GitHubReadRequestBudgetExceeded) throw failure
+                    // Preserve completed pairs before propagating the transport
+                    // or budget failure. The interrupted pair stays first in the
+                    // queue and contributes no partial rows or coverage.
+                    currentCoroutineContext().ensureActive()
+                    interrupted = failure
+                    break
                 }
             }
             checkpoints.checkAuthority()
@@ -198,6 +208,7 @@ internal object GitHubPinnedTreeComparison {
                 )
             }
             checkpoints.checkAuthority()
+            interrupted?.let { throw it }
             Inventory(
                 files.sortedBy { it.text("filename") },
                 buildJsonObject {

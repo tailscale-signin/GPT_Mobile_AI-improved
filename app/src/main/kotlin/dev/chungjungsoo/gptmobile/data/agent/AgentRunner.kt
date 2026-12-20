@@ -2571,7 +2571,13 @@ class AgentRunner(
         savedPageRecoveryMemory?.flush()
         // Dynamic discovery may reintroduce a spent binding. Do not count it as
         // an available source when deciding whether to request another tool round.
-        val spent = spentTools(executableToolByName)
+        // Preflight refusals are not transport failures. Keep readers, retained
+        // evidence and unrelated tools live, including in Combined and Research.
+        if (!restoringBatch && executableToolByName["web_search"]?.definition?.capabilities?.contains(AgentToolCapability.WEB_SEARCH) == true) {
+            val searches = executableCalls.zip(executedResults).filter { it.first.name == "web_search" }.map { it.second }
+            if (SearchAllowanceFinalization.pauseAggregate(searches)) blockedReadScopes += "web_search"
+        }
+        val spent = spentTools(executableToolByName) + blockedReadScopes.filter { it == "web_search" }
         if (spent.isNotEmpty()) {
             executableToolByName = executableToolByName - spent
             exposedDefinitions = exposedDefinitions.filterNot { it.name in spent }

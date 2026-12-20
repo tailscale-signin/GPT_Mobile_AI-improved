@@ -121,6 +121,12 @@ internal fun throwIfToolDefinitionsRejected(
 
 /** Keep authentication failures attributable to the AI connection, including after tool rounds. */
 internal fun ProviderRequestConfig.readableProviderError(message: String, code: String?): String {
+    if (code == "410" && providerType == "NVIDIA") {
+        return "NVIDIA retired this model or endpoint (HTTP 410). Refresh the model list in the AI profile and select an available model before retrying."
+    }
+    if (code == "400" && providerType == "CUSTOM" && message.trim() in setOf("", "HTTP 400", "Bad Request")) {
+        return "The custom endpoint rejected the chat request (HTTP 400) without naming a field. Check the selected model, chat completions URL, supported tools and output options in the AI profile."
+    }
     if (code == "404" && !message.startsWith("POLICY_RESTRICTED:") && (message.contains("training violation", true) || message.contains("data policy", true) || message.contains("privacy settings", true))) {
         return "POLICY_RESTRICTED: OpenRouter has no endpoint for this model under your current data policy. Choose a model/provider endpoint compatible with your privacy settings. $message"
     }

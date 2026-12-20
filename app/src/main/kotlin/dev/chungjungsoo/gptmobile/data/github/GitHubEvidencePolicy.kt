@@ -859,6 +859,7 @@ internal object GitHubEvidencePolicy {
             if (!GitHubStatusEvidence.operation(receipt, "github_context", "status")) return@firstNotNullOfOrNull null
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
+            if (!GitHubStatusEvidence.matchesRepository(data, receipt.string("repository"))) return@firstNotNullOfOrNull null
             val sha = data?.get("commit_sha") as? JsonPrimitive ?: return@firstNotNullOfOrNull null
             val pointer = if (data === root) "/commit_sha" else "/data/commit_sha"
             val claim = buildJsonObject {

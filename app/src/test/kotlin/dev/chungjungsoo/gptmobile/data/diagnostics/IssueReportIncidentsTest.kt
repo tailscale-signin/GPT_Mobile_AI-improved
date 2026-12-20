@@ -844,6 +844,45 @@ class IssueReportIncidentsTest {
     }
 
     @Test
+    fun freeGenerationOutageAndConfirmedUnsentFailureKeepSeparateRecoveryFacts() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val fields = mapOf<String, Any?>(
+            "provider" to "FREE",
+            "diagnostic_area" to "PROVIDER",
+            "provider_failure_domain" to "PROVIDER",
+            "provider_failure_stage" to "GENERATION",
+            "provider_failure_code" to "HTTP_ERROR",
+            "failed_stage" to "model_invocation",
+            "http_status" to 503,
+            "retry_after_ms" to 5000L,
+            "dispatched" to true,
+            "remote_acceptance" to "UNKNOWN",
+            "retryable" to false,
+            "run_id" to "outage"
+        )
+        IssueReportIncidents.chatFailure("503", false, null, fields)
+        val outage = IssueReportIncidents.pending.value.last()
+        assertEquals("SERVICE_UNAVAILABLE", outage.errorCode)
+        assertEquals("UNKNOWN", outage.context?.remoteAcceptance)
+        assertEquals(5000L, outage.context?.retryAfterMillis)
+        assertEquals(false, outage.context?.retryable)
+        IssueReportIncidents.chatFailure("503", false, null, fields + mapOf("run_id" to "uncertain", "requires_reconciliation" to true))
+        assertEquals("CHAT_FAILED", IssueReportIncidents.pending.value.last().errorCode)
+        val unsent = (fields - "http_status" - "failed_stage" - "retry_after_ms") + mapOf(
+            "provider_failure_code" to "UNCLASSIFIED_PROVIDER_FAILURE",
+            "dispatched" to false,
+            "remote_acceptance" to "NO",
+            "request_replay_allowed" to false,
+            "run_id" to "unsent"
+        )
+        IssueReportIncidents.chatFailure("CHAT_FAILED", false, null, unsent)
+        val failure = IssueReportIncidents.pending.value.last()
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(false, failure.context?.dispatched)
+        assertEquals(false, failure.context?.retryable)
+    }
+
+    @Test
     fun rejectedProviderRateLimitKeepsItsCauseWithoutAResumableWait() {
         LocalDiagnosticsPolicy.setEnabled(true)
         IssueReportIncidents.chatFailure(

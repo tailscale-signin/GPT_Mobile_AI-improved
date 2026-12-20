@@ -131,9 +131,15 @@ class GitHubStatusAuditRegressionTest {
         val tool = GitHubOperationTool.definition("github_issue")
         val pr = json("""{"trusted":true,"success":true,"tool":"github_pr","arguments":{"action":"list"},"result":{"items":[{"number":790}]}}""")
         val emptyIssues = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"list"},"result":{"items":[]}}""")
-        assertEquals(null, GitHubSelfTestReads.next(listOf(tool), listOf(pr, emptyIssues)))
+        // Milestone discovery is an independent repository read. It may run
+        // without an issue, but the PR number must never become an issue selector.
+        val discovery = GitHubSelfTestReads.available(listOf(tool), listOf(pr, emptyIssues))
+        assertEquals(JsonPrimitive("milestones"), discovery.single().arguments["action"])
+        assertFalse("issue_number" in discovery.single().arguments)
+        val milestones = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"milestones"},"result":{"items":[]}}""")
+        assertEquals(null, GitHubSelfTestReads.next(listOf(tool), listOf(pr, emptyIssues, milestones)))
         val issues = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"list"},"result":{"items":[{"number":42}]}}""")
-        val next = requireNotNull(GitHubSelfTestReads.next(listOf(tool), listOf(pr, issues)))
+        val next = requireNotNull(GitHubSelfTestReads.next(listOf(tool), listOf(pr, issues, milestones)))
         assertEquals(JsonPrimitive(42), next.arguments["issue_number"])
         assertEquals(JsonPrimitive("headers"), next.arguments["action"])
     }

@@ -28,6 +28,25 @@ class GatewayReservationLockTest {
         assertEquals(3, attempts)
     }
 
+    @Test fun wrappedLockRetriesButWrappedOwnershipRejectionNeverBecomesAStorageFault() = runTest {
+        var attempts = 0
+        val result = gatewayStorageOperation("reserve_command") {
+            if (++attempts == 1) throw java.io.IOException(SQLiteDatabaseLockedException())
+            "original-command"
+        }
+        assertEquals("original-command", result)
+        assertEquals(2, attempts)
+        val rejected = GatewayTurnRejected(GatewayTurnRejected.Reason.OWNER, SQLiteDatabaseLockedException())
+        val failure = runCatching {
+            gatewayStorageOperation("reserve_command") {
+                attempts++
+                throw java.io.IOException(rejected)
+            }
+        }.exceptionOrNull()
+        assertTrue(failure === rejected)
+        assertEquals(3, attempts)
+    }
+
     @Test fun lockRetriesAreBoundedAndPermanentErrorsAreNotRepeated() = runTest {
         for ((cause, limit) in listOf(SQLiteDatabaseLockedException() to 3, SQLiteFullException() to 1)) {
             var attempts = 0

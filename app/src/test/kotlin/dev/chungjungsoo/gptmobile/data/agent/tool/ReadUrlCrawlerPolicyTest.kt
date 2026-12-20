@@ -53,6 +53,33 @@ class ReadUrlCrawlerPolicyTest {
         }
     }
 
+    @Test fun retryAfterOnAnotherPathCannotSpendTheLastPageOrInventAStatus() = runBlocking {
+        val requests = AtomicInteger()
+        val limited = server {
+            requests.incrementAndGet()
+            it.responseHeaders.add("Retry-After", "60")
+            it.respond(503, "Temporarily unavailable")
+        }
+        val alternative = server { it.respond(200, "Independent report") }
+        val policy = AdaptiveWebSearch(IntelligenceEffort.FAST, 1, 2, 4, 5000)
+        withContext(policy) {
+            val first = reader().execute("first", args(url(limited, "/article")))
+            assertEquals("SOURCE_SERVER_ERROR", first.errorCode)
+            val deadline = requireNotNull(first.executionReceipt?.get("retryAfterAtMillis"))
+            val paused = reader().execute("paused", args(url(limited, "/another-article")))
+            assertEquals("RATE_LIMITED", paused.errorCode)
+            assertFalse(paused.dispatched)
+            assertEquals(deadline, paused.executionReceipt?.get("retryAfterAtMillis"))
+            assertNull(paused.executionReceipt?.get("httpStatus"))
+            assertNull(paused.executionReceipt?.get("sourceHttpStatus"))
+            assertEquals(JsonPrimitive(false), paused.executionReceipt?.get("request_replay_allowed"))
+            assertEquals(1, requests.get())
+            assertEquals(1, policy.usedPages)
+            assertFalse(reader().execute("alternative", args(url(alternative, "/public"))).isError)
+            assertEquals(2, policy.usedPages)
+        }
+    }
+
     @Test fun paymentRequiredIsRememberedOnlyForThisPageInTheCurrentReader() = runBlocking {
         val requests = AtomicInteger()
         val page = server { exchange ->

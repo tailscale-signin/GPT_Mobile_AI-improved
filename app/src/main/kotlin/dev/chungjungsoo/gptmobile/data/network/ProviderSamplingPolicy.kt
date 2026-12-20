@@ -3,6 +3,10 @@ package dev.chungjungsoo.gptmobile.data.network
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponsesRequest
 import java.net.URI
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** NVIDIA's Kimi K3 endpoint fixes nucleus sampling and penalties server-side. */
 internal fun ChatCompletionRequest.withEndpointSamplingPolicy(apiUrl: String): ChatCompletionRequest {
@@ -27,6 +31,28 @@ internal fun openAIModelOmitsSampling(model: String): Boolean {
 
 internal fun ResponsesRequest.withModelSamplingPolicy(): ResponsesRequest =
     if (openAIModelOmitsSampling(model)) copy(temperature = null, topP = null) else this
+
+/** A direct, typed rejection can change the output field name, never raise the admitted cap or switch models. */
+internal fun ChatCompletionRequest.repairCustomOutputField(errorBody: String, admittedPayload: String): ChatCompletionRequest? {
+    val requested = maxTokens ?: return null
+    if (maxCompletionTokens != null || errorBody.length > 16_384) return null
+    val envelope = runCatching { Json.parseToJsonElement(errorBody) as? JsonObject }.getOrNull() ?: return null
+    if (envelope.keys != setOf("error")) return null
+    val error = envelope["error"] as? JsonObject ?: return null
+    if (error.keys.any { it !in setOf("code", "type", "param", "message") } ||
+        error["type"] != JsonPrimitive("invalid_request_error") ||
+        error["code"] != JsonPrimitive("unsupported_parameter") ||
+        error["param"] != JsonPrimitive("max_tokens")
+    ) {
+        return null
+    }
+    val message = (error["message"] as? JsonPrimitive)?.content ?: return null
+    if (!message.contains("use 'max_completion_tokens' instead", ignoreCase = true)) return null
+    val wire = Json.parseToJsonElement(admittedPayload) as? JsonObject ?: return null
+    val cap = (wire["max_tokens"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+    if (cap !in 1..requested || "max_completion_tokens" in wire || wire["model"] != JsonPrimitive(model)) return null
+    return copy(maxTokens = null, maxCompletionTokens = cap)
+}
 
 /** Only retry explicit unsupported-sampling errors; never strip tools or output budgets. */
 internal fun rejectedSamplingParameter(error: String): String? {

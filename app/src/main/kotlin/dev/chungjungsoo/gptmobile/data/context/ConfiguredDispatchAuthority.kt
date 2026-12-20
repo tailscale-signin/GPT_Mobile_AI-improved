@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
@@ -203,8 +204,13 @@ internal object ConfiguredDispatchAuthority {
             val delegation = features.delegation
             val previous = JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(delegation)))
             if (previous.toString() != candidate.toString() && matchesTools(previous)) return true
-            if (delegation != delegationDefaults && delegation != migratedDelegationDefaults) return false
-            return matchesTools(JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(delegationDefaults))))
+            // A suspended request can still carry the old local-only representation.
+            // Reconstruct it only when migration reproduces every effective field.
+            val local = canonicalDelegation(delegation)
+            if (local.policyVersion != 2 || local.cloudPermission != ScopedPermission.DENY) return false
+            val prior = local.copy(policyVersion = 1, cloudPermission = ScopedPermission.INHERIT)
+            return canonicalDelegation(prior) == local &&
+                matchesTools(JsonObject(candidate + ("delegation" to Json.encodeToJsonElement(prior))))
         }
         if (matches(fields)) return true
         val behavior = features.profileBehavior[uid] ?: ProfileBehaviorSettings()
@@ -225,7 +231,21 @@ internal object ConfiguredDispatchAuthority {
     }
 
     private val delegationDefaults = ModelDelegationSettings()
-    private val migratedDelegationDefaults = delegationDefaults.normalized()
+
+    private fun canonicalDelegation(value: ModelDelegationSettings): ModelDelegationSettings {
+        val policy = value.copy(
+            remoteSynthesisOutputTokens = delegationDefaults.remoteSynthesisOutputTokens,
+            deepResearch = value.deepResearch.copy(
+                migrationNotice = "",
+                disabledEngineIds = value.deepResearch.disabledEngineIds.toSortedSet()
+            )
+        )
+        // The first save also migrates customized local-only policies. Accept only
+        // the version/consent representation change, never a limit or routing edit.
+        if (policy.policyVersion != 1 || policy.cloudPermission != ScopedPermission.INHERIT || policy.remoteWorkersAllowed()) return policy
+        val migrated = policy.copy(policyVersion = 2, cloudPermission = ScopedPermission.DENY)
+        return if (policy.normalized() == migrated) migrated else policy
+    }
 
     internal fun policyFields(features: AppFeatureSettings, uid: String, chatId: Int?, scopeProfile: Boolean = true, legacy: Boolean = false) =
         buildJsonObject {
@@ -252,16 +272,7 @@ internal object ConfiguredDispatchAuthority {
             // Legacy synthesis length and the migration banner do not control dispatch.
             // Engine membership matters, but its persistence order does not.
             val delegation = features.delegation
-            val canonicalDelegation = delegation.copy(
-                remoteSynthesisOutputTokens = delegationDefaults.remoteSynthesisOutputTokens,
-                deepResearch = delegation.deepResearch.copy(
-                    migrationNotice = "",
-                    disabledEngineIds = delegation.deepResearch.disabledEngineIds.toSortedSet()
-                )
-            )
-            // The first save migrates untouched defaults. A custom policy keeps all its limits.
-            val effective = if (canonicalDelegation == delegationDefaults) migratedDelegationDefaults else canonicalDelegation
-            put("delegation", Json.encodeToJsonElement(if (legacy) delegation else effective))
+            put("delegation", Json.encodeToJsonElement(if (legacy) delegation else canonicalDelegation(delegation)))
             put("conversationDelegation", Json.encodeToJsonElement(chatId?.let { features.conversationDelegation[it] }))
             put("conversationResearch", Json.encodeToJsonElement(chatId?.let { features.conversationResearch[it]?.copy(crawlerProfileUid = null) }))
             put("conversationGateway", Json.encodeToJsonElement(chatId?.let { features.conversationGateway[it] }))

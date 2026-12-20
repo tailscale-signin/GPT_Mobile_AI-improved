@@ -144,13 +144,22 @@ internal object ToolArgumentValidator {
         val receipt = rejectionReceipt(operation, arguments, schema, validationErrors, selector, prConstraints)
         val jobRead = if (selector?.field == "job_id") ciJobDiscovery(arguments) else null
         val selectJobRead = jobRead != null && errors(jobRead, schema).isNotEmpty()
+        val selectComparison = operation == "github_context" &&
+            arguments["action"] == JsonPrimitive("changes") &&
+            arguments.keys.all { it in setOf("owner", "repo", "action", "base_sha", "commit_sha", "include_patches", "verify_live") } &&
+            ("owner" in arguments) == ("repo" in arguments) &&
+            toolName.length in 1..160 &&
+            (((schema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray)
+                ?.let { it.isNotEmpty() && JsonPrimitive("changes") !in it } == true
         val savedView = canonicalSavedViewCorrection(toolName, arguments, schema)
         val correction = when {
             selectors.isNotEmpty() -> null
             savedView != null -> savedView
-            selectJobRead -> buildJsonObject {
+            // Reacquire only the same local action schema. The new proposal
+            // must still provide the requested baseline on the same connection.
+            selectJobRead || selectComparison -> buildJsonObject {
                 put("names", JsonArray(listOf(JsonPrimitive(toolName))))
-                put("action", requireNotNull(jobRead).getValue("action"))
+                put("action", if (selectComparison) JsonPrimitive("changes") else requireNotNull(jobRead).getValue("action"))
                 put("catalog_only", true)
             }
             selector?.field == "job_id" -> jobRead
@@ -212,7 +221,7 @@ internal object ToolArgumentValidator {
                         put(
                             "correction_call",
                             buildJsonObject {
-                                put("tool", if (selectJobRead) ProgressiveToolCatalog.NAME else toolName)
+                                put("tool", if (selectJobRead || selectComparison) ProgressiveToolCatalog.NAME else toolName)
                                 put("arguments", correction)
                             }
                         )
@@ -329,19 +338,24 @@ internal object ToolArgumentValidator {
                 }
             }
         }
-        if (operation == "github_context" && arguments["action"] == JsonPrimitive("repositories") && "view_cursor" !in arguments && "query" in properties) {
-            when (val query = arguments["query"]) {
+        val requiredContextField = when (arguments["action"]) {
+            JsonPrimitive("repositories") -> "query"
+            JsonPrimitive("changes") -> "base_sha"
+            else -> null
+        }
+        if (operation == "github_context" && requiredContextField != null && "view_cursor" !in arguments && requiredContextField in properties) {
+            when (val value = arguments[requiredContextField]) {
                 null -> {
-                    missing += "query"
+                    missing += requiredContextField
                     classes += "MISSING_REQUIRED"
                 }
                 else -> when {
-                    query !is JsonPrimitive || !query.isString -> {
-                        invalid += "query"
+                    value !is JsonPrimitive || !value.isString -> {
+                        invalid += requiredContextField
                         classes += "WRONG_TYPE"
                     }
-                    query.content.isBlank() -> {
-                        invalid += "query"
+                    value.content.isBlank() -> {
+                        invalid += requiredContextField
                         classes += "EMPTY_STRING"
                     }
                 }

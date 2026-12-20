@@ -540,18 +540,18 @@ class OpenAIAPIImpl @Inject constructor(
                     )
             )
             val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
+            val gatewayBound = commandId != null ||
+                config.requireGatewayConversation ||
+                config.gatewayConversationSync ||
+                config.gatewayConversationId != null ||
+                response.headers["X-Gateway-Job-ID"] != null ||
+                retainedGatewayAttempts
             val failureDetails = providerSchemaRejectionBoundary(
                 rejectionDetails,
                 response.status.value,
                 receivedPayload = receivedAssistantPayload || receivedGatewayToolActivity,
                 remoteOutcomeUnknown = dispatchRetryGuard.remoteOutcomeUnknown,
-                gatewayBound = commandId != null ||
-                    config.requireGatewayConversation ||
-                    config.gatewayConversationSync ||
-                    config.gatewayConversationId != null ||
-                    config.gatewayConversationKey != null ||
-                    response.headers["X-Gateway-Job-ID"] != null ||
-                    retainedGatewayAttempts
+                gatewayBound = gatewayBound || config.gatewayConversationKey != null
             )
             // Error responses also own durable job identity. Publish trusted headers
             // before any saved-result lookup which may itself lose connectivity.
@@ -611,6 +611,26 @@ class OpenAIAPIImpl @Inject constructor(
                         preparedRequest = preparedRequest.copy(maxTokens = minOf(preparedRequest.maxTokens ?: 1024, 1024, contextLimit / 2).coerceAtLeast(1))
                         throw FreeContextRetry()
                     }
+                }
+            }
+            if (response.status.value == 400 &&
+                config.providerType == "CUSTOM" &&
+                config.requestRole == "primary" &&
+                free == null &&
+                workerBudget == null &&
+                !gatewayBound &&
+                config.gatewayExclusiveLevel == null &&
+                !config.gatewayOwnerControl &&
+                waitRefusal == null &&
+                config.extraHeaders.keys.none { it.startsWith("X-Gateway-", ignoreCase = true) } &&
+                dispatchRetryGuard.mayRetry(receivedAssistantPayload || receivedGatewayToolActivity)
+            ) {
+                preparedRequest.repairCustomOutputField(errorBody, admittedPayload)?.let { corrected ->
+                    // Use the existing attempt budget, authorization and exact wire
+                    // admission. The corrected request cannot qualify for this repair again.
+                    preparedRequest = corrected
+                    dispatchRetryGuard.rejectedBeforeExecution()
+                    throw java.io.IOException("Retrying with the supported completion limit field")
                 }
             }
             val parameter = rejectedSamplingParameter(errorBody)
@@ -826,7 +846,7 @@ class OpenAIAPIImpl @Inject constructor(
                 val parsingTiming = responseObserver.parsed(decoded.hasAssistantGeneratedOutput())
                 config.freeDiagnostics?.response = config.freeDiagnostics?.response?.withChunk(decoded)
                 usageReceipt.observe(decoded.usage, decoded.hasAssistantStreamPayload())
-                if (semantic == null && !retainedGatewayAttempts && !receivedAssistantPayload && !receivedGatewayToolActivity && !dispatchRetryGuard.remoteOutcomeUnknown) {
+                if (semantic == null && !retainedGatewayAttempts && !acceptedPayload && !receivedGatewayToolActivity && !dispatchRetryGuard.remoteOutcomeUnknown) {
                     decoded.error?.let { error ->
                         if (error.retryable != false && ResilientStreamingClient.isRetryable(IllegalStateException("${error.code.orEmpty()} ${error.message}"))) {
                             throw java.io.IOException("Gateway/provider transient error: ${error.message}")
@@ -852,7 +872,7 @@ class OpenAIAPIImpl @Inject constructor(
                             } else {
                                 category.name.lowercase()
                             },
-                            retryable = if (deferredRateLimit != null || uncertainToolWork || contract != null || hasRetainedGatewayAttempts(details)) false else (semantic?.failureDetails?.get("retryable") as? JsonPrimitive)?.booleanOrNull ?: error.retryable,
+                            retryable = if (acceptedPayload || deferredRateLimit != null || uncertainToolWork || contract != null || hasRetainedGatewayAttempts(details)) false else (semantic?.failureDetails?.get("retryable") as? JsonPrimitive)?.booleanOrNull ?: error.retryable,
                             failureDetails = if (uncertainToolWork) uncertainGatewayFailureDetails(details, responseObserver.snapshot(), error.code) else details,
                             providerLimit = deferredRateLimit?.let { providerLimitDecision(config, request.model, acceptedPayload, it) }
                         )

@@ -211,7 +211,7 @@ class GitHubStatusPlanningBudgetTest {
     }
 
     @Test fun incompleteHealthIdentityGetsOneLiveRefreshBeforeAnyPinnedReads() {
-        for (missing in listOf("branch", "commit_sha")) {
+        for (missing in listOf("branch", "commit_sha", "repository")) {
             val original = initial(1).values.single()
             val incomplete = JsonObject(original + ("result" to JsonObject(original.getValue("result").jsonObject - missing)))
             val rows = linkedMapOf("partial" to incomplete)
@@ -226,6 +226,25 @@ class GitHubStatusPlanningBudgetTest {
             assertEquals(JsonPrimitive("checks"), checks.arguments["action"])
             assertEquals(JsonPrimitive(head), checks.arguments["commit_sha"])
         }
+    }
+
+    @Test fun mismatchedRepositoryDoesNotAuthorizeReadsOrVerifyHealthFromAnotherHead() {
+        val original = initial(1).values.single()
+        val foreign = JsonObject(original + ("result" to JsonObject(original.getValue("result").jsonObject + ("repository" to buildJsonObject { put("full_name", "another/repo") }))))
+        val rows = linkedMapOf("foreign" to foreign)
+        val coverage = GitHubStatusEvidence.coverage(rows, now, 0, task, GitHubStatusEvidence.CheckInventory())
+        assertFalse(coverage.first().available)
+        assertFalse(coverage.single { it.item == "Latest workflow" }.available)
+        val report = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0, task, acceptedRepository = "owner/repo", reportUnavailable = true))
+        assertFalse("another/repo" in report.first)
+        assertEquals(JsonPrimitive(false), report.second["completion_verified"])
+        val refresh = requireNotNull(next(rows, 6))
+        assertEquals(JsonPrimitive("status"), refresh.arguments["action"])
+        assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+        rows["live"] = JsonObject(foreign + ("arguments" to refresh.arguments))
+        assertEquals(null, next(rows, 5, listOf(criteria[2])))
+        rows["live"] = receipt(refresh)
+        assertEquals(JsonPrimitive("checks"), next(rows, 4)?.arguments?.get("action"))
     }
 
     @Test fun incompleteStatusWithAnUnresolvedOutcomeCannotStartALiveRefresh() {

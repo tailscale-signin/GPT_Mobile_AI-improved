@@ -50,6 +50,106 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenAIRecoveryTransportTest {
+    @Test fun customCapRepairPreservesAnAdmittedLimitThatStillFits() = runBlocking {
+        val (first, changed) = repairedCustomCaps(768)
+        assertEquals(768, first)
+        assertEquals(first, changed)
+    }
+
+    @Test fun customCapRepairRechecksAdmissionAndOnlyChangesTheRejectedField() = runBlocking {
+        val (first, changed) = repairedCustomCaps(4096)
+        assertTrue(first in 1..2048)
+        // The longer field name consumes a few more prompt tokens at a tight ceiling.
+        assertTrue(changed in 1 until first)
+    }
+
+    private suspend fun repairedCustomCaps(requested: Int): Pair<Int, Int> {
+        val attempts = mutableListOf<kotlinx.serialization.json.JsonObject>()
+        val rejected = """{"error":{"message":"Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens","code":"unsupported_parameter"}}"""
+        withApi(
+            MockEngine { wire ->
+                attempts += kotlinx.serialization.json.Json.parseToJsonElement((wire.body as TextContent).text).jsonObject
+                respond(rejected, HttpStatusCode.BadRequest)
+            }
+        ) { api ->
+            val result = api.streamChatCompletion(request.copy(maxTokens = requested), 30, config.copy(providerType = "CUSTOM", contextCeiling = 2048, queuePersistent = true, gatewayConversationKey = "local-only")).toList()
+            assertEquals("unsupported_parameter", result.last().error?.code)
+        }
+        assertEquals(2, attempts.size)
+        val first = attempts.first()
+        val changed = attempts.last()
+        assertEquals(first - "max_tokens", changed - "max_completion_tokens")
+        return first.getValue("max_tokens").jsonPrimitive.content.toInt() to changed.getValue("max_completion_tokens").jsonPrimitive.content.toInt()
+    }
+
+    @Test fun customOutputRepairRequiresAnExplicitUnboundRejectionAndNeverReplaysGatewayWork() = runBlocking {
+        val rejected = """{"error":{"message":"Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens","code":"unsupported_parameter"}}"""
+        val direct = config.copy(providerType = "CUSTOM")
+        for ((route, body) in listOf(
+            direct to """{"error":{"message":"Bad Request"}}""",
+            direct to rejected.replace("max_tokens", "tools"),
+            direct to rejected.replace("unsupported_parameter", "invalid_value"),
+            direct to rejected.replaceFirst("{", """{"job_id":"pending","""),
+            direct.copy(gatewayConversationId = "stored") to rejected,
+            direct.copy(extraHeaders = mapOf("X-Gateway-Allow-Local-Tools" to "true")) to rejected,
+            config.copy(providerType = "OPENROUTER") to rejected
+        )) {
+            var attempts = 0
+            withApi(
+                MockEngine {
+                    attempts++
+                    respond(body, HttpStatusCode.BadRequest)
+                }
+            ) { api ->
+                val result = api.streamChatCompletion(request.copy(maxTokens = 768), 30, route).toList()
+                assertEquals(1, attempts)
+                assertTrue(result.last().error != null)
+                if ("Bad Request" in body) assertTrue(result.last().error!!.message.contains("custom endpoint"))
+            }
+        }
+    }
+
+    @Test fun retiredNvidiaEndpointRequiresAConfigurationChangeWithoutCredentialRetry() = runBlocking {
+        var attempts = 0
+        withApi(
+            MockEngine {
+                attempts++
+                respond("""{"error":{"message":"Gone"}}""", HttpStatusCode.Gone)
+            }
+        ) { api ->
+            val result = api.streamChatCompletion(request.copy(maxTokens = 768), 30, config.copy(providerType = "NVIDIA")).toList()
+            val failure = requireNotNull(result.last().error)
+            assertEquals(1, attempts)
+            assertEquals(false, failure.retryable)
+            assertTrue(failure.message.contains("NVIDIA"))
+            assertTrue(failure.message.contains("HTTP 410"))
+            assertEquals("RETRY_AFTER_CONFIGURATION_CHANGE", failure.failureDetails?.get("recovery_action")?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test fun firstStreamFrameWithOutputUsageAndAnUnclassifiedTransientErrorRetainsThePayload() = runBlocking {
+        var attempts = 0
+        withApi(
+            MockEngine {
+                attempts++
+                respond(
+                    """data: {"choices":[{"delta":{"content":"Retained text"}}],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18},"error":{"message":"connection closed","retryable":true}}
+
+                    """.trimIndent(),
+                    headers = headersOf(HttpHeaders.ContentType, "text/event-stream")
+                )
+            }
+        ) { api ->
+            val result = api.streamChatCompletion(request, 30, config.copy(providerType = "OPENROUTER")).toList()
+            val failed = result.single { it.error != null }
+            assertEquals(1, attempts)
+            assertEquals("Retained text", failed.choices?.single()?.effectiveDelta?.content)
+            assertEquals(7, failed.usage?.completionTokens)
+            assertEquals(false, failed.error?.retryable)
+            assertFalse(result.any { it.streamFinished })
+        }
+    }
+
     @Test fun failed429EndsBothActualAdaptersWithoutReadingAHeldOpenOrFailingTail() = runBlocking {
         for (responses in listOf(false, true)) {
             for (failTail in listOf(false, true)) {

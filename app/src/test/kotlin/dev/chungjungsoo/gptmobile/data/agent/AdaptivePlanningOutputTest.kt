@@ -128,6 +128,30 @@ class AdaptivePlanningOutputTest {
         assertTrue("PRO_RESEARCH_PLAN_SKIPPED" in narrow.limitReasons)
     }
 
+    @Test fun factShapedComplexQuestionsRetainAdaptivePlanning() {
+        for (task in listOf(
+            "What are the differences between Kotlin and Java?",
+            "What are 5 examples of renewable resources?",
+            "What is the population of Ottawa and Toronto?"
+        )) {
+            assertEquals(task, IntelligenceTaskKind.FACT_LOOKUP, IntelligenceExecutionPolicy.classify(task))
+            val accepted = policy(IntelligenceEffort.PRO, output = 600, task = task)
+            assertTrue(task, accepted.planningEnabled)
+            assertEquals(task, 600, accepted.outputFor(IntelligenceWorkflowSession.PLAN_ROLE))
+            assertFalse(task, "DIRECT_TASK_SUFFICIENT" in accepted.limitReasons)
+            assertTrue(
+                task,
+                IntelligenceExecutionPolicy.shouldBufferAnswer(task, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 600, 4)
+            )
+            assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+        }
+        val direct = "What is the population of Ottawa?"
+        assertFalse(policy(IntelligenceEffort.PRO, task = direct).planningEnabled)
+        assertFalse(
+            IntelligenceExecutionPolicy.shouldBufferAnswer(direct, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 4096, 4)
+        )
+    }
+
     @Test fun retainedPlansKeepOriginalAllocation() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE
         val fresh = policy(IntelligenceEffort.PRO)

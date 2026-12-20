@@ -709,6 +709,19 @@ class BenchmarkQuickRetestTest {
         assertNotNull(benchmarkQuickRetestSource(listOf(original, compatible), next, plan, 500))
     }
 
+    @Test fun earlierUnretiredRunWithoutEndCannotGrantSetupReuse() {
+        val original = source()
+        val next = current().copy(startedAt = 500)
+        val earlier = current().copy(id = "earlier-active", startedAt = 50)
+        for (active in listOf(earlier, earlier.copy(readiness = metadata().copy(finishedAt = 90)))) {
+            assertNull(benchmarkQuickRetestSource(listOf(original, active), next, plan, 500))
+            assertNull(benchmarkQuickRetestSource(listOf(active, original), next, plan, 500))
+        }
+        val retired = earlier.copy(finished = true, endedAt = 99)
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, retired), next, plan, 500))
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, earlier.copy(profileUid = "other-profile")), next, plan, 500))
+    }
+
     @Test fun failedTextCanaryStopsBeforeAnySchemaRequest() = runTest {
         var calls = 0
         val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->

@@ -118,9 +118,10 @@ internal fun benchmarkReadinessExecutionConflict(
     return samples.any { sample -> sample.setupExecutionIdentities().any { !seen.add(it) } }
 }
 
-/** A run that started earlier can still contribute later contradictory observations. */
+/** An earlier run without a recorded terminal boundary can still overlap the setup. */
 private fun BenchmarkRun.overlapsOrFollowsSetup(sourceStartedAt: Long): Boolean =
     startedAt >= sourceStartedAt ||
+        (!finished && endedAt == null) ||
         endedAt?.let { it >= sourceStartedAt } == true ||
         readiness?.finishedAt?.let { it >= sourceStartedAt } == true
 

@@ -106,7 +106,11 @@ internal data class EffortBudget(
             .coerceAtMost((outputLimit.takeIf { it > 0 } ?: Int.MAX_VALUE).toLong())
         val window = maxOf(context.toLong(), requiredInput.toLong() + requested + 1024L, requested * 3L)
             .coerceAtMost(contextLimit.toLong()).toInt()
-        val cap = minOf(requested, maxOf(1L, window / 3L)).toInt()
+        // The estimated current request must fit before optional output is allocated.
+        // Keep a positive planning cap even if input already exhausts the window:
+        // zero means unspecified elsewhere; final serialized admission still decides fit.
+        val remainingAfterInput = (window.toLong() - requiredInput.toLong()).coerceAtLeast(1L)
+        val cap = minOf(requested, maxOf(1L, window / 3L), remainingAfterInput).toInt()
         return window to cap
     }
 }

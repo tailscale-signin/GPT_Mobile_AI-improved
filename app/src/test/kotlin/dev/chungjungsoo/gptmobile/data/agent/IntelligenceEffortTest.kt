@@ -16,6 +16,17 @@ class IntelligenceEffortTest {
     }
 
     @Test
+    fun constrainedGenerationPreservesCurrentInputBeforeOptionalOutput() {
+        for (effort in IntelligenceEffort.entries) {
+            assertEquals(4096 to 296, effort.budget.generation(4096, 2048, 3800, requiredWords = 2000))
+            assertEquals(4096 to 128, effort.budget.generation(4096, 128, 3800, requiredWords = 2000))
+            assertEquals(4096 to 1, effort.budget.generation(4096, 2048, 4096))
+            assertEquals(4096 to 1, effort.budget.generation(4096, 2048, Int.MAX_VALUE))
+            assertEquals(4096 to 128, effort.budget.generation(4096, 128, 64))
+        }
+    }
+
+    @Test
     fun sliderHasFiveStableOrderedStops() {
         assertEquals(IntelligenceEffort.INSTANT, IntelligenceEffort.fromSlider(-1))
         assertEquals(IntelligenceEffort.BALANCED, IntelligenceEffort.fromSlider(2))

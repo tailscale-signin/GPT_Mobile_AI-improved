@@ -70,6 +70,7 @@ data class CombinedRecoveryFailure(
             if (isRetiredProvider(event)) return fromCode("ENDPOINT_RETIRED")
             return fromCode(event.errorCode?.substringBefore(':') ?: event.message.substringBefore(':').takeIf { it.matches(Regex("[A-Z][A-Z0-9_]+")) })
         }
+
         /** Only a current provider response can retire a route. Unknown remote outcomes remain fenced. */
         internal fun isRetiredProvider(event: ProviderEvent.Failed): Boolean {
             val details = event.failureDetails ?: return false

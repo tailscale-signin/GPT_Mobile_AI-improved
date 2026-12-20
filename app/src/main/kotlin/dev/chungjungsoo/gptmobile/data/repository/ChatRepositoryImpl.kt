@@ -8421,6 +8421,9 @@ class ChatRepositoryImpl(
             }
         }
         suspend fun prepareContinuedSession(primary: AgentProviderSession): AgentProviderSession {
+            val recoverEmptyContributor = chatToolConfig?.combined?.let {
+                it.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR && it.requested.appendContinuations
+            } == true
             var continuationTrigger = dev.chungjungsoo.gptmobile.data.agent.ContinuationTrigger.RESTORED_DRAFT
             return if (taskScope.usesRepositoryIntelligence || taskScope.requiresAcceptance) {
                 // GitHub recovery is owned by AgentRunner. Text-only continuation would drop
@@ -8439,10 +8442,7 @@ class ChatRepositoryImpl(
                     recoverTransientFailures = contextPlan.multipass == null && (!editorialPass || chatToolConfig?.combined?.requested?.singlePass != true),
                     initialDraft = restoredDraft,
                     allowInternalToolRecovery = editorialPass,
-                    continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE ||
-                        chatToolConfig?.combined?.let {
-                            it.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR && it.requested.appendContinuations
-                        } == true,
+                    continueEmptyOutput = editorialPass || platform.compatibleType == ClientType.FREE || recoverEmptyContributor,
                     effectiveOutputCap = resolvedOutputCap,
                     maxAnswerCharacters = budgetSettings.responseCharacterLimit,
                     combined = chatToolConfig?.combined,

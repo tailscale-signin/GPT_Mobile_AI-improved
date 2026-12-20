@@ -400,6 +400,8 @@ internal class BenchmarkReadinessRunner(
 internal fun BenchmarkSample.readinessPassConsistent(): Boolean =
     outcome == BenchmarkOutcome.PASSED &&
         validation?.gradePassed != false &&
+        failure == null &&
+        failureCategory == null &&
         benchmarkAcceptanceSuccessfulTransport(this) &&
         benchmarkAcceptanceOutputCutoff(this) == false &&
         (

@@ -103,6 +103,19 @@ class BenchmarkReadinessRunnerTest {
         }
     }
 
+    @Test fun passingCanaryRejectsRetainedTerminalFailure() {
+        for (id in listOf("readiness-text", "readiness-json-example", "readiness-tools", "readiness-engineering-chain")) {
+            val sample = passed(BenchmarkCase(id, "Canary", "task", "Reply READY", "READY"), null, false)
+            val failure = BenchmarkFailure("NETWORK_ERROR", "provider", "Request failed")
+            assertTrue(sample.copy(failure = null, failureCategory = null).readinessPassConsistent())
+            assertFalse(sample.copy(failure = failure).readinessPassConsistent())
+            assertFalse(sample.copy(failureCategory = failure.code).readinessPassConsistent())
+            assertFalse(sample.copy(failureCategory = "").readinessPassConsistent())
+            assertFalse(sample.copy(failure = failure, failureCategory = failure.code).readinessPassConsistent())
+            assertEquals(BenchmarkOutcome.PASSED, sample.outcome)
+        }
+    }
+
     @Test fun successfulReadyProbeDoesNotQualifyAVisibleAnswerWorkload() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         val plain = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")

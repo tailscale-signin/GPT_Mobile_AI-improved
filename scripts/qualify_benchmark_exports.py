@@ -280,8 +280,9 @@ def readiness_finish_consistent(sample):
 
 
 def readiness_probe_pass_consistent(sample):
-    """A passing canary cannot conceal a cutoff, rejected finish or final HTTP status."""
+    """A passing canary cannot conceal terminal failure metadata or rejected generation."""
     return (sample.get("outcome") == "PASSED" and strict_grade_consistent(sample)
+            and sample.get("failure") is None and sample.get("failureCategory") is None
             and output_cutoff_observation(sample) is False
             and readiness_finish_consistent(sample))
 
@@ -1780,7 +1781,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v5",
-            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v8",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v9",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,

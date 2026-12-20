@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.delegation
 
+import dev.chungjungsoo.gptmobile.data.agent.CombinedRecoveryFailure
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetEvidence
@@ -22,6 +23,7 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         file(profile).takeIf { it.isFile }?.let { stored ->
             val failure = Json.decodeFromString<ProviderFailure>(stored.readText())
             val lifetime = when {
+                failure.code == "endpoint_retired" -> Long.MAX_VALUE
                 failure.budget?.kind == ProviderBudgetKind.PROVIDER_QUOTA -> 300_000L
                 failure.code == "model_load_failed" -> failure.retryAfterMillis ?: 30_000L
                 failure.kind in setOf(ProviderFailureKind.RATE_LIMIT, ProviderFailureKind.UNAVAILABLE) -> failure.retryAfterMillis ?: 30_000L
@@ -47,6 +49,10 @@ class KnownWriterFailures(private val directory: File, private val now: () -> Lo
         // A disconnected or still-owned remote operation must be reconciled by
         // its original job owner. It is not a negative availability observation.
         if (details?.get("requires_reconciliation") == JsonPrimitive(true)) return
+        if (CombinedRecoveryFailure.isRetiredProvider(event)) {
+            persist(profile, ProviderFailure(410, ProviderFailureKind.UNAVAILABLE, "endpoint_retired"))
+            return
+        }
         val transientKind = when (event.errorCode) {
             "PROVIDER_RATE_LIMITED" -> ProviderFailureKind.RATE_LIMIT
             "PROVIDER_UNAVAILABLE", "COMBINED_PROVIDER_UNAVAILABLE" -> ProviderFailureKind.UNAVAILABLE

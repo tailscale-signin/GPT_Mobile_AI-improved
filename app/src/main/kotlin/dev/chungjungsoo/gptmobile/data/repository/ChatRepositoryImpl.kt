@@ -5413,6 +5413,8 @@ class ChatRepositoryImpl(
         val requestedOutput = listOfNotNull(settings.outputTokens.takeIf { it > 0 }, combined?.plan?.outputTokens(combined.role)).minOrNull()
         val routeOutput = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.output(platform, requestedOutput)
         val admittedSettings = settings.copy(outputTokens = frozenOutput ?: dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(settings, routeOutput))
+        val allowAdaptiveOutput = features.tokenBudget.outputTokens <= 0 &&
+            (combined == null || dev.chungjungsoo.gptmobile.data.agent.CombinedContributorAllowance.canReduceForContext(combined))
         val plan = dev.chungjungsoo.gptmobile.data.agent.withGitHubSchemaAdmissionEvidence(platform.uid, platform.model, platform.maxTokens, capacityDecision, admittedSettings.contextTokens) {
             if (synthesisRun) {
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.planFullInputOrMultipass(turns, prompt, admittedSettings, combined)
@@ -5427,7 +5429,7 @@ class ChatRepositoryImpl(
                         toolOmissions = plan.toolOmissions + tools.filterNot { it.tool.definition.name in relevant }.associate { it.modelToolName to dev.chungjungsoo.gptmobile.data.context.ToolOmissionReason.NOT_NEEDED }
                     )
                 } else {
-                    planPrimaryContext(turns, prompt, tools, admittedSettings, true, githubMode, requestedTask, requireToolExecution, capacityDecision, allowOutputReduction = combined == null && features.tokenBudget.outputTokens <= 0, appSearchAcquisition = appSearchAcquisition)
+                    planPrimaryContext(turns, prompt, tools, admittedSettings, true, githubMode, requestedTask, requireToolExecution, capacityDecision, allowOutputReduction = allowAdaptiveOutput, appSearchAcquisition = appSearchAcquisition)
                 }
             }
         }

@@ -4,9 +4,12 @@ import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CombinedWriterElectionTest {
@@ -50,5 +53,35 @@ class CombinedWriterElectionTest {
         assertEquals(backup.uid, CombinedWriterElection.preflight(listOf(withoutCredentials, backup), request, limits)?.uid)
         assertFalse(CombinedWriterElection.isReady(primary, request, limits.copy(outputTokens = 128)))
         assertFalse(CombinedWriterElection.isReady(primary, request, limits.copy(profileContextCeilings = mapOf(primary.uid to 512))))
+    }
+
+    @Test fun retiredProviderRotatesAndRemainsBlockedUntilExplicitRecheck() {
+        fun failure(status: Int, stage: String, reconcile: Boolean = false) = ProviderEvent.Failed(
+            "Provider request failed",
+            errorCode = "HTTP_ERROR",
+            failureDetails = buildJsonObject {
+                put("http_status", status)
+                put("failed_stage", stage)
+                put("requires_reconciliation", reconcile)
+            }
+        )
+        val retired = failure(410, "model_invocation")
+        assertTrue(CombinedRecoveryFailure.from(retired).rotateWriter)
+        assertEquals(CombinedRecoveryCategory.PROVIDER_UNAVAILABLE, CombinedRecoveryFailure.from(retired).category)
+        assertFalse(CombinedRecoveryFailure.isRetiredProvider(failure(410, "tool_execution")))
+        assertFalse(CombinedRecoveryFailure.isRetiredProvider(failure(410, "model_invocation", true)))
+        val directory = java.nio.file.Files.createTempDirectory("combined-writer-test").toFile()
+        try {
+            val failures = dev.chungjungsoo.gptmobile.data.delegation.KnownWriterFailures(directory)
+            failures.observe(primary, retired)
+            assertEquals("endpoint_retired", failures.blocked(primary)?.code)
+            assertNull(failures.blocked(backup))
+            failures.recheck(primary)
+            assertNull(failures.blocked(primary))
+            failures.observe(primary, failure(410, "model_invocation", true))
+            assertNull(failures.blocked(primary))
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 }

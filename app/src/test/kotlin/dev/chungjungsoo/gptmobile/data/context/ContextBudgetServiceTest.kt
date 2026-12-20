@@ -175,4 +175,16 @@ class ContextBudgetServiceTest {
         assertEquals(EndpointLocality.EXTERNAL, endpointLocality("http://127.evil.example"))
         assertEquals(EndpointLocality.PRIVATE_NETWORK, endpointLocality("http://[fd00::1]:8000"))
     }
+
+    @Test fun adaptiveOutputCanUseRemainingContextWhileStrictOutputStillFails() {
+        val system = "x".repeat(16000)
+        val context = ContextBudgetService.estimate(system) + 256 + 540
+        val settings = TokenBudgetSettings(contextTokens = context, outputTokens = 768)
+        assertTrue(context >= 4096)
+        assertThrows(RequestCapacityException::class.java) {
+            ContextBudgetService.plan(emptyList(), system, emptyList(), settings)
+        }
+        val plan = ContextBudgetService.plan(emptyList(), system, emptyList(), settings, allowOutputReduction = true)
+        assertEquals(540, plan.outputTokens)
+    }
 }

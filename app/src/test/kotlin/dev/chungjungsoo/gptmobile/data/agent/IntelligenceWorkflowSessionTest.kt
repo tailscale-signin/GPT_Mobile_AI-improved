@@ -942,6 +942,33 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun completedBlankOrFilteredAdvisoryRetainsTypedReasonAcrossResume() = runBlocking {
+        val cases = listOf("" to null, "   " to null, "filtered response" to "content_filter")
+        for ((output, finish) in cases) {
+            val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+            fixture.response = { _, _ ->
+                flow {
+                    emit(ProviderEvent.TextDelta(output))
+                    if (finish != null) emit(ProviderEvent.Usage(finishReason = finish))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val reason = if (finish == null) "TEXT_BLANK" else "CONTENT_FILTER"
+            repeat(2) {
+                val session = fixture.session()
+                session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(0, session.receipt().completedChecks)
+                assertTrue("ADVISORY_$reason" in session.receipt().unresolvedReasons)
+                val stage = (requireNotNull(fixture.saved)["stages"] as JsonArray).single().jsonObject
+                assertEquals(JsonPrimitive("FAILED"), stage["status"])
+                assertEquals(JsonPrimitive(reason), stage["rejectionCode"])
+                assertFalse("output" in stage)
+            }
+            assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+        }
+    }
+
+    @Test
     fun truncatedGenerationAndPrivateToolsCannotMasqueradeAsACompletedCheck() = runBlocking {
         val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
         fixture.primary = { flowOf(ProviderEvent.TextDelta("partial"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed) }

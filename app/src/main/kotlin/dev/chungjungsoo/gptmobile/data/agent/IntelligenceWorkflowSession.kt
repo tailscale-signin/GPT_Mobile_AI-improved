@@ -869,11 +869,14 @@ internal class IntelligenceWorkflowSession(
             reasons += "ADVISORY_MIXED_OUTPUT_LINEAGE"
         }
         val resolvedInvocationId = lineage.invocationId ?: invocationId
-        val transportComplete = completed && !failed && text.isNotBlank() && !outputLimited
+        val transportComplete = completed && !failed && !outputLimited
         val validation = when {
+            transportComplete && text.isBlank() -> AdvisoryValidation(rejection = AdvisoryRejection.TEXT_BLANK)
             transportComplete -> validateAdvisoryOutput(role, key, text.toString())
-            role == REVIEW_ROLE && completed && !failed && outputLimited && !contentFiltered ->
+            completed && !failed && contentFiltered -> AdvisoryValidation(rejection = AdvisoryRejection.CONTENT_FILTER)
+            role == REVIEW_ROLE && completed && !failed && outputLimited ->
                 AdvisoryValidation(rejection = AdvisoryRejection.REVIEW_OUTPUT_LIMIT)
+            completed && !failed && outputLimited -> AdvisoryValidation(rejection = AdvisoryRejection.OUTPUT_LIMIT)
             else -> null
         }
         val usable = transportComplete && validation?.rejection == null
@@ -956,6 +959,8 @@ internal class IntelligenceWorkflowSession(
         VERDICT_INVALID,
         VERDICT_ISSUES_INCONSISTENT,
         REVIEW_OUTPUT_LIMIT,
+        CONTENT_FILTER,
+        OUTPUT_LIMIT,
         ROLE_INVALID
     }
 

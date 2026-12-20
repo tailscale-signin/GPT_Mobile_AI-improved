@@ -118,6 +118,12 @@ internal fun benchmarkReadinessExecutionConflict(
     return samples.any { sample -> sample.setupExecutionIdentities().any { !seen.add(it) } }
 }
 
+/** A run that started earlier can still contribute later contradictory observations. */
+private fun BenchmarkRun.overlapsOrFollowsSetup(sourceStartedAt: Long): Boolean =
+    startedAt >= sourceStartedAt ||
+        endedAt?.let { it >= sourceStartedAt } == true ||
+        readiness?.finishedAt?.let { it >= sourceStartedAt } == true
+
 /**
  * Read the existing canonical run ledger. Imported, old, interrupted, incompatible or
  * subsequently failing records cannot supply setup evidence. A quick run never renews TTL.
@@ -176,15 +182,17 @@ internal fun benchmarkQuickRetestSource(
     if (benchmarkReadinessExecutionConflict(sourceExecutions)) return null
     // Distinct fixture labels and intervening runs must not conceal shared execution.
     val retainedIdentities = sourceExecutions.flatMap { it.setupExecutionIdentities() }.toMutableSet()
-    val intervening = uniqueHistory.filter { run ->
+    val subsequentProfileHistory = uniqueHistory.filter { run ->
         run.id != current.id &&
             run.id != source.id &&
             run.profileUid == source.profileUid &&
-            run.provider == source.provider &&
+            run.overlapsOrFollowsSetup(source.startedAt)
+    }
+    val intervening = subsequentProfileHistory.filter { run ->
+        run.provider == source.provider &&
             run.model == source.model &&
             run.local == source.local &&
-            run.readinessBinding == binding &&
-            run.startedAt >= source.startedAt
+            run.readinessBinding == binding
     }
     for (run in intervening) {
         val executions = run.readiness?.probes.orEmpty().mapNotNull { it.sample } + run.samples
@@ -209,14 +217,7 @@ internal fun benchmarkQuickRetestSource(
     // A failed canary/schema or an unretired newer run invalidates the older observation.
     // Accumulate positive same-binding observations, even when the original source
     // omitted metadata. Comparing each run against only the source misses A -> B drift.
-    for (run in uniqueHistory) {
-        if (run.id == current.id ||
-            run.id == source.id ||
-            run.profileUid != source.profileUid ||
-            run.startedAt < source.startedAt
-        ) {
-            continue
-        }
+    for (run in subsequentProfileHistory) {
         if (!run.finished || run.invalidatesRetainedSetup()) return null
         if (run.readinessBinding == binding) {
             val fresh = run.observedSetupIdentity()

@@ -653,6 +653,31 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    @Test fun earlierStartedOverlappingRunsCannotHideContradictions() {
+        val original = source().copy(
+            samples = listOf(serving(sample(plan.single()), "model-a", "route-a").copy(physicalRequestIds = listOf("original-request")))
+        )
+        val next = current().copy(startedAt = 500)
+        val earlier = current().copy(
+            id = "earlier",
+            startedAt = 50,
+            endedAt = 150,
+            finished = true,
+            samples = listOf(serving(sample(plan.single()), "model-b", "route-b"))
+        )
+        val failure = earlier.copy(samples = listOf(sample(plan.single()).copy(outcome = BenchmarkOutcome.FAILED)))
+        val replay = earlier.copy(samples = original.samples)
+        val lateReadiness = earlier.copy(endedAt = null, readiness = metadata().copy(finishedAt = 150))
+        for (contradiction in listOf(earlier, failure, replay, lateReadiness, earlier.copy(endedAt = original.startedAt))) {
+            assertNull(benchmarkQuickRetestSource(listOf(original, contradiction), next, plan, 500))
+            assertNull(benchmarkQuickRetestSource(listOf(contradiction, original), next, plan, 500))
+        }
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, earlier.copy(endedAt = 99)), next, plan, 500))
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, earlier.copy(profileUid = "other-profile")), next, plan, 500))
+        val compatible = earlier.copy(samples = listOf(serving(sample(plan.single()), "model-a", "route-a")))
+        assertNotNull(benchmarkQuickRetestSource(listOf(original, compatible), next, plan, 500))
+    }
+
     @Test fun failedTextCanaryStopsBeforeAnySchemaRequest() = runTest {
         var calls = 0
         val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->

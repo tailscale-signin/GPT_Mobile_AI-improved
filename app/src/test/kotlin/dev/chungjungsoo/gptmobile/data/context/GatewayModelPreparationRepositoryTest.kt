@@ -70,8 +70,11 @@ class GatewayModelPreparationRepositoryTest {
             { capabilities },
             { selected, mode ->
                 reads++
-                if (reads == 1) observation(selected, mode, "REASONING_CAPABILITY_TIMEOUT")
-                else observation(selected, mode, reason = null, ready = true)
+                if (reads == 1) {
+                    observation(selected, mode, "REASONING_CAPABILITY_TIMEOUT")
+                } else {
+                    observation(selected, mode, reason = null, ready = true)
+                }
             },
             { _, _ -> error("A transient metadata failure cannot authorize a load") },
             { testScheduler.currentTime },

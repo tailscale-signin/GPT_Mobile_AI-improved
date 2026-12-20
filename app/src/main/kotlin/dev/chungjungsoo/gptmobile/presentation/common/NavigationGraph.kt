@@ -129,7 +129,11 @@ private fun AppNavHost(
         enterTransition = {
             if (targetState.arguments?.getBoolean("startup") == true ||
                 initialState.destination.route == Route.NEW_CHAT_PROFILES
-            ) fadeIn(tween(220)) else forwardSlideFadeEnter()
+            ) {
+                fadeIn(tween(220))
+            } else {
+                forwardSlideFadeEnter()
+            }
         },
         exitTransition = {
             when {

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2f405c032adca0bdf7081607a6c8b7a843a9d65da9ca360aef36bc32aeb2bd11",
+  "source_digest": "4218233b6f80ac6ecfa63b9b312d555e6b1e15cd387b12b1f443bfeca63264cc",
   "file_count": 4263,
-  "indexed_line_count": 766866,
+  "indexed_line_count": 766871,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 793,
-      "indexed_line_count": 141092
+      "indexed_line_count": 141097
     },
     {
       "id": "accessibility_and_localization",
@@ -6341,8 +6341,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/GatewayModelPreparationRepository.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "701d6b19a20c3b33917cd8dab5d06282fa6718c350d880c39aa4236711451104",
-      "indexed_lines": 361
+      "sha256": "fd09e3e61b7c37b3743ac60c6da850eec4718e96780953a4d7ae3866fb02f845",
+      "indexed_lines": 362
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/GatewayModelPreparationStore.kt",
@@ -19725,8 +19725,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bcd9c97f82c7797cbef43907dcc9ed28af043e64d7a011e8f0e1008aaf594569",
-      "indexed_lines": 1059
+      "sha256": "2b6dfd490ab903e40fe490d0c25c54d9590fa718b4e27e6f2a1b5dbe44e3053f",
+      "indexed_lines": 1063
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationMotion.kt",

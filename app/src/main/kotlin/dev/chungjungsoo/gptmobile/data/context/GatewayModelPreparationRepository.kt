@@ -139,6 +139,7 @@ class GatewayModelPreparationRepository internal constructor(
                     }
                     return result
                 }
+
                 // Retry only transient, read-only metadata probes within the outer deadline.
                 suspend fun observeWithRecovery(): ReasoningCapabilityObservation {
                     var result = observe()

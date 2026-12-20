@@ -33,6 +33,8 @@ internal class GitHubClaimRepair(
         private set
     private var kind: String? = null
     private var stage: String? = null
+    var reviewFindings: JsonObject? = null
+        private set
 
     init {
         require(initialMaxClaims in 1..original.maxClaims && original.maxClaims <= GitHubClaimBatches.MAX_CLAIMS)
@@ -66,6 +68,16 @@ internal class GitHubClaimRepair(
                 savedKind !in GitHubClaimBatches.invalidKinds ||
                 "validation_stage" in saved &&
                 savedStage !in GitHubClaimBatches.validationStages
+            if (!invalidState && "review_findings" in saved) {
+                val proposed = saved["review_findings"] as? JsonObject
+                reviewFindings = proposed?.let {
+                    runCatching { GitHubClaimBatches.validate(it, original) }.getOrNull()
+                }
+                invalidState = savedStage != "RECOMMENDATION_MAPPING" ||
+                    reserved != 1 ||
+                    saved["schema_correction"] != JsonPrimitive(true) ||
+                    reviewFindings?.let { it == proposed && GitHubClaimBatches.needsRecommendationCorrection(it, original) } != true
+            }
             if (!invalidState) {
                 limit = requireNotNull(savedLimit)
                 schemaRepairs = requireNotNull(reserved)
@@ -213,6 +225,7 @@ internal class GitHubClaimRepair(
             attemptState = "READY"
             return false
         }
+        if (stage == "RECOMMENDATION_MAPPING") reviewFindings = failure.reviewFindings
         schemaRepairs++
         // A complete malformed response needs a format correction, not narrower
         // task coverage. Valid cardinality overflow is already repaired locally.
@@ -252,6 +265,7 @@ internal class GitHubClaimRepair(
         put("rejection_wait_used", rejectionWaitUsed)
         kind?.let { put("validation_kind", it) }
         stage?.let { put("validation_stage", it) }
+        reviewFindings?.let { put("review_findings", it) }
     }
 
     fun describe(failure: GitHubClaimExtraction.Failure, blockedBy: String? = null): GitHubClaimExtraction.Failure = GitHubClaimExtraction.Failure(

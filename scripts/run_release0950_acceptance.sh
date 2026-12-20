@@ -266,6 +266,8 @@ for test in (
     'persistAgentTurn_assignsIdsAndQueuesEveryProfileInOneTransaction',
     'interruptActiveRuns_marksQueuedAndRunningWithoutTouchingTerminalRuns',
     'startupRestoresOnlyBlankInterruptedDirectRepliesOnce',
+    'startupRechecksLocalOwnershipBeforeRestoringAnInterruptedReply',
+    'startupRecoversWhitespaceWithoutOverwritingATimelineAnswer',
     'finishActiveRun_terminalizesRunningRunBeforeLateCompletion',
     'persistAgentRetry_preservesPriorRunRevisionAndQueuesNewRun',
     'finalAnswerCommit_rollsBackAnswerWhenTerminalStatusWriteFails',

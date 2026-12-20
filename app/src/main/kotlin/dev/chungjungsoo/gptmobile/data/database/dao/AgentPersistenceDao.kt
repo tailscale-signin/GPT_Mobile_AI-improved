@@ -32,6 +32,24 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+// Discovery and publication must agree on which run still owns a blank, local reply.
+private const val INTERRUPTED_REPLY_OWNER = """
+    FROM agent_runs r
+    JOIN messages_v2 m ON m.message_id = r.assistant_message_id
+    JOIN messages_v2 u ON u.message_id = r.user_message_id
+    JOIN chats_v2 c ON c.chat_id = r.chat_id
+    WHERE r.status = 'INTERRUPTED' AND r.display_role = 'DIRECT_REPLY'
+    AND r.gateway_job_id IS NULL AND r.gateway_base_url IS NULL
+    AND r.synthesis_key IS NULL AND r.synthesis_snapshot IS NULL
+    AND COALESCE(r.terminal_error, '') != 'BACKUP_RESTORED'
+    AND c.conversation_mode = 'STANDARD' AND c.is_archived = 0
+    AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence
+    AND m.chat_id = r.chat_id AND m.platform_type = r.profile_uid
+    AND m.linked_message_id = r.user_message_id AND u.chat_id = r.chat_id AND u.platform_type IS NULL
+    AND m.combined_manifest IS NULL AND trim(m.content, char(9, 10, 11, 12, 13, 32)) = ''
+    AND NOT EXISTS (SELECT 1 FROM gateway_submissions s WHERE s.chatId = r.chat_id AND s.runId = r.run_id)
+"""
+
 @Dao
 interface AgentPersistenceDao :
     RunPolicySnapshotAccess,
@@ -567,42 +585,27 @@ interface AgentPersistenceDao :
     )
     suspend fun cancelInterruptedToolEvents(completedAt: Long)
 
-    @Query(
-        """SELECT r.run_id FROM agent_runs r JOIN messages_v2 m ON m.message_id = r.assistant_message_id
-            WHERE r.status = 'INTERRUPTED' AND r.gateway_job_id IS NULL AND r.display_role = 'DIRECT_REPLY'
-            AND r.synthesis_key IS NULL AND r.synthesis_snapshot IS NULL AND m.content = ''
-            AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence
-            AND m.chat_id = r.chat_id AND m.platform_type IS NOT NULL AND m.combined_manifest IS NULL"""
-    )
+    @Query("SELECT r.run_id " + INTERRUPTED_REPLY_OWNER)
     suspend fun blankInterruptedReplies(): List<String>
+
+    @Query("SELECT m.* " + INTERRUPTED_REPLY_OWNER + " AND r.run_id = :runId")
+    suspend fun ownedInterruptedReply(runId: String): MessageV2?
 
     /** Startup may have stopped between marking a run interrupted and saving its public summary. */
     @Transaction
     suspend fun restoreInterruptedReply(runId: String): Boolean {
-        val run = rawRecoveryRun(runId) ?: return false
-        if (run.status != "INTERRUPTED" ||
-            run.displayRole != "DIRECT_REPLY" ||
-            run.gatewayJobId != null ||
-            run.synthesisKey != null ||
-            run.synthesisSnapshot != null
-        ) {
-            return false
-        }
-        val message = rawRecoveryMessage(run.assistantMessageId) ?: return false
-        if (message.currentRunId != runId ||
-            message.chatId != run.chatId ||
-            message.ownershipFence != run.ownershipFence ||
-            message.platformType == null ||
-            message.content.isNotEmpty() ||
-            message.combinedManifest != null ||
+        // Re-evaluate all ownership checks in the write transaction. A Gateway
+        // submission can claim a turn before the remote job ID is available.
+        val message = ownedInterruptedReply(runId) ?: return false
+        if (message.content.isNotBlank() ||
             message.combinedSources.isNotEmpty() ||
-            message.timeline.any { it.type == AssistantTimelineItemType.TEXT && it.content.isNotBlank() } ||
-            getChatRoom(run.chatId)?.isArchived != false
+            message.timeline.any { it.type == AssistantTimelineItemType.TEXT && it.content.isNotBlank() }
         ) {
             return false
         }
         val report = dev.chungjungsoo.gptmobile.data.agent.interruptedConversationReport(message.timeline)
-        rawUpdateMessage(message.copy(content = report, timeline = message.timeline.appendChronologicalText(report)).withPersistedAnswerDelivery(runId, "INTERRUPTED"))
+        val timeline = message.timeline.filterNot { it.type == AssistantTimelineItemType.TEXT && it.content.isBlank() }
+        rawUpdateMessage(message.copy(content = report, timeline = timeline.appendChronologicalText(report)).withPersistedAnswerDelivery(runId, "INTERRUPTED"))
         return true
     }
 

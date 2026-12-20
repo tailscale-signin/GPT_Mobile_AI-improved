@@ -67,6 +67,104 @@ class IssueReportIncidentsTest {
         assertFalse(report.approvedPayload().contains("attempt-no-visible-answer"))
     }
 
+    private fun failedAgentEvent(run: String) = buildJsonObject {
+        put("run_id", run)
+        put("provider_kind", "OPENROUTER")
+        put("incident_capture_site", "AGENT_FAILED_EVENT")
+        put("incident_phase_provenance", "CAPTURE_BOUNDARY_ONLY")
+        put("failed_event_provider_text_seen", true)
+        put("failed_event_answer_emitted", false)
+        put("failed_event_invocation_present", false)
+        put("failed_event_details_present", false)
+        put("failed_event_code_present", true)
+    }
+
+    @Test fun terminalAgentFailuresKeepPublicCategoriesWithoutInventingProviderFacts() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val categories = mapOf(
+            "FINAL_RESPONSE_REQUIRED" to "NO_VISIBLE_ANSWER",
+            "RUN_DEADLINE_REACHED" to "RESOURCE_DEADLINE",
+            "OUTPUT_CONTINUATION_DISABLED" to "OUTPUT_CONTINUATION_UNAVAILABLE",
+            "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED" to "OUTPUT_LIMIT",
+            "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION" to "GITHUB_EVIDENCE_REQUIRED",
+            "GITHUB_EVIDENCE_RETENTION_INCOMPLETE" to "GITHUB_TASK_INCOMPLETE",
+            "GITHUB_REVIEW_REQUIRED" to "GITHUB_TASK_INCOMPLETE",
+            "COMBINED_RECORD_INCOMPLETE" to "COMBINED_REQUIREMENTS_UNMET",
+            "COMBINED_WRITER_STALLED" to "OUTPUT_CONTINUATION_NO_PROGRESS",
+            "COMBINED_EMPTY_OUTPUT" to "NO_VISIBLE_ANSWER",
+            "COMBINED_LENGTH_REQUIREMENT_UNMET" to "COMBINED_REQUIREMENTS_UNMET",
+            "COMBINED_OUTPUT_LIMIT_EXCEEDED" to "OUTPUT_LIMIT"
+        )
+        for ((code, category) in categories) {
+            IssueReportIncidents.chatFailure(code, false, null, failedAgentEvent("private-run-$code"))
+            val report = IssueReportIncidents.pending.value.last()
+            assertEquals(code, category, report.errorCode)
+            val observed = requireNotNull(report.context)
+            val values = requireNotNull(observed.diagnostics).values
+            assertEquals(JsonPrimitive(IssueReportContext.identifierHash("chat-error-code", code)), values["original_error_code_hash"])
+            assertEquals(JsonPrimitive(false), values["failed_event_answer_emitted"])
+            assertEquals(JsonPrimitive("CAUSAL_EVIDENCE_UNAVAILABLE"), values["incident_evidence_status"])
+            assertNull(observed.stage)
+            assertNull(observed.httpStatus)
+            assertNull(observed.dispatched)
+            assertNull(observed.remoteAcceptance)
+            assertNull(observed.invocationIdHash)
+            assertNull(observed.retryable)
+            assertNull(observed.resumeAllowed)
+            assertFalse(report.approvedPayload().contains("private-run"))
+            assertFalse(report.approvedPayload().contains("UNRECOGNIZED"))
+        }
+    }
+
+    @Test fun reviewFailuresRetainOnlyTheCategoryAndObservedStage() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        for ((code, category) in mapOf(
+            "GITHUB_REVIEW_BLOCKED" to "REVIEW_INPUT_REQUIRED",
+            "GITHUB_REVIEW_INVALID_VERDICT" to "OUTPUT_PROTOCOL_INVALID",
+            "GITHUB_REVIEW_INDETERMINATE" to "GITHUB_EVIDENCE_REQUIRED",
+            "GITHUB_REVIEW_BUDGET_EXHAUSTED" to "BUDGET_RESTRICTED"
+        )) {
+            val fields = failedAgentEvent("private-run-$code") + buildJsonObject {
+                put("failed_event_details_present", true)
+                put("failed_stage", "answer_review")
+                put("stage_owner", "github_review")
+                put("private_detail", "private-data")
+            }
+            IssueReportIncidents.chatFailure(code, false, null, fields)
+            val report = IssueReportIncidents.pending.value.last()
+            assertEquals(code, category, report.errorCode)
+            assertEquals("answer_review", report.context?.stage)
+            assertNull(report.context?.remoteAcceptance)
+            assertFalse(report.approvedPayload().contains("private-"))
+        }
+    }
+
+    @Test fun agentFailureAliasesRequireTypedEvidenceAndNeverReplaceUncertainOutcomes() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        for ((index, pair) in listOf(
+            "FINAL_RESPONSE_REQUIRED" to mapOf("failed_event_answer_emitted" to true),
+            "FINAL_RESPONSE_REQUIRED" to mapOf("failed_event_details_present" to true),
+            "FINAL_RESPONSE_REQUIRED" to mapOf("failed_event_answer_emitted" to "false"),
+            "RUN_DEADLINE_REACHED" to mapOf("failed_event_code_present" to false),
+            "RUN_DEADLINE_REACHED" to mapOf("incident_capture_site" to "CHAT_REPOSITORY_ERROR_VALUE"),
+            "RUN_DEADLINE_REACHED" to mapOf("requires_reconciliation" to true),
+            "RUN_DEADLINE_REACHED" to mapOf("remote_acceptance" to "UNKNOWN"),
+            "RUN_DEADLINE_REACHED" to mapOf("http_status" to 503),
+            "GITHUB_REVIEW_INVALID_VERDICT" to mapOf("failed_stage" to "provider_generation"),
+            "GITHUB_REVIEW_BLOCKED" to mapOf("failed_stage" to "answer_review", "failed_event_details_present" to true),
+            "GITHUB_REVIEW_BLOCKED" to mapOf("failed_stage" to "answer_review", "stage_owner" to "github_review"),
+            "COMBINED_RECORD_INCOMPLETE: private-data" to emptyMap()
+        ).withIndex()) {
+            val fields = failedAgentEvent("private-run-$index") + pair.second
+            IssueReportIncidents.chatFailure(pair.first, false, null, fields)
+            val report = IssueReportIncidents.pending.value.last()
+            assertEquals(pair.first, "CHAT_FAILED", report.errorCode)
+            assertFalse(report.approvedPayload().contains("private-"))
+        }
+        IssueReportIncidents.chatFailure("RUN_DEADLINE_REACHED", true, null, failedAgentEvent("private-run-limited"))
+        assertEquals("PROVIDER_RATE_LIMITED", IssueReportIncidents.pending.value.last().errorCode)
+    }
+
     @Test fun unboundExecutorRetainsItsInventoryAndPreciseCauseWithinTheExistingReportSchema() {
         LocalDiagnosticsPolicy.setEnabled(true)
         val code = "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE"

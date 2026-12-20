@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -18,6 +19,47 @@ class GitHubInteractionAuditTest {
         assertTrue(GitHubReviewComparison.latestPullRequested(audit))
         assertFalse(GitHubTestChecklist.integration(audit))
         assertTrue(GitHubTestChecklist.integration("Test all GitHub tools and integrations for full conformance."))
+    }
+
+    @Test fun correctedReviewRetainsSevenObservationsAndKeepsAnExplicitCiGapInItsOwnScope() {
+        val task = "Review this saved GitHub session and give recommendations."
+        val requirements = GitHubRequestCompletion.requirements(task)
+        val ids = requirements.map(GitHubRequestCompletion::id)
+        val (primary, findings, advice) = ids
+        val values = (1..7).associate { "observation$it" to JsonPrimitive("observed-$it") }
+        val catalog = JsonObject(values.mapKeys { "/${it.key}" })
+        val definitions = requirements.zip(ids).joinToString { (text, id) -> """{"id":"$id","text":"$text"}""" }
+        val request = GitHubClaimBatches.Request(
+            """{"requirements":[$definitions],"catalog":[{"receipt_id":"live","facts":$catalog}]}""",
+            ids.toSet()
+        )
+        val facts = catalog.map { (pointer, value) -> """{"kind":"fact","receipt_id":"live","pointer":"$pointer","value":$value}""" }
+        val receipt = json("""{"trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":208000,"epoch":0,"tool":"github_pr","result":${JsonObject(values)}}""")
+        fun check(primaryClaims: String, adviceSource: String = facts.first()): JsonObject {
+            val first = json(
+                """{"claims":[${facts.joinToString()},{"kind":"not_measured","subject":"CI result"}],"requirement_claims":{"$primary":[$primaryClaims],"$findings":[0,1,2,3,4,5,6],"$advice":[0,1]}}"""
+            )
+            val second = json(
+                """{"claims":[{"kind":"recommendation","text":"Inspect the observed changes.","sources":[$adviceSource]}],"requirement_claims":{"$advice":[0]}}"""
+            )
+            val corrected = GitHubClaimBatches.supplementRecommendation(
+                GitHubClaimBatches.validate(first, request),
+                GitHubClaimBatches.validate(second, request),
+                request
+            )
+            return GitHubEvidencePolicy.render(corrected, mapOf("live" to receipt), 222000, 0, task).second
+        }
+        val requiredGap = check("0,7")
+        assertEquals(JsonPrimitive(false), requiredGap["completion_verified"])
+        val rows = (requiredGap["requirements"] as JsonArray).filterIsInstance<JsonObject>()
+        assertEquals(listOf("BLOCKED", "PASSED", "PASSED"), rows.map { (it.getValue("status") as JsonPrimitive).content })
+        assertEquals(JsonPrimitive(7), requiredGap["verified_claim_count"])
+        val optionalGap = check("0")
+        assertEquals(JsonPrimitive(true), optionalGap["completion_verified"])
+        assertEquals(1, (optionalGap.getValue("unmeasured_scope") as JsonArray).size)
+        val missingSource = check("0", facts.first().replace("live", "unknown"))
+        assertEquals(JsonPrimitive(false), missingSource["completion_verified"])
+        assertEquals(JsonPrimitive(7), missingSource["verified_claim_count"])
     }
 
     @Test fun preflightUsesTheSameClockAcrossExpiredGrantsAndPendingChoices() {

@@ -3,9 +3,12 @@
 
 AgentContracts compiles whole with shape-only ports for unused provider/Android
 DTOs. Provider responses, clock and persistence are controlled callbacks in the
-unchanged repair tests. Network exception classification fails if called. The
-claim-batch renderer integration test is explicitly excluded because the full
-EvidencePolicy/Book/Android integration belongs to canonical CI.
+unchanged repair tests. Transport classification runs on production code.
+The only thrown network fixture is a bare closed channel without provider
+response metadata. Other provider exceptions fail this controlled fixture. The
+renderer and live-pointer integration tests are explicitly excluded because
+the full EvidencePolicy/Book/Android integration belongs to canonical CI.
+Freshness and authorization keys are taken directly from production declarations.
 """
 import argparse
 import ast
@@ -25,7 +28,7 @@ src = a.out / 'source'
 src.mkdir()
 base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
 test = 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/'
-receipt = {'scope': __doc__, 'whole': {}, 'slices': {}, 'ports': {}, 'excluded_tests': ['GitHubClaimBatchesTest.missingOptionalPointerIsOmittedOnlyWithCompleteExplicitCoverage (requires full EvidencePolicy integration)']}
+receipt = {'scope': __doc__, 'whole': {}, 'slices': {}, 'ports': {}, 'excluded_tests': []}
 
 
 def sha(raw):
@@ -48,15 +51,25 @@ def port(name, text, scope):
     receipt['ports'][name] = {'sha256': sha(text.encode()), 'scope': scope}
 
 
-for name in ['github/GitHubClaimBatches', 'github/GitHubClaimRepair', 'github/GitHubClaimExtraction', 'github/GitHubCandidateBlocks', 'github/GitHubVerificationCatalog', 'agent/AgentContracts', 'agent/IntelligenceEffort', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'network/ProviderRetryPolicy', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'github/GitHubProposalRefusal']:
+for name in ['github/GitHubClaimBatches', 'github/GitHubClaimRepair', 'github/GitHubClaimExtraction', 'github/GitHubCandidateBlocks', 'github/GitHubVerificationCatalog', 'agent/AgentContracts', 'agent/IntelligenceEffort', 'agent/ResponseDetail', 'github/GitHubRequestMaterial', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'network/ProviderRetryPolicy', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'github/GitHubProposalRefusal']:
     whole(base + name + '.kt')
 for name in ['GitHubClaimRepairTest', 'GitHubExecutionIntelligenceEvidenceTest', 'GitHubProposalRefusalBoundsTest']:
     whole(test + 'github/' + name + '.kt')
-path = test + 'github/GitHubClaimBatchesTest.kt'
+whole(base + 'network/NetworkFailureKind.kt')
+path = base + 'network/ProviderTransportFailure.kt'
 code = (root / path).read_text()
-start = code.index('    @Test fun missingOptionalPointerIsOmittedOnlyWithCompleteExplicitCoverage')
-end = code.index('    @Test fun ', start + 10)
-sliced(path, code[:start] + code[end:])
+start = code.index('internal fun sanitizedCauseTypes(')
+sliced(path, 'package dev.chungjungsoo.gptmobile.data.network\nimport java.util.Collections\nimport java.util.IdentityHashMap\n' + code[start:code.index('\n\n', start)] + '\n')
+for name, integration_test in [
+    ('GitHubClaimBatchesTest', 'missingOptionalPointerIsOmittedOnlyWithCompleteExplicitCoverage'),
+    ('GitHubVerificationCatalogTest', 'extractingTheFreshPointerDoesNotMakeThePreviousObservationCurrent'),
+]:
+    path = test + 'github/' + name + '.kt'
+    code = (root / path).read_text()
+    start = code.index('    @Test fun ' + integration_test + '(')
+    end = code.index('    @Test fun ', start + 10)
+    sliced(path, code[:start] + code[end:])
+    receipt['excluded_tests'].append(f'{name}.{integration_test} (requires full EvidencePolicy integration)')
 
 # Reuse the established unused DTO boundary by exact source expression, rather
 # than inventing a second AgentContracts shape that can silently drift.
@@ -82,6 +95,10 @@ sliced(path, 'package dev.chungjungsoo.gptmobile.data.context\nimport kotlinx.se
 path = base + 'network/ProviderLimitDecision.kt'
 code = (root / path).read_text()
 sliced(path, 'package dev.chungjungsoo.gptmobile.data.network\nimport kotlinx.serialization.Serializable\n' + code[code.index('@Serializable\ndata class ProviderLimitDecision'):code.index('\ninternal suspend fun ProviderLimitDecision.bindAuthority')])
+path = base + 'agent/GitHubOutputContinuationSession.kt'
+code = (root / path).read_text()
+start = code.index('internal fun String?.isGitHubOutputLimit()')
+sliced(path, 'package dev.chungjungsoo.gptmobile.data.agent\n' + code[start:code.index('\n\n', start)] + '\n')
 path = base + 'github/GitHubOperationFamily.kt'
 code = (root / path).read_text()
 family = code[code.index('internal fun String.githubOperationFamily()'):code.index('\n\ninternal fun String.isGatewayRepositoryTool()')]
@@ -89,6 +106,10 @@ sliced(path, 'package dev.chungjungsoo.gptmobile.data.github\n' + family)
 id_path = base + 'github/GitHubRequestCompletion.kt'
 identity = next(line.strip() for line in (root / id_path).read_text().splitlines() if 'fun id(requirement:' in line)
 sliced(id_path, 'package dev.chungjungsoo.gptmobile.data.github\ninternal object GitHubRequestCompletion {\n' + identity + '\n}\n')
+for owner, key in [('GitHubEvidencePolicy', 'MAX_AGE_MS'), ('GitHubPolicyReadRecovery', 'AUTHORITY'), ('GitHubIntegrationRunContext', 'AUTHORIZATION_IDENTITY')]:
+    path = base + 'github/' + owner + '.kt'
+    declaration = next(row.strip() for row in (root / path).read_text().splitlines() if row.strip().startswith(f'const val {key} = '))
+    sliced(path, f'package dev.chungjungsoo.gptmobile.data.github\ninternal object {owner} {{\n{declaration}\n}}\n')
 port('GitHubPorts.kt', '''package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8
 internal object GitHubEvidenceBook { fun digest(value: String) = ReplayUtf8.observe(value).sha256 }
@@ -104,12 +125,14 @@ port('NetworkBoundary.kt', '''package dev.chungjungsoo.gptmobile.data.network
 import kotlinx.serialization.json.JsonObject
 class GitHubProviderCheckpoint
 class GitHubTransportCheckpoint(val key: String)
-enum class NetworkFailureKind(val code: String) { UNKNOWN("UNKNOWN") }
 class ErrorDetail(val code: String, val message: String, val providerLimit: ProviderLimitDecision?, val failureDetails: JsonObject?)
-fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDetail? = error("Native network exception classification outside controlled provider fixture")
-fun networkFailureKind(error: Throwable): NetworkFailureKind = error("Native network exception classification outside controlled provider fixture")
-fun sanitizedCauseTypes(error: Throwable): List<String> = error("Native network exception classification outside controlled provider fixture")
-''', 'Provider emits typed events; thrown native transport errors fail fast and are not qualified')
+fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDetail? {
+    check(error.javaClass == java.nio.channels.ClosedChannelException::class.java && error.cause == null && partialOutput) {
+        "Provider-specific exception metadata outside controlled fixture"
+    }
+    return null
+}
+''', 'No provider-specific metadata for the bare closed-channel fixture. The real transport classifier and cause sanitizer run.')
 port('ContextBoundary.kt', '''package dev.chungjungsoo.gptmobile.data.context
 class CapturedProviderAuthority
 class DispatchPolicyChangedException: RuntimeException()
@@ -136,7 +159,7 @@ compiled = subprocess.run(['java', '-Xmx512m', '-cp', cp, 'org.jetbrains.kotlin.
 receipt['compile_exit'] = compiled.returncode
 print(compiled.stdout + compiled.stderr)
 if not compiled.returncode:
-    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.github.' + name for name in ['GitHubClaimRepairTest', 'GitHubClaimBatchesTest', 'GitHubExecutionIntelligenceEvidenceTest', 'GitHubProposalRefusalBoundsTest']]], capture_output=True, text=True)
+    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.github.' + name for name in ['GitHubClaimRepairTest', 'GitHubClaimBatchesTest', 'GitHubVerificationCatalogTest', 'GitHubExecutionIntelligenceEvidenceTest', 'GitHubProposalRefusalBoundsTest']]], capture_output=True, text=True)
     (a.out / 'junit.log').write_text(tested.stdout + tested.stderr)
     receipt['test_exit'] = tested.returncode
     print(tested.stdout + tested.stderr)

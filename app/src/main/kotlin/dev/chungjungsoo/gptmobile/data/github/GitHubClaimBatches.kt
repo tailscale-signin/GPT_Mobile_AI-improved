@@ -165,7 +165,7 @@ internal object GitHubClaimBatches {
             "CLAIM_RECORD" -> "Each fact or excerpt needs its exact receipt_id, JSON pointer and JSON-encoded value_json. Inferences need valid sources; not_measured needs a subject."
             "REQUIREMENT_MAP", "REQUIREMENT_IDS" -> "Use only the supplied requirement IDs, once per mapping. requirement_claims contains requirement_id and claim_indexes records."
             "CLAIM_INDEXES" -> "claim_indexes contains zero-based JSON integers within this response's claims array. Map only a claim that answers that requirement."
-            "RECOMMENDATION_MAPPING" -> "A recommendation was mapped to observations alone. Preserve supported findings. Map advice to kind=recommendation with text and exact sources, or leave that criterion open."
+            "RECOMMENDATION_MAPPING" -> "The original findings are retained. Return only a kind=recommendation claim with actionable text and exact sources, mapped to the recommendation requirement. If unsupported, map a not_measured claim instead."
             "ACCEPTANCE_MAP", "ACCEPTANCE_RECEIPTS" -> "acceptance contains requirement_id and groups records; each group has a role and an array of exact receipt IDs. Omit unsupported mappings."
             "QUESTIONS" -> "questions must be an array of strings; use an empty array when no question is needed."
             else -> if (kind == "NON_OBJECT") "Return one JSON object, not an array or scalar." else "Return one complete JSON object without surrounding prose or additional JSON values."
@@ -229,7 +229,10 @@ internal object GitHubClaimBatches {
                 "requirement_claims",
                 JsonObject(
                     coverage.mapValues { (_, indexes) ->
-                        JsonArray((indexes as JsonArray).mapNotNull { old -> newIndexes[(old as JsonPrimitive).intOrNull]?.let(::JsonPrimitive) })
+                        // A valid neighbour cannot satisfy a criterion that also
+                        // relied on a malformed claim. Keep independent mappings.
+                        val mapped = (indexes as JsonArray).mapNotNull { old -> newIndexes[(old as JsonPrimitive).intOrNull]?.let(::JsonPrimitive) }
+                        JsonArray(if (mapped.size == indexes.size) mapped else emptyList())
                     }
                 )
             )
@@ -264,22 +267,56 @@ internal object GitHubClaimBatches {
     }
 
     /** A valid fact about a file is not itself advice. Never synthesize a claim locally. */
-    fun needsRecommendationCorrection(validated: JsonObject, request: Request): Boolean {
-        val coverage = validated["requirement_claims"] as? JsonObject ?: return false
-        val claims = validated["claims"] as? JsonArray ?: return false
-        if (coverage.isEmpty() || "Recommendations are clearly labeled" !in request.payload) return false
-        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject ?: return false
+    fun needsRecommendationCorrection(validated: JsonObject, request: Request): Boolean = recommendationTarget(validated, request) != null
+
+    private fun recommendationTarget(validated: JsonObject, request: Request): String? {
+        val coverage = validated["requirement_claims"] as? JsonObject ?: return null
+        val claims = validated["claims"] as? JsonArray ?: return null
+        if (coverage.isEmpty() || "Recommendations are clearly labeled" !in request.payload) return null
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(request.payload) as? JsonObject ?: return null
         // One semantic correction at most. Keep partial findings if the model still has no advice.
-        if ("format_correction" in payload) return false
-        return (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { requirement ->
-            if (!requirement.string("text").startsWith("Recommendations are clearly labeled", true)) return@any false
-            val indexes = coverage[requirement.string("id")] as? JsonArray ?: return@any false
-            if (indexes.isEmpty()) return@any false
+        if ("format_correction" in payload) return null
+        return (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().singleOrNull { requirement ->
+            if (!requirement.string("text").startsWith("Recommendations are clearly labeled", true)) return@singleOrNull false
+            val indexes = coverage[requirement.string("id")] as? JsonArray ?: return@singleOrNull false
+            if (indexes.isEmpty()) return@singleOrNull false
             indexes.all { index ->
                 val position = (index as? JsonPrimitive)?.intOrNull ?: return@all false
                 val claim = claims.getOrNull(position) as? JsonObject ?: return@all false
                 claim.string("kind") !in setOf("recommendation", "not_measured")
             }
+        }?.string("id")
+    }
+
+    /** Only the mapped advice may supplement this batch. The original findings,
+     * questions, gaps and acceptance records keep their exact indexes and roles.
+     * The normal evidence policy still verifies every source at publication.
+     */
+    fun supplementRecommendation(original: JsonObject, correction: JsonObject, request: Request): JsonObject {
+        val target = recommendationTarget(original, request) ?: return original
+        val indexes = (correction["requirement_claims"] as? JsonObject)?.get(target) as? JsonArray ?: return original
+        val claims = correction["claims"] as? JsonArray ?: return original
+        val advice = indexes.distinct().mapNotNull { index ->
+            val position = (index as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            claims.getOrNull(position) as? JsonObject
+        }
+        if (advice.isEmpty() || advice.any { it.string("kind") !in setOf("recommendation", "not_measured") }) return original
+        val retained = original.getValue("claims") as JsonArray
+        val combined = retained + advice.filterNot { it in retained }.distinct()
+        val mapping = original.getValue("requirement_claims") as JsonObject
+        val supplemental = JsonArray(advice.map { JsonPrimitive(combined.indexOf(it)) }.distinct())
+        val result = JsonObject(
+            original + mapOf(
+                "claims" to JsonArray(combined),
+                "requirement_claims" to JsonObject(mapping + (target to supplemental))
+            )
+        )
+        // In particular, an eight-claim response plus advice must pass the same
+        // catalog and overflow limits as any other saved batch.
+        return try {
+            validate(result, request)
+        } catch (_: IllegalArgumentException) {
+            original
         }
     }
 

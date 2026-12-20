@@ -20,38 +20,88 @@ internal object GitHubVerificationCatalog {
 
     data class Reservation(val entries: List<JsonObject>, val coverage: JsonArray)
 
-    /** Prefer the explicit live refresh during extraction only. Never rewrite a claim or the ledger. */
-    fun currentReviewReceipts(receipts: Map<String, JsonObject>, now: Long): Map<String, JsonObject> {
-        val superseded = mutableSetOf<String>()
-        fun eligibleList(row: JsonObject): JsonArray? {
-            val args = row["arguments"] as? JsonObject ?: return null
-            val result = row["result"] as? JsonObject ?: return null
-            if ((row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() != "github_pr" ||
-                args["action"] != JsonPrimitive("list") ||
-                args["verify_live"] != JsonPrimitive(true) ||
-                row["trusted"] != JsonPrimitive(true) ||
-                row["success"] != JsonPrimitive(true) ||
-                row["verification_eligible"] != JsonPrimitive(true) ||
-                row["immutable"] != JsonPrimitive(false) ||
-                row["shared_result"] == JsonPrimitive(true) ||
-                row["dispatched"] == JsonPrimitive(false) ||
-                ("evidence_origin" in row && row["evidence_origin"] != JsonPrimitive("LIVE")) ||
-                result["complete"] != JsonPrimitive(true) ||
-                result["has_more"] != JsonPrimitive(false) ||
-                result["pagination_inconsistent"] == JsonPrimitive(true) ||
-                result["observationTruncated"] == JsonPrimitive(true)
+    private val revision = Regex("[a-fA-F0-9]{40}")
+
+    // A small result can retain the operation envelope, while a paged
+    // presentation keeps its full, unwrapped source in the evidence book.
+    private fun reviewObservation(row: JsonObject): JsonElement? {
+        val args = row["arguments"] as? JsonObject ?: return null
+        val raw = row["result"] as? JsonObject ?: return null
+        if ((row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() != "github_pr" ||
+            args["verify_live"] != JsonPrimitive(true) ||
+            "view_cursor" in args ||
+            "source_observation_receipt_id" in row ||
+            row["trusted"] != JsonPrimitive(true) ||
+            row["success"] != JsonPrimitive(true) ||
+            row["verification_eligible"] != JsonPrimitive(true) ||
+            row["immutable"] != JsonPrimitive(false) ||
+            row["shared_result"] == JsonPrimitive(true) ||
+            row["dispatched"] == JsonPrimitive(false) ||
+            ("evidence_origin" in row && row["evidence_origin"] != JsonPrimitive("LIVE")) ||
+            raw["observationTruncated"] == JsonPrimitive(true) ||
+            raw["replay_compacted"] == JsonPrimitive(true) ||
+            raw["page_capacity_exceeded"] == JsonPrimitive(true)
+        ) {
+            return null
+        }
+        val result = if (raw["schema"] == JsonPrimitive("github.operation.v1")) {
+            if ((raw["operation"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() != "github_pr" ||
+                raw["local_page_complete"] != JsonPrimitive(true) ||
+                "remote_continuations" in raw &&
+                raw["remote_continuations"] != JsonArray(emptyList())
             ) {
                 return null
             }
-            return (result["pull_requests"] as? JsonArray)?.takeIf { it.isNotEmpty() }
+            raw["data"] as? JsonObject ?: return null
+        } else {
+            raw
         }
+        if (result["pagination_inconsistent"] == JsonPrimitive(true) || result["observationTruncated"] == JsonPrimitive(true)) return null
+        return when (args["action"]) {
+            JsonPrimitive("list") -> {
+                if (result["complete"] != JsonPrimitive(true) || result["has_more"] != JsonPrimitive(false)) return null
+                if ("items" in result && "pull_requests" in result) return null
+                val rows = (result["pull_requests"] ?: result["items"]) as? JsonArray ?: return null
+                if ("total_count" in result && result["total_count"] != JsonPrimitive(rows.size)) return null
+                rows.takeIf { it.isNotEmpty() && it.all { item -> item is JsonObject } }
+            }
+            JsonPrimitive("context") -> {
+                // Only the metadata-only PR read may be retired. A matching
+                // head does not supersede independent file or check evidence.
+                val pull = result["pull_request"] as? JsonObject ?: return null
+                val number = (args["pull_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
+                if (number <= 0 ||
+                    pull["number"] != JsonPrimitive(number) ||
+                    args["include_files"] != JsonPrimitive(false) ||
+                    args["include_checks"] != JsonPrimitive(false) ||
+                    result["files_included"] != JsonPrimitive(false) ||
+                    result["checks_included"] != JsonPrimitive(false) ||
+                    result["has_more"] == JsonPrimitive(true) ||
+                    result["complete"] == JsonPrimitive(false)
+                ) {
+                    return null
+                }
+                for (side in listOf("head", "base")) {
+                    val sha = (pull[side] as? JsonObject)?.get("sha") as? JsonPrimitive ?: return null
+                    if (!sha.isString || !revision.matches(sha.content) || sha != result["${side}_sha"]) return null
+                }
+                result
+            }
+            else -> null
+        }
+    }
+
+    /** Prefer the explicit live refresh during extraction only. Never rewrite a claim or the ledger. */
+    fun currentReviewReceipts(receipts: Map<String, JsonObject>, now: Long): Map<String, JsonObject> {
+        val superseded = mutableSetOf<String>()
         val scope = listOf("binding", "repository", "epoch", "tool", "arguments", "repository_role")
+        val optionalScope = listOf("branch", "workspace_branch", GitHubPolicyReadRecovery.AUTHORITY, GitHubIntegrationRunContext.AUTHORIZATION_IDENTITY)
         val refresh = JsonPrimitive("MUTABLE_OBSERVATION_REFRESH")
         for ((freshId, fresh) in receipts) {
             if (freshId in superseded || fresh["repeat_reason"] != refresh) continue
             val timestamp = (fresh["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
             if (timestamp <= 0 || timestamp > now || now - timestamp > GitHubEvidencePolicy.MAX_AGE_MS) continue
-            val latest = eligibleList(fresh) ?: continue
+            val latest = reviewObservation(fresh) ?: continue
             // The book records only the immediate predecessor. A long review can
             // outlive several refreshes. Follow each identical link once, stopping
             // at any change in order, data, authority or observation chronology.
@@ -66,7 +116,7 @@ internal object GitHubVerificationCatalog {
                     val old = receipts[id] ?: continue
                     val observed = (old["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: continue
                     if (observed <= 0 || observed >= currentTime || scope.any { fresh[it] == null || fresh[it] != old[it] }) continue
-                    if (latest != eligibleList(old)) continue
+                    if (optionalScope.any { fresh[it] != old[it] } || latest != reviewObservation(old)) continue
                     superseded += id
                     if (old["repeat_reason"] == refresh) pending.add(old)
                 }
@@ -79,8 +129,15 @@ internal object GitHubVerificationCatalog {
     fun citesSuperseded(batch: JsonObject, superseded: Set<String>): Boolean {
         if (superseded.isEmpty()) return false
         fun replaced(row: JsonObject) = (row["receipt_id"] as? JsonPrimitive)?.contentOrNull in superseded
-        return (batch["claims"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { claim ->
+        val staleClaim = (batch["claims"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { claim ->
             replaced(claim) || (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any(::replaced)
+        }
+        // Validated acceptance groups can cite receipts independently of claims.
+        if (staleClaim) return true
+        return (batch["acceptance"] as? JsonObject).orEmpty().values.filterIsInstance<JsonObject>().any { groups ->
+            groups.values.filterIsInstance<JsonArray>().any { ids ->
+                ids.any { (it as? JsonPrimitive)?.contentOrNull in superseded }
+            }
         }
     }
 

@@ -216,14 +216,11 @@ class GPTMobileApp :
                         startup.agentRunDao().interruptActiveRuns(interruptedAt)
                         startup.agentPersistenceDao().cancelInterruptedToolEvents(interruptedAt)
                         val persistence = startup.agentPersistenceDao()
-                        for (runId in persistence.blankInterruptedReplies()) {
-                            try {
-                                persistence.restoreInterruptedReply(runId)
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                Log.w(TAG, "Interrupted reply summary unavailable. The original run is retained.")
-                            }
+                        dev.chungjungsoo.gptmobile.data.agent.restoreInterruptedSummaries(
+                            persistence::blankInterruptedReplies,
+                            persistence::restoreInterruptedReply
+                        ) {
+                            Log.w(TAG, "Interrupted reply summary unavailable. The original run is retained.")
                         }
                         startup.combinedLifecycleReconciler().reconcile()
                         startup.researchStartupReconciler().reconcile()

@@ -31,7 +31,9 @@ internal object GitHubClaimExtraction {
         val providerFailure: ProviderEvent.Failed? = null,
         val repairAllowed: Boolean = false,
         val observations: JsonObject? = null,
-        val rejectionRecoveryAllowed: Boolean = false
+        val rejectionRecoveryAllowed: Boolean = false,
+        // Validated claim proposals stay in the private checkpoint, never in diagnostics.
+        val reviewFindings: JsonObject? = null
     ) : IllegalStateException(code)
 
     /** One short wait belongs to this saved, tool-free batch, never to primary generation. */
@@ -114,13 +116,30 @@ internal object GitHubClaimExtraction {
             val current = repair.request(outputAllowance)
             validate()
             if (TextTokenEstimate.estimate(current.payload) > inputLimit()) {
+                repair.reviewFindings?.let {
+                    attempt.terminalFailure = null
+                    return it
+                }
                 val failure = previous ?: Failure("GITHUB_EXTRACTION_INPUT_LIMIT")
                 throw repair.describe(failure, "INPUT_LIMIT")
             }
             if (repair.beginAttempt()) saveRepair(repair.checkpoint())
             try {
-                return collect(current, openVerifier, computationDispatcher, attempt)
+                val result = collect(current, openVerifier, computationDispatcher, attempt)
+                val findings = repair.reviewFindings ?: return result
+                return GitHubClaimBatches.supplementRecommendation(findings, result, request)
             } catch (failure: Failure) {
+                // A safely terminated but unusable correction cannot erase an
+                // already valid batch. The missing recommendation stays open.
+                val findings = repair.reviewFindings
+                if (findings != null &&
+                    failure.repairAllowed &&
+                    failure.code in setOf("GITHUB_EXTRACTION_OUTPUT_LIMIT", "GITHUB_EXTRACTION_INVALID_RESPONSE") &&
+                    (failure.providerFailure?.transportComplete == true || failure.observations?.get("claim_extraction_completed") == JsonPrimitive(true))
+                ) {
+                    attempt.terminalFailure = null
+                    return findings
+                }
                 if (repair.reserveStreamRecovery(failure)) {
                     // Persist the allowance before a new invocation. The original
                     // response stays unverified and no tool actions are replayed.
@@ -270,6 +289,7 @@ internal object GitHubClaimExtraction {
         if (oversized) throw Failure("GITHUB_EXTRACTION_OUTPUT_LIMIT", terminalFailure, repairAllowed = true, observations = observations())
         var invalidKind = "INVALID_JSON"
         var validationStage: String? = null
+        var reviewFindings: JsonObject? = null
         return try {
             withContext(computationDispatcher) {
                 val payload = structuredPayload(response.toString())
@@ -287,6 +307,7 @@ internal object GitHubClaimExtraction {
                 invalidKind = "SCHEMA_REJECTED"
                 val validated = GitHubClaimBatches.validate(answer, request) { validationStage = it }
                 if (!outputLimited && GitHubClaimBatches.needsRecommendationCorrection(validated, request)) {
+                    reviewFindings = validated
                     validationStage = "RECOMMENDATION_MAPPING"
                     error("Recommendation criterion needs a sourced recommendation")
                 }
@@ -318,6 +339,7 @@ internal object GitHubClaimExtraction {
                 code,
                 observed,
                 repairAllowed = true,
+                reviewFindings = reviewFindings,
                 observations = JsonObject(
                     observations() + buildJsonObject {
                         put("claim_extraction_failure_kind", invalidKind)

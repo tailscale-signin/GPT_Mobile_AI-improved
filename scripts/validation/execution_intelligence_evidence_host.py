@@ -2,7 +2,7 @@
 """Run complete production catalog, semantic-block and claim-batch owners on the JVM.
 
 The task-classifier boundary is fixed to non-self-test diagnostic requests; this
-does not qualify self-test routing. Criterion identity and operation-family declarations are exact source slices; the
+does not qualify self-test routing. Criterion identity, operation family, freshness and authorization declarations are exact source slices; the
 SHA-256 boundary is a port matching the production digest contract. Full Android session, protected storage and
 provider/runner tests remain in the normal unit-test suite, not this host receipt.
 """
@@ -51,6 +51,9 @@ internal object GitHubTaskCoverage {
 internal object GitHubEvidenceBook { fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) } }
 internal object GitHubRequestCompletion {
 ''' + line('GitHubRequestCompletion', 'fun id(requirement:') + '\n}\n' + family + '\n'
+for owner, key in [('GitHubEvidencePolicy', 'MAX_AGE_MS'), ('GitHubPolicyReadRecovery', 'AUTHORITY'), ('GitHubIntegrationRunContext', 'AUTHORIZATION_IDENTITY')]:
+    declaration = line(owner, f'const val {key} = ')
+    port += f'internal object {owner} {{\n{declaration}\n}}\n'
 (a.out / 'ScopedBoundaries.kt').write_text(port)
 manifest['boundary'] = {'source_sha256': digest(port.encode()), 'scope': 'Non-self-test diagnostic selection; SHA-256 and exact operation/criterion identity; no dispatch or evidence verification substitutes'}
 names = ['kotlin-compiler-embeddable-2.4.20.jar', 'kotlin-stdlib-2.4.20.jar', 'kotlin-reflect-1.6.10.jar', 'kotlin-script-runtime-2.4.20.jar', 'kotlinx-coroutines-core-jvm-1.11.0.jar', 'kotlinx-serialization-core-jvm-1.11.0.jar', 'kotlinx-serialization-json-jvm-1.11.0.jar', 'annotations-23.0.0.jar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar']

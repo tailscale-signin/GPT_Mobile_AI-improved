@@ -91,6 +91,85 @@ class GitHubClaimRepairTest {
         failure
     }
 
+    private val reviewRequest = GitHubClaimBatches.Request(
+        """{"claim_limit":8,"requirements":[{"id":"f","text":"Evidence-backed findings"},{"id":"r","text":"Recommendations are clearly labeled and distinguish evidence from inference"}],"catalog":[{"receipt_id":"receipt","facts":{"/value":43}}]}""",
+        setOf("f", "r")
+    )
+    private val finding = """{"kind":"fact","receipt_id":"receipt","pointer":"/value","value":43}"""
+    private val observationsOnly = """{"claims":[$finding],"requirement_claims":{"f":[0],"r":[0]},"questions":["Keep this question?"]}"""
+    private val adviceOnly = """{"claims":[{"kind":"recommendation","text":"Review this observation.","sources":[$finding]}],"requirement_claims":{"r":[0]}}"""
+
+    @Test fun adviceOnlyCorrectionPreservesTheOriginalFindingAndReindexesTheAdvice() = runBlocking {
+        val harness = Harness(reviewRequest)
+        val result = harness.collect { completed(if (it == 1) observationsOnly else adviceOnly) }
+        assertEquals(2, harness.prompts.size)
+        assertEquals(Json.parseToJsonElement("""{"f":[0],"r":[1]}"""), result["requirement_claims"])
+        assertEquals(Json.parseToJsonElement(finding), (result.getValue("claims") as JsonArray).first())
+        assertEquals(JsonPrimitive("recommendation"), (result.getValue("claims") as JsonArray).last().jsonObject["kind"])
+        assertEquals(Json.parseToJsonElement("""["Keep this question?"]"""), result["questions"])
+        assertEquals(result, GitHubClaimBatches.validate(result, reviewRequest))
+    }
+
+    @Test fun recommendationRepairResumesWithoutRepeatingOrReplacingOriginalFindings() = runBlocking {
+        val first = Harness(reviewRequest)
+        val interrupted = CancellationException("interrupt after reservation")
+        first.onSaved = {
+            if (it["schema_repairs_reserved"] == JsonPrimitive(1)) throw interrupted
+        }
+        try {
+            first.collect { completed(observationsOnly) }
+            throw AssertionError("Expected interruption")
+        } catch (cancelled: CancellationException) {
+            assertSame(interrupted, cancelled)
+        }
+        val resumed = Harness(reviewRequest).also { it.retained = first.retained }
+        val result = resumed.collect { completed(adviceOnly) }
+        assertEquals(1, resumed.prompts.size)
+        assertEquals(Json.parseToJsonElement("""{"f":[0],"r":[1]}"""), result["requirement_claims"])
+        val changed = Harness(request()).also { it.retained = first.retained }
+        assertEquals(1, (changed.collect { completed(valid) }.getValue("claims") as JsonArray).size)
+    }
+
+    @Test fun unusableAdviceLeavesTheOriginalFindingsOpenForIndependentVerification() = runBlocking {
+        for (reply in listOf("{", "x".repeat(33_000), observationsOnly, valid.replace("43", "99"))) {
+            val harness = Harness(reviewRequest)
+            val result = harness.collect { completed(if (it == 1) observationsOnly else reply) }
+            assertEquals(2, harness.prompts.size)
+            assertEquals(Json.parseToJsonElement("[$finding]"), result["claims"])
+            assertEquals(Json.parseToJsonElement("""{"f":[0],"r":[0]}"""), result["requirement_claims"])
+        }
+        val tight = Harness(reviewRequest).also { it.inputLimit = TextTokenEstimate.estimate(reviewRequest.payload) }
+        val result = tight.collect { completed(observationsOnly) }
+        assertEquals(1, tight.prompts.size)
+        assertEquals(Json.parseToJsonElement("[$finding]"), result["claims"])
+    }
+
+    @Test fun aCorrectionCannotRemoveAnExplicitGapOrChangeAcceptanceForOtherRequirements() = runBlocking {
+        val harness = Harness(reviewRequest)
+        val gap = """{"claims":[{"kind":"not_measured","subject":"No advice available"}],"requirement_claims":{"f":[0],"r":[0]},"acceptance":{"f":{"test_receipts":["unrelated"]}}}"""
+        val result = harness.collect { completed(if (it == 1) observationsOnly else gap) }
+        assertEquals(Json.parseToJsonElement("""{"f":[0],"r":[1]}"""), result["requirement_claims"])
+        assertEquals(JsonPrimitive("not_measured"), (result.getValue("claims") as JsonArray).last().jsonObject["kind"])
+        assertEquals(JsonObject(emptyMap()), result["acceptance"])
+        val saved = harness.checkpoints.first { it["attempt_state"] == JsonPrimitive("READY") }
+        val damaged = Harness(reviewRequest).also {
+            it.retained = JsonObject(saved + ("review_findings" to Json.parseToJsonElement(adviceOnly)))
+        }
+        assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { damaged.collect { error("Damaged batch") } }.code)
+    }
+
+    @Test fun uncertainCorrectionRemainsBlockedAndNeverExposesFindingsInDiagnostics() = runBlocking {
+        val harness = Harness(reviewRequest)
+        val failed = failure {
+            harness.collect { if (it == 1) completed(observationsOnly) else flowOf(ProviderEvent.Failed("transport interrupted", errorCode = "TRANSPORT_EOF")) }
+        }
+        assertEquals("TRANSPORT_EOF", failed.code)
+        assertFalse(failed.observations.toString().contains("Keep this question"))
+        assertEquals(2, harness.prompts.size)
+        val resumed = Harness(reviewRequest).also { it.retained = harness.retained }
+        assertEquals("GITHUB_EXTRACTION_REPAIR_STATE_INVALID", failure { resumed.collect { error("No replay") } }.code)
+    }
+
     @Test fun resumedSingleClaimCanReceiveOneTargetedCorrectionWithoutChangingEvidence() = runBlocking {
         val original = request()
         val harness = Harness(original, initialMaxClaims = 1)

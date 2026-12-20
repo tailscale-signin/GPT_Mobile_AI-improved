@@ -369,6 +369,41 @@ internal object IssueReportIncidents {
         captureIssueReport { chatFailureAdmitted(code, rateLimited, error, fields, invocationId) }
     }
 
+    /** Reporting aliases only. An observed terminal event does not prove how a provider request ended. */
+    private fun agentFailureCategory(code: String?, input: IssueReportContext, fields: Map<String, Any?>): String? {
+        if (input.requiresReconciliation == true || input.httpStatus != null || input.remoteAcceptance == "UNKNOWN") return null
+        val boundary = IssueReportIncidentCapsule.ExceptionCaptureSite.AGENT_FAILED_EVENT.name
+        if (fields["incident_capture_site"] !in setOf(boundary, JsonPrimitive(boundary)) ||
+            fields["failed_event_code_present"] !in setOf(true, JsonPrimitive(true))
+        ) {
+            return null
+        }
+        val review = input.stage == "answer_review" &&
+            fields["stage_owner"] in setOf("github_review", JsonPrimitive("github_review")) &&
+            fields["failed_event_details_present"] in setOf(true, JsonPrimitive(true))
+        return when (code) {
+            "GITHUB_REVIEW_BLOCKED" -> "REVIEW_INPUT_REQUIRED".takeIf { review }
+            "GITHUB_REVIEW_INVALID_VERDICT" -> "OUTPUT_PROTOCOL_INVALID".takeIf { review }
+            "GITHUB_REVIEW_INDETERMINATE" -> "GITHUB_EVIDENCE_REQUIRED".takeIf { review }
+            "GITHUB_REVIEW_BUDGET_EXHAUSTED" -> "BUDGET_RESTRICTED".takeIf { review }
+            // Finalization can also stop on a round limit or after a partial answer.
+            "FINAL_RESPONSE_REQUIRED" -> "NO_VISIBLE_ANSWER".takeIf {
+                input.stage == null &&
+                    fields["failed_event_answer_emitted"] in setOf(false, JsonPrimitive(false)) &&
+                    fields["failed_event_details_present"] in setOf(false, JsonPrimitive(false))
+            }
+            "RUN_DEADLINE_REACHED" -> "RESOURCE_DEADLINE"
+            "OUTPUT_CONTINUATION_DISABLED" -> "OUTPUT_CONTINUATION_UNAVAILABLE"
+            "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED", "COMBINED_OUTPUT_LIMIT_EXCEEDED" -> "OUTPUT_LIMIT"
+            "GITHUB_EVIDENCE_ADVANCED_DURING_VERIFICATION" -> "GITHUB_EVIDENCE_REQUIRED"
+            "GITHUB_EVIDENCE_RETENTION_INCOMPLETE", "GITHUB_REVIEW_REQUIRED" -> "GITHUB_TASK_INCOMPLETE"
+            "COMBINED_RECORD_INCOMPLETE", "COMBINED_LENGTH_REQUIREMENT_UNMET" -> "COMBINED_REQUIREMENTS_UNMET"
+            "COMBINED_WRITER_STALLED" -> "OUTPUT_CONTINUATION_NO_PROGRESS"
+            "COMBINED_EMPTY_OUTPUT" -> "NO_VISIBLE_ANSWER"
+            else -> null
+        }
+    }
+
     private fun chatFailureAdmitted(code: String?, rateLimited: Boolean, error: Throwable?, fields: Map<String, Any?>, invocationId: String?) {
         // A durable user choice is an ordinary paused workflow, not an error popup.
         if (code == "GITHUB_CHOICE_PENDING") return
@@ -507,6 +542,7 @@ internal object IssueReportIncidents {
         }
         // A rejected provider attempt may lack a resumable checkpoint. Retain its
         // observed cause without treating the report as authorization to retry.
+        val agentCategory = if (!localRecovery && specificCode == null && !rateLimited) agentFailureCategory(code, input, fields) else null
         val publicCode = if (localRecovery) {
             requireNotNull(localRecoveryCode)
         } else {
@@ -516,7 +552,7 @@ internal object IssueReportIncidents {
                 rateLimited || observedRateLimit -> "PROVIDER_RATE_LIMITED"
                 upstreamOutage -> "SERVICE_UNAVAILABLE"
                 unsentGeneration -> "PROVIDER_INVOCATION_FAILED"
-                else -> "CHAT_FAILED"
+                else -> agentCategory ?: "CHAT_FAILED"
             }
         }
         val diagnosticFields = if (appendCompletionUnknown) {
@@ -525,6 +561,8 @@ internal object IssueReportIncidents {
                 "causal_failure_code" to code,
                 "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
             )
+        } else if (publicCode == agentCategory) {
+            fields + ("original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code))
         } else if (blockedCatalog) {
             fields + mapOf(
                 "diagnostic_area" to "INCIDENT",

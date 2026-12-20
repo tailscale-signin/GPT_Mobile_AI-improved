@@ -630,6 +630,29 @@ class BenchmarkQuickRetestTest {
         assertNotNull(benchmarkQuickRetestSource(listOf(old, unknown), current().copy(startedAt = 400), plan, 400))
     }
 
+    @Test fun interveningServingObservationsCannotHideDriftBehindUnknownSource() {
+        val original = source()
+        val next = current().copy(startedAt = 500)
+        fun prior(id: String, startedAt: Long, model: String?, route: String?) = current().copy(
+            id = id,
+            startedAt = startedAt,
+            finished = true,
+            samples = listOf(serving(sample(plan.single()), model, route))
+        )
+        val first = prior("first", 300, "model-a", "route-a")
+        val unknown = prior("unknown", 350, null, null)
+        val matching = prior("matching", 400, "model-a", "route-a")
+        val proof = requireNotNull(benchmarkQuickRetestSource(listOf(original, first, unknown, matching), next, plan, 500))
+        assertEquals(benchmarkObservedSetupIdentity(first.samples), proof.observedServingIdentity)
+        assertEquals(proof.observedServingIdentity, proof.reuse.observedServingIdentity)
+        assertEquals(200L, proof.reuse.observedAt)
+        assertEquals(200 + BENCHMARK_SETUP_REUSE_MAX_AGE_MS, proof.reuse.expiresAt)
+        for (changed in listOf(prior("model-drift", 400, "model-b", "route-a"), prior("route-drift", 400, "model-a", "route-b"))) {
+            assertNull(benchmarkQuickRetestSource(listOf(original, first, unknown, changed), next, plan, 500))
+            assertNull(benchmarkQuickRetestSource(listOf(changed, unknown, first, original), next, plan, 500))
+        }
+    }
+
     @Test fun failedTextCanaryStopsBeforeAnySchemaRequest() = runTest {
         var calls = 0
         val receipt = BenchmarkReadinessRunner({ _, _ -> metadata() }, { test, _, retain ->

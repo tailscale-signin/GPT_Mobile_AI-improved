@@ -204,23 +204,27 @@ internal fun benchmarkQuickRetestSource(
         return null
     }
     if (now - captured >= BENCHMARK_SETUP_REUSE_MAX_AGE_MS) return null
-    val observed = source.observedSetupIdentity()
+    var observed = source.observedSetupIdentity()
     if (benchmarkSetupIdentityChanged(observed, emptyMap())) return null
     // A failed canary/schema or an unretired newer run invalidates the older observation.
-    if (uniqueHistory.any { run ->
-            run.id != current.id &&
-                run.id != source.id &&
-                run.profileUid == source.profileUid &&
-                run.startedAt >= source.startedAt &&
-                (
-                    !run.finished ||
-                        run.invalidatesRetainedSetup() ||
-                        run.readinessBinding == binding &&
-                        benchmarkSetupIdentityChanged(observed, run.observedSetupIdentity())
-                    )
+    // Accumulate positive same-binding observations, even when the original source
+    // omitted metadata. Comparing each run against only the source misses A -> B drift.
+    for (run in uniqueHistory) {
+        if (run.id == current.id ||
+            run.id == source.id ||
+            run.profileUid != source.profileUid ||
+            run.startedAt < source.startedAt
+        ) {
+            continue
         }
-    ) {
-        return null
+        if (!run.finished || run.invalidatesRetainedSetup()) return null
+        if (run.readinessBinding == binding) {
+            val fresh = run.observedSetupIdentity()
+            if (benchmarkSetupIdentityChanged(observed, fresh)) return null
+            observed = (observed.keys + fresh.keys).associateWith { key ->
+                observed[key].orEmpty() + fresh[key].orEmpty()
+            }
+        }
     }
     val schemas = linkedMapOf<String, BenchmarkSchemaCompatibility>()
     for (schema in plan.mapNotNull { it.responseSchemaJson }.distinct()) {

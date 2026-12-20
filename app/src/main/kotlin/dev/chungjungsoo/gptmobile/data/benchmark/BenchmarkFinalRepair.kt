@@ -42,6 +42,7 @@ data class BenchmarkFinalRepairReceipt(
 
 internal fun benchmarkFinalRepairKind(test: BenchmarkCase, original: BenchmarkSample, verifiedWorkflow: Boolean): String? {
     if (original.outcome != BenchmarkOutcome.FAILED || original.terminalReceived != true || benchmarkAcceptanceOutputCutoff(original) != false) return null
+    if (!benchmarkAcceptanceSuccessfulTransport(original) || !benchmarkRepairFinishAllowed(original.finishReason)) return null
     if (original.assistedOutcome?.deliveredAnswerMatches == true) return null
     val validation = original.validation ?: return null
     return when {
@@ -51,8 +52,13 @@ internal fun benchmarkFinalRepairKind(test: BenchmarkCase, original: BenchmarkSa
     }
 }
 
+private val benchmarkRejectedRepairFinishes = setOf(
+    "length", "max_tokens", "output_limit", "content_filter", "refusal", "blocked", "safety",
+    "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
+)
+
 private fun benchmarkRepairFinishAllowed(reason: String?): Boolean =
-    reason == null || (reason.isNotBlank() && reason.trim().lowercase() !in setOf("length", "max_tokens", "output_limit"))
+    reason == null || (reason.isNotBlank() && reason.trim().lowercase() !in benchmarkRejectedRepairFinishes)
 
 /** One no-tools remote request, within the original deadline and round allowance. */
 internal suspend fun benchmarkRepairFinalAnswer(
@@ -77,6 +83,7 @@ internal suspend fun benchmarkRepairFinalAnswer(
     val invocationUsage = BenchmarkInvocationUsageCollector()
     var terminal = false
     var finish: String? = null
+    var rejectedFinish: String? = null
     var rejected = false
     var observed = false
     val reasoningControls = BenchmarkReasoningEvidenceCollector()
@@ -103,7 +110,7 @@ internal suspend fun benchmarkRepairFinalAnswer(
             outputTokens = output.value?.toInt(),
             reasoningTokens = reasoning.value?.toInt(),
             terminalReceived = terminal,
-            finishReason = finish,
+            finishReason = rejectedFinish ?: finish,
             validation = validation,
             requestDispatched = true.takeIf { observed },
             inputTokenConfidence = benchmarkUsageConfidence(input),
@@ -140,9 +147,12 @@ internal suspend fun benchmarkRepairFinalAnswer(
                         observed = true
                         if (original.invocationUsageTracked) invocationUsage.accept(event)
                         if (event.advisoryRole == null) {
-                            // Retain a primary cutoff or malformed finish marker even if a later
+                            // Retain a primary rejected finish marker even if a later
                             // usage frame reports a different terminal reason.
-                            if (!benchmarkRepairFinishAllowed(event.finishReason)) rejected = true
+                            if (!benchmarkRepairFinishAllowed(event.finishReason)) {
+                                rejected = true
+                                if (rejectedFinish == null) rejectedFinish = event.finishReason
+                            }
                             input.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
                             output.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
                             reasoning.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)

@@ -426,10 +426,13 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         assisted = dict(verifiedWorkflow=True, deliveredAnswerMatches=True, correctedFormat=True,
                         taskValidationPassed=True, correctedAnswerDigest=digest, repair=repair)
         self.assertTrue(qualification.assistance_receipt_consistent(assisted))
-        for field, value in (("finishReason", ""), ("finishReason", " "),
-                             ("finishReason", " LENGTH "), ("validation", {"gradePassed": False}),
+        rejected_reasons = ("", " ", " LENGTH ", "content_filter", " REFUSAL ", "blocked", "safety",
+                            "error", "failed", "incomplete", "canceled", "cancelled",
+                            "tool_calls", "function_call", "tool_use")
+        for field, value in ([("finishReason", reason) for reason in rejected_reasons] +
+                             [("validation", {"gradePassed": False}),
                              ("validation", {"gradePassed": 1}), ("validation", []),
-                             ("failureCode", "NO_PROGRESS_UNCHANGED_ANSWER"), ("failureCode", "")):
+                              ("failureCode", "NO_PROGRESS_UNCHANGED_ANSWER"), ("failureCode", "")]):
             with self.subTest(field=field, value=value):
                 invalid = dict(assisted, repair=dict(repair, **{field: value}))
                 self.assertFalse(qualification.assistance_receipt_consistent(invalid))

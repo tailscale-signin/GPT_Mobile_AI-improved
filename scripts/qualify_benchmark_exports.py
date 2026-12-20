@@ -149,6 +149,18 @@ def visible_budget_failure_count(samples):
     return None if uncertain and count == 0 else count
 
 
+REJECTED_REPAIR_FINISHES = frozenset({
+    "length", "max_tokens", "output_limit", "content_filter", "refusal", "blocked", "safety",
+    "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use",
+})
+
+
+def repair_finish_allowed(reason):
+    """An explicit rejected generation cannot certify successful no-tools repair."""
+    return reason is None or (isinstance(reason, str) and bool(reason.strip())
+                              and reason.strip().lower() not in REJECTED_REPAIR_FINISHES)
+
+
 def assistance_receipt_consistent(assisted):
     if not isinstance(assisted, dict):
         return False
@@ -193,8 +205,7 @@ def assistance_receipt_consistent(assisted):
             validation = repair.get("validation")
             grade = validation.get("gradePassed") if isinstance(validation, dict) else None
             return (repair.get("terminalReceived") is True and repair.get("requestDispatched") is True
-                    and (reason is None or isinstance(reason, str) and bool(reason.strip())
-                         and reason.strip().lower() not in ("length", "max_tokens", "output_limit"))
+                    and repair_finish_allowed(reason)
                     and repair.get("failureCode") is None
                     and (validation is None or isinstance(validation, dict) and (grade is None or grade is True))
                     and digest is not None and digest == repair.get("answerHash"))
@@ -1720,7 +1731,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v5",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v4",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
-            "cohortPolicyEvidence": "retained-execution-policy-consistency-v4",
+            "cohortPolicyEvidence": "retained-execution-policy-consistency-v5",
             "unitEvidencePolicy": "retained-semantic-observation-v4",
             "workflowEvidencePolicy": "retained-workflow-inventory-v7",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",

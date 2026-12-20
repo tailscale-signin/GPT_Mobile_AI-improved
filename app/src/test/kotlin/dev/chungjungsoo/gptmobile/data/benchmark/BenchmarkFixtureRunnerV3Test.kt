@@ -502,10 +502,14 @@ class BenchmarkFixtureRunnerV3Test {
         val test = BenchmarkCase("length", "Length", "speed", "Write 180 to 220 words about rain.")
         val sample = BenchmarkSample("length", "Length", "speed", BenchmarkOutcome.FAILED, terminalReceived = true, finishReason = "length", canonicalAnswer = "water ".repeat(160), validation = BenchmarkValidationResult("v4", false, factualCorrect = true, lengthCompliant = false))
         assertNull(benchmarkFinalRepairKind(test, sample, false))
-        for (reason in listOf("", " ", " LENGTH ", "max_tokens", "output_limit")) {
+        for (reason in listOf("", " ", " LENGTH ", "max_tokens", "output_limit", "content_filter", " REFUSAL ", "blocked", "safety", "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use")) {
             assertNull(benchmarkFinalRepairKind(test, sample.copy(finishReason = reason), false))
         }
         val complete = sample.copy(finishReason = "stop")
+        for (status in listOf(0, 302, 401, 429, 500)) {
+            assertNull(benchmarkFinalRepairKind(test, complete.copy(providerHttpStatus = status), false))
+        }
+        assertEquals("LENGTH", benchmarkFinalRepairKind(test, complete.copy(providerHttpStatus = 200), false))
         assertEquals("LENGTH", benchmarkFinalRepairKind(test, complete, false))
         assertEquals("LENGTH", benchmarkFinalRepairKind(test, complete.copy(finishReason = null), false))
         val cutoffRound = BenchmarkRoundMetrics(0, 10, 768, false, "length", true)
@@ -524,7 +528,13 @@ class BenchmarkFixtureRunnerV3Test {
             canonicalAnswer = "The confirmation is ABC123.",
             validation = BenchmarkValidationResult("v4", false, factualCorrect = true, formatCompliant = false)
         )
-        val variants = listOf(listOf(null), listOf("stop"), listOf(""), listOf(" LENGTH "), listOf("length", "stop"), listOf(" ", "stop"))
+        val rejectedReasons = listOf(
+            "", " LENGTH ", "length", " ", "content_filter", " REFUSAL ", "blocked", "safety",
+            "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
+        )
+        val variants = listOf(listOf(null), listOf("stop")) + rejectedReasons.flatMap { reason ->
+            listOf(listOf(reason), listOf(reason, "stop"))
+        }
         for (reasons in variants) {
             val receipt = benchmarkRepairFinalAnswer(
                 test,
@@ -546,6 +556,7 @@ class BenchmarkFixtureRunnerV3Test {
             )
             val expected = if (reasons == listOf(null) || reasons == listOf("stop")) "PASSED" else "FAILED"
             assertEquals(reasons.toString(), expected, receipt?.outcome)
+            if (expected == "FAILED") assertEquals(reasons.first(), receipt?.finishReason)
         }
     }
 }

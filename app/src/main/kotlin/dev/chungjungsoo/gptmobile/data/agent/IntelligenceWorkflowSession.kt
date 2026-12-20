@@ -465,15 +465,19 @@ internal class IntelligenceWorkflowSession(
                 )
                 if (role in setOf(PLAN_ROLE, REVIEW_ROLE) && key.endsWith(":format")) {
                     require(policy.effort == IntelligenceEffort.PRO)
-                    require(restoredStages.none {
-                        it.text("role") in setOf(PLAN_ROLE, REVIEW_ROLE) && it.text("key").endsWith(":format")
-                    })
-                    require(restoredStages.any {
-                        it.text("role") == role &&
-                            it.text("key") == key.removeSuffix(":format") &&
-                            it.text("status") == "FAILED" &&
-                            it.text("rejectionCode") == AdvisoryRejection.JSON_INVALID.name
-                    })
+                    require(
+                        restoredStages.none {
+                            it.text("role") in setOf(PLAN_ROLE, REVIEW_ROLE) && it.text("key").endsWith(":format")
+                        }
+                    )
+                    require(
+                        restoredStages.any {
+                            it.text("role") == role &&
+                                it.text("key") == key.removeSuffix(":format") &&
+                                it.text("status") == "FAILED" &&
+                                it.text("rejectionCode") == AdvisoryRejection.JSON_INVALID.name
+                        }
+                    )
                 }
                 if (role == REVIEW_ROLE && key.endsWith(":compact")) {
                     require("FOCUSED_EVIDENCE_REVIEW" in policy.limitReasons)

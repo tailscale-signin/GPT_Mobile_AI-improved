@@ -112,13 +112,19 @@ internal object ToolReplayPreparation {
         exchanges: List<AgentToolExchange>,
         id: String,
         expectedDigest: String?,
-        cache: ToolExchangeCompactor.RenderCache
+        cache: ToolExchangeCompactor.RenderCache,
+        control: ReplayControl? = null
     ): Int? {
         val expected = expectedDigest?.takeIf(ToolResultDeliveryProof::valid) ?: return null
         val call = exchanges.flatMap { it.calls }.singleOrNull { it.callId == id } ?: return null
         val result = exchanges.flatMap { it.results }.singleOrNull { it.callId == id } ?: return null
         if (!ToolResultDeliveryProof.matches(result, mapOf(id to expected), cache)) return null
-        return ToolExchangeCompactor.estimateTokens(listOf(AgentToolExchange(listOf(call), listOf(result))), cache)
+        // Count mandatory controls even when their original carrier would be
+        // evicted. An otherwise valid page can fail solely on this framing.
+        val mandatory = result.copy(assistMetadata = result.assistMetadata.filter(GitHubContinuationMemory::isRequiredAnnotation))
+        val pair = listOf(AgentToolExchange(listOf(call), listOf(mandatory)))
+        val annotated = retainRequiredAnnotations(pair, control?.requiredAnnotations.orEmpty())
+        return SavedPageReading.projectionTokens(GitHubContinuationMemory.project(annotated, control?.continuationMemory), cache)
     }
 
     internal suspend fun restoreSingleRequiredPage(

@@ -122,6 +122,12 @@ class AgentRunnerRetryAccountingTest {
                     val receipt = result.executionReceipt?.get("retry_allowance") as JsonObject
                     assertEquals(originalReceipt?.get("root_operation"), receipt["root_operation"])
                     assertEquals(JsonPrimitive(2), receipt["retries_used"])
+                } else if (!bound) {
+                    assertEquals("TOOL_OUTCOME_UNKNOWN", result.errorCode)
+                    val refusal = requireNotNull(result.executionReceipt)
+                    assertEquals(JsonPrimitive(true), refusal["requires_reconciliation"])
+                    assertEquals(JsonPrimitive(false), refusal["dispatched"])
+                    assertEquals(JsonPrimitive("tool_recovery_precheck"), refusal["failed_stage"])
                 } else {
                     assertEquals("RETRY_ALLOWANCE_EXHAUSTED", result.errorCode)
                     val identity = (result.executionReceipt?.get("tool_contract_chain") as JsonArray).last().jsonObject

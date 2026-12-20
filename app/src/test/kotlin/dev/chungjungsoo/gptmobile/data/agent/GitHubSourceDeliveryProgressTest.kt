@@ -134,6 +134,25 @@ class GitHubSourceDeliveryProgressTest {
         assertEquals(body.getValue("continuation_call").jsonObject.getValue("arguments"), progress.advance(repeated, definition).arguments)
     }
 
+    @Test fun automaticPlanningSkipsSmallCursorsInsideAPreviouslyDeliveredFullPage() {
+        val (call, native) = initialSource()
+        val body = (native.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(true), body["local_page_complete"])
+        val history = listOf(AgentToolExchange(listOf(call), listOf(native)))
+        val compacted = native.copy(content = requireNotNull(GitHubReplayRecovery.compact(native.content, 1536)))
+        val replay = listOf(AgentToolExchange(listOf(call), listOf(compacted)))
+        val state = GitHubReplayRecovery.State()
+        fun next() = GitHubReplayRecovery.nextSavedRead(replay, listOf(definition), 512, state, admittedReplayTokens = 4000)
+        val cursor = requireNotNull(next())
+        state.observeDelivered(history, ToolResultDeliveryProof.capture(listOf(compacted)))
+        assertEquals(cursor, next())
+        state.observeDelivered(history, ToolResultDeliveryProof.capture(listOf(native)))
+        assertEquals(null, next())
+        val explicit = cursor.copy(callId = "explicit-reread")
+        assertEquals(explicit.arguments, state.advanceSavedRead(explicit, definition).arguments)
+        assertFalse(state.exhausted())
+    }
+
     @Test fun initialSourceReservationIsExactPendingAndBounded() {
         val (call, native) = initialSource()
         fun allowances(result: AgentToolResult, actual: ProviderEvent.ToolCall = call) = GitHubReplayRecovery.savedPageResultAllowances(

@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,6 +17,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubChecklistDiscoveryProgressTest {
+    private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+
+    private fun schema(action: String): AgentToolExchange {
+        val args = json("""{"names":["github_search__selected"],"action":"$action"}""")
+        val call = ProviderEvent.ToolCall("schema-$action", ProgressiveToolCatalog.NAME, args)
+        val body = json("""{"available_next_round":[{"name":"github_search__selected"}],"selected_actions":{"github_search__selected":"$action"},"wire_context_budget_enforced":true}""")
+        return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Json(body), false)))
+    }
+
+    private fun search(action: String, attempt: Int = 1): AgentToolExchange {
+        val commit = "a".repeat(40)
+        val args = json("""{"action":"$action","mode":"paths","query":"docs/README.md","path_suffix":"docs/README.md","commit_sha":"$commit"}""")
+        val call = ProviderEvent.ToolCall("checklist-$action-$attempt", "github_search__selected", args)
+        val data = json(
+            """{"search_id":"${"b".repeat(64)}","commit_sha":"$commit","interval_start":0,"interval_end":1,"total_candidate_files":1,
+                "complete":true,"has_more":false,"items":[{"path":"docs/README.md","sha":"${"c".repeat(40)}"}]}"""
+        )
+        val frontier = requireNotNull(GitHubSearchFrontier.capture(call.name, args, data, emptyList()))
+        val receipt = json(
+            """{"schema":"github.dispatch.v1","phase":"LOCAL_OR_REPLAYED","parent_result_successful":true,
+                "read_source":"RETAINED","cached_read_observations":1,"mutation_requests":0,"requires_reconciliation":false,
+                "model_tool_name":"${call.name}","resource_context":{"owner":"o","repo":"r","commit_sha":"$commit"},
+                "tool_trace":{"schema":"github.trace.v1","call_id":"${call.callId}","tool":"github_search","action":"$action","success":true,"reused_receipt":false},
+                "search_frontier":$frontier}"""
+        )
+        val body = json("""{"schema":"github.operation.v1","operation":"github_search","data":$data}""")
+        return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Json(body), false, dispatched = false, executionReceipt = receipt)))
+    }
+
+    @Test fun twoRetainedAliasChecksFinishWithoutResettingTheSourceStallGuard() {
+        val rounds = listOf(search("search"), schema("search_repository"), search("search_repository"), schema("search_code"), search("search_code"))
+        val checklist = GitHubInvestigationProgress("Test all github tools")
+        rounds.forEach { assertNull(checklist.observe(it)) }
+        assertNotNull(checklist.observe(search("search_code", 2)))
+        val restored = GitHubInvestigationProgress("Test all github tools")
+        restored.restore(rounds)
+        assertNotNull(restored.observe(search("search_repository", 2)))
+        val engineering = GitHubInvestigationProgress("Inspect the README")
+        rounds.dropLast(1).forEach { assertNull(engineering.observe(it)) }
+        assertNotNull(engineering.observe(rounds.last()))
+    }
+
+    @Test fun aliasCompletionRequiresTheAcquiredSchemaAndMatchingNativeReceipt() {
+        val progress = GitHubChecklistDiscoveryProgress("Test all GitHub tools")
+        val exchange = search("search_code")
+        val call = exchange.calls.single()
+        val result = exchange.results.single()
+        val receipt = requireNotNull(result.executionReceipt)
+        assertFalse(progress.advances(call, result))
+        val acquisition = schema("search_code")
+        assertTrue(progress.advances(acquisition.calls.single(), acquisition.results.single()))
+        assertFalse(progress.advances(call.copy(name = "github_search__other"), result))
+        assertFalse(progress.advances(call.copy(arguments = JsonObject(call.arguments + ("verify_live" to JsonPrimitive(true)))), result))
+        assertFalse(progress.advances(call.copy(arguments = JsonObject(call.arguments + ("commit_sha" to JsonPrimitive("d".repeat(40))))), result))
+        assertFalse(progress.advances(call, result.copy(sharedResult = true)))
+        assertFalse(progress.advances(call, result.copy(toolCallBudgetExhausted = true)))
+        assertFalse(progress.advances(call, result.copy(executionReceipt = JsonObject(receipt - "search_frontier"))))
+        assertFalse(progress.advances(call, result.copy(executionReceipt = JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(true))))))
+        assertFalse(progress.advances(call, result.copy(executionReceipt = search("search_code", 2).results.single().executionReceipt)))
+        assertTrue(progress.advances(call, result))
+        assertFalse(progress.advances(call, result))
+    }
+
     @Test fun explicitChecklistTraversesTheIssuedCatalogWithoutRenewingSourceStaleness() = runTest {
         val tools = (1..61).map { AgentToolDefinition("external_$it", "External", JsonObject(emptyMap())) }
         val catalog = ProgressiveToolCatalog(tools, "Inspect tools")

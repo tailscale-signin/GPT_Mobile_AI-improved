@@ -73,8 +73,14 @@ internal fun memoryDeferred(error: Throwable): JavaHeapWorkDeferred? =
     generateSequence(error) { it.cause?.takeUnless { cause -> cause === it } }.take(16).filterIsInstance<JavaHeapWorkDeferred>().firstOrNull()
 
 /** Stream existing message values. Parking never resolves archives or materializes a combined input string. */
+internal fun memoryWaitInputDigest(messages: List<MessageV2>): String = requireNotNull(streamMemoryInputs(messages) { it })
+
+/** At claim time read each message inside the transaction and immediately release it. */
+internal suspend fun memoryWaitInputDigest(ids: List<Int>, load: suspend (Int) -> MessageV2?): String? =
+    streamMemoryInputs(ids) { id -> load(id)?.takeIf { it.id == id } }
+
 @OptIn(ExperimentalSerializationApi::class)
-internal fun memoryWaitInputDigest(messages: List<MessageV2>): String {
+private inline fun <T> streamMemoryInputs(items: List<T>, load: (T) -> MessageV2?): String? {
     val digest = MessageDigest.getInstance("SHA-256")
     DigestOutputStream(
         object : OutputStream() {
@@ -84,7 +90,8 @@ internal fun memoryWaitInputDigest(messages: List<MessageV2>): String {
         digest
     ).use { output ->
         val codec = Json { encodeDefaults = true }
-        for (message in messages) {
+        for (item in items) {
+            val message = load(item) ?: return null
             codec.encodeToStream(MessageV2.serializer(), message.copy(activeRevisionIndex = -1), output)
             output.write(0)
         }

@@ -234,6 +234,12 @@ class AgentRunCoordinatorTest {
     }
 
     @Test
+    fun `hardware inspection failure retains the agent floor and low memory fallback`() {
+        assertEquals(33L, resolvePublishInterval(null, isHighMemoryDevice = true))
+        assertEquals(LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS, resolvePublishInterval(null, isHighMemoryDevice = false))
+    }
+
+    @Test
     fun `resolvePublishInterval adapts dynamically to thermal and battery throttling`() {
         // Chat publishing keeps the 33ms floor even on high-memory devices.
         val normalHighMem = DeviceHardwareState(

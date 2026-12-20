@@ -75,7 +75,12 @@ class AgentRunnerChildIsolationTest {
         }
         val events = AgentRunner().run(session, listOf(good, bad)).toList()
         assertEquals(2, events.filterIsInstance<AgentRunEvent.ToolFinished>().size)
-        assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().any { it.event == ProviderEvent.Completed })
+        val provider = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        val final = provider.last() as ProviderEvent.Failed
+        assertEquals("RECONCILIATION_REQUIRED", final.errorCode)
+        assertEquals("PARTIAL", final.taskOutcome)
+        assertTrue(provider.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("One child succeeded") })
+        assertFalse(provider.any { it == ProviderEvent.Completed })
     }
 
     @Test fun completedChildIsPublishedAndCheckpointedBeforeSiblingCancellation() = runBlocking {

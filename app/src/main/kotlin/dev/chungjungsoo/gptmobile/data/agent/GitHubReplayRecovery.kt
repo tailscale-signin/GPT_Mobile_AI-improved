@@ -919,7 +919,12 @@ internal object GitHubReplayRecovery {
                     if (GitHubSavedReadProgress.cursor(issuedArguments) == null || name != issuer.name || GitHubOperationTool.operationName(name) == null) continue
                     val tool = tools.firstOrNull { it.name == name && it.modelVisible } ?: continue
                     val proposed = ProviderEvent.ToolCall("saved-result-consume-planning", name, issuedArguments)
-                    val arguments = state?.advanceSavedRead(proposed, tool)?.arguments ?: issuedArguments
+                    val advanced = state?.advanceSavedRead(proposed, tool) ?: proposed
+                    // A wide page can already cover many smaller issued cursors.
+                    // The call-key cache knows only their starting offsets. Never
+                    // spend a read on a covered offset while looking for a suffix.
+                    if (advanced.localReadReason == "ALREADY_DELIVERED_RANGE") continue
+                    val arguments = advanced.arguments
                     val selectedCursor = GitHubSavedReadProgress.cursor(arguments) ?: continue
                     val cursor = selectedCursor.value
                     if (capacityRefused) {

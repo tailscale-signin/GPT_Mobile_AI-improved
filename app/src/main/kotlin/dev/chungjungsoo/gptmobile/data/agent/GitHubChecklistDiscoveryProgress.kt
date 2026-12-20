@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubSearchFrontier
+import dev.chungjungsoo.gptmobile.data.github.GitHubSemanticSummary
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
+import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,10 +18,12 @@ internal class GitHubChecklistDiscoveryProgress(task: String) {
     private var nextPage: JsonObject? = null
     private val inventoryNames = linkedSetOf<String>()
     private val acquiredSchemas = linkedSetOf<Pair<String, String>>()
+    private val completedSearchAliases = mutableSetOf<String>()
 
     fun advances(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean {
-        if (!required || call.name != ProgressiveToolCatalog.NAME || result.isError || result.sharedResult || result.callId != call.callId) return false
+        if (!required || result.isError || result.sharedResult || result.callId != call.callId) return false
         val data = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        if (call.name != ProgressiveToolCatalog.NAME) return completedAlias(call, result, GitHubSemanticSummary.data(data))
         if (data["authorized_inventory"] is JsonArray) return directory(call, data)
         val requested = (call.arguments["names"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content } ?: return false
         if (requested.isEmpty() || requested.size > 12 || data["wire_context_budget_enforced"] != JsonPrimitive(true)) return false
@@ -34,6 +39,64 @@ internal class GitHubChecklistDiscoveryProgress(task: String) {
             }
         }
         return advanced
+    }
+
+    // The self-test deliberately exercises both aliases on one pinned path. A cache hit
+    // can finish that schema handoff once, without renewing the source-progress budget.
+    private fun completedAlias(call: ProviderEvent.ToolCall, result: AgentToolResult, data: JsonObject): Boolean {
+        val args = call.arguments
+        val action = args.text("action")
+        if (call.name.githubOperationFamily() != "github_search" ||
+            !call.callId.startsWith("checklist-") ||
+            action !in setOf("search_repository", "search_code") ||
+            action in completedSearchAliases ||
+            (call.name to action) !in acquiredSchemas ||
+            args["mode"] != JsonPrimitive("paths") ||
+            args["verify_live"] == JsonPrimitive(true) ||
+            args["query"] != args["path_suffix"] ||
+            "index_cursor" in args ||
+            "search_id" in args ||
+            result.dispatched ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted
+        ) {
+            return false
+        }
+        val receipt = result.executionReceipt ?: return false
+        val trace = receipt["tool_trace"] as? JsonObject ?: return false
+        val resource = receipt["resource_context"] as? JsonObject ?: return false
+        if (receipt.text("schema") != "github.dispatch.v1" ||
+            receipt.text("phase") != "LOCAL_OR_REPLAYED" ||
+            receipt.text("model_tool_name") != call.name ||
+            receipt["parent_result_successful"] != JsonPrimitive(true) ||
+            receipt.text("read_source") != "RETAINED" ||
+            (receipt.number("cached_read_observations") ?: 0) < 1 ||
+            receipt.number("mutation_requests") != 0 ||
+            receipt["requires_reconciliation"] != JsonPrimitive(false) ||
+            trace.text("schema") != "github.trace.v1" ||
+            trace.text("call_id") != call.callId ||
+            trace.text("tool") != "github_search" ||
+            trace.text("action") != action ||
+            trace["success"] != JsonPrimitive(true) ||
+            trace["reused_receipt"] != JsonPrimitive(false) ||
+            listOf("owner", "repo").any { resource.text(it).isBlank() || it in args && !resource.text(it).equals(args.text(it), true) }
+        ) {
+            return false
+        }
+        val frontier = GitHubSearchFrontier.capture(call.name, args, data, emptyList()) ?: return false
+        if (frontier != receipt["search_frontier"] ||
+            frontier["complete"] != JsonPrimitive(true) ||
+            frontier["has_more"] != JsonPrimitive(false) ||
+            frontier.number("interval_start") != 0 ||
+            frontier["interval_end"] != frontier["total_candidate_files"] ||
+            args["commit_sha"] != resource["commit_sha"] ||
+            args["commit_sha"] != frontier["commit_sha"] ||
+            (data["items"] as? JsonArray).orEmpty().none { (it as? JsonObject)?.get("path") == args["query"] }
+        ) {
+            return false
+        }
+        return completedSearchAliases.add(action)
     }
 
     private fun directory(call: ProviderEvent.ToolCall, data: JsonObject): Boolean {

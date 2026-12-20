@@ -4,12 +4,14 @@ import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkDeferred
 import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +40,16 @@ class LocalMemoryWaitTest {
         assertEquals(expected, memoryWaitInputDigest(listOf(original)))
         assertEquals(expected, memoryWaitInputDigest(listOf(original.copy(activeRevisionIndex = 3))))
         assertFalse(expected == memoryWaitInputDigest(listOf(original.copy(content = "Changed task"))))
+    }
+
+    @Test fun streamingClaimMatchesTheParkedOrderAndRejectsMissingOrSubstitutedInputs() = runBlocking {
+        val inputs = (1..4).map { MessageV2(id = it, chatId = 2, content = "Input $it π".repeat(1024), platformType = null) }
+        val order = inputs.map { it.id }
+        val digest = memoryWaitInputDigest(inputs)
+        assertEquals(digest, memoryWaitInputDigest(order) { id -> inputs[id - 1] })
+        assertFalse(digest == memoryWaitInputDigest(order.reversed()) { id -> inputs[id - 1] })
+        assertNull(memoryWaitInputDigest(order) { id -> inputs[id - 1].takeUnless { id == 3 } })
+        assertNull(memoryWaitInputDigest(order) { inputs.first() })
     }
 
     @Test fun outputDigestIsCanonicalAndWrappedDeferralKeepsTheOriginalResourceCause() {

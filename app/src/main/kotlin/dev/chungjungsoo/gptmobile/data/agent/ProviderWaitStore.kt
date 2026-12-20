@@ -497,18 +497,7 @@ class ProviderWaitStore @Inject constructor(
                 continue
             }
             if (saved.mode == ProviderWaitMode.LOCAL_MEMORY) {
-                try {
-                    readyMemory(row, run, saved)?.let(result::add)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    val memory = saved.localMemory
-                    if (memoryDeferred(failure) != null && memory?.valid(System.currentTimeMillis()) == true) {
-                        ProviderLimitResumeWorker.enqueue(context, row.scope, minOf(System.currentTimeMillis() + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS, memory.taskDeadlineMillis), append = true)
-                    } else {
-                        blockMemory(row, saved, "CHECKPOINT_UNAVAILABLE")
-                    }
-                }
+                memoryWake(row, saved) { readyMemory(row, run, saved) }?.let(result::add)
                 continue
             }
             var resultSaved: ProviderWaitCheckpoint = saved
@@ -640,6 +629,28 @@ class ProviderWaitStore @Inject constructor(
         return result
     }
 
+    /** A heap refusal while validating the saved work is a wait, even at the final claim boundary. */
+    private suspend fun <T> memoryWake(row: ProviderWait, saved: ProviderWaitCheckpoint, check: suspend () -> T?): T? = try {
+        check()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        val memory = saved.localMemory
+        val now = System.currentTimeMillis()
+        if (memoryDeferred(failure) != null && memory?.valid(now) == true) {
+            // Recheck the durable row after a failed transaction. Only the original,
+            // unclaimed checkpoint may schedule another wake under its existing deadline.
+            if (database.agentPersistenceDao().rawProviderWait(row.runId) == row) {
+                dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("memory_wait")
+                ProviderLimitResumeWorker.enqueue(context, row.scope, minOf(now + LocalMemoryWaitCheckpoint.WAKE_INTERVAL_MILLIS, memory.taskDeadlineMillis), append = true)
+            }
+        } else {
+            val reason = if (failure is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged) "AUTHORITY_CHANGED" else "CHECKPOINT_UNAVAILABLE"
+            blockMemory(row, saved, reason)
+        }
+        null
+    }
+
     private suspend fun blockMemory(row: ProviderWait, saved: ProviderWaitCheckpoint, reason: String) {
         val details = buildJsonObject {
             put("failure_origin", "LOCAL_RESOURCE")
@@ -669,7 +680,8 @@ class ProviderWaitStore @Inject constructor(
         val memory = saved.localMemory
         val now = System.currentTimeMillis()
         if (saved.version != 2 || memory == null || saved.decision != null || row.scope != LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId || !memory.valid(now)) {
-            blockMemory(row, saved, "DEADLINE_OR_CHECKPOINT_INVALID")
+            val expired = memory != null && memory.taskDeadlineMillis in memory.createdAtMillis..now
+            blockMemory(row, saved, if (expired) "DEADLINE_EXPIRED" else "DEADLINE_OR_CHECKPOINT_INVALID")
             return null
         }
         if (run.status !in setOf("WAITING_MEMORY", "QUEUED")) {
@@ -680,20 +692,14 @@ class ProviderWaitStore @Inject constructor(
         val profiles = settings.fetchPlatformV2s()
         val profile = profiles.singleOrNull { it.uid == saved.platform.uid }
         val dao = database.agentPersistenceDao()
-        val authorized = try {
-            memory.authority.validate(settings)
-            memory.authority.matches(saved.platform) &&
-                profile?.enabled == true &&
-                profile.uid in dao.getChatRoom(saved.chatId)?.activePlatform.orEmpty() &&
-                ConfiguredDispatchAuthority.profileRevision(profile) == saved.registeredRevision &&
-                ConfiguredDispatchAuthority.matchesPolicyRevision(saved.policyRevision, settings.getFeatureSettings(), profile.uid, saved.chatId) &&
-                settings.providerPermissionRevision(profile.copy(model = saved.platform.model)) == saved.permissionRevision &&
-                !settings.providerActivationRequired(profile.copy(model = saved.platform.model))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
+        memory.authority.validate(settings)
+        val authorized = memory.authority.matches(saved.platform) &&
+            profile?.enabled == true &&
+            profile.uid in dao.getChatRoom(saved.chatId)?.activePlatform.orEmpty() &&
+            ConfiguredDispatchAuthority.profileRevision(profile) == saved.registeredRevision &&
+            ConfiguredDispatchAuthority.matchesPolicyRevision(saved.policyRevision, settings.getFeatureSettings(), profile.uid, saved.chatId) &&
+            settings.providerPermissionRevision(profile.copy(model = saved.platform.model)) == saved.permissionRevision &&
+            !settings.providerActivationRequired(profile.copy(model = saved.platform.model))
         if (!authorized) {
             blockMemory(row, saved, "AUTHORITY_CHANGED")
             return null
@@ -712,7 +718,8 @@ class ProviderWaitStore @Inject constructor(
         val users = saved.users.mapNotNull(all::get)
         val replies = saved.replies.map { group -> group.mapNotNull(all::get) }
         val answer = all[run.assistantMessageId]
-        val complete = (users + replies.flatten()).map { CombinedDocuments.resolve(dao, it.decodedArchiveText()) }
+        // recoveryMessage already resolves archived text and combined documents.
+        val complete = users + replies.flatten()
         if (answer == null || answer.currentRunId != row.runId || answer.ownershipFence != row.fence || users.size != saved.users.size || replies.map { it.size } != saved.replies.map { it.size } || memoryWaitInputDigest(complete) != saved.inputDigest) {
             blockMemory(row, saved, "INPUT_CHANGED")
             return null
@@ -722,12 +729,16 @@ class ProviderWaitStore @Inject constructor(
             return null
         }
         val contextReplies = replies.mapIndexed { index, messages -> if (index == replies.lastIndex) messages + answer else messages }.ifEmpty { listOf(listOf(answer)) }
-        val request = AgentRunRequest(row.runId, saved.chatId, answer, saved.platform.copy(token = profile?.token), users, contextReplies, saved.tools, saved.stage, saved.participants, memory.authority, localMemoryResume = memory)
+        val request = AgentRunRequest(row.runId, saved.chatId, answer, saved.platform.copy(token = profile.token), users, contextReplies, saved.tools, saved.stage, saved.participants, memory.authority, localMemoryResume = memory)
         return ProviderWaitResume(request, saved, row)
     }
 
     internal suspend fun resumeMemory(action: ProviderWaitResume): AgentRunRequest? {
         if (action.saved.mode != ProviderWaitMode.LOCAL_MEMORY) return null
+        return memoryWake(action.row, action.saved) { claimMemory(action) }
+    }
+
+    private suspend fun claimMemory(action: ProviderWaitResume): AgentRunRequest? {
         val memory = action.saved.localMemory ?: return null
         val now = System.currentTimeMillis()
         memory.authority.validate(settings)
@@ -759,9 +770,15 @@ class ProviderWaitStore @Inject constructor(
         val accepted = database.withTransaction {
             if (dao.rawProviderWait(action.row.runId) != action.row) return@withTransaction false
             val ids = action.saved.users + action.saved.replies.flatten()
-            val inputs = ids.mapNotNull { dao.recoveryMessage(it) }
-            if (inputs.size != ids.size || memoryWaitInputDigest(inputs.map { CombinedDocuments.resolve(dao, it.decodedArchiveText()) }) != action.saved.inputDigest) {
+            // The prepared request already holds the conversation. Never load a second
+            // full copy to validate it under the claim transaction.
+            val digest = memoryWaitInputDigest(ids) { id -> dao.recoveryMessage(id)?.takeIf { it.chatId == action.saved.chatId } }
+            if (digest != action.saved.inputDigest) {
                 blockMemory(action.row, action.saved, "INPUT_CHANGED")
+                return@withTransaction false
+            }
+            if (!memory.valid(System.currentTimeMillis())) {
+                blockMemory(action.row, action.saved, "DEADLINE_EXPIRED")
                 return@withTransaction false
             }
             dao.claimCurrentProviderWait(action.row, claimed)

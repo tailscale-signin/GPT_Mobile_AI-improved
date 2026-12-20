@@ -36,7 +36,6 @@ import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
 import dev.chungjungsoo.gptmobile.presentation.service.AgentRunForegroundService
 import dev.chungjungsoo.gptmobile.util.ApiStateFlowOutcome
 import dev.chungjungsoo.gptmobile.util.LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
-import dev.chungjungsoo.gptmobile.util.STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS
 import dev.chungjungsoo.gptmobile.util.collectApiStateUpdates
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -173,11 +172,9 @@ class AgentRunCoordinator @Inject constructor(
     internal val publishIntervalMillis: Long
         get() {
             return try {
-                val hardwareState = DeviceHardwareGovernor.inspectHardwareState(context)
-                val policy = DeviceHardwareGovernor.computeThrottlingPolicy(hardwareState, isHighMemoryDevice)
-                policy.streamPublishIntervalMillis.coerceAtLeast(33L)
+                resolvePublishInterval(DeviceHardwareGovernor.inspectHardwareState(context), isHighMemoryDevice)
             } catch (_: Exception) {
-                if (isHighMemoryDevice) STANDARD_STREAM_PUBLISH_INTERVAL_MILLIS else LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
+                resolvePublishInterval(null, isHighMemoryDevice)
             }
         }
 
@@ -1997,12 +1994,16 @@ internal fun gatewayRecoveryExpired(
 
 internal data class AgentRunTerminalUpdate(val status: String, val error: String?)
 
+// Keep long agent transcripts bounded even when the hardware query fails.
+private const val AGENT_PUBLISH_FLOOR_MILLIS = 33L
+
 internal fun resolvePublishInterval(
-    hardwareState: dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState,
+    hardwareState: dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState?,
     isHighMemoryDevice: Boolean
 ): Long {
+    if (hardwareState == null) return if (isHighMemoryDevice) AGENT_PUBLISH_FLOOR_MILLIS else LOW_POWER_STREAM_PUBLISH_INTERVAL_MILLIS
     val policy = DeviceHardwareGovernor.computeThrottlingPolicy(hardwareState, isHighMemoryDevice)
-    return policy.streamPublishIntervalMillis.coerceAtLeast(33L)
+    return policy.streamPublishIntervalMillis.coerceAtLeast(AGENT_PUBLISH_FLOOR_MILLIS)
 }
 
 /** Response delivery never upgrades missing task acceptance to success or a generic transport error. */

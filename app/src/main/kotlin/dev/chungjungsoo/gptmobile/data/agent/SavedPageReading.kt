@@ -28,7 +28,18 @@ internal object SavedPageReading {
                 buildJsonObject {
                     put("invocation_sha256", ToolHandoffReceipt.fingerprint(calls.getValue(id)))
                     put("body_sha256", digest)
-                    results[id]?.let { GitHubSavedEvidence.decision(calls.getValue(id), it) }?.let { put("native_source", it) }
+                    // The journal already retains source, scope, and recovery diagnostics.
+                    // Carry the exact proofs above and only the useful locator into each
+                    // subsequent request so old metadata cannot crowd out later pages.
+                    results[id]?.let { GitHubSavedEvidence.page(calls.getValue(id), it) }?.let { page ->
+                        put(
+                            "native_source",
+                            buildJsonObject {
+                                put("evidence_kind", page.kind.name)
+                                put("range", page.range.receipt())
+                            }
+                        )
+                    }
                 }
             }
         )

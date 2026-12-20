@@ -12,6 +12,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReplayPreparationTest {
+    @Test fun countdownsExpireBeforeReplayWithoutChangingSourceBodiesOrIndependentInstructions() = runTest {
+        val history = mutableListOf<AgentToolExchange>()
+        val durable = instruction()
+        for (remaining in listOf(12, 11, 8, 7, 4, 3, 2, 1)) {
+            SavedPageInstruction.retireCountdown(history)
+            val call = ProviderEvent.ToolCall("page-$remaining", "github_read", buildJsonObject { put("view_cursor", "view:$remaining:1536") })
+            val body = ToolResultContent.Json(
+                buildJsonObject {
+                    put("schema", "github.operation.v1")
+                    put("operation", "github_read")
+                    put("content", "x".repeat(1380))
+                }
+            )
+            val result = AgentToolResult(
+                call.callId,
+                body,
+                false,
+                dispatched = false,
+                sharedResult = true,
+                executionReceipt = buildJsonObject {
+                    put("saved_view_cursor_issued", true)
+                    put("saved_view_body_bytes", body.value.toString().length)
+                },
+                assistMetadata = if (history.isEmpty()) listOf(durable) else emptyList()
+            )
+            val wrapped = requireNotNull(SavedPageInstruction.append(result, ToolBudgetPolicy.buildWrapUpPrompt(remaining), countdown = true))
+            history += AgentToolExchange(listOf(call), listOf(wrapped))
+            val required = ToolResultDeliveryProof.capture(listOf(result))
+            val replay = ToolReplayPreparation.prepare(history, 1400, 512, true, "Review saved source", requiredSavedPageDigests = required)
+            assertTrue(replay.compactedTokens <= 1400)
+            val sent = replay.exchanges.flatMap { it.results }
+            assertEquals(body, sent.single { it.callId == call.callId }.content)
+            assertTrue(durable in sent.flatMap { it.assistMetadata })
+            assertEquals(wrapped.assistMetadata.last(), replay.requiredAnnotations.single { it != durable })
+        }
+        SavedPageInstruction.retireCountdown(history)
+        assertEquals(listOf(durable), history.flatMap { it.results }.flatMap { it.assistMetadata })
+    }
+
     @Test fun owedPageRequiresOriginalCallAndResultFramingAsWellAsItsBody() {
         val cache = ToolExchangeCompactor.RenderCache()
         val page = exchange("x".repeat(1527), emptyList())
@@ -22,6 +61,12 @@ class ToolReplayPreparationTest {
         val pairTokens = requireNotNull(ToolReplayPreparation.minimumRequiredPairTokens(listOf(page), result.callId, digest, cache))
         assertTrue(pairTokens > 544)
         assertTrue(pairTokens > bodyTokens)
+        val required = instruction()
+        val control = ReplayControl(null, listOf(required))
+        val framed = ToolReplayPreparation.retainRequiredAnnotations(listOf(page), listOf(required))
+        val measured = SavedPageReading.projectionTokens(framed, cache)
+        assertTrue(measured > pairTokens)
+        assertEquals(measured, ToolReplayPreparation.minimumRequiredPairTokens(listOf(page), result.callId, digest, cache, control))
         assertEquals(null, ToolReplayPreparation.minimumRequiredPairTokens(listOf(page), result.callId, "0".repeat(64), cache))
         assertEquals(null, ToolReplayPreparation.minimumRequiredPairTokens(listOf(page, page), result.callId, digest, cache))
     }

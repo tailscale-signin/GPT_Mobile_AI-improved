@@ -14,6 +14,10 @@ internal object ModelCredentialProjection {
     private const val FIELD = """(?:cookie|set[-_]?cookie|x[-_]?auth[-_]?token|x[-_]?gateway[-_]?management|(?:proxy[-_]?)?authorization|(?:x[-_]?)?api[-_]?key|password|passwd|(?:client[-_]?)?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|(?:aws[-_]?)?session[-_]?token|(?:oauth|installation|app|user|bearer)[-_]?token|(?:openai|anthropic|google|gemini|groq|openrouter|azure[-_]?openai)[-_]?api[-_]?key|github[-_]?app[-_]?private[-_]?key|(?:github[-_]?personal[-_]?access|github|gh|access|refresh|id|auth|personal[-_]?access)[-_]?token|token|x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|sig)"""
     private val field = Regex(FIELD, RegexOption.IGNORE_CASE)
     private val assignment = Regex("""(?:^|[^\w-])$FIELD["']?\s*[:=]\s*(?=\S)""", RegexOption.IGNORE_CASE)
+
+    // GitHub Actions prints this exact, already masked checkout input. Accept
+    // only the complete timestamped line. Extra text must still be inspected.
+    private val maskedCheckoutToken = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,9}Z[ \t]+token:[ \t]+\*{3}""")
     private val credential = Regex(
         """gh[pousr]_[\w.-]+|github_pat_[\w]+|\bbearer[ \t]+[a-z0-9._~+/=-]+|\bbasic[ \t]+[a-z0-9+/]{12,}={0,2}|https?://[^\s/@]+@|\b(?:sk-|gsk_|nvapi-)[a-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}""",
         RegexOption.IGNORE_CASE
@@ -91,5 +95,7 @@ internal object ModelCredentialProjection {
     }
 
     private fun sensitive(value: String): Boolean =
-        value.contains("PRIVATE KEY-----") || assignment.containsMatchIn(value) || credential.containsMatchIn(value)
+        value.contains("PRIVATE KEY-----") ||
+            credential.containsMatchIn(value) ||
+            (assignment.containsMatchIn(value) && !maskedCheckoutToken.matches(value))
 }

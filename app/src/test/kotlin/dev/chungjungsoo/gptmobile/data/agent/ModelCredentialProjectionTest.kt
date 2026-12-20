@@ -52,6 +52,29 @@ class ModelCredentialProjectionTest {
     }
 
     @Test
+    fun preMaskedCheckoutLogKeepsItsDeliveryDigestButMixedOrRealCredentialsAreWithheld() {
+        val prefix = "2026-12-01T05:29:11.8834942Z   token: "
+        fun page(line: String) = AgentToolResult(
+            "ci",
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("schema", "github.operation.v1")
+                    put("operation", "github_ci")
+                    put("fragments", JsonArray(listOf(buildJsonObject { put("text", line) })))
+                }
+            ),
+            false
+        )
+        val masked = page(prefix + "***")
+        assertEquals(ToolResultDeliveryProof.digest(masked.content), ToolResultDeliveryProof.capture(listOf(masked))["ci"])
+        for (line in listOf(prefix + "fixture", prefix + "***fixture", prefix + "***\npassword: fixture", "fixture " + prefix + "***")) {
+            val source = page(line)
+            assertFalse(ModelCredentialProjection.text(line).contains("fixture"))
+            assertTrue(ToolResultDeliveryProof.capture(listOf(source)).isEmpty())
+        }
+    }
+
+    @Test
     fun signedUrlsUserInfoAndPartialAssignmentsAreWithheld() {
         val values = listOf(
             "https://host/path?a=2&X-Amz-Signature=fixture",

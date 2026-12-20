@@ -98,12 +98,13 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
             // Replayed pages, schema prose and merely changed timestamps do not qualify.
             if (checklistReads.advances(call, result)) acquired = true
             if (prerequisiteProgress.advances(call, result)) acquired = true
-            val ciAdvanced = ciProgress.observe(call, result)
+            val ciAdvanced = ciProgress.observe(call, result) { requiredCoverageAdvanced = true }
             if (ciAdvanced != null) {
                 if (ciAdvanced) acquired = true
                 continue
             }
             if (call.name.githubOperationFamily() == "github_search" && "view_cursor" !in call.arguments && data?.get("items") is JsonArray) {
+                if (checklistDiscovery.advances(call, result)) requiredCoverageAdvanced = true
                 if (advancesRequiredCoverage(call, result, data)) requiredCoverageAdvanced = true
                 val scope = listOf(call.name.substringAfter("__", ""), call.arguments["owner"], call.arguments["repo"], data["commit_sha"])
                 for (row in (data["items"] as JsonArray).filterIsInstance<JsonObject>()) {

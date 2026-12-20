@@ -18,15 +18,29 @@ internal class GitHubCiReadProgress(task: String = "") {
     private val validation = requiresValidation(task)
     private val includeUtility = utilityWorkflow.containsMatchIn(task)
     private val saved = GitHubSavedEvidence.Reconstruction()
+    private val savedRanges = mutableMapOf<String, GitHubSavedPageRange>()
 
-    fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean? {
+    fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult, onSavedPageAdvance: () -> Unit = {}): Boolean? {
         if (call.name.githubOperationFamily() != "github_ci") return null
         if (result.isError || result.callId != call.callId || result.errorCode != null) return false
         val page = if ("view_cursor" in call.arguments) GitHubSavedEvidence.page(call, result) ?: return false else null
         if (page == null && (!result.dispatched || result.sharedResult)) return false
         val sourceCall = if (page == null) call else call.copy(arguments = page.arguments)
-        val data = if (page == null) data(result) else saved.observe(page)?.let(GitHubSemanticSummary::data)
-        return observeData(sourceCall, result, data ?: return false)
+        val data = (if (page == null) data(result) else saved.observe(page)?.let(GitHubSemanticSummary::data)) ?: return false
+        // The original response can already cover all CI lines while the reader
+        // still needs several fragments. Only the next contiguous interval of
+        // the same verified source advances traversal. It adds no CI facts.
+        if (page != null && !result.toolCallBudgetExhausted && !result.outputBudgetExhausted && !result.combinedWorkBudgetExhausted) {
+            val previous = savedRanges[page.identity]
+            val range = page.range
+            if (previous == null) {
+                if (savedRanges.size < 64) savedRanges[page.identity] = range
+            } else if (range.unit == previous.unit && range.total == previous.total && range.start == previous.end) {
+                savedRanges[page.identity] = range
+                onSavedPageAdvance()
+            }
+        }
+        return observeData(sourceCall, result, data)
     }
 
     private fun observeData(call: ProviderEvent.ToolCall, result: AgentToolResult, data: JsonObject): Boolean? {

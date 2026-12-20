@@ -90,21 +90,43 @@ class GitHubSavedEvidencePipelineTest {
         assertTrue(count in 1..31)
     }
 
-    @Test fun twoZeroGainNativeRecoveryRoundsTriggerAChangedPlanAndKeepRestoredCoverage() {
+    @Test fun fourZeroGainNativeRecoveryRoundsTriggerAChangedPlanAndKeepRestoredCoverage() {
         val views = GitHubResultViews(now = { 1000 }, pageBytes = 2048)
         val sourceCall = ProviderEvent.ToolCall("original", name, args("logs"))
         val original = AgentToolResult(sourceCall.callId, ToolResultContent.Json(log()), false)
         val shown = views.present("scope", "github_ci", name, original, sourceCall.arguments)
         val sourceExchange = AgentToolExchange(listOf(sourceCall), listOf(original))
-        val first = page(views, shown, "saved-result-consume-first")
-        val second = page(views, shown, "saved-result-consume-second")
+        val repeats = (1..4).map { page(views, shown, "saved-result-consume-$it") }
         val progress = GitHubInvestigationProgress("Diagnose CI failures")
         assertNull(progress.observe(sourceExchange))
-        assertNull(progress.observe(first))
-        assertTrue(requireNotNull(progress.observe(second)).startsWith("Two recovery rounds"))
+        repeats.take(3).forEach { assertNull(progress.observe(it)) }
+        assertTrue(requireNotNull(progress.observe(repeats.last())).startsWith("Four recovery rounds"))
         val restored = GitHubInvestigationProgress("Diagnose CI failures")
-        restored.restore(listOf(sourceExchange, first))
-        assertTrue(requireNotNull(restored.observe(second)).startsWith("Two recovery rounds"))
+        restored.restore(listOf(sourceExchange) + repeats.take(3))
+        assertTrue(requireNotNull(restored.observe(repeats.last())).startsWith("Four recovery rounds"))
+    }
+
+    @Test fun advancingNativeLogDeliverySurvivesAlreadyObservedLinesButReplayStillStalls() {
+        val views = GitHubResultViews(now = { 1000 }, pageBytes = 2048)
+        val call = ProviderEvent.ToolCall("original", name, args("logs"))
+        val original = AgentToolResult(call.callId, ToolResultContent.Json(log()), false)
+        val shown = views.present("scope", "github_ci", name, original, call.arguments)
+        val originalExchange = AgentToolExchange(listOf(call), listOf(original))
+        val pages = mutableListOf(page(views, shown, "provider-call"))
+        repeat(4) { index -> pages += page(views, pages.last().results.single(), "saved-result-consume-${index + 1}", next = true) }
+        assertTrue(pages.all { it.results.single().sharedResult && !it.results.single().dispatched })
+        val progress = GitHubInvestigationProgress("Diagnose CI failures")
+        assertNull(progress.observe(originalExchange))
+        pages.forEach { assertNull(progress.observe(it)) }
+        val restored = GitHubInvestigationProgress("Diagnose CI failures")
+        restored.restore(listOf(originalExchange) + pages.take(4))
+        assertNull(restored.observe(pages.last()))
+        assertNotNull(restored.observe(pages.last()))
+        assertNotNull(progress.observe(pages.first()))
+        val gap = GitHubInvestigationProgress("Diagnose CI failures")
+        assertNull(gap.observe(originalExchange))
+        repeat(3) { assertNull(gap.observe(pages.first())) }
+        assertNotNull("Skipping a fragment must not advance the reader", gap.observe(pages[2]))
     }
 
     @Test fun nativeTextSplitAcrossPagesBecomesEvidenceOnlyAfterItsLastFragment() {

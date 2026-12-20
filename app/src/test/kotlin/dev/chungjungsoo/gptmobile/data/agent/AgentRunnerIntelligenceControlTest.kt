@@ -193,6 +193,8 @@ class AgentRunnerIntelligenceControlTest {
                 call.callId,
                 ToolResultContent.Json(page),
                 false,
+                dispatched = false,
+                sharedResult = true,
                 executionReceipt = buildJsonObject {
                     put("saved_view_body_sha256", dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(page.toString()))
                     put("saved_view_source_sha256", "c".repeat(64))
@@ -240,7 +242,8 @@ class AgentRunnerIntelligenceControlTest {
             io.mockk.coVerify(exactly = 0) { checkpoint.finish() }
             assertEquals(1, reads)
             assertEquals(if (action == IntelligenceRunAction.FINISH_NOW) 1 else 2, requests)
-            assertEquals(requests, selections)
+            // The initial catalog is prepared once before the individual rounds.
+            assertEquals(requests + 1, selections)
             assertEquals("PARTIAL", ((events.last() as AgentRunEvent.Provider).event as ProviderEvent.Failed).taskOutcome)
             assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().none { it.event is ProviderEvent.Completed })
         }

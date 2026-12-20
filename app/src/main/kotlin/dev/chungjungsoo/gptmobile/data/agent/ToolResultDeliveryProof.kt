@@ -23,6 +23,24 @@ internal object ToolResultDeliveryProof {
         }
     }
 
+    /** A later replay of a summary must not revoke an exact native delivery.
+     * A summary is still consumable in its own scope and can be upgraded by a full page.
+     */
+    fun preserveNativeDelivery(
+        results: Collection<AgentToolResult>,
+        previous: Map<String, String>,
+        incoming: Map<String, String>
+    ): Map<String, String> {
+        if (previous.isEmpty() || incoming.isEmpty()) return incoming
+        val keep = results.mapNotNullTo(mutableSetOf()) { result ->
+            val id = result.callId
+            val prior = previous[id] ?: return@mapNotNullTo null
+            val next = incoming[id] ?: return@mapNotNullTo null
+            if (prior != next && result.executionReceipt?.get("saved_view_body_sha256") == JsonPrimitive(prior)) id else null
+        }
+        return if (keep.isEmpty()) incoming else incoming - keep
+    }
+
     /** Only the exact delivered projection may authorize consumption during replay. */
     fun qualifiedConsumed(exchanges: List<AgentToolExchange>, consumed: Set<String>, delivered: Map<String, String>, cache: ToolExchangeCompactor.RenderCache? = null): Set<String> = exchanges
         .asSequence()

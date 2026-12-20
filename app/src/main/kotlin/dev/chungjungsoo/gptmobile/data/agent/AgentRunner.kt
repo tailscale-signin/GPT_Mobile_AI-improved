@@ -3139,6 +3139,7 @@ class AgentRunner(
         val sharedOutputBudgetResult = allResults
             .filter { it.outputBudgetExhausted }
             .maxByOrNull { it.toolResultBudgetUsedBytes ?: -1 }
+        SavedPageInstruction.retireCountdown(exchanges)
         val projectedExchanges = exchanges + AgentToolExchange(calls, allResults)
         val replayTokens = prepareReplay(
             exchanges = projectedExchanges,
@@ -3296,7 +3297,7 @@ class AgentRunner(
             emit(AgentRunEvent.Notice("Repeated discovery is paused when a GitHub operation fits. Continuing with the available tools.", persistent = false))
         } else if (shouldInjectWrapUp && allResults.isNotEmpty()) {
             val wrapUpPrompt = ToolBudgetPolicy.buildWrapUpPrompt(remainingAllowance, combined = limits.combined != null)
-            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), wrapUpPrompt)
+            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), wrapUpPrompt, countdown = true)
         }
 
         calls.zip(allResults).forEach { (call, result) ->
@@ -3619,7 +3620,7 @@ class AgentRunner(
                 }
                 val smallest = measured.minOrNull()
                 val pairCosts = owed.mapNotNull { (id, digest) ->
-                    ToolReplayPreparation.minimumRequiredPairTokens(exchanges, id, digest, replayRenderCache)
+                    ToolReplayPreparation.minimumRequiredPairTokens(exchanges, id, digest, replayRenderCache, replayControl)
                 }
                 val smallestPair = pairCosts.minOrNull()
                 val state = when {
@@ -3627,11 +3628,17 @@ class AgentRunner(
                     pairCosts.size == owed.size && smallestPair != null && smallestPair > sourceAllowance -> "SAVED_PAGE_EXCEEDS_ALLOWANCE"
                     else -> "SAVED_PAGE_DELIVERY_MISMATCH"
                 }
-                if (mayStage && canRecoverSavedPage(owed, sourceAllowance, state == "SAVED_PAGE_EXCEEDS_ALLOWANCE")) {
-                    // Reuse the measured allowance when reopening exact bytes
-                    // or selecting an issued smaller page.
+                // The native resize planner already reserves 512 tokens for framing.
+                // Charge only the excess when one measured page needs more control.
+                val exceedsAllowance = state == "SAVED_PAGE_EXCEEDS_ALLOWANCE"
+                val recoveryAllowance = if (exceedsAllowance && owed.size == 1 && smallestPair != null && smallest != null) {
+                    (sourceAllowance - (smallestPair - smallest - 512).coerceAtLeast(0)).coerceAtLeast(0)
+                } else {
+                    sourceAllowance
+                }
+                if (mayStage && canRecoverSavedPage(owed, recoveryAllowance, exceedsAllowance)) {
                     unacknowledgedSavedPages = owed.keys
-                    savedPageSourceAllowance = sourceAllowance
+                    savedPageSourceAllowance = recoveryAllowance
                     return@flow
                 }
                 val pageIds = owed.keys.take(3).filter { it.matches(Regex("[A-Za-z0-9_.:-]{1,96}")) }.joinToString(", ")
@@ -3770,6 +3777,7 @@ class AgentRunner(
             }
             val finalBodies = ToolResultDeliveryProof.capture(preparedExchanges.flatMap { it.results }, replayRenderCache)
             deliveredBodies = deliveredBodies.filter { (id, digest) -> finalBodies[id] == digest }
+            if (!deliveryOnly) deliveredBodies = ToolResultDeliveryProof.preserveNativeDelivery(exact, deliveredResultDigests, deliveredBodies)
             deliveredCallIds = deliveredCallIds.intersect(ToolReplayEnvelopeBudget.retainedExactCallIds(exact, preparedExchanges))
             val exchangeError = AgentContractValidation.exchangeError(preparedExchanges)
             if (exchangeError != null) {
@@ -4276,8 +4284,8 @@ class AgentRunner(
         }
     }
 
-    private fun appendInstruction(result: AgentToolResult, instruction: String): AgentToolResult {
-        SavedPageInstruction.append(result, instruction)?.let { return it }
+    private fun appendInstruction(result: AgentToolResult, instruction: String, countdown: Boolean = false): AgentToolResult {
+        SavedPageInstruction.append(result, instruction, countdown)?.let { return it }
         GitHubReplayRecovery.envelope(result.content)?.let { envelope ->
             val previous = (envelope["agent_instruction"] as? JsonPrimitive)?.content.orEmpty()
             if (previous.contains(instruction)) return result
@@ -4295,6 +4303,7 @@ class AgentRunner(
     private fun appendFinalResponseInstruction(result: AgentToolResult): AgentToolResult = appendInstruction(result, FINAL_RESPONSE_INSTRUCTION)
 
     private fun instructFinalResponse(exchanges: MutableList<AgentToolExchange>, consumedCallIds: MutableSet<String>) {
+        SavedPageInstruction.retireCountdown(exchanges)
         val previous = exchanges.lastOrNull() ?: return
         val result = previous.results.lastOrNull() ?: return
         val updated = appendInstruction(result, "Continue with a text answer and no further tool calls. Report verified outcomes from saved receipts, the concrete failure and any unfinished work. Do not claim changes were applied without a successful receipt or repeat a completed action.")

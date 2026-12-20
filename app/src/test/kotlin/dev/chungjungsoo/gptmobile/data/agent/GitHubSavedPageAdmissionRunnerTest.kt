@@ -71,7 +71,7 @@ class GitHubSavedPageAdmissionRunnerTest {
                 assertFalse("The native reader does not supply the runner's instruction", "agent_instruction" in nativeBody)
                 val nativeBytes = ToolHandoffReceipt.payload(native.content).encodeToByteArray().size
                 assertTrue(nativeBytes <= cursor.bytes)
-                val wrapped = requireNotNull(SavedPageInstruction.append(native, ToolBudgetPolicy.buildWrapUpPrompt(1)))
+                val wrapped = requireNotNull(SavedPageInstruction.append(native, ToolBudgetPolicy.buildWrapUpPrompt(1), countdown = true))
                 assertEquals("The persisted native page remains byte-for-byte stable", native.content, wrapped.content)
                 val wrappedBytes = wrapped.modelText().encodeToByteArray().size
                 assertTrue("The real wrap-up must outgrow the cursor-only allowance", wrappedBytes > cursor.bytes)

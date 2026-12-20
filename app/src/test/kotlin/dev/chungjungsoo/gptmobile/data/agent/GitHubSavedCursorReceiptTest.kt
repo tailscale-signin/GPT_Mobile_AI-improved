@@ -210,6 +210,26 @@ class GitHubSavedCursorReceiptTest {
         assertNull(fixture.next(state))
     }
 
+    @Test fun laterSummaryDoesNotReopenAnAcknowledgedPageOrProveAnUnreadOne() {
+        val fixture = Fixture()
+        val call = fixture.call()
+        val result = fixture.read(call)
+        val exact = ToolResultDeliveryProof.capture(listOf(result))
+        val reduced = result.copy(content = requireNotNull(GitHubReplayRecovery.compact(result.content, 1024, consumed = true)))
+        val summary = ToolResultDeliveryProof.capture(listOf(reduced))
+        assertTrue(exact.isNotEmpty() && summary.isNotEmpty() && exact != summary)
+        val history = listOf(AgentToolExchange(listOf(call), listOf(reduced)))
+        val state = GitHubReplayRecovery.State(listOf(call), listOf(result))
+        val unread = ToolResultDeliveryProof.preserveNativeDelivery(listOf(reduced), emptyMap(), summary)
+        assertEquals(exact, state.pendingSavedPageDeliveries(history, unread))
+        val upgraded = unread + ToolResultDeliveryProof.preserveNativeDelivery(listOf(result), unread, exact)
+        assertEquals(exact, upgraded)
+        val afterReplay = upgraded + ToolResultDeliveryProof.preserveNativeDelivery(listOf(reduced), upgraded, summary)
+        assertEquals(exact, afterReplay)
+        assertTrue(state.pendingSavedPageDeliveries(history, afterReplay).isEmpty())
+        assertFalse(ToolResultDeliveryProof.matches(reduced, afterReplay))
+    }
+
     @Test fun verifiedLegacyReadSurvivesNativeCompactionWithoutCreatingFreshProof() {
         val fixture = Fixture()
         val call = fixture.call()

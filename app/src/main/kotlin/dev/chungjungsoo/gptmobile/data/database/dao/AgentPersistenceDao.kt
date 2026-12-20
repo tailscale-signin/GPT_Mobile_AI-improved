@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import dev.chungjungsoo.gptmobile.data.agent.liveRevisionId
+import dev.chungjungsoo.gptmobile.data.agent.localMemoryRecoveryReport
 import dev.chungjungsoo.gptmobile.data.agent.withPersistedAnswerDelivery
 import dev.chungjungsoo.gptmobile.data.chat.decodedArchiveText
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
@@ -22,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentRetryResult
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnResult
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.database.entity.appendChronologicalText
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.snapshotLatestAssistantRevision
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
@@ -106,6 +108,19 @@ interface AgentPersistenceDao :
         val saved = runCatching { codec.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull()
         if (run.status != "WAITING_MEMORY" && saved?.mode != dev.chungjungsoo.gptmobile.data.agent.ProviderWaitMode.LOCAL_MEMORY && !row.scope.startsWith(dev.chungjungsoo.gptmobile.data.agent.LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) return false
         updateRunStatus(row.runId, "BLOCKED", run.startedAt, System.currentTimeMillis() / 1000, "LOCAL_MEMORY_RESUME_BLOCKED")
+        // The worker, unlike the foreground coordinator, has no final answer stream.
+        // Fill an empty owned reply in this transaction without touching partial output.
+        if (message.chatId == run.chatId &&
+            message.platformType != null &&
+            message.combinedManifest == null &&
+            message.content.isBlank() &&
+            message.timeline.none { it.type == AssistantTimelineItemType.TEXT && it.content.isNotBlank() }
+        ) {
+            val reason = (details["memory_resume_reason"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val tools = message.timeline.asSequence().filter { it.type == AssistantTimelineItemType.TOOL }.mapNotNull { it.toolSequence }.distinct().count()
+            val report = localMemoryRecoveryReport(reason, tools)
+            rawUpdateMessage(message.copy(content = report, timeline = message.timeline.appendChronologicalText(report)).withPersistedAnswerDelivery(row.runId, "BLOCKED"))
+        }
         if (saved == null) return true
         saveProviderWait(row.copy(checkpoint = codec.encodeToString(dev.chungjungsoo.gptmobile.data.agent.ProviderWaitCheckpoint.serializer(), saved.copy(recoveryFailure = details))))
         return true

@@ -1,3 +1,4 @@
+import hashlib
 import sys
 import unittest
 from pathlib import Path
@@ -59,6 +60,48 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertEqual(plan(33, 30), plan(33, 30))
         with self.assertRaises(ValueError):
             plan(4, 29)
+
+    def test_ip39_rejects_repeated_three_prompt_smoke_and_unmatched_detail(self):
+        report = self.assess()
+        self.assertTrue(report['passed'])
+        self.assertFalse(report['ip39']['passed'])
+        self.assertIn('unmatched_or_unbound_prompt', report['ip39']['violations'])
+        self.assertIn('fewer_than_30_distinct_prompts', report['ip39']['violations'])
+        self.assertIn('missing_answer_detail', report['ip39']['violations'])
+
+    def test_ip39_distinct_repeated_matched_prompts_and_cache_strata(self):
+        for row in self.manifest['trials']:
+            prompt = f"{row['workload']}:{row['repeat'] // 3}"
+            row.update(promptDigest=hashlib.sha256(prompt.encode()).hexdigest(),
+                       answerDetail='normal')
+        report = self.assess()['ip39']
+        self.assertTrue(report['passed'], report['violations'])
+        cold = report['cold']['INSTANT']['lookup']
+        warm = report['warmLookup']['INSTANT']
+        for stratum in (cold, warm):
+            self.assertEqual(30, stratum['planned'])
+            self.assertEqual(30, stratum['completed'])
+            self.assertEqual(2000, stratum['p50Ms'])
+            self.assertEqual(2000, stratum['p95Ms'])
+            self.assertEqual(0, stratum['unobserved'])
+            self.assertLess(stratum['completionRateWilson95'][0], 1)
+        self.manifest['trials'][0]['answerDetail'] = 'detailed'
+        self.assertIn('unmatched_answer_detail', self.assess()['ip39']['violations'])
+        for row in self.manifest['trials']:
+            row['answerDetail'] = 'normal'
+            prompt = f"{row['workload']}:{row['repeat']}"
+            row['promptDigest'] = hashlib.sha256(prompt.encode()).hexdigest()
+        self.assertIn('prompt_not_repeated_within_one_workload', self.assess()['ip39']['violations'])
+
+    def test_ip39_reports_failed_answer_time_separately(self):
+        self.event('INSTANT', 'lookup', 'RUN_TERMINAL').update(successful=False, monotonicNanos=1)
+        report = self.assess()['ip39']
+        cell = report['cold']['INSTANT']['lookup']
+        self.assertEqual(29, cell['completed'])
+        self.assertEqual(1, cell['measuredFailures'])
+        self.assertEqual(2000, cell['p95Ms'])
+        self.assertEqual(100, cell['failureP50Ms'])
+        self.assertEqual(29, report['warmLookup']['INSTANT']['planned'])
 
     def test_fast_error_cannot_help_latency(self):
         self.event('INSTANT', 'lookup', 'RUN_TERMINAL').update(successful=False, monotonicNanos=1)

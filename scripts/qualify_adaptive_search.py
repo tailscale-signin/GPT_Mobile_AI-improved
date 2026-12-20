@@ -7,7 +7,9 @@ device/network observations, provider receipts and human answer review.
 """
 import argparse
 import json
+import math
 import random
+import re
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
@@ -38,7 +40,7 @@ def plan(seed, repeats):
     rows = schedule(seed, repeats)
     for row in rows:
         row.update(runId=None, chat=None, profile=None, model=None, network=None,
-                   promptDigest=None, healthy=None, fresh=None, correct=None,
+                   promptDigest=None, answerDetail=None, healthy=None, fresh=None, correct=None,
                    falseVerification=None, unnecessarySearches=None,
                    invalidDispatches=None, appliedEffort=None, contextLimit=None)
         if row['workload'] == 'lookup':
@@ -48,6 +50,62 @@ def plan(seed, repeats):
 
 def whole(x):
     return type(x) is int and x >= 0
+
+
+def timing_statistics(samples, planned):
+    """Keep failed durations separate from successful-answer latency.
+
+    The Wilson interval is descriptive for trial-level completion, not an
+    independent-prompt or paired-effect confidence interval.
+    """
+    completed = sorted(duration for success, duration in samples if success)
+    failed = sorted(duration for success, duration in samples if not success)
+    interval = None
+    if planned:
+        rate = len(completed) / planned
+        z = 1.959963984540054
+        scale = 1 + z * z / planned
+        center = (rate + z * z / (2 * planned)) / scale
+        radius = z * math.sqrt(rate * (1 - rate) / planned + z * z / (4 * planned * planned)) / scale
+        interval = [max(0.0, center - radius), min(1.0, center + radius)]
+    return dict(planned=planned, completed=len(completed), measuredFailures=len(failed),
+                unobserved=planned - len(samples),
+                successRate=len(completed) / planned if planned else None,
+                completionRateWilson95=interval,
+                p50Ms=median(completed) if completed else None,
+                p95Ms=completed[math.ceil(.95 * len(completed)) - 1] if completed else None,
+                failureP50Ms=median(failed) if failed else None,
+                failureP95Ms=failed[math.ceil(.95 * len(failed)) - 1] if failed else None)
+
+
+def ip39_prompt_violations(rows):
+    """Require diverse, repeated, matched prompt blocks and fixed answer detail."""
+    errors = set()
+    blocks = defaultdict(list)
+    detail = set()
+    for row in rows:
+        blocks[row['workload'], row['repeat']].append(row)
+        value = row.get('answerDetail')
+        if not isinstance(value, str) or not value.strip():
+            errors.add('missing_answer_detail')
+        else:
+            detail.add(value)
+    if len(detail) != 1:
+        errors.add('unmatched_answer_detail')
+    repetitions = defaultdict(set)
+    for (workload, repeat), block in blocks.items():
+        digests = [row.get('promptDigest') for row in block]
+        if (len(block) != len(LEVELS) or {row['effort'] for row in block} != set(LEVELS)
+                or not all(isinstance(d, str) and re.fullmatch(r'[0-9a-f]{64}', d) for d in digests)
+                or len(set(digests)) != 1):
+            errors.add('unmatched_or_unbound_prompt')
+            continue
+        repetitions[digests[0]].add((workload, repeat))
+    if len(repetitions) < 30:
+        errors.add('fewer_than_30_distinct_prompts')
+    if any(len(v) < 2 or len({workload for workload, _ in v}) != 1 for v in repetitions.values()):
+        errors.add('prompt_not_repeated_within_one_workload')
+    return sorted(errors)
 
 
 def assess(manifest, events):
@@ -110,6 +168,8 @@ def assess(manifest, events):
         return actual, end.get('successful') is True and visible, (finish - begin) / 1e6, start.get('capturedAtMillis')
 
     cells = defaultdict(list)
+    warm_cells = defaultdict(list)
+    warm_planned = defaultdict(int)
     chats, environments, prompts = set(), set(), defaultdict(set)
     last = -1
     for n, row in enumerate(rows):
@@ -158,9 +218,13 @@ def assess(manifest, events):
                 success = False
             cells[level, work].append((success, duration, pages, row['contextLimit'] if whole(row.get('contextLimit')) else 0))
             if work == 'lookup' and success:
-                reused, delivered, _, when = read(row.get('reuseRunId'), level)
-                if (not delivered or not reused['cacheHits'] or reused['physicalDispatches']
-                        or not whole(when) or when <= last or not (reused.get('evidence') or {}).get('sourceCount')):
+                warm_planned[level] += 1
+                reused, delivered, warm_duration, when = read(row.get('reuseRunId'), level)
+                warm_success = (delivered and bool(reused['cacheHits']) and not reused['physicalDispatches']
+                                and whole(when) and when > last
+                                and bool((reused.get('evidence') or {}).get('sourceCount')))
+                warm_cells[level].append((warm_success, warm_duration))
+                if not warm_success:
                     errors.append('failed_fresh_reuse')
                 elif when > last:
                     last = when
@@ -189,7 +253,19 @@ def assess(manifest, events):
         a, b = (stats[l]['complex'][metric] for l in ('INSTANT', 'PRO'))
         if a is None or b is None or b < max(2, 2 * a):
             errors.append('pro_' + metric)
-    return dict(passed=not errors, levels=stats, violations=sorted(set(errors)))
+    # The historical smoke/latency gate remains unchanged. IP-39 is an
+    # additional gate, not a reinterpretation of a passing repeated-question run.
+    diversity_errors = ip39_prompt_violations(rows)
+    cold = {level: {work: timing_statistics([(ok, t) for ok, t, _, _ in cells[level, work]],
+                                             manifest['repeats'])
+                    for work in WORKLOADS} for level in LEVELS}
+    warm = {level: timing_statistics(warm_cells[level], warm_planned[level]) for level in LEVELS}
+    return dict(passed=not errors, levels=stats, violations=sorted(set(errors)),
+                ip39=dict(passed=not errors and not diversity_errors,
+                          violations=sorted(set(errors) | set(diversity_errors)),
+                          cold=cold, warmLookup=warm,
+                          warmEligibility='successful_cold_lookup_only',
+                          confidenceInterval='descriptive_trial_completion_wilson_95'))
 
 
 if __name__ == '__main__':
@@ -198,11 +274,16 @@ if __name__ == '__main__':
     modes.add_argument('--plan', type=int, metavar='SEED')
     modes.add_argument('--check', type=Path, metavar='MANIFEST')
     parser.add_argument('--repeats', type=int, default=30)
+    parser.add_argument('--require-ip39', action='store_true',
+                        help='Require diverse repeated prompt blocks and matched answer detail in --check')
     parser.add_argument('journals', nargs='*', type=Path)
     args = parser.parse_args()
+    if args.require_ip39 and args.plan is not None:
+        parser.error('--require-ip39 applies only to --check')
     if args.plan is not None:
         print(json.dumps(plan(args.plan, args.repeats), indent=2))
     else:
         report = assess(json.loads(args.check.read_text(encoding='utf-8')), records(args.journals))
         print(json.dumps(report, indent=2))
-        raise SystemExit(0 if report['passed'] else 1)
+        passed = report['ip39']['passed'] if args.require_ip39 else report['passed']
+        raise SystemExit(0 if passed else 1)

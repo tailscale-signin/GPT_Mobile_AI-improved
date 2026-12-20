@@ -140,7 +140,7 @@ internal object ConfiguredDispatchAuthority {
     private fun profileBehaviorChanges(before: JsonObject, after: JsonObject): List<String> {
         val previous = before["profile"] as? JsonObject ?: return emptyList()
         val current = after["profile"] as? JsonObject ?: return emptyList()
-        return listOf("delegationEnabled", "delegationCloudPermission", "crawlersEnabled", "crawlerToolIds", "maxCrawlPages", "toolPluginStates", "researchDepthOverride", "researchEnabledOverride", "academicSourcesAllowed")
+        return listOf("delegationEnabled", "delegationCloudPermission", "crawlersEnabled", "crawlerToolIds", "crawlerSelectionInitialized", "maxCrawlPages", "crawlerSettingsVersion", "crawlerIntelligence", "toolPluginStates", "researchDepthOverride", "researchEnabledOverride", "academicSourcesAllowed", "ultra")
             .filter { previous[it] != current[it] }.map { "profileBehavior.$it" }
     }
 

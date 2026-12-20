@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2b69c0e23f71f1f3409c0e359e66dcc185c3defa56fc495aeda805f7f1188d90",
+  "source_digest": "a951992f04ba7cfc8b5a4c3c294e5fa3996d0a4b26cbfd02d93e07e50a8aa7ab",
   "file_count": 4213,
   "indexed_line_count": 755639,
   "line_coverage_available": false,
@@ -6215,7 +6215,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthority.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "56bd80e43e45d720c902dab861888a6c5e4cecad23394ef2051b7cab0be80c8e",
+      "sha256": "403a5079de3108fdd9991068f07006de638894efe9f4661807ac6cbf3c93b853",
       "indexed_lines": 270
     },
     {
@@ -7965,7 +7965,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "e0ff493c6589e1238318ce597691aa380f08caebfb4042df21a71111d18b1000",
+      "sha256": "cf7cd5a31a83c238e1aef66fe3e1a0f8e03c2178b288f32fef24e90cd4896582",
       "indexed_lines": 744
     },
     {
@@ -26130,7 +26130,7 @@
       "path": "authentication/incident_report_contract.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "59f4cca3ab8d172fb71863d393eb7e0a8b5709d024469ecf854bb16f93fd467f",
+      "sha256": "add4c139aaccce862b2a4c60320c63bb30fb260695fb67b0335c9b7d6f50077c",
       "indexed_lines": 1040
     },
     {

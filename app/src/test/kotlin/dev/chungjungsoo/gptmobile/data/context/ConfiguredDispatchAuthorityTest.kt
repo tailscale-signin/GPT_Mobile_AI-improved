@@ -160,6 +160,10 @@ class ConfiguredDispatchAuthorityTest {
         val failure = runCatching { guard.validate() }.exceptionOrNull() as DispatchPolicyChangedException
         assertEquals(listOf("profile", "profileBehavior.crawlersEnabled"), failure.fields)
         assertFalse(failure.message.orEmpty().contains("private"))
+        features = features.copy(profileBehavior = mapOf(profile.uid to reordered.copy(ultra = reordered.ultra.copy(enabled = true, plannerUid = "private-planner"))))
+        val ultraFailure = runCatching { guard.validate() }.exceptionOrNull() as DispatchPolicyChangedException
+        assertEquals(listOf("profile", "profileBehavior.ultra"), ultraFailure.fields)
+        assertFalse(ultraFailure.message.orEmpty().contains("private"))
     }
 
     private fun selectionFeatures(selectedUid: String) = AppFeatureSettings(

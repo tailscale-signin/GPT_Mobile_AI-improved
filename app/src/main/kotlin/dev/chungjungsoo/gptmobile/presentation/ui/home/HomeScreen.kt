@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
-import android.content.ClipData
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -42,21 +41,22 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -117,8 +117,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -147,6 +145,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
@@ -157,7 +156,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdropSource
 import dev.chungjungsoo.gptmobile.presentation.common.glassWindowBackdrop
 import dev.chungjungsoo.gptmobile.presentation.ui.archive.ArchivedConversationsBar
-import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatMarkdown
 import dev.chungjungsoo.gptmobile.util.getPlatformName
 import kotlinx.coroutines.launch
 
@@ -224,6 +222,8 @@ fun HomeScreen(
     val archiveSnackbarState = remember { SnackbarHostState() }
     val homeScope = rememberCoroutineScope()
 
+    var toolsOnOpen by remember { mutableStateOf(false) }
+    var highlightOnOpen by remember { mutableStateOf(false) }
     var selectedDetailMessage by remember { mutableStateOf<MessageV2?>(null) }
     var showAddGroupDialog by remember { mutableStateOf(false) }
     var chatPendingDelete by remember { mutableStateOf<ChatRoomV2?>(null) }
@@ -727,7 +727,26 @@ fun HomeScreen(
                             onAddGroupClick = { showAddGroupDialog = true },
                             onRenameGroup = homeViewModel::renameFavoriteGroup,
                             onDeleteGroup = homeViewModel::deleteFavoriteGroup,
-                            onFavoriteClick = { message -> homeViewModel.openFavorite(message) { selectedDetailMessage = it } },
+                            onFavoriteClick = { message -> homeViewModel.openFavorite(message) {
+                                toolsOnOpen = false
+                                highlightOnOpen = false
+                                selectedDetailMessage = it
+                            } },
+                            onHighlight = { message -> homeViewModel.openFavorite(message) {
+                                toolsOnOpen = false
+                                highlightOnOpen = true
+                                selectedDetailMessage = it
+                            } },
+                            onTools = { message -> homeViewModel.openFavorite(message) {
+                                toolsOnOpen = true
+                                highlightOnOpen = false
+                                selectedDetailMessage = it
+                            } },
+                            onCopy = { message, markdown ->
+                                homeViewModel.openFavorite(message) { full ->
+                                    homeScope.launch { copyFavorite(context, full, markdown) }
+                                }
+                            },
                             onToggleFavorite = { message ->
                                 homeViewModel.toggleFavorite(message.id, !message.isFavorite)
                             },
@@ -854,7 +873,22 @@ fun HomeScreen(
             val platformName = detailMessage.platformType?.let { platformState.getPlatformName(it) }
                 ?: stringResource(R.string.unknown)
             val currentGroup = messageGroups[detailMessage.id]
+            var retainMarks by remember(detailMessage.id) { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(detailMessage.id) {
+                homeViewModel.getChatRoom(detailMessage.chatId) { room ->
+                    retainMarks = room != null && !room.isTemporary && !room.privacyModeLocked
+                }
+            }
+            val runId = detailMessage.effectiveRunId()
+            val tools = if (!runId.isNullOrBlank() && retainMarks == true) {
+                remember(detailMessage.chatId, runId) { homeViewModel.favoriteTools(detailMessage.chatId, runId) }
+                    .collectAsStateWithLifecycle(initialValue = emptyList()).value
+            } else emptyList()
             FavoriteDetailDialog(
+                persistent = retainMarks,
+                tools = tools,
+                startHighlight = highlightOnOpen,
+                startTools = toolsOnOpen,
                 message = detailMessage,
                 platformName = platformName,
                 favoriteGroups = favoriteGroups,
@@ -1401,6 +1435,9 @@ fun FavoritesList(
     onDeleteGroup: (String) -> Unit,
     onFavoriteClick: (MessageV2) -> Unit,
     onToggleFavorite: (MessageV2) -> Unit,
+    onTools: (MessageV2) -> Unit = onFavoriteClick,
+    onHighlight: (MessageV2) -> Unit = onFavoriteClick,
+    onCopy: ((MessageV2, Boolean) -> Unit)? = null,
     pageNumber: Int = 1,
     hasNextPage: Boolean = false,
     previousPage: () -> Unit = {},
@@ -1515,8 +1552,8 @@ fun FavoritesList(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onFavoriteClick(message) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -1526,16 +1563,22 @@ fun FavoritesList(
                             ) {
                                 Text(
                                     text = platformName,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 if (assignedGroup != null) {
                                     Surface(
+                                        modifier = Modifier.fillMaxWidth(0.45f),
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer
                                     ) {
                                         Text(
                                             text = assignedGroup,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1550,6 +1593,19 @@ fun FavoritesList(
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { onToggleFavorite(message) }) {
+                                    Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick = { onHighlight(message) }) {
+                                    Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
+                                }
+                                IconButton(onClick = { onTools(message) }) {
+                                    Icon(Icons.Rounded.Build, "Highlight tools", tint = MaterialTheme.colorScheme.tertiary)
+                                }
+                                if (onCopy != null) FavoriteCopyButton { markdown -> onCopy(message, markdown) }
+                            }
                         }
                     }
                 }
@@ -1627,12 +1683,13 @@ fun FavoriteDetailDialog(
     onDismiss: () -> Unit,
     onAssignGroup: (String?) -> Unit,
     onViewInChat: () -> Unit,
-    onUnfavorite: () -> Unit
+    onUnfavorite: () -> Unit,
+    persistent: Boolean? = false,
+    tools: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(),
+    startHighlight: Boolean = false,
+    startTools: Boolean = false
 ) {
     var showGroupDropdown by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1654,6 +1711,7 @@ fun FavoriteDetailDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1666,6 +1724,8 @@ fun FavoriteDetailDialog(
                         ) {
                             Text(
                                 text = platformName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1677,20 +1737,6 @@ fun FavoriteDetailDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // Copy Button
-                        IconButton(onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(message.content, message.content)))
-                                Toast.makeText(context, R.string.copy_text, Toast.LENGTH_SHORT).show()
-                            }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = stringResource(R.string.copy_text),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
                         // Group Selector
                         Box {
                             IconButton(onClick = { showGroupDropdown = true }) {
@@ -1740,12 +1786,12 @@ fun FavoriteDetailDialog(
                             )
                         }
 
-                        // Delete / Unfavorite
+                        // Unfavorite
                         IconButton(onClick = onUnfavorite) {
                             Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.delete),
-                                tint = MaterialTheme.colorScheme.error
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = stringResource(R.string.unfavorite),
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -1753,20 +1799,10 @@ fun FavoriteDetailDialog(
 
                 HorizontalDivider()
 
-                // Content area with SelectionContainer for text selection and copying
-                SelectionContainer(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp)
-                    ) {
-                        ChatMarkdown(content = message.content, adaptiveAnswerLength = message.content.length.takeIf { message.platformType != null })
-                    }
+                if (persistent == null) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    FavoriteReader(message, persistent, tools, startHighlight, startTools)
                 }
             }
         }

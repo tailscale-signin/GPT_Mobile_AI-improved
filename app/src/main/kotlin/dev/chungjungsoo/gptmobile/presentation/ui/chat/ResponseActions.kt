@@ -83,6 +83,8 @@ internal fun ResponseActionHost(
     actions: List<BubbleAction>,
     persistentChatId: Int?,
     allowHighlight: Boolean,
+    startHighlight: Boolean = false,
+    pinnedTools: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val enabled = actions.any { it.enabled }
@@ -91,7 +93,11 @@ internal fun ResponseActionHost(
     var revealed by remember(identity, enabled, persistentChatId, allowHighlight) { mutableStateOf(false) }
     val highlights = remember(identity, persistentChatId, allowHighlight) { ResponseHighlights() }
     LaunchedEffect(highlights) {
-        if (persistentChatId == null || !allowHighlight) return@LaunchedEffect
+        if (!allowHighlight) return@LaunchedEffect
+        if (persistentChatId == null) {
+            highlights.editing = startHighlight
+            return@LaunchedEffect
+        }
         try {
             val (store, marks) = withContext(Dispatchers.IO) {
                 val store = ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, identity.toString())
@@ -99,6 +105,7 @@ internal fun ResponseActionHost(
             }
             highlights.store = store
             highlights.marks = marks
+            highlights.editing = startHighlight
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -135,7 +142,7 @@ internal fun ResponseActionHost(
         }
     }
     val label = stringResource(if (revealed) R.string.response_hide_actions else R.string.message_actions)
-    val tap = if (!enabled || highlights.editing) {
+    val tap = if (pinnedTools != null || !enabled || highlights.editing) {
         Modifier
     } else {
         Modifier
@@ -157,14 +164,14 @@ internal fun ResponseActionHost(
     }
 
     Column {
-        Box(tap) {
+        Box(if (pinnedTools != null) Modifier.weight(1f) else tap) {
             CompositionLocalProvider(LocalResponseHighlights provides highlights) {
                 content()
             }
         }
         key(highlights) {
             AnimatedVisibility(
-                visible = revealed,
+                visible = pinnedTools != null || revealed,
                 enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)) + expandVertically(tween(RESPONSE_ACTION_DURATION_MS)),
                 exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS)) + shrinkVertically(tween(RESPONSE_ACTION_DURATION_MS))
             ) {
@@ -187,10 +194,11 @@ internal fun ResponseActionHost(
                                 }
                             } else {
                                 if (allowHighlight) {
-                                    IconButton(onClick = { highlights.editing = true }, enabled = revealed && (persistentChatId == null || highlights.store != null)) {
+                                    IconButton(onClick = { highlights.editing = true }, enabled = (pinnedTools != null || revealed) && (persistentChatId == null || highlights.store != null)) {
                                         Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
+                                pinnedTools?.invoke()
                                 actions.filter { it.enabled }.forEach { action ->
                                     IconButton(enabled = revealed, onClick = {
                                         revealed = false

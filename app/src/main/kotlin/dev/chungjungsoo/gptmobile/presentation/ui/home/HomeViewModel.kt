@@ -254,6 +254,11 @@ class HomeViewModel @Inject constructor(
         val group = _selectedFavoriteGroup.value
         return dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection(_favoriteSearchQuery.value, group, if (group == GROUP_ALL) null else _messageGroups.value.filterValues { it == group }.keys)
     }
+    internal fun favoriteTools(chatId: Int, runId: String) =
+        chatRepository.observeToolEvents(chatId).map { events ->
+            events.filter { it.runId == runId }.sortedBy { it.sequence }
+        }
+
     fun openFavorite(message: MessageV2, open: (MessageV2) -> Unit) = viewModelScope.launch {
         try {
             val complete = chatRepository.completionMessage(message.chatId, message.id)?.takeIf { it.id == message.id }

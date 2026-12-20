@@ -78,6 +78,43 @@ def timing_statistics(samples, planned):
                 failureP95Ms=failed[math.ceil(.95 * len(failed)) - 1] if failed else None)
 
 
+def paired_latency_statistics(blocks, level):
+    """Compare matched successful cold trials, clustered by prompt.
+
+    Repeated trials of one prompt are not independent observations. The
+    sign/order-statistic interval is conservative under independent prompts;
+    it is conditional on both modes succeeding and is not a quality claim.
+    """
+    deltas = defaultdict(list)
+    observed = successful = 0
+    for block in blocks:
+        a, b = block.get('INSTANT'), block.get(level)
+        if a is None or b is None or a[0] != b[0]:
+            continue
+        if not isinstance(a[0], str) or len(a[0]) != 64:
+            continue
+        observed += 1
+        if a[1] and b[1]:
+            successful += 1
+            deltas[a[0]].append(b[2] - a[2])
+    clusters = sorted(median(v) for v in deltas.values())
+    n = len(clusters)
+    interval = coverage = None
+    tail = 0
+    for k in range(n // 2):
+        tail += math.comb(n, k)
+        confidence = 1 - 2 * tail / (2 ** n)
+        if confidence < .95:
+            break
+        interval = [clusters[k], clusters[n - k - 1]]
+        coverage = confidence
+    return dict(plannedPairs=len(blocks), observedPairs=observed,
+                successfulPairs=successful, unsuccessfulPairs=observed-successful,
+                unobservedPairs=len(blocks)-observed, promptClusters=n,
+                medianDeltaMs=median(clusters) if clusters else None,
+                medianDelta95IntervalMs=interval, intervalCoverage=coverage)
+
+
 def ip39_prompt_violations(rows):
     """Require diverse, repeated, matched prompt blocks and fixed answer detail."""
     errors = set()
@@ -170,6 +207,7 @@ def assess(manifest, events):
 
     cells = defaultdict(list)
     warm_cells = defaultdict(list)
+    paired_cold = defaultdict(dict)
     warm_planned = defaultdict(int)
     chats, environments, prompts = set(), set(), defaultdict(set)
     last = -1
@@ -218,6 +256,7 @@ def assess(manifest, events):
             if row.get('correct') is not True:
                 success = False
             cells[level, work].append((success, duration, pages, row['contextLimit'] if whole(row.get('contextLimit')) else 0))
+            paired_cold[work, row['repeat']][level] = (row.get('promptDigest'), success, duration)
             if work == 'lookup' and success:
                 warm_planned[level] += 1
                 reused, delivered, warm_duration, when = read(row.get('reuseRunId'), level)
@@ -261,10 +300,15 @@ def assess(manifest, events):
                                              manifest['repeats'])
                     for work in WORKLOADS} for level in LEVELS}
     warm = {level: timing_statistics(warm_cells[level], warm_planned[level]) for level in LEVELS}
+    paired = {work: {level: paired_latency_statistics(
+                    [paired_cold[work, repeat] for repeat in range(manifest['repeats'])], level)
+                    for level in LEVELS if level != 'INSTANT'} for work in WORKLOADS}
     return dict(passed=not errors, levels=stats, violations=sorted(set(errors)),
                 ip39=dict(passed=not errors and not diversity_errors,
                           violations=sorted(set(errors) | set(diversity_errors)),
                           cold=cold, warmLookup=warm,
+                          pairedColdVsInstant=paired,
+                          pairedLatencyMethod='median_of_prompt_median_deltas_ms_exact_sign_interval_both_successful',
                           warmEligibility='successful_cold_lookup_only',
                           confidenceInterval='descriptive_trial_completion_wilson_95'))
 

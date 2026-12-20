@@ -93,6 +93,34 @@ class AdaptiveQualificationTest(unittest.TestCase):
             row['promptDigest'] = hashlib.sha256(prompt.encode()).hexdigest()
         self.assertIn('prompt_not_repeated_within_one_workload', self.assess()['ip39']['violations'])
 
+    def test_ip39_paired_latency_uses_prompt_clusters_not_repeated_trials(self):
+        for row in self.manifest['trials']:
+            prompt = f"{row['workload']}:{row['repeat'] // 3}"
+            row.update(promptDigest=hashlib.sha256(prompt.encode()).hexdigest(), answerDetail='normal')
+            if row['effort'] == 'PRO':
+                terminal = next(e for e in self.events if e['runId'] == row['runId']
+                                and e['kind'] == 'RUN_TERMINAL')
+                terminal['monotonicNanos'] += (row['repeat'] // 3) * 1000000
+        paired = self.assess()['ip39']['pairedColdVsInstant']['direct']['PRO']
+        self.assertEqual(30, paired['successfulPairs'])
+        self.assertEqual(10, paired['promptClusters'])
+        self.assertEqual(4.5, paired['medianDeltaMs'])
+        self.assertEqual([1, 8], paired['medianDelta95IntervalMs'])
+        self.assertGreaterEqual(paired['intervalCoverage'], .95)
+        self.event('PRO', 'direct', 'RUN_TERMINAL').update(successful=False)
+        paired = self.assess()['ip39']['pairedColdVsInstant']['direct']['PRO']
+        self.assertEqual(1, paired['unsuccessfulPairs'])
+        self.assertEqual(29, paired['successfulPairs'])
+        self.assertEqual(10, paired['promptClusters'])
+
+    def test_ip39_paired_latency_does_not_invent_interval_for_one_prompt(self):
+        for row in self.manifest['trials']:
+            row.update(promptDigest=hashlib.sha256(row['workload'].encode()).hexdigest(), answerDetail='normal')
+        paired = self.assess()['ip39']['pairedColdVsInstant']['direct']['PRO']
+        self.assertEqual(1, paired['promptClusters'])
+        self.assertIsNone(paired['medianDelta95IntervalMs'])
+        self.assertIsNone(paired['intervalCoverage'])
+
     def test_ip39_reports_failed_answer_time_separately(self):
         self.event('INSTANT', 'lookup', 'RUN_TERMINAL').update(successful=False, monotonicNanos=1)
         report = self.assess()['ip39']

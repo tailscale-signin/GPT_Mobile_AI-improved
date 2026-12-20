@@ -55,9 +55,18 @@ class PhonePublicationTests(unittest.TestCase):
         self.assertEqual('held', phone_publication(self.store, 'phone', args)['state'])
         self.time += 86400 * 30
         other = self.other()
-        with self.assertRaises(ExecutionBindingError):
+        with self.assertRaises(ExecutionBindingError) as expired:
             self.service.operations.dispatch(job, record)
+        self.assertEqual('EXECUTION_DEADLINE_EXPIRED', expired.exception.code)
         self.assertFalse(record['dispatched'])
+        # A new authorized job must still be blocked by the durable phone slot,
+        # independently of the original job's expired execution deadline.
+        fixture.fixture.DurableEngineeringTests.admit(self)
+        fresh, pending = self.prepare('fresh-after-reboot')
+        with self.assertRaises(ExecutionBindingError) as blocked:
+            self.service.operations.dispatch(fresh, pending)
+        self.assertEqual('EXECUTION_PUBLICATION_PENDING', blocked.exception.code)
+        self.assertFalse(pending['dispatched'])
         for status in (True, 102, 301, 408, 499, 500, 503, -1, None):
             with self.assertRaises(ValueError):
                 phone_publication(other, 'phone', dict(args, command='settle', status=status))
@@ -72,8 +81,9 @@ class PhonePublicationTests(unittest.TestCase):
             self.assertEqual('settled', phone_publication(other, 'phone', settle)['state'])
         with self.assertRaises(ExecutionBindingError):
             phone_publication(other, 'phone', args)
-        self.service.operations.dispatch(job, record)
-        self.assertTrue(record['dispatched'])
+        self.service.operations.dispatch(fresh, pending)
+        self.assertTrue(pending['dispatched'])
+        self.assertFalse(record['dispatched'])
 
     def test_gateway_publication_blocks_phone_until_response(self):
         job, record = self.prepare('gateway-first')

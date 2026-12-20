@@ -66,6 +66,7 @@ class RuntimePackageTests(unittest.TestCase):
         self.assertIn('v14/code_graph/fragments.py', required)
         self.assertIn('desktop/phone_policies.py', required)
         self.assertIn('v14/retained_work_control.py', required)
+        self.assertIn('v14/engineering_intelligence.py', required)
         self.assertNotIn('desktop/windows_job.py', required)
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder)

@@ -166,6 +166,7 @@ REQUIRED.update({'v14/web_intelligence.py', 'v14/web_intelligence_routes.py', 'v
 REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawler_inference.py', 'v14/crawler_routes.py'})
 REQUIRED.add('v14/retrieval_local.py')
 REQUIRED.add('v14/academic.py')
+REQUIRED.add('v14/engineering_intelligence.py')
 
 
 def validate_package(root):

@@ -25,10 +25,21 @@ internal fun benchmarkServingRoutes(sample: BenchmarkSample): BenchmarkServingRo
     val observedPhysical = linkedSetOf<String>()
     val expectedInvocations = sample.invocationIds.mapNotNull(::benchmarkRequestIdentityHash).toSet()
     val observedInvocations = linkedSetOf<String>()
+    val generationOwners = mutableMapOf<String, Pair<String?, String?>>()
     fun String?.boundHash() = this?.matches(Regex("[a-f0-9]{64}")) == true
     for (round in sample.rounds) {
         val observations = round.providerTimingObservations
-        val invalid = observations.any { timing ->
+        var conflictingGeneration = false
+        for (timing in observations) {
+            val owner = timing.physicalAttemptIdHash to timing.invocationIdHash
+            val generations = listOfNotNull(timing.generationIdHash, timing.servingRoute?.responseIdHash)
+            for (generation in generations) {
+                if (generationOwners.getOrPut(generation) { owner } != owner) {
+                    conflictingGeneration = true
+                }
+            }
+        }
+        val invalid = conflictingGeneration || observations.any { timing ->
             val route = timing.servingRoute ?: return@any false
             route.status in setOf(ProviderServingRouteStatus.CONFLICTING, ProviderServingRouteStatus.INVALID) ||
                 route.source != OPENROUTER_SERVING_ROUTE_SOURCE ||
@@ -83,7 +94,7 @@ internal fun benchmarkServingRoutes(sample: BenchmarkSample): BenchmarkServingRo
     }
     val physicalComplete = expectedPhysical.isNotEmpty() && expectedPhysical.size == sample.physicalRequestIds.size && expectedPhysical == observedPhysical
     val invocationsComplete = expectedInvocations.isNotEmpty() && expectedInvocations.size == sample.invocationIds.size && expectedInvocations == observedInvocations
-    return BenchmarkServingRoutes(identities, providers, observedRounds, sample.rounds.size, observedPhysical.size, sample.physicalRequestIds.size, physicalComplete && invocationsComplete && sample.rounds.isNotEmpty() && observedRounds == sample.rounds.size, contradictory)
+    return BenchmarkServingRoutes(identities, providers, observedRounds, sample.rounds.size, observedPhysical.size, sample.physicalRequestIds.size, physicalComplete && invocationsComplete && sample.rounds.isNotEmpty() && observedRounds == sample.rounds.size && !contradictory, contradictory)
 }
 
 /** A display projection of complete typed evidence, not an alternate source for comparison enrollment. */

@@ -10,6 +10,7 @@ import re
 import sys
 
 from release_evidence import immutable_sha
+from benchmark_generation_ownership import generation_ownership_consistent
 
 
 NATIVE = "DETERMINISTIC_CAPABILITY_V1"
@@ -1780,7 +1781,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
-            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v5",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v6",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v9",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1828,6 +1829,8 @@ def observed_provider_route(fields, sample):
                              for value in values):
             return None
         return values[0] if all(value == values[0] for value in values) else None
+    if not generation_ownership_consistent(rounds):
+        return None
     if fields.get("servingRouteEvidence") != "OBSERVED" or fields.get("servingRouteSource") != source:
         return None
     provider = fields.get("servingProvider")

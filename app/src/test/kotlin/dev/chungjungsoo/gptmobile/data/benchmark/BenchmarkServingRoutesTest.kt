@@ -105,6 +105,37 @@ class BenchmarkServingRoutesTest {
         }
     }
 
+    @Test fun sharedGenerationCannotCertifyDistinctPhysicalInvocationOwners() {
+        val first = timing()
+        for (separate in listOf(false, true)) {
+            for (generation in listOf("c".repeat(64), "e".repeat(64))) {
+                val second = first.copy(
+                    physicalAttemptIdHash = benchmarkHash("physical-two"),
+                    invocationIdHash = benchmarkHash("invocation-two"),
+                    requestIdHash = "d".repeat(64),
+                    generationIdHash = generation,
+                    servingRoute = first.servingRoute?.copy(responseIdHash = generation)
+                )
+                val rounds = if (separate) {
+                    listOf(
+                        round().copy(providerTimingObservations = listOf(first, first)),
+                        round().copy(providerTimingObservations = listOf(second))
+                    )
+                } else {
+                    listOf(round().copy(providerTimingObservations = listOf(first, first, second)))
+                }
+                val value = sample(rounds).copy(
+                    physicalRequestIds = listOf("physical-one", "physical-two"),
+                    invocationIds = listOf("invocation-one", "invocation-two")
+                )
+                val expected = generation != first.generationIdHash
+                assertEquals(expected, benchmarkServingRoutes(value).complete)
+                assertEquals(!expected, benchmarkServingRoutes(value).contradictory)
+                assertEquals(expected, benchmarkServingRouteFields(value).containsKey("observedProviderRoute"))
+            }
+        }
+    }
+
     @Test fun freshCanaryRouteChangesAndContradictionsInvalidateSetupReuse() {
         val original = benchmarkObservedSetupIdentity(listOf(sample()))
         val same = benchmarkObservedSetupIdentity(listOf(sample()))

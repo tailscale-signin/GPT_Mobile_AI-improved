@@ -1006,7 +1006,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample["rounds"].append({"reportedModelIds": ["test-model", "test-model"]})
         result = self.qualify(reports)
         self.assertEqual("MET", result["benchmarkTargetStatus"])
-        self.assertEqual("retained-route-runtime-observation-v5", result["observedSubjectEvidencePolicy"])
+        self.assertEqual("retained-route-runtime-observation-v6", result["observedSubjectEvidencePolicy"])
         changed = copy.deepcopy(reports[2])
         changed["runs"][0]["samples"][0]["rounds"][1]["reportedModelIds"] = ["test-model"]
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
@@ -1063,6 +1063,32 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                     pending["generationIdHash"] = sha(r)
                 changed["rounds"][0]["providerTimingObservations"].insert(0, pending)
                 self.assertEqual(identity, qualification.observed_provider_route(fields, changed))
+
+    def test_typed_route_rejects_shared_generation_across_distinct_owners(self):
+        source = "openrouter.chat.response.provider.v1"
+        provider = "Example Provider"
+        identity = source + ":" + provider
+        fields = dict(servingRouteEvidence="OBSERVED", servingRouteSource=source,
+                      servingProvider=provider, observedProviderRoute=identity)
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+        def receipt(p, i, request, generation):
+            return dict(physicalAttemptIdHash=sha(p), invocationIdHash=sha(i),
+                        requestIdHash=sha(request), generationIdHash=sha(generation), httpStatus=200,
+                        servingRoute=dict(source=source, status="OBSERVED", servingProvider=provider,
+                                          responseIdHash=sha(generation)))
+        first = receipt("p1", "i1", "r1", "g1")
+        for separate in (False, True):
+            for generation in ("g1", "g2"):
+                second = receipt("p2", "i2", "r2", generation)
+                rounds = [dict(providerTimingObservations=[first, first, second])]
+                if separate:
+                    rounds = [dict(providerTimingObservations=[first, first]),
+                              dict(providerTimingObservations=[second])]
+                sample = dict(physicalRequestIds=["p1", "p2"], invocationIds=["i1", "i2"], rounds=rounds)
+                with self.subTest(separate=separate, generation=generation):
+                    self.assertEqual(identity if generation == "g2" else None,
+                                     qualification.observed_provider_route(fields, sample))
 
     def test_malformed_typed_route_cannot_fall_back_to_legacy_alias(self):
         fields = dict(servingProvider="legacy")

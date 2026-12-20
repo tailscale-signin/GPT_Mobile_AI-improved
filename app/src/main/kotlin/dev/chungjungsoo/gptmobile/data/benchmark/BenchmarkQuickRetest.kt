@@ -89,10 +89,8 @@ internal fun BenchmarkSchemaCompatibility.matches(probe: BenchmarkReadinessProbe
 
 /** A retained pass flag cannot override contradictory sample-level evidence. */
 private fun BenchmarkSample.positiveSetupSchemaObservation(local: Boolean): Boolean =
-    outcome == BenchmarkOutcome.PASSED &&
-        !answerTruncated &&
+    readinessPassConsistent() &&
         !dispositionOnly &&
-        validation?.gradePassed != false &&
         failure == null &&
         failureCategory == null &&
         setupExecutionRetired(local)

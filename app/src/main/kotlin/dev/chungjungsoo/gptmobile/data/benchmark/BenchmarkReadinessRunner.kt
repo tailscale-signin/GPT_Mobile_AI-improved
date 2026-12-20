@@ -97,7 +97,7 @@ internal class BenchmarkReadinessRunner(
                     !servingIdentityChanged &&
                     !executionConflict &&
                     observedMode != null &&
-                    sample.outcome == BenchmarkOutcome.PASSED &&
+                    sample.readinessPassConsistent() &&
                     (quickRetest == null || sample.setupExecutionRetired(local)) &&
                     !sample.answerTruncated &&
                     sample.terminalReceived == true &&
@@ -395,6 +395,20 @@ internal class BenchmarkReadinessRunner(
         val PROMPT_FALLBACK_FAILURES = setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED")
     }
 }
+
+/** A retained pass flag cannot override contradictory terminal generation evidence. */
+internal fun BenchmarkSample.readinessPassConsistent(): Boolean =
+    outcome == BenchmarkOutcome.PASSED &&
+        validation?.gradePassed != false &&
+        benchmarkAcceptanceSuccessfulTransport(this) &&
+        benchmarkAcceptanceOutputCutoff(this) == false &&
+        (
+            benchmarkRepairFinishAllowed(finishReason) ||
+                (
+                    testId in setOf("readiness-tools", "readiness-engineering-chain") &&
+                        finishReason?.trim()?.lowercase() in setOf("tool_calls", "function_call", "tool_use")
+                    )
+            )
 
 /** Positive final usage in either projection can disprove a reserve, but cannot authorize an adjustment. */
 private fun BenchmarkSample.reportedVisibleReadinessDebtExceedsReserve(budget: BenchmarkOutputBudgetDecision): Boolean {

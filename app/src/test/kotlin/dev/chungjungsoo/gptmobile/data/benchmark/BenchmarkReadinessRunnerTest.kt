@@ -51,6 +51,58 @@ class BenchmarkReadinessRunnerTest {
         return BenchmarkSample(test.id, test.label, test.category, BenchmarkOutcome.PARTIAL, outputTokens = 880, reasoningTokens = 880, reasoningTokenConfidence = "final_reported", finishReason = "length", failureCategory = cause.code, failure = cause, terminalReceived = true, requestDispatched = true, requestAdmitted = true, providerHttpStatus = 200, cleanupReceipt = "not_required")
     }
 
+    @Test fun passingCanaryRequiresConsistentFinalTermination() = runTest {
+        val plain = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")
+        val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
+        val reasons = listOf(
+            null, "stop", "response.completed", "content_filter", "refusal", "blocked", "safety",
+            "error", "failed", "incomplete", "canceled", "cancelled", "length", " MAX_TOKENS ",
+            "tool_calls", "function_call", "tool_use", " "
+        )
+        for (target in listOf("readiness-text", "readiness-visible-answer-0")) {
+            for (reason in reasons) {
+                val result = BenchmarkReadinessRunner({ _, _ -> metadata(false) }, { test, _, retain ->
+                    val sample = passed(test, null, false).copy(
+                        cleanupReceipt = "not_required",
+                        providerHttpStatus = 200,
+                        finishReason = reason.takeIf { test.id == target }
+                    )
+                    sample.also { retain(it) }
+                }, {}).run(
+                    listOf(plain, speed),
+                    policy,
+                    false,
+                    false,
+                    outputBudgetPolicy = BENCHMARK_VISIBLE_ANSWER_POLICY,
+                    initialOutputBudgets = mapOf("speed" to visibleBudget())
+                )
+                val expected = reason in listOf(null, "stop", "response.completed")
+                val probe = result.probes.single { it.id == target }
+                assertEquals("$target: $reason", expected, result.ready)
+                assertEquals("$target: $reason", expected, probe.passed)
+                assertEquals(BenchmarkOutcome.PASSED, probe.sample?.outcome)
+            }
+        }
+    }
+
+    @Test fun readinessPassPreservesToolRequestCompatibilityAndRejectsContradictoryTransport() {
+        for (id in listOf("readiness-text", "readiness-json-example", "readiness-tools", "readiness-engineering-chain")) {
+            val sample = passed(BenchmarkCase(id, "Canary", "task", "Reply READY", "READY"), null, false)
+            for (reason in listOf("tool_calls", "function_call", "tool_use")) {
+                assertEquals(
+                    id,
+                    id in setOf("readiness-tools", "readiness-engineering-chain"),
+                    sample.copy(finishReason = reason).readinessPassConsistent()
+                )
+            }
+            assertTrue(sample.copy(finishReason = "stop", providerHttpStatus = 200).readinessPassConsistent())
+            assertFalse(sample.copy(finishReason = "stop", providerHttpStatus = 429).readinessPassConsistent())
+            assertFalse(sample.copy(finishReason = "stop", answerTruncated = true).readinessPassConsistent())
+            val cutoff = BenchmarkRoundMetrics(0, 10, 10, false, "length", true)
+            assertFalse(sample.copy(finishReason = "stop", rounds = listOf(cutoff)).readinessPassConsistent())
+        }
+    }
+
     @Test fun successfulReadyProbeDoesNotQualifyAVisibleAnswerWorkload() = runTest {
         val speed = BenchmarkCase("scored-speed", "Scored speed", "speed", "Hidden scored prompt")
         val plain = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")

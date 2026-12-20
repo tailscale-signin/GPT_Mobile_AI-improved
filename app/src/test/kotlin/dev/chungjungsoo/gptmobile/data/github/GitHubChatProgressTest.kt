@@ -567,6 +567,20 @@ class GitHubChatProgressTest {
         assertFalse(preview.contains("tool calls") || preview.contains("10"))
     }
 
+    @Test fun directoryProgressUsesCheckpointCountWithoutClaimingTheTotal() {
+        val progress = GitHubChatProgress { 0L }
+        val args = json("""{"action":"changes","base_sha":"${"a".repeat(40)}","commit_sha":"${"b".repeat(40)}"}""")
+        val call = ProviderEvent.ToolCall("walk", "github_context", args)
+        val data = json("""{"files":[],"files_observed":70,"tree_complete":false,"tree_walk":{"status":"IN_PROGRESS","directories_compared":48}}""")
+        val facts = GitHubSemanticSummary.from(call.name, args, data)
+        assertFalse("changed_files_observed" in facts)
+        assertEquals(JsonPrimitive(false), facts["source_review_verified"])
+        val result = AgentToolResult("walk", ToolResultContent.Text("Private payload"), false, executionReceipt = kotlinx.serialization.json.JsonObject(mapOf("semantic_summary" to facts)))
+        val preview = progress.observeResult(call, result).orEmpty()
+        assertTrue(preview, preview.contains("48 directories compared") && preview.contains("70 changed files so far"))
+        assertFalse(preview.contains("Private payload"))
+    }
+
     @Test fun existingSemanticFactsReplaceLabelOnlyProgressWithoutExposingRawBodies() {
         var clock = 0L
         val progress = GitHubChatProgress("Test the GitHub integration") { clock }

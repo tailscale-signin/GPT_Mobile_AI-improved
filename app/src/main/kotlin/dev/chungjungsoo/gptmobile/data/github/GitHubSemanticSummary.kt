@@ -244,7 +244,18 @@ internal object GitHubSemanticSummary {
                         put("base_sha", base)
                         put("head_sha", head)
                         put("comparison_observed", true)
-                        ((data["files"] ?: data["changed_files"]) as? JsonArray)?.let { put("changed_files_observed", it.size) }
+                        val walk = data["tree_walk"] as? JsonObject
+                        if (walk?.get("status") == JsonPrimitive("IN_PROGRESS") && data["tree_complete"] == JsonPrimitive(false)) {
+                            // Discovery projects an empty files array. Its observed count is a lower bound.
+                            val directories = (walk["directories_compared"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                            val observed = (data["files_observed"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                            if (directories != null && directories > 0 && observed != null && observed >= 0) {
+                                put("directories_compared", directories)
+                                put("changes_found_so_far", observed)
+                            }
+                        } else {
+                            ((data["files"] ?: data["changed_files"]) as? JsonArray)?.let { put("changed_files_observed", it.size) }
+                        }
                         put("source_review_verified", false)
                     }
                 }

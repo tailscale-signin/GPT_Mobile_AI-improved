@@ -435,6 +435,24 @@ class ProfileFailureRecordTest {
         }
     }
 
+    @Test fun unboundExecutorAndMissingSchemaKeepTheExactLocalPrecheckAfterPersistence() {
+        for (code in listOf("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", "REQUIRED_TOOL_SCHEMA_UNAVAILABLE")) {
+            val details = kotlinx.serialization.json.buildJsonObject {
+                put("failed_stage", kotlinx.serialization.json.JsonPrimitive("tool_readiness"))
+                put("dispatched", kotlinx.serialization.json.JsonPrimitive(false))
+                put("recovery_action", kotlinx.serialization.json.JsonPrimitive("REFRESH_TOOL_CATALOG"))
+            }
+            val record = ProfileFailureRecord.fromProvider("Tool unavailable", code, details)
+            val restored = kotlinx.serialization.json.Json.decodeFromString<ProfileFailureRecord>(kotlinx.serialization.json.Json.encodeToString(ProfileFailureRecord.serializer(), record))
+            assertEquals(code, restored.category)
+            assertEquals("tool_readiness", restored.phase)
+            assertEquals(false, restored.dispatched)
+            assertEquals(RemoteRequestAcceptance.NO, restored.remoteAcceptance)
+            assertFalse(restored.retryAllowed)
+            assertEquals(listOf("REFRESH_TOOL_CATALOG"), restored.recoveryActions)
+        }
+    }
+
     @Test fun inventoryPaginationAndReadinessRetainTheirOwnStagesAfterPersistence() {
         val pending = RequiredToolReadinessFailure("ACQUISITION_PENDING", "github_ci__github_api", "Catalog acquisition is pending.")
         val timedOut = RequiredToolReadinessFailure("ACQUISITION_TIMED_OUT", "github_ci__github_api", "Catalog acquisition timed out.")

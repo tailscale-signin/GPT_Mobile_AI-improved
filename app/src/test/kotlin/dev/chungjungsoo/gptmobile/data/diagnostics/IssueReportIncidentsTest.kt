@@ -43,6 +43,37 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportIncidentsTest {
+    @Test fun unboundExecutorRetainsItsInventoryAndPreciseCauseWithinTheExistingReportSchema() {
+        LocalDiagnosticsPolicy.setEnabled(true)
+        val code = "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE"
+        val fields = mapOf(
+            "run_id" to "unbound-executor",
+            "failed_stage" to "tool_readiness",
+            "failure_origin" to "APPLICATION",
+            "dispatched" to false,
+            "remote_acceptance" to "NO",
+            "retryable" to false,
+            "recovery_action" to "REFRESH_TOOL_CATALOG",
+            "github_prerequisite_observation" to "CATALOG_EXECUTOR_NOT_BOUND",
+            "github_authorized_tool_count" to 14,
+            "github_advertised_tool_count" to 0,
+            "github_executable_tool_count" to 0
+        )
+        IssueReportIncidents.chatFailure(code, false, null, fields)
+        val report = IssueReportIncidents.pending.value.single()
+        assertEquals("REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", report.errorCode)
+        val context = requireNotNull(report.context)
+        assertEquals(false, context.dispatched)
+        assertEquals(false, context.retryable)
+        assertEquals("RETRY_AFTER_CONFIGURATION_CHANGE", context.recoveryAction)
+        val values = requireNotNull(context.diagnostics).values
+        assertEquals(JsonPrimitive("CATALOG_EXECUTOR_NOT_BOUND"), values["github_prerequisite_observation"])
+        assertEquals(JsonPrimitive(14), values["github_authorized_tool_count"])
+        assertEquals(JsonPrimitive(0), values["github_executable_tool_count"])
+        assertEquals(JsonPrimitive(IssueReportContext.identifierHash("chat-error-code", code)), values["original_error_code_hash"])
+        assertTrue(IssueReportContext.validDiagnosticsIn(IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context)))
+    }
+
     @Test fun reviewCapacityRetainsItsCauseAndObservedPhaseWithoutInventingTransport() {
         LocalDiagnosticsPolicy.setEnabled(true)
         IssueReportIncidents.chatFailure(

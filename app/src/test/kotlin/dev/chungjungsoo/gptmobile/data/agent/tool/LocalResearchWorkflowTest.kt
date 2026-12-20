@@ -150,7 +150,7 @@ class LocalResearchWorkflowTest {
         assertEquals(1, searches)
         assertEquals(21_000L, testScheduler.currentTime)
         assertTrue(result.handoff.contains("reserve time"))
-        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, result.outcome)
     }
 
     @Test fun `empty relevance selection does not crawl unrelated results`() = runTest {
@@ -190,6 +190,19 @@ class LocalResearchWorkflowTest {
         prompt.startsWith("Plan public-web") -> """{"queries":["local model latency"],"urls":[]}"""
         prompt.startsWith("Choose up to") -> """{"ids":["S1","S999"]}"""
         else -> "Measured latency is 42 ms [S1]."
+    }
+
+    @Test fun rejectedInputsAndUnreadSourcesCannotCertifyPreparation() = runTest {
+        val invalid = LocalResearchWorkflow(config, emptyList(), { _, _ ->
+            """{"queries":["  "],"urls":["https://example.org/invented"]}"""
+        }).run("Research latency", "invalid")
+        assertEquals(LocalResearchOutcome.NO_USEFUL_OUTPUT, invalid.outcome)
+        assertTrue(invalid.handoff.contains("unusable"))
+        val missing = LocalResearchWorkflow(config, emptyList(), { prompt, _ ->
+            if (prompt.startsWith("Plan")) """{"queries":[],"urls":[]}""" else "invented finding"
+        }).run("Read https://example.org/unread", "no-page")
+        assertEquals(LocalResearchOutcome.NO_USEFUL_OUTPUT, missing.outcome)
+        assertFalse(missing.handoff.contains("invented finding"))
     }
 
     @Test fun `non web tasks return to tool capable delegation without an ungrounded text answer`() = runTest {
@@ -268,6 +281,7 @@ class LocalResearchWorkflowTest {
             }
         }).run("Research latency", "timeout")
         assertTrue(result.handoff.contains("timed out"))
+        assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, result.outcome)
         assertTrue(result.handoff.contains("https://example.org/one"))
         assertEquals(0, result.pagesRead)
     }
@@ -461,5 +475,6 @@ class LocalResearchWorkflowTest {
         assertEquals(1, result.pagesAttempted)
         assertEquals(0, result.pagesRetrieved)
         assertTrue(result.handoff.contains("search snippet"))
+        assertEquals(LocalResearchOutcome.PARTIAL_USEFUL, result.outcome)
     }
 }

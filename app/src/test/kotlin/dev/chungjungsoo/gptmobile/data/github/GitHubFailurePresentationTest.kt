@@ -8,6 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFailurePresentationTest {
+    @Test fun catalogRecoveryDistinguishesDefinitionsFromExecutionWithoutGrantingReplay() {
+        val missing = GitHubFailurePresentation.explain("REQUIRED_TOOL_SCHEMA_UNAVAILABLE", null, false, false)
+        val unbound = GitHubFailurePresentation.explain("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", null, false, false)
+        assertTrue(missing.cause.contains("tool definitions"))
+        assertTrue(unbound.cause.contains("no active GitHub executor"))
+        assertTrue(unbound.nextStep.contains("If preparation depends on a delegate"))
+        assertTrue(unbound.nextStep.contains("model is loaded"))
+        assertFalse(unbound.text().contains("authorization failed"))
+        val uncertain = GitHubFailurePresentation.explain("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", null, false, true)
+        assertTrue(uncertain.nextStep.contains("Do not repeat"))
+        assertFalse(uncertain.text().contains("delegate"))
+    }
+
     @Test fun pendingToolsPreserveTheUncertainWriteWarningAlongsideSavedOperations() {
         val result = GitHubFailurePresentation.explain("OUTPUT_CONTINUATION_PENDING_TOOLS", null, false, false)
         assertTrue(result.text().contains("uncertain writes must not be repeated"))

@@ -384,6 +384,16 @@ internal object IssueReportIncidents {
         }
         val localRecoveryCode = IssueReportContext.localRecoveryCode(fields)
         val localRecovery = localRecoveryCode != null
+        // Keep the existing public schema. The inventory observation and original
+        // code digest distinguish missing definitions from an unbound executor.
+        val blockedCatalog = code in setOf("REQUIRED_TOOL_EXECUTOR_UNAVAILABLE", "REQUIRED_TOOL_SCHEMA_UNAVAILABLE") &&
+            fields["failure_origin"] in setOf("APPLICATION", JsonPrimitive("APPLICATION")) &&
+            input.stage in setOf("tool_readiness", "tool_admission") &&
+            input.dispatched == false &&
+            input.remoteAcceptance !in setOf("YES", "UNKNOWN") &&
+            input.requiresReconciliation != true &&
+            !rateLimited &&
+            !localRecovery
         val verificationReserveReached = code == "VERIFICATION_RESERVE_REACHED" &&
             input.stage == "acceptance_verification" &&
             input.dispatched != true &&
@@ -405,6 +415,7 @@ internal object IssueReportIncidents {
         }
         val specificCode = when {
             appendCompletionUnknown -> "REMOTE_OUTCOME_UNKNOWN"
+            blockedCatalog -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
             verificationReserveReached || code == dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveSession.INCOMPLETE_CODE -> "GITHUB_TASK_INCOMPLETE"
             code == "BILLING_UNAVAILABLE" || rejection == "BILLING_UNAVAILABLE" && input.httpStatus in setOf(400, 402) -> "SOURCE_PAYMENT_REQUIRED"
             code == "OUTPUT_CONTINUATION_PENDING_TOOLS" && input.stage == "tool_reconciliation" && input.dispatched == false -> "RECONCILIATION_REQUIRED"
@@ -489,6 +500,13 @@ internal object IssueReportIncidents {
                 "diagnostic_area" to "INCIDENT",
                 "causal_failure_code" to code,
                 "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code)
+            )
+        } else if (blockedCatalog) {
+            fields + mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "diagnostic_capture_mode" to "INCIDENT",
+                "original_error_code_hash" to IssueReportContext.identifierHash("chat-error-code", code),
+                "recovery_action" to (input.recoveryAction ?: "RETRY_AFTER_CONFIGURATION_CHANGE")
             )
         } else if (verificationReserveReached && publicCode == "GITHUB_TASK_INCOMPLETE") {
             fields + ("reason_code" to "VERIFICATION_RESERVE_REACHED")

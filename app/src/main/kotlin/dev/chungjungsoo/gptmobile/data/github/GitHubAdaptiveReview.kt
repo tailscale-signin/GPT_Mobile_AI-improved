@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.BuildConfig
+import dev.chungjungsoo.gptmobile.data.agent.EvidenceAcquisitionPolicy
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -10,9 +11,9 @@ import kotlinx.serialization.json.intOrNull
 internal object GitHubAdaptiveReview {
     val enabled = BuildConfig.GITHUB_ADAPTIVE_REVIEW
 
-    // The incident pair touches 37 directories, ten bounded walks at four
-    // pairs each. This ceiling never grants an additional tool allowance.
-    private const val MAX_WAVES = 12
+    // The 218-file deployment delta spans 93 directory pairs (24 batches).
+    // This independent safety bound cannot replenish the run's call or time budget.
+    private const val MAX_WAVES = 32
     private val objectId = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 
@@ -64,7 +65,6 @@ internal object GitHubAdaptiveReview {
                 result.text("head_sha") != pair.head ||
                 result["tree_complete"] != JsonPrimitive(false) ||
                 walk.text("status") != "IN_PROGRESS" ||
-                next <= directories ||
                 objects.first == objects.second ||
                 trees != null &&
                 trees != objects ||
@@ -73,7 +73,12 @@ internal object GitHubAdaptiveReview {
             ) {
                 return null
             }
-            if (++waves >= MAX_WAVES) return null
+            val decision = EvidenceAcquisitionPolicy.decide(
+                hasEvidence = (result["files_observed"] as? JsonPrimitive)?.intOrNull?.let { it > 0 } == true,
+                coverageComplete = false,
+                progress = EvidenceAcquisitionPolicy.Progress(directories, next, ++waves, MAX_WAVES)
+            )
+            if (decision != EvidenceAcquisitionPolicy.Decision.CONTINUE) return null
             previous = row
             trees = objects
             directories = next

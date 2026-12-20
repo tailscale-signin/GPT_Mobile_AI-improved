@@ -2744,6 +2744,10 @@ internal class GitHubRepositorySession(
         }
         val window = GitHubComparisonPage.window(args, changes.size)
         val page = window.page
+        // The ordered inventory is unstable until directory discovery finishes. Keep
+        // the rows in the checkpoint instead of resending its prefix on every walk.
+        val discovering = paired?.progress?.get("status") == JsonPrimitive("IN_PROGRESS")
+        val pagePaths = if (discovering) emptyList() else changes.subList(window.from, window.until)
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val comparePath = "$repository/compare/${base.commitSha}...${context.commitSha}?per_page=1&page=1"
         val hint = if (adaptive && includePatches && paired == null) {
@@ -2807,7 +2811,7 @@ internal class GitHubRepositorySession(
             put(
                 "files",
                 JsonArray(
-                    changes.subList(window.from, window.until).mapIndexed { index, path ->
+                    pagePaths.mapIndexed { index, path ->
                         buildJsonObject {
                             val row = paired?.files?.get(window.from + index) ?: GitHubPinnedTreeComparison.changedFile(path, before[path], after[path])
                             row.forEach { (key, value) ->
@@ -2829,7 +2833,7 @@ internal class GitHubRepositorySession(
             val hasMore = window.hasMore && paired?.complete != false
             // Until discovery finishes this is an observation, not the
             // terminal page of a remote file inventory.
-            if (paired?.progress?.get("status") != JsonPrimitive("IN_PROGRESS")) put("has_more", hasMore)
+            if (!discovering) put("has_more", hasMore)
             put("files_truncated", window.hasMore || paired?.complete == false)
             put("tree_complete", oldComplete && newComplete)
             if (!oldComplete || !newComplete) {

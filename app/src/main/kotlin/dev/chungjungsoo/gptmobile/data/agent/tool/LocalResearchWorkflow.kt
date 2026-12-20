@@ -176,7 +176,11 @@ internal class LocalResearchWorkflow(
             plan.stringList("urls").mapNotNull(::publicResearchUrl).filter { it in explicitUrls }.take(config.maxPages).forEach { addSource(it, it) }
             if (sources.isEmpty()) explicitUrls.take(config.maxPages).forEach { addSource(it, it) }
             if (queries.isEmpty() && sources.isEmpty()) {
-                noResearchNeeded = plan != null
+                // Rejected queries and URLs do not constitute an explicit no-research decision.
+                noResearchNeeded = plan != null &&
+                    (plan["queries"] as? JsonArray)?.isEmpty() == true &&
+                    (plan["urls"] as? JsonArray)?.isEmpty() == true
+                if (plan != null && !noResearchNeeded) notes += "The proposed search inputs were unusable. No research was performed."
                 // Non-web tasks belong to the tool-capable worker, not a research
                 // transform that has no tool access. The coordinator routes them next.
                 return@withTimeoutOrNull true
@@ -450,14 +454,29 @@ internal class LocalResearchWorkflow(
             return LocalResearchResult("", rawBytes, 0, searches, LocalResearchOutcome.NO_RESEARCH_NEEDED)
         }
         if (brief.isBlank()) brief = sources.values.joinToString("\n") { "[${it.id}] ${relevantEvidence(it.text.ifBlank { it.snippet }, task, 600)}" }
-        val hasUsefulOutput = brief.isNotBlank() || sources.values.any { it.pageRead }
-        if (!hasUsefulOutput) notes += "No readable evidence was retrieved."
-        val outcome = if (hasUsefulOutput) LocalResearchOutcome.SUCCESS else LocalResearchOutcome.NO_USEFUL_OUTPUT
-        checkpoint(if (completed == null || !collecting() || toolsExhausted) "Partial" else "Complete", complete = completed != null && collecting() && !toolsExhausted)
+        // A generated summary or an ID for an unread URL is not source evidence.
+        val hasUsefulOutput = sources.values.any { it.pageRead || it.snippet.isNotBlank() }
+        if (!hasUsefulOutput) {
+            brief = ""
+            notes += "No readable evidence was retrieved."
+        }
+        val pagesRead = sources.values.count { it.pageRead }
+        val coverageComplete = completed != null &&
+            collecting() &&
+            !toolsExhausted &&
+            !toolUnavailable &&
+            pagesRead >= minOf(config.maxPages, sources.size)
+        val outcome = when {
+            !hasUsefulOutput -> LocalResearchOutcome.NO_USEFUL_OUTPUT
+            coverageComplete -> LocalResearchOutcome.SUCCESS
+            else -> LocalResearchOutcome.PARTIAL_USEFUL
+        }
+        val complete = outcome == LocalResearchOutcome.SUCCESS
+        checkpoint(if (complete) "Complete" else "Partial", complete = complete)
         return LocalResearchResult(
             delegationHandoff(brief, sources.values.toList(), notes, config.handoffTokens),
             rawBytes,
-            sources.values.count { it.pageRead },
+            pagesRead,
             searches,
             outcome,
             pageAttempts.size,

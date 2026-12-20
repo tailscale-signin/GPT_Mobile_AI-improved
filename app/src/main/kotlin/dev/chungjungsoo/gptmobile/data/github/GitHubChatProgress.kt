@@ -610,7 +610,7 @@ internal class GitHubChatProgress(
         }
         val fields = listOf(
             "failed_job_step", "check_counts", "check_inventory_complete", "required_checks_state", "returned", "scanned_files", "search_complete",
-            "open_issue_count", "open_pull_request_count", "workflow_definitions_observed", "workflow_inventory_complete", "changed_files_observed",
+            "open_issue_count", "open_pull_request_count", "workflow_definitions_observed", "workflow_inventory_complete", "changed_files_observed", "directories_compared", "changes_found_so_far",
             "open_pull_requests_observed", "open_pull_request_inventory_complete", "open_issue_inventory_empty", "branch", "copilot_task", "copilot_request", "copilot_observation"
         ).filter(facts::containsKey)
         if (fields.isEmpty() && resourceValues.isEmpty()) return null
@@ -928,6 +928,15 @@ internal class GitHubChatProgress(
             }
             if (facts["required_checks_state"] in setOf(JsonPrimitive("VERIFIED_NONE"), JsonPrimitive("VERIFIED_PRESENT"))) {
                 return observation("Required-check policy is available", "Required-check policy${focusClause(args)} is available for the next readiness assessment.", resolvedConditions = setOf("REQUIRED_POLICY"))
+            }
+            if (name.githubOperationFamily() == "github_context" && args["action"] == JsonPrimitive("changes")) {
+                val directories = count(facts, "directories_compared")
+                val found = count(facts, "changes_found_so_far")
+                if (directories != null && directories > 0 && found != null) {
+                    val folders = if (directories == 1) "1 directory" else "$directories directories"
+                    val files = quantity(found, "changed file")
+                    return observation("$folders compared · $files so far", "Compared $folders and found $files so far. The inventory is incomplete.")
+                }
             }
             count(facts, "changed_files_observed")?.let { count ->
                 return observation("${quantity(count, "changed file")} observed", "The comparison${focusClause(args)} contains ${quantity(count, "observed changed file")}; source review remains unverified.")

@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.planToolBatch
+import dev.chungjungsoo.gptmobile.data.agent.toolRepeatKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Sanitized reconstruction from the three described receipt shapes in run 83b56477, not a raw log export. */
+/** Sanitized reconstructions of oversized responses and terminal partial-tree observations. */
 class GitHubAdaptiveReviewTest {
     private val installed = "73e24d7aa4f9358f2b6db43f1078c391c955ed39"
     private val head = "4263626f7770f9d18bad8aa26762f1bd4316f3aa"
@@ -172,6 +174,117 @@ class GitHubAdaptiveReviewTest {
         println("E20-120 cases=${cases.size} callsPerArm=${cases.size * 3} adaptive=${GitHubAdaptiveReview.enabled} sequential=$control planner=$planner")
     }
 
+    private fun partialTree(patches: Boolean = true): JsonObject {
+        val result = json(
+            """{
+                "owner":"tailscale-signin","repo":"GPT_Mobile_AI-improved","base_sha":"$installed","head_sha":"$head",
+                "files_total":2,"total_pages":1,"page":1,"effective_per_page":100,"files_truncated":false,
+                "files":[{"filename":"RELEASE_NOTES.md"},{"filename":"release-scope.json","patch_unavailable":true}],
+                "tree_complete":false,"base_tree_complete":false,"head_tree_complete":false,"file_inventory_complete":false,
+                "complete":false,"files_total_scope":"CONFIRMED_DIFFERENCES_ONLY","has_more":false,"upstream_has_more":false,
+                "reason":"INCONSISTENT_REMOTE_PAGINATION","pagination_progress":{"schema":"github.pagination-progress.v1",
+                "contiguous_from_first_page":true,"upstream_changed_during_traversal":false,"complete":false,"source_revision":"$head"}
+            }"""
+        )
+        val dispatch = json(
+            """{
+                "success":false,"shared_result":false,"remote_mutation":false,"error_code":"GITHUB_PAGINATION_INCOMPLETE",
+                "execution":{"schema":"github.dispatch.v1","tool":"github_context","phase":"OBSERVED","dispatched":true,
+                "parent_result_successful":true,"http_status":200,"read_requests":1,"requires_reconciliation":false,"mutation_requests":0,"accepted_mutations":0,
+                "rejected_mutations":0,"unknown_mutations":0,"retry_allowance":{"retries_remaining":2,"retry_not_before_ms":0}}
+            }"""
+        )
+        return JsonObject(row("partial-$patches", "github_context", args(patches), result) + dispatch)
+    }
+
+    @Test fun terminalPartialTreesAllowOnlyOneNarrowerReadAndNeverProveCoverage() {
+        if (!GitHubAdaptiveReview.enabled) return
+        val rows = origin()
+        rows["legacy"] = partialTree()
+        fun plan() = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+        assertFalse(GitHubTransportRecovery.provenNoMutation(rows.getValue("legacy")))
+        val recovery = plan()
+        assertEquals(args(false), recovery.nextCall?.arguments)
+        assertEquals("github_context", recovery.nextCall?.name)
+        assertEquals(JsonPrimitive(installed), recovery.checkpoint["base_sha"])
+        assertEquals(JsonPrimitive(base), recovery.checkpoint["pr_base_sha"])
+        assertEquals(JsonPrimitive(false), recovery.checkpoint["comparison_verified"])
+        assertEquals(JsonPrimitive(false), recovery.checkpoint["whole_pr_inventory_verified"])
+        rows["narrow"] = partialTree(false)
+        val stopped = plan()
+        assertNull(stopped.nextCall)
+        val partial = GitHubReviewComparison.blockedFailure(stopped)
+        assertEquals("PARTIAL", partial.taskOutcome)
+        assertTrue(partial.message.contains("both trees"))
+        assertEquals(JsonPrimitive(false), partial.failureDetails?.get("inventory_total_known"))
+        assertEquals(JsonPrimitive(false), partial.failureDetails?.get("source_review_verified"))
+        assertEquals(JsonPrimitive(false), partial.failureDetails?.get("completion_verified"))
+        assertEquals(JsonPrimitive(false), partial.failureDetails?.get("request_replay_allowed"))
+        rows["legacy-again"] = partialTree()
+        assertNull(plan().nextCall)
+    }
+
+    @Test fun partialTreeCannotAuthorizeReplayThroughInvalidOrBlockedReceipts() {
+        if (!GitHubAdaptiveReview.enabled) return
+        val rows = origin()
+        val valid = partialTree()
+        for ((field, change) in listOf(
+            "execution" to """{"phase":"LOCAL_OR_REPLAYED","dispatched":false}""",
+            "execution" to """{"requires_reconciliation":true}""",
+            "execution" to """{"unknown_mutations":1}""",
+            "execution" to """{"http_status":403}""",
+            "execution" to """{"read_requests":0}""",
+            "execution" to """{"tool":"github_context__other"}""",
+            "execution" to """{"parent_result_successful":false}""",
+            "execution" to """{"retry_allowance":{"retries_remaining":0}}""",
+            "execution" to """{"retry_allowance":{"retries_remaining":1,"retry_not_before_ms":12346}}""",
+            "execution" to """{"retry_allowance":{"retries_remaining":1,"deadline_ms":12345}}""",
+            "result" to """{"reason":"REPEATED_REMOTE_PAGE"}""",
+            "result" to """{"base_sha":"$base"}""",
+            "result" to """{"repo":"other"}""",
+            "result" to """{"tree_walk":{"status":"BLOCKED"}}""",
+            "result" to """{"has_more":true}""",
+            "result" to """{"files_total":3}""",
+            "result" to """{"view_cursor":"local-only"}""",
+            "result" to """{"retry_after_ms":1000}"""
+        )) {
+            val changed = JsonObject(valid.getValue(field).jsonObject + json(change))
+            rows["legacy"] = JsonObject(valid + (field to changed))
+            val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, rows, nowMillis = 12345))
+            assertNull(change, plan.nextCall)
+            assertEquals(change, "BLOCKED", GitHubReviewComparison.blockedFailure(plan).taskOutcome)
+        }
+    }
+
+    @Test fun advancingWalksSurviveDispatchWithoutRelaxingTheRepeatGuard() {
+        if (!GitHubAdaptiveReview.enabled) return
+        val rows = origin()
+        val used = mutableMapOf<String, Int>()
+        for (wave in 1..24) {
+            val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, rows))
+            val call = requireNotNull(plan.nextCall)
+            val admission = planToolBatch(listOf(call), 1, setOf(call.name), used, emptySet(), 64) { it.name }
+            assertEquals("walk $wave", listOf(call), admission.executable)
+            assertFalse("localReadReason" in call.arguments)
+            if (wave > 1) {
+                assertEquals("PINNED_TREE_ADVANCE:${(wave - 1) * 4}", call.localReadReason)
+                val ordinary = call.copy(callId = "review-base-$wave", localReadReason = null)
+                val same = mapOf(toolRepeatKey(ordinary) to 3, toolRepeatKey(call) to 3)
+                val repeat = planToolBatch(listOf(ordinary, call), 2, setOf(call.name), same, emptySet(), 64) { it.name }
+                assertEquals(setOf(ordinary.callId, call.callId), repeat.perToolSuppressedIds)
+                assertTrue(planToolBatch(listOf(call), 0, setOf(call.name), used, emptySet(), 64) { it.name }.executable.isEmpty())
+            }
+            admission.acceptedByName.forEach { (key, count) -> used[key] = (used[key] ?: 0) + count }
+            if (wave == 24) break
+            val result = json(
+                """{"comparison_method":"PINNED_TREE_PAIR","base_sha":"$installed","head_sha":"$head","tree_complete":false,"files":[],
+                "base_tree_sha":"${"a".repeat(40)}","head_tree_sha":"${"b".repeat(40)}","tree_walk":{"status":"IN_PROGRESS","directories_compared":${wave * 4}}}"""
+            )
+            rows["walk-$wave"] = row("walk-$wave", call.name, call.arguments, result)
+        }
+        assertEquals(24, used.size)
+    }
+
     @Test fun onlyGrowingPinnedTreeReadsMayContinueAndWavesAreFinite() {
         val pair = GitHubAdaptiveReview.PairScope(repository, "accepted", "", installed, head)
         fun page(n: Int, status: String = "IN_PROGRESS") = row(
@@ -192,7 +305,12 @@ class GitHubAdaptiveReviewTest {
         assertNull(GitHubAdaptiveReview.advance(pair, nineWalks + page(32)))
         assertNull(GitHubAdaptiveReview.advance(pair, nineWalks + page(37, "COMPLETE")))
         assertEquals(44, GitHubAdaptiveReview.advance(pair, (1..11).map { page(it * 4) })?.directories)
-        assertNull(GitHubAdaptiveReview.advance(pair, (1..12).map { page(it * 4) }))
+        val deployment = (1..23).map { page(it * 4) }
+        assertEquals(92, GitHubAdaptiveReview.advance(pair, deployment)?.directories)
+        assertNull(GitHubAdaptiveReview.advance(pair, deployment + page(93, "COMPLETE")))
+        assertNull(GitHubAdaptiveReview.advance(pair, deployment + page(92)))
+        assertEquals(124, GitHubAdaptiveReview.advance(pair, (1..31).map { page(it * 4) })?.directories)
+        assertNull(GitHubAdaptiveReview.advance(pair, (1..32).map { page(it * 4) }))
         val malformed = json(page(4).toString().replace("a".repeat(40), "not-a-tree"))
         assertNull(GitHubAdaptiveReview.advance(pair, listOf(malformed)))
         assertNull(GitHubAdaptiveReview.advance(pair.copy(base = base), listOf(page(4))))

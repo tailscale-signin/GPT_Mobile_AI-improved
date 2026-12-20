@@ -17,13 +17,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Replays the installed-to-observed delta. The PR base advertised 8,150 files
- * against a different commit. Its inventory must never supply these 25 paths.
+ * Replays two installed-to-observed deltas. The PR advertised 8,150 and 8,261
+ * files against a different base. Neither inventory can supply these paths.
  *
  * Offline run with JDK 21, Android SDK 37 and cached Gradle dependencies
  * ./gradlew --offline :app:testDebugUnitTest --tests '*GitHubPinnedRevisionReplayTest'
  *
- * The test needs no Git history or credentials. To regenerate the fixture
+ * The test needs no Git history or credentials. To regenerate either fixture
  * with both revisions already present locally, set BASE and HEAD to the
  * commits below and run these commands from the checkout.
  *
@@ -34,11 +34,6 @@ import org.junit.Test
  * subtree is retained to ensure it never triggers an extra request.
  */
 class GitHubPinnedRevisionReplayTest {
-    private val base = "73e24d7aa4f9358f2b6db43f1078c391c955ed39"
-    private val head = "4263626f7770f9d18bad8aa26762f1bd4316f3aa"
-    private val baseTree = "23684bf1bdf386dccd7911542b72b6ff9c6d4fc1"
-    private val headTree = "a372972d300f8ffb87324a27656ed16017d99817"
-
     private data class Change(val modes: List<String>, val ids: List<String>, val status: String, val path: String)
 
     private fun directoryBodies(changes: List<Change>, side: Int, root: String): Map<String, JsonObject> {
@@ -71,12 +66,44 @@ class GitHubPinnedRevisionReplayTest {
     }
 
     @Test fun oversizedRecursiveTreeRecoversAllPathsOnlyAfterTheLastDirectory() = runTest {
-        val changes = raw.trimIndent().lines().map { line ->
+        replay(
+            "73e24d7aa4f9358f2b6db43f1078c391c955ed39",
+            "4263626f7770f9d18bad8aa26762f1bd4316f3aa",
+            "23684bf1bdf386dccd7911542b72b6ff9c6d4fc1",
+            "a372972d300f8ffb87324a27656ed16017d99817",
+            raw.trimIndent(),
+            directories = 37,
+            expectedPaths = 25
+        )
+    }
+
+    @Test fun deploymentDeltaRequiresTwentyFourWalksAndThreeDistinctFilePages() = runTest {
+        replay(
+            "178ca14f157c9c46b884f04d407c3c067946cfed",
+            "65a318b36db59ef20d28c92384c022129373dd45",
+            "d4b754cf690070bc29a929bccc941c30bb068091",
+            "55b297199e33b8079826a65c585580daedd36fe0",
+            requireNotNull(GitHubPinnedRevisionReplayTest::class.java.getResourceAsStream("/github/pinned-218.txt")).bufferedReader().use { it.readText() },
+            directories = 93,
+            expectedPaths = 218
+        )
+    }
+
+    private suspend fun replay(
+        base: String,
+        head: String,
+        baseTree: String,
+        headTree: String,
+        fixture: String,
+        directories: Int,
+        expectedPaths: Int
+    ) {
+        val changes = fixture.trimEnd().lines().map { line ->
             val fields = line.removePrefix(":").split(' ', limit = 6)
             Change(fields.take(2), fields.subList(2, 4), fields[4], fields[5])
         }
         val expected = changes.filter { "040000" !in it.modes }.associateBy { it.path }
-        assertEquals(25, expected.size)
+        assertEquals(expectedPaths, expected.size)
         val trees = directoryBodies(changes, 0, baseTree) + directoryBodies(changes, 1, headTree)
         val commits = mapOf(base to baseTree, head to headTree)
         var oversized = 0
@@ -117,7 +144,10 @@ class GitHubPinnedRevisionReplayTest {
             put("commit_sha", head)
             put("include_patches", false)
         }
-        for (wave in 1..10) {
+        val paths = mutableSetOf<String>()
+        val walks = (directories + 3) / 4
+        val pages = (expectedPaths + GitHubComparisonPage.DEFAULT_SIZE - 1) / GitHubComparisonPage.DEFAULT_SIZE
+        for (wave in 1..(walks + pages - 1)) {
             val native = JsonObject(input + mapOf("action" to JsonPrimitive("changed_since"), "base" to JsonPrimitive(base)))
             val dispatch = boundary.preparePage("github_context", native)
             assertNull(dispatch.completedPage)
@@ -137,8 +167,19 @@ class GitHubPinnedRevisionReplayTest {
                 put("execution", GitHubComparisonPage.withGeneration(null, assessment.generation) ?: JsonObject(emptyMap()))
             }
             val coverage = requireNotNull(GitHubComparisonCoverage.observe(receipts) { true })
-            val paths = mutableSetOf<String>()
-            for (file in data.getValue("files").jsonArray) {
+            val page = wave - walks + 1
+            val files = data.getValue("files").jsonArray
+            if (page < 1) {
+                assertTrue(files.isEmpty())
+                assertFalse("files_total" in data)
+                assertFalse("has_more" in data)
+            } else {
+                assertEquals(JsonPrimitive(page), data["page"])
+                assertEquals(JsonPrimitive(expectedPaths), data["files_total"])
+                assertEquals(JsonPrimitive(directories), data.getValue("tree_walk").jsonObject["directories_compared"])
+                assertEquals(minOf(GitHubComparisonPage.DEFAULT_SIZE, expectedPaths - paths.size), files.size)
+            }
+            for (file in files) {
                 val row = file.jsonObject
                 val path = (row.getValue("filename") as JsonPrimitive).content
                 assertTrue(paths.add(path))
@@ -148,18 +189,25 @@ class GitHubPinnedRevisionReplayTest {
                 assertEquals(JsonPrimitive(if (expectedFile.status == "A") "added" else "modified"), row["status"])
             }
             val next = GitHubAdaptiveReview.advance(pair, receipts.values)
-            if (wave < 10) {
-                assertFalse(coverage.complete)
-                assertFalse("files_total" in data)
+            assertEquals(page == pages, coverage.complete)
+            if (page < 1) {
                 input = requireNotNull(next) { "Lost continuation after walk $wave" }.arguments
                 assertEquals(JsonPrimitive(true), input["verify_live"])
             } else {
                 assertNull(next)
-                assertTrue(coverage.complete)
-                assertEquals(JsonPrimitive(37), data.getValue("tree_walk").jsonObject["directories_compared"])
-                assertEquals(expected.keys, paths)
+                if (page < pages) {
+                    val continuation = data.getValue("continuation").jsonObject
+                    assertEquals(JsonPrimitive(base), continuation["base"])
+                    assertEquals(JsonPrimitive(head), continuation["commit_sha"])
+                    assertEquals(JsonPrimitive(false), continuation["include_patches"])
+                    assertEquals(JsonPrimitive(page + 1), continuation["page"])
+                    input = JsonObject(input + continuation.filterKeys { it in setOf("page", "per_page") })
+                } else {
+                    assertFalse("continuation" in data)
+                }
             }
         }
+        assertEquals(expected.keys, paths)
         assertEquals(1, oversized)
         assertEquals(trees.keys, readTrees)
     }

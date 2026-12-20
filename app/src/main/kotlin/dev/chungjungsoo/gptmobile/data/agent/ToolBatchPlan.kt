@@ -113,7 +113,19 @@ internal fun toolRepeatKey(call: ProviderEvent.ToolCall): String {
     } else {
         call.arguments
     }
-    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(canonical(arguments).toByteArray())
+    // Local, verified directory progress belongs to repeat accounting only. A
+    // provider call ID or a field inside its JSON must never confer this identity.
+    val checkpoint = call.localReadReason?.takeIf {
+        call.name.substringBefore("__") == "github_context" &&
+            arguments["action"] == kotlinx.serialization.json.JsonPrimitive("changes") &&
+            arguments["verify_live"] == kotlinx.serialization.json.JsonPrimitive(true) &&
+            arguments["include_patches"] == kotlinx.serialization.json.JsonPrimitive(false) &&
+            "view_cursor" !in arguments &&
+            it.startsWith("PINNED_TREE_ADVANCE:") &&
+            it.substringAfter(':').toIntOrNull()?.let { n -> n in 1..20_000 } == true
+    }
+    val identity = canonical(arguments) + checkpoint.orEmpty()
+    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
     return call.name + (if (github) "|operation=" else ":") + hash.joinToString("") { "%02x".format(it) }
 }
 

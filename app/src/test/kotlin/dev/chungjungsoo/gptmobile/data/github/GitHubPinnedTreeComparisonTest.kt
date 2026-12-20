@@ -180,6 +180,7 @@ class GitHubPinnedTreeComparisonTest {
         assertEquals(JsonPrimitive("IN_PROGRESS"), first.getValue("tree_walk").jsonObject["status"])
         assertEquals(JsonPrimitive(false), first["file_inventory_complete"])
         assertEquals(JsonPrimitive(3), first["files_observed"])
+        assertTrue(first.getValue("files").jsonArray.isEmpty())
         assertFalse("files_total" in first)
         assertFalse("has_more" in first)
         assertFalse("continuation" in first)

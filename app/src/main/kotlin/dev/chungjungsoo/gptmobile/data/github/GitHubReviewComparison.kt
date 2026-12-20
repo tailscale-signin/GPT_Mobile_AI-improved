@@ -204,11 +204,12 @@ internal object GitHubReviewComparison {
         }
         // These observations identify the deployment and the observed pull. They
         // do not prove the contents of either tree or the state of a later head.
+        val partialTree = code == "GITHUB_PAGINATION_INCOMPLETE" && original?.get("confirmed_partial_tree") == JsonPrimitive(true)
         val scopedIncident = GitHubAdaptiveReview.enabled &&
             checkpoint.text("comparison_scope") == "RUNNING_BUILD_ACQUISITION" &&
             checkpoint.text("state") == "TARGETED_SOURCE_REQUIRED" &&
             checkpoint.text("head_observation_receipt_id").isNotBlank() &&
-            code == "GITHUB_RESPONSE_TOO_LARGE" &&
+            (code == "GITHUB_RESPONSE_TOO_LARGE" || partialTree) &&
             original?.get("inventory_retry_blocked") != JsonPrimitive(true) &&
             original?.get("requires_reconciliation") != JsonPrimitive(true) &&
             plan.nextCalls.isEmpty() &&
@@ -220,7 +221,8 @@ internal object GitHubReviewComparison {
             original?.get("requires_reconciliation") != JsonPrimitive(true)
         return ProviderEvent.Failed(
             if (scopedIncident) {
-                "The running build recorded ${checkpoint.text("base_sha").take(12)}. PR #${checkpoint.text("pull_number")} was observed at ${checkpoint.text("head_sha").take(12)} with PR base ${checkpoint.text("pr_base_sha").take(12)}. The installed-to-head inventory exceeded the read limit. Its file count is unknown. Provide exact source paths for a scoped check or restore authorized tree access for this pair."
+                val gap = if (partialTree) "The file page ended before both trees were complete." else "The installed-to-head inventory exceeded the read limit."
+                "The running build recorded ${checkpoint.text("base_sha").take(12)}. PR #${checkpoint.text("pull_number")} was observed at ${checkpoint.text("head_sha").take(12)} with PR base ${checkpoint.text("pr_base_sha").take(12)}. $gap The total number of changed files is unknown. Provide exact source paths for a scoped check or restore authorized tree access for this pair."
             } else {
                 checkpoint.text("detail")
             },
@@ -315,6 +317,72 @@ internal object GitHubReviewComparison {
             execution?.text("phase") in setOf("OUTCOME_UNKNOWN", "PARTIAL_ACCEPTED") ||
             allowance != null &&
             ((allowance["retries_remaining"] as? JsonPrimitive)?.intOrNull ?: 0) <= 0
+    }
+
+    // A legacy reader recorded OBSERVED before pagination rejected its partial trees.
+    // This authorizes a different read only. Never relax transport retry or coverage.
+    private fun confirmedPartialTree(row: JsonObject, pair: GitHubAdaptiveReview.PairScope, nowMillis: Long): Boolean {
+        val input = row["arguments"] as? JsonObject ?: return false
+        val execution = row["execution"] as? JsonObject ?: return false
+        val result = GitHubSemanticSummary.data(row["result"] as? JsonObject ?: return false)
+        val progress = result["pagination_progress"] as? JsonObject ?: return false
+        val files = result["files"] as? JsonArray ?: return false
+        if (pair.binding.isNullOrBlank() ||
+            pair.connection == null ||
+            pair.base == pair.head ||
+            row["schema"] != JsonPrimitive("github.evidence.v1") ||
+            row["error_code"] != JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE") ||
+            row["verification_eligible"] != JsonPrimitive(true) ||
+            row["dispatched"] != JsonPrimitive(true) ||
+            row["shared_result"] != JsonPrimitive(false) ||
+            row["remote_mutation"] != JsonPrimitive(false) ||
+            "source_observation_receipt_id" in row ||
+            input.keys.any { it !in setOf("action", "base_sha", "commit_sha", "include_patches", "owner", "repo", "page", "per_page") } ||
+            listOf(input, result).any {
+                ("owner" in it || "repo" in it) && !"${it.text("owner")}/${it.text("repo")}".equals(pair.repository, true)
+            }
+        ) {
+            return false
+        }
+        if (execution["schema"] != JsonPrimitive("github.dispatch.v1") ||
+            execution["tool"] != row["tool"] ||
+            execution["dispatched"] != JsonPrimitive(true) ||
+            execution["http_status"] != JsonPrimitive(200) ||
+            ((execution["read_requests"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: 0) <= 0 ||
+            execution["parent_result_successful"] != JsonPrimitive(true) ||
+            execution["phase"] != JsonPrimitive("OBSERVED") ||
+            execution["requires_reconciliation"] != JsonPrimitive(false) ||
+            listOf("mutation_requests", "accepted_mutations", "rejected_mutations", "unknown_mutations").any { execution[it] != JsonPrimitive(0) }
+        ) {
+            return false
+        }
+        val allowance = execution["retry_allowance"] as? JsonObject
+        fun JsonObject.time(field: String) = (this[field] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        if ("retry_allowance" in execution && (allowance?.time("retries_remaining") ?: 0L) <= 0L) return false
+        if (allowance != null && "deadline_ms" in allowance && (allowance.time("deadline_ms") ?: 0L) <= nowMillis) return false
+        for (source in listOfNotNull(execution, allowance, result, row)) {
+            if ("retry_after_ms" in source && source.time("retry_after_ms") != 0L) return false
+            if (listOf("retry_at_ms", "retry_not_before_ms").any { key -> key in source && (source.time(key) ?: -1L) !in 0L..nowMillis }) return false
+        }
+        if (files.size !in 1..100) return false
+        val names = files.map { ((it as? JsonObject)?.get("filename") as? JsonPrimitive)?.takeIf { name -> name.isString }?.content.orEmpty() }
+        return names.none(String::isBlank) &&
+            names.distinct().size == names.size &&
+            result["base_sha"] == JsonPrimitive(pair.base) &&
+            result["head_sha"] == JsonPrimitive(pair.head) &&
+            result["reason"] == JsonPrimitive("INCONSISTENT_REMOTE_PAGINATION") &&
+            result["files_total_scope"] == JsonPrimitive("CONFIRMED_DIFFERENCES_ONLY") &&
+            result["files_total"] == JsonPrimitive(files.size) &&
+            result["page"] == JsonPrimitive(1) &&
+            result["total_pages"] == JsonPrimitive(1) &&
+            listOf("tree_complete", "file_inventory_complete", "complete", "has_more", "upstream_has_more", "files_truncated").all { result[it] == JsonPrimitive(false) } &&
+            listOf("base_tree_complete", "head_tree_complete").any { result[it] == JsonPrimitive(false) } &&
+            listOf("tree_walk", "continuation", "continuation_call", "remote_continuations", "next_page", "view_cursor").none { it in result } &&
+            progress["schema"] == JsonPrimitive("github.pagination-progress.v1") &&
+            progress["contiguous_from_first_page"] == JsonPrimitive(true) &&
+            progress["upstream_changed_during_traversal"] == JsonPrimitive(false) &&
+            progress["complete"] == JsonPrimitive(false) &&
+            progress["source_revision"] == JsonPrimitive(pair.head)
     }
 
     private fun resolutionFailure(receipt: JsonObject): JsonObject {
@@ -689,7 +757,16 @@ internal object GitHubReviewComparison {
                 verifiedAdvance = advance.arguments
                 val next = call("github_context", advance.arguments, advance.tool)
                 verifiedAdvance = null
-                if (next != null) return state("COMPARISON_PAGES_PENDING", "Continue the saved comparison after ${advance.directories} verified directories. Coverage is still partial.", next)
+                if (next != null) {
+                    // Each advancing walk sends identical wire arguments. Only the native
+                    // decision may identify a different checkpoint for repeat accounting.
+                    val read = if (next.name == advance.tool && next.arguments == advance.arguments) {
+                        next.copy(localReadReason = "PINNED_TREE_ADVANCE:${advance.directories}")
+                    } else {
+                        next
+                    }
+                    return state("COMPARISON_PAGES_PENDING", "Continue the saved comparison after ${advance.directories} verified directories. Coverage is still partial.", read)
+                }
             }
             comparisonCoverage = GitHubComparisonCoverage.observe(receipts) { row ->
                 val args = args(row)
@@ -947,32 +1024,44 @@ internal object GitHubReviewComparison {
                     row["success"] == JsonPrimitive(false)
             }
             if (rejected != null) {
-                val failure = resolutionFailure(rejected)
+                val original = resolutionFailure(rejected)
+                val partialTree = adaptive &&
+                    comparisonScope == "RUNNING_BUILD_ACQUISITION" &&
+                    original["inventory_retry_blocked"] != JsonPrimitive(true) &&
+                    confirmedPartialTree(rejected, pair, nowMillis)
+                val failure = if (partialTree) {
+                    JsonObject(
+                        original + buildJsonObject {
+                            put("confirmed_partial_tree", true)
+                            put("recovery_hint", "The observed page ended before tree discovery finished. Keep the pinned revisions and inspect the tree inventory without patches.")
+                        }
+                    )
+                } else {
+                    original
+                }
                 // An optional patch body can exceed the response limit even
                 // when the pinned filenames and blob SHAs fit. Permit one
                 // narrower inventory read on this same authorized connection.
-                val recover = args(rejected)["include_patches"] == JsonPrimitive(true) &&
-                    rejected.text("error_code") in setOf("GITHUB_RESPONSE_TOO_LARGE", "GITHUB_UNEXPECTED_RESPONSE") &&
-                    rejected["dispatched"] == JsonPrimitive(true) &&
-                    rejected["shared_result"] != JsonPrimitive(true) &&
+                val transportFailure = rejected.text("error_code") in setOf("GITHUB_RESPONSE_TOO_LARGE", "GITHUB_UNEXPECTED_RESPONSE") &&
                     failure["inventory_retry_blocked"] != JsonPrimitive(true) &&
                     GitHubTransportRecovery.provenNoMutation(rejected) &&
                     listOf("retry_at_ms", "retry_not_before_ms").none { key -> ((failure[key] as? JsonPrimitive)?.longOrNull ?: 0) > nowMillis } &&
                     ((failure["retry_after_ms"] as? JsonPrimitive)?.longOrNull ?: 0) == 0L
+                val recover = args(rejected)["include_patches"] == JsonPrimitive(true) &&
+                    rejected["dispatched"] == JsonPrimitive(true) &&
+                    rejected["shared_result"] != JsonPrimitive(true) &&
+                    (transportFailure || partialTree && acquireSource)
                 val next = if (recover && (!adaptive || !GitHubAdaptiveReview.attemptedInventory(pair, receipts.values))) call("github_context", comparisonArguments(false), rejected.text("tool")) else null
                 if (adaptive &&
                     next == null &&
-                    rejected.text("error_code") == "GITHUB_RESPONSE_TOO_LARGE" &&
-                    failure["inventory_retry_blocked"] != JsonPrimitive(true) &&
-                    GitHubTransportRecovery.provenNoMutation(rejected) &&
-                    listOf("retry_at_ms", "retry_not_before_ms").none { key -> ((failure[key] as? JsonPrimitive)?.longOrNull ?: 0) > nowMillis } &&
-                    ((failure["retry_after_ms"] as? JsonPrimitive)?.longOrNull ?: 0) == 0L
+                    (partialTree || transportFailure && rejected.text("error_code") == "GITHUB_RESPONSE_TOO_LARGE")
                 ) {
                     sourceWork = GitHubReviewSourceQueue.targeted(task, receipts, base, head, targetRepository, targetBinding)
                     val batch = sourceCalls(requireNotNull(sourceWork))
+                    val gap = if (partialTree) "The file page ended before both trees were complete." else "The comparison exceeded the local size limit."
                     return state(
                         if (batch.isEmpty()) "TARGETED_SOURCE_REQUIRED" else "TARGETED_SOURCE_REVIEW",
-                        "The comparison exceeded the local size limit. Retained revisions ${base.take(12)} and ${head.take(12)} identify the requested endpoints. Only confirmed source ranges can support findings. A full comparison needs an authorized inventory for that pair.",
+                        "$gap Retained revisions ${base.take(12)} and ${head.take(12)} identify the requested endpoints. Only confirmed source ranges can support findings. A full comparison needs an authorized inventory for that pair.",
                         batch = batch,
                         failure = failure
                     )

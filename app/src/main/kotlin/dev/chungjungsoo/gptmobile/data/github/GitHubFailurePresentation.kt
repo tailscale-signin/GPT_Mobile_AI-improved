@@ -82,6 +82,16 @@ internal object GitHubFailurePresentation {
                 "That request cannot proceed unchanged.",
                 "Correct the recorded selector or argument types within the existing authorized task scope, then continue from the rejected call."
             )
+            "REQUIRED_TOOL_EXECUTOR_UNAVAILABLE" -> Explanation(
+                "This profile has no active GitHub executor for the requested work.",
+                "The tool list alone cannot run repository operations.",
+                "If preparation depends on a delegate, check that its selected model is loaded and its reviewer is available. Otherwise refresh the selected GitHub connection and check the profile’s tool settings."
+            )
+            "REQUIRED_TOOL_SCHEMA_UNAVAILABLE" -> Explanation(
+                "The required GitHub operation is missing from this round’s tool definitions.",
+                "The current request cannot use that operation.",
+                "Refresh the selected connection’s tool catalog and check this profile’s enabled GitHub tools before continuing."
+            )
             "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE", "CATALOG_NO_GITHUB_CAPABILITIES" -> Explanation(
                 "The selected connection cannot currently run a tool required by this task.",
                 "The dependent work is blocked.",

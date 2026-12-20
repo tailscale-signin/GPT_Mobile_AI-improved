@@ -121,8 +121,14 @@ class GatewayCrawlTest {
             assertEquals(text, CrawlStore(dir).page(scope, source)?.content)
             val native = dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlTool()
             val crawler = MultiCrawlerTool(
-                store, scope, listOf(CrawlEngine("native", "Reader", native)),
-                native, 4, 0, { true }, gateway = control
+                store,
+                scope,
+                listOf(CrawlEngine("native", "Reader", native)),
+                native,
+                4,
+                0,
+                { true },
+                gateway = control
             )
             val evidence = WebIntelligenceTool("web_evidence", crawler)
             val range = buildJsonObject {

@@ -58,7 +58,13 @@ class GatewayExclusivePolicyTest {
     fun retainedOwnerCannotMoveOrUseAnUnsignedFallback() = kotlinx.coroutines.test.runTest {
         val owner = "paired:" + "a".repeat(32)
         val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection(
-            "profile", "model", config.apiUrl, "LLAMA", "revision", gatewayId = "pc", principalId = owner
+            "profile",
+            "model",
+            config.apiUrl,
+            "LLAMA",
+            "revision",
+            gatewayId = "pc",
+            principalId = owner
         )
         val pinned = config.withExclusiveOwner(selection)
         assertTrue(pinned.requiresPairedGateway)

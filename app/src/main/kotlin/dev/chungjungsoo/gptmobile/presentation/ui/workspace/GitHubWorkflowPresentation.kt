@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.workspace
 
+import dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction
@@ -100,7 +101,8 @@ internal object GitHubWorkflowPresentation {
             (failure.retryAfterMillis == null && (failure.category in setOf("RATE_LIMIT", "CIRCUIT_BREAKER_OPEN") || failureCategory?.let(GitHubFailurePolicy::isRateLimited) == true))
         val pendingEffect = observed.any(::unresolvedEffect)
         val unknown = !eventWindowComplete || run.terminalError?.contains("UNKNOWN", ignoreCase = true) == true || pendingEffect
-        val unreconciledGateway = failure.category == "GATEWAY_OUTCOME_UNKNOWN" ||
+        val unreconciledGateway = GatewayOutcomeRecovery.requiresReconciliation(run.terminalError.orEmpty()) ||
+            failure.category == "GATEWAY_OUTCOME_UNKNOWN" ||
             observed.any {
                 it.error?.contains("GATEWAY_OUTCOME_UNKNOWN") == true || jsonObject(it.result)?.text("error_code") == "GATEWAY_OUTCOME_UNKNOWN"
             }

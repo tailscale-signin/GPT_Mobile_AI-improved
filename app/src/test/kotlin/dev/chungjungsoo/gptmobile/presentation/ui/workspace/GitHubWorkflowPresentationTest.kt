@@ -167,8 +167,11 @@ class GitHubWorkflowPresentationTest {
         val failed = run(AgentRunStatus.FAILED)
         val gateway = event("gateway", status = ToolEventStatus.FAILED, name = "gateway", error = "GATEWAY_OUTCOME_UNKNOWN")
         val fromRun = GitHubWorkflowPresentation.snapshot(failed.copy(terminalError = "GATEWAY_OUTCOME_UNKNOWN"), emptyList(), true)
+        val fromBlockedRun = GitHubWorkflowPresentation.snapshot(failed.copy(status = AgentRunStatus.BLOCKED, terminalError = "GATEWAY_OUTCOME_UNKNOWN"), emptyList(), true)
         val fromEvent = GitHubWorkflowPresentation.snapshot(failed, listOf(gateway), true)
-        listOf(fromRun, fromEvent).forEach { view ->
+        listOf(fromRun, fromBlockedRun, fromEvent).forEach { view ->
+            assertEquals("Remote outcome needs reconciliation", view.phase)
+            assertTrue(view.reconciliationRequired)
             assertTrue(view.recovery.isEmpty())
             assertTrue(view.recoveryExplanation.contains("no saved job can be reconciled"))
         }

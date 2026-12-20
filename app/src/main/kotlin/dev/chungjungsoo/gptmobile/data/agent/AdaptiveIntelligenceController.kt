@@ -41,7 +41,7 @@ internal object AdaptiveIntelligenceController {
         fun group(flag: Int, words: String) = words.split(' ').forEach { put(it, (get(it) ?: 0) or flag) }
         group(FRESH, "current currently latest live now today yesterday tonight recent forecast weather price prices score scores hoje agora atual actuel")
         group(RISK, "medicine medicines prescription dose drugs drug poison children medical mothers mother clinical patient patients symptoms symptom treatment health dosage medication safety safe legal laws law court financial stocks stock tax taxes election dead alive died die risks risk security credentials credential delete publish deploy merge payment emergency emergencies saúde santé")
-        group(AMBIGUOUS, "this that there it they he she here my our your them these those previous same above uncertain might ambiguous")
+        group(AMBIGUOUS, "this that there it they he she here my our your his her hers their theirs its ours yours them these those previous same above someone somebody anyone anybody uncertain might ambiguous")
         group(EVIDENCE, "search research investigate source sources cite verify studies evidence papers paper documentation references reference confirm")
         group(ANALYSIS, "why compare versus vs contrast difference differences rank evaluate analyse analyze explain implications implication model prove derive solve calculate estimate debug implement fix design plan review decide")
         group(DEPTH, "detail detailed depth deep exhaustive comprehensive thorough all every list multiple several independent citations sources table chart graph export report json exactly")

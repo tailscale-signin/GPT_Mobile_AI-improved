@@ -94,6 +94,40 @@ class AdaptivePlanningOutputTest {
         assertEquals(2, accepted.reviewPasses)
     }
 
+    @Test fun possessiveAndIndefiniteReferencesRetainPlanning() {
+        for (task in listOf(
+            "Research his career",
+            "Research her biography",
+            "Research their publication history",
+            "Research its history",
+            "Research somebody's biography"
+        )) {
+            assertTrue(task, AdaptiveIntelligenceController.classify(task).ambiguous)
+            val accepted = policy(IntelligenceEffort.PRO, task = task)
+            assertTrue(task, accepted.planningEnabled)
+            assertFalse(task, "PRO_RESEARCH_PLAN_SKIPPED" in accepted.limitReasons)
+            assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+        }
+        for (task in listOf(
+            "Is his father alive?",
+            "Has her sister died?",
+            "Did their manager die?",
+            "Is its owner alive?",
+            "Is someone alive?",
+            "ia his father alive?"
+        )) {
+            assertFalse(task, IntelligenceExecutionPolicy.atomicLookup(task))
+            assertEquals(task, IntelligenceExecutionPolicy.lookupQuery(task))
+            val accepted = policy(IntelligenceEffort.PRO, task = task)
+            assertTrue(task, accepted.planningEnabled)
+            assertFalse(task, "ATOMIC_FACT_PLAN_SKIPPED" in accepted.limitReasons)
+        }
+        assertTrue(IntelligenceExecutionPolicy.atomicLookup("Is William Shakespeare alive?"))
+        val narrow = policy(IntelligenceEffort.PRO, task = "Research Ottawa population")
+        assertFalse(narrow.planningEnabled)
+        assertTrue("PRO_RESEARCH_PLAN_SKIPPED" in narrow.limitReasons)
+    }
+
     @Test fun retainedPlansKeepOriginalAllocation() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE
         val fresh = policy(IntelligenceEffort.PRO)

@@ -38,4 +38,22 @@ class BenchmarkMultilingualDiagnosticTest {
         assertNull(benchmarkMultilingualEnumDiagnostic(listOf("JA", "NEIN"), "NO", "NO").first)
         assertTrue(benchmarkMultilingualEnumDiagnostic(listOf("JA", "NEIN"), "NEIN", "nein").first == true)
     }
+    @Test fun rejectsNoncanonicalCaseAliasesWithoutChangingGrades() {
+        val portuguese = BenchmarkIntelligenceQuestion("pt", "multilingual-4", "Multilingual", "Portuguese", "SIM")
+        val german = BenchmarkIntelligenceQuestion("de", "multilingual-3", "Multilingual", "German", "NEIN")
+        for (version in BenchmarkAnswerContract.LEGACY_VERSION..BenchmarkAnswerContract.VERSION) {
+            for (invalid in listOf("S\u0131M", "\u017fIM", "S\u0130M")) {
+                val observation = benchmarkQuestionAnswerObservation(portuguese, invalid, false, version, true)
+                assertEquals(false, observation.semanticValueMatch)
+                assertEquals(false, observation.originalValueGrade)
+            }
+            for (invalid in listOf("NE\u0131N", "NE\u0130N")) {
+                val observation = benchmarkQuestionAnswerObservation(german, invalid, false, version, true)
+                assertEquals(false, observation.semanticValueMatch)
+                assertEquals(false, observation.originalValueGrade)
+            }
+            assertEquals(true, benchmarkQuestionAnswerObservation(portuguese, "SiM", false, version, true).semanticValueMatch)
+            assertEquals(true, benchmarkQuestionAnswerObservation(german, "NeIn", false, version, true).semanticValueMatch)
+        }
+    }
 }

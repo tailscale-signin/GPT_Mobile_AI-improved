@@ -205,7 +205,8 @@ internal fun applyOutputAllowance(
         // Reapply after each context replan, before measuring and admitting the final bytes.
         val budget = (capped["reasoning_budget_tokens"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()
         if (budget == null || budget <= 0L) return capped
-        val remaining = tokens - (tokens / 4).coerceIn(1L, 1024L)
+        val reserve = maxOf(minimumVisibleTokens, (tokens / 4).coerceIn(1L, 1024L)).coerceAtMost(tokens)
+        val remaining = tokens - reserve
         if (budget <= remaining) return capped
         val adjusted = capped + ("reasoning_budget_tokens" to JsonPrimitive(remaining))
         return JsonObject(if (remaining == 0L) adjusted - "reasoning_effort" else adjusted)

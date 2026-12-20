@@ -36,6 +36,23 @@ class ReasoningControlReceiptTest {
         assertEquals(JsonPrimitive(8192), applyOutputAllowance(request, "OPENAI", 880)["reasoning_budget_tokens"])
     }
 
+    @Test fun llamaPositiveBudgetPreservesMandatoryVisibleOutputAcrossReplans() {
+        val request = Json.parseToJsonElement("""{"max_tokens":16384,"reasoning_effort":"high","reasoning_budget_tokens":8192}""") as JsonObject
+        val initial = applyOutputAllowance(request, "LLAMA", 4096, minimumVisibleTokens = 3072)
+        assertEquals(JsonPrimitive(1024), initial["reasoning_budget_tokens"])
+        val reduced = applyOutputAllowance(initial, "LLAMA", 880, minimumVisibleTokens = 768)
+        assertEquals(JsonPrimitive(112), reduced["reasoning_budget_tokens"])
+        assertEquals(reduced, applyOutputAllowance(reduced, "LLAMA", 880, minimumVisibleTokens = 768))
+        assertEquals(JsonPrimitive(112), applyOutputAllowance(reduced, "LLAMA", 4096, minimumVisibleTokens = 3072)["reasoning_budget_tokens"])
+        for (minimum in listOf(512L, 1024L)) {
+            val final = applyOutputAllowance(reduced, "LLAMA", 512, minimumVisibleTokens = minimum)
+            assertEquals(JsonPrimitive(0), final["reasoning_budget_tokens"])
+            assertFalse(final.containsKey("reasoning_effort"))
+            assertFalse(ReasoningControlReceipt.fromPayload(final.toString(), true).transmitsDisable)
+        }
+        assertEquals(JsonPrimitive(3072), applyOutputAllowance(request, "LLAMA", 4096)["reasoning_budget_tokens"])
+    }
+
     @Test fun immediateEndAndInheritedBudgetRemainDistinctFromVerifiedTemplateOff() {
         for (tokens in listOf(-1, 0)) {
             val options = LlamaReasoningOptions("high", tokens, preserve = false)

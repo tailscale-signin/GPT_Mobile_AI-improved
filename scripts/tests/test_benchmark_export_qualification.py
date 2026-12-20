@@ -1673,6 +1673,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 readiness["checks"][0]["sample"]["providerHttpStatus"] = status
                 self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_passing_readiness_rejects_explicit_final_no_answer_termination(self):
+        for index in range(4):
+            for reason in ("content_filter", "refusal", "blocked", "safety", "error", "failed",
+                           "incomplete", "canceled", "cancelled"):
+                with self.subTest(index=index, reason=reason):
+                    reports = copy.deepcopy(self.three)
+                    run = reports[1]["runs"][0]
+                    readiness = run["readiness"]
+                    readiness["probes"][index]["sample"]["finishReason"] = reason
+                    readiness["checks"][index]["sample"]["finishReason"] = reason
+                    self.assertFalse(qualification.readiness_terminal_evidence(run))
+                    self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        for probe_id in ("readiness-text", "readiness-visible-answer-0",
+                         "readiness-json-0123456789ab-native_json_safe_v1-0",
+                         "readiness-tools", "readiness-engineering-chain"):
+            for reason in (None, "stop", "response.completed", "tool_calls", "function_call", "tool_use"):
+                with self.subTest(probe_id=probe_id, reason=reason):
+                    sample = dict(testId=probe_id, outcome="PASSED", finishReason=reason)
+                    expected = reason in (None, "stop", "response.completed") or probe_id in (
+                        "readiness-tools", "readiness-engineering-chain")
+                    self.assertEqual(expected, qualification.readiness_probe_pass_consistent(sample))
+
     def test_passing_readiness_cannot_conceal_retained_cutoffs(self):
         invalid = (
             {"finishReason": "length"}, {"finishReason": " MAX_TOKENS "},

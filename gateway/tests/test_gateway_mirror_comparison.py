@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -74,6 +75,9 @@ class MirrorTests(unittest.TestCase):
             lines.append(f'{mode} {sha}\t{path}\0')
         self.git('update-index', '-z', '--index-info', data=''.join(lines).encode())
         tree = self.git('write-tree')
+        return self.commit_tree(tree, parent)
+
+    def commit_tree(self, tree, parent=None):
         commit = self.git('commit-tree', tree, *(['-p', parent] if parent else []), '-m', 'fixture')
         self.trees[commit] = tree
         return commit
@@ -125,7 +129,16 @@ class MirrorTests(unittest.TestCase):
 
     def test_diverged_histories_direct_and_pr_modes_and_tree_and_patch(self):
         base = self.commit({'seed': self.a, 'base-only': self.b}, self.ancestor)
-        head = self.commit({'seed': self.a, 'src/name\nwith tab\t.txt': self.blob(b'fresh addition')}, self.ancestor)
+        # Build the remote-style tree directly: Windows Git's worktree/index
+        # path restrictions must not silently drop valid Git object names.
+        unusual = 'name\nwith tab\t.txt'
+        added = self.blob(b'fresh addition')
+        subtree = self.git('mktree', '-z', data=f'100644 blob {added}\t{unusual}\0'.encode())
+        tree = self.git('mktree', '-z', data=(f'100644 blob {self.a}\tseed\0'
+                                             f'040000 tree {subtree}\tsrc\0').encode())
+        head = self.commit_tree(tree, self.ancestor)
+        self.assertEqual(['seed', f'src/{unusual}'],
+                         self.git('ls-tree', '-r', '--name-only', '-z', head).rstrip('\0').split('\0'))
         result = self.compare(base, head, detail='tree')
         self.assertEqual(self.ancestor, result['merge_base_sha'])
         self.assertEqual(['src/name\nwith tab\t.txt'], [r['filename'] for r in result['files']])
@@ -259,7 +272,11 @@ class MirrorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.compare(self.ancestor, unrelated)
         self.assertEqual(2, self.compare(self.ancestor, unrelated, mode='direct')['files_total'])
-        (self.mirror / 'objects' / self.b[:2] / self.b[2:]).unlink()
+        missing = self.mirror / 'objects' / self.b[:2] / self.b[2:]
+        # Loose Git objects can have the Windows read-only attribute set.
+        missing.chmod(missing.stat().st_mode | stat.S_IWRITE)
+        missing.unlink()
+        self.assertFalse(missing.exists())
         with self.assertRaises(ValueError):
             self.compare(self.ancestor, head)
 

@@ -296,6 +296,27 @@ class AgentRunnerIntelligenceControlTest {
         assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
     }
 
+    @Test fun pendingDeeperTimeoutCannotCertifyAnIncompleteOriginal() = runBlocking {
+        val outcomes = mutableListOf<IntelligenceRunOutcome>()
+        val control = IntelligenceRunControlScope(owner, IntelligenceEffort.FAST, { _, _ -> true }, { true }, resolve = { _, _, outcome ->
+            outcomes += outcome
+            true
+        })
+        var requests = 0
+        val provider = session { _, _ ->
+            requests++
+            assertTrue(control.request(requireNotNull(control.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+            emit(ProviderEvent.TextDelta("An unfinished original answer."))
+            kotlinx.coroutines.awaitCancellation()
+        }
+        val events = withContext(control) { AgentRunner(AgentRunLimits(maxRounds = 2, runTimeoutMillis = 2000), diagnosticRunId = owner.runId).run(provider, emptyList()).toList() }
+        assertEquals(1, requests)
+        assertTrue(outcomes.isEmpty())
+        assertNull(control.snapshot())
+        assertTrue(events.filterIsInstance<AgentRunEvent.Provider>().none { it.event is ProviderEvent.Completed })
+        assertEquals("TIMEOUT", ((events.last() as AgentRunEvent.Provider).event as ProviderEvent.Failed).errorCode)
+    }
+
     @Test fun optionalReviewTimeoutRetainsTheOriginalCompletionAndRecordsDeclinedRevision() = runBlocking {
         val outcomes = mutableListOf<IntelligenceRunOutcome>()
         val control = IntelligenceRunControlScope(owner, IntelligenceEffort.FAST, { _, _ -> true }, { true }, resolve = { _, _, outcome ->

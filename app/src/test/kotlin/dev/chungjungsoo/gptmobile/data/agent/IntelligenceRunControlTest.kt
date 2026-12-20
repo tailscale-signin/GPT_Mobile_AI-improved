@@ -415,6 +415,8 @@ class IntelligenceRunControlTest {
         assertTrue(control.request(requireNotNull(control.snapshot()), IntelligenceRunAction.THINK_DEEPER))
         assertTrue(control.boundary("Original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
         control.retainCompletedOriginalForReview()
+        assertFalse(control.declineTimedOutReview())
+        assertTrue(requireNotNull(control.snapshot()).reviewing)
         control.retire()
         assertTrue(control.declineTimedOutReview())
         assertFalse(control.declineTimedOutReview())
@@ -436,6 +438,7 @@ class IntelligenceRunControlTest {
         revoked.request(requireNotNull(revoked.snapshot()), IntelligenceRunAction.THINK_DEEPER)
         assertTrue(revoked.boundary("Validated original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
         revoked.retainCompletedOriginalForReview()
+        revoked.retire()
         allowed = false
         assertFalse(revoked.declineTimedOutReview())
     }

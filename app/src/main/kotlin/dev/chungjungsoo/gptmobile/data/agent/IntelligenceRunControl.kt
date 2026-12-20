@@ -107,7 +107,9 @@ internal class IntelligenceRunControlScope(
         }
     }
 
-    suspend fun declineTimedOutReview(): Boolean = completedOriginalForReview.get() &&
+    // Timeout recovery runs only after the owning loop has retired; a live review cannot be declined here.
+    suspend fun declineTimedOutReview(): Boolean = retired.get() &&
+        completedOriginalForReview.get() &&
         latestAction == IntelligenceRunAction.THINK_DEEPER &&
         resolveOutcome(IntelligenceRunOutcome.REVIEW_DECLINED)
 

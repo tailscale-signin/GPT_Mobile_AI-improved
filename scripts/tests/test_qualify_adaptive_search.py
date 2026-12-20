@@ -381,6 +381,30 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertTrue(report['passed'], report['violations'])
         self.assertEqual(30, report['ip39']['warmLookup']['PRO']['completed'])
 
+    def test_conflicting_event_copies_cannot_qualify_cold_or_warm_metrics(self):
+        for workload, warm in (('direct', False), ('lookup', True)):
+            original = self.event('PRO', workload, 'RUN_TERMINAL', warm=warm)
+            cell_name = 'warmLookup' if warm else 'cold'
+            duplicate = dict(original)
+            self.events.append(duplicate)
+            self.assertTrue(self.assess()['passed'])
+            self.events.pop()
+            duplicate['monotonicNanos'] += 1000000
+            for position in (0, len(self.events)):
+                with self.subTest(workload=workload, position=position):
+                    self.events.insert(position, duplicate)
+                    report = self.assess()
+                    self.assertFalse(report['passed'])
+                    self.assertIn('conflicting_event', report['violations'])
+                    cell = report['ip39'][cell_name]['PRO']
+                    if not warm:
+                        cell = cell[workload]
+                    self.assertEqual(29, cell['completed'])
+                    self.assertEqual(1, cell['unobserved'])
+                    self.assertEqual(0, cell['measuredFailures'])
+                    self.events.pop(position)
+            self.assertTrue(self.assess()['passed'])
+
     def test_dispatch_and_policy_gates(self):
         self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
         self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096

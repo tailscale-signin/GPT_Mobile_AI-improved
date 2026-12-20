@@ -154,13 +154,16 @@ def assess(manifest, events):
         raise ValueError("Missing, duplicated, or reordered trial")
     errors = []
     groups = defaultdict(dict)
+    conflicting_runs = set()
     for e in events:
         if e.get('runId') and e.get('eventId') and e.get('processSession'):
             bucket = groups[e['runId']]
             key = (e['processSession'], e['eventId'])
             if key in bucket and bucket[key] != e:
                 errors.append('conflicting_event')
-            bucket[key] = e
+                conflicting_runs.add(e['runId'])
+            else:
+                bucket[key] = e
     used = set()
     revision_errors = set()
     expected_revision = manifest.get('appSourceCommit')
@@ -173,6 +176,10 @@ def assess(manifest, events):
         if not isinstance(run, str) or not run or run in used or run not in groups:
             raise ValueError("Absent or reused journal identity")
         used.add(run)
+        # Conflicting copies cannot establish an authoritative duration or
+        # successful outcome. Never choose one by journal ingestion order.
+        if run in conflicting_runs:
+            raise ValueError('Conflicting journal identity in trial')
         group = list(groups[run].values())
         # A campaign must not combine journal evidence from different app builds.
         # The journal supplies the source commit; the manifest declares the target.

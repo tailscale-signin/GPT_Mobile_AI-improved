@@ -38,6 +38,7 @@ import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
@@ -79,8 +80,14 @@ data class ResolvedAgentTool(
     val requiresPrivateServiceConsent: Boolean = false,
     val historicalReliability: Int = 50,
     val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(tool),
-    val searchPreflight: (() -> String?)? = null
-)
+    val searchPreflight: (() -> String?)? = null,
+    val temporaryGitHub: TemporaryGitHubAccess? = null
+) {
+    internal fun permissionId() = temporaryGitHub?.privateGrantId ?: connectionUid?.let { "$it:$realToolName" } ?: realToolName
+}
+
+/** An authenticated, strictly public read has no private grant. Only native broker tools set this. */
+class TemporaryGitHubAccess internal constructor(val privateGrantId: String?)
 
 class AgentToolResolver @Inject constructor(
     private val toolConnectionRepository: ToolConnectionRepository,
@@ -392,6 +399,7 @@ class AgentToolResolver @Inject constructor(
         }
 
         val freeProfile = consentPlatform?.let { it.compatibleType == ClientType.FREE || dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProfile(it) != null } == true
+        val temporaryGitHub = consentPlatform?.let(FreeGitHubAccess::applies) == true
         val disableRemote = platform?.disableRemoteTools == true
         val disableLocal = platform?.disableLocalTools == true
         if (privateTurn != null || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) {
@@ -450,12 +458,22 @@ class AgentToolResolver @Inject constructor(
 
         if (!disableRemote) {
             resolved += resolveRemoteBuiltIns(profileUid, platform, featureSettings, chatToolConfig, userMessage, connections, consentPlatform?.model, webEvidenceOnly)
+            val workspace = chatToolConfig?.github
+            if (temporaryGitHub &&
+                !webEvidenceOnly &&
+                workspace != null &&
+                workspace.toolsAutomaticallyAllowed &&
+                resolved.none { it.temporaryGitHub != null }
+            ) {
+                onConnectionError("Free models need an enabled GitHub connection, project GitHub App sign-in and the temporary read service.")
+            }
         }
 
         val discoveryContext = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.permissions.PersonalDataContext]
         val explainedDiscoveryBlocks = mutableSetOf<String>()
         fun discoveryAllowed(binding: AgentToolBindingWithConnection): Boolean {
             if (binding.connection?.type != ToolConnectionType.MCP || consentPlatform == null) return true
+            if (temporaryGitHub && GitHubProviderPolicy.isOfficialGitHub(requireNotNull(binding.connection))) return false
             val id = "${binding.binding.connectionUid}:${binding.binding.toolName}"
             val rejection = discoveryContext?.externalToolRejection(consentPlatform, id) ?: return true
             if (explainedDiscoveryBlocks.add(id)) {
@@ -467,7 +485,9 @@ class AgentToolResolver @Inject constructor(
         }
         val voiceCatalogue = if (chatToolConfig?.voiceResponsePolicy != null && userMessage != null) voiceCatalogues[userMessage.chatId to profileUid]?.takeIf { it.current() } else null
         val bindings = eligibleBindings(profileUid, featureSettings, chatToolConfig, allowRemoteMcp, ::discoveryAllowed)
-        resolveExplicitBindings(bindings, resolved, featureSettings, profileUid, userMessage, disableRemote, disableLocal, allowDeviceLocation)
+        // A legacy explicit binding must never restore a saved credential on a free route.
+        val explicit = if (temporaryGitHub) bindings.filterNot { it.binding.toolName == BuiltInAgentTool.GITHUB } else bindings
+        resolveExplicitBindings(explicit, resolved, featureSettings, profileUid, userMessage, disableRemote, disableLocal, allowDeviceLocation)
 
         val repositoryRead = if (allowRemoteMcp && chatToolConfig?.github == null && chatToolConfig?.allToolsDisabled != true && platform?.enabled == true) {
             GitHubMcpRepositoryRead.from(userMessage?.content.orEmpty())
@@ -1208,7 +1228,14 @@ class AgentToolResolver @Inject constructor(
             if (configuredNativeGitHubConnections.isEmpty() && chatToolConfig?.github == null) {
                 resolved += resolveGitHub(null, profileUid, userMessage)
             }
-            nativeGitHubConnections.forEach { connection -> resolved += resolveGitHub(connection, profileUid, userMessage, chatToolConfig?.github, requestedModel) }
+            val destination = platform?.copy(model = requestedModel ?: platform.model)
+            nativeGitHubConnections.forEach { connection ->
+                if (platform != null && destination != null && FreeGitHubAccess.applies(destination)) {
+                    resolved += resolveTemporaryGitHub(connection, platform, destination, userMessage?.chatId, chatToolConfig?.github)
+                } else {
+                    resolved += resolveGitHub(connection, profileUid, userMessage, chatToolConfig?.github, requestedModel)
+                }
+            }
         }
         if (featureSettings.isToolPluginEnabledForProfile(profileUid, ToolPluginId.WEB_SEARCH)) {
             // Baseline zero-config tools available out of the box to all models
@@ -1378,6 +1405,7 @@ class AgentToolResolver @Inject constructor(
     ): List<ResolvedAgentTool> {
         fun implicitlyPublic(tool: ResolvedAgentTool): Boolean {
             if (tool.requiresPrivateServiceConsent) return false
+            if (tool.nativeGitHub && tool.temporaryGitHub != null) return tool.temporaryGitHub.privateGrantId == null
             if (tool.nativeGitHub) return !tool.nativeGitHubAuthenticated
             if (tool.connectionUid == null) return !dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy.requiresPersonalPermission(tool.realToolName)
             // A remote schema or a tool named "web_search" is not a public-data grant.
@@ -1417,7 +1445,7 @@ class AgentToolResolver @Inject constructor(
                 !freeProfile ||
                     publicTool ||
                     consentPlatform != null &&
-                    freeModelToolConsentStore?.isGranted(consentPlatform, tool.connectionUid?.let { "$it:${tool.realToolName}" } ?: tool.realToolName, chatId) == true
+                    freeModelToolConsentStore?.isGranted(consentPlatform, tool.permissionId(), chatId) == true
             }
             .filterForToolPolicy("CHAT_TOOL_SELECTION") { tool ->
                 if (chatToolConfig == null) {
@@ -1528,7 +1556,7 @@ class AgentToolResolver @Inject constructor(
                 ) {
                     return@map resolved
                 }
-                val id = resolved.connectionUid?.let { "$it:${resolved.realToolName}" } ?: resolved.realToolName
+                val id = resolved.permissionId()
                 val permitted: suspend () -> Boolean = {
                     val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, settingRepository.getFeatureSettings(), chatToolConfig?.github) }
                     current != null &&
@@ -1542,7 +1570,7 @@ class AgentToolResolver @Inject constructor(
             }
             .mapNotNull { resolved ->
                 if (consentPlatform == null) return@mapNotNull resolved
-                val id = resolved.connectionUid?.let { "$it:${resolved.realToolName}" } ?: resolved.realToolName
+                val id = resolved.permissionId()
                 val control = resolved.realToolName in setOf("delegate_to_model", "read_recovery_context", "discover_tools")
                 val personal = !control && !implicitlyPublic(resolved)
                 val external = resolved.externalServiceId() != null
@@ -1894,6 +1922,80 @@ class AgentToolResolver @Inject constructor(
         throw cancelled
     } catch (_: IllegalArgumentException) {
         null
+    }
+
+    private suspend fun resolveTemporaryGitHub(
+        connection: ToolConnection,
+        profile: PlatformV2,
+        destination: PlatformV2,
+        chatId: Int?,
+        workspace: GitHubConversationContext?
+    ): List<ResolvedAgentTool> {
+        val auth = gitHubPublicAuth ?: return emptyList()
+        val uid = connection.connectionUid
+        if (!profile.enabled || !auth.canAuthorize(connection) || connection.secretRef == null) return emptyList()
+        if (workspace != null && (workspace.connectionUid != uid || !workspace.toolsAutomaticallyAllowed)) return emptyList()
+        val repository = workspace?.repository ?: gitHubWorkspaceStore?.get(uid) ?: return emptyList()
+        val identity = try {
+            auth.durableIdentity(uid)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val privateGrant = workspace?.takeIf {
+            it.mainProfileUid == destination.uid &&
+                chatId != null &&
+                chatId > 0 &&
+                dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProfile(destination)?.personalDataAllowed == true
+        }?.let { freeModelToolConsentStore?.grantFor(destination, FreeGitHubAccess.grantId(it), chatId) }
+            ?.takeIf { it.chatId == chatId && it.downstreamRecipients == setOf("tool-service:${it.toolId}") }
+        val scope = TemporaryGitHubAccess(privateGrant?.toolId)
+        val isolatedIdentity = GitHubRepositoryStateStore.digest(
+            "temporary-read-v1|$identity|${repository.fullName}|${destination.uid}|${destination.model}|${privateGrant?.issuedAt ?: "public"}"
+        )
+        suspend fun admitted(): Boolean {
+            val settings = settingRepository.getFeatureSettings()
+            val live = GitHubChatPolicy.features(settings, profile.uid, workspace)
+            val current = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == profile.uid } ?: return false
+            if (!current.enabled ||
+                current.disableAllTools ||
+                current.disableRemoteTools ||
+                !dev.chungjungsoo.gptmobile.data.agent.sameRecoveryDestination(profile, current) ||
+                !live.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.GITHUB) ||
+                !live.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.connection(uid)) ||
+                dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+            ) {
+                return false
+            }
+            if (workspace == null) {
+                if (gitHubWorkspaceStore?.get(uid) != repository) return false
+            } else {
+                val bound = chatId?.let { settings.conversationGitHub[it] } ?: return false
+                if (!bound.sameWorkspace(workspace) || !bound.toolsAutomaticallyAllowed) return false
+            }
+            if (privateGrant != null && freeModelToolConsentStore?.grantFor(destination, privateGrant.toolId, chatId) != privateGrant) return false
+            val selected = toolConnectionRepository.getConnection(uid) ?: return false
+            return selected.copy(updatedAt = connection.updatedAt, createdAt = connection.createdAt) == connection &&
+                auth.canAuthorize(selected) &&
+                auth.durableIdentity(uid) == identity
+        }
+        return TemporaryGitHubTool.operations.map { operation ->
+            val tool = TemporaryGitHubTool(operation, connection.alias, repository, privateGrant != null) { arguments ->
+                check(admitted())
+                auth.temporaryRead(connection, identity, arguments).also { check(admitted()) }
+            }
+            ResolvedAgentTool(
+                tool, uid, connection.name, operation, tool.definition.name,
+                canReuseResult = ::admitted,
+                nativeGitHub = true,
+                nativeGitHubAuthenticated = true,
+                authorizationIdentity = isolatedIdentity,
+                gitHubPlanningContext = dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext(uid, "__${connection.alias}", repository),
+                operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY,
+                temporaryGitHub = scope
+            )
+        }
     }
 
     private suspend fun resolveGitHub(connection: ToolConnection?, profileUid: String, userMessage: MessageV2?, workspaceContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, requestedModel: String? = null): ResolvedAgentTool {
@@ -2358,7 +2460,7 @@ class AgentToolResolver @Inject constructor(
     }
 
     private fun hasSelectedGitHubRepository(tools: List<ResolvedAgentTool>): Boolean =
-        tools.any { (it.tool as? GitHubTool)?.hasRepositoryContext == true }
+        tools.any { it.temporaryGitHub != null || (it.tool as? GitHubTool)?.hasRepositoryContext == true }
 
     private suspend fun githubCatalogTask(profileUid: String, userMessage: MessageV2?, selectedRepository: Boolean): String {
         val task = userMessage?.content.orEmpty()

@@ -60,6 +60,68 @@ verify `/health/ready`. Existing pending transactions expire after ten minutes;
 never retain old confidential secrets on phones. Rollback stops this service and
 retains the Android device-flow path. No gateway runtime files are modified.
 
+## Single-use GitHub reads for free models
+
+The native Android plugin uses `POST /v2/github/temporary-read` for connected
+free profiles. It supports repository status, commits, files and directories,
+issues and pull requests. It cannot edit, run workflows, send arbitrary URLs or
+execute GraphQL. It never falls back to a saved personal access token or the
+official GitHub MCP service for these reads. Anonymous public browsing without
+a configured account remains separate.
+
+### Enable the service
+
+1. Install the same project GitHub App on the selected repositories. For reads
+   alone, grant metadata, contents, issues and pull requests read access as
+   needed. Only user and organization installations are supported.
+2. Mount an **encrypted** RSA private key in PEM format (at least 2048 bits)
+   outside the checkout and web root. Limit file access to the service account.
+   Set `GITHUB_APP_PRIVATE_KEY_FILE` to its path and inject `GITHUB_APP_KEY_PASSWORD`
+   separately from a secret manager. Never put either secret in Android, a model
+   configuration, command history, an issue or a log. Disable body and header
+   capture, caching, request retries and exception-local collection at every
+   proxy, application monitor and tracing layer.
+3. Restart the broker. Confirm its HTTPS `/health/ready` reports the registered
+   client ID and `temporaryReads` is true. This verifies configuration only.
+   Removing the key setting and restarting disables the read endpoint.
+4. Build Android with `GITHUB_OAUTH_CLIENT_ID` matching the server client ID,
+   `GITHUB_AUTH_BROKER_ORIGIN` set to the project's HTTPS origin, and the
+   verified callback host configured below. Sign in through the project GitHub
+   App in Plugins & Tools and select an installed repository in GitHub chat.
+5. Test on a non-sensitive repository before rollout. Verify that a normal
+   file read succeeds, a credential-shaped synthetic fixture is withheld and
+   a private repo is denied without consent. Test revoking consent during a
+   read. Audit service status codes without recording request or response data.
+
+### Data and token lifetime
+
+Android retrieves the signed-in user's credential from its encrypted vault and
+sends it only to the configured project service for this operation. The service
+verifies the App and account with GitHub and checks repository access and
+visibility. It mints a GitHub App installation token for one repository and the
+required read permission, performs one GET and immediately calls
+`DELETE /installation/token`, including on failure. It retries transient cleanup
+once and withholds the result without confirmation. A lost mint response, crash
+or network outage can leave a token valid until GitHub's one-hour expiration.
+The service never persists that token. Each new read obtains a fresh one.
+
+Only bounded, checked fields are returned. The service scans complete files
+before line selection and blocks common secret paths and credential patterns.
+Android checks the response again. These filters cannot identify every secret.
+The model provider can retain any content sent to it, including private source
+code, and revocation cannot recall previously shared data.
+
+Public is the default. For a private repository, choose **Manage private GitHub
+reads** in a saved GitHub chat with a policy-eligible profile. Review the
+recipient and repository before allowing reads for up to 24 hours. Use the
+same control to revoke access sooner. The permission is specific to that
+conversation, profile, model, connection and repository. Changing the provider
+or its policy requires a new review. Other free routes remain public only.
+
+For the offline test suite run
+`python3 -m unittest authentication.test_installation_tokens authentication.test_temporary_reads`.
+The tests use synthetic credentials and simulated GitHub responses.
+
 ## Client contract
 
 1. Android generates an S256 verifier, a random client-session ID and a digest of

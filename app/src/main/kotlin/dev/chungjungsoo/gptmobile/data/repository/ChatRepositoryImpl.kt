@@ -5015,6 +5015,7 @@ class ChatRepositoryImpl(
         }
         var contextPlan = preparePrimaryDispatchInitialContext()
         suspend fun preparePrimaryDispatchRepositoryEvidence() {
+            if (dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess.applies(platform)) return
             if (repositoryTask && chatToolConfig?.github != null && input.stage?.writerRequestPlan == null && !input.verificationOnlyRequested) {
                 val available = dev.chungjungsoo.gptmobile.data.context.PreparedContextBudget.optionalTokens(contextPlan, promptContextTokens, limits.outputTokens)
                 if (available >= 256) {
@@ -6777,6 +6778,10 @@ class ChatRepositoryImpl(
                 dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.instruction(task)
                     .takeIf(String::isNotBlank)?.let { append("\n").append(it) }
             }
+            if (dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess.applies(platform) && (workspace != null || resolvedTools.any { it.temporaryGitHub != null })) {
+                append("\nFor GitHub, use only the available read tools on the selected repository. Confirm access from live results. Never request credentials or claim edits.")
+                return@buildString
+            }
             if (workspace != null) {
                 val policy = if (minimalGitHub && compact) "" else dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.instruction(platform, workspace, compact = compact)
                 append(dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(workspace.promptContext(task, if (compact) minOf(contextTokens, 8192) else contextTokens) + policy))
@@ -7158,7 +7163,7 @@ class ChatRepositoryImpl(
                     if (retained == false && persistentEvidence) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
                     val preferences = settingRepository.getFeatureSettings().githubProfileOverrides[platform.uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile
                     try {
-                        githubContext?.let { engineeringMemory?.observe(it, user.chatId, value, preferences) }
+                        if (!dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess.applies(platform)) githubContext?.let { engineeringMemory?.observe(it, user.chatId, value, preferences) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -7546,7 +7551,7 @@ class ChatRepositoryImpl(
         tools: List<ResolvedAgentTool>,
         authority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
     ): dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageRecoveryMemory? {
-        if (user == null || engineeringMemory == null) return null
+        if (user == null || engineeringMemory == null || dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess.applies(platform)) return null
         val features = settingRepository.getFeatureSettings()
         val github = features.conversationGitHub[user.chatId] ?: return null
         if (github.mainProfileUid != platform.uid || github.connectionUid != taskScope.connectionUid || github.repository != taskScope.repository) return null
@@ -11727,15 +11732,19 @@ internal class ToolTraceSession(
 
     suspend fun start(call: ProviderEvent.ToolCall): ToolEvent {
         val resolved = toolsByName[call.name]
+        // The history query rebuilds source IDs as connection:tool. Record the exact
+        // private grant or the anonymous public category, keeping the operation in modelToolName.
+        val temporary = resolved?.temporaryGitHub
+        val publicRead = temporary != null && temporary.privateGrantId == null
         val event = recorder.startTool(
             runId = runId,
             sequence = sequence.getAndIncrement(),
             callId = call.callId,
-            toolName = resolved?.realToolName ?: call.name,
+            toolName = if (temporary != null) temporary.privateGrantId?.substringAfter(':') ?: "github" else resolved?.realToolName ?: call.name,
             modelToolName = call.name,
-            arguments = call.arguments,
-            connectionUid = resolved?.connectionUid,
-            connectionName = resolved?.connectionName,
+            arguments = if (temporary != null) JsonObject(emptyMap()) else call.arguments,
+            connectionUid = resolved?.connectionUid?.takeUnless { publicRead },
+            connectionName = resolved?.connectionName?.takeIf { temporary == null },
             startedAt = currentEpochSeconds()
         )
         pendingEventIds.getOrPut(call.callId, ::ArrayDeque).addLast(event.eventId)
@@ -11858,12 +11867,26 @@ internal class ToolTraceSession(
 
     suspend fun finish(call: ProviderEvent.ToolCall, result: AgentToolResult): ApiState.ToolCall? {
         val eventId = pendingEventIds[call.callId]?.removeFirstOrNull() ?: return null
+        // A bounded read can still contain private source. Keep it out of replay checkpoints,
+        // diagnostic arguments and error reports while preserving the consent labels.
+        val temporary = toolsByName[call.name]?.temporaryGitHub != null
+        val recorded = if (temporary) {
+            AgentToolResult(
+                result.callId,
+                ToolResultContent.Text(if (result.isError) "Temporary GitHub read failed." else "Temporary GitHub read completed."),
+                isError = result.isError,
+                dispatched = result.dispatched,
+                personalData = result.personalData
+            )
+        } else {
+            result
+        }
         recorder.finishTool(
             eventId = eventId,
-            result = result,
+            result = recorded,
             completedAt = currentEpochSeconds(),
-            error = result.errorMessage(),
-            observedCall = call
+            error = recorded.errorMessage(),
+            observedCall = call.takeUnless { temporary }
         )
         val sequence = sequences.remove(eventId) ?: return null
         return ApiState.ToolCall(sequence, result.measurement ?: ToolPayloadMetrics.measure(call.arguments.toString(), result.content), personalData = result.personalData)
@@ -11892,7 +11915,9 @@ internal fun delegatedCapabilityIntersection(parent: List<ResolvedAgentTool>, he
     for (catalog in listOf(parent, helper)) {
         require(catalog.groupBy { it.modelToolName }.values.none { rows -> rows.map { it.connectionUid to it.realToolName }.distinct().size > 1 }) { "Ambiguous child tool alias; select one connection owner before delegation." }
     }
-    val allowed = helper.map { it.connectionUid to it.realToolName }.toSet()
-    return parent.filter { (it.connectionUid to it.realToolName) in allowed && it.realToolName != "delegate_to_model" }
+    // A matching operation name must never lend the parent's GitHub credential or
+    // private repository consent to a different profile.
+    val allowed = helper.filter { it.temporaryGitHub == null }.map { it.connectionUid to it.realToolName }.toSet()
+    return parent.filter { it.temporaryGitHub == null && (it.connectionUid to it.realToolName) in allowed && it.realToolName != "delegate_to_model" }
         .distinctBy { it.modelToolName }
 }

@@ -9,10 +9,12 @@ import time
 from pathlib import Path
 
 from .github_broker import AuthorizationError, Broker, Config, github_exchange, https_origin
+from .installation_tokens import InstallationTokens
+from .temporary_reads import temporary_read
 from .ticket_broker import TicketBroker, TicketError
 
 
-def create_app(config: Config, exchange=github_exchange):
+def create_app(config: Config, exchange=github_exchange, *, installation_tokens=None):
     from fastapi import FastAPI, Request
     from fastapi.responses import JSONResponse, RedirectResponse
     from starlette.concurrency import run_in_threadpool
@@ -56,12 +58,18 @@ def create_app(config: Config, exchange=github_exchange):
             body.extend(chunk)
             if len(body) > 8192:
                 raise AuthorizationError("Authorization request exceeds its size limit")
+        def unique_fields(pairs):
+            result = dict(pairs)
+            if len(result) != len(pairs):
+                raise ValueError()
+            return result
+
         try:
-            result = json.loads(body)
+            result = json.loads(body, object_pairs_hook=unique_fields)
             if not isinstance(result, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in result.items()):
                 raise ValueError()
             return result
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, RecursionError):
             raise AuthorizationError("Invalid authorization request") from None
         finally:
             body[:] = b"\0" * len(body)
@@ -74,7 +82,14 @@ def create_app(config: Config, exchange=github_exchange):
     @app.get("/health/ready")
     async def ready():
         return {"service": "github-public-auth", "version": 2, "clientId": config.client_id, "pkce": "S256",
-                "gatewayRequired": False, "ticketRedemption": True, "appLinkUri": tickets.app_link}
+                "gatewayRequired": False, "temporaryReads": installation_tokens is not None, "ticketRedemption": True, "appLinkUri": tickets.app_link}
+
+    @app.post("/v2/github/temporary-read")
+    async def read_repository(request: Request):
+        if installation_tokens is None:
+            return JSONResponse({"error": "GITHUB_TEMPORARY_READS_DISABLED"}, status_code=503)
+        values = await arguments(request)
+        return await run_in_threadpool(temporary_read, installation_tokens, values)
 
     @app.post("/v2/github/oauth/start")
     async def ticket_start(request: Request):
@@ -125,6 +140,9 @@ def create_app(config: Config, exchange=github_exchange):
 
 
 def from_environment():
-    return create_app(Config(os.environ["GITHUB_APP_CLIENT_ID"], os.environ["GITHUB_APP_CLIENT_SECRET"],
-                             os.environ["GITHUB_APP_CALLBACK_URL"], os.environ["GITHUB_AUTH_PUBLIC_URL"],
-                             Path(os.environ["GITHUB_AUTH_STATE_DB"]), os.environ.get("GITHUB_ANDROID_APP_LINK_URL")))
+    config = Config(os.environ["GITHUB_APP_CLIENT_ID"], os.environ["GITHUB_APP_CLIENT_SECRET"],
+                    os.environ["GITHUB_APP_CALLBACK_URL"], os.environ["GITHUB_AUTH_PUBLIC_URL"],
+                    Path(os.environ["GITHUB_AUTH_STATE_DB"]), os.environ.get("GITHUB_ANDROID_APP_LINK_URL"))
+    key = os.environ.get("GITHUB_APP_PRIVATE_KEY_FILE")
+    tokens = InstallationTokens.from_secrets(config, Path(key), os.environ.get("GITHUB_APP_KEY_PASSWORD", "")) if key else None
+    return create_app(config, installation_tokens=tokens)

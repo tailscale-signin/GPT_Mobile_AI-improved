@@ -288,6 +288,15 @@
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
     },
     {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/TemporaryGitHubTool.kt",
+      "canonicalOwner": "GitHub read operation and selected native connection",
+      "capture": "Shared admission budget and ObservedTool record the client tool outcome. No credential or response body is a metric.",
+      "outcome": "Bounded verified read, undispatched argument rejection or generic access failure",
+      "probe": "TemporaryGitHubResolutionTest and TemporaryGitHubToolTest",
+      "configuration": "Project GitHub App, temporary read broker and selected repository. Private reads require a conversation grant.",
+      "upstreamAttempts": "Broker-internal GitHub requests and cleanup attempts are unavailable to client statistics."
+    },
+    {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/UnifiedMemoryTool.kt",
       "canonicalOwner": "ToolIdentity.of(realToolName, connectionUid); marketplace package instance retained",
       "capture": "ToolExecutionBudget after admission; ObservedTool records distinct child subjects under inherited collection policy and suppresses same-subject double wrapping",

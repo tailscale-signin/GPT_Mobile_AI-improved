@@ -16,7 +16,7 @@ internal fun ResolvedAgentTool.externalServiceId(): String? {
                 tool.definition.capabilities.any { it in setOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER) } ||
                 realToolName in setOf("web_search", "read_url", "news", "deep_research_search_papers", "deep_research_get_paper", "deep_research_read_paper", "deep_research_citations")
             )
-    return if (external) connectionUid?.let { "$it:$realToolName" } ?: realToolName else null
+    return if (external) permissionId() else null
 }
 
 /** Recheck after engineering memory hydration, using the same destinations as execution. */

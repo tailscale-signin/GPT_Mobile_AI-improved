@@ -47,6 +47,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.selectRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.snapshotLatestAssistantRevision
 import dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace
 import dev.chungjungsoo.gptmobile.data.github.GatewayOwnedTurnPolicy
+import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
+import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthConfiguration
 import dev.chungjungsoo.gptmobile.data.localmodel.LocalModelStatus
 import dev.chungjungsoo.gptmobile.data.model.AvailableChatTool
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
@@ -54,10 +57,15 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
+import dev.chungjungsoo.gptmobile.data.permissions.FreeGitHubAccess
+import dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy
+import dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy
+import dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence
 import dev.chungjungsoo.gptmobile.data.repository.AttachmentUploadCoordinator
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
@@ -109,6 +117,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
+
+/** The native connection toggle enables public reads. Private access has a separate repository grant. */
+internal fun requiresFreeToolConsent(id: String, source: String?): Boolean =
+    source != ToolConnectionType.GITHUB && FreeToolDataPolicy.requiresPersonalPermission(id)
 
 @HiltViewModel
 class ChatViewModel @Inject constructor(
@@ -352,7 +364,9 @@ class ChatViewModel @Inject constructor(
         val toolName: String,
         val profileSnapshot: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null,
         val chatId: Int? = null,
-        val dataCategory: dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory = dev.chungjungsoo.gptmobile.data.permissions.personalDataCategory(toolId)
+        val dataCategory: dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory = dev.chungjungsoo.gptmobile.data.permissions.personalDataCategory(toolId),
+        val githubWorkspace: GitHubConversationContext? = null,
+        val revokePrivateReads: Boolean = false
     )
     private val _pendingFreeToolConsent = MutableStateFlow<FreeToolConsentRequest?>(null)
     val pendingFreeToolConsent = _pendingFreeToolConsent.asStateFlow()
@@ -2969,7 +2983,7 @@ class ChatViewModel @Inject constructor(
         }
 
         val available = _availableChatTools.value.firstOrNull { it.id == toolId }
-        if (!dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy.requiresPersonalPermission(toolId)) {
+        if (!requiresFreeToolConsent(toolId, available?.source)) {
             _chatToolConfig.update { it.withToolEnabled(toolId) }
             return
         }
@@ -3000,19 +3014,77 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    internal fun reviewPrivateGitHubReads() {
+        val workspace = _chatToolConfig.value.github ?: return
+        val chatId = _chatRoom.value.id.takeIf { it > 0 && !_chatRoom.value.isTemporary } ?: return
+        val profile = _platformsInApp.value.singleOrNull { it.uid == workspace.mainProfileUid }?.let(::resolvePlatformModel) ?: return
+        if (ProviderPrivacyPolicy.forProfile(profile)?.personalDataAllowed != true || _pendingFreeToolConsent.value != null) return
+        val id = FreeGitHubAccess.grantId(workspace)
+        viewModelScope.launch {
+            try {
+                val granted = withContext(Dispatchers.IO) { freeModelToolConsentStore.grantFor(profile, id, chatId)?.chatId == chatId }
+                if (_chatRoom.value.id != chatId || _chatToolConfig.value.github?.sameWorkspace(workspace) != true) return@launch
+                _pendingFreeToolConsent.compareAndSet(
+                    null,
+                    FreeToolConsentRequest(profile.uid, profile.name, id, workspace.repository.fullName, profile, chatId, githubWorkspace = workspace, revokePrivateReads = granted)
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Could not check private GitHub permissions. Review them in Plugins & Tools."
+            }
+        }
+    }
+
+    private suspend fun validatePrivateGitHubGrant(request: FreeToolConsentRequest, current: PlatformV2) {
+        val workspace = requireNotNull(request.githubWorkspace)
+        val chatId = requireNotNull(request.chatId)
+        val settings = settingRepository.getFeatureSettings()
+        val connection = toolConnectionRepository.getConnection(workspace.connectionUid)
+        val project = GitHubPublicAuthConfiguration.project()
+        check(
+            project.configured &&
+                connection?.type == ToolConnectionType.GITHUB &&
+                connection.authType == "OAUTH" &&
+                connection.oauthClientId == project.clientId &&
+                connection.secretRef != null &&
+                GitHubApiOrigins.fromEndpoint(connection.endpointUrl) == GitHubApiOrigins.GITHUB_COM
+        ) { "Sign in with the project GitHub App in Plugins & Tools to use private reads." }
+        check(
+            chatId > 0 &&
+                _chatRoom.value.id == chatId &&
+                !_chatRoom.value.isTemporary &&
+                current.uid == workspace.mainProfileUid &&
+                current.uid in _activePlatformUids.value &&
+                current.uid !in _disabledPlatformUids.value &&
+                _platformsInApp.value.singleOrNull { it.uid == current.uid }?.let(::resolvePlatformModel)?.model == current.model &&
+                !current.disableRemoteTools &&
+                ProviderPrivacyPolicy.forProfile(current)?.personalDataAllowed == true &&
+                request.toolId == FreeGitHubAccess.grantId(workspace) &&
+                _chatToolConfig.value.github?.let { it.sameWorkspace(workspace) && it.toolsAutomaticallyAllowed } == true &&
+                settings.conversationGitHub[chatId]?.let { it.sameWorkspace(workspace) && it.toolsAutomaticallyAllowed } == true &&
+                settings.isToolPluginEnabledForProfile(current.uid, ToolPluginId.GITHUB) &&
+                settings.isToolPluginEnabledForProfile(current.uid, ToolPluginId.connection(workspace.connectionUid)) &&
+                _chatToolConfig.value.isToolEnabled(listOf("github", workspace.connectionUid, "${workspace.connectionUid}:github"))
+        ) { "Check the selected repository, profile and GitHub tool settings before allowing private reads." }
+    }
+
     fun confirmFreeToolConsent(rememberForProfile: Boolean = false) = confirmFreeToolConsent(dev.chungjungsoo.gptmobile.data.permissions.PersonalDataGrantOptions(rememberForProfile = rememberForProfile))
 
     fun confirmFreeToolConsent(options: dev.chungjungsoo.gptmobile.data.permissions.PersonalDataGrantOptions) {
         val request = _pendingFreeToolConsent.value ?: return
+        val privateReads = FreeGitHubAccess.isGrant(request.toolId)
+        if (privateReads != (request.githubWorkspace != null) || privateReads && options.rememberForProfile) return
         viewModelScope.launch {
             val captured = request.profileSnapshot ?: return@launch
             val current = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == request.profileUid }?.let(::resolvePlatformModel)
             if (_pendingFreeToolConsent.value != request ||
                 current == null ||
                 !current.enabled ||
-                current.disableAllTools ||
+                (current.disableAllTools && !request.revokePrivateReads) ||
                 current.uid !in _activePlatformUids.value ||
                 request.chatId != _chatRoom.value.id ||
+                (request.githubWorkspace != null && _chatToolConfig.value.github?.sameWorkspace(request.githubWorkspace) != true) ||
                 !dev.chungjungsoo.gptmobile.data.agent.sameRecoveryDestination(captured, current) ||
                 dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.scope(current) != dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.scope(captured)
             ) {
@@ -3020,8 +3092,21 @@ class ChatViewModel @Inject constructor(
                 _attachmentNotice.value = "The profile or conversation changed. Review the tool permission again."
                 return@launch
             }
+            if (privateReads && request.revokePrivateReads) {
+                val key = freeModelToolConsentStore.grantKey(current, request.toolId, requireNotNull(request.chatId))
+                val revocation = ToolGrantPersistence.prepareGrantRevocation(null, freeModelToolConsentStore, key, freeModel = true)
+                _pendingFreeToolConsent.value = null
+                _attachmentNotice.value = try {
+                    revocation.commit()
+                    "Private GitHub reads are off for this chat."
+                } catch (_: Exception) {
+                    "Could not save the revocation. Check permissions in Plugins & Tools."
+                }
+                return@launch
+            }
             runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (privateReads) validatePrivateGitHubGrant(request, current)
                     check(_pendingFreeToolConsent.value == request) { "The sharing request was dismissed." }
                     val category = dev.chungjungsoo.gptmobile.data.permissions.personalDataCategory(request.toolId)
                     freeModelToolConsentStore.grant(
@@ -3030,15 +3115,23 @@ class ChatViewModel @Inject constructor(
                         chatId = request.chatId.takeUnless { options.rememberForProfile },
                         expiresAt = System.currentTimeMillis() + (if (options.rememberForProfile) 30L else 1L) * 24 * 60 * 60_000L,
                         categories = if (category == dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory.PRECISE_LOCATION && !options.preciseLocation) setOf(dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory.COARSE_LOCATION) else dev.chungjungsoo.gptmobile.data.permissions.personalDataCategories(request.toolId),
-                        healthRangeDays = options.healthRangeDays.takeIf { category == dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory.HEALTH }
+                        healthRangeDays = options.healthRangeDays.takeIf { category == dev.chungjungsoo.gptmobile.data.permissions.PersonalDataCategory.HEALTH },
+                        downstreamRecipients = if (privateReads) setOf("tool-service:${request.toolId}") else emptySet()
                     )
                 }
             }.onSuccess {
                 if (_pendingFreeToolConsent.value != request) return@onSuccess
                 _pendingFreeToolConsent.value = null
-                if (unlockingAllTools) enableAllChatTools() else toggleChatTool(request.toolId)
+                if (privateReads) {
+                    _attachmentNotice.value = "Private GitHub reads allowed for this chat for 24 hours."
+                } else if (unlockingAllTools) {
+                    enableAllChatTools()
+                } else {
+                    toggleChatTool(request.toolId)
+                }
             }.onFailure {
-                _attachmentNotice.value = "Could not save this tool permission."
+                if (it is CancellationException) throw it
+                _attachmentNotice.value = if (privateReads) "Check the selected repository and GitHub tools. Private reads require sign-in with the project GitHub App in Plugins & Tools." else "Could not save this tool permission."
             }
         }
     }
@@ -3410,7 +3503,7 @@ class ChatViewModel @Inject constructor(
             val profiles = settingRepository.fetchPlatformV2s().map(::resolvePlatformModel).filter {
                 it.uid in _activePlatformUids.value && (it.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.FREE || dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProfile(it) != null) && !it.disableAllTools
             }
-            for (tool in _availableChatTools.value.filter { dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy.requiresPersonalPermission(it.id) }) {
+            for (tool in _availableChatTools.value.filter { requiresFreeToolConsent(it.id, it.source) }) {
                 val profile = profiles.firstOrNull { dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProfile(it)?.personalDataAllowed == true && !freeModelToolConsentStore.isGranted(it, tool.id, _chatRoom.value.id) }
                 if (profile != null) {
                     unlockingAllTools = true
@@ -3421,7 +3514,7 @@ class ChatViewModel @Inject constructor(
             unlockingAllTools = false
             _chatToolConfig.update { config ->
                 val allowed = _availableChatTools.value.filter { tool ->
-                    !dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy.requiresPersonalPermission(tool.id) ||
+                    !requiresFreeToolConsent(tool.id, tool.source) ||
                         profiles.all { freeModelToolConsentStore.isGranted(it, tool.id, _chatRoom.value.id) }
                 }.mapTo(hashSetOf()) { it.id }
                 config.copy(disabledToolIds = _availableChatTools.value.map { it.id }.toSet() - allowed, enabledToolIds = allowed, allToolsDisabled = false)
@@ -3479,7 +3572,7 @@ class ChatViewModel @Inject constructor(
                 if (freeProfiles.isNotEmpty()) {
                     val lockedMcpIds = (available + builtIn)
                         .filter { tool ->
-                            dev.chungjungsoo.gptmobile.data.permissions.FreeToolDataPolicy.requiresPersonalPermission(tool.id) &&
+                            requiresFreeToolConsent(tool.id, tool.source) &&
                                 freeProfiles.any { profile ->
                                     !freeModelToolConsentStore.isGranted(profile, tool.id, _chatRoom.value.id)
                                 }

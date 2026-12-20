@@ -1431,7 +1431,19 @@ private fun ChatScreenContent(
                 }
                 if (chatToolConfig.github != null) {
                     chatToolConfig.github?.let { github ->
-                        item(key = "gateway-engineering-jobs") { GatewayEngineeringPanel(chatRoom.id, github, appAllPlatforms.firstOrNull { it.uid == github.mainProfileUid }, debugMode = debugMode) }
+                        val profile = appAllPlatforms.firstOrNull { it.uid == github.mainProfileUid }
+                        if (chatRoom.id > 0 &&
+                            !chatRoom.isTemporary &&
+                            profile?.enabled == true &&
+                            dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProfile(profile)?.personalDataAllowed == true
+                        ) {
+                            item(key = "private-github-reads") {
+                                TextButton(onClick = chatViewModel::reviewPrivateGitHubReads, enabled = freeToolConsent == null) {
+                                    Text("Manage private GitHub reads")
+                                }
+                            }
+                        }
+                        item(key = "gateway-engineering-jobs") { GatewayEngineeringPanel(chatRoom.id, github, profile, debugMode = debugMode) }
                     }
                 }
                 if (pendingPrompts.isNotEmpty()) {

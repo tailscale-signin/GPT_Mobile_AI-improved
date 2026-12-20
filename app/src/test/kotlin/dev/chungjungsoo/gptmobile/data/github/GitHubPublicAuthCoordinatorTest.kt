@@ -25,6 +25,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubPublicAuthCoordinatorTest {
+    private val readArguments = mapOf("owner" to "coder", "repo" to "project", "action" to "get_repository")
+
     private class MemoryVault : SecretVault {
         private val values = ConcurrentHashMap<String, ByteArray>()
         override suspend fun put(secretRef: String, secret: ByteArray) {
@@ -116,6 +118,7 @@ class GitHubPublicAuthCoordinatorTest {
         var rotations = 0
         var deviceRotations = 0
         var requests = 0
+        var releaseRead: (String) -> Unit = {}
         var token = "ghu_first"
         var expiresIn = 28800
         var uncertainRefresh = false
@@ -126,6 +129,11 @@ class GitHubPublicAuthCoordinatorTest {
             MockEngine { request ->
                 requests++
                 val response = when {
+                    request.url.encodedPath == "/v2/github/temporary-read" -> {
+                        val body = (request.body as io.ktor.http.content.OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                        releaseRead(body)
+                        """{"revoked":true,"visibility":"public","result":{"repository":"coder/project","action":"get_repository","name":"project"}}"""
+                    }
                     request.url.encodedPath.endsWith("/start") -> {
                         val verifier = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32))
                         val params = mapOf("client_id" to config.clientId, "redirect_uri" to "$origin/oauth/github/callback", "state" to state, "code_challenge" to GitHubPublicAuthClient.challenge(verifier), "code_challenge_method" to "S256", "scope" to "offline_access")
@@ -179,11 +187,79 @@ class GitHubPublicAuthCoordinatorTest {
             revokeGrants()
             revocations++
             activate()
-        })
+        }, GitHubTemporaryReadClient(configuration.brokerOrigin, http))
         fun validCallback() = "$callback?state=$state&ticket=${"t".repeat(43)}"
         override fun close() {
             http.close()
             GitHubSessionCaches.credentialReconnected("ghu_first")
+        }
+    }
+
+    @Test fun temporaryReadUsesOnlyTheCurrentVerifiedProjectAccountAndRefreshesBeforeDispatch() = runBlocking {
+        Fixture().use { f ->
+            val coordinator = f.coordinator()
+            coordinator.completeDevice(f.connection, f.config.clientId, GitHubOAuthCredential("ghu_first", "ghr_first", f.now + 1000, f.now + 100_000))
+            val identity = coordinator.durableIdentity("github")
+            val request = readArguments + mapOf("accountId" to "2", "userToken" to "ghu_other")
+            f.releaseRead = { body ->
+                assertEquals(
+                    buildJsonObject {
+                        put("owner", "coder")
+                        put("repo", "project")
+                        put("visibility", "public")
+                        put("action", "get_repository")
+                        put("accountId", "1")
+                        put("userToken", "ghu_rotated")
+                    },
+                    kotlinx.serialization.json.Json.parseToJsonElement(body)
+                )
+            }
+            val result = coordinator.temporaryRead(f.connection, identity, request)
+            assertEquals(
+                buildJsonObject {
+                    put("repository", "coder/project")
+                    put("action", "get_repository")
+                    put("name", "project")
+                },
+                result
+            )
+            assertEquals(1, f.deviceRotations)
+            assertEquals(2, f.requests)
+            assertEquals("ghu_rotated", f.vault.read("stored-access")?.decodeToString())
+        }
+    }
+
+    @Test fun temporaryReadRejectsWrongAccountClientHostTokenAndEditedConnectionBeforeDispatch() = runBlocking {
+        Fixture().use { f ->
+            val coordinator = f.coordinator()
+            coordinator.completeDevice(f.connection, f.config.clientId, GitHubOAuthCredential("ghu_first"))
+            val identity = coordinator.durableIdentity("github")
+            val original = f.connection
+            assertTrue(runCatching { coordinator.temporaryRead(original, "wrong", readArguments) }.isFailure)
+            for (changed in listOf(
+                original.copy(authType = "TOKEN"),
+                original.copy(oauthClientId = "Iv1.other"),
+                original.copy(endpointUrl = "https://enterprise.example.org"),
+                original.copy(toolPolicy = "DENY")
+            )) {
+                f.connection = changed
+                assertTrue(runCatching { coordinator.temporaryRead(original, identity, readArguments) }.isFailure)
+            }
+            f.connection = original
+            coordinator.completeDevice(f.connection, f.config.clientId, GitHubOAuthCredential("github_pat_fake"))
+            assertTrue(runCatching { coordinator.temporaryRead(f.connection, identity, readArguments) }.isFailure)
+            assertEquals(0, f.requests)
+        }
+    }
+
+    @Test fun temporaryReadDiscardsTheResultWhenPolicyChangesInFlight() = runBlocking {
+        Fixture().use { f ->
+            val coordinator = f.coordinator()
+            coordinator.completeDevice(f.connection, f.config.clientId, GitHubOAuthCredential("ghu_first"))
+            val identity = coordinator.durableIdentity("github")
+            f.releaseRead = { f.connection = f.connection.copy(toolPolicy = "DENY") }
+            assertTrue(runCatching { coordinator.temporaryRead(f.connection, identity, readArguments) }.isFailure)
+            assertEquals(1, f.requests)
         }
     }
 

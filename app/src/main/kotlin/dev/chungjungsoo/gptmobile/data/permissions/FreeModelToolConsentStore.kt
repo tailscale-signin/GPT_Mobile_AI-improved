@@ -66,7 +66,8 @@ class FreeModelToolConsentStore @Inject constructor(
                         grant.recipients == policy.recipients &&
                         grant.categories.isNotEmpty() &&
                         personalDataCategories(toolId).containsAll(grant.categories) &&
-                        (grant.chatId == null || grant.chatId == chatId)
+                        (grant.chatId == null || grant.chatId == chatId) &&
+                        (!FreeGitHubAccess.isGrant(toolId) || grant.chatId != null && grant.downstreamRecipients == setOf("tool-service:$toolId"))
                 }
         }
         return granted?.takeIf { revocations.current(snapshot) }
@@ -82,7 +83,13 @@ class FreeModelToolConsentStore @Inject constructor(
             val now = System.currentTimeMillis()
             require(expiresAt > now && expiresAt - now <= (if (chatId == null) 30L else 1L) * 24 * 60 * 60_000L) { "Conversation permission lasts at most 24 hours; profile permission lasts at most 30 days." }
             require(categories.isNotEmpty() && personalDataCategories(toolId).containsAll(categories)) { "The selected categories do not match this tool." }
-            require(downstreamRecipients.isEmpty() || personalDataCategory(toolId) == PersonalDataCategory.PRECISE_LOCATION && downstreamRecipients == setOf(LOCATION_MAP_RECIPIENT)) { "A downstream recipient must be explicitly supported by this tool." }
+            if (FreeGitHubAccess.isGrant(toolId)) {
+                require(chatId != null && downstreamRecipients == setOf("tool-service:$toolId")) {
+                    "Private GitHub access requires review of this conversation and repository."
+                }
+            } else {
+                require(downstreamRecipients.isEmpty() || personalDataCategory(toolId) == PersonalDataCategory.PRECISE_LOCATION && downstreamRecipients == setOf(LOCATION_MAP_RECIPIENT)) { "A downstream recipient must be explicitly supported by this tool." }
+            }
             val allowedCategories = if (PersonalDataCategory.PRECISE_LOCATION in categories) categories + PersonalDataCategory.COARSE_LOCATION else categories
             val grant = PersonalDataGrant(
                 profileUid = profile.uid, destinationScope = ProviderPrivacyPolicy.scope(profile),
@@ -97,7 +104,7 @@ class FreeModelToolConsentStore @Inject constructor(
         }
     }
 
-    private fun grantKey(profile: PlatformV2, toolId: String, chatId: Int?) = "grant:" + key(scope(profile) + "|chat=" + (chatId ?: "profile"), toolId)
+    internal fun grantKey(profile: PlatformV2, toolId: String, chatId: Int?) = "grant:" + key(scope(profile) + "|chat=" + (chatId ?: "profile"), toolId)
 
     fun isGranted(profileUid: String, toolId: String): Boolean {
         val snapshot = revocations.snapshot(scopes(profileUid, toolId, key(profileUid, toolId))) ?: return false

@@ -453,6 +453,63 @@ class AdaptiveQualificationTest(unittest.TestCase):
         lookup['reuseRunId'] = original
         self.assertTrue(self.assess()['passed'])
 
+    def test_numeric_receipts_and_permission_require_exact_types(self):
+        for warm in (False, True):
+            workload = 'lookup' if warm else 'direct'
+            receipt = self.event('PRO', workload, warm=warm)['searchEffort']
+            initial = self.event('PRO', workload, 'INPUT_PERSISTED', warm=warm)['searchEffort']
+            cell_name = 'warmLookup' if warm else 'cold'
+            for owner, field, value, gate in (
+                    (initial, 'allowed', 1, 'changed_permission'),
+                    (initial, 'engineLimit', float(LIMITS['PRO']), 'policy_mismatch'),
+                    (receipt, 'outputTarget', float(OUTPUTS['PRO']), 'policy_mismatch'),
+                    (receipt, 'acceptedWorkingContext', float(WINDOWS['PRO']),
+                     'warm_provider_receipt_missing_or_mismatched' if warm else 'context_disagreement')):
+                with self.subTest(warm=warm, field=field):
+                    previous = owner[field]
+                    owner[field] = value
+                    report = self.assess()
+                    self.assertFalse(report['passed'])
+                    self.assertIn(gate, report['violations'])
+                    cell = report['ip39'][cell_name]['PRO']
+                    if not warm:
+                        cell = cell[workload]
+                    self.assertEqual(29, cell['completed'])
+                    self.assertEqual(1, cell['measuredFailures'])
+                    owner[field] = previous
+        receipt = self.event('INSTANT', 'direct')['searchEffort']
+        receipt['pageLimit'] = True
+        self.assertIn('policy_mismatch', self.assess()['violations'])
+        receipt['pageLimit'] = PAGES['INSTANT']
+        evidence = self.event('PRO', 'complex')['searchEffort']['evidence']
+        for field in ('publisherCount', 'requiredPageReads'):
+            previous = evidence[field]
+            evidence[field] = float(previous)
+            report = self.assess()
+            self.assertIn('insufficient_pro_evidence', report['violations'])
+            self.assertEqual(29, report['ip39']['cold']['PRO']['complex']['completed'])
+            evidence[field] = previous
+        self.assertTrue(self.assess()['passed'])
+
+    def test_type_conflicting_event_copies_cannot_qualify_metrics(self):
+        for warm in (False, True):
+            workload = 'lookup' if warm else 'direct'
+            original = self.event('PRO', workload, warm=warm)
+            for field, value in (('allowed', 1), ('engineLimit', float(LIMITS['PRO']))):
+                duplicate = dict(original, searchEffort=dict(original['searchEffort'], **{field: value}))
+                for position in (0, len(self.events)):
+                    with self.subTest(warm=warm, field=field, position=position):
+                        self.events.insert(position, duplicate)
+                        report = self.assess()
+                        self.assertFalse(report['passed'])
+                        self.assertIn('conflicting_event', report['violations'])
+                        cell = report['ip39']['warmLookup']['PRO'] if warm else report['ip39']['cold']['PRO'][workload]
+                        self.assertEqual(29, cell['completed'])
+                        self.assertEqual(1, cell['unobserved'])
+                        self.assertEqual(0, cell['measuredFailures'])
+                        self.events.pop(position)
+        self.assertTrue(self.assess()['passed'])
+
     def test_dispatch_and_policy_gates(self):
         self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
         self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096

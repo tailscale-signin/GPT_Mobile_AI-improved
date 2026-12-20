@@ -53,6 +53,17 @@ def whole(x):
     return type(x) is int and x >= 0
 
 
+def exact_count(value, expected):
+    return whole(value) and value == expected
+
+
+def same_event(a, b):
+    # Python equality conflates booleans, integers and integral floats.
+    # Compare canonical JSON, retaining the receipt's actual field types.
+    return (json.dumps(a, sort_keys=True, separators=(',', ':')) ==
+            json.dumps(b, sort_keys=True, separators=(',', ':')))
+
+
 def timing_statistics(samples, planned):
     """Keep failed durations separate from successful-answer latency.
 
@@ -169,7 +180,7 @@ def assess(manifest, events):
         if e.get('runId') and e.get('eventId') and e.get('processSession'):
             bucket = groups[e['runId']]
             key = (e['processSession'], e['eventId'])
-            if key in bucket and bucket[key] != e:
+            if key in bucket and not same_event(bucket[key], e):
                 errors.append('conflicting_event')
                 conflicting_runs.add(e['runId'])
             else:
@@ -218,11 +229,14 @@ def assess(manifest, events):
         actual = one('CACHE_OBSERVATION', True)['searchEffort']
         end = one('RUN_TERMINAL')
         for policy in (start['searchEffort'], actual):
-            if (policy.get('effort') != level or policy.get('workingContextTarget') != WINDOWS[level]
-                    or policy.get('resultLimit') != RESULTS[level] or policy.get('outputTarget') != OUTPUTS[level]
-                    or policy.get('engineLimit') != LIMITS[level] or policy.get('pageLimit') != PAGES[level]):
+            limits = (('workingContextTarget', WINDOWS[level]), ('resultLimit', RESULTS[level]),
+                      ('outputTarget', OUTPUTS[level]), ('engineLimit', LIMITS[level]),
+                      ('pageLimit', PAGES[level]))
+            if (policy.get('effort') != level or
+                    any(not exact_count(policy.get(key), expected) for key, expected in limits)):
                 errors.append('policy_mismatch')
-        if type(actual.get('allowed')) is not bool or actual['allowed'] != start['searchEffort'].get('allowed'):
+        if (type(start['searchEffort'].get('allowed')) is not bool or
+                type(actual.get('allowed')) is not bool or actual['allowed'] != start['searchEffort']['allowed']):
             errors.append('changed_permission')
         if any(not whole(actual.get(k)) for k in ('physicalDispatches', 'pageAttempts', 'engineAttempts',
                                                    'dispatchUnknown', 'logicalQueries', 'cacheHits')):
@@ -284,7 +298,7 @@ def assess(manifest, events):
                 errors.append('unconfirmed_trial_order')
             # Even a failed or overlapping trial occupies its observed interval.
             last = max(last, settled)
-            if actual.get('acceptedWorkingContext') != row.get('contextLimit'):
+            if not exact_count(actual.get('acceptedWorkingContext'), row.get('contextLimit')):
                 errors.append('context_disagreement')
             if actual.get('answeredFromCache') is True:
                 errors.append('unexpected_cached_cold_answer')
@@ -303,8 +317,9 @@ def assess(manifest, events):
                   or not whole(evidence.get('sourceCount')) or not evidence['sourceCount']):
                 success = False
             if work == 'complex' and level == 'PRO':
-                if (pages < 2 or evidence.get('publisherCount', 0) < 2 or evidence.get('unresolvedReasons') != []
-                        or evidence.get('requiredPageReads', 0) < 2 or evidence.get('evidenceStatus') != 'EVIDENCE_READY_FOR_REVIEW'
+                publishers, required = evidence.get('publisherCount'), evidence.get('requiredPageReads')
+                if (pages < 2 or not whole(publishers) or publishers < 2 or evidence.get('unresolvedReasons') != []
+                        or not whole(required) or required < 2 or evidence.get('evidenceStatus') != 'EVIDENCE_READY_FOR_REVIEW'
                         or evidence.get('factualVerification') != 'NOT_ESTABLISHED_BY_ACQUISITION'):
                     errors.append('insufficient_pro_evidence')
             if type(row.get('correct')) is not bool:
@@ -325,7 +340,7 @@ def assess(manifest, events):
                 reused, delivered, warm_duration, when, warm_settled = read(row.get('reuseRunId'), level)
                 if delivered and reused.get('answeredFromCache') is not True and (
                         reused.get('providerRequestEffort') != level
-                        or reused.get('acceptedWorkingContext') != row.get('contextLimit')
+                        or not exact_count(reused.get('acceptedWorkingContext'), row.get('contextLimit'))
                         or not whole(reused.get('acceptedOutput')) or not reused['acceptedOutput']
                         or not whole(reused.get('generalToolLimit'))):
                     errors.append('warm_provider_receipt_missing_or_mismatched')

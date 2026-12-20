@@ -585,7 +585,9 @@ interface AgentPersistenceDao :
             run.gatewayJobId != null ||
             run.synthesisKey != null ||
             run.synthesisSnapshot != null
-        ) return false
+        ) {
+            return false
+        }
         val message = rawRecoveryMessage(run.assistantMessageId) ?: return false
         if (message.currentRunId != runId ||
             message.chatId != run.chatId ||
@@ -596,7 +598,9 @@ interface AgentPersistenceDao :
             message.combinedSources.isNotEmpty() ||
             message.timeline.any { it.type == AssistantTimelineItemType.TEXT && it.content.isNotBlank() } ||
             getChatRoom(run.chatId)?.isArchived != false
-        ) return false
+        ) {
+            return false
+        }
         val report = dev.chungjungsoo.gptmobile.data.agent.interruptedConversationReport(message.timeline)
         rawUpdateMessage(message.copy(content = report, timeline = message.timeline.appendChronologicalText(report)).withPersistedAnswerDelivery(runId, "INTERRUPTED"))
         return true

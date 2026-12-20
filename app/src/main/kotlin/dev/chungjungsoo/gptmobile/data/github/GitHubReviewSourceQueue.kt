@@ -64,6 +64,7 @@ internal object GitHubReviewSourceQueue {
     private val source = Regex("(?i)\\.(?:kt|kts|java|py|js|jsx|ts|tsx|go|rs|c|cc|cpp|h|swift|m|mm|rb|php|sh|sql)$")
     private val test = Regex("(?i)(?:^|/)(?:tests?|androidTest|testFixtures)(?:/|$)|(?:Test|Tests|Spec)\\.[a-z]+$|(?:^|/)test_[^/]+\\.[a-z]+$")
     private val hunk = Regex("(?m)^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@")
+
     /** A located production change is more useful than an unrelated file header. */
     internal fun reviewLocationPriority(row: JsonObject): Int {
         val path = row.text("filename")

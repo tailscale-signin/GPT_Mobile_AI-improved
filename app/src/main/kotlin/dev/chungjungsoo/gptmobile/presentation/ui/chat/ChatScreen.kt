@@ -3137,11 +3137,13 @@ internal fun ChatMessagePair(
                         onActionClick = onActionClick.takeIf { smartSuggestionsEnabled && !isSourceResponse }
                     )
                 }
-                if (isCombinedConversation && synthesisMessage != null && synthesisMessage.id > 0 &&
-                    combinedStatus != CombinedResponseStatus.GENERATING && combinedStatus != CombinedResponseStatus.PAUSED &&
+                if (isCombinedConversation &&
+                    synthesisMessage != null &&
+                    synthesisMessage.id > 0 &&
+                    combinedStatus != CombinedResponseStatus.GENERATING &&
+                    combinedStatus != CombinedResponseStatus.PAUSED &&
                     (assistantManifest != null || assistantContent.isNotBlank() && !isAssistantErrorMessage(assistantContent)) &&
-                    (combinedStatus == CombinedResponseStatus.COMPLETED || assistantManifest != null ||
-                        assistantTimeline.any { it.combinedQuality?.finalAssessment == true })
+                    (combinedStatus == CombinedResponseStatus.COMPLETED || assistantManifest != null || assistantTimeline.any { it.combinedQuality?.finalAssessment == true })
                 ) {
                     CombinedReplyRating(
                         message = synthesisMessage,

@@ -274,7 +274,8 @@ internal object GitHubClaimBatches {
         return (payload["requirements"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { requirement ->
             if (!requirement.string("text").startsWith("Recommendations are clearly labeled", true)) return@any false
             val indexes = coverage[requirement.string("id")] as? JsonArray ?: return@any false
-            indexes.isNotEmpty() && indexes.all { index ->
+            if (indexes.isEmpty()) return@any false
+            indexes.all { index ->
                 val position = (index as? JsonPrimitive)?.intOrNull ?: return@all false
                 val claim = claims.getOrNull(position) as? JsonObject ?: return@all false
                 claim.string("kind") !in setOf("recommendation", "not_measured")

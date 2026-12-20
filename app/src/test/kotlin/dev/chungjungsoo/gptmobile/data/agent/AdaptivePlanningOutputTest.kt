@@ -54,6 +54,24 @@ class AdaptivePlanningOutputTest {
         assertEquals(2, single.reviewPasses)
     }
 
+    @Test fun contextDependentResearchRetainsPlanning() {
+        for (task in listOf(
+            "Research this topic",
+            "Research my previous request",
+            "Research the same approach",
+            "Research it"
+        )) {
+            val accepted = policy(IntelligenceEffort.PRO, task = task)
+            assertTrue(task, accepted.planningEnabled)
+            assertFalse(task, "PRO_RESEARCH_PLAN_SKIPPED" in accepted.limitReasons)
+            assertEquals(task, 2048, accepted.outputFor(IntelligenceWorkflowSession.PLAN_ROLE))
+            assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+        }
+        val selfContained = policy(IntelligenceEffort.PRO, task = "Research Ottawa population")
+        assertFalse(selfContained.planningEnabled)
+        assertTrue("PRO_RESEARCH_PLAN_SKIPPED" in selfContained.limitReasons)
+    }
+
     @Test fun retainedPlansKeepOriginalAllocation() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE
         val fresh = policy(IntelligenceEffort.PRO)

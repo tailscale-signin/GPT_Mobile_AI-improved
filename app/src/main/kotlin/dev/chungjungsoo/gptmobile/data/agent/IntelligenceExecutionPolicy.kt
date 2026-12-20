@@ -284,6 +284,7 @@ internal class IntelligenceExecutionPolicy private constructor(
                 !material.containsMatchIn(task) &&
                 !additionalQuestion.containsMatchIn(task) &&
                 demand.objectives == 1 &&
+                !demand.ambiguous &&
                 !demand.analytical &&
                 !demand.explicitDepth
             // Freeze the decision in new policies. Older checkpoints retain their original limits.

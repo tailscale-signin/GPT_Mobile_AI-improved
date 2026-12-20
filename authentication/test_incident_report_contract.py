@@ -1251,7 +1251,14 @@ class IncidentReportContractTest(unittest.TestCase):
         source = (root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyProfileEligibility.kt").read_text(encoding="utf-8")
         enum = source.split("enum class Reason(", 1)[1].split("fun decision(", 1)[0]
         reasons = set(re.findall(r'^\s*([A-Z][A-Z_]+)\(', enum, re.MULTILINE))
-        self.assertEqual(reasons, PRIVACY_ELIGIBILITY_REASONS)
+        self.assertEqual(reasons, diagnostics.CURRENT_PRIVACY_ELIGIBILITY_REASONS)
+        legacy = {
+            "MANAGEMENT_KEY_MISSING", "GUARDRAIL_UNVERIFIED",
+            "GUARDRAIL_UPDATE_UNCONFIRMED", "GUARDRAIL_ASSIGNMENT_UNVERIFIED",
+        }
+        self.assertEqual(legacy, diagnostics.LEGACY_PRIVACY_ELIGIBILITY_REASONS)
+        self.assertTrue(reasons.isdisjoint(legacy))
+        self.assertEqual(reasons | legacy, PRIVACY_ELIGIBILITY_REASONS)
 
     def test_gateway_capability_evidence_roundtrips_without_changing_unknown_remote_outcome(self):
         observations = [(kind, None) for kind in GATEWAY_CAPABILITY_FAILURE_KINDS]

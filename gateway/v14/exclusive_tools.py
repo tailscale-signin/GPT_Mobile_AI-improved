@@ -7,10 +7,12 @@ The normal Gateway dispatcher retains schema, credential and action checks.
 import copy
 import json
 import os
+import re
 from contextvars import ContextVar
 
 from v14.execution_binding import ExecutionBindingError
 from v14.operations import MUTATION, operation_class
+from v14.gateway_automatic import automatic_enabled, web_enabled
 
 CAPABILITY = 'gptmobile.gateway.exclusive-tools.v3'
 round_catalog = ContextVar('exclusive_round_catalog', default=None)
@@ -42,9 +44,10 @@ def catalog(runtime):
     names = configured_names()
     from v14.web_intelligence import tool_definitions
     selected, bindings = {}, {}
-    # Explicit host opt-in grants Gateway-owned public web access. Bind it to
-    # the frozen exclusive contract just like other read tools.
-    if os.environ.get('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1':
+    # Expose installed public web tools on verified Gateway turns by default.
+    # An explicit opt-out always wins. Missing optional packs still allow chat.
+    if web_enabled() and (getattr(runtime, 'gateway_web_intelligence', None) is not None
+                          or os.getenv('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1'):
         if getattr(runtime, 'gateway_web_intelligence', None) is None:
             fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'Web Intelligence is unavailable.', 503)
         for name, definition in tool_definitions().items():
@@ -108,6 +111,33 @@ def require_dispatch_binding(name, definition, meta, configs):
         fail('EXCLUSIVE_TOOL_BINDING_CHANGED', 'The Gateway tool binding changed before dispatch.')
 
 
+def requested_web_call(messages, definitions, contract):
+    """Honor a direct crawl command before drafting. Ignore quoted or historical URLs."""
+    if not automatic_enabled() or not web_enabled() or not messages or messages[-1].get('role') != 'user':
+        return None
+    content = messages[-1].get('content')
+    if not isinstance(content, str):
+        return None
+    text = content.strip()
+    if len(text) > 8192:
+        return None
+    match = re.match(r"(?i)^(?:please\s+)?(crawl|read|open|summari[sz]e|extract)\s+(?:this\s+(?:page|url|site)\s*[:\-]?\s*)?(https://[^\s<>\"']+)", text)
+    if match:
+        link = match.group(2).rstrip('.,;!')
+        name, args = ('web_crawl', {'seeds': [link]}) if match.group(1).lower() == 'crawl' else ('web_read', {'url': link})
+    else:
+        query = re.fullmatch(r"(?i)(?:please\s+)?(?:search the web for|research online|web research:)\s+([^\r\n]{1,512})", text)
+        if not query or '://' in query[1]:
+            return None
+        name, args = 'web_research', {'query': query[1].strip()}
+    if name not in definitions:
+        return None
+    from v14.exclusive_contract import digest
+    return {'role': 'assistant', 'content': '', 'tool_calls': [{
+        'id': 'auto_' + digest([contract['hash'], name, args])[7:31], 'type': 'function',
+        'function': {'name': name, 'arguments': json.dumps(args, ensure_ascii=False)}}]}
+
+
 def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, progress):
     """Bounded model/tool cycle. Every tool is read-only and journaled before I/O.
 
@@ -117,6 +147,9 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
     from v14.exclusive_contract import digest, text_round_settings
     from v14.contracts import validate_arguments
     messages = copy.deepcopy(payload['messages'])
+    from v14.web_crawl_policy import LEVELS
+    sources_left, pages_left, requests_left, _, _ = LEVELS[contract['level']]
+    bytes_left = 128 * 1024**2
     count = 0
     round_limit, call_limit = LEVEL_LIMITS[contract['level']]
     for round_number in range(1, round_limit + 1):
@@ -137,15 +170,17 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             request['tool_choice'] = 'none'
         settings = text_round_settings(request)
         settings['client_tool_choice'] = 'auto' if definitions else 'none'
-        marker = round_catalog.set(definitions)
-        try:
-            status, result = runtime.v12_delegate_model_round(request, settings, progress, cancel, hard_cancel)
-        finally:
-            round_catalog.reset(marker)
-        if status != 200:
-            return status, result
-        choices = result.get('choices') or []
-        message = choices[0].get('message') if len(choices) == 1 else None
+        message = requested_web_call(messages, definitions, contract) if round_number == 1 else None
+        if message is None:
+            marker = round_catalog.set(definitions)
+            try:
+                status, result = runtime.v12_delegate_model_round(request, settings, progress, cancel, hard_cancel)
+            finally:
+                round_catalog.reset(marker)
+            if status != 200:
+                return status, result
+            choices = result.get('choices') or []
+            message = choices[0].get('message') if len(choices) == 1 else None
         if not isinstance(message, dict):
             fail('EXCLUSIVE_INVALID_RESPONSE', 'The model returned an invalid response.', 502)
         calls = message.get('tool_calls') or []
@@ -190,16 +225,46 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             # The installed dispatcher validates the full schema and connection
             # again and uses the existing durable action ledger.
             from v14.web_intelligence import OPERATIONS, WebError, tool_request, model_result
-            web = (os.environ.get('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1'
+            web = (web_enabled()
                    and name in OPERATIONS and bindings[name] == digest([
                        'web-intelligence-v1', definitions[name]]))
             if web:
                 try:
+                    web_request = tool_request(name, args)
+                    web_request.setdefault('options', {})['level'] = contract['level']
+                    acquiring = name in ('web_read', 'web_crawl', 'web_extract', 'web_research') and not args.get('jobId')
+                    if acquiring:
+                        if min(sources_left, pages_left, requests_left, bytes_left) <= 0:
+                            raise WebError('WEB_BUDGET_EXHAUSTED')
+                        # Each distinct link needs an independent resumable operation.
+                        # Multiple calls in the same turn share one acquisition budget.
+                        operation = digest([contract['hash'], name, args])
+                        options = web_request['options']
+                        if name in ('web_crawl', 'web_research'):
+                            options['maxPages'] = min(options.get('maxPages', pages_left), pages_left)
+                        options.update(maxSources=sources_left, maxPhysicalRequests=requests_left, maxBytes=bytes_left)
+                        web_request.update(rootRunId=operation, operationId=operation)
                     result = runtime.gateway_web_intelligence.execute(
-                        contract['principal'], tool_request(name, args),
+                        contract['principal'], web_request,
                         lambda: not authorized() or any(e is not None and e.is_set() for e in (cancel, hard_cancel)))
+                    if not authorized():
+                        fail('EXCLUSIVE_AUTHORITY_REVOKED', 'Gateway execution authority was revoked.', 403)
+                    receipt['source_count'] = len({p['evidenceId'] for p in result.get('results', [])
+                                                   if isinstance(p, dict) and p.get('evidenceId') and p.get('text')
+                                                   and not p.get('duplicateOf') and not p.get('nearDuplicateOf')})
+                    if acquiring:
+                        sources_left -= receipt['source_count']
+                        pages_left -= max(len(result.get('results', [])), result.get('attemptedPages', 0), 1)
+                        requests_left -= max(result.get('physicalRequests', 0), 1)
+                        bytes_left -= result.get('downloadedBytes', 0)
+                    receipt['web_job_id'] = result.get('jobId')
+                    receipt['web_state'] = result.get('state', 'observed')
+                    if name in ('web_read', 'web_crawl', 'web_extract', 'web_research') and not receipt['source_count']:
+                        receipt['web_state'] = 'no_evidence'
+                        result['limitation'] = 'No usable page was retrieved. Explain the limitation. Do not claim a successful read.'
                     result = model_result(result)
                 except WebError as error:
+                    receipt.update(web_state='failed', source_count=0)
                     result = {'error': {'code': error.code, 'retryable': error.retryable}}
             else:
                 marker = dispatch_binding.set((name, bindings[name]))

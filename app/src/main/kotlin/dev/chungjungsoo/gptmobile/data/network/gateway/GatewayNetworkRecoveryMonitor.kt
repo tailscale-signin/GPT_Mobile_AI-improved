@@ -7,13 +7,19 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRecoveryObserver
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
+import dev.chungjungsoo.gptmobile.data.github.forgetVerifiedGateway
+import dev.chungjungsoo.gptmobile.data.github.rememberVerifiedGateway
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,14 +42,15 @@ import kotlinx.coroutines.launch
  * replays the user's prompt or starts a second agent runtime.
  */
 @Singleton
-class GatewayNetworkRecoveryMonitor @Inject constructor(
+class GatewayNetworkRecoveryMonitor @Inject internal constructor(
     @param:ApplicationContext private val context: Context,
     private val agentRunCoordinator: AgentRunCoordinator,
     private val chatRepository: ChatRepository,
     private val settings: SettingRepository,
     private val researchArchive: dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveRepository,
     private val repositoryIndexes: dev.chungjungsoo.gptmobile.data.github.GatewayIndexSyncService,
-    private val engineering: GatewayEngineeringRepository
+    private val engineering: GatewayEngineeringRepository,
+    private val controls: Provider<GatewayControlRepository>
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val started = AtomicBoolean(false)
@@ -157,6 +164,23 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
             engineering.observationRequests.collect { engineeringRecovery.wake() }
         }
         scope.launch {
+            val automatic = settings.observeFeatureSettings().map { it.gatewayAutomatic }.distinctUntilChanged()
+            kotlinx.coroutines.flow.combine(routeChanges, AppForegroundTracker.visibility, automatic) { _, visible, enabled ->
+                visible && enabled && validatedNetwork != null
+            }.collectLatest { allowed ->
+                if (allowed) {
+                    kotlinx.coroutines.delay(500)
+                    try {
+                        refreshSavedOwners()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A locked vault or unavailable profile store can wait for the next foreground event.
+                    }
+                }
+            }
+        }
+        scope.launch {
             kotlinx.coroutines.flow.combine(routeAvailable, routeChanges) { available, revision -> available to revision }
                 .collectLatest { (available, _) ->
                     if (available) {
@@ -173,6 +197,31 @@ class GatewayNetworkRecoveryMonitor @Inject constructor(
                         }
                     }
                 }
+        }
+    }
+
+    /** A foreground launch or Wi-Fi change may recheck a saved owner, never initiate pairing. */
+    private suspend fun refreshSavedOwners() {
+        if (PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false) return
+        for (profile in settings.fetchPlatformV2s().filter(GatewayChatProfilePolicy::supportsConnection)) {
+            if (AppForegroundTracker.isBackgrounded || validatedNetwork == null || !settings.getFeatureSettings().gatewayAutomatic ||
+                PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false
+            ) return
+            val state = try {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { controls.get().refreshExistingOwner(profile) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            if (state.phase == GatewayControlPhase.REVOKED) {
+                settings.forgetVerifiedGateway(profile)
+                continue
+            }
+            val snapshot = state.snapshot ?: continue
+            if (state.writable && state.engineeringBindingConfirmed && canRememberGatewayOwner(profile.apiUrl, snapshot.principalId)) {
+                settings.rememberVerifiedGateway(profile, snapshot.installationId, snapshot.principalId)
+            }
         }
     }
 

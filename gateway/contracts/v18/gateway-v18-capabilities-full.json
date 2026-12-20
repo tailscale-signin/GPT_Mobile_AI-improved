@@ -73,7 +73,7 @@
   "controlSettings": {
     "enabled": false,
     "endpoint": null,
-    "pairing_required": true,
+    "pairing_required": false,
     "protocol": "controlSettings.v1"
   },
   "desktop": {
@@ -120,6 +120,7 @@
   "features": {
     "adaptive_llama_reasoning_effort": true,
     "all_github_toolsets_available": true,
+    "automatic_gateway_v1": true,
     "batchDependencies": true,
     "batchDurableReceipts": true,
     "boundedAdmission": true,
@@ -163,6 +164,7 @@
     "githubImmutableReadCache": true,
     "githubPerformanceMetrics": true,
     "hard_synthesis_v2": true,
+    "integrated_crawler_v1": true,
     "intelligentToolBatch": true,
     "job_catalog_v1": true,
     "job_result_polling": true,
@@ -194,6 +196,7 @@
     "pipelined_read_ahead": true,
     "prefetch_progress_events": true,
     "progressive_tool_expansion": true,
+    "queued_model_lifecycle_v1": true,
     "raw_completion_synthesis_fallback": true,
     "release_action_profile": true,
     "remote_continuation_phase_lock": true,
@@ -202,7 +205,6 @@
     "repo_structure_audit_profile": true,
     "repositoryCodeGraph": true,
     "resumable_job_event_sse": true,
-    "queued_model_lifecycle_v1": true,
     "retrieval_local_only": true,
     "root_job_continuity": true,
     "safe_read_transient_retry": false,

@@ -91,6 +91,10 @@ data class AppFeatureSettings(
     val githubCopilotConversations: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubCopilotConversationPreference> = emptyMap(),
     val githubCopilotDefaultsVersion: Int = 0,
     val conversationGateway: Map<Int, dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection> = emptyMap(),
+    /** New, supported work may use a verified owner. Missing on upgrade means enabled. */
+    val gatewayAutomatic: Boolean = true,
+    /** Endpoint-bound digests of owner identities verified by this phone. Never restored from a backup. */
+    val gatewayVerifiedConnections: Map<String, String> = emptyMap(),
     /** Opt-in exclusive execution, scoped to the saved Gateway connection. */
     val gatewayExclusiveConnections: Set<String> = emptySet(),
     /** A saved exclusive conversation retains its original connection after settings change. */

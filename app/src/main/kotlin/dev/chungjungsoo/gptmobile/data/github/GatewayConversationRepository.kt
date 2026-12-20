@@ -387,9 +387,9 @@ class GatewayConversationRepository @Inject constructor(
     suspend fun reserveOrdinaryTurn(chatId: Int, profileUid: String, endpoint: String, commandId: String, userMessageId: Int, assistantMessageId: Int, runId: String, selectedModel: String) {
         requireUnprotectedConversation(chatId)
         require(commandId.length in 1..128 && selectedModel.isNotBlank())
-        val route = jobs.originalRoute(profileUid, endpoint)
-        val scope = client.scope(route.config)
         val selection = settings.getFeatureSettings().conversationGateway[chatId]
+        val route = jobs.originalRoute(profileUid, endpoint, selection?.gatewayId, selection?.principalId)
+        val scope = client.scope(route.config)
         if (selection?.gatewayId != null || selection?.principalId != null) {
             val bound = requireNotNull(selection)
             check(
@@ -472,16 +472,16 @@ class GatewayConversationRepository @Inject constructor(
             ?: conversation?.let { GatewayScopeIdentity(it.gatewayId, it.principalId) }
             ?: error("The saved gateway installation and account are unverified. No Stop request was sent.")
         requireGatewayIdentity(expected.gatewayId, expected.principalId)
-        val route = jobs.originalRoute(submission.connectionProfileUid, submission.endpoint)
+        val route = jobs.originalRoute(submission.connectionProfileUid, submission.endpoint, expected.gatewayId, expected.principalId)
         val identity = client.identity(route.config)
-        check(identity == expected) { "The original gateway installation or account changed. No Stop request was sent." }
+        check(identity.gatewayId == expected.gatewayId && identity.principalId == expected.principalId) { "The original gateway installation or account changed. No Stop request was sent." }
         val profile = settings.fetchPlatformV2s().singleOrNull { it.uid == run.profileUid && it.enabled }
         check(profile != null && profile.compatibleType.name == run.providerSnapshot && GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile)) { "Restore the original gateway provider before confirming Stop." }
         check(dao.latestSubmissionForRun(run.runId) == submission) { "The active saved gateway command changed while Stop was being verified." }
         val current = database.agentRunDao().getById(run.runId)
         val message = dao.localMessage(run.assistantMessageId)
         check(current != null && current.gatewayJobId == run.gatewayJobId && current.gatewayBaseUrl == run.gatewayBaseUrl && current.ownershipFence == run.ownershipFence && message != null && message.chatId == run.chatId && message.currentRunId == run.runId && message.ownershipFence == run.ownershipFence) { "The original reply owner changed while Stop was being verified." }
-        check(jobs.originalRoute(submission.connectionProfileUid, submission.endpoint).config == route.config) { "The original gateway credentials changed before Stop." }
+        check(jobs.originalRoute(submission.connectionProfileUid, submission.endpoint, expected.gatewayId, expected.principalId).config == route.config) { "The original gateway credentials changed before Stop." }
         return route.config.withGatewayIdentity(identity)
     }
 
@@ -495,7 +495,7 @@ class GatewayConversationRepository @Inject constructor(
             if (!forceRefresh && !GatewayCommandReconciliation.due(pending)) continue
             if (canObserve?.invoke() == false) break
             val reservation = json.decodeFromString<GatewayOrdinaryReservation>(pending.payload)
-            val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint)
+            val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint, reservation.gatewayId, reservation.principalId)
             val receipt = pendingCommand(pending, route.config, reservation.gatewayId, reservation.principalId, "generation", forceRefresh) ?: continue
             acceptOrdinaryReceipt(pending, receipt)
         }
@@ -786,7 +786,7 @@ class GatewayConversationRepository @Inject constructor(
             if (!GatewayCommandReconciliation.due(pending)) continue
             if (canObserve?.invoke() == false) break
             val local = pending.conversationKey?.let { dao.conversation(it) } ?: continue
-            val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint)
+            val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint, local.gatewayId, local.principalId)
             val receipt = pendingCommand(pending, route.config, local.gatewayId, local.principalId, "engineering") ?: continue
             acceptInstruction(local, pending.commandId, receipt)
         }

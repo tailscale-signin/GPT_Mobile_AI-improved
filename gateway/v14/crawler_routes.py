@@ -14,6 +14,7 @@ from v14.crawler_contracts import CrawlerInferenceError, bounded_text, require
 from v14.crawler_inference import CrawlerInferenceService
 from v14.execution_binding import ExecutionBindingError
 from v14.state_lock import state_to_thread
+from v14.conversation_policy import verify_mutation_identity
 
 
 def install_crawler_routes(app, runtime, transaction, authorized):
@@ -50,6 +51,8 @@ def install_crawler_routes(app, runtime, transaction, authorized):
         require(value.local_admin or {'chat', 'tools'} <= value.scopes,
                 'Chat and tools access are required for crawler processing.', 'CRAWLER_PERMISSION_REVOKED', 403)
         require(authorized(value.id), 'Crawler permission was revoked.', 'CRAWLER_PERMISSION_REVOKED', 403)
+        if request.method == 'POST':
+            verify_mutation_identity(request.headers, value.id, lambda: runtime.gateway_conversations.gateway_id())
         return value.id
 
     async def body(request):
@@ -84,7 +87,7 @@ def install_crawler_routes(app, runtime, transaction, authorized):
     @app.get('/v1/gateway/crawler/capabilities')
     async def capabilities(request: Request):
         try:
-            principal(request)
+            await thread_call(principal, request)
             selected = await thread_call(current)
             return await thread_call(selected.capabilities)
         except (CrawlerInferenceError, OSError, ValueError) as error:
@@ -95,7 +98,7 @@ def install_crawler_routes(app, runtime, transaction, authorized):
     async def infer(request: Request):
         owner = operation = None
         try:
-            owner = principal(request)
+            owner = await thread_call(principal, request)
             selected = await thread_call(current)
             value = await body(request)
             if isinstance(value, dict) and isinstance(value.get('operationId'), str):
@@ -120,23 +123,23 @@ def install_crawler_routes(app, runtime, transaction, authorized):
     @app.get('/v1/gateway/crawler/inference/{operation_id}')
     async def status(operation_id: str, request: Request):
         try:
-            owner = principal(request)
+            owner = await thread_call(principal, request)
             selected = await thread_call(current)
             bounded_text(operation_id, 'operation ID')
             value = await thread_call(selected.ledger.status, owner, operation_id)
             return value['result'] if value['state'] == 'completed' else value
-        except CrawlerInferenceError as error:
+        except (CrawlerInferenceError, ExecutionBindingError) as error:
             return await failure(error)
 
     @app.post('/gateway/crawler/inference/{operation_id}/cancel')
     @app.post('/v1/gateway/crawler/inference/{operation_id}/cancel')
     async def cancel(operation_id: str, request: Request):
         try:
-            owner = principal(request)
+            owner = await thread_call(principal, request)
             selected = await thread_call(current)
             bounded_text(operation_id, 'operation ID')
             return await thread_call(selected.cancel, owner, operation_id)
-        except CrawlerInferenceError as error:
+        except (CrawlerInferenceError, ExecutionBindingError) as error:
             return await failure(error)
 
     return current

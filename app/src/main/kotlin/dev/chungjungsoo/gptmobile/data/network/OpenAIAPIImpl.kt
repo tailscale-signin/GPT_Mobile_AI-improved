@@ -18,8 +18,12 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.response.ResponsesStreamEvent
 import dev.chungjungsoo.gptmobile.data.dto.openai.response.UnknownEvent
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairedRequestSource
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayResponseMetadata
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayResponseMetadata
+import dev.chungjungsoo.gptmobile.data.network.gateway.ownerRequest
+import dev.chungjungsoo.gptmobile.data.network.gateway.requiresPairedGateway
+import dev.chungjungsoo.gptmobile.data.network.gateway.withConnection
 import dev.chungjungsoo.gptmobile.data.openrouter.account.recordOpenRouterReceipts
 import dev.chungjungsoo.gptmobile.util.applyPlatformStreamingTimeout
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -38,7 +42,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.File
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -54,12 +57,13 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-class OpenAIAPIImpl @Inject constructor(
+class OpenAIAPIImpl internal constructor(
     private val networkClient: NetworkClient,
-    private val openRouterReceipts: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptStore? = null
+    private val openRouterReceipts: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptStore? = null,
+    private val pairedRequests: GatewayPairedRequestSource? = null
 ) : OpenAIAPI {
     private val requestPreparation = ModelRequestPreparation(networkClient)
-    private val gatewayApi = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPIImpl(networkClient)
+    private val gatewayApi = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPIImpl(networkClient, pairedRequests = pairedRequests)
     private val gatewayControls = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlNegotiation(gatewayApi)
     private val gatewayRecovery = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTerminalRecovery(gatewayApi)
 
@@ -439,27 +443,34 @@ class OpenAIAPIImpl @Inject constructor(
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 gatewayRequest.beforeDispatch(config)
                 currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext]?.beforeDispatch(config)
-                gatewayRequest.armDispatch(config)
-                config.freeDiagnostics?.stage = "dispatch"
-                config.freeDiagnostics?.attempted()
-                dispatchStarted = true
-                val responseObserver = ProviderResponseObserver(physicalAttemptId = reasoningControlReceipt.physicalAttemptId).also { activeResponseObserver = it }
-                dispatchRetryGuard.dispatched()
-                requestDispatched = true
-                anyRequestDispatched = true
-                diagnosticHeaders = GatewayClientDiagnostics.requestHeaders(config, "chat", "POST")
-                dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobPollCoordinator.continuing(config)
-                networkClient.inferenceClient().preparePost(endpoint) {
-                    applyPlatformStreamingTimeout(timeoutSeconds, workerBudget, connectionTimeout)
-                    contentType(ContentType.Application.Json)
-                    setBody(admittedPayload)
-                    accept(if (preparedRequest.stream) ContentType.Text.EventStream else ContentType.Application.Json)
-                    config.token?.takeIf { it.isNotBlank() && (free == null || free.acceptsUserToken) }?.let { bearerAuth(it) }
-                    diagnosticHeaders.forEach { (key, value) -> header(key, value) }
-                    if (LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
-                }.execute { response ->
-                    dev.chungjungsoo.gptmobile.data.network.gateway.requireGatewayExclusiveReceipt(config, response.status.value) { response.headers[it] }
-                    readChatResponse(response, admittedPayload, reasoningControlReceipt, responseObserver, usageReceipt, gatewayRequest.commandId)
+                val paired = if (config.gatewayExclusiveLevel != null && config.requiresPairedGateway) {
+                    pairedRequests.ownerRequest(config, "POST", "/chat/completions", admittedPayload)
+                } else {
+                    null
+                }
+                paired.withConnection {
+                    gatewayRequest.armDispatch(config)
+                    config.freeDiagnostics?.stage = "dispatch"
+                    config.freeDiagnostics?.attempted()
+                    dispatchStarted = true
+                    val responseObserver = ProviderResponseObserver(physicalAttemptId = reasoningControlReceipt.physicalAttemptId).also { activeResponseObserver = it }
+                    dispatchRetryGuard.dispatched()
+                    requestDispatched = true
+                    anyRequestDispatched = true
+                    diagnosticHeaders = GatewayClientDiagnostics.requestHeaders(config, "chat", "POST")
+                    dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobPollCoordinator.continuing(config)
+                    (paired?.http ?: networkClient.inferenceClient()).preparePost(paired?.endpoint ?: endpoint) {
+                        applyPlatformStreamingTimeout(timeoutSeconds, workerBudget, connectionTimeout)
+                        contentType(ContentType.Application.Json)
+                        setBody(admittedPayload)
+                        accept(if (preparedRequest.stream) ContentType.Text.EventStream else ContentType.Application.Json)
+                        (paired?.token ?: config.token)?.takeIf { it.isNotBlank() && (free == null || free.acceptsUserToken) }?.let { bearerAuth(it) }
+                        (paired?.requestHeaders(diagnosticHeaders) ?: diagnosticHeaders).forEach { (key, value) -> header(key, value) }
+                        if (LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
+                    }.execute { response ->
+                        dev.chungjungsoo.gptmobile.data.network.gateway.requireGatewayExclusiveReceipt(config, response.status.value) { response.headers[it] }
+                        readChatResponse(response, admittedPayload, reasoningControlReceipt, responseObserver, usageReceipt, gatewayRequest.commandId)
+                    }
                 }
             } catch (error: Exception) {
                 GatewayClientDiagnostics.failed(config, diagnosticHeaders, error, "chat")
@@ -975,6 +986,7 @@ class OpenAIAPIImpl @Inject constructor(
                 effectiveConfig = ProviderConnectivityPreflight.withAvailability(config.apiUrl) {
                     gatewayControls.prepare(GatewayClientDiagnostics.withHeaders(effectiveConfig, request.model))
                 }
+                check(!effectiveConfig.requiresPairedGateway) { "This Gateway connection requires the chat completions protocol." }
                 endpoint = effectiveConfig.buildEndpoint("responses")
 
                 ResilientStreamingClient.executeWithRetry(

@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.network.OpenAIAPI
 import dev.chungjungsoo.gptmobile.data.network.OpenAIAPIImpl
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPIImpl
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlRepository
 import io.ktor.client.engine.okhttp.OkHttp
 import javax.inject.Singleton
 
@@ -28,7 +29,11 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOpenAIAPI(networkClient: NetworkClient, receipts: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptStore): OpenAIAPI = OpenAIAPIImpl(networkClient, receipts)
+    internal fun provideOpenAIAPI(
+        networkClient: NetworkClient,
+        receipts: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptStore,
+        control: GatewayControlRepository
+    ): OpenAIAPI = OpenAIAPIImpl(networkClient, receipts, control)
 
     @Provides
     @Singleton
@@ -44,5 +49,5 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideGatewayAPI(networkClient: NetworkClient): GatewayAPI = GatewayAPIImpl(networkClient)
+    internal fun provideGatewayAPI(networkClient: NetworkClient, control: GatewayControlRepository): GatewayAPI = GatewayAPIImpl(networkClient, pairedRequests = control)
 }

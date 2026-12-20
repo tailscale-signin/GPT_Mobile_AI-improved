@@ -131,7 +131,8 @@ class AgentToolResolver @Inject constructor(
     private val repositoryMaps: dev.chungjungsoo.gptmobile.data.github.RepositoryMapRepository? = null,
     private val universalToolRegistry: dev.chungjungsoo.gptmobile.data.agent.UniversalToolRegistry? = null,
     private val profileIntelligence: ProfileToolIntelligence? = null,
-    private val gatewayPublicationStore: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringStore>? = null
+    private val gatewayPublicationStore: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringStore>? = null,
+    private val gatewayWebClient: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebClient? = null
 ) {
     private class VoiceCatalogueScope(val epoch: Long, val network: Long, val connections: Set<String>) {
         @Volatile var schemaCosts: Map<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition, Int> = emptyMap()
@@ -1299,7 +1300,7 @@ class AgentToolResolver @Inject constructor(
         val crawlerSettings = features.crawlerIntelligenceFor(profileUid)
         val crawlerSelection = dev.chungjungsoo.gptmobile.data.crawl.CrawlerProfileResolver.resolve(crawlerSettings, crawlerProfiles, platform)
         val boundProfiles = listOfNotNull(crawlerSelection.worker, crawlerSelection.gateway) + crawlerProfiles.filter { it.uid == crawlerSettings.fallbackProfileUid }
-        val attached = dev.chungjungsoo.gptmobile.data.crawl.CrawlerIntegration.attach(context, scope, features, tools, crawlerProfiles, platform, networkClient) {
+        val attached = dev.chungjungsoo.gptmobile.data.crawl.CrawlerIntegration.attach(context, scope, features, tools, crawlerProfiles, platform, networkClient, gatewayWebClient, chat) {
             val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chat?.github)
             val currentProfiles = settingRepository.fetchPlatformV2s()
             currentProfiles.firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chat?.github) } == platform &&

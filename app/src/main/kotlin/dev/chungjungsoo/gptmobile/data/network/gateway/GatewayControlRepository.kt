@@ -145,6 +145,17 @@ internal class GatewayControlRepository @Inject constructor(
         return json.decodeFromString<GatewayControlSnapshot>(response.body).validate(binding.installationId, binding.principalId)
     }
 
+    /** Background reconnect only reads previously approved controls. Never claim a pending invitation here. */
+    suspend fun refreshExistingOwner(profile: PlatformV2): GatewayControlState? = mutex(profile.uid).withLock {
+        val binding = load(profile.uid) ?: return@withLock null
+        if (binding.originalEndpoint != original(profile) || binding.role != "owner" ||
+            !binding.engineeringBindingConfirmed || binding.revocationPending || binding.pending != null ||
+            pairing(profile.uid) != null || !canRememberGatewayOwner(profile.apiUrl, binding.principalId)
+        ) return@withLock null
+        refreshLocked(profile, binding)
+        states.value[profile.uid]
+    }
+
     suspend fun refresh(profile: PlatformV2) = mutex(profile.uid).withLock {
         val endpoint = original(profile)
         val binding = load(profile.uid)
@@ -158,9 +169,13 @@ internal class GatewayControlRepository @Inject constructor(
             publish(profile, GatewayControlPhase.UNPAIRED)
             return@withLock
         }
+        refreshLocked(profile, binding)
+    }
+
+    private suspend fun refreshLocked(profile: PlatformV2, binding: GatewayControlBinding) {
         if (binding.revoked) {
-            publish(profile, GatewayControlPhase.REVOKED, binding, "Access revoked. Pair this phone again on the PC.")
-            return@withLock
+            publish(profile, GatewayControlPhase.REVOKED, binding, "Access revoked. Ask the PC owner to allow this phone again.")
+            return
         }
         try {
             if (binding.pending != null) {
@@ -275,8 +290,14 @@ internal class GatewayControlRepository @Inject constructor(
         val proof = account?.deviceProof(parsed, publicKey) ?: parsed.code
         val pending = GatewayControlPairing(profile.uid, endpoint, parsed.endpoint, parsed.fingerprint, parsed.installationId, proof, parsed.expiresAt, alias, publicKey, gatewayPort = parsed.gatewayPort, privateAddress = privateAddress)
         savePairing(pending)
-        if (!privateAddress) publish(profile, GatewayControlPhase.PAIRING, previous, "Requesting owner confirmation on the selected PC…", deviceFingerprint = gatewayControlDigest(pending.publicKey))
+        if (!privateAddress) publish(profile, GatewayControlPhase.PAIRING, previous, "Requesting owner confirmation on the selected PC…", deviceFingerprint = approvalText(pending))
         finishLocked(profile, pending)
+    }
+
+    private fun approvalText(pending: GatewayControlPairing): String = if (pending.code.startsWith("ask_")) {
+        gatewayApprovalText(pending.installationId, pending.fingerprint, pending.code, pending.publicKey)
+    } else {
+        gatewayControlDigest(pending.publicKey)
     }
 
     private suspend fun claim(pending: GatewayControlPairing): GatewayControlPairing {
@@ -314,7 +335,12 @@ internal class GatewayControlRepository @Inject constructor(
             transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/pairing/finish", body)
         }
         if (response.status == 202) {
-            publish(profile, GatewayControlPhase.PAIRING, message = "Waiting for the PC to approve this device.", deviceFingerprint = gatewayControlDigest(pending.publicKey))
+            publish(profile, GatewayControlPhase.PAIRING, message = "Waiting for the PC to approve this device.", deviceFingerprint = approvalText(pending))
+            return
+        }
+        if (pending.code.startsWith("ask_") && response.status in setOf(400, 401, 403, 404, 409, 410)) {
+            vault.delete(pairingReference(profile.uid))
+            publish(profile, GatewayControlPhase.UNPAIRED, message = "The PC declined the request or it expired. Choose Connect to try again.")
             return
         }
         check(response.status == 200) { if (pending.privateAddress) "Gateway could not confirm this connection. Reconnect using the PC’s address." else "Pairing is unavailable or expired. Create a new link on the PC." }

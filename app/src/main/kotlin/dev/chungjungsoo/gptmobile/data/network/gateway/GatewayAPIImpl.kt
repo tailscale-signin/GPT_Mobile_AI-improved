@@ -25,7 +25,6 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.readLine
 import io.ktor.utils.io.readUTF8Line
 import java.util.WeakHashMap
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -46,9 +45,9 @@ import kotlinx.serialization.json.intOrNull
 
 class GatewayAPIImpl internal constructor(
     private val networkClient: NetworkClient,
-    private val jobPolls: GatewayJobPollCoordinator
+    private val jobPolls: GatewayJobPollCoordinator = GatewayJobPollCoordinator.forNetwork(networkClient),
+    private val pairedRequests: GatewayPairedRequestSource? = null
 ) : GatewayAPI {
-    @Inject constructor(networkClient: NetworkClient) : this(networkClient, GatewayJobPollCoordinator.forNetwork(networkClient))
     override suspend fun getCrawlerCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean): GatewayCrawlerCapabilities? = GatewayCrawlerClient(networkClient).capabilities(config)
     private data class CapabilityAttempt(val runtimeIdentity: String, val readRevision: Long, val value: GatewayCapabilities? = null)
     private val readSupervisor = synchronized(supervisors) {
@@ -76,7 +75,8 @@ class GatewayAPIImpl internal constructor(
         val networkEpoch = dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch
         val refresh = forceRefresh || resume != null
         val route = GatewayClientDiagnostics.routeIdentity(config)
-        val key = "$route|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|$networkEpoch"
+        val owner = if (config.gatewayOwnerControl || config.requiresPairedGateway) pairedRequests?.identity(config) else null
+        val key = "${gatewayJobObservationIdentity(config)}|$owner|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|$networkEpoch"
         val authority = "$key|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileUid.orEmpty())}"
         val attempt = try {
             readSupervisor.read(
@@ -117,6 +117,9 @@ class GatewayAPIImpl internal constructor(
             if (attempt.value == null) throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The saved Gateway request requires fresh capability evidence; no inference was sent.")
             resume.observedFresh(config, networkEpoch)
         }
+        if (attempt.value?.principalId?.startsWith("paired:") == true && owner == null) {
+            throw GatewayCapabilityDiscoveryException("GATEWAY_ACCOUNT_CHANGED: Confirm the original owner connection in Gateway settings.")
+        }
         return attempt.value
     }
 
@@ -131,23 +134,26 @@ class GatewayAPIImpl internal constructor(
         return try {
             val responseBody = LocalEndpointConnectionPolicy.probe(endpoint, networkClient::evictIdleConnections) {
                 gatewayClientExchange(config, "capabilities", safeRead = true) { requestHeaders ->
-                    networkClient.gatewayReadClient().prepareGet(endpoint) {
-                        config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                        requestHeaders.forEach { (key, value) -> header(key, value) }
-                        if (LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
-                        accept(ContentType.Application.Json)
-                        timeout {
-                            connectTimeoutMillis = CAPABILITY_CONNECT_TIMEOUT_MS
-                            requestTimeoutMillis = CAPABILITY_REQUEST_TIMEOUT_MS
-                            socketTimeoutMillis = CAPABILITY_REQUEST_TIMEOUT_MS
-                        }
-                    }.execute { response ->
-                        GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                        GatewaySurfacePolicy.shared.observe(GatewaySurfacePolicy.identity(config), GatewaySurfacePolicy.Surface.CAPABILITIES, response.status.value)
-                        when {
-                            response.status.value in setOf(404, 501) -> null
-                            response.status.isSuccess() -> response.boundedMetadata(256 * 1024)
-                            else -> throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected connection could not verify gateway controls (HTTP ${response.status.value}). Check the connection and retry; no model request was sent.", httpStatus = response.status.value)
+                    val paired = pairedRequests.ownerRequest(config, "GET", "/gateway/capabilities")
+                    paired.withConnection {
+                        (paired?.http ?: networkClient.gatewayReadClient()).prepareGet(paired?.endpoint ?: endpoint) {
+                            (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                            (paired?.requestHeaders(requestHeaders) ?: requestHeaders).forEach { (key, value) -> header(key, value) }
+                            if (LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
+                            accept(ContentType.Application.Json)
+                            timeout {
+                                connectTimeoutMillis = CAPABILITY_CONNECT_TIMEOUT_MS
+                                requestTimeoutMillis = CAPABILITY_REQUEST_TIMEOUT_MS
+                                socketTimeoutMillis = CAPABILITY_REQUEST_TIMEOUT_MS
+                            }
+                        }.execute { response ->
+                            GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                            GatewaySurfacePolicy.shared.observe(GatewaySurfacePolicy.identity(config), GatewaySurfacePolicy.Surface.CAPABILITIES, response.status.value)
+                            when {
+                                response.status.value in setOf(404, 501) -> null
+                                response.status.isSuccess() -> response.boundedMetadata(256 * 1024)
+                                else -> throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected connection could not verify gateway controls (HTTP ${response.status.value}). Check the connection and retry; no model request was sent.", httpStatus = response.status.value)
+                            }
                         }
                     }
                 }
@@ -231,49 +237,52 @@ class GatewayAPIImpl internal constructor(
         jobPolls.awaitReadPermission(identity, jobId)
         validateAuthority()
         gatewayClientExchange(config, "job", safeRead = true) { requestHeaders ->
-            networkClient().prepareGet(endpoint) {
-                applyPlatformStreamingTimeout(timeoutSeconds)
-                accept(ContentType.Text.EventStream)
-                config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                requestHeaders.forEach { (key, value) -> header(key, value) }
-            }.execute { response ->
-                validateAuthority()
-                GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                jobPolls.streamResponse(identity, jobId, response.headers[HttpHeaders.RetryAfter])
-                if (!response.status.isSuccess()) {
-                    throw GatewayEventReplayException("Gateway event replay failed with HTTP ${response.status.value}.")
-                }
-                jobPolls.streamState(identity, jobId, gatewayJobObservationEpoch(config), GatewayJobStreamState.ACTIVE)
-
-                val channel = response.bodyAsChannel()
-                var remainingCharacters = 1024 * 1024
-                var remainingLines = 1024
-                while (!channel.isClosedForRead) {
-                    @Suppress("DEPRECATION")
-                    val line = (if (boundedReplay) channel.readUTF8Line(64 * 1024) else channel.readLine()) ?: break
-                    if (boundedReplay) {
-                        remainingCharacters -= line.length + 1
-                        remainingLines--
-                        if (remainingCharacters < 0 || remainingLines < 0) throw GatewayEventReplayException("Gateway replay reached its bounded observation slice.")
-                    }
+            val paired = pairedRequests.ownerRequest(config, "GET", "/gateway/jobs/$jobId/events?after_sequence=${afterSequence.coerceAtLeast(0)}$generationQuery")
+            paired.withConnection {
+                (paired?.http ?: networkClient()).prepareGet(paired?.endpoint ?: endpoint) {
+                    applyPlatformStreamingTimeout(timeoutSeconds)
+                    accept(ContentType.Text.EventStream)
+                    (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                    (paired?.requestHeaders(requestHeaders) ?: requestHeaders).forEach { (key, value) -> header(key, value) }
+                }.execute { response ->
                     validateAuthority()
-                    if (line.startsWith(":")) {
-                        jobPolls.heartbeat(identity, jobId)
-                        continue
+                    GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                    jobPolls.streamResponse(identity, jobId, response.headers[HttpHeaders.RetryAfter])
+                    if (!response.status.isSuccess()) {
+                        throw GatewayEventReplayException("Gateway event replay failed with HTTP ${response.status.value}.")
                     }
-                    val data = SseUtils.extractSseData(line) ?: continue
-                    if (data == "[DONE]") break
+                    jobPolls.streamState(identity, jobId, gatewayJobObservationEpoch(config), GatewayJobStreamState.ACTIVE)
 
-                    val progress = try {
-                        json.decodeFromString<GatewayProgress>(data)
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (failure: Exception) {
-                        throw GatewayEventReplayException("Gateway returned an unreadable replay event.", failure)
+                    val channel = response.bodyAsChannel()
+                    var remainingCharacters = 1024 * 1024
+                    var remainingLines = 1024
+                    while (!channel.isClosedForRead) {
+                        @Suppress("DEPRECATION")
+                        val line = (if (boundedReplay) channel.readUTF8Line(64 * 1024) else channel.readLine()) ?: break
+                        if (boundedReplay) {
+                            remainingCharacters -= line.length + 1
+                            remainingLines--
+                            if (remainingCharacters < 0 || remainingLines < 0) throw GatewayEventReplayException("Gateway replay reached its bounded observation slice.")
+                        }
+                        validateAuthority()
+                        if (line.startsWith(":")) {
+                            jobPolls.heartbeat(identity, jobId)
+                            continue
+                        }
+                        val data = SseUtils.extractSseData(line) ?: continue
+                        if (data == "[DONE]") break
+
+                        val progress = try {
+                            json.decodeFromString<GatewayProgress>(data)
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (failure: Exception) {
+                            throw GatewayEventReplayException("Gateway returned an unreadable replay event.", failure)
+                        }
+                        if (!cursor.accept(progress)) continue
+                        jobPolls.observeProgress(identity, jobId, progress)
+                        emit(progress)
                     }
-                    if (!cursor.accept(progress)) continue
-                    jobPolls.observeProgress(identity, jobId, progress)
-                    emit(progress)
                 }
             }
         }
@@ -371,54 +380,57 @@ class GatewayAPIImpl internal constructor(
                 jobPolls.awaitReadPermission(gatewayJobObservationIdentity(config), jobId)
                 validateAuthority()
                 gatewayClientExchange(config, "job", safeRead = true) { requestHeaders ->
-                    networkClient.gatewayReadClient().prepareGet(endpoint) {
-                        config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                        requestHeaders.forEach { (key, value) -> header(key, value) }
-                        if (LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
-                        accept(ContentType.Application.Json)
-                        timeout {
-                            connectTimeoutMillis = RECOVERY_CONNECT_TIMEOUT_MS
-                            requestTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
-                            socketTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
-                        }
-                    }.execute { response ->
-                        var bodyCharacters = 0
-                        try {
-                            validateAuthority()
-                            GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                            when {
-                                response.status.isSuccess() -> {
-                                    val body = response.boundedMetadata(4 * 1024 * 1024)
-                                    validateAuthority()
-                                    bodyCharacters = body.length
-                                    val saved = try {
-                                        decodeGatewayJobResult(json, body)
-                                    } catch (failure: kotlinx.serialization.SerializationException) {
-                                        // Legacy 202 endpoints can omit their envelope. Keep only
-                                        // transport-level waiting; never invent handoff or completion proof.
-                                        if (response.status == HttpStatusCode.Accepted) return@execute GatewayJobResult(jobId = jobId, status = "RUNNING")
-                                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=INVALID_RESPONSE · http=${response.status.value}", "W")
-                                        return@execute null
-                                    }
-                                    if (saved.jobId != jobId || saved.job?.jobId?.let { it != jobId } == true) {
-                                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=JOB_IDENTITY_MISMATCH · http=${response.status.value}", "W")
-                                        return@execute null
-                                    }
-                                    if (response.status == HttpStatusCode.Accepted && saved.status.lowercase() !in setOf("queued", "pending", "running", "resuming", "waiting_for_client_tool")) {
-                                        GatewayJobResult(jobId = jobId, status = "RUNNING")
-                                    } else {
-                                        // A waiting result can contain the original assistant call.
-                                        // It is retained evidence and cannot authorize tool execution.
-                                        saved
-                                    }
-                                }
-                                else -> {
-                                    dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=HTTP_REJECTED · http=${response.status.value}", "W")
-                                    null
-                                }
+                    val paired = pairedRequests.ownerRequest(config, "GET", "/gateway/jobs/$jobId/result")
+                    paired.withConnection {
+                        (paired?.http ?: networkClient.gatewayReadClient()).prepareGet(paired?.endpoint ?: endpoint) {
+                            (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                            (paired?.requestHeaders(requestHeaders) ?: requestHeaders).forEach { (key, value) -> header(key, value) }
+                            if (LocalEndpointConnectionPolicy.freshConnection(paired?.endpoint ?: endpoint)) header(HttpHeaders.Connection, "close")
+                            accept(ContentType.Application.Json)
+                            timeout {
+                                connectTimeoutMillis = RECOVERY_CONNECT_TIMEOUT_MS
+                                requestTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
+                                socketTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
                             }
-                        } finally {
-                            received(GatewayJobPollResponse(response.status.value, response.headers[HttpHeaders.RetryAfter], bodyCharacters))
+                        }.execute { response ->
+                            var bodyCharacters = 0
+                            try {
+                                validateAuthority()
+                                GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                                when {
+                                    response.status.isSuccess() -> {
+                                        val body = response.boundedMetadata(4 * 1024 * 1024)
+                                        validateAuthority()
+                                        bodyCharacters = body.length
+                                        val saved = try {
+                                            decodeGatewayJobResult(json, body)
+                                        } catch (failure: kotlinx.serialization.SerializationException) {
+                                            // Legacy 202 endpoints can omit their envelope. Keep only
+                                            // transport-level waiting; never invent handoff or completion proof.
+                                            if (response.status == HttpStatusCode.Accepted) return@execute GatewayJobResult(jobId = jobId, status = "RUNNING")
+                                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=INVALID_RESPONSE · http=${response.status.value}", "W")
+                                            return@execute null
+                                        }
+                                        if (saved.jobId != jobId || saved.job?.jobId?.let { it != jobId } == true) {
+                                            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=JOB_IDENTITY_MISMATCH · http=${response.status.value}", "W")
+                                            return@execute null
+                                        }
+                                        if (response.status == HttpStatusCode.Accepted && saved.status.lowercase() !in setOf("queued", "pending", "running", "resuming", "waiting_for_client_tool")) {
+                                            GatewayJobResult(jobId = jobId, status = "RUNNING")
+                                        } else {
+                                            // A waiting result can contain the original assistant call.
+                                            // It is retained evidence and cannot authorize tool execution.
+                                            saved
+                                        }
+                                    }
+                                    else -> {
+                                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Gateway", "SAVED_RESULT_READ_OUTCOME · jobId=$jobId · outcome=HTTP_REJECTED · http=${response.status.value}", "W")
+                                        null
+                                    }
+                                }
+                            } finally {
+                                received(GatewayJobPollResponse(response.status.value, response.headers[HttpHeaders.RetryAfter], bodyCharacters))
+                            }
                         }
                     }
                 }
@@ -460,21 +472,24 @@ class GatewayAPIImpl internal constructor(
         jobPolls.invalidate(gatewayJobObservationIdentity(config), jobId)
         return try {
             gatewayClientExchange(config, "job", safeRead = false, method = "POST") { requestHeaders ->
-                networkClient().preparePost(endpoint) {
-                    config.token?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
-                    requestHeaders.forEach { (key, value) -> header(key, value) }
-                    accept(ContentType.Application.Json)
-                    timeout {
-                        connectTimeoutMillis = RECOVERY_CONNECT_TIMEOUT_MS
-                        requestTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
-                        socketTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
-                    }
-                }.execute { response ->
-                    GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
-                    if (!response.status.isSuccess() && response.status != HttpStatusCode.Conflict) return@execute null
-                    val receipt = json.decodeFromString<GatewayCancelResult>(response.boundedMetadata(16 * 1024))
-                    receipt.takeIf {
-                        it.jobId == jobId && (response.status.isSuccess() || it.outcome == GatewayCancellationOutcome.UNAVAILABLE && !it.canceled && !it.cancellationRequested)
+                val paired = pairedRequests.ownerRequest(config, "POST", "/gateway/jobs/$jobId/cancel")
+                paired.withConnection {
+                    (paired?.http ?: networkClient()).preparePost(paired?.endpoint ?: endpoint) {
+                        (paired?.token ?: config.token)?.takeIf(String::isNotBlank)?.let { bearerAuth(it) }
+                        (paired?.requestHeaders(requestHeaders) ?: requestHeaders).forEach { (key, value) -> header(key, value) }
+                        accept(ContentType.Application.Json)
+                        timeout {
+                            connectTimeoutMillis = RECOVERY_CONNECT_TIMEOUT_MS
+                            requestTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
+                            socketTimeoutMillis = RECOVERY_REQUEST_TIMEOUT_MS
+                        }
+                    }.execute { response ->
+                        GatewayClientDiagnostics.observe(config, response.status.value, response.call.request.headers["traceparent"]) { response.headers[it] }
+                        if (!response.status.isSuccess() && response.status != HttpStatusCode.Conflict) return@execute null
+                        val receipt = json.decodeFromString<GatewayCancelResult>(response.boundedMetadata(16 * 1024))
+                        receipt.takeIf {
+                            it.jobId == jobId && (response.status.isSuccess() || it.outcome == GatewayCancellationOutcome.UNAVAILABLE && !it.canceled && !it.cancellationRequested)
+                        }
                     }
                 }
             }

@@ -38,6 +38,7 @@ from fastapi import FastAPI, HTTPException, Request
 from starlette.datastructures import Headers
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from v14.identity import Admission, principal_can_chat, principal_can_graph
+from v14.gateway_automatic import scoped_capabilities, verified_caller
 from v14.research import run_searches
 from v14.jobs import install_terminal_guard, migrate_legacy_owner, TERMINAL, DurableCommitError
 from v14.errors import GatewayFailure
@@ -256,7 +257,7 @@ async def chat(request: Request):
             exclusive_admit(payload, request.state.principal.id,
                             runtime.gateway_conversations.gateway_id() if runtime.GATEWAY_DURABLE_JOBS else None,
                             durable=bool(runtime.GATEWAY_DURABLE_JOBS and runtime.durable_job_initialized),
-                            can_chat=principal_can_chat(config, request.state.principal.id, device_store),
+                            can_chat=verified_caller(request.state.principal) and principal_can_chat(config, request.state.principal.id, device_store),
                             runtime=runtime)
         stage = "recall_preparation"
         request._json = apply_client_recall(payload, runtime.LLAMA_BASE)
@@ -423,7 +424,7 @@ def capabilities(model=""):
     result['contracts']['modelPreparation'] = ['gptmobile.gateway.model-preparation.v1']
     result['contracts']['conversationMetadata'] = ['gptmobile.gateway.conversation-metadata.v1']
     result['contracts']['benchmarks'] = ['gateway.benchmark.v1']
-    # This capability deliberately excludes tools, agents and unattended-service qualification.
+    # Private capabilities are projected after verifying the caller.
     result['contracts']['exclusiveText'] = ['gptmobile.gateway.exclusive-text.v2'] if gateway_id and config.mode != 'open_network' else []
     result['contracts']['exclusiveTools'] = ['gptmobile.gateway.exclusive-tools.v3'] if gateway_id and config.mode != 'open_network' else []
     # Phone controls have a separate authenticated TLS listener. Publishing its
@@ -458,8 +459,7 @@ async def v14_capabilities(request: Request, model: str = ""):
     except asyncio.TimeoutError:
         return JSONResponse({"error": {"code": "capability_read_busy", "retryable": True}},
                             status_code=503, headers={"Retry-After": "5"})
-    result["principal_id"] = request.state.principal.id
-    return result
+    return scoped_capabilities(result, request.state.principal)
 
 
 @app.get("/gateway/v18")
@@ -472,8 +472,8 @@ async def v14_capabilities(request: Request, model: str = ""):
 @app.get("/v1/gateway/v15")
 @app.get("/gateway/v14")
 @app.get("/v1/gateway/v14")
-def v14_contract():
-    return capabilities()
+def v14_contract(request: Request):
+    return scoped_capabilities(capabilities(), request.state.principal)
 
 
 @app.get("/gateway/ready")

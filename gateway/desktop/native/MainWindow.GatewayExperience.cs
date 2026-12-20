@@ -14,9 +14,10 @@ public partial class MainWindow
     private void BuildDevicesCenter()
     {
         page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Connect your phone", 24, bold: true),
-            Ui.Text("Pair GPT Mobile AI with this computer over your private network.", 15, "MutedBrush"),
-            Ui.Actions(Ui.Button("Pair a device", () => Navigate("Connect phone"), true),
+            Ui.Text("On the same private Wi-Fi, open GPT Mobile AI and select this PC. Trusted phones reconnect automatically.", 15, "MutedBrush"),
+            Ui.Actions(Ui.Button("Connection options", () => Navigate("Connect phone"), true),
                 Ui.Button("Setup guide", () => { setupStep = 0; Navigate("Setup"); }))), true));
+        AddNearbyRequests(page);
         var devices = Ui.Column(Ui.Text("Trusted devices", 21, bold: true));
         var list = new StackPanel();
         devices.Children.Add(list);
@@ -69,6 +70,7 @@ public partial class MainWindow
             Ui.Button("Saved conversations", () => Navigate("Saved")),
             Ui.Button("Model settings", () => Navigate("Settings/Models"))));
         page.Children.Add(Ui.Card(body, true));
+        BuildAutomaticGateway();
         page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Chat activity", 20, bold: true), workerSummary,
             Ui.Text("A job preparing its model can hold a worker while it waits for dispatch.", 14, "MutedBrush"),
             Ui.Actions(Ui.Button("View queued jobs", () => OpenJobs("queued")), Ui.Button("Execution settings", () => Navigate("Settings/Execution"))))));
@@ -149,8 +151,9 @@ public partial class MainWindow
         {
             body.Children.Add(Ui.Text("Connect your phone", 26, bold: true));
             body.Children.Add(Ui.Text("Step 2 of 3", 15, "PrimaryBrush"));
-            body.Children.Add(Ui.Text("Open GPT Mobile AI on your phone and scan the short-lived code shown in device pairing.", 15, "MutedBrush"));
-            body.Children.Add(Ui.Actions(Ui.Button("Open pairing", () => Navigate("Connect phone"), true),
+            body.Children.Add(Ui.Text("Open GPT Mobile AI on the same private Wi-Fi. Choose this PC and tap Connect. Approved phones reconnect on their own.", 15, "MutedBrush"));
+            AddNearbyRequests(body);
+            body.Children.Add(Ui.Actions(Ui.Button("Other connection options", () => Navigate("Connect phone")),
                 Ui.Button("I’ve connected my phone", () => { setupStep = 2; Navigate("Setup"); })));
         }
         else

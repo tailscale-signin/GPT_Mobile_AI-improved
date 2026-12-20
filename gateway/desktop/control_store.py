@@ -676,7 +676,31 @@ class ControlStore:
                        (ident, self.digest(code), name, expires, state, encoded(sorted(set(fields))), encoded(sorted(set(repositories))), role))
         return {'pairing_id': ident, 'code': code, 'installation_id': installation, 'expires_at': expires}
 
-    def pairing_claim(self, code, payload):
+    def _approval_scope(self):
+        from desktop.phone_policies import state
+        policy = state(self.root)
+        repositories = sorted(policy['repositories']) if policy['state'] == 'READY' else []
+        return encoded(sorted(self._owner_fields())), encoded(repositories)
+
+    def _request_approval(self, db, code, name, public_key, expires, peer):
+        # Only the signed claim can create a pending request. Discovery never
+        # writes to storage. Leave room for PC-created recovery invitations.
+        now = self.now()
+        if not peer or expires <= now:
+            raise ControlError('approval_unavailable', 401)
+        if db.execute('SELECT 1 FROM gateway_control_devices WHERE public_key=? AND revoked=1', (public_key,)).fetchone():
+            raise ControlError('access_revoked', 401)
+        prefix = 'ask_' + self.digest(peer)[:16] + '_'
+        db.execute('DELETE FROM gateway_control_pairing WHERE expires<=?', (now,))
+        if (db.execute('SELECT COUNT(*) FROM gateway_control_pairing').fetchone()[0] >= 12
+                or db.execute('SELECT COUNT(*) FROM gateway_control_pairing WHERE id GLOB ?', (prefix + '*',)).fetchone()[0] >= 2):
+            raise ControlError('too_many_approval_requests', 429)
+        fields, repos = self._approval_scope()
+        db.execute('INSERT INTO gateway_control_pairing VALUES (?,?,?,?,?,?,?,?,?,?)',
+                   (prefix + uuid.uuid4().hex, self.digest(code), name, expires, 'awaiting_confirmation',
+                    uuid.uuid4().hex, public_key, fields, repos, 'owner'))
+
+    def pairing_claim(self, code, payload, *, approval_expiry=None, peer=''):
         if not isinstance(payload, dict) or set(payload) != {'installation_id', 'device_name', 'public_key'}:
             raise ControlError('invalid_pairing_claim')
         name = payload['device_name']
@@ -686,6 +710,9 @@ class ControlStore:
             if payload['installation_id'] != self.installation(db):
                 raise ControlError('installation_changed', 409)
             row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=? AND expires>?', (self.digest(code), self.now())).fetchone()
+            if not row and approval_expiry is not None:
+                self._request_approval(db, code, name, payload['public_key'], approval_expiry, peer)
+                row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=?', (self.digest(code),)).fetchone()
             if not row or row['state'] == 'denied':
                 raise ControlError('pairing_expired_or_used', 401)
             if row['public_key'] and row['public_key'] != payload['public_key']:
@@ -706,11 +733,15 @@ class ControlStore:
             if not row or row['state'] == 'denied' or row['public_key'] and row['public_key'] != public_key:
                 raise ControlError('pairing_expired_or_used', 401)
 
-    def pairings(self):
+    def pairings(self, fingerprint=''):
+        from desktop.phone_approval import match_text
         with self.tx() as db:
+            installation = self.installation(db)
             rows = db.execute('SELECT * FROM gateway_control_pairing WHERE expires>? ORDER BY expires', (self.now(),)).fetchall()
             return [{'pairing_id': x['id'], 'device_name': x['name'], 'state': x['state'], 'expires_at': x['expires'],
                      'key_fingerprint': self.digest(x['public_key']) if x['public_key'] else None,
+                     'approval_match': match_text(installation, fingerprint, x['code_hash'], x['public_key'])
+                     if fingerprint and x['id'].startswith('ask_') else None,
                      'fields': json.loads(x['fields']), 'repositories': json.loads(x['repositories']), 'role': x['role']} for x in rows]
 
     def pairing_confirm(self, pairing_id, approved):
@@ -735,6 +766,15 @@ class ControlStore:
                 raise ControlError('pairing_expired_or_used', 401)
             if row['state'] not in {'approved', 'connect_approved'}:
                 return {'pairing_id': row['id'], 'state': 'awaiting_confirmation'}, 202
+            if row['id'].startswith('ask_'):
+                if (row['fields'], row['repositories']) != self._approval_scope():
+                    raise ControlError('approval_scope_changed', 409)
+                if db.execute('SELECT 1 FROM gateway_control_devices WHERE public_key=? AND revoked=1',
+                              (row['public_key'],)).fetchone():
+                    raise ControlError('access_revoked', 401)
+                result = self._issue_device(db, row, secret, True)
+                db.execute('INSERT OR IGNORE INTO gateway_control_address_devices VALUES (?)', (row['device_id'],))
+                return result, 200
             return self._issue_device(db, row, secret, row['state'] == 'connect_approved'), 200
 
     def _owner_fields(self):

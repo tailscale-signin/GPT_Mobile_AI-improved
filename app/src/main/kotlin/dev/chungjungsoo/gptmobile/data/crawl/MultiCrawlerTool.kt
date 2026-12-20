@@ -38,12 +38,13 @@ internal class MultiCrawlerTool(
     acquisitionWorkers: Int = 2,
     private val caching: Boolean = true,
     private val intelligence: CrawlerIntelligenceController? = null,
-    private val acquisitionOnly: Boolean = false
+    private val acquisitionOnly: Boolean = false,
+    private val gateway: GatewayCrawlController? = null
 ) : AgentTool {
     private val acquisitionWorkers = acquisitionWorkers.coerceIn(1, 32)
     override val managesExecutionBudget = true
     override val coordinatesChildWork = true
-    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MultiCrawlerTool(store, scope, engines.map { it.copy(tool = bind(it.tool)) }, bind(CrawlerPolicyReader(robotsReader)), pageLimit, depthLimit, allowed, true, acquisitionWorkers, caching, intelligence, acquisitionOnly)
+    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MultiCrawlerTool(store, scope, engines.map { it.copy(tool = bind(it.tool)) }, bind(CrawlerPolicyReader(robotsReader)), pageLimit, depthLimit, allowed, true, acquisitionWorkers, caching, intelligence, acquisitionOnly, gateway)
     override val definition = AgentToolDefinition(
         "crawler",
         "Managed multi-page reading with selected free or connected readers. Use fetch for one page, start for multiple seeds, deep mode to follow same-host links. status/results never fetch. resume continues a paused job explicitly. Committed evidence survives interruption. Unsupported JavaScript/OCR requires a qualified connected reader.",
@@ -122,13 +123,18 @@ internal class MultiCrawlerTool(
             check(allowed()) { "Crawler permission changed; no work dispatched" }
             require(engines.isNotEmpty()) { "Select at least one crawler reader in profile tool settings" }
             val action = (arguments["action"] as? JsonPrimitive)?.content ?: "fetch"
-            val created = if (action in setOf("fetch", "start")) create(arguments, action == "fetch", callId) else null
-            val job = created?.job ?: run {
+            val creating = action in setOf("fetch", "start")
+            if (creating || action == "resume") check(budgetBound) { "Crawler readers require the shared execution budget" }
+            val managed = if (creating) gateway?.start(arguments, callId, action == "fetch") { workStarted = true } else null
+            val created = if (creating && managed == null) create(arguments, action == "fetch", callId) else null
+            val job = managed ?: created?.job ?: run {
                 val id = (arguments["jobId"] as? JsonPrimitive)?.content.orEmpty()
                 requireNotNull(store.read(id)) { "Crawler job does not exist" }.also { require(it.scope.evidenceScope == scope.evidenceScope) { "Crawler job belongs to a different conversation or permission revision" } }
             }
             val reuse = created?.reuse ?: if (action == "resume" && terminal(job)) "EXPLICIT_HISTORY" else null
-            val state = when (action) {
+            val state = if (job.gateway != null) {
+                managed ?: requireNotNull(gateway) { "Restore the original Gateway to manage this job." }.action(job, action)
+            } else when (action) {
                 "fetch", "start", "resume" -> {
                     check(budgetBound) { "Crawler readers require the shared execution budget" }
                     requireCurrentPolicy(job)
@@ -161,7 +167,7 @@ internal class MultiCrawlerTool(
                     if (includePages && index in cursor until windowEnd) pages += page
                 }
             }
-            check(pages.all { page -> engines.firstOrNull { it.id == page.engine }?.allowed() == true }) { "Crawler source permission changed before retained evidence delivery" }
+            check(state.gateway != null || pages.all { page -> engines.firstOrNull { it.id == page.engine }?.allowed() == true }) { "Crawler source permission changed before retained evidence delivery" }
             check(allowed()) { "Crawler permission changed before retained evidence delivery" }
             val observed = state.copy(
                 missingSourceIds = missing,
@@ -582,7 +588,15 @@ internal class MultiCrawlerTool(
     private fun result(job: CrawlJob, pages: List<CrawlPage>, nextCursor: Int?, full: Boolean): JsonObject = buildJsonObject {
         put("jobId", job.id)
         put("state", job.state)
-        put("visitedPages", job.visited.size)
+        put("visitedPages", job.gateway?.attemptedPages ?: job.visited.size)
+        job.gateway?.let { progress ->
+            put("route", "gateway")
+            put("level", progress.level)
+            put("uniqueSources", progress.uniqueSources)
+            put("maxSources", progress.maxSources)
+            put("physicalRequests", progress.physicalRequests)
+            put("downloadedBytes", progress.downloadedBytes)
+        }
         put("capturedPages", job.pageIds.size)
         put("maxPages", job.maxPages)
         put("acquisitionWorkers", job.acquisitionWorkers)
@@ -611,7 +625,7 @@ internal class MultiCrawlerTool(
             JsonArray(
                 pages.map { page ->
                     buildJsonObject {
-                        put("citationMetadata", page.metadata)
+                        put("citationMetadata", JsonObject(page.metadata + job.gateway?.receipts?.get(page.sourceId).orEmpty()))
                         put("sourceId", page.sourceId)
                         put("captureId", page.captureId)
                         put("contentHash", page.contentHash)

@@ -282,6 +282,9 @@ def install_routes(app, conversations, engineering, service, ownership):
                     port = (request.scope.get('server') or ('', 0))[1]
                     if descriptor := offer(root, request.client.host, host, port, result['gateway_id']):
                         result['account_connection'] = descriptor
+                    from desktop.phone_approval import offer as approval_offer
+                    if approval := approval_offer(root, request.client.host, host, port, result['gateway_id']):
+                        result['approve_connection'] = approval
                 try:
                     window = json.loads((root / 'data' / 'phone-connect-window.json').read_text(encoding='utf-8'))
                     if window['host'] == host and window['peer'] == request.client.host and window['expires'] > conversations.now():

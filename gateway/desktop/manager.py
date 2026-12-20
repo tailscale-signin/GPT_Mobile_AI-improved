@@ -964,9 +964,12 @@ class Supervisor:
         self.start_desktop_observer()
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix='gateway-update') as worker:
             updates = UpdateCycle(self, worker)
+            from desktop.gateway_discovery import start_discovery
+            discovery = start_discovery(self)
             try:
                 return self.run_loop(updates)
             finally:
+                discovery.set()
                 updates.cancelled.set()
 
     def run_loop(self, updates):

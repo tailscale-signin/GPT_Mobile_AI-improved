@@ -88,7 +88,9 @@ data class GatewayCapabilities(
     val features: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
     @SerialName("accepted_request_headers")
     val acceptedRequestHeaders: List<String> = emptyList(),
-    val build: kotlinx.serialization.json.JsonObject? = null
+    val build: kotlinx.serialization.json.JsonObject? = null,
+    @SerialName("gateway_id") val gatewayId: String? = null,
+    @SerialName("principal_id") val principalId: String? = null
 ) {
     val supportsKeyFreeConnection: Boolean
         get() = contractVersion == 1 &&

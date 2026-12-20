@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
@@ -247,6 +248,7 @@ private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean) {
 }
 
 /** The original chat draft and permission-aware send path remain the sole owners of the first question. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ResearchLauncher(
     model: ChatViewModel,
@@ -381,6 +383,25 @@ internal fun ResearchLauncher(
                     enabled = enabled,
                     onClick = { model.setConversationResearch(selection.copy(researchToggle = true)) }
                 ) { Text("Turn research on") }
+            }
+            val savedGateway = features.gatewayAutomatic && features.gatewayVerifiedConnections.isNotEmpty()
+            if (savedGateway &&
+                participants.any { features.isToolPluginEnabledForProfile(it, ToolPluginId.CRAWLERS) }
+            ) {
+                var jobs by rememberSaveable { mutableStateOf(false) }
+                Text("Automatic · A verified Gateway can read public pages with your enabled tools.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { jobs = true }, modifier = Modifier.testTag("research_gateway_jobs")) { Text("View Gateway crawl jobs") }
+                if (jobs) {
+                    FadingModalBottomSheet(onDismissRequest = { jobs = false }) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                            dev.chungjungsoo.gptmobile.presentation.ui.setting.CrawlerJobsPanel(gatewayProfiles = participants.toSet())
+                        }
+                    }
+                }
+            } else if (savedGateway && participants.isNotEmpty()) {
+                TextButton(enabled = enabled, onClick = { onProfileSettings(participants.first()) }) {
+                    Text("Review Crawlers permission for automatic Gateway reading")
+                }
             }
             TextButton(onClick = model::openChatModelDialog, enabled = enabled && participants.isNotEmpty(), modifier = Modifier.testTag("chat_startup_configure_mode")) {
                 Text("Advanced options")

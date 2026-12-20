@@ -10,9 +10,19 @@ Gateway connects GPT Mobile to your model backend and approved PC tools. The Win
 
 1. Run the Windows x64 setup and choose **My phone and this PC**. The installer selects your active Tailscale address or an IPv4 interface marked Private in Windows. An offline PC starts on loopback. **Advanced settings** lets you specify a model backend, listener, capacity or update schedule. The default model backend is `http://127.0.0.1:8080` and the Gateway port is 8090.
 2. Leave **Allow phone connections** selected if you want Setup to request a Windows Private-profile, local-subnet firewall rule. Setup opens the inference port and, on a private LAN, the device-settings TLS port on the selected interface. Repairs retain the saved settings, jobs and access choices.
-3. In GPT Mobile, open **Gateway settings → Connect by address**, enter the PC’s IP and tap **Connect**. Port 8090 is the default. Use `IP:port` for a custom port. On the same Tailscale account, the address is sufficient. A private Wi-Fi connection immediately displays the server’s capacity, update policy, network port and diagnostic preferences. To edit settings from a new Wi-Fi phone, first open **Connect phone** on Windows and allow the phone’s current Wi-Fi IP. Connect within five minutes. The phone then reconnects with its saved device key.
+3. On private Wi-Fi, open GPT Mobile AI, select this PC and tap **Connect**. If the phone requests approval, open **Devices** on Windows. Check that both screens show the same code, then choose **Codes match · Allow and remember** on the PC. The request expires in three minutes. Approve only your own phone. A trusted phone can reuse its saved device key. **Devices → Revoke access** removes its permission.
 4. Engineering starts enabled for new owner connections. Android can change worker and chat limits, batch mode, validation workers, approved routes and models, public maps, startup, updates and diagnostics. Windows and Android show the same committed revision, effective settings and pending changes. Configure the GitHub account and allowed repositories on the PC for jobs that use them. Private LAN owners follow this PC's configured repository list. A bare LAN address also supports ordinary shared model access.
 5. **Home** opens even when the model is offline. Opening the installed dashboard starts the supervisor when needed. Start menu shortcuts and the installed executables resolve the active version. If the native window cannot start, its launcher can open the compatibility dashboard. Logs and retained work are in the installation folder.
+
+### Automatic Gateway and web tools
+
+**Automatic** starts on by default. To change it, open **AI center → Automatic Gateway** on the PC and select **Save and restart when idle**. Your choice survives restarts. A local-only installation stays local until you allow a private network connection.
+
+If the PC does not appear, check that both devices use the same private Wi-Fi and that Windows allows the private network connection. Use **Devices → Connection options** on Windows for the PC address or a short-lived QR invitation. In GPT Mobile AI you can also connect by address, using `IP:port` if the port differs from 8090. On the same Tailscale account, the PC’s Tailscale address is sufficient. Keep invitations private.
+
+**Web Intelligence** lets supported chats request public web content automatically. Turn it off separately to keep automatic discovery without web requests. **Advanced read permissions** initially contains no external tools. Add only exact names of read tools you have reviewed. Services you enable may charge for requests.
+
+For additional extraction options, start Docker Desktop and open **AI center → Optional Docker web tools**. Choose **HTML**, **Offline browser** or **PDF and OCR**. Confirm the download once for each worker you want. Setup builds and tests it on this PC. **Check workers** tests installed workers again without downloading them. Leave the PC running during setup. A missing or failed worker stays unavailable until you fix Docker or rerun setup.
 
 ## Use llama.cpp with Android and Windows
 
@@ -180,14 +190,15 @@ The installer cannot guarantee a flawless installation on every PC. Interactive 
 
 The native dashboard opens **Home**, **Devices**, **AI**, **Activity** and
 **Settings**. Home shows observed Gateway state, resource history and current
-work. Devices opens private-network pairing and trusted-device management. AI
-opens the configured model route and chat. Activity opens retained jobs.
+work. Devices shows requests from new phones and manages trusted devices. AI
+opens the configured model route, Automatic settings, web tools and chat.
+Activity opens retained jobs.
 Technical controls remain available under **Settings → Advanced options**.
 
 Use **Guided setup** on Home to review the detected computer and private
-connection, authorize the scoped firewall rule if needed, and pair your phone.
-The pairing screen can display a short-lived QR code rendered locally. Keep the
-code and its copied link private. Existing settings remain in place until you
+connection, authorize the scoped firewall rule if needed, and approve a new
+phone by matching the code. Other connection options include a short-lived QR
+invitation rendered locally. Existing settings remain in place until you
 approve a change. Windows policy may require administrator approval for the
 firewall rule. A model server remains a separate prerequisite.
 

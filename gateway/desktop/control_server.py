@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from desktop.configuration import authority, control_host
 from desktop.control_security import verify_signature
 from desktop.control_store import ControlError
+from v14.gateway_automatic import crawler_path
 
 SAFE_ID = r'[A-Za-z0-9:_-]{1,200}'
 READ_EXACT = {'/gateway/identity', '/gateway/job-catalog', '/gateway/dashboard', '/gateway/capabilities',
@@ -46,6 +47,16 @@ def proxy_permission(route, method, payload, grant):
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/metadata', route))
     elif method == 'PUT':
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/bookmarks/' + SAFE_ID, route))
+    if crawler_path(route, method):
+        if grant['role'] != 'owner':
+            raise ControlError('owner_role_required', 403)
+        admitted = True
+    if method == 'POST' and route == '/chat/completions':
+        # Only durable exclusive requests. The engine validates the full contract.
+        metadata = payload.get('gateway')
+        intent = metadata.get('exclusive_execution') if isinstance(metadata, dict) else None
+        admitted = (isinstance(intent, dict) and intent.get('version') == 3
+                    and metadata.get('store_conversation') is True)
     if not admitted:
         raise ControlError('control_route_not_admitted', 403)
     if method != 'GET' and grant['role'] != 'owner':
@@ -109,6 +120,7 @@ def create_app(controller):
                 identity = store.installation(db)
             pairing = request.url.path in {'/gateway/pairing/claim', '/gateway/pairing/finish', '/gateway/connect'}
             account_generation = None
+            request.state.approval_expiry = None
             if pairing:
                 if request.method != 'POST':
                     raise ControlError('invalid_pairing_method', 405)
@@ -118,7 +130,13 @@ def create_app(controller):
                     raise ControlError('device_key_required')
                 if request.url.path == '/gateway/connect' and token.startswith('lan_') and len(token) == 47:
                     token = controller.lan_token(token, request.client.host if request.client else None)
-                if request.url.path == '/gateway/connect' and token.startswith('device_'):
+                if request.url.path != '/gateway/connect' and token.startswith('ask_') and len(token) == 104:
+                    from desktop.phone_approval import verify
+                    request.state.approval_expiry = await asyncio.to_thread(
+                        verify, controller, request.client.host if request.client else '', identity, token)
+                    if request.url.path == '/gateway/pairing/finish':
+                        await asyncio.to_thread(store.pairing_key_allowed, token, public_key)
+                elif request.url.path == '/gateway/connect' and token.startswith('device_'):
                     from desktop.account_address import verify
                     account_generation = await asyncio.to_thread(verify, store.root, request.client.host if request.client else '',
                         controller.endpoint, controller.fingerprint, controller.connection_port(), identity, token, public_key)
@@ -172,7 +190,9 @@ def create_app(controller):
     @app.post('/gateway/pairing/claim')
     async def claim(request: Request):
         payload = await request.json()
-        return await execute(request, lambda: store.pairing_claim(request.state.control_token, payload))
+        return await execute(request, lambda: store.pairing_claim(
+            request.state.control_token, payload, approval_expiry=request.state.approval_expiry,
+            peer=request.client.host if request.client else ''))
 
     @app.post('/gateway/pairing/finish')
     async def finish(request: Request):
@@ -237,7 +257,7 @@ def create_app(controller):
     @app.api_route('/{path:path}', methods=['GET', 'POST', 'PATCH', 'PUT', 'DELETE'])
     async def proxy(path: str, request: Request):
         # Only existing principal-scoped API families. Administrative, filesystem,
-        # arbitrary MCP and inference proxy surfaces cannot be reached this way.
+        # Unrestricted inference and arbitrary MCP routes cannot be reached this way.
         route = '/' + path
         grant = request.state.control_grant
         raw = await request.body()
@@ -285,7 +305,8 @@ def create_app(controller):
                 await client.aclose()
         response_headers = {name: result.headers[name] for name in ('content-type', 'retry-after', 'x-gateway-instance-id',
                             'x-gateway-id', 'x-gateway-principal-id', 'x-gateway-admission-error', 'x-gateway-command-id',
-                            'x-gateway-conversation-id', 'x-gateway-detach-safe') if name in result.headers}
+                            'x-gateway-conversation-id', 'x-gateway-detach-safe', 'x-gateway-job-id',
+                            'x-gateway-execution-mode', 'x-gateway-policy-hash') if name in result.headers}
         return StreamingResponse(stream(), status_code=result.status_code, headers=response_headers)
 
     return app

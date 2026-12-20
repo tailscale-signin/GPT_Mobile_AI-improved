@@ -284,6 +284,9 @@ public partial class MainWindow : Window
             catch { snapshot["fresh"] = false; snapshot["managerFresh"] = false; }
             RefreshUpdateCard();
             if (selectedPage == "AI center") RefreshAiCenter();
+            if (nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
+                !nearbyBusy && Mouse.LeftButton != MouseButtonState.Pressed)
+                Run(() => RefreshNearbyRequests(panel));
             bool activeWork = snapshot.Object("service").Number("activeWorkers") > 0 || jobs.Any(job => job.State is "running" or "queued");
             int catalogInterval = catalogOffline ? 30 : selectedPage == "Jobs" || activeWork ? 8 : 45;
             if (selectedPage is "Jobs" or "Overview" or "Diagnostics" && (DateTime.UtcNow - catalogAttempt).TotalSeconds >= catalogInterval)

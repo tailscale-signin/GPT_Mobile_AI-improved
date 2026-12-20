@@ -78,13 +78,13 @@ internal class GatewayControlDeviceKeys @Inject constructor() : GatewayControlSi
 
 internal fun gatewayControlSigningText(installationId: String, method: String, path: String, time: Long, nonce: String, body: String): String {
     require(method in setOf("GET", "POST", "PATCH", "PUT", "DELETE"))
-    require(path.startsWith("/gateway/") && !path.contains('#') && path.none(Char::isISOControl))
+    require((path.startsWith("/gateway/") || method == "POST" && path == "/chat/completions") && !path.contains('#') && path.none(Char::isISOControl))
     require(installationId.matches(Regex("[A-Za-z0-9_.:-]{1,160}")) && nonce.matches(Regex("[a-f0-9]{32}")) && time > 0)
     return "gptmobile-control-v1\n$installationId\n$method\n$path\n$time\n$nonce\n${gatewayControlDigest(body)}"
 }
 
 internal fun gatewayControlCanonicalPath(endpoint: String, path: String): String {
-    require(path.startsWith("/gateway/") && !path.contains('#') && !path.contains('\\') && path.none(Char::isISOControl))
+    require((path.startsWith("/gateway/") || path == "/chat/completions") && !path.contains('#') && !path.contains('\\') && path.none(Char::isISOControl))
     val url = Url(gatewayControlEndpoint(endpoint) + path)
     return url.encodedPath + url.encodedQuery.takeIf(String::isNotEmpty)?.let { "?$it" }.orEmpty()
 }
@@ -346,4 +346,20 @@ internal interface GatewayPairedRequestSource {
 
     /** Distinguishes paired authority from the unchanged inference profile for read caches. */
     suspend fun identity(config: ProviderRequestConfig): String? = null
+}
+
+internal val ProviderRequestConfig.requiresPairedGateway: Boolean
+    get() = extraHeaders.entries.any { it.key.equals("X-Gateway-Principal-ID", true) && it.value.startsWith("paired:") }
+
+/** A pinned owner must never fall through to the unsigned inference route after revocation. */
+internal suspend fun GatewayPairedRequestSource?.ownerRequest(
+    config: ProviderRequestConfig,
+    method: String,
+    path: String,
+    body: String = ""
+): GatewaySignedRequest? {
+    if (!config.gatewayOwnerControl && !config.requiresPairedGateway) return null
+    val signed = this?.prepare(config, method, path, body)
+    check(signed != null || !config.requiresPairedGateway) { "Restore the original owner connection in Gateway settings." }
+    return signed
 }

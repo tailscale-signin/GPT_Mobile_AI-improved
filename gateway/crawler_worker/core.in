@@ -1,0 +1,4 @@
+trafilatura==2.3.1
+scrapling==0.5
+scrapy==2.20.0
+crawl4ai==0.9.5

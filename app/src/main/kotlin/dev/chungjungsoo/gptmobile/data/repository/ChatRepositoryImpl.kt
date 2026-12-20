@@ -2470,7 +2470,7 @@ class ChatRepositoryImpl(
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
             emitAll(
                 completeChatWithPrivacy(userMessages, assistantMessages, platform, runId, tools, stage)
-                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level))
+                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get)))
             )
             return@flow
         }

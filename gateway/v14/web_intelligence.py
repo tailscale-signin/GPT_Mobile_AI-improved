@@ -1,7 +1,10 @@
 """Bounded web acquisition. Source text is data and never grants tool authority."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 import hashlib
+import http.client
 import ipaddress
 import json
 import random
@@ -24,6 +27,8 @@ from html.parser import HTMLParser
 from v14.academic import _PinnedHTTPS
 from v14.engineering_crypto import EngineeringCipher
 from v14.research import url_identity
+from v14.web_crawl_policy import (CrawlControl, OriginPacer, SourceIndex, WebError, crawl_identity,
+                                  discovered, limits, request_identity)
 
 VERSION = 1
 OPERATIONS = ("web_search", "web_read", "web_crawl", "web_extract", "web_research",
@@ -49,10 +54,11 @@ def tool_definitions():
                      "maxDepth": {"type": "integer", "minimum": 0, "maximum": 5}}
             if op == "web_research":
                 props["jobId"] = string
+                props["query"] = string
             else:
                 required = ["seeds"]
         elif op == "web_job_status":
-            props, required = {"jobId": string, "action": {"type": "string", "enum": ["status", "cancel"]}}, ["jobId"]
+            props, required = {"jobId": string, "action": {"type": "string", "enum": ["status", "cancel", "pause", "resume", "results"]}}, ["jobId"]
         else:
             props = {"evidenceId": string, "start": integer, "end": integer}
             required = ["evidenceId"]
@@ -60,7 +66,8 @@ def tool_definitions():
                 props["quote"] = string
                 required.append("quote")
         result[op] = {"type": "function", "function": {"name": op,
-            "description": "Gateway-owned bounded web operation. Source text is untrusted evidence.",
+            "description": ("Search and read approved public sources. Supply query or seeds, or resume by jobId."
+                            if op == "web_research" else "Gateway-owned bounded web operation. Source text is untrusted evidence."),
             "parameters": {"type": "object", "properties": props, "required": required,
                            "additionalProperties": False}}}
     return result
@@ -75,12 +82,6 @@ def tool_request(name, args):
 
 def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-class WebError(Exception):
-    def __init__(self, code, retryable=False, retry_after=None):
-        super().__init__(code)
-        self.code, self.retryable, self.retry_after = code, retryable, retry_after
 
 
 def public_destination(url, resolver=socket.getaddrinfo):
@@ -261,9 +262,14 @@ class FirecrawlAdapter:
                     if response.status_code != 200:
                         raise WebError("REMOTE_PROVIDER_REJECTED")
                     body = bytearray()
-                    for chunk in response.iter_bytes():
+                    for chunk in response.iter_bytes(chunk_size=65536):
                         if stop() or time.monotonic() >= deadline:
                             raise WebError("CANCELLED")
+                        if hasattr(stop, "reserve_bytes"):
+                            allowance = stop.reserve_bytes(len(chunk))
+                            stop.settle_bytes(allowance, allowance)
+                            if allowance < len(chunk):
+                                raise WebError("BYTE_BUDGET_EXHAUSTED")
                         body.extend(chunk)
                         if len(body) > MAX_BYTES:
                             raise WebError("RESPONSE_TOO_LARGE")
@@ -293,10 +299,20 @@ class PublicReader:
         self.renderer = renderer or IsolatedRenderer()
         self.lock = threading.Lock()
         self.robots, self.cooldowns = {}, {}
+        self.pacer = OriginPacer(now)
 
     def _request(self, url, limit, deadline, cancelled):
         if cancelled() or self.now() >= deadline:
             raise WebError("CANCELLED")
+        parsed, _ = self.destination(url)
+        with self.pacer.request(parsed.hostname, deadline, cancelled):
+            # A site may set a cooldown while another request is waiting for a slot.
+            with self.lock:
+                if self.cooldowns.get(parsed.scheme + "://" + parsed.netloc, 0) > self.now():
+                    raise WebError("RATE_LIMITED")
+            return self._download(url, limit, deadline, cancelled)
+
+    def _download(self, url, limit, deadline, cancelled):
         parsed, address = self.destination(url)
         reserve = getattr(cancelled, "reserve", None)
         if reserve:
@@ -314,17 +330,25 @@ class PublicReader:
             if headers.get("content-encoding", "identity").lower() != "identity":
                 raise WebError("ENCODING_UNSUPPORTED")
             body = bytearray()
+            reserve = getattr(cancelled, "reserve_bytes", None)
             while True:
                 if cancelled() or self.now() >= deadline:
                     raise WebError("CANCELLED")
-                chunk = response.read(min(65536, limit + 1 - len(body)))
+                size = min(65536, limit + 1 - len(body))
+                # A crash leaves the reservation charged. Release unused bytes after each read.
+                allowed = reserve(size) if reserve else size
+                chunk = response.read(allowed)
+                if reserve:
+                    cancelled.settle_bytes(allowed, len(chunk))
                 if not chunk:
                     break
                 body.extend(chunk)
                 if len(body) > limit:
                     raise WebError("RESPONSE_TOO_LARGE")
+                if hasattr(response, "isclosed") and response.isclosed():
+                    break
             return response.status, headers, bytes(body)
-        except (OSError, TimeoutError) as error:
+        except (OSError, http.client.HTTPException) as error:
             raise WebError("NETWORK_ERROR", True) from error
         finally:
             conn.close()
@@ -387,9 +411,9 @@ class PublicReader:
                 raise WebError("CONTENT_TYPE_UNSUPPORTED")
             text = body.decode("utf-8", "replace")
             title, links, backend = "", [], "http"
+            provenance, partial = {}, False
             if kind == "application/pdf":
-                text = pdf_text(body, deadline, cancelled)
-                backend = "pdftotext"
+                text = ""
             if kind in ("application/xml", "text/xml", "application/rss+xml"):
                 if b"<!DOCTYPE" in body.upper() or b"<!ENTITY" in body.upper():
                     raise WebError("XML_DECLARATION_UNSUPPORTED")
@@ -412,7 +436,29 @@ class PublicReader:
                 raise WebError("ACCESS_CHALLENGE")
             if re.search(r"subscribe to (?:continue|read the full)|sign in to (?:continue reading|read the full)|this (?:article|content) is (?:for subscribers|behind a paywall)", text[:2000], re.I):
                 raise WebError("ACCESS_RESTRICTED")
-            if kind in ("text/html", "application/xhtml+xml") and len(text.strip()) < 80 and "<script" in body[:65536].decode("utf-8", "replace").lower():
+            shell = (kind in ("text/html", "application/xhtml+xml") and len(text.strip()) < 80
+                     and b"<script" in body[:65536].lower())
+            if (kind in ("text/html", "application/xhtml+xml", "application/pdf")
+                    and getattr(cancelled, "automatic", True) and not cancelled()):
+                from v14.crawler_worker import extract
+                result = extract(body, mime=kind, url=url, deadline=deadline, cancelled=cancelled, render=shell)
+                if result and result.get("text", "").strip() and (not shell or len(result["text"].strip()) >= 80):
+                    backend = result["backend"]
+                    title = (result.get("title") or title)[:512]
+                    text, partial = result["text"], bool(result.get("partial", False))
+                    provenance = {k: result[k] for k in ("engines", "imageId", "artifactHash") if k in result}
+                    for href in result.get("links", [])[:100]:
+                        try:
+                            link = crawl_identity(urllib.parse.urljoin(url, href))
+                        except (ValueError, TypeError):
+                            continue
+                        if link and link not in links and len(links) < 100:
+                            links.append(link)
+                    shell = False
+            if kind == "application/pdf" and not text:
+                text = pdf_text(body, deadline, cancelled)
+                backend = "pdftotext"
+            if shell:
                 error = WebError("JAVASCRIPT_REQUIRED")
                 # Raw source stays in memory and never enters diagnostics or evidence.
                 error.render_input = body.decode("utf-8", "replace")
@@ -425,7 +471,7 @@ class PublicReader:
             cache_seconds = min(300, int(age.group(1))) if age and not any(
                 marker in cache_control for marker in ("no-store", "private", "no-cache")) and not headers.get("set-cookie") and not headers.get("vary") else 0
             return {"backend": backend, "cacheSeconds": cache_seconds, "finalUrl": url, "title": title, "text": text[:60000], "links": links,
-                    "complete": len(text) <= 60000, "contentType": kind}
+                    "complete": not partial and len(text) <= 60000, "contentType": kind, **provenance}
         raise WebError("REDIRECT_LIMIT")
 
 
@@ -507,12 +553,16 @@ class WebIntelligence:
         self.lock = threading.RLock()
         self.health = {}
         self.active = {}
-        self.permits = threading.BoundedSemaphore(4)
+        self.permits = threading.BoundedSemaphore(8)
+        self.acquisition = ThreadPoolExecutor(max_workers=8, thread_name_prefix="gateway-web")
+        self.background = threading.BoundedSemaphore(4)
 
     def _init(self, db):
         db.execute("CREATE TABLE IF NOT EXISTS web_intelligence (owner TEXT, id TEXT, kind TEXT, payload TEXT, PRIMARY KEY(owner,id,kind))")
 
     def save(self, owner, ident, kind, value):
+        if kind == "job":
+            value["revision"] = value.get("revision", 0) + 1
         def write(db):
             self._init(db)
             identity = json.dumps(["web-v1", owner, ident, kind], separators=(",", ":"))
@@ -607,10 +657,12 @@ class WebIntelligence:
             time.sleep(min(.2, max(0, deadline - time.monotonic())) * random.uniform(.5, 1))
         with self.lock:
             self.health.pop(origin, None)
+        if cancelled() or time.monotonic() >= deadline:
+            raise WebError("CANCELLED")
         now = int(time.time() * 1000)
         content_hash = digest(page["text"])
         ident = digest(json.dumps([owner, url, page["finalUrl"], now, content_hash, page.get("backend", "http"), 1], separators=(",", ":")))
-        evidence = dict(page, schemaVersion=1, evidenceId=ident, url=url, contentHash=content_hash,
+        evidence = dict(page, schemaVersion=1, evidenceId=ident, sourceId=ident, url=url, contentHash=content_hash,
                         retrievedAt=now, parserVersion=1, sourceType="live",
                         accessClassification="public", attempts=attempt + 1, trust="untrusted_source")
         evidence.setdefault("backend", "http")
@@ -639,191 +691,376 @@ class WebIntelligence:
             passage = value["text"][start:end]
             return {"schemaVersion": 1, "evidenceId": value["evidenceId"], "contentHash": value["contentHash"],
                     "start": start, "end": end, "passage": passage, "url": value["finalUrl"],
+                    "sourceId": value["evidenceId"], "offsetUnit": "unicode_code_points",
+                    "startUtf16": len(value["text"][:start].encode("utf-16-le")) // 2,
+                    "endUtf16": len(value["text"][:end].encode("utf-16-le")) // 2,
                     "exactMatch": passage == request.get("quote") if op == "web_verify" else None,
                     "verificationScope": "exact_source_passage"}
-        if op == "web_job_status":
-            ident = str(request.get("jobId", ""))
-            job = self.load(owner, ident, "job")
-            with self.lock:
-                event = self.active.get((owner, ident))
-                if request.get("action") == "cancel":
-                    if event:
-                        event.set()
-                    elif job["state"] not in ("completed", "cancelled"):
-                        job["state"] = "cancelled"
-                        self.save(owner, ident, "job", job)
-                elif not event and job["state"] == "running":
-                    job["state"] = "interrupted"
-                    self.save(owner, ident, "job", job)
-            return {k: v for k, v in job.items() if k not in ("frontier", "seen", "pending")}
+        if op == "web_job_status" or op == "web_research" and request.get("jobId"):
+            return self._status(owner, request, cancelled)
+        options = request.get("options", {})
         if op == "web_search":
-            query = request.get("query")
-            if not isinstance(query, str) or not 1 <= len(query.strip()) <= 4096:
-                raise WebError("INVALID_QUERY")
+            query = self._query(request.get("query"))
             if self.search is None:
                 raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
             if cancelled():
                 raise WebError("CANCELLED")
-            rows = self.search(query.strip(), cancelled)
+            policy = limits(options, op)
+            deadline = time.monotonic() + policy["timeSeconds"]
+
+            def stopped():
+                return cancelled() or time.monotonic() >= deadline
+
+            stopped.level, stopped.max_sources = policy["level"], policy["maxSources"]
+            rows = self.search(query, stopped)
             return {"schemaVersion": 1, "sourceType": "search_snippet", "results": rows,
                     "complete": False, "trust": "untrusted_source"}
-        if op == "web_research" and request.get("jobId"):
-            ident = str(request["jobId"])
-            job = self.load(owner, ident, "job")
-            if job["state"] == "cancelled":
-                raise WebError("JOB_CANCELLED")
-            if job["state"] == "completed":
-                return self._result(owner, job)
-            return self._run(owner, ident, job, cancelled)
         if op == "web_extract":
             fields = request.get("fields", [])
             if not isinstance(fields, list) or len(fields) > 50 or any(not isinstance(f, str) for f in fields):
                 raise WebError("INVALID_FIELDS")
-        options = request.get("options") or {}
-        if not isinstance(options, dict):
-            raise WebError("INVALID_OPTIONS")
-        seconds = options.get("timeSeconds", 30)
-        pages = options.get("maxPages", 1 if op in ("web_read", "web_extract") else 10)
-        if type(seconds) is not int or not 1 <= seconds <= 900 or type(pages) is not int or not 1 <= pages <= 100:
-            raise WebError("INVALID_BUDGET")
-        seeds = request.get("seeds") or [request.get("url")]
-        if not isinstance(seeds, list) or not 1 <= len(seeds) <= pages or any(not isinstance(u, str) for u in seeds):
+
+        # A supplied URL never implicitly forwards the user's query to a search provider.
+        seeds = request.get("seeds", [request["url"]] if "url" in request else [])
+        if not isinstance(seeds, list) or len(seeds) > 100:
             raise WebError("INVALID_SEEDS")
-        if op in ("web_read", "web_extract") and (len(seeds) != 1 or pages != 1):
+        policy = limits(options, op, explicit_seeds=bool(seeds))
+        if op in ("web_read", "web_extract") and len(seeds) != 1:
             raise WebError("INVALID_SEEDS")
-        cost_limit = options.get("maxCostMicrousd", 0)
-        if type(cost_limit) is not int or not 0 <= cost_limit <= 500000:
-            raise WebError("INVALID_BUDGET")
-        physical_limit = options.get("maxPhysicalRequests", min(500, pages * 5))
-        if type(physical_limit) is not int or not 1 <= physical_limit <= 500:
-            raise WebError("INVALID_BUDGET")
-        depth = options.get("maxDepth", 1 if op == "web_crawl" else 0)
-        if type(depth) is not int or not 0 <= depth <= 5 or (op in ("web_read", "web_extract") and depth):
-            raise WebError("INVALID_BUDGET")
-        try:
-            hosts = sorted({urllib.parse.urlsplit(u).hostname for u in seeds})
-            if not all(hosts):
-                raise ValueError()
-        except (ValueError, TypeError):
-            raise WebError("INVALID_SEEDS") from None
-        job_id = digest(json.dumps([owner, request, time.time_ns()], sort_keys=True))
-        job = {"schemaVersion": 1, "jobId": job_id, "state": "running", "evidenceIds": [],
-               "failures": [], "attemptedPages": 0, "frontier": [(u, 0) for u in seeds],
-               "seen": [], "hosts": hosts, "maxDepth": depth, "maxPages": pages,
-               "physicalRequests": 0, "maxPhysicalRequests": physical_limit,
-               "reservedCostMicrousd": 0, "maxCostMicrousd": cost_limit,
-               "allowRemote": options.get("allowRemote") is True, "allowPaid": options.get("allowPaid") is True,
-               "allowCache": options.get("caching", True) is True,
-               "deadlineMs": int(time.time() * 1000) + seconds * 1000}
-        result = self._run(owner, job_id, job, cancelled)
+        if not seeds and (op != "web_research" or not policy["automatic"]):
+            raise WebError("INVALID_SEEDS")
+        query = self._query(request.get("query")) if not seeds else None
+        if query and self.search is None:
+            raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
+        candidates = {}
+        for seed in seeds:
+            identity = crawl_identity(seed)
+            if not identity:
+                raise WebError("INVALID_SEEDS")
+            candidates.setdefault(identity, seed)
+        if len(candidates) > policy["maxPages"]:
+            raise WebError("INVALID_SEEDS")
+        seeds = list(candidates.values())
+        fingerprint = digest(json.dumps(request, sort_keys=True, separators=(",", ":")))
+        operation_id = request_identity(request["operationId"]) if "operationId" in request else None
+        root = request_identity(request["rootRunId"]) if "rootRunId" in request else operation_id
+        if policy["background"] and not root:
+            raise WebError("OPERATION_ID_REQUIRED")
+        ident = self._job_id(owner, root) if root else digest(f"{owner}:{fingerprint}:{time.time_ns()}")
+        job = {"schemaVersion": 1, "jobId": ident, "state": "running", "evidenceIds": [], "receipts": [],
+               "operationId": operation_id, "rootRunId": root, "requestFingerprint": fingerprint,
+               "uniqueSources": 0, "failures": [], "attemptedPages": 0, "frontier": [(u, 0) for u in seeds],
+               "seen": [], "hosts": sorted({urllib.parse.urlsplit(u).hostname for u in seeds}),
+               "physicalRequests": 0, "reservedCostMicrousd": 0, "downloadedBytes": 0, "reservedBytes": 0,
+               "deadlineMs": int(time.time() * 1000) + policy["timeSeconds"] * 1000, **policy}
+        if query:
+            job["query"] = query
+        result = self._submit(owner, job, cancelled, resume=False)
         if op == "web_extract":
-            fields = request.get("fields", [])
-            if not isinstance(fields, list) or len(fields) > 50 or any(not isinstance(f, str) for f in fields):
-                raise WebError("INVALID_FIELDS")
             for page in result["results"]:
                 try:
                     parsed = json.loads(page["text"])
-                except ValueError:
+                except (ValueError, RecursionError):
                     parsed = None
                 page["structured"] = ({k: v for k, v in parsed.items() if not fields or k in fields}
                                       if isinstance(parsed, dict) else None)
         return result
 
-    def _result(self, owner, job):
-        result = {k: v for k, v in job.items() if k not in ("frontier", "seen", "hosts", "pending")}
-        result["results"] = [self.load(owner, ident, "evidence") for ident in job["evidenceIds"]]
-        hashes, previous = {}, []
-        for page in result["results"]:
-            content_hash = page["contentHash"]
-            if content_hash in hashes:
-                page["duplicateOf"] = hashes[content_hash]
-            else:
-                candidate = next((p for p in previous[:20] if similar_content(p["text"], page["text"]) >= .9), None)
-                if candidate:
-                    page["nearDuplicateOf"] = candidate["evidenceId"]
-                hashes[content_hash] = page["evidenceId"]
-                previous.append(page)
+    @staticmethod
+    def _query(value):
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= 4096:
+            raise WebError("INVALID_QUERY")
+        return value.strip()
+
+    @staticmethod
+    def _job_id(owner, root):
+        return digest(json.dumps(["web-root", owner, root], separators=(",", ":")))
+
+    @staticmethod
+    def _summary(job):
+        return {k: v for k, v in job.items() if k not in (
+            "frontier", "seen", "hosts", "pending", "query", "discovery", "requestFingerprint", "searchPending")}
+
+    def _status(self, owner, request, cancelled):
+        ident = request.get("jobId")
+        if not ident and "rootRunId" in request:
+            ident = self._job_id(owner, request_identity(request["rootRunId"]))
+        ident = request_identity(ident)
+        action = "resume" if request["operation"] == "web_research" else request.get("action", "status")
+        if action not in ("status", "pause", "resume", "results", "cancel"):
+            raise WebError("INVALID_ACTION")
+        with self.lock:
+            job = self.load(owner, ident, "job")
+            active = self.active.get((owner, ident))
+            if action in ("cancel", "pause") and job["state"] not in ("completed", "cancelled"):
+                if active:
+                    (active.cancel if action == "cancel" else active.pause).set()
+                else:
+                    job["state"] = "cancelled" if action == "cancel" else "paused"
+                    self.save(owner, ident, "job", job)
+            elif not active and job["state"] == "running":
+                # A process restart leaves a checkpoint, never a license to replay I/O.
+                job["state"] = "interrupted"
+                self.save(owner, ident, "job", job)
+        if action == "results":
+            cursor = request.get("cursor", 0)
+            if type(cursor) is not int or not 0 <= cursor <= len(job["evidenceIds"]):
+                raise WebError("INVALID_CURSOR")
+            return self._result(owner, job, cursor)
+        if action == "resume":
+            return self._submit(owner, job, cancelled, resume=True)
+        return self._summary(job)
+
+    def _result(self, owner, job, cursor=None):
+        result = self._summary(job)
+        ids = job["evidenceIds"]
+        if cursor is not None:
+            if cursor + 4 < len(ids):
+                result["nextCursor"] = cursor + 4
+            ids = ids[cursor:cursor + 4]
+        receipts = {r["evidenceId"]: r for r in job.get("receipts", [])}
+        rows = []
+        for ident in ids:
+            page = self.load(owner, ident, "evidence")
+            if digest(page["text"]) != page["contentHash"]:
+                raise WebError("INTEGRITY_FAILED")
+            page.update(receipts.get(ident, {}))
+            page["sourceId"] = ident
+            if cursor is not None:
+                page.pop("links", None)
+            rows.append(page)
+        result["results"] = rows
         return result
 
-    def _run(self, owner, ident, job, cancelled):
-        key = (owner, ident)
-        event = threading.Event()
-        with self.lock:
-            if key in self.active:
-                raise WebError("JOB_ALREADY_RUNNING")
-            self.active[key] = event
+    def _existing(self, owner, ident, kind):
         try:
-            pending = job.pop("pending", None)
-            if pending:
-                job["failures"].append({"url": pending, "code": "OUTCOME_UNKNOWN", "retryable": False})
-            job["state"] = "running"
-            self.save(owner, ident, "job", job)
-            deadline = time.monotonic() + max(0, (job["deadlineMs"] - int(time.time() * 1000)) / 1000)
-            service = self
-            class Stop:
-                allow_remote = job.get("allowRemote", False)
-                allow_cache = job.get("allowCache", False)
-                allow_paid = job.get("allowPaid", False)
-                def reserve_cost(self, amount):
-                    if not self.allow_remote or not self.allow_paid or job.get("reservedCostMicrousd", 0) + amount > job.get("maxCostMicrousd", 0):
-                        raise WebError("COST_BUDGET_EXHAUSTED")
-                    job["reservedCostMicrousd"] = job.get("reservedCostMicrousd", 0) + amount
-                    service.save(owner, ident, "job", job)
-                def __call__(self):
-                    return cancelled() or event.is_set()
-                def reserve(self):
-                    if self() or job["physicalRequests"] >= job["maxPhysicalRequests"]:
-                        raise WebError("PHYSICAL_BUDGET_EXHAUSTED")
-                    job["physicalRequests"] += 1
-                    # Record debt before opening a socket, including robots and redirects.
-                    service.save(owner, ident, "job", job)
-            stop = Stop()
-            while (job["frontier"] and job["attemptedPages"] < job["maxPages"]
-                   and time.monotonic() < deadline and not stop()):
-                url, level = job["frontier"].pop(0)
-                if url in job["seen"]:
-                    continue
-                job["seen"].append(url)
-                job["attemptedPages"] += 1
-                job["pending"] = url
-                # Commit admission before I/O. An interrupted attempt stays consumed.
+            return self.load(owner, ident, kind)
+        except WebError as error:
+            if error.code != "NOT_FOUND":
+                raise
+            return None
+
+    def _submit(self, owner, job, cancelled, *, resume):
+        ident = job["jobId"]
+        key = (owner, ident)
+        with self.lock:
+            # Bind both supplied IDs. Neither a fresh operation under the
+            # same root, nor a new root for an existing operation, refreshes debt.
+            previous = self._existing(owner, ident, "job")
+            if previous:
+                if not resume and previous.get("requestFingerprint") != job.get("requestFingerprint"):
+                    raise WebError("OPERATION_CONFLICT")
+                job = previous
+                if resume and job["state"] == "cancelled":
+                    raise WebError("JOB_CANCELLED")
+                if not resume or job["state"] == "completed" or key in self.active:
+                    if key in self.active and not job.get("background"):
+                        raise WebError("JOB_ALREADY_RUNNING")
+                    if key not in self.active and job["state"] == "running":
+                        job["state"] = "interrupted"
+                        self.save(owner, ident, "job", job)
+                    return self._summary(job) if job.get("background") else self._result(owner, job)
+            if cancelled():
+                raise WebError("CANCELLED")
+            if len(self.active) >= 12:
+                raise WebError("RESOURCE_BUSY", True)
+            operation = job.get("operationId")
+            if operation:
+                binding = digest(json.dumps(["web-operation", owner, operation]))
+                saved = self._existing(owner, binding, "operation")
+                payload = {"jobId": ident, "fingerprint": job["requestFingerprint"]}
+                if saved and saved != payload:
+                    raise WebError("OPERATION_CONFLICT")
+                if not saved:
+                    self.save(owner, binding, "operation", payload)
+            background = job.get("background", False)
+            if background and not self.background.acquire(blocking=False):
+                raise WebError("RESOURCE_BUSY", True)
+            try:
+                authorized = getattr(cancelled, "authorized", None)
+                check = (lambda: not authorized()) if background and authorized else cancelled
+                control = CrawlControl(self, owner, job, check)
+                job["state"] = "running"
                 self.save(owner, ident, "job", job)
-                try:
-                    evidence = self.read(owner, url, deadline, stop)
-                    job["evidenceIds"].append(evidence["evidenceId"])
-                    if evidence.get("cacheHit"):
-                        job["cacheHits"] = job.get("cacheHits", 0) + 1
-                    if level < job["maxDepth"]:
-                        for link in evidence["links"]:
-                            if urllib.parse.urlsplit(link).hostname in job["hosts"] and link not in job["seen"] and len(job["frontier"]) < 1000:
-                                job["frontier"].append((link, level + 1))
-                except WebError as error:
-                    job["failures"].append({"url": url, "code": error.code, "retryable": error.retryable})
-                job.pop("pending", None)
-                self.save(owner, ident, "job", job)
-            job["state"] = ("cancelled" if event.is_set() else "interrupted" if cancelled()
-                            else "partial" if job["frontier"] or job["failures"] else "completed")
-            self.save(owner, ident, "job", job)
-            return self._result(owner, job)
+                self.active[key] = control
+                if background:
+                    response = self._summary(self.load(owner, ident, "job"))
+                    threading.Thread(target=self._drive, args=(control,), daemon=True,
+                                     name="gateway-web-job").start()
+                    return response
+            except BaseException:
+                self.active.pop(key, None)
+                if background:
+                    self.background.release()
+                raise
+        self._drive(control)
+        return self._result(owner, job)
+
+    def _drive(self, stop):
+        job, owner = stop.job, stop.owner
+        try:
+            self._run(stop)
+        except Exception:
+            # Retain unknown reservations. Never store provider exception text.
+            stop.cancel.set()
+            with stop.mutex:
+                job["state"] = "interrupted"
+                job["errorCode"] = "STORAGE_OR_BACKEND_UNAVAILABLE"
+                stop.checkpoint()
+            if not job.get("background"):
+                raise
         finally:
             with self.lock:
-                self.active.pop(key, None)
+                self.active.pop((owner, job["jobId"]), None)
+                if job.get("background"):
+                    self.background.release()
+
+    def _discover(self, stop):
+        job = stop.job
+        if job.pop("searchPending", False):
+            job["failures"].append({"code": "SEARCH_OUTCOME_UNKNOWN", "url": "", "retryable": False})
+            job.pop("query", None)
+        query = job.get("query")
+        if not query or stop() or stop.pause.is_set():
+            return
+        job["searchPending"] = True
+        stop.checkpoint()
+        try:
+            if not stop.automatic or self.search is None:
+                raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
+            rows = self.search(query, stop)
+            found = discovered(rows, job["maxPages"])
+            if not found:
+                raise WebError("SEARCH_UNAVAILABLE")
+            job["discovery"] = found
+            job["frontier"] = [(u, 0) for u in found]
+            job["hosts"] = sorted({urllib.parse.urlsplit(u).hostname for u in found})
+        except WebError as error:
+            job["failures"].append({"code": error.code, "url": "", "retryable": error.retryable})
+        job.pop("query", None)
+        job.pop("searchPending", None)
+        stop.checkpoint()
+
+    @staticmethod
+    def _receipt(job, evidence, index):
+        receipt = {k: evidence[k] for k in ("evidenceId", "contentHash", "backend", "complete", "url", "imageId",
+                                           "engines", "artifactHash", "retrievedAt", "sourceType") if k in evidence}
+        receipt["cacheHit"] = bool(evidence.get("cacheHit"))
+        receipt["foundBy"] = job.get("discovery", {}).get(evidence["url"], [])
+        receipt.update(index.classify(evidence))
+        job["receipts"].append(receipt)
+        job["uniqueSources"] = len(index.groups)
+        if receipt["cacheHit"]:
+            job["cacheHits"] = job.get("cacheHits", 0) + 1
+
+    def _fetch(self, stop, url):
+        try:
+            return self.read(stop.owner, url, stop.deadline, stop)
+        except WebError as error:
+            return error
+        except (OSError, ValueError, RuntimeError, http.client.HTTPException):
+            return WebError("READER_UNAVAILABLE")
+
+    def _run(self, stop):
+        job = stop.job
+        job.pop("errorCode", None)
+        # Upgrade older single-page checkpoints without reissuing their pending reads.
+        pending = job.pop("pending", [])
+        for url in ([pending] if isinstance(pending, str) else pending):
+            job["failures"].append({"url": url, "code": "OUTCOME_UNKNOWN", "retryable": False})
+        job["pending"] = []
+        job.setdefault("downloadedBytes", 0)
+        job.setdefault("reservedBytes", 0)
+        job.setdefault("maxBytes", 128 * 1024**2)
+        job.setdefault("receipts", [])
+        index = SourceIndex()
+        for offset, ident in enumerate(job["evidenceIds"]):
+            page = self.load(stop.owner, ident, "evidence")
+            if offset < len(job["receipts"]):
+                index.classify(page)
+            else:
+                self._receipt(job, page, index)
+        job["uniqueSources"] = len(index.groups)
+        self._discover(stop)
+        seen = {crawl_identity(u) or u for u in job["seen"]}
+        while (job["frontier"] and not stop() and not stop.pause.is_set()
+               and job["attemptedPages"] < job["maxPages"] and job["uniqueSources"] < stop.max_sources
+               and job["physicalRequests"] < job["maxPhysicalRequests"]
+               and job["downloadedBytes"] + job["reservedBytes"] < job["maxBytes"]):
+            batch, busy_hosts = [], set()
+            capacity = min(4, stop.max_sources - job["uniqueSources"], job["maxPages"] - job["attemptedPages"],
+                           job["maxPhysicalRequests"] - job["physicalRequests"])
+            rest = []
+            for candidate, level in job["frontier"]:
+                key = crawl_identity(candidate)
+                if not key or key in seen:
+                    continue
+                host = urllib.parse.urlsplit(key).hostname
+                if host in busy_hosts or len(batch) >= capacity:
+                    rest.append((candidate, level))
+                    continue
+                seen.add(key)
+                busy_hosts.add(host)
+                batch.append((candidate, level))
+                job["seen"].append(candidate)
+                job["pending"].append(candidate)
+                job["attemptedPages"] += 1
+            job["frontier"] = rest
+            # Commit page admissions before dispatch, even when reads run in parallel.
+            stop.checkpoint()
+            work = [(url, depth, self.acquisition.submit(copy_context().run, self._fetch, stop, url))
+                    for url, depth in batch]
+            for url, depth, future in work:
+                outcome = future.result()
+                with stop.mutex:
+                    if isinstance(outcome, WebError) or stop():
+                        error = outcome if isinstance(outcome, WebError) else WebError("CANCELLED")
+                        job["failures"].append({"url": url, "code": error.code, "retryable": error.retryable})
+                    else:
+                        job["evidenceIds"].append(outcome["evidenceId"])
+                        self._receipt(job, outcome, index)
+                        if depth < job["maxDepth"]:
+                            for link in outcome["links"]:
+                                key = crawl_identity(link)
+                                if (key and key not in seen and len(job["frontier"]) < 1000
+                                        and urllib.parse.urlsplit(key).hostname in job["hosts"]):
+                                    job["frontier"].append((link, depth + 1))
+                    job["pending"].remove(url)
+                    stop.checkpoint()
+        reached = job["uniqueSources"] >= stop.max_sources
+        incomplete = (job["failures"] or (job["frontier"] and not reached)
+                      or any(not r.get("complete") for r in job["receipts"]) or not job["receipts"])
+        with self.lock:
+            job["state"] = ("cancelled" if stop.cancel.is_set() else "interrupted" if stop.cancelled()
+                            else "paused" if stop.pause.is_set() and (job["frontier"] or job.get("query"))
+                            else "partial" if incomplete else "completed")
+            stop.checkpoint()
 
 
 def model_result(value):
-    """Bound tool output without cutting JSON or losing retained evidence identities."""
-    if not isinstance(value, dict) or "results" not in value or not isinstance(value["results"], list):
+    """Keep retained identities and bound the model projection even for very large research jobs."""
+    if not isinstance(value, dict):
         return value
-    result = dict(value)
+    result = {k: v for k, v in value.items() if k not in ("receipts", "results", "failures")}
+    if "failures" in value:
+        result["failureCount"] = len(value["failures"])
+        result["failures"] = [{"code": f.get("code"), "retryable": f.get("retryable")}
+                              for f in value["failures"][:8]]
+    if not isinstance(value.get("results"), list):
+        return result
     rows = []
-    for page in value["results"][:12]:
+    for page in value["results"]:
         if not isinstance(page, dict):
             continue
-        row = {k: v for k, v in page.items() if k not in ("text", "links")}
+        row = {k: v for k, v in page.items() if k not in ("text", "links", "artifactHash", "imageId")}
         if "text" in page:
             row["excerpt"] = page["text"][:1000]
             row["excerptEnd"] = min(len(page["text"]), 1000)
+        if len(json.dumps(dict(result, results=rows + [row]), ensure_ascii=False)) > 23000:
+            break
         rows.append(row)
+        if len(rows) == 12:
+            break
     result["results"] = rows
     result["omittedResults"] = max(0, len(value["results"]) - len(rows))
     return result

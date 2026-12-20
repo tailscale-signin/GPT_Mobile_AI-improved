@@ -288,6 +288,44 @@ def account_engineering(root):
         return False
 
 
+def _validate_automation(value):
+    if (not isinstance(value, dict) or set(value) != {'automatic', 'web_intelligence', 'exclusive_read_tools'}
+            or type(value['automatic']) is not bool or type(value['web_intelligence']) is not bool):
+        raise ValueError('Invalid automatic Gateway preferences')
+    tools = value['exclusive_read_tools']
+    if (not isinstance(tools, list) or len(tools) > 64
+            or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', name)
+                   or '_' not in name for name in tools) or len(tools) != len(set(tools))):
+        raise ValueError('Enter unique, exact read tool names')
+    return dict(value, exclusive_read_tools=sorted(tools))
+
+
+def gateway_automation(root):
+    """Host settings for managed launches. Damaged consent must fail closed."""
+    path = Path(root) / 'data' / 'gateway-automation.json'
+    try:
+        if path.is_symlink():
+            raise ValueError('Unexpected preferences link')
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict) or type(value.get('revision')) is not int or value['revision'] != 1:
+            raise ValueError('Unknown automatic Gateway preferences')
+        del value['revision']
+        return _validate_automation(value)
+    except FileNotFoundError:
+        return dict(automatic=True, web_intelligence=True, exclusive_read_tools=[])
+    except (OSError, ValueError, TypeError):
+        return dict(automatic=False, web_intelligence=False, exclusive_read_tools=[])
+
+
+def save_gateway_automation(root, original, changes):
+    value = _validate_automation(changes)
+    with settings_write_lock(root):
+        if _validate_automation(original) != gateway_automation(root):
+            raise ValueError('Gateway preferences changed. Reopen this page to review them.')
+        atomic_json(Path(root) / 'data' / 'gateway-automation.json', dict(value, revision=1))
+    return value
+
+
 def environment(root, cfg, management_token=''):
     cfg = validate(cfg)
     root = Path(root).resolve()
@@ -334,7 +372,12 @@ def environment(root, cfg, management_token=''):
                     env[name] = os.environ[name]
         except ProviderAccessError:
             pass
-    env.update(GATEWAY_HOST=cfg['bind_host'], GATEWAY_PORT=str(cfg['port']), LLAMA_BASE=cfg['backend'],
+    automation = gateway_automation(root)
+    automatic = automation['automatic']
+    env.update(GATEWAY_AUTOMATIC='1' if automatic else '0',
+               GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE='1' if automatic and automation['web_intelligence'] else '0',
+               GATEWAY_EXCLUSIVE_READ_TOOLS=json.dumps(automation['exclusive_read_tools'] if automatic else []),
+               GATEWAY_HOST=cfg['bind_host'], GATEWAY_PORT=str(cfg['port']), LLAMA_BASE=cfg['backend'],
                GATEWAY_AUTH_MODE='open_network' if cfg['access'] == 'network' else 'loopback',
                GATEWAY_ALLOWED_HOSTS=json.dumps(hosts),
                GATEWAY_ALLOWED_ORIGINS=json.dumps([] if cfg['access'] == 'network' else ['http://' + h for h in hosts]),

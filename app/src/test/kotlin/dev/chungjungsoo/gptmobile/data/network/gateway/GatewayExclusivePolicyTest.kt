@@ -45,6 +45,40 @@ class GatewayExclusivePolicyTest {
     }
 
     @Test
+    fun signedChatBindsBodyAndRejectsOtherInferencePaths() {
+        val nonce = "1".repeat(32)
+        val path = "/chat/completions"
+        fun signed(method: String, target: String, body: String) = gatewayControlSigningText("pc", method, target, 123L, nonce, body)
+        assertNotEquals(signed("POST", path, payload), signed("POST", path, payload + " "))
+        assertTrue(runCatching { signed("GET", path, "") }.isFailure)
+        assertTrue(runCatching { signed("POST", "/responses", payload) }.isFailure)
+    }
+
+    @Test
+    fun retainedOwnerCannotMoveOrUseAnUnsignedFallback() = kotlinx.coroutines.test.runTest {
+        val owner = "paired:" + "a".repeat(32)
+        val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection(
+            "profile", "model", config.apiUrl, "LLAMA", "revision", gatewayId = "pc", principalId = owner
+        )
+        val pinned = config.withExclusiveOwner(selection)
+        assertTrue(pinned.requiresPairedGateway)
+        val absent: GatewayPairedRequestSource? = null
+        assertTrue(runCatching { absent.ownerRequest(pinned, "POST", "/chat/completions", payload) }.isFailure)
+        assertTrue(runCatching { config.copy(profileUid = "other").withExclusiveOwner(selection) }.isFailure)
+        val headers = mapOf(
+            "X-Gateway-Execution-Mode" to "GATEWAY_EXCLUSIVE",
+            "X-Gateway-Detach-Safe" to "true",
+            "X-Gateway-Job-ID" to "job",
+            "X-Gateway-Policy-Hash" to "sha256:" + "a".repeat(64),
+            "X-Gateway-ID" to "pc",
+            "X-Gateway-Principal-ID" to owner
+        )
+        requireGatewayExclusiveReceipt(pinned, 200, headers::get)
+        assertTrue(runCatching { requireGatewayExclusiveReceipt(pinned, 200, (headers - "X-Gateway-ID")::get) }.isFailure)
+        assertTrue(runCatching { requireGatewayExclusiveReceipt(pinned, 200, (headers + ("X-Gateway-Principal-ID" to "network:shared"))::get) }.isFailure)
+    }
+
+    @Test
     fun effortAndConnectionIdentityAreStable() {
         assertEquals(listOf("instant", "medium", "high", "extra_high", "pro"), IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() })
         assertEquals(gatewayExclusiveConnectionKey("p", "https://host/"), gatewayExclusiveConnectionKey("p", "https://host"))

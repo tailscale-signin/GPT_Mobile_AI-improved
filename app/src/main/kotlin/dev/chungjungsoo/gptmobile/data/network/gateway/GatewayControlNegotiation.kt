@@ -48,6 +48,8 @@ internal class GatewayControlNegotiation(
                 offersGateway = { api.getCapabilities(it, forceRefresh = true) != null }
             )
         }
+        val selection = currentCoroutineContext()[GatewayExclusiveTurn]?.selection?.takeIf { config.gatewayExclusiveLevel != null }
+        val pinned = selection?.gatewayId != null
         val networkEpoch = LocalServiceHealth.networkEpoch
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
@@ -61,11 +63,11 @@ internal class GatewayControlNegotiation(
         val route = GatewayClientDiagnostics.routeIdentity(config)
         // Rechecking the same running Gateway must supersede a cached timeout or
         // withdrawn control set, even when another API instance owns that check.
-        val identity = researchHash("$route|$networkEpoch|${GatewayClientDiagnostics.capabilityEpoch(config)}|${GatewayCapabilityReadRevisions.current(route)}")
+        val identity = researchHash("$route|${selection?.gatewayId}|${selection?.principalId}|$networkEpoch|${GatewayClientDiagnostics.capabilityEpoch(config)}|${GatewayCapabilityReadRevisions.current(route)}")
         val capability = try {
-            val attempt = cache.getOrLoad(identity, forceRefresh = resume != null) {
+            val attempt = cache.getOrLoad(identity, forceRefresh = resume != null || pinned) {
                 try {
-                    api.getCapabilities(permitted.copy(extraHeaders = permittedHeaders - requested.keys))?.also {
+                    api.getCapabilities(permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), forceRefresh = pinned)?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
                     }?.let { CapabilityAttempt(capabilities = it) }
                 } catch (failure: GatewayCapabilityDiscoveryException) {
@@ -93,6 +95,9 @@ internal class GatewayControlNegotiation(
                 "GATEWAY_EXCLUSIVE_UNSUPPORTED: This Gateway cannot accept exclusive tool tasks. Update the original Gateway or disable exclusive mode."
             )
         }
+        if (selection?.gatewayId != null && (capability?.gatewayId != selection.gatewayId || capability?.principalId != selection.principalId)) {
+            throw GatewayCapabilityDiscoveryException("GATEWAY_ACCOUNT_CHANGED: The saved Gateway installation or account could not be verified. Your message is kept.")
+        }
         resume?.observedFresh(config, networkEpoch)
         val isolation = requested.filterKeys {
             it.lowercase() in setOf("x-gateway-allow-local-tools", "x-gateway-delegated-worker", "x-gateway-request-role")
@@ -116,7 +121,7 @@ internal class GatewayControlNegotiation(
             gatewayConversationSync = capability?.supportsFeature("conversation_sync_v1") == true,
             gatewayQueuedModelLifecycle = capability?.supportsFeature("queued_model_lifecycle_v1") == true &&
                 capability?.supportsFeature("conversation_sync_v1") == true
-        )
+        ).withExclusiveOwner(selection)
     }
 
     private fun profileDisplayHeaders(config: ProviderRequestConfig, accepted: Set<String>): Map<String, String> = buildMap {

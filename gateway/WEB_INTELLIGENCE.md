@@ -15,12 +15,18 @@ The execute body contains `schemaVersion: 1`, `operation` and operation
 arguments. Operations are web_search, web_read, web_crawl, web_extract,
 web_research, web_verify, web_evidence and web_job_status.
 
-Search uses only explicitly approved names in GATEWAY_EXCLUSIVE_READ_TOOLS.
-Search results are snippets and require a separate read for full evidence.
-Set GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE=1 on the Gateway to expose the
-Gateway-owned tools to exclusive conversations. The setting and exact tool
-schemas are bound into the existing exclusive execution contract. Changing
-the setting invalidates the prior contract. No Android execution fallback occurs.
+Automatic Gateway use is on by default for eligible connections. It does
+not grant permissions to a nearby phone. Use the authenticated connection
+and check for `managedCrawlV1` in Web Intelligence capabilities before
+starting a managed crawl. Respect the app's saved opt-out and the PC's
+`GATEWAY_AUTOMATIC=0` override. The host may control web tools separately
+with `GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE`. Exclusive tool schemas are
+bound to the accepted job. A changed binding requires fresh admission.
+
+A supplied link can be read without configuring a search provider. Search
+requires an authorized search source. Search snippets guide discovery and
+never count as full documents. Public queries can reach configured search
+engines. Crawler model calls and paid readers require separate authorization.
 
 Public HTTP acquisition requires HTTPS, checks every redirect and pins public
 DNS addresses. Robots, access restrictions, response size, deadlines and
@@ -35,10 +41,84 @@ to five minutes in the same owner scope, after destination and robots checks.
 Exact and near-duplicate content is annotated while retaining each source identity.
 The GitHub Status intelligence panel summarizes retained web tool calls.
 
-Use web_research with a jobId to resume a checkpoint within its original
-deadline and budgets. web_job_status accepts action cancel. An interrupted
-physical attempt remains charged and is reported as unknown. A running job
-is owned by the Gateway process.
+## Start or recover a managed job
+
+Submit one `web_research` request with either a query or public HTTPS
+seeds. Supplying seeds skips search, even when a query is also present.
+Keep the operation and root IDs stable on retries. The server binds
+both IDs to the authenticated owner and original request. New content or
+options under a previously accepted ID return `OPERATION_CONFLICT`.
+
+```json
+{
+  "schemaVersion": 1,
+  "operation": "web_research",
+  "operationId": "example-001",
+  "rootRunId": "example-001",
+  "seeds": ["https://example.org/"],
+  "options": {
+    "background": true,
+    "level": "high",
+    "maxDepth": 0,
+    "maxSources": 1
+  }
+}
+```
+
+A background submission must have a root or operation ID. It returns a
+job receipt. To reconcile a lost response, resend the identical request or
+look up the root ID without dispatching another crawl.
+
+```json
+{
+  "schemaVersion": 1,
+  "operation": "web_job_status",
+  "rootRunId": "example-001",
+  "action": "results",
+  "cursor": 0
+}
+```
+
+Use `jobId` or `rootRunId` with `status`, `pause`, `resume`, `cancel` or
+`results`. Pause takes effect between batches. Follow `nextCursor` until
+absent to read up to four documents per page. A running job can outlive
+a disconnected phone. A Gateway restart requires resuming the checkpoint
+within its original deadline. Unconfirmed I/O remains charged and is
+reported as unknown. A cancellation never restores budget or restarts work.
+
+| Mode | level | Sources | Pages | Requests | Depth | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Instant | instant | 2 | 4 | 12 | 0 | 15 |
+| Fast | medium | 5 | 10 | 35 | 1 | 40 |
+| Balanced | high | 10 | 20 | 85 | 1 | 90 |
+| Deep | extra_high | 20 | 50 | 220 | 2 | 300 |
+| PRO | pro | 40 | 100 | 500 | 3 | 900 |
+
+Select a level to apply these ceilings. Older seed-only callers without a
+level keep their original page and time defaults. Explicit options can
+narrow the limits with `maxSources`, `maxPages`, `maxPhysicalRequests`,
+`maxDepth`, `timeSeconds` and `maxBytes`. The body limit is 2 MiB per
+document and at most 128 MiB of metered downloads per job. Retries,
+robots requests and redirects share the root allowance. Public web
+requests are spaced at least one second apart per host with no more
+than two simultaneous requests to that host.
+
+Count `uniqueSources` after examining `duplicateOf` and `nearDuplicateOf`.
+The source receipts retain provider attribution, backend, cache use,
+completion, identity and content hash. Only an actual worker result
+carries its image identity. Read the evidence text by `evidenceId`.
+`web_evidence` and `web_verify` accept code-point ranges and return
+the matching `startUtf16` and `endUtf16` offsets for Android.
+
+## Local worker profiles
+
+The Gateway can route a captured HTML or PDF body to a prepared,
+network-isolated Docker worker. The PC operator must approve preparation.
+The core, browser and document profiles can be installed separately.
+If a worker is missing or unavailable, supported native reads remain
+available. The offline browser can process supplied HTML only. It cannot
+load missing external scripts, and its results are partial. Do not rely
+on container uptime as proof of execution.
 
 ## Optional rendering
 
@@ -57,7 +137,7 @@ Gateway interpreter. The optional Windows installer
 creates a new environment. Chromium download requires the explicit
 `-InstallChromium` switch. The installer does not configure OS isolation. The worker
 receives already retrieved HTML and cannot load external scripts in this
-configuration. Without an isolated launcher, browser rendering is unavailable.
+configuration. This alternative rendering path requires the isolated launcher.
 The application does not install or enable paid services automatically.
 
 A Firecrawl-compatible endpoint can be configured through
@@ -73,13 +153,12 @@ Hosted provider subrequests are outside the Gateway's physical request count.
 
 ## Qualification
 
-Run `python3 -m unittest discover -s tests -p test_web_intelligence.py` from
+Run `python3 -m unittest discover -s tests -p 'test_web_*.py'` from
 the gateway directory. The controlled cases cover fixture variations,
 including owner isolation, recovery, citation matching and resource limits.
 They do not establish live website performance, live provider quality,
 browser sandbox qualification or Android device behavior.
 
-Crawl4AI, Crawlee and Firecrawl require separate deployment and qualification.
-A standalone SearXNG adapter is not included. Brave and other
-search providers can be used through explicitly approved Gateway MCP tools. Existing configured MCP search
-and Android reader connections remain subject to their current permissions.
+The Docker worker profiles, external readers and search providers require
+separate qualification. Existing configured MCP search and Android reader
+connections remain subject to their current permissions.

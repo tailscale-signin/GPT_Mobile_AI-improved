@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +47,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +65,8 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
+import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
+import dev.chungjungsoo.gptmobile.util.requiresLocalNetworkAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -72,6 +80,27 @@ import kotlinx.serialization.json.booleanOrNull
 internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileUid: String? = null, initialPairingLink: String? = null, model: GatewayControlViewModel = hiltViewModel()) {
     val profiles by model.profiles.collectAsStateWithLifecycle()
     val states by model.states.collectAsStateWithLifecycle()
+    val automatic by model.automatic.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingConnect by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val operation = pendingConnect
+        pendingConnect = null
+        permissionDenied = !allowed
+        if (allowed) operation?.invoke()
+    }
+    fun manualConnect(address: String, operation: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 37 && requiresLocalNetworkAccess(address) &&
+            ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingConnect = operation
+            permission.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
+        } else {
+            permissionDenied = false
+            operation()
+        }
+    }
     val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
@@ -110,6 +139,12 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                 }
                 HorizontalDivider()
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (initialPairingLink == null) {
+                        GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
+                    }
+                    if (permissionDenied) {
+                        Text("Local network access is off. Choose Find my PC or allow local access for manual addresses.", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (profiles.isNotEmpty() && linkedAddress == null) {
                         Box {
                             OutlinedButton(onClick = { menu = true }, enabled = !busy) { Text(profile?.name?.take(120) ?: "Choose Gateway connection") }
@@ -127,23 +162,45 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                     var addConnection by remember { mutableStateOf(false) }
                     if (linkedAddress != null && profile == null) {
                         Text(linkedAddress)
-                        OutlinedButton(onClick = { model.connectAddress(linkedAddress, initialPairingLink) { selected = it } }, enabled = !busy) { Text("Connect to this PC") }
+                        OutlinedButton(onClick = {
+                            manualConnect(linkedAddress) { model.connectAddress(linkedAddress, initialPairingLink) { selected = it } }
+                        }, enabled = !busy) { Text("Connect to this PC") }
                     } else if (initialPairingLink == null) {
                         if (profiles.isNotEmpty()) {
                             TextButton(onClick = { addConnection = !addConnection }, enabled = !busy) {
-                                Text(if (addConnection) "Close address entry" else "Connect by address")
+                                Text(if (addConnection) "Close connection options" else "Find another PC")
                             }
                         }
                         if (profiles.isEmpty() || addConnection) {
+                            if (automatic != null) {
+                                NearbyGatewayPicker(automatic == true, busy) { pc ->
+                                    model.connectNearby(pc) {
+                                        selected = it
+                                        addConnection = false
+                                    }
+                                }
+                            }
+                        }
+                        var manual by remember { mutableStateOf(false) }
+                        if (profiles.isEmpty() || addConnection) {
+                            TextButton(onClick = { manual = !manual }, enabled = !busy) {
+                                Text(if (manual) "Hide address" else "Advanced · Connect by address")
+                            }
+                        }
+                        if (manual && (profiles.isEmpty() || addConnection)) {
                             // A LAN address may include a one-use credential. Keep it out of saved instance state.
                             var address by remember { mutableStateOf("") }
                             Text("Enter your PC’s IP. The default Gateway port is 8090.")
                             OutlinedTextField(address, { address = it.take(4096) }, label = { Text("PC IP or Gateway URL") }, placeholder = { Text("192.168.1.20") }, leadingIcon = { Icon(Icons.Rounded.Computer, null) }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = if ('#' in address) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)
                             OutlinedButton(onClick = {
-                                model.connectAddress(address) {
-                                    selected = it
-                                    address = ""
-                                    addConnection = false
+                                val entered = address
+                                manualConnect(entered) {
+                                    model.connectAddress(entered) {
+                                        selected = it
+                                        address = ""
+                                        manual = false
+                                        addConnection = false
+                                    }
                                 }
                             }, modifier = Modifier.fillMaxWidth(), enabled = address.isNotBlank() && !busy) {
                                 Icon(Icons.Rounded.Link, null)
@@ -152,7 +209,10 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         }
                     }
                     profile?.let {
-                        GatewayExclusiveModeRow(it, exclusiveConnections, busy, model::setExclusive)
+                        val strictKey = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(it.uid, it.apiUrl)
+                        if (strictKey in exclusiveConnections) {
+                            GatewayExclusiveModeRow(it, exclusiveConnections, busy, model::setExclusive)
+                        }
                         val choices by model.modelChoices.collectAsStateWithLifecycle()
                         if (it.model.isBlank()) {
                             val options = choices[it.uid to it.apiUrl].orEmpty()
@@ -174,7 +234,8 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         val admission = direct[it.uid to it.apiUrl]?.takeIf { _ -> states[it.uid]?.phase == GatewayControlPhase.UNPAIRED && initialPairingLink == null }
                         if (overview != null) {
                             GatewayNetworkOverview(overview)
-                            Text("Settings are view-only on this connection. For editing and Engineering, use the PC’s Tailscale IP or the same saved GitHub personal access token on both devices.", style = MaterialTheme.typography.bodyMedium)
+                            Text("View only. Ask the PC owner for access or connect using the PC’s Tailscale address.", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = { model.connectAddress(it.apiUrl) { selected = it } }, enabled = !busy) { Text("Request access on PC") }
                             TextButton(onClick = { model.refresh(it, forceNetwork = true) }, enabled = !busy) { Text("Refresh settings") }
                         } else if (admission != null) {
                             Text("Gateway engineering", style = MaterialTheme.typography.titleMedium)
@@ -273,16 +334,21 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     state.deviceFingerprint?.let { fingerprint ->
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("This phone's key fingerprint", style = MaterialTheme.typography.titleSmall)
-                Text(fingerprint.chunked(8).joinToString(" "), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("gateway_phone_key_fingerprint"))
-                Text("Approve on the PC only when its phone key fingerprint matches this one.", style = MaterialTheme.typography.bodySmall)
+                val match = fingerprint.length == 14
+                Text(if (match) "Match these numbers on your PC" else "This phone’s key fingerprint", style = MaterialTheme.typography.titleSmall)
+                Text(if (match) fingerprint else fingerprint.chunked(8).joinToString(" "), style = if (match) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("gateway_phone_key_fingerprint"))
+                Text("Open Devices in Windows Gateway. Choose Allow only if both screens match. No typing required.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
     if (!showPairing && state.phase in setOf(GatewayControlPhase.UNPAIRED, GatewayControlPhase.REVOKED)) {
-        Text("Enter the PC’s Tailscale IP, or its private Wi-Fi IP if both devices already use the same GitHub personal access token.", style = MaterialTheme.typography.bodyMedium)
+        Text("Connect using the same account or approve this phone once on your PC.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { model.connectAddress(profile.apiUrl) {} }, enabled = !busy) { Text("Connect to this PC") }
+        TextButton(onClick = { showPairing = true }, enabled = !busy) { Text("Advanced · Use invitation") }
     }
-    if (showPairing || state.phase == GatewayControlPhase.PAIRING) {
+    if (state.phase == GatewayControlPhase.PAIRING) {
+        TextButton(onClick = { model.finishPairing(profile) }, enabled = !busy) { Text("Check confirmation") }
+    } else if (showPairing) {
         Text("Paste the invitation from the PC’s device access settings.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             pairLink,
@@ -303,7 +369,6 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                 showPairing = false
                 model.pair(profile, submitted)
             }, enabled = preview != null && !busy) { Text("Connect") }
-            if (state.phase == GatewayControlPhase.PAIRING) TextButton(onClick = { model.finishPairing(profile) }, enabled = !busy) { Text("Check confirmation") }
         }
     }
     if (state.phase == GatewayControlPhase.STALE && !showPairing) {
@@ -695,6 +760,26 @@ private fun GatewayHostConnectionEditor(profile: PlatformV2, live: Boolean, busy
 
 /** The execution policy is local to this phone and bound to the profile endpoint. */
 @Composable
+private fun GatewayAutomaticModeRow(enabled: Boolean?, busy: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Use my Gateway automatically", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (enabled == false) "Choose your Gateway manually. Existing jobs keep their original PC."
+                else "Reconnect to a verified PC and use its available tools for supported requests.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Switch(
+            checked = enabled != false,
+            onCheckedChange = change,
+            enabled = !busy && enabled != null,
+            modifier = Modifier.testTag("gateway_automatic")
+        )
+    }
+}
+
+@Composable
 private fun GatewayExclusiveModeRow(
     profile: PlatformV2,
     connections: Set<String>,
@@ -711,7 +796,7 @@ private fun GatewayExclusiveModeRow(
                     if (key in connections) {
                         "Gateway-only tools and execution. New messages queue while offline."
                     } else {
-                        "Phone-first tools and plugins. Gateway execution is optional."
+                        "Automatic settings apply. Turn on to require this Gateway."
                     }
                 } else {
                     "Choose a Gateway model for this profile first."
@@ -738,7 +823,7 @@ internal fun GatewayExclusiveModeSettings(model: GatewayControlViewModel = hiltV
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Gateway Exclusive Mode", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Off by default: use phone tools and plugins first. Turn on for Gateway-only execution. Existing Gateway jobs keep their original route.",
+            "Automatic routing is on by default. Turn on Exclusive for a profile to require Gateway-only execution. Existing jobs keep their original route.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

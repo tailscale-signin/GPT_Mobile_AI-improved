@@ -1,6 +1,7 @@
 """Pure ASGI admission; principal context also scopes legacy jobs and caches."""
 import asyncio
 from v14.execution_lanes import control_call
+from v14.gateway_automatic import crawler_path, verified_caller
 import hashlib
 import hmac
 import ipaddress
@@ -54,6 +55,8 @@ class PrincipalResolver:
                 if not grant:
                     return None
                 scopes = {'chat', 'jobs', 'tools'}
+                if grant['role'] == 'owner':
+                    scopes.add('owner')
                 if grant['role'] == 'owner' and grant['repositories'] != '[]':
                     scopes.add('engineering')
                 return Principal(paired, frozenset(scopes))
@@ -188,6 +191,9 @@ class Admission:
         model_preparation_write = path == '/gateway/models/prepare' and scope['method'] == 'POST'
         voice_read = path == '/gateway/voice/capabilities' and scope['method'] in {'GET', 'HEAD'}
         voice_write = path in {'/gateway/voice/synthesize', '/gateway/voice/synthesize/stream', '/gateway/voice/cancel'} and scope['method'] == 'POST'
+        crawler = crawler_path(path, scope['method'])
+        if crawler and not verified_caller(principal):
+            return await deny('verified_crawler_identity_required')
         if engineering_path and not principal.engineering_allowed and not (public_map_path and 'tools' in principal.scopes):
             return await deny("engineering_scope_required")
         if self.config.mode in {"trusted_proxy", "open_network"} and not principal.local_admin:
@@ -195,9 +201,9 @@ class Admission:
             job_path = path == "/gateway/jobs" or path.startswith("/gateway/jobs/")
             if scope["method"] in {"GET", "HEAD"}:
                 landing_page = self.config.mode == "open_network" and request_path in LANDING_PATHS
-                if not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
+                if not crawler and not landing_page and path not in public_reads and not job_path and not engineering_path and not diagnostics_path and not conversation_path and not catalog_path and not benchmark_path and not voice_read:
                     return await deny("remote_surface_not_admitted")
-            elif not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
+            elif not crawler and not engineering_path and not (conversation_path and path.endswith('/messages') and scope['method'] == 'POST') and not metadata_write and not benchmark_write and not diagnostics_write and not model_preparation_write and not voice_write and path not in {"/chat/completions", "/gateway/privacy/inference"} and not (job_path and path.endswith("/cancel") and scope["method"] == "POST"):
                 return await deny("local_admin_required")
         inventory_page = path == '/gateway/dashboard' and any(
             key in {'inventory_page_size', 'inventory_cursor'} for key in QueryParams(scope.get('query_string', b'')))

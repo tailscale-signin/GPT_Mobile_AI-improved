@@ -147,7 +147,7 @@ class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Cont
         viewModelScope.launch(Dispatchers.IO) {
             busy.update { it + job.id }
             try {
-                when (action) {
+                when (if (job.gateway != null && action in setOf("pause", "cancel")) "remote" else action) {
                     "pause" -> {
                         MultiCrawlerTool.pause(store, job.id)
                         message.value = "Paused; committed evidence and pending analysis retained"
@@ -157,7 +157,7 @@ class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Cont
                         message.value = "Cancelled; committed evidence retained"
                     }
                     "delete" -> {
-                        check(!dev.chungjungsoo.gptmobile.data.crawl.MultiCrawlerTool.isRunning(job.id)) { "Cancel the job before deleting" }
+                        check(!MultiCrawlerTool.isRunning(job.id) && !(job.gateway != null && job.state == "RUNNING")) { "Cancel the job before deleting" }
                         store.delete(job.id)
                     }
                     "archive" -> {
@@ -183,7 +183,7 @@ class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Cont
                                 put("jobId", job.id)
                             }
                         )
-                        message.value = if (result.isError) result.content.toString().take(400) else "Crawler ${if (action == "resume") "progress saved" else "cancelled"}"
+                        message.value = if (result.isError) result.content.toString().take(400) else "Crawler progress updated"
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -200,10 +200,11 @@ class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Cont
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel()) {
+internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel(), gatewayProfiles: Set<String>? = null) {
     val companions by viewModel.companions.collectAsStateWithLifecycle()
     val readyKeys by viewModel.readyKeys.collectAsStateWithLifecycle()
-    val jobs by viewModel.jobs.collectAsStateWithLifecycle()
+    val allJobs by viewModel.jobs.collectAsStateWithLifecycle()
+    val jobs = if (gatewayProfiles == null) allJobs else allJobs.filter { it.gateway != null && it.scope.persistent && it.scope.profileUid in gatewayProfiles }
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val sourcePage by viewModel.sourcePage.collectAsStateWithLifecycle()
@@ -211,7 +212,7 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel())
     var visibleJobs by remember { mutableStateOf(20) }
     LaunchedEffect(Unit) { viewModel.refresh() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        companions.forEach { connection ->
+        if (gatewayProfiles == null) companions.forEach { connection ->
             androidx.compose.runtime.key(connection.connectionUid) {
                 var keyText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
                 Text("${connection.name} · ${if (connection.connectionUid in readyKeys) "Grant key saved" else "Grant key required"}", style = MaterialTheme.typography.labelLarge)
@@ -242,16 +243,29 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel())
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
         if (jobs.isEmpty()) Text("Ask an enabled profile to crawl seed URLs. Jobs and committed sources appear here.", style = MaterialTheme.typography.bodySmall)
         jobs.take(visibleJobs).forEach { job ->
-            val running = MultiCrawlerTool.isRunning(job.id)
+            val remote = job.gateway
+            val running = if (remote != null) job.state == "RUNNING" else MultiCrawlerTool.isRunning(job.id)
+            if (remote != null && running) {
+                LaunchedEffect(job.id) {
+                    while (true) {
+                        kotlinx.coroutines.delay(10_000)
+                        viewModel.action(job, "status")
+                    }
+                }
+            }
             val progress = job.intelligence
             val state = if (job.state == "RUNNING" && !running) "Paused after interruption" else job.state.lowercase().replaceFirstChar(Char::titlecase)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(job.hosts.joinToString(), style = MaterialTheme.typography.titleSmall)
-                    Text("$state · ${if (job.intelligencePolicy.isBlank()) job.mode else crawlerStrategyLabel(progress.strategy)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(job.hosts.joinToString().ifBlank { job.query.take(160) }, style = MaterialTheme.typography.titleSmall)
+                    Text("$state · ${if (remote != null) "Gateway · ${remote.level.replace('_', ' ').uppercase()}" else if (job.intelligencePolicy.isBlank()) job.mode else crawlerStrategyLabel(progress.strategy)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     if (job.intelligencePolicy.isNotBlank()) Text(progress.profileName.ifBlank { "Deterministic processing" }, style = MaterialTheme.typography.bodySmall)
-                    LinearProgressIndicator(progress = { if (job.state == "COMPLETED") 1f else (job.visited.size.toFloat() / job.maxPages.coerceAtLeast(1)).coerceIn(0f, .99f) }, modifier = Modifier.fillMaxWidth())
-                    CrawlerMetricRow(listOf("Pages captured" to "${job.pageIds.size} / ${job.maxPages}", "Examined" to job.visited.size.toString(), "Failures" to job.failures.size.toString()))
+                    val examined = remote?.attemptedPages ?: job.visited.size
+                    LinearProgressIndicator(progress = { if (job.state == "COMPLETED") 1f else (examined.toFloat() / job.maxPages.coerceAtLeast(1)).coerceIn(0f, .99f) }, modifier = Modifier.fillMaxWidth())
+                    if (remote != null) {
+                        CrawlerMetricRow(listOf("Unique sources" to "${remote.uniqueSources} / ${remote.maxSources}", "Web requests" to remote.physicalRequests.toString(), "Downloaded" to "${remote.downloadedBytes / 1024} KiB"))
+                    }
+                    CrawlerMetricRow(listOf("Pages captured" to "${job.pageIds.size} / ${job.maxPages}", "Examined" to examined.toString(), "Failures" to job.failures.size.toString()))
                     if (job.intelligencePolicy.isNotBlank()) {
                         CrawlerMetricRow(listOf("Acquisition" to "${if (running) progress.acquisitionActive else 0} / ${progress.acquisitionLimit}", "Inference" to "${if (running) progress.inferenceActive else 0} / ${progress.inferenceLimit}", "Cache hits" to progress.cacheHits.toString()))
                         CrawlerMetricRow(listOf("Relevant pages" to progress.relevantPages.toString(), "Passages checked" to progress.verifiedFindings.toString(), "Pending review" to progress.pendingReview.toString()))
@@ -262,8 +276,9 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel())
                     if (job.notice.isNotBlank()) Text(job.notice, style = MaterialTheme.typography.bodySmall)
                     if (progress.notice.isNotBlank()) Text(progress.notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (remote != null && job.state !in setOf("COMPLETED", "CANCELLED", "PARTIAL")) TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "status") }) { Text("Refresh") }
                         if (crawlerCanPause(job.state, running)) TextButton(onClick = { viewModel.action(job, "pause") }) { Text("Pause") }
-                        if (crawlerCanResume(job.state, running)) TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "resume") }) { Text("Resume") }
+                        if (crawlerCanResume(job.state, running) || remote != null && job.state == "INTERRUPTED") TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "resume") }) { Text("Resume") }
                         if (job.state !in setOf("COMPLETED", "CANCELLED", "PARTIAL")) TextButton(onClick = { viewModel.action(job, "cancel") }) { Text("Cancel") }
                         if (job.pageIds.isNotEmpty()) TextButton(onClick = { viewModel.sources(job) }) { Text("View sources") }
                         TextButton(onClick = { diagnostics = job }) { Text("Diagnostics") }
@@ -275,7 +290,7 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel())
         }
         if (jobs.size > visibleJobs) TextButton(onClick = { visibleJobs += 20 }) { Text("Show more jobs") }
     }
-    sourcePage?.let { sources -> CrawlerSourceDialog(sources, onPage = { viewModel.sources(sources.job, it) }, onDismiss = viewModel::dismissSources) }
+    sourcePage?.takeIf { page -> jobs.any { it.id == page.job.id } }?.let { sources -> CrawlerSourceDialog(sources, onPage = { viewModel.sources(sources.job, it) }, onDismiss = viewModel::dismissSources) }
     diagnostics?.let { original -> CrawlerDiagnosticsDialog(jobs.firstOrNull { it.id == original.id } ?: original) { diagnostics = null } }
 }
 

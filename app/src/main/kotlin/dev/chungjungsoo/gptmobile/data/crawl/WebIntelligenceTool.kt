@@ -32,8 +32,8 @@ internal class WebIntelligenceTool(
             "web_read" -> "Read one public page with authorized readers and bounded recovery. Returns source provenance."
             "web_extract" -> "Read a page and optionally project named fields from a JSON document."
             "web_crawl" -> "Explore bounded same-host pages from explicit seeds."
-            "web_research" -> "Research explicit seeds with bounded acquisition and evidence analysis. Search separately for new seeds."
-            "web_job_status" -> "Inspect an existing scoped research job without fetching."
+            "web_research" -> "Research public URLs. On a verified Gateway with authorized Web search, you can supply a question without seeds. Check running jobs with web_job_status."
+            "web_job_status" -> "Refresh a research job, read its results, pause, resume, or cancel. Only resume continues acquisition."
             "web_evidence" -> "Retrieve an exact passage from a retained scoped job source."
             else -> "Check an exact quote against a retained scoped job source. A match establishes provenance only."
         },
@@ -70,19 +70,20 @@ internal class WebIntelligenceTool(
                         else -> {
                             string("jobId")
                             if (operation == "web_job_status") {
+                                integer("cursor", 0, 100)
                                 put(
                                     "action",
                                     buildJsonObject {
                                         put("type", "string")
-                                        put("enum", JsonArray(listOf("status", "cancel").map(::JsonPrimitive)))
+                                        put("enum", JsonArray(jobActions.map(::JsonPrimitive)))
                                     }
                                 )
                             }
                             if (operation != "web_job_status") {
                                 string("sourceId")
                                 integer("cursor", 0, 100)
-                                integer("start", 0, 60000)
-                                integer("end", 0, 60000)
+                                integer("start", 0, 256000)
+                                integer("end", 0, 256000)
                                 if (operation == "web_verify") string("quote")
                             }
                         }
@@ -118,7 +119,8 @@ internal class WebIntelligenceTool(
             "web_read", "web_extract" -> "fetch"
             "web_crawl" -> "start"
             "web_research" -> if ("jobId" in arguments) "resume" else "start"
-            "web_job_status" -> if ((arguments["action"] as? JsonPrimitive)?.contentOrNull == "cancel") "cancel" else "status"
+            "web_job_status" -> ((arguments["action"] as? JsonPrimitive)?.contentOrNull ?: "status")
+                .takeIf { it in jobActions } ?: return failure("Unsupported job action")
             else -> "results"
         }
         val forwarded = arguments.filterKeys { it in setOf("url", "seeds", "query", "maxPages", "maxDepth", "jobId", "cursor") }.toMutableMap()
@@ -145,8 +147,11 @@ internal class WebIntelligenceTool(
             ?: return failure("Source is absent from this results window; use its cursor")
         val content = (page["content"] as? JsonPrimitive)?.content.orEmpty()
         val start = (arguments["start"] as? JsonPrimitive)?.intOrNull ?: 0
-        val end = (arguments["end"] as? JsonPrimitive)?.intOrNull ?: minOf(content.length, start + 4000)
-        if (start < 0 || end < start || end > content.length || end - start > 8000) return failure("Invalid passage range")
+        fun splitsCharacter(offset: Int) = offset in 1 until content.length && content[offset - 1].isHighSurrogate() && content[offset].isLowSurrogate()
+        if (start !in 0..content.length || splitsCharacter(start)) return failure("Invalid UTF-16 start offset")
+        val limit = minOf(content.length, start + 4000)
+        val end = (arguments["end"] as? JsonPrimitive)?.intOrNull ?: if (splitsCharacter(limit)) limit - 1 else limit
+        if (end <= start || end > content.length || end - start > 8000 || splitsCharacter(end)) return failure("Invalid UTF-16 passage range")
         val passage = content.substring(start, end)
         val receipt = buildJsonObject {
             put("schemaVersion", 1)
@@ -156,6 +161,9 @@ internal class WebIntelligenceTool(
             put("start", start)
             put("end", end)
             put("offsetUnit", "utf16")
+            put("startCodePoint", content.codePointCount(0, start))
+            put("endCodePoint", content.codePointCount(0, end))
+            page["citationMetadata"]?.let { put("citationMetadata", it) }
             put("passage", passage)
             put("verificationScope", "exact_source_passage")
             if (operation == "web_verify") put("exactMatch", passage == (arguments["quote"] as? JsonPrimitive)?.contentOrNull)
@@ -164,6 +172,7 @@ internal class WebIntelligenceTool(
     }
 
     companion object {
+        private val jobActions = listOf("status", "results", "pause", "resume", "cancel")
         val operations = listOf("web_read", "web_extract", "web_crawl", "web_research", "web_job_status", "web_evidence", "web_verify")
     }
 }

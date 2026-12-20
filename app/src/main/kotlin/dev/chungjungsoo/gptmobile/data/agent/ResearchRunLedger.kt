@@ -312,14 +312,29 @@ class ResearchRunLedger(
         return charge(physical = upper, acquisitionLane = lane, reservationId = id)
     }
 
+    /** Reserve the complete remote read atomically. A lost receipt keeps both upper bounds charged. */
+    @Synchronized internal fun reserveGatewayRead(id: String, requests: Long, bytes: Long): ((Long, Long) -> Unit)? {
+        require(id.length in 1..256 && requests > 0 && bytes > 0)
+        if (id in state.acquisitionReservations || requests > acquisitionAvailable(AcquisitionLane.READ)) return null
+        if (bytes > minOf(limits.maxDownloadedBytes ?: SAFETY_BYTES, SAFETY_BYTES) - state.downloaded) return null
+        if (!charge(physical = requests, downloaded = bytes, acquisitionLane = AcquisitionLane.READ, reservationId = id)) return null
+        return { used, downloaded ->
+            require(downloaded in 0..bytes)
+            settleAcquisition(id, used, bytes - downloaded)
+        }
+    }
+
     /** Unknown outcomes retain their upper reservation. Known pre-dispatch denials settle to zero. */
-    @Synchronized fun settleAcquisition(id: String, actual: Long?) {
+    fun settleAcquisition(id: String, actual: Long?) = settleAcquisition(id, actual, 0)
+
+    @Synchronized private fun settleAcquisition(id: String, actual: Long?, unusedBytes: Long) {
         val reservation = state.acquisitionReservations[id] ?: return
         if (actual == null) return
         require(actual in 0..reservation.second) { "GATEWAY_ACCOUNTING_EXCEEDS_RESERVATION" }
         val refund = reservation.second - actual
-        val next = state.copy(physical = state.physical - refund, acquisitionUsed = state.acquisitionUsed + (reservation.first to ((state.acquisitionUsed[reservation.first] ?: 0) - refund)), acquisitionReservations = state.acquisitionReservations - id)
-        val reserved = durable.copy(physical = durable.physical - refund, acquisitionUsed = next.acquisitionUsed, acquisitionReservations = next.acquisitionReservations)
+        require(unusedBytes in 0..state.downloaded)
+        val next = state.copy(downloaded = state.downloaded - unusedBytes, physical = state.physical - refund, acquisitionUsed = state.acquisitionUsed + (reservation.first to ((state.acquisitionUsed[reservation.first] ?: 0) - refund)), acquisitionReservations = state.acquisitionReservations - id)
+        val reserved = durable.copy(downloaded = durable.downloaded - unusedBytes, physical = durable.physical - refund, acquisitionUsed = next.acquisitionUsed, acquisitionReservations = next.acquisitionReservations)
         persist(reserved)
         durable = reserved
         state = next

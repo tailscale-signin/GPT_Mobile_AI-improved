@@ -181,6 +181,10 @@ def main():
         cfg.update(update_mode='off',start_at_login=False,backend='http://127.0.0.1:1')
         atomic_json(root/'settings.json',cfg)
         exe=root/'releases'/VERSION/'Gateway.exe'
+        from desktop.build_windows import verify_crawler_bundle
+        source_manifest = json.loads((ROOT / 'gateway' / 'manifest-v14.json').read_text(encoding='utf-8'))
+        verify_crawler_bundle(exe.parent, source_manifest)
+        results.append('installed offline crawler recipes match the reviewed build context without Docker setup')
         subprocess.run([str(exe),'validate-engine','--root',str(root)],check=True,timeout=40)
         # Exercise the frozen command and module without executing an external binary.
         probe_root = Path(temp) / 'local server check'

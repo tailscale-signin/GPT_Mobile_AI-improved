@@ -84,7 +84,8 @@ data class CrawlJob(
     val recoveredReads: Int = 0,
     val partialSourceIds: Set<String> = emptySet(),
     val missingSourceIds: Set<String> = emptySet(),
-    val readerCircuits: Map<String, CrawlerReaderCircuit> = emptyMap()
+    val readerCircuits: Map<String, CrawlerReaderCircuit> = emptyMap(),
+    val gateway: GatewayCrawlProgress? = null
 )
 
 /** Job-local observations, not a grant of authority or proof of physical HTTP requests. */

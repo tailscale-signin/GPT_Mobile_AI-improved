@@ -6,11 +6,14 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.crawlerArguments
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebClient
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
 
 internal object CrawlerIntegration {
-    fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(), primary: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null, network: dev.chungjungsoo.gptmobile.data.network.NetworkClient? = null, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
+    fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(), primary: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null, network: dev.chungjungsoo.gptmobile.data.network.NetworkClient? = null, gatewayWeb: GatewayWebClient? = null, chat: ChatMcpToolConfig? = null, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
         if (!features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.CRAWLERS)) return tools
         val config = (features.pluginExecution[ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).normalized()
         val retrievalSettings = config.retrievalIntelligence.normalized()
@@ -42,14 +45,35 @@ internal object CrawlerIntegration {
             }
         }.distinctBy { it.id }.take(8)
         val intelligence = network?.takeIf { intelligenceSettings.enabled }?.let { CrawlerIntelligenceController.create(store, acceptedScope, intelligenceSettings, profiles, primary, it, allowed) }
+        val preferred = CrawlerProfileResolver.resolve(intelligenceSettings, profiles, primary).gateway
+        val managed = if (
+            preferred != null && gatewayWeb != null && features.gatewayAutomatic && intelligenceSettings.gatewayFirst &&
+            acceptedScope.persistent && nativeCaching && chat?.combined == null && engines.any { it.id == "native" } &&
+            features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.READ_URL) &&
+            chat?.isToolEnabled(listOf("read_url", ToolPluginId.READ_URL)) != false
+        ) {
+            val effort = chat?.research?.effortPreset ?: chat?.intelligenceEffort ?: features.conversationIntelligenceEffort[scope.chatId]
+            val searchAllowed = features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.WEB_SEARCH) &&
+                chat?.isToolEnabled(listOf("web_search", ToolPluginId.WEB_SEARCH)) != false &&
+                tools.any { it.realToolName == "web_search" && it.connectionUid == null }
+            GatewayCrawlController(
+                store, acceptedScope,
+                GatewayCrawlPlan.forLevel(effort.gatewayExclusiveLevel()).bounded(pageLimit.coerceIn(1, 100), config.crawlerMaxDepth.coerceIn(0, 5)),
+                searchAllowed, allowed
+            ) { gatewayWeb.connect(preferred, features) }
+        } else {
+            null
+        }
         val controller = MultiCrawlerTool(
             store, acceptedScope, engines, ReadUrlTool(documentContext = context, preserveLineBreaks = true),
             pageLimit, config.crawlerMaxDepth, allowed,
             acquisitionWorkers = acquisitionWorkers,
             caching = caching,
-            intelligence = intelligence
+            intelligence = intelligence,
+            gateway = managed
         )
-        return tools.map { if (it.connectionUid == null && it.realToolName == "read_url") it.copy(tool = cached) else it } +
+        val reader = if (managed == null) cached else GatewayResearchReader(cached, managed)
+        return tools.map { if (it.connectionUid == null && it.realToolName == "read_url") it.copy(tool = reader) else it } +
             ResolvedAgentTool(controller, null, "Crawlers", "crawler", "crawler", canReuseResult = allowed) +
             WebIntelligenceTool.operations.map { operation ->
                 ResolvedAgentTool(WebIntelligenceTool(operation, controller), null, "Web Intelligence", operation, operation, canReuseResult = allowed)

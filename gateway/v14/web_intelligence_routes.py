@@ -7,40 +7,32 @@ from v14.web_intelligence import WebError, WebIntelligence, OPERATIONS
 
 
 def install_web_intelligence(app, runtime, transaction, authorized):
+    from v14.web_discovery import search as discover, search_configured
+    from v14.crawler_worker import readiness
+    from v14.gateway_automatic import automatic_enabled, web_enabled, verified_caller
+    from v14.conversation_policy import verify_mutation_identity
+    from v14.execution_binding import ExecutionBindingError
+
     def search(query, cancelled):
-        # Reuse the authorized Gateway MCP inventory and its exact dispatch.
-        from gateway_multisearch import search_shape
-        from v14.research import sources
-        class Cancellation:
-            def is_set(self):
-                return cancelled()
-        from v14.exclusive_tools import configured_names
-        approved = configured_names()
-        for definition in runtime.get_all_mcp_tools():
-            if (definition.get("function") or {}).get("name") not in approved:
-                continue
-            shape = search_shape(definition)
-            if not shape:
-                continue
-            name, key, props, required = shape
-            args = {field: props[field]["default"] for field in required
-                    if field in props and "default" in props[field]}
-            args[key] = query
-            if not set(required) <= args.keys():
-                continue
-            if cancelled():
-                raise WebError("CANCELLED")
-            response = runtime.execute_mcp_tool(name, args, cancel_event=Cancellation())
-            if isinstance(response, dict) and (response.get("error") or response.get("isError")):
-                continue
-            rows = {}
-            for url, record in sources(response):
-                rows.setdefault(url, dict(record, url=url, engine=name, evidenceType="search_snippet"))
-                if len(rows) >= 20:
-                    break
-            if rows:
-                return list(rows.values())
-        raise WebError("SEARCH_UNAVAILABLE")
+        return discover(runtime, query, cancelled)
+
+    def installation():
+        if not getattr(runtime, 'GATEWAY_DURABLE_JOBS', True):
+            return None
+        conversations = getattr(runtime, 'gateway_conversations', None)
+        return conversations.gateway_id() if conversations is not None else None
+
+    class Access:
+        def __init__(self, principal):
+            self.principal = principal
+            self.cancel = threading.Event()
+
+        def authorized(self):
+            return verified_caller(self.principal) and authorized(self.principal.id)
+
+        def __call__(self):
+            return self.cancel.is_set() or not self.authorized()
+
     engine = WebIntelligence(transaction, search=search)
     runtime.gateway_web_intelligence = engine
 
@@ -48,9 +40,14 @@ def install_web_intelligence(app, runtime, transaction, authorized):
     @app.get("/v1/gateway/web-intelligence/capabilities")
     async def capabilities(request: Request):
         principal = request.state.principal
-        if not (principal.local_admin or {"chat", "tools"} <= principal.scopes) or not authorized(principal.id):
+        access = Access(principal)
+        if not await asyncio.to_thread(access.authorized):
             return JSONResponse({"error": {"code": "PERMISSION_DENIED"}}, status_code=403)
-        return {"schemaVersion": 1, "operations": list(OPERATIONS), "backends": [
+        identity = await asyncio.to_thread(installation)
+        managed = bool(identity and automatic_enabled() and web_enabled())
+        return {"schemaVersion": 1, "operations": list(OPERATIONS), "gateway_id": identity,
+                "gatewayId": identity, "principal_id": principal.id, "managedCrawlV1": managed,
+                "searchConfigured": managed and search_configured(), "localWorkers": await asyncio.to_thread(readiness), "backends": [
             {"id": "http", "capabilities": ["read", "crawl", "extract"], "available": True},
             {"id": "gateway_mcp_search", "capabilities": ["search"], "availability": "discovered_on_request"},
             {"id": "crawl4ai_offline", "capabilities": ["render"],
@@ -64,7 +61,8 @@ def install_web_intelligence(app, runtime, transaction, authorized):
     @app.post("/v1/gateway/web-intelligence/execute")
     async def execute(request: Request):
         principal = request.state.principal
-        if not (principal.local_admin or {"chat", "tools"} <= principal.scopes) or not authorized(principal.id):
+        access = Access(principal)
+        if not await asyncio.to_thread(access.authorized):
             return JSONResponse({"error": {"code": "PERMISSION_DENIED"}}, status_code=403)
         data = bytearray()
         try:
@@ -77,14 +75,25 @@ def install_web_intelligence(app, runtime, transaction, authorized):
                 value = json.loads(data)
             except (ValueError, RecursionError):
                 raise WebError("INVALID_JSON") from None
-            cancel = threading.Event()
-            task = asyncio.create_task(asyncio.to_thread(engine.execute, principal.id, value, cancel.is_set))
+            if not isinstance(value, dict):
+                raise WebError("INVALID_REQUEST")
+            await asyncio.to_thread(verify_mutation_identity, request.headers, principal.id, installation)
+            options = value.get('options', {})
+            if (isinstance(options, dict) and options.get('background') is True
+                    and not await asyncio.to_thread(installation)):
+                raise WebError('DURABLE_STORAGE_UNAVAILABLE')
+            task = asyncio.create_task(asyncio.to_thread(engine.execute, principal.id, value, access))
             try:
-                return await asyncio.shield(task)
+                result = await asyncio.shield(task)
+                if not await asyncio.to_thread(access.authorized):
+                    return JSONResponse({"error": {"code": "PERMISSION_DENIED"}}, status_code=403)
+                return result
             except asyncio.CancelledError:
-                cancel.set()
+                access.cancel.set()
                 task.add_done_callback(lambda future: None if future.cancelled() else future.exception())
                 raise
+        except ExecutionBindingError as error:
+            return JSONResponse({"error": {"code": error.code}}, status_code=error.status)
         except WebError as error:
             return JSONResponse({"schemaVersion": 1, "error": {"code": error.code,
                                  "retryable": error.retryable, "retryAfterSeconds": error.retry_after}}, status_code=400)

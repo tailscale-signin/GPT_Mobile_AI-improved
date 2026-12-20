@@ -1,0 +1,145 @@
+package dev.chungjungsoo.gptmobile.data.crawl
+
+import dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.model.ResearchUserLimits
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GatewayCrawlTest {
+    private val url = "https://example.org/"
+    private val id = "a".repeat(64)
+    private val source = "b".repeat(64)
+    private val text = "Before 🚲 after"
+    private val page = buildJsonObject {
+        put("sourceId", source)
+        put("evidenceId", source)
+        put("contentHash", crawlHash(text))
+        put("url", url)
+        put("finalUrl", url)
+        put("text", text)
+        put("complete", true)
+        put("backend", "html")
+        put("retrievedAt", 123456789L)
+        put("sourceType", "live")
+    }
+
+    private fun status(state: String) = buildJsonObject {
+        put("state", state)
+        put("jobId", id)
+        put("physicalRequests", 2)
+        put("attemptedPages", 1)
+        put("downloadedBytes", 350)
+        put("uniqueSources", 1)
+        put("evidenceIds", JsonArray(listOf(JsonPrimitive(source))))
+        put("results", JsonArray(listOf(page)))
+    }
+
+    @Test
+    fun automaticResearchIsBoundedAndSeededReadsDoNotTransmitTheQuestion() {
+        val plans = listOf("instant", "medium", "high", "extra_high", "pro").map { GatewayCrawlPlan.forLevel(it) }
+        assertEquals(listOf(2, 5, 10, 20, 40), plans.map { it.sources })
+        assertEquals(listOf(0, 1, 1, 2, 3), plans.map { it.depth })
+        val plan = plans.last().bounded(3, 1)
+        val request = plan.request(id, listOf(url), "private context", false)
+        assertEquals(3, plan.sources)
+        assertEquals(1, plan.depth)
+        assertEquals(JsonPrimitive(true), (request["options"] as JsonObject)["automatic"])
+        assertEquals(request["operationId"], request["rootRunId"])
+        assertFalse("private context" in request.toString())
+        assertTrue(runCatching { plan.request(id, emptyList(), "query", false) }.isFailure)
+        assertEquals("query", plan.request(id, emptyList(), "query", true).crawlString("query"))
+    }
+
+    @Test
+    fun invalidEvidenceAndSwappedReceiptsAreRejected() {
+        assertEquals(text, gatewayCapture(page).content)
+        assertEquals(gatewayCapture(page), gatewayCapture(JsonObject(page + ("cacheHit" to JsonPrimitive(true)))))
+        for ((key, value) in mapOf("sourceId" to id, "text" to "changed", "finalUrl" to "http://localhost/", "sourceType" to "unknown")) {
+            assertTrue(runCatching { gatewayCapture(JsonObject(page + (key to JsonPrimitive(value)))) }.isFailure)
+        }
+        val accepted = GatewayCrawlProgress("owner", "instant", 1).observe(status("running"), 1)
+        assertTrue(runCatching { accepted.copy(jobId = source).observe(status("completed"), 1) }.isFailure)
+        assertTrue(runCatching { accepted.copy(physicalRequests = 3).observe(status("completed"), 1) }.isFailure)
+    }
+
+    @Test
+    fun remoteReservationsRefundOnlyVerifiedUnusedWork() {
+        val ledger = ResearchRunLedger("test", ResearchUserLimits(maxRequests = 6, maxDownloadedBytes = 4096))
+        val settle = requireNotNull(ledger.reserveGatewayRead("first", 4, 3000))
+        assertNull(ledger.reserveGatewayRead("over", 3, 1))
+        assertNull(ledger.reserveGatewayRead("over", 1, 1500))
+        assertNull(ledger.reserveGatewayRead("first", 1, 1))
+        assertTrue(runCatching { settle(5, 200) }.isFailure)
+        settle(2, 300)
+        assertEquals(2L, ledger.snapshot().physical)
+        assertEquals(300L, ledger.snapshot().downloaded)
+        requireNotNull(ledger.reserveGatewayRead("unconfirmed", 4, 3000))
+        assertEquals(6L, ledger.snapshot().physical)
+        assertEquals(3300L, ledger.snapshot().downloaded)
+    }
+
+    @Test
+    fun lostAckReconcilesFromRootWithoutRepeatingTheWriteAndRetainsExactText() = runBlocking {
+        val dir = Files.createTempDirectory("verified-crawl").toFile()
+        try {
+            val store = CrawlStore(dir)
+            val scope = CrawlScope("profile", 7, "7:1:123456789", "revision", true)
+            val actions = mutableListOf<String>()
+            val limits = GatewayCrawlPlan.forLevel("instant")
+            val session = GatewayWebSession("owner") { request ->
+                when (request.crawlString("operation")) {
+                    "web_research" -> {
+                        actions.add("start")
+                        error("lost response")
+                    }
+                    else -> {
+                        actions.add(request.crawlString("action"))
+                        if (actions.size == 2) assertTrue(request.crawlString("rootRunId").isNotBlank())
+                        status("completed")
+                    }
+                }
+            }
+            val control = GatewayCrawlController(store, scope, limits, false, { true }) { session }
+            val args = buildJsonObject { put("url", url) }
+            val lost = requireNotNull(control.start(args, "one", true) {})
+            assertEquals("INTERRUPTED", lost.state)
+            val done = requireNotNull(control.start(args, "one", true) {})
+            assertEquals("COMPLETED", done.state)
+            assertEquals(listOf("start", "status", "results"), actions)
+            assertEquals(text, CrawlStore(dir).page(scope, source)?.content)
+            val native = dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlTool()
+            val crawler = MultiCrawlerTool(
+                store, scope, listOf(CrawlEngine("native", "Reader", native)),
+                native, 4, 0, { true }, gateway = control
+            )
+            val evidence = WebIntelligenceTool("web_evidence", crawler)
+            val range = buildJsonObject {
+                put("jobId", done.id)
+                put("sourceId", source)
+                put("start", 7)
+                put("end", 9)
+            }
+            val receipt = evidence.execute("range", range)
+            assertFalse(receipt.isError)
+            val result = (receipt.content as ToolResultContent.Json).value as JsonObject
+            assertEquals("🚲", result.crawlString("passage"))
+            assertEquals(8, result.crawlInt("endCodePoint"))
+            assertTrue(evidence.execute("split", JsonObject(range + ("end" to JsonPrimitive(8)))).isError)
+            assertEquals(3, actions.size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}

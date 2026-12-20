@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
@@ -58,6 +59,38 @@ class GatewayControlRepositoryTest {
     private fun repository() = GatewayControlRepository(vault, keys, transport)
     private suspend fun seed(binding: GatewayControlBinding = initial) = vault.put(key, json.encodeToString(binding).toByteArray())
     private suspend fun saved(): GatewayControlBinding = json.decodeFromString(requireNotNull(vault.read(key)).toString(Charsets.UTF_8))
+
+    @Test fun automaticReconnectOnlyReadsAConfirmedOwnerOnTheExactProfile() = runTest {
+        val controls = repository()
+        assertNull(controls.refreshExistingOwner(profile))
+        seed(initial.copy(engineeringBindingConfirmed = false))
+        assertNull(controls.refreshExistingOwner(profile))
+        seed(initial.copy(revocationPending = true))
+        assertNull(controls.refreshExistingOwner(profile))
+        seed()
+        assertNull(controls.refreshExistingOwner(profile.copy(apiUrl = "http://192.168.1.10:8090/v1")))
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            assertEquals("GET", arg<String>(5))
+            assertEquals("/gateway/settings", arg<String>(6))
+            GatewayControlResponse(200, json.encodeToString(controlSnapshot(principal, 2)))
+        }
+        val state = requireNotNull(controls.refreshExistingOwner(profile))
+        assertTrue(state.writable)
+        assertEquals(GatewayControlPhase.LIVE, state.phase)
+        assertEquals(2L, state.snapshot?.revision?.toLong())
+        coVerify(exactly = 1) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun automaticReconnectDoesNotPromoteCachedOrRevokedSettings() = runTest {
+        seed()
+        val controls = repository()
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } throws IOException("offline")
+        assertEquals(GatewayControlPhase.STALE, controls.refreshExistingOwner(profile)?.phase)
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } returns GatewayControlResponse(401, "")
+        assertEquals(GatewayControlPhase.REVOKED, controls.refreshExistingOwner(profile)?.phase)
+        assertTrue(saved().revoked)
+    }
 
     @Test fun installRequiresTheVersionShownByThePairedPc() = runTest {
         seed()

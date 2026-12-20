@@ -392,6 +392,29 @@ def retry_settings(root, args, pending):
 
 
 def dispatch(root, action, args, output):
+    if action == 'gateway-automation-read':
+        from desktop.configuration import gateway_automation
+        from v14.crawler_worker import readiness
+        return {'settings': gateway_automation(root), 'workers': readiness(root=root)}
+    if action == 'gateway-automation-save':
+        from desktop.configuration import save_gateway_automation
+        if set(args) != {'original', 'changes'}:
+            raise ValueError('Expected the previous and new Gateway preferences')
+        return save_gateway_automation(root, args['original'], args['changes'])
+    if action == 'gateway-crawler-probe':
+        from v14.crawler_worker import probe
+        return probe(root=root)
+    if action == 'gateway-crawler-prepare':
+        if (set(args) != {'confirmed', 'profile'} or args.get('confirmed') is not True
+                or args.get('profile') not in ('core', 'browser', 'documents')):
+            raise ValueError('Confirm the selected crawler download on this PC')
+        from v14.crawler_worker import prepare
+        lock = StateDirectoryLock(root / 'native-crawler-setup' / 'owner')
+        lock.acquire()
+        try:
+            return prepare(root=root, confirmed=True, profile=args['profile'])
+        finally:
+            lock.release()
     if action == 'snapshot':
         return dict(read_snapshot(root), settings=load(root), version=read_pointer(root)['version'])
     if action == 'connect':

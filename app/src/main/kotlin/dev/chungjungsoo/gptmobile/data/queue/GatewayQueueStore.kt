@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.github.GatewayOrdinaryReservation
+import dev.chungjungsoo.gptmobile.data.github.originalRoute
 import dev.chungjungsoo.gptmobile.data.github.retainGatewayCommandRejection
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI
 import dev.chungjungsoo.gptmobile.data.network.gateway.matchesRequestedModel
@@ -67,7 +68,7 @@ class GatewayQueueStore @Inject constructor(
         // Older saved selections have no pinned identity. Their normal admission
         // still authenticates the destination and binds its scope to the receipt.
         if (selection.gatewayId == null && selection.principalId == null && selection.instanceId == null) return
-        val route = jobs.originalRoute(selection.profileUid, selection.endpoint)
+        val route = jobs.originalRoute(selection.profileUid, selection.endpoint, selection.gatewayId, selection.principalId)
         val identity = client.identity(route.config)
         check(
             (selection.gatewayId == null || selection.gatewayId == identity.gatewayId) &&
@@ -245,7 +246,7 @@ class GatewayQueueStore @Inject constructor(
                     continue
                 }
             }
-            val route = jobs.originalRoute(reservation.connectionProfileUid, reservation.endpoint)
+            val route = jobs.originalRoute(reservation.connectionProfileUid, reservation.endpoint, original.gatewayId, original.principalId)
             val receipt = try {
                 (if (forceRefresh) client.command(route.config, reservation.commandId) else client.observeCommand(route.config, reservation.commandId)) ?: return null
             } catch (rejected: GatewayCommandRejected) {
@@ -386,7 +387,8 @@ class GatewayQueueStore @Inject constructor(
                 if (!settleExternal(pending)) return changed
                 continue
             }
-            val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint)
+            val savedOwner = if (binding == null) ordinaryAuthority(pending) else null
+            val route = jobs.originalRoute(pending.connectionProfileUid, pending.endpoint, binding?.gatewayId ?: savedOwner?.gatewayId, binding?.principalId ?: savedOwner?.principalId)
             val receipt = try {
                 client.observeCommand(route.config, pending.commandId)
                     ?: return "An earlier Gateway submission has no confirmed outcome. Open its saved job to reconcile it before new work starts."
@@ -435,7 +437,7 @@ class GatewayQueueStore @Inject constructor(
         for (record in dao.cachedJobs()) {
             val saved = json.decodeFromString<GatewayJobSummary>(record.snapshot)
             if (saved.group == GatewayJobGroup.RECENT) continue
-            val route = jobs.originalRoute(record.connectionProfileUid, record.endpoint)
+            val route = jobs.originalRoute(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId)
             val identity = client.identity(route.config)
             check(identity.gatewayId == record.gatewayId && identity.principalId == record.principalId) { "The original Gateway account changed. Check its saved jobs before starting new work." }
             val terminalState = when (record.kind) {

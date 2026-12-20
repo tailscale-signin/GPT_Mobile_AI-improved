@@ -292,9 +292,12 @@ def assess(manifest, events):
                 elif row['warmCorrect'] is False:
                     warm_review_errors.add('incorrect_warm_response')
                 reused, delivered, warm_duration, when, warm_settled = read(row.get('reuseRunId'), level)
+                warm_sources = (reused.get('evidence') or {}).get('sourceCount')
+                # An engine-cache hit does not prove that page acquisition was avoided.
+                # Keep the same permission and require a typed positive source count.
                 warm_success = (delivered and bool(reused['cacheHits']) and not reused['physicalDispatches']
-                                and when > last
-                                and bool((reused.get('evidence') or {}).get('sourceCount')))
+                                and not reused['pageAttempts'] and reused['allowed'] == actual['allowed']
+                                and when > last and whole(warm_sources) and warm_sources > 0)
                 graded_warm_success = warm_success and row.get('warmCorrect') is True
                 warm_cells[level].append((graded_warm_success, warm_duration))
                 paired_warm[row['repeat']][level] = (row.get('promptDigest'), graded_warm_success, warm_duration)

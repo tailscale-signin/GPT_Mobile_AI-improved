@@ -253,6 +253,30 @@ class AdaptiveQualificationTest(unittest.TestCase):
         self.assertIn('insufficient_pro_evidence', errors)
         self.assertIn('failed_fresh_reuse', errors)
 
+    def test_warm_reuse_requires_no_page_acquisition_and_valid_source_count(self):
+        receipt = self.event('PRO', 'lookup', warm=True)['searchEffort']
+        self.assertTrue(self.assess()['passed'])
+        receipt['pageAttempts'] = 1
+        report = self.assess()
+        self.assertFalse(report['passed'])
+        self.assertIn('failed_fresh_reuse', report['violations'])
+        self.assertEqual(29, report['ip39']['warmLookup']['PRO']['completed'])
+        receipt['pageAttempts'] = 0
+        evidence = receipt['evidence']
+        for value in (None, True, -1, 0, '2', 1.5):
+            with self.subTest(sourceCount=value):
+                evidence['sourceCount'] = value
+                self.assertIn('failed_fresh_reuse', self.assess()['violations'])
+        evidence['sourceCount'] = 2
+        self.assertTrue(self.assess()['passed'])
+
+    def test_warm_reuse_requires_same_permission_as_cold_trial(self):
+        self.event('PRO', 'lookup', 'INPUT_PERSISTED', warm=True)['searchEffort']['allowed'] = False
+        self.event('PRO', 'lookup', warm=True)['searchEffort']['allowed'] = False
+        report = self.assess()
+        self.assertIn('failed_fresh_reuse', report['violations'])
+        self.assertEqual(29, report['ip39']['warmLookup']['PRO']['completed'])
+
     def test_dispatch_and_policy_gates(self):
         self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
         self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096

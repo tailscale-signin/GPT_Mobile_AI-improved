@@ -95,7 +95,14 @@ internal class IntelligenceRunControlScope(
 
     /** Set only after the runner verifies the completed answer has no unresolved work proof. */
     fun retainCompletedOriginalForReview() {
-        if (latestAction == IntelligenceRunAction.THINK_DEEPER && !retired.get()) completedOriginalForReview.set(true)
+        synchronized(publicationLock) {
+            val current = state
+            if (!retired.get() && current?.reviewing == true && latestAction == IntelligenceRunAction.THINK_DEEPER &&
+                current.revision == acceptedRevision
+            ) {
+                completedOriginalForReview.set(true)
+            }
+        }
     }
 
     suspend fun declineTimedOutReview(): Boolean = completedOriginalForReview.get() &&

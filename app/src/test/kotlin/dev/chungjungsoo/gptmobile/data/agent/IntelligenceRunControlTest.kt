@@ -397,6 +397,29 @@ class IntelligenceRunControlTest {
         assertTrue(runCatching { request.physicalBudget(0, null).acquireRequest() }.isFailure)
     }
 
+    @Test fun timeoutRetentionRequiresTheActualAdmittedReviewBoundary() = runBlocking {
+        for (retireAfterAdmission in listOf(false, true)) {
+            val control = scope()
+            assertTrue(control.claim(owner.runId, true))
+            assertTrue(control.request(requireNotNull(control.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+            if (retireAfterAdmission) {
+                assertTrue(control.boundary("Original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
+                control.retire()
+            }
+            control.retainCompletedOriginalForReview()
+            control.retire()
+            assertFalse(control.declineTimedOutReview())
+        }
+        val control = scope()
+        assertTrue(control.claim(owner.runId, true))
+        assertTrue(control.request(requireNotNull(control.snapshot()), IntelligenceRunAction.THINK_DEEPER))
+        assertTrue(control.boundary("Original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
+        control.retainCompletedOriginalForReview()
+        control.retire()
+        assertTrue(control.declineTimedOutReview())
+        assertFalse(control.declineTimedOutReview())
+    }
+
     @Test fun timeoutCanRetainOnlyAnAlreadyValidatedOriginalWithCurrentAuthority() = runBlocking {
         var allowed = true
         val control = scope(validate = { allowed })
@@ -411,6 +434,7 @@ class IntelligenceRunControlTest {
         val revoked = scope(validate = { allowed })
         revoked.claim(owner.runId, true)
         revoked.request(requireNotNull(revoked.snapshot()), IntelligenceRunAction.THINK_DEEPER)
+        assertTrue(revoked.boundary("Validated original", true, false, true, true) is IntelligenceRunControlScope.Boundary.Finalize)
         revoked.retainCompletedOriginalForReview()
         allowed = false
         assertFalse(revoked.declineTimedOutReview())

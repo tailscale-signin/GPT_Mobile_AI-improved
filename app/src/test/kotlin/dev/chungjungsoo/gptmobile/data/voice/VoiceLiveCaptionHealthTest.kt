@@ -27,6 +27,22 @@ class VoiceLiveCaptionHealthTest {
         assertEquals(1, health.snapshot(true).presentedAlignedWords)
     }
 
+    @Test fun phraseDeliveryIsRouteScopedAndNeverCountedAsAWord() {
+        val health = VoiceLiveCaptionHealth()
+        health.phraseDelivered(key(0), 1, false)
+        health.phraseDelivered(key(0), 0, true)
+        assertEquals(0, health.snapshot(true).presentedPhraseSpans)
+        repeat(2) { health.phraseDelivered(key(1), 1, true) }
+        val snapshot = health.snapshot(true)
+        assertEquals(1, snapshot.presentedPhraseSpans)
+        assertEquals(0, snapshot.presentedEstimatedSpans)
+        assertEquals(0, snapshot.presentedAlignedWords)
+        assertEquals(0, snapshot.analyzedWords)
+        assertTrue(snapshot.timingLabel.startsWith("Phrase timing"))
+        health.route(2)
+        assertEquals(0, health.snapshot(true).presentedPhraseSpans)
+    }
+
     @Test fun arrivalUsesPresentedAudioAndCountsRepeatedCorrectionsOnlyOnce() {
         val health = VoiceLiveCaptionHealth()
         health.aligned(key(0), 100, 200, 50, 0)

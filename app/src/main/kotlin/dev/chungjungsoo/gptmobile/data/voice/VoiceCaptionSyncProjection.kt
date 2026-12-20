@@ -18,7 +18,7 @@ internal fun projectCaptionSync(source: String, start: Int, range: IntRange, tim
     if (!valid(selected) || !valid(timing.captionSyncPhraseRange) || !valid(timing.completedWordRange)) return null
     fun mapped(candidate: IntRange?): IntRange? = candidate?.let { start + it.first..start + it.last }
     val precise = timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED
-    val word = selected.takeIf { precise && !timing.captionSyncHeldWord && timing.allowsWordHighlight() }
+    val word = selected.takeIf { !timing.captionSyncHeldWord && timing.allowsWordHighlight() }
     val completed = timing.completedWordRange.takeIf { timing.captionSyncCompleted || precise && timing.captionSyncHeldWord }
     val phrase = timing.captionSyncPhraseRange.takeIf { timing.captionSyncPrecision == CaptionPrecision.PHRASE_ONLY }
     return VoiceCaptionSyncProjection(

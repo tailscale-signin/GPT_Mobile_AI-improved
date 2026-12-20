@@ -82,6 +82,12 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
         attempt?.unavailable(PocketCaptionStatus.DISABLED)
     }
 
+    override fun resumeCaptionAlignment() {
+        // The producer owns the stream monitor. It sees this request on the next
+        // accepted packet and binds a new generation without blocking this caller.
+        if (!closed && cleanupFailure == null && !cancelled.get()) enabled = true
+    }
+
     /** No synthesis-owner wait, no implicit model download, and no playback attempt evidence. */
     internal fun prewarmCaptionAlignment(current: () -> Boolean) {
         if (closed || cleanupFailure != null || !wordAlignmentSupported) return
@@ -116,23 +122,29 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
     ): Unit = synchronized(owner) {
         check(!closed && cleanupFailure == null)
         checkActive()
-        val ticket = generation.get()
-        val current = CaptionAttempt(
-            if (enabled) captionAttempts.incrementAndGet() else 0,
+        fun newAttempt(active: Boolean) = CaptionAttempt(
+            if (active) captionAttempts.incrementAndGet() else 0,
             delegate.synthesisLanguageTag,
-            enabled,
+            active,
             captionImplementationId,
             captionModelSha256,
             if (openPrefixAlignment) PocketCaptionAlignmentCapability.OPEN_PREFIX.name else PocketCaptionAlignmentCapability.COMPLETE_WINDOW.name
         )
+        val originalTicket = generation.get()
+        var ticket = originalTicket
+        var current = newAttempt(enabled)
         attempt = current
-        val replayPhrase = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
+        val replayPhrase = if (current.id != 0L && wordAlignmentSupported && onCaptionUpdate != null) {
             replay.begin(text, current.languageTag, speaker, speed)
         } else {
             null
         }
-        lateinit var capture: PocketCaptionCapture
-        val analysis = if (enabled && wordAlignmentSupported && onCaptionUpdate != null) {
+
+        // Each worker callback closes over its immutable generation and capture.
+        // A late completion can never attach to a newly enabled timing attempt.
+        fun newCapture(ticket: Long, current: CaptionAttempt): PocketCaptionCapture? {
+            if (!wordAlignmentSupported || onCaptionUpdate == null || (!enabled && !sourceWordTiming)) return null
+            lateinit var capture: PocketCaptionCapture
             fun submit(window: PocketCaptionWindow, completeSource: Boolean = false) {
                 worker.submit(
                     PocketCaptionWorker.Request(
@@ -154,7 +166,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                             if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status, window)
                             checkAttempt(ticket)
                             if (window.openPrefix && cues.isEmpty()) return@completed
-                            replayPhrase?.remember(cues, window.startFrame, window.samples)
+                            if (ticket == originalTicket) replayPhrase?.remember(cues, window.startFrame, window.samples)
                             onCaptionUpdate(
                                 VoiceCaptionUpdate(
                                     if (window.openPrefix) cues.first().startByte else window.targetStartByte,
@@ -199,11 +211,12 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                 submitPrefix = if (openPrefixAlignment) ({ submit(it) }) else null,
                 sourceSealed = text != null
             )
-            capture
-        } else {
-            if (enabled) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
-            null
+            return capture
         }
+        var analysis = newCapture(ticket, current)
+        if (enabled && analysis == null) current.unavailable(PocketCaptionStatus.PHRASE_TIMING)
+        val sourceLock = Any()
+        val acceptingAudio = AtomicBoolean(true)
         val sourceComplete = AtomicBoolean(text != null)
         val healthy = AtomicBoolean(true)
         fun observe(block: (PocketCaptionCapture) -> Unit) {
@@ -235,14 +248,33 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             val end = start + chunk.samples.size
             sourceCuesSeen = sourceCuesSeen || chunk.wordCues.isNotEmpty()
             val captured = AtomicBoolean()
+            val wrapAcknowledgement = analysis != null && enabled
             fun acceptCaptionAudio() {
                 if (!captured.compareAndSet(false, true)) return
-                if (cancelled.get() || ticket != generation.get()) return
-                if (analysis != null) runCatching { chunk.onTimelineAccepted?.invoke() }
+                if (cancelled.get() || !acceptingAudio.get()) return
+                if (wrapAcknowledgement) runCatching { chunk.onTimelineAccepted?.invoke() }
                 if (!enabled) return
+                val liveTicket = generation.get()
+                if (ticket != liveTicket || current.id == 0L) {
+                    // Only move the source between PCM packets. An incremental
+                    // feeder can append concurrently while native audio is playing.
+                    synchronized(sourceLock) {
+                        observe { previous ->
+                            if (!enabled || !sourceWordTiming || liveTicket != generation.get()) return@observe
+                            val next = newAttempt(true)
+                            val replacement = newCapture(liveTicket, next) ?: return@observe
+                            replacement.resumeFrom(previous, start)
+                            analysis = replacement
+                            ticket = liveTicket
+                            current = next
+                            attempt = next
+                        }
+                    }
+                }
+                if (!enabled || ticket != generation.get() || current.id == 0L) return
                 observe { it.accept(chunk) }
-                if (onCaptionUpdate != null) {
-                    replayPhrase?.observe(start, chunk.samples, { enabled && !cancelled.get() && ticket == generation.get() }) { cue ->
+                if (onCaptionUpdate != null && ticket == originalTicket) {
+                    replayPhrase?.observe(start, chunk.samples, { enabled && !cancelled.get() && originalTicket == generation.get() }) { cue ->
                         onCaptionUpdate(VoiceCaptionUpdate(cue.startByte, cue.endByte, cue.startFrame, cue.endFrame, listOf(cue), replayed = true))
                     }
                 }
@@ -252,7 +284,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             } else {
                 chunk
             }
-            val output = if (analysis != null) {
+            val output = if (wrapAcknowledgement) {
                 // The output has mapped this PCM but has not waited for its bounded
                 // queue yet. Copy analysis now so backpressure cannot consume its lead.
                 captioned.copy(onTimelineAccepted = ::acceptCaptionAudio)
@@ -280,9 +312,13 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     nextText().also { delta ->
                         checkActive()
                         if (delta == null) sourceComplete.set(true)
-                        if (delta != null && enabled) {
-                            replayPhrase?.append(delta)
-                            observe { it.appendText(delta) }
+                        if (delta != null) {
+                            // Retain only bounded source text across a disabled
+                            // interval. No audio is analyzed or cached while off.
+                            synchronized(sourceLock) {
+                                if (enabled && originalTicket == generation.get()) replayPhrase?.append(delta)
+                                observe { it.appendText(delta) }
+                            }
                         }
                     }
                 }, speaker, speed, ::forward)
@@ -300,11 +336,12 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                     }
                 }
             }
-            if (enabled) observe { it.finish(sourceComplete.get()) }
+            if (enabled && ticket == generation.get() && current.id != 0L) observe { it.finish(sourceComplete.get()) }
         } catch (failure: Throwable) {
             cancel()
             throw failure
         } finally {
+            acceptingAudio.set(false)
             analysis?.close()
         }
     }

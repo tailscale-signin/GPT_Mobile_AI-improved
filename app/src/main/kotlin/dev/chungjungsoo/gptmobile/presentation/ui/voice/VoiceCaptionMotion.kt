@@ -172,7 +172,8 @@ internal fun captionReflowPosition(previous: List<VoiceCaptionLine>, current: Li
 internal data class VoiceCaptionHighlight(val range: IntRange, val active: Boolean, val colour: Float)
 
 /** A snapshot replaces emphasis in one draw; there is no queue of historical words. */
-internal fun captionReplyHighlights(active: IntRange?, phrase: IntRange?, completed: IntRange?): List<VoiceCaptionHighlight> = when {
+internal fun captionReplyHighlights(active: IntRange?, phrase: IntRange?, completed: IntRange?, estimated: Boolean = false): List<VoiceCaptionHighlight> = when {
+    active != null && estimated -> listOf(VoiceCaptionHighlight(active, false, .82f))
     active != null -> listOf(VoiceCaptionHighlight(active, true, 1f))
     phrase != null -> listOf(VoiceCaptionHighlight(phrase, false, .65f))
     completed != null -> listOf(VoiceCaptionHighlight(completed, false, .4f))

@@ -52,6 +52,15 @@ internal class VoiceStreamPause(private val raw: VoiceStreamFrames, private val 
         return VoiceStreamAudio(samples, ready)
     }
 
+    /** The caller has already accepted the post-tempo PCM. Use exactly the same silence cuts. */
+    @Synchronized fun displayHint(hint: VoiceWordCue): VoiceStreamCue? {
+        val cue = raw.displayHint(hint) ?: return null
+        val history = removed ?: return cue
+        val start = history.retainedAt(cue.startFrame.toInt()).toLong()
+        val end = history.retainedAt(cue.endFrame.toInt()).toLong()
+        return if (end > start) cue.copy(startFrame = start, endFrame = end) else null
+    }
+
     /** Late metadata uses the same retained-frame history without filtering or replaying PCM. */
     @Synchronized fun captionUpdate(update: VoiceCaptionUpdate): VoiceStreamCaptionUpdate? {
         val mapped = raw.captionUpdate(update) ?: return null

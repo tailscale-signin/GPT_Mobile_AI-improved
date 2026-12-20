@@ -154,7 +154,9 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         val reply = caption.speaker == "AI reply"
         val phraseEmphasis = phrase?.takeIf { captionSync }
         val replyHighlights by rememberUpdatedState(
-            remember(active, phraseEmphasis, completed) { captionReplyHighlights(active, phraseEmphasis, completed) }
+            remember(active, phraseEmphasis, completed, nextHighlight.estimated) {
+                captionReplyHighlights(active, phraseEmphasis, completed, estimated = nextHighlight.estimated)
+            }
         )
         val visibleHighlights = remember(reply, highlights) {
             { if (reply) replyHighlights else highlights.visible(frameNanos.longValue) }

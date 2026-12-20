@@ -1152,7 +1152,7 @@ class VoiceSession(
                     // state, including static text, phrase tint and terminal retention.
                     if (projectCaptionSync(utterance, 0, range, timing) == null) return
                     val observed = (range.takeUnless(IntRange::isEmpty) ?: timing.completedWordRange)
-                        .takeIf { timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED }
+                        .takeIf { timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED || timing.captionSyncPrecision == CaptionPrecision.ESTIMATED_WORD && timing.showsSpokenWord() }
                     val backward = observed != null && (index < activeUtterance || index == activeUtterance && observed.first < lastRangeStart)
                     val wordReference = lastWordTiming ?: previousTiming
                     val correction = wordReference != null &&
@@ -1193,7 +1193,7 @@ class VoiceSession(
                         if (mapped.spokenRange == state.spokenRange && playbackCaption == state.playbackCaption) {
                             captionCursor.value = VoiceCaptionCursor(mapped.spokenRange, playbackCaption, captionTiming, state.captionPresentationId)
                         } else {
-                            diagnosticProbe.captionAlignment("EXACT_RANGE")
+                            if (timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED) diagnosticProbe.captionAlignment("EXACT_RANGE")
                             update(state.copy(spokenRange = mapped.spokenRange, playbackCaption = playbackCaption))
                         }
                     }

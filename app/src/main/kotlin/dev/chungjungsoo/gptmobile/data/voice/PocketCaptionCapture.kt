@@ -18,10 +18,12 @@ internal class PocketCaptionCapture(
     private val submitPrefix: ((PocketCaptionWindow) -> Unit)? = null,
     private val sourceSealed: Boolean = false
 ) : AutoCloseable {
-    private val source = CaptionSource()
+    private var source = CaptionSource()
     private var samples = FloatArray(0)
     private val words = TreeMap<Int, VoiceWordCue>()
     private var frames = 0L
+    private var firstAvailableFrame = 0L
+    private val retainedStart: Long get() = maxOf(firstAvailableFrame, frames - samples.size)
     private var sourceTruncated = false
 
     @Volatile private var finished = false
@@ -90,6 +92,18 @@ internal class PocketCaptionCapture(
         require(acousticContextFrames in 0..VOICE_PCM_SAMPLE_RATE / 2)
     }
 
+    /** Move the bounded UTF-8 source to a fresh generation, never the old PCM or anchors. */
+    fun resumeFrom(previous: PocketCaptionCapture, startFrame: Long) = synchronized(previous) {
+        require(this !== previous && frames == 0L && startFrame >= previous.frames)
+        source = previous.source
+        previous.source = CaptionSource()
+        sourceTruncated = previous.sourceTruncated
+        previous.clear()
+        frames = startFrame
+        firstAvailableFrame = startFrame
+        lastPrefixFrame = startFrame
+    }
+
     @Synchronized fun appendText(text: String) {
         if (sourceTruncated || finished || closed) return
         val remaining = VoiceIncrementalStreamLimits.MAX_INPUT_BYTES - source.size()
@@ -125,7 +139,7 @@ internal class PocketCaptionCapture(
         }
         if (sourceWordTiming) {
             for (cue in chunk.wordCues) {
-                if (cue.finalEnd && cue.endByte > submittedByte && cue.startByte >= submittedByte) words[cue.startByte] = cue
+                if (cue.finalEnd && cue.startFrame >= firstAvailableFrame && cue.endByte > submittedByte && cue.startByte >= submittedByte) words[cue.startByte] = cue
             }
         }
         if (submitPrefix != null) {
@@ -170,7 +184,7 @@ internal class PocketCaptionCapture(
         if (anchor != null) words.headMap(anchor.sourceEndByte).clear()
         val sourceStart = anchor?.sourceStartByte ?: 0
         val startFrame = ((anchor?.startFrame ?: 0) - acousticContextFrames).coerceAtLeast(0)
-        if (startFrame < frames - samples.size || frames - startFrame > PocketCaptionPolicy.MAX_PREFIX_FRAMES) {
+        if (startFrame < retainedStart || frames - startFrame > PocketCaptionPolicy.MAX_PREFIX_FRAMES) {
             if (!recoverPrefixFromHints()) unavailable(PocketCaptionStatus.AUDIO_LIMIT)
             return
         }
@@ -231,7 +245,6 @@ internal class PocketCaptionCapture(
     /** SDK coordinates select a bounded search only; the native neighborhood must prove every cue. */
     private fun recoverPrefixFromHints(): Boolean {
         if (!sourceWordTiming || submitNeighborhood == null) return false
-        val retainedStart = (frames - samples.size).coerceAtLeast(0)
         val context = VOICE_PCM_SAMPLE_RATE / 2
         val candidate = words.values.firstOrNull { cue ->
             cue.startFrame - context >= retainedStart &&
@@ -286,6 +299,12 @@ internal class PocketCaptionCapture(
             val centralLimit = if (submitNeighborhood != null && acousticContextFrames > 0) 4 else PocketCaptionPolicy.MAX_PHRASE_WORDS
             val group = available.take(centralLimit)
             val first = group.first()
+            // A resumed non-prefix engine has no samples for the skipped source.
+            // Its first complete SDK cue is a search hint, never acoustic evidence.
+            if (firstAvailableFrame > 0 && submittedFrame == 0L) {
+                submittedByte = first.startByte
+                submittedFrame = first.startFrame
+            }
             var selected = group.last()
             val punctuationEnd = group.firstOrNull { cue -> text(cue.startByte, cue.endByte)?.lastOrNull()?.let { it in ".!?。！？" } == true }
             if (punctuationEnd != null) selected = punctuationEnd
@@ -347,7 +366,7 @@ internal class PocketCaptionCapture(
     private fun acousticCorrection(): Long {
         if (submitNeighborhood == null || acousticContextFrames == 0) return 0
         val anchor = accepted.get() ?: return 0
-        if (anchor.frame < (frames - samples.size).coerceAtLeast(0)) {
+        if (anchor.frame < retainedStart) {
             // Keep the accepted evidence, but reacquire near fresh source/audio instead
             // of repeatedly searching an anchor whose PCM is no longer retained.
             recovering.set(true)
@@ -365,6 +384,10 @@ internal class PocketCaptionCapture(
                 drainPrefix(force = true)
                 return
             }
+        }
+        if (firstAvailableFrame > 0) {
+            if (sourceWordTiming) drainReady(final = true)
+            return
         }
         finishPending()
         if (sourceComplete) reconcileCompleteSource()
@@ -417,7 +440,7 @@ internal class PocketCaptionCapture(
     // Estimate only where to search the remaining PCM. The aligner supplies every word bound.
     private fun finishLongPhrase(phrase: String, startByte: Int, startFrame: Long, coreStartFrame: Long) {
         val parts = PocketCaptionPolicy.parts(phrase, if (submitNeighborhood != null && acousticContextFrames > 0) 4 else PocketCaptionPolicy.MAX_PHRASE_WORDS)
-        if (parts.isNullOrEmpty() || startFrame < frames - samples.size) {
+        if (parts.isNullOrEmpty() || startFrame < retainedStart) {
             unavailable(if (parts.isNullOrEmpty()) PocketCaptionStatus.TEXT_LIMIT else PocketCaptionStatus.AUDIO_LIMIT)
             return
         }
@@ -452,7 +475,7 @@ internal class PocketCaptionCapture(
             return
         }
         val count = endFrame - startFrame
-        if (count !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES.toLong() || startFrame < frames - samples.size || endFrame > frames) {
+        if (count !in 1..PocketCaptionPolicy.MAX_PHRASE_FRAMES.toLong() || startFrame < retainedStart || endFrame > frames) {
             unavailable(PocketCaptionStatus.AUDIO_LIMIT)
             return
         }

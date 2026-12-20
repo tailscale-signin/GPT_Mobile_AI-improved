@@ -145,6 +145,9 @@ internal interface VoicePhraseEngine : AutoCloseable {
     /** Live caption-off cancels optional work without cancelling speech or waiting for its owner. */
     fun stopCaptionAlignment() = Unit
 
+    /** Live caption-on requests a fresh attempt at the next safe source/audio boundary. */
+    fun resumeCaptionAlignment() = Unit
+
     /** Optional inference of a fixed public phrase. Discard PCM and keep reply evidence untouched. */
     fun warmFirstInference(speaker: Int, speed: Float): Boolean = false
     fun resetCancellation()

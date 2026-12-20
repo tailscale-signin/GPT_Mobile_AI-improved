@@ -446,12 +446,16 @@ internal class KokoroVoiceOutput(
         speechVolume = VoiceSpeechVolume.normalize(value)
     }
 
-    /** Stop optional work immediately; enabling it applies to the next synthesis owner. */
+    /** Do not take the synthesis monitor on the main thread, even in a long incremental reply. */
     override fun configureCaptionAlignment(enabled: Boolean) {
         captionAlignmentEnabled = enabled
         active?.let { playback ->
             playback.captionAlignmentEnabled = enabled
-            if (!enabled) playback.captionEngine?.stopCaptionAlignment()
+            if (!enabled) {
+                playback.captionEngine?.stopCaptionAlignment()
+            } else if (playback.onRange != null || playback.onTimedRange != null) {
+                playback.captionEngine?.resumeCaptionAlignment()
+            }
         }
     }
 
@@ -679,9 +683,6 @@ internal class KokoroVoiceOutput(
         var lastCaptionRouteEpoch = -1L
         var captionPlaying: Boolean? = null
         val clockInterrupted = AtomicBoolean()
-        var timestampPlaying: Boolean? = null
-        var hasTimestamp = false
-        var nextTimestampAt = 0L
         val timestamp = AudioTimestamp()
         val clock = VoicePlaybackClock(VOICE_PCM_SAMPLE_RATE)
         var routeId = -1
@@ -1173,7 +1174,11 @@ internal class KokoroVoiceOutput(
             updateCaptionPlayback(playback)
             model.engine.setCaptionAlignmentEnabled(playback.captionAlignmentEnabled && (playback.onRange != null || playback.onTimedRange != null))
             // A main-thread toggle may arrive while the synthesis owner configures itself.
-            if (!playback.captionAlignmentEnabled) model.engine.stopCaptionAlignment()
+            if (!playback.captionAlignmentEnabled) {
+                model.engine.stopCaptionAlignment()
+            } else if (playback.onRange != null || playback.onTimedRange != null) {
+                model.engine.resumeCaptionAlignment()
+            }
             if (active !== playback) return
             playback.preparing = false
             measuredSynthesis.value = VoiceSynthesisFeedback(threads = playback.key.threads, warm = wasWarm, warmAtRequest = playback.warmAtRequest, engineReused = wasWarm, executionProvider = model.engine.executionProvider, bufferState = "preparing")
@@ -1473,6 +1478,12 @@ internal class KokoroVoiceOutput(
                             }
                         }
                     }
+                    if (timedCaptions) {
+                        playback.pocketCaptions?.let { sync ->
+                            text.firstPhrase(stream.retainedFrames)?.let { sync.phrase(streamStart, it) }
+                            sync.displayHints(stream, streamStart, chunk, text::displayHint)
+                        }
+                    }
                     retained
                 }
                 // Frame/source mapping must exist before optional results can arrive.
@@ -1509,10 +1520,12 @@ internal class KokoroVoiceOutput(
 
     /** Pull-style engines cannot outrun the bounded PCM queue; no complete streamed waveform is retained. */
     private fun streamPhrase(playback: Playback, engine: VoicePhraseEngine, segmentIndex: Int, segment: String, text: String, ranges: List<IntRange>?, speed: Float, silence: VoiceQuietLimiter?, sourceCharacters: List<IntRange>? = null): Boolean {
-        val stream = VoiceStreamPause(VoiceStreamFrames(text, ranges, sourceCharacters), silence)
+        val frames = VoiceStreamFrames(text, ranges, sourceCharacters)
+        val stream = VoiceStreamPause(frames, silence)
         val streamStart = playback.pocketCaptions?.streamStart() ?: playback.captions.streamStart()
         playback.pocketCaptions?.source(segmentIndex, segment)
         val timedCaptions = playback.onRange != null || playback.onTimedRange != null
+        val phraseRange = if (timedCaptions && playback.pocketCaptions != null) frames.fixedPhraseRange() else null
         val started = SystemClock.elapsedRealtime()
         var callbackMs = 0L
         var lastProducedAt = started
@@ -1546,6 +1559,15 @@ internal class KokoroVoiceOutput(
                     val captions = if (timedCaptions) retained.cues.map { it.lexicalRange(segment) } else emptyList()
                     appendStreamCaptions(playback, segmentIndex, segment, streamStart, captions, retained.samples.size)
                     if (timedCaptions) {
+                        playback.pocketCaptions?.let { sync ->
+                            if (phraseRange != null && stream.retainedFrames > 0 && captions.none { it.provenance == VoiceWordCueProvenance.SYNTHESIS_SEGMENT }) {
+                                val cue = VoiceStreamCue(phraseRange, 0, stream.retainedFrames, VoiceWordCueProvenance.SYNTHESIS_SEGMENT, finalEnd = false)
+                                sync.phrase(streamStart, VoiceReplyStreamCaption(segmentIndex, segment, cue))
+                            }
+                            sync.displayHints(stream, streamStart, chunk) { hint ->
+                                if (hint.range.first < 0 || hint.range.last >= segment.length) null else VoiceReplyStreamCaption(segmentIndex, segment, hint.lexicalRange(segment))
+                            }
+                        }
                         runCatching {
                             playback.measurements?.captionsPrepared(segmentIndex, captions.map { it.range })
                             captions.forEach { playback.measurements?.captionTimingObserved(segmentIndex, it.range, it.provenance, it.revision) }
@@ -2026,7 +2048,8 @@ internal class KokoroVoiceOutput(
             while (remaining > 0 &&
                 active === playback &&
                 !playback.focusState.paused &&
-                playback.pocketCaptions.diagnostics().acceptedWords == 0L
+                playback.pocketCaptions.diagnostics().acceptedWords == 0L &&
+                !playback.pocketCaptions.hasDisplayHint()
             ) {
                 Thread.sleep(minOf(POLL_MS, (remaining / 1_000_000).coerceAtLeast(1)))
                 remaining = playback.captionStartupBudget.remaining(identity, System.nanoTime())
@@ -2125,8 +2148,6 @@ internal class KokoroVoiceOutput(
             playback.captionRouteKey = null
             playback.clock.routeChanged()
             playback.captionHealth.route(playback.clock.routeEpoch)
-            playback.hasTimestamp = false
-            playback.nextTimestampAt = 0
             runCatching { playback.measurements?.outputRouteIdentity(null) }
             publishFeedback(playback)
         } else if (route != null && (route.id != playback.routeId || captionCalibration.usesSavedRoutes && routeCalibration.hasPending)) {
@@ -2140,8 +2161,6 @@ internal class KokoroVoiceOutput(
             if (changed) {
                 playback.clock.routeChanged()
                 playback.captionHealth.route(playback.clock.routeEpoch)
-                playback.hasTimestamp = false
-                playback.nextTimestampAt = 0
             }
             playback.captionOffsetMs = captionCalibration.resolve(captionOffset) {
                 val resolved = routeCalibration.observed(routeKey) {
@@ -2160,27 +2179,20 @@ internal class KokoroVoiceOutput(
         }
         val trackPlaying = track.playState == AudioTrack.PLAYSTATE_PLAYING
         val interrupted = playback.clockInterrupted.getAndSet(false)
-        if (interrupted || playback.timestampPlaying != null && playback.timestampPlaying != trackPlaying) {
-            playback.hasTimestamp = false
-            playback.nextTimestampAt = 0
-        }
-        playback.timestampPlaying = trackPlaying
-        // Android recommends occasional timestamp sampling plus monotonic interpolation.
-        // Probe startup/route changes until a timestamp exists; a stable route needs only
-        // one binder/native timestamp read per ten seconds, not one per output write.
-        if (trackPlaying && now >= playback.nextTimestampAt) {
-            playback.hasTimestamp = runCatching { track.getTimestamp(playback.timestamp) }.getOrDefault(false)
-            playback.nextTimestampAt = now + if (playback.hasTimestamp) 10_000 else 100
-        }
+        val probe = playback.clock.timestampDue(now, trackPlaying, interrupted)
+        // getTimestamp leaves the supplied object unchanged on failure. Never feed
+        // a previous sample back into acquisition as if Android had advanced it.
+        val observed = probe && runCatching { track.getTimestamp(playback.timestamp) }.getOrDefault(false)
         val observedAtNanos = System.nanoTime()
         val position = playback.clock.position(
             frames,
-            playback.timestamp.framePosition.takeIf { playback.hasTimestamp },
-            playback.timestamp.nanoTime.takeIf { playback.hasTimestamp },
+            playback.timestamp.framePosition.takeIf { observed },
+            playback.timestamp.nanoTime.takeIf { observed },
             observedAtNanos,
             trackPlaying,
             interrupted,
-            acceptedFrames = playback.writtenFrames.get()
+            acceptedFrames = playback.writtenFrames.get(),
+            probeAtMs = now.takeIf { probe }
         )
         playback.clockBasis = position.basis
         val previousPresented = playback.presentedFrames
@@ -2347,6 +2359,7 @@ internal class KokoroVoiceOutput(
         val previous = playback.lastCaptionSnapshot
         val changed = previous == null ||
             previous.cueId != snapshot.cueId ||
+            previous.segment != snapshot.segment ||
             previous.precision != snapshot.precision ||
             previous.heldLastWord != snapshot.heldLastWord ||
             previous.clockEpoch != snapshot.clockEpoch ||
@@ -2362,6 +2375,8 @@ internal class KokoroVoiceOutput(
         if (changed && snapshot.precision == CaptionPrecision.WORD_ALIGNED && !snapshot.heldLastWord) {
             runCatching { playback.measurements?.captionClockCrossed(cue.segment, cue.range) }
             playback.acousticCueCrossings.incrementAndGet()
+        } else if (changed && snapshot.precision == CaptionPrecision.ESTIMATED_WORD) {
+            playback.estimatedCueCrossings.incrementAndGet()
         }
         if (playback.captionDelivery.offer(CaptionDelivery(cue, timing))) {
             main.post {
@@ -2379,7 +2394,8 @@ internal class KokoroVoiceOutput(
                 if (timed != null) {
                     timed(latest.segment, latest.text, latest.range, delivery.timing)
                 } else {
-                    playback.onRange?.invoke(latest.segment, latest.text, latest.range.takeIf { delivery.timing.allowsWordHighlight() } ?: IntRange.EMPTY)
+                    // Legacy callbacks carry no provenance, so never promote a visual hint.
+                    playback.onRange?.invoke(latest.segment, latest.text, latest.range.takeIf { delivery.timing.captionSyncPrecision == CaptionPrecision.WORD_ALIGNED && delivery.timing.allowsWordHighlight() } ?: IntRange.EMPTY)
                 }
             }
         }
@@ -2387,16 +2403,26 @@ internal class KokoroVoiceOutput(
 
     private fun observeCaptionDelivery(playback: Playback, cue: VoicePcmCue, timing: VoiceCaptionTiming) {
         if (cue.range.isEmpty()) return
-        if (timing.captionSyncPrecision != null && (timing.captionSyncPrecision != CaptionPrecision.WORD_ALIGNED || timing.captionSyncHeldWord)) return
+        if (timing.captionSyncPrecision == CaptionPrecision.PHRASE_ONLY) {
+            if (playback.onTimedRange != null && timing.captionSyncPhraseRange == cue.range) {
+                playback.captionHealth.phraseDelivered(
+                    cue.healthIdentity(),
+                    timing.routeEpoch,
+                    timing.playing && !playback.focusState.paused && !playback.refilling
+                )
+            }
+            return
+        }
+        if (timing.captionSyncPrecision != null && (!timing.allowsWordHighlight() || timing.captionSyncHeldWord)) return
         playback.captionHealth.presented(
             cue.healthIdentity(),
             cue.provenance,
             cue.frame,
             cue.endFrame,
-            if (timing.captionSyncPrecision != null) {
-                timing.rawPresentedFrame ?: timing.presentedFrame
-            } else {
-                maxOf(timing.rawPresentedFrame ?: timing.presentedFrame, playback.presentedFrames)
+            when (timing.captionSyncPrecision) {
+                CaptionPrecision.ESTIMATED_WORD -> timing.presentedFrame
+                null -> maxOf(timing.rawPresentedFrame ?: timing.presentedFrame, playback.presentedFrames)
+                else -> timing.rawPresentedFrame ?: timing.presentedFrame
             },
             timing.routeEpoch,
             timing.playing && playback.captionPlaying == true && !playback.focusState.paused

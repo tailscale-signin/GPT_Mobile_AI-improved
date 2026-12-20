@@ -85,6 +85,8 @@ internal class VoiceReplyStreamText(private val nowMs: () -> Long = { System.nan
     private var lastCharacter: Char? = null
     private var renderedAt: Long? = null
     private var textWaitMs = 0L
+    private var firstInputRange: IntRange? = null
+    private var hasInput = false
 
     @Synchronized fun allSubmittedTextRendered(): Boolean = renderedAt != null
 
@@ -111,6 +113,15 @@ internal class VoiceReplyStreamText(private val nowMs: () -> Long = { System.nan
         require(source.text == original)
         require(phrase.sourceCharacters.size == phrase.text.length)
         require(phrase.sourceCharacters.all { it.isEmpty() || it.first >= 0 && it.last < original.length })
+        // While there has been only one submission, any returned audio belongs
+        // to that phrase. Once another arrives only mapped cues can identify it.
+        firstInputRange = if (!hasInput) {
+            val visible = phrase.sourceCharacters.filterNot(IntRange::isEmpty)
+            if (visible.isEmpty()) null else visible.minOf { it.first }..visible.maxOf { it.last }
+        } else {
+            null
+        }
+        hasInput = true
         val separator = newSegment && lastCharacter?.let { !it.isWhitespace() && phrase.text.firstOrNull()?.isWhitespace() == false } == true
         val text = (if (separator) " " else "") + phrase.text
         val ranges = (if (separator) listOf(IntRange.EMPTY) else emptyList()) + phrase.sourceCharacters.map {
@@ -123,12 +134,24 @@ internal class VoiceReplyStreamText(private val nowMs: () -> Long = { System.nan
         return text
     }
 
-    @Synchronized fun captions(cues: List<VoiceStreamCue>): List<VoiceReplyStreamCaption> = cues.mapNotNull { cue ->
-        if (cue.range.isEmpty()) return@mapNotNull null
+    @Synchronized fun firstPhrase(frames: Long): VoiceReplyStreamCaption? {
+        val range = firstInputRange ?: return null
+        if (frames <= 0) return null
+        val source = segments.first()
+        return VoiceReplyStreamCaption(source.index, source.text, VoiceStreamCue(range, 0, frames, VoiceWordCueProvenance.SYNTHESIS_SEGMENT, finalEnd = false))
+    }
+
+    @Synchronized fun displayHint(cue: VoiceStreamCue): VoiceReplyStreamCaption? {
+        if (cue.range.isEmpty()) return null
         val found = segments.binarySearchBy(cue.range.first) { it.offset }
         val source = segments.getOrNull(if (found >= 0) found else -found - 2)
             ?.takeIf { cue.range.last < it.offset + it.text.length }
-            ?: error("STREAM_CUE_SOURCE_BOUNDARY")
-        VoiceReplyStreamCaption(source.index, source.text, cue.copy(range = (cue.range.first - source.offset)..(cue.range.last - source.offset)).lexicalRange(source.text))
+            ?: return null
+        return VoiceReplyStreamCaption(source.index, source.text, cue.copy(range = (cue.range.first - source.offset)..(cue.range.last - source.offset)).lexicalRange(source.text))
+    }
+
+    @Synchronized fun captions(cues: List<VoiceStreamCue>): List<VoiceReplyStreamCaption> = cues.mapNotNull { cue ->
+        if (cue.range.isEmpty()) return@mapNotNull null
+        displayHint(cue) ?: error("STREAM_CUE_SOURCE_BOUNDARY")
     }
 }

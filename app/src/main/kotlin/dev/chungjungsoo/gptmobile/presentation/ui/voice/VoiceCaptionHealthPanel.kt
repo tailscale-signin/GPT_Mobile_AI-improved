@@ -37,8 +37,11 @@ internal fun VoiceCaptionHealthPanel(sample: VoiceSynthesisFeedback?) {
             } else {
                 Text("No acoustic word-arrival measurements for this output route yet.", style = MaterialTheme.typography.bodySmall)
             }
+            if (health.presentedEstimatedSpans > 0 || health.presentedPhraseSpans > 0) {
+                Text("Estimated words shown · ${health.presentedEstimatedSpans}    Phrase spans shown · ${health.presentedPhraseSpans}", style = MaterialTheme.typography.bodySmall)
+            }
             when (health.alignmentStatus) {
-                PocketCaptionStatus.PACK_UNAVAILABLE -> Text("Open Languages and install or verify the matching word-timing pack.", style = MaterialTheme.typography.bodySmall)
+                PocketCaptionStatus.PACK_UNAVAILABLE -> Text("In Setup, check Pocket word timing under Speech & downloaded voices.", style = MaterialTheme.typography.bodySmall)
                 PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.BACKLOG -> Text("Speech keeps priority. Close other local model work and replay the reply to check warm timing.", style = MaterialTheme.typography.bodySmall)
                 PocketCaptionStatus.UNSUPPORTED_LANGUAGE, PocketCaptionStatus.UNSUPPORTED_TEXT -> Text("This speech selection has no matching acoustic word timing. Phrase timing remains separate.", style = MaterialTheme.typography.bodySmall)
                 PocketCaptionStatus.ACOUSTIC_REJECTION, PocketCaptionStatus.TEXT_MISMATCH, PocketCaptionStatus.INVALID_TIMING -> Text("The timing model could not match this window. Replay and compare the retained measurements; increasing the offset cannot repair missing word boundaries.", style = MaterialTheme.typography.bodySmall)

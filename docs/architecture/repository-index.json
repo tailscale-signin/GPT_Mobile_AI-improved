@@ -27,11 +27,13 @@
       "entry_files": [
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionClockSnapshot.kt",
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionCue.kt",
+        "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionDisplayHints.kt",
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionFrameMapping.kt",
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionIdentity.kt",
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSession.kt",
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSnapshot.kt",
         "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionStartupBudget.kt",
+        "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionDisplayHintsTest.kt",
         "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionResourcesTest.kt",
         "caption-core/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSessionTest.kt"
       ]

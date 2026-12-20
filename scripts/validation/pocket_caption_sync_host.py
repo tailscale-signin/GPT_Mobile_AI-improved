@@ -65,9 +65,11 @@ optional=['VoiceLiveCaptionHealth','VoiceCaptionPhraseMap']
 production += [s for s in optional if (SRC/(s+'.kt')).exists()]
 production += ['ReasoningTagScanner','VoiceCaptionTiming', 'VoicePlaybackClock', 'VoicePlaybackDrain', 'VoiceSpeechText', 'PocketCaptionWorkState', 'PocketCaptionNeighborhood', 'PocketCaptionWindow', 'VoiceNativeEngineGate']
 production += ['PocketCaptionSync', 'VoiceCaptionSyncProjection', 'VoiceCaptionSyncMetrics']
+production += ['VoiceCaptureFailure', 'VoiceCaptureRecovery', 'VoiceMicrophoneLease']
 production = list(dict.fromkeys(s for s in production if (SRC/(s+'.kt')).exists()))
 tests=['PocketCaptionAvailabilityTest','VoiceCaptionTimingTest','PocketCaptionCompletionTest','VoiceCompletedReplayInputTest','VoiceReplyTextQueueTest','PocketCaptionCaptureTest','PocketCaptionRecoveryTest','PocketCaptionWorkerTest','PocketCaptionNativeGateTest','PocketCaptionVoicePhraseEngineTest','PocketCaptionTimingTest','PocketForcedCaptionSourceTest','PocketForcedCaptionAlignerTest','PocketPcmReplayTest','PocketSynthesisTimingAdapterTest','VoiceStreamPauseTest','VoiceLiveCaptionHealthTest','VoiceCaptionPhraseMapTest']
 tests += ['PocketCaptionPrefixTest', 'PocketCaptionCoalescingTest', 'PocketCaptionSyncTest', 'VoiceCaptionSyncProjectionTest', 'VoicePlaybackClockTest']
+tests += ['VoiceTimestampPollingTest', 'PocketCaptionLiveResumeTest', 'PocketStreamingDisplayTest']
 tests=[s for s in tests if (TEST/(s+'.kt')).exists()]
 import xml.etree.ElementTree as ET
 jars=[JARS/n for n in ['kotlin-compiler-embeddable-2.4.20.jar','kotlin-script-runtime-2.4.20.jar','kotlin-stdlib-2.4.20.jar','kotlinx-coroutines-core-jvm-1.11.0.jar','kotlinx-serialization-core-jvm-1.11.0.jar','kotlinx-serialization-json-jvm-1.11.0.jar','junit-4.13.2.jar','hamcrest-core-1.3.jar']]

@@ -10,7 +10,9 @@ internal data class VoicePlaybackPosition(
     val quality: CaptionClockQuality = CaptionClockQuality.HEAD_APPROXIMATE,
     val uncertaintyFrames: Long = Long.MAX_VALUE,
     val clockEpoch: Long = 0,
-    val captionPresenting: Boolean = presenting
+    val captionPresenting: Boolean = presenting,
+    /** Coarse phrase following must never promote a consumed frame to measured word timing. */
+    val phraseFrames: Long = captionFrames
 )
 
 /** Converts a valid route timestamp to the presentation clock, with a conservative fallback. */
@@ -27,6 +29,9 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
     private var clockEpoch = 0L
     private data class TimestampAnchor(val frame: Long, val nanos: Long)
     private var timestampAnchor: TimestampAnchor? = null
+    private var previousProbe: TimestampAnchor? = null
+    private var nextProbeMs = 0L
+    private var missedProbes = 0
 
     @Volatile var routeEpoch = 0L
         private set
@@ -35,13 +40,50 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         require(sampleRate in 1..384_000)
     }
 
-    fun position(head: Long, frame: Long?, timestampNanos: Long?, nowNanos: Long, playing: Boolean, interrupted: Boolean = false, acceptedFrames: Long? = null): VoicePlaybackPosition {
+    fun timestampDue(nowMs: Long, playing: Boolean, interrupted: Boolean): Boolean =
+        playing && (interrupted || previousPlaying != true || nowMs >= nextProbeMs)
+
+    private fun resetProbes() {
+        nextProbeMs = 0
+        previousProbe = null
+        missedProbes = 0
+    }
+
+    /**
+     * Only a new hardware read can establish that the route clock is advancing. Interpolated
+     * positions and repeated reads of one timestamp never qualify for slow polling.
+     */
+    private fun observeProbe(nowMs: Long, nowNanos: Long, candidate: TimestampAnchor?): TimestampAnchor? {
+        val prior = previousProbe
+        val fresh = candidate?.takeIf { nowNanos - it.nanos <= MAX_PROBE_AGE_NANOS }
+        previousProbe = fresh
+        val advancing = if (fresh != null && prior != null) {
+            val elapsed = fresh.nanos - prior.nanos
+            val frames = fresh.frame - prior.frame
+            elapsed in 1..TIMESTAMP_AGE_NANOS.last &&
+                frames > 0 &&
+                kotlin.math.abs(frames - elapsed * sampleRate / 1_000_000_000L) <= sampleRate / 25
+        } else {
+            false
+        }
+        missedProbes = if (fresh == null) (missedProbes + 1).coerceAtMost(10) else 0
+        nextProbeMs = nowMs + when {
+            advancing -> 10_000L
+            missedProbes >= 10 -> 1_000L
+            else -> 100L
+        }
+        return fresh.takeIf { advancing }
+    }
+
+    /** Supply probeAtMs only on an actual AudioTrack read, including a failed read. */
+    fun position(head: Long, frame: Long?, timestampNanos: Long?, nowNanos: Long, playing: Boolean, interrupted: Boolean = false, acceptedFrames: Long? = null, probeAtMs: Long? = null): VoicePlaybackPosition {
         require(head >= 0)
         require(acceptedFrames == null || acceptedFrames >= 0)
         val bound = minOf(head, acceptedFrames ?: head)
         val previousObservation = lastObservationNanos
         if (previousObservation != null && nowNanos < previousObservation) {
             timestampAnchor = null
+            resetProbes()
             clockEpoch++
             lastCaptionProgressNanos = null
             previousQuality = CaptionClockQuality.INVALID
@@ -53,6 +95,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
             lastProgressNanos = null
             lastCaptionProgressNanos = null
             timestampAnchor = null
+            resetProbes()
             if (interrupted || stateChanged) clockEpoch++
         }
         previousPlaying = playing
@@ -70,7 +113,9 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         // anchor. Jumping to the consumed head here would lead the actual audio,
         // and monotonic presentation could never undo that early word crossing.
         // Pause, refill and route changes still retire the anchor immediately.
-        timestampAnchor = if (valid) TimestampAnchor(normalizedFrame, timestampNanos) else retained
+        val candidate = if (valid) TimestampAnchor(normalizedFrame, timestampNanos) else null
+        val measured = if (probeAtMs != null && playing) observeProbe(probeAtMs, nowNanos, candidate) else candidate
+        timestampAnchor = measured ?: retained
         val anchor = timestampAnchor
         val predicted = if (playing && anchor != null) anchor.frame + (nowNanos - anchor.nanos) * sampleRate / 1_000_000_000L else bound
         val observed = predicted.coerceIn(0, bound)
@@ -107,6 +152,11 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         if (playing && caption > lastCaption && quality == CaptionClockQuality.TIMESTAMP_LOCKED) lastCaptionProgressNanos = nowNanos
         val captionProgress = lastCaptionProgressNanos?.let { nowNanos - it in 0..VOICE_CAPTION_OBSERVATION_INTERVAL_NANOS } == true
         if (playing && quality == CaptionClockQuality.TIMESTAMP_LOCKED && !captionProgress) quality = CaptionClockQuality.STALLED
+        if (quality == CaptionClockQuality.STALLED && previousQuality == CaptionClockQuality.TIMESTAMP_LOCKED && previousProbe != null) {
+            // PLAYSTATE_PLAYING can survive an underrun. Reacquire before trusting the next buffer.
+            timestampAnchor = null
+            resetProbes()
+        }
         last = current
         lastCaption = caption
         lastObservationNanos = nowNanos
@@ -114,12 +164,13 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         return VoicePlaybackPosition(
             current,
             if (anchor != null && playing) "audio_timestamp" else "playback_head",
-            playing && current > resumeAfter && recentProgress,
+            playing && current <= bound && current > resumeAfter && recentProgress,
             caption,
             quality,
             uncertainty,
             clockEpoch,
-            playing && quality == CaptionClockQuality.TIMESTAMP_LOCKED && captionProgress
+            playing && quality == CaptionClockQuality.TIMESTAMP_LOCKED && captionProgress,
+            if (quality == CaptionClockQuality.HEAD_APPROXIMATE) bound else caption
         )
     }
 
@@ -132,6 +183,7 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         lastProgressNanos = null
         lastCaptionProgressNanos = null
         timestampAnchor = null
+        resetProbes()
         clockEpoch++
         previousQuality = CaptionClockQuality.ACQUIRING
         routeEpoch++
@@ -152,6 +204,10 @@ internal class VoicePlaybackClock(private val sampleRate: Int) {
         private const val UNSIGNED_MASK = 0xffff_ffffL
         private const val WRAP = 1L shl 32
         private const val HALF_WRAP = 1L shl 31
+
+        // An established clock may be interpolated much longer than a newly polled sample
+        // can be considered fresh during playback startup or a device handoff.
+        private const val MAX_PROBE_AGE_NANOS = 500_000_000L
         private val TIMESTAMP_AGE_NANOS = -100_000_000L..15_000_000_000L
 
         fun drained(written: Long, consumed: Long, presented: Long): Boolean = consumed >= written && presented >= written

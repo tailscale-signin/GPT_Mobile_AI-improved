@@ -114,7 +114,7 @@ for name in [
     'VoiceSpeechWorkload',
     'VoiceSpokenLead',
     'VoiceStreamDeliveryCadence',
-    'VoiceStreamFrames',
+    'VoiceStreamFrames', 'VoiceStreamPause',
     'VoiceStreamingComparison',
     'VoiceStreamingComparisonExport',
     'VoiceStreamingPhrasePlan',

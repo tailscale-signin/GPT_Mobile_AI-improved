@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "86a27f3b109664a95df0bbbd4b179fd5aade2625fd501967bbacd0f7b1197b87"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "c9bf6de6c699172728e28b3c2d7af3829c96fe87009b2263c5515d086e98771a"
-    val fileCount: Int = 4188
-    val lineCount: Int = 750003
+    val sourceDigest: String = "2fba39cbf1e0f88fdeecea6165174dca6042db647bfb001757a069ccd70b335e"
+    val fileCount: Int = 4189
+    val lineCount: Int = 750546
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,7 +28,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9444),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 773, 135975),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 773, 135984),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 211, 9562),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 367, 72718),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 135, 32751),
@@ -46,7 +46,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 147, 23745),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 198, 35727),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 60, 8819),
-        AppAuditSourceArea("voice_and_media", "Voice and media", 293, 51083),
+        AppAuditSourceArea("voice_and_media", "Voice and media", 294, 51617),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
         AppAuditSourceArea("gateway_software", "Companion gateway software", 403, 142255),

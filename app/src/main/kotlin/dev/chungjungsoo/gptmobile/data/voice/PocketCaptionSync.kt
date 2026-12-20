@@ -25,10 +25,11 @@ internal fun VoicePcmChunk.forPocketCaptionPlayback(): VoicePcmChunk =
  */
 internal class PocketCaptionSync(playbackId: String, private val sampleRate: Int = VOICE_PCM_SAMPLE_RATE) {
     private val identity = CaptionIdentity(playbackId, playbackId)
-    private val session = CaptionSession(identity, sampleRate)
+    private val session = CaptionSession(identity, sampleRate, allowDisplayHints = true)
     private var finalizedFrames = 0L
     private var retired = false
     private var inputFinished = false
+    private var displayHintSeen = false
     private var previousDelayFrames: Long? = null
     private var calibrationEpoch = 0L
     private data class CalibratedTail(val observedAtNanos: Long, val clockEpoch: Long, val routeEpoch: Long, val uncertaintyFrames: Long)
@@ -38,6 +39,42 @@ internal class PocketCaptionSync(playbackId: String, private val sampleRate: Int
 
     @Synchronized fun source(segment: Int, text: String): Boolean =
         !retired && session.updateSource(identity, segment, text)
+
+    /**
+     * Map only against finalized PCM. Invalid SDK hints never enter the strict audio validator,
+     * the alignment history, replay metadata or playback receipts. A packet with no hints leaves
+     * all previous intervals intact. The caller holds the stream lock while reading trim history.
+     */
+    fun displayHints(
+        stream: VoiceStreamPause,
+        streamStart: Long,
+        chunk: VoicePcmChunk,
+        project: (VoiceStreamCue) -> VoiceReplyStreamCaption?
+    ) {
+        if (chunk.wordCues.size > VoiceStreamFrames.MAX_CUES + 1) return
+        for (hint in chunk.wordCues) {
+            val cue = stream.displayHint(hint) ?: continue
+            val mapped = project(cue) ?: continue
+            if (mapped.cue.range.isEmpty() || mapped.cue.range.first < 0 || mapped.cue.range.last >= mapped.text.length) continue
+            offerHint(streamStart, mapped)
+        }
+    }
+
+    @Synchronized private fun offerHint(streamStart: Long, mapped: VoiceReplyStreamCaption) {
+        if (retired || inputFinished || streamStart !in 0..finalizedFrames || mapped.cue.endFrame > finalizedFrames - streamStart) return
+        if (session.offerDisplayHints(identity, listOf(candidate(mapped.segment, streamStart, mapped.cue)), openTail = !mapped.cue.finalEnd) > 0) {
+            displayHintSeen = true
+        }
+    }
+
+    @Synchronized fun hasDisplayHint(): Boolean = displayHintSeen && !retired
+
+    @Synchronized fun phrase(streamStart: Long, mapped: VoiceReplyStreamCaption) {
+        if (retired || inputFinished || streamStart !in 0..finalizedFrames) return
+        val cue = mapped.cue
+        if (cue.provenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT || cue.endFrame > finalizedFrames - streamStart) return
+        session.offer(identity, listOf(candidate(mapped.segment, streamStart, cue)), finalizedFrames, finalizedFrames)
+    }
 
     /** Final PCM is registered before acoustic work may publish metadata for it. */
     @Synchronized fun append(segment: Int, text: String, streamStart: Long, cues: List<VoiceStreamCue>, frames: Int) {
@@ -164,6 +201,15 @@ internal class PocketCaptionSync(playbackId: String, private val sampleRate: Int
         val displayed = (raw - delayFrames + tailFrames).coerceIn(0, accepted)
         val completed = terminal && position.frames >= finalizedFrames && accepted >= finalizedFrames && inputFinished
         val calibrated = tail != null && tailFrames < delayFrames
+        val approximate = if (!completed &&
+            position.presenting &&
+            position.quality == CaptionClockQuality.HEAD_APPROXIMATE &&
+            transport in setOf(CaptionTransport.PLAYING, CaptionTransport.DRAINING)
+        ) {
+            (position.phraseFrames.coerceIn(0, accepted) - delayFrames).coerceAtLeast(0)
+        } else {
+            null
+        }
         return session.present(
             CaptionClockSnapshot(
                 identity,
@@ -177,7 +223,8 @@ internal class PocketCaptionSync(playbackId: String, private val sampleRate: Int
                 routeEpoch,
                 completed,
                 if (completed) CaptionTransport.FINISHED else transport
-            )
+            ),
+            approximatePhraseFrame = approximate
         )
     }
 
@@ -240,12 +287,17 @@ internal class PocketCaptionSync(playbackId: String, private val sampleRate: Int
 /** Existing callback transport, with precision kept explicit through the UI source projection. */
 internal fun CaptionSnapshot.voiceTiming(sampleRate: Int, acceptedFrames: Long, rawPresentedFrame: Long = presentedFrame): Pair<VoicePcmCue, VoiceCaptionTiming>? {
     if (segment < 0 || text.isEmpty()) return null
-    val active = wordRange.takeIf { precision == CaptionPrecision.WORD_ALIGNED && !heldLastWord }
+    val estimated = precision == CaptionPrecision.ESTIMATED_WORD
+    val active = wordRange.takeIf { (precision == CaptionPrecision.WORD_ALIGNED || estimated) && !heldLastWord }
     val phrase = phraseRange.takeIf { precision == CaptionPrecision.PHRASE_ONLY }
     val range = active ?: phrase ?: IntRange.EMPTY
     val start = wordStartFrame ?: presentedFrame
     val end = wordEndFrameExclusive ?: start
-    val provenance = if (precision == CaptionPrecision.WORD_ALIGNED) VoiceWordCueProvenance.FORCED_ALIGNMENT else VoiceWordCueProvenance.SYNTHESIS_SEGMENT
+    val provenance = when (precision) {
+        CaptionPrecision.WORD_ALIGNED -> VoiceWordCueProvenance.FORCED_ALIGNMENT
+        CaptionPrecision.ESTIMATED_WORD -> VoiceWordCueProvenance.ESTIMATED
+        else -> VoiceWordCueProvenance.SYNTHESIS_SEGMENT
+    }
     val held = completedWordRange ?: wordRange.takeIf { heldLastWord }
     val cue = VoicePcmCue(start, segment, text, range, end, provenance, completedWordRange = held)
     val timing = VoiceCaptionTiming(
@@ -263,6 +315,7 @@ internal fun CaptionSnapshot.voiceTiming(sampleRate: Int, acceptedFrames: Long, 
         rawPresentedFrame = rawPresentedFrame,
         completedWordRange = held,
         requireVerifiedWordTiming = true,
+        estimatedFallback = estimated,
         captionSyncPrecision = precision,
         captionSyncPhraseRange = phrase,
         captionSyncHeldWord = heldLastWord,

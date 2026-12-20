@@ -23,6 +23,10 @@ internal data class VoiceLiveCaptionHealthSnapshot(
             alignmentStatus in setOf(PocketCaptionStatus.ACOUSTIC_REJECTION, PocketCaptionStatus.TEXT_MISMATCH, PocketCaptionStatus.INVALID_TIMING, PocketCaptionStatus.BACKLOG) -> "Estimated word timing · refinement incomplete"
             else -> "Estimated word timing · refining"
         }
+        alignmentRequested && presentedPhraseSpans > 0 && presentedAlignedWords == 0 -> when {
+            alignmentStatus in setOf(PocketCaptionStatus.PACK_UNAVAILABLE, PocketCaptionStatus.NATIVE_ERROR, PocketCaptionStatus.UNSUPPORTED_LANGUAGE, PocketCaptionStatus.UNSUPPORTED_TEXT, PocketCaptionStatus.MEMORY_NOT_ADMITTED) -> "Phrase timing · alignment unavailable"
+            else -> "Phrase timing · waiting for verified words"
+        }
         alignmentRequested && alignmentStatus in setOf(PocketCaptionStatus.PACK_UNAVAILABLE, PocketCaptionStatus.NATIVE_ERROR, PocketCaptionStatus.UNSUPPORTED_LANGUAGE, PocketCaptionStatus.UNSUPPORTED_TEXT, PocketCaptionStatus.MEMORY_NOT_ADMITTED) -> "Word alignment unavailable"
         alignmentRequested && analyzedWords > 0 && beforeOnsetWords + duringWordWords == 0 -> "Word alignment arrived after speech"
         alignmentRequested && presentedAlignedWords > 0 -> "Acoustic word timing observed"
@@ -97,6 +101,17 @@ internal class VoiceLiveCaptionHealth(private val capacity: Int = 4_096) {
     @Synchronized fun presented(identity: VoiceCaptionCueIdentity, provenance: VoiceWordCueProvenance, startFrame: Long, endFrame: Long, presentedFrame: Long, routeEpoch: Long, playing: Boolean) {
         route(routeEpoch)
         if (routeEpoch != epoch || !playing || presentedFrame !in startFrame until endFrame) return
+        record(identity, provenance)
+    }
+
+    /** The caption core already selected this phrase at an advancing playback position. */
+    @Synchronized fun phraseDelivered(identity: VoiceCaptionCueIdentity, routeEpoch: Long, playing: Boolean) {
+        route(routeEpoch)
+        if (routeEpoch != epoch || !playing || identity.start < 0 || identity.end <= identity.start) return
+        record(identity, VoiceWordCueProvenance.SYNTHESIS_SEGMENT)
+    }
+
+    private fun record(identity: VoiceCaptionCueIdentity, provenance: VoiceWordCueProvenance) {
         val key = identity to provenance
         if (key in presented) return
         if (presented.size >= capacity) {

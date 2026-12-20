@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionClockQuality
 import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.RemoteRequestAcceptance
@@ -124,6 +125,18 @@ class VoiceSessionTest {
             "current", 100, 300, 200, 1_000, 1, true,
             cueProvenance = VoiceWordCueProvenance.FORCED_ALIGNMENT, captionSyncPrecision = CaptionPrecision.WORD_ALIGNED
         )
+        val estimated = originalWord.copy(
+            observedAtNanos = 0,
+            presentedFrame = 150,
+            rawPresentedFrame = 150,
+            estimatedFallback = true,
+            cueProvenance = VoiceWordCueProvenance.ESTIMATED,
+            captionSyncClockQuality = CaptionClockQuality.TIMESTAMP_LOCKED,
+            captionSyncPrecision = CaptionPrecision.ESTIMATED_WORD
+        )
+        timed(0, utterance, 0..2, estimated)
+        assertEquals(0..2, session.state.spokenRange)
+        assertEquals(CaptionPrecision.ESTIMATED_WORD, session.captionCursors.value.timing?.captionSyncPrecision)
         timed(0, utterance, 4..6, originalWord)
         assertEquals(4..6, session.state.spokenRange)
         timed(

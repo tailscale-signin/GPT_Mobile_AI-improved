@@ -63,6 +63,7 @@ internal class PocketCaptionWorker(
     private var interrupted = false
     private var yielded = false
     private var recentWorkMs = INITIAL_WORK_MS
+    private var lastWarmObservation: Long? = null
     private var playbackSequence = 0L
     private var phase = PocketCaptionWorkPhase.IDLE
     private var nativeInFlight = false
@@ -155,13 +156,21 @@ internal class PocketCaptionWorker(
         }
     }
 
-    /** Invalidate old inference and its cost estimate before a replay publishes its own reserve. */
+    /** Carry only recent successful inference costs for this same resident model. */
     fun beginPlayback() {
         cancel()
         synchronized(state) {
             playbackSequence++
             playback = null
-            recentWorkMs = INITIAL_WORK_MS
+            val fresh = lastWarmObservation?.let { nanoTime() - it in 0L..WARM_OBSERVATION_NANOS } == true
+            if (!fresh || aligner == null || activeAlignment != null || nativeInFlight || stopping || cleanupFailure != null) {
+                lastWarmObservation = null
+                recentWorkMs = INITIAL_WORK_MS
+            } else {
+                // A long or thermally throttled previous reply must not starve a new
+                // stream. The live audio reserve still gates every launch and poll.
+                recentWorkMs = minOf(recentWorkMs, INITIAL_WORK_MS)
+            }
         }
     }
 
@@ -296,7 +305,14 @@ internal class PocketCaptionWorker(
             }
             checkRequest(request)
             if (result.status in setOf(PocketCaptionStatus.MEMORY_NOT_ADMITTED, PocketCaptionStatus.NATIVE_ERROR) && !retireAligner()) return false
-            request.complete(result, openingMs + if (working) (nanoTime() - started).coerceAtLeast(0) / 1_000_000 else 0)
+            val inferenceMs = if (working) {
+                // Publish the observed cost before a callback can start another reply.
+                working = false
+                recordWork(started, sequence, successful = result.status == PocketCaptionStatus.ALIGNED)
+            } else {
+                0L
+            }
+            request.complete(result, openingMs + inferenceMs)
             if (request.completeSource && request.sourceOwner != null && result.status == PocketCaptionStatus.ALIGNED && result.cues.isNotEmpty()) {
                 val superseded = synchronized(state) {
                     val covered = pending.filter { it.sourceOwner === request.sourceOwner }
@@ -446,18 +462,24 @@ internal class PocketCaptionWorker(
         return current.bufferedMs >= speechReserve(current) + budgetMs * 5 / 4
     }
 
-    private fun recordWork(started: Long, sequence: Long) {
-        val elapsed = (nanoTime() - started).coerceAtLeast(0) / 1_000_000
+    private fun recordWork(started: Long, sequence: Long, successful: Boolean = false): Long {
+        val now = nanoTime()
+        val elapsed = (now - started).coerceAtLeast(0) / 1_000_000
         synchronized(state) {
             // Retain slow observations, including cancelled inference; repeatedly starting
             // work that cannot fit would itself steal CPU from the following speech packet.
-            if (sequence == playbackSequence) recentWorkMs = maxOf(recentWorkMs * 3 / 4, elapsed).coerceIn(100, 8_000)
+            if (sequence == playbackSequence) {
+                recentWorkMs = maxOf(recentWorkMs * 3 / 4, elapsed).coerceIn(100, 8_000)
+                lastWarmObservation = now.takeIf { successful && aligner != null && !interrupted && !yielded }
+            }
         }
+        return elapsed
     }
 
     private companion object {
         const val INITIAL_WORK_MS = 750L
         const val COLD_OPEN_RESERVE_MS = 1_000L
+        const val WARM_OBSERVATION_NANOS = 30_000_000_000L
     }
 
     private fun speechReserve(state: VoiceCaptionPlaybackState): Long = maxOf(250, state.speechReserveMs) + 100
@@ -468,7 +490,11 @@ internal class PocketCaptionWorker(
         } ?: return true
         return try {
             current.close()
-            synchronized(state) { aligner = null }
+            synchronized(state) {
+                aligner = null
+                lastWarmObservation = null
+                recentWorkMs = INITIAL_WORK_MS
+            }
             true
         } catch (failure: Throwable) {
             failCleanup(failure)

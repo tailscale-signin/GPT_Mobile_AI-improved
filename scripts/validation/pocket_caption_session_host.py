@@ -67,7 +67,7 @@ for name in [
     "VoiceSession", "VoiceSpeechBuffer", "VoiceSpeechText", "ReasoningTagScanner",
     "VoiceSpokenLead", "VoicePhraseBoundaries", "VoicePronunciationOverrides",
     "VoicePronunciationLocales", "VoicePortugueseProfile", "LocalizedVoiceReadings", "VoiceCaptionTiming",
-    "VoicePresentationSignals", "VoicePlaybackFailure", "VoiceCaptureFailure",
+    "VoicePresentationSignals", "VoicePlaybackFailure", "VoiceCaptureRecovery", "VoiceCaptureFailure",
     "AndroidRecognitionFailure", "VoiceTurnAdmission", "VoiceSynthesisFeedback",
     "VoiceStreamDeliveryCadence", "KokoroPcmBatches", "VoiceCpuSchedulingPolicy",
     "VoicePerformanceHistory", "VoiceReplyFailureDiagnostics", "VoiceAdmissionFailureDiagnostics",

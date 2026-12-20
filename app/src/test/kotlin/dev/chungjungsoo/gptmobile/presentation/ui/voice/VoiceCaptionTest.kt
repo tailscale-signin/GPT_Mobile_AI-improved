@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.caption.CaptionClockQuality
 import dev.chungjungsoo.gptmobile.caption.CaptionPrecision
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionTiming
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
@@ -84,6 +85,27 @@ class VoiceCaptionTest {
         assertEquals(4..5, active.observe(caption, words, null, finished, false).range)
         assertEquals(4..5, active.observe(caption, words, null, finished, true).range)
         assertNull(active.observe(caption, words, null, finished.copy(captionSyncCompleted = false), true).range)
+    }
+
+    @Test fun liveEstimateIsDistinctAndNeverHeldAsAnAcousticResult() {
+        val caption = VoiceCaption("Say go.", "AI reply", true)
+        val words = caption.wordRanges()
+        val estimate = syncTiming().copy(
+            cueProvenance = VoiceWordCueProvenance.ESTIMATED,
+            estimatedFallback = true,
+            rawPresentedFrame = 150,
+            captionSyncClockQuality = CaptionClockQuality.TIMESTAMP_LOCKED,
+            captionSyncPrecision = CaptionPrecision.ESTIMATED_WORD
+        )
+        val hint = VoiceCaptionHighlightHold().observe(caption, words, 0..2, estimate, true)
+        assertTrue(hint.estimated)
+        assertEquals(0..2, hint.range)
+        assertNull(hint.verifiedRange)
+        assertNull(hint.observe(caption, words, null, estimate.copy(captionSyncCompleted = true), false).range)
+        assertNull(hint.observe(caption, words, null, syncTiming().copy(captionSyncHeldWord = true), true).range)
+        val refined = hint.observe(caption, words, 0..2, syncTiming(), true)
+        assertFalse(refined.estimated)
+        assertEquals(0..2, refined.verifiedRange)
     }
 
     @Test fun syncCannotDisplayEstimatedWordTimingEvenWithTheLegacyFallbackFlag() {

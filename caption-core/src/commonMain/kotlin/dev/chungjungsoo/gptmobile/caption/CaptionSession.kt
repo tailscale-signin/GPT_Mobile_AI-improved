@@ -10,7 +10,8 @@ class CaptionSession(
     private val maxCues: Int = 4_096,
     private val maxSourceCharacters: Int = 65_536,
     private val maxSegments: Int = 128,
-    private val maximumClockUncertaintyMs: Int = 40
+    private val maximumClockUncertaintyMs: Int = 40,
+    allowDisplayHints: Boolean = false
 ) {
     private data class Source(val text: String, val revision: Long, val lengths: Map<Long, Int>)
     private data class Committed(val cue: CaptionCue, val timely: Boolean, val late: Boolean)
@@ -22,6 +23,9 @@ class CaptionSession(
     private val replayOnly = linkedMapOf<String, CaptionCue>()
     private val invalidated = linkedSetOf<String>()
     private val displayed = mutableSetOf<String>()
+    private val hints = if (allowDisplayHints) CaptionDisplayHints(maxCues, sampleRate) else null
+    private var lastEstimated: CaptionCue? = null
+    private var previousPhraseHead = 0L
     private var finalized = 0L
     private var sourceEndedAt: Long? = null
     private var retired = false
@@ -87,6 +91,20 @@ class CaptionSession(
         if (finalFrame != finalized || sourceEndedAt?.let { it != finalFrame } == true) return rejectTiming()
         sourceEndedAt = finalFrame
         return true
+    }
+
+    /** Advisory hints have no authority to commit acoustic words or advance the caption clock. */
+    fun offerDisplayHints(identity: CaptionIdentity, cues: List<CaptionCue>, openTail: Boolean = false): Int {
+        val display = hints ?: return 0
+        if (!owns(identity) || playbackFinished || cues.size > maxCues) return 0
+        val elapsed = clock?.lowerFrame ?: 0L
+        var accepted = 0
+        for ((index, cue) in cues.withIndex()) {
+            if (!valid(cue, finalized)) continue
+            val text = sources[cue.segment]?.text ?: continue
+            if (display.append(cue, text, openTail && index == cues.lastIndex, elapsed, clock?.upperFrame ?: 0L)) accepted++
+        }
+        return accepted
     }
 
     fun offer(
@@ -191,7 +209,7 @@ class CaptionSession(
     }
 
     /** A display refresh selects the current interval directly; missed intervals are never replayed. */
-    fun present(observation: CaptionClockSnapshot): CaptionSnapshot {
+    fun present(observation: CaptionClockSnapshot, approximatePhraseFrame: Long? = null): CaptionSnapshot {
         if (!owns(observation.identity)) return snapshot
         if (playbackFinished) return snapshot
         val previous = clock
@@ -219,7 +237,11 @@ class CaptionSession(
         }
         val epochChanged = previous != null &&
             (observation.clockEpoch != previous.clockEpoch || observation.routeEpoch != previous.routeEpoch)
-        if (epochChanged) counters = counters.copy(clockReacquisitions = counters.clockReacquisitions + 1)
+        if (epochChanged) {
+            counters = counters.copy(clockReacquisitions = counters.clockReacquisitions + 1)
+            previousPhraseHead = 0L
+            lastEstimated = null
+        }
         clock = observation
         val transport = when {
             observation.terminal && sourceEndedAt != null && observation.presentedFrame >= sourceEndedAt!! -> CaptionTransport.FINISHED
@@ -235,13 +257,16 @@ class CaptionSession(
             // Host completion can clear emphasis even on a route without a precise clock.
             // It never manufactures a word boundary or improves timing qualification.
             rendered = base(observation, transport).copy(
-                completedWordRange = rendered.wordRange ?: rendered.completedWordRange,
+                completedWordRange = rendered.wordRange?.takeIf { rendered.precision == CaptionPrecision.WORD_ALIGNED } ?: rendered.completedWordRange,
                 precision = CaptionPrecision.TEXT_ONLY
             )
             playbackFinished = true
+            hints?.clear()
+            lastEstimated = null
             return snapshot
         }
         if ((transport == CaptionTransport.PAUSED || transport == CaptionTransport.BUFFERING) &&
+            rendered.precision == CaptionPrecision.WORD_ALIGNED &&
             rendered.wordRange != null &&
             rendered.cueId !in invalidated &&
             (previous == null || observation.routeEpoch == previous.routeEpoch)
@@ -260,15 +285,49 @@ class CaptionSession(
         }
         val precise = observation.quality == CaptionClockQuality.TIMESTAMP_LOCKED &&
             observation.uncertaintyFrames <= sampleRate.toLong() * maximumClockUncertaintyMs / 1_000
-        if (!precise) return withdraw(observation)
+        if (!precise) {
+            if (hints != null &&
+                observation.quality == CaptionClockQuality.HEAD_APPROXIMATE &&
+                (transport == CaptionTransport.PLAYING || transport == CaptionTransport.DRAINING) &&
+                approximatePhraseFrame != null &&
+                approximatePhraseFrame in 1..observation.acceptedFrame &&
+                approximatePhraseFrame >= previousPhraseHead
+            ) {
+                previousPhraseHead = approximatePhraseFrame
+                val phrase = approximatePhrase(approximatePhraseFrame)
+                if (phrase != null) {
+                    rendered = base(observation, transport, phrase.first).copy(
+                        phraseRange = phrase.second,
+                        precision = CaptionPrecision.PHRASE_ONLY
+                    )
+                    return snapshot
+                }
+            }
+            return withdraw(observation)
+        }
         val position = observation.lowerFrame
         val current = words.lastOrNull { it.cue.id !in invalidated && it.cue.startFrame <= position }
         val phrase = phrases.lastOrNull { it.startFrame <= position && observation.presentedFrame < it.endFrameExclusive }
+        val estimate = if (observation.playing &&
+            (transport == CaptionTransport.PLAYING || transport == CaptionTransport.DRAINING) &&
+            observation.presentedFrame > 0
+        ) {
+            hints?.wordAt(position)?.takeIf { hint ->
+                observation.presentedFrame < hint.endFrameExclusive &&
+                    (phrase == null || phrase.segment == hint.segment && hint.startChar >= phrase.startChar && hint.endCharExclusive <= phrase.endCharExclusive) &&
+                    !conflictsWithAlignment(hint, position)
+            }
+        } else {
+            null
+        }
         if (current != null) {
             val cue = current.cue
             val active = observation.presentedFrame < cue.endFrameExclusive
-            val hold = !active && (!current.late || cue.id in displayed) && canHold(cue, phrase)
+            val hold = !active && estimate == null && (!current.late || cue.id in displayed) && canHold(cue, phrase)
             if (active || hold) {
+                // A faster estimate may already have exposed a later word. Leave
+                // the transcript visible until the audio catches up or re-locks.
+                if (lastEstimated?.let { before(cue, it) } == true) return withdraw(observation)
                 val skipped = words.count {
                     it.cue.id !in displayed &&
                         it.cue.id !in invalidated &&
@@ -291,6 +350,17 @@ class CaptionSession(
                 trim()
                 return snapshot
             }
+        }
+        if (estimate != null && lastEstimated?.let { before(estimate, it) } != true) {
+            lastEstimated = estimate
+            rendered = base(observation, transport, estimate.segment).copy(
+                wordRange = estimate.range,
+                precision = CaptionPrecision.ESTIMATED_WORD,
+                wordStartFrame = estimate.startFrame,
+                wordEndFrameExclusive = estimate.endFrameExclusive,
+                cueId = estimate.id
+            )
+            return snapshot
         }
         rendered = base(observation, transport, phrase?.segment).copy(
             phraseRange = phrase?.range,
@@ -320,6 +390,36 @@ class CaptionSession(
     /** Metadata can be attached only to the host's independently verified exact-audio artifact. */
     fun replayCues(): List<CaptionCue> = (words.map { it.cue }.filter { it.id !in invalidated } + replayOnly.values)
         .distinctBy { it.id }.sortedBy { it.startFrame }.take(maxCues)
+
+    private fun before(first: CaptionCue, second: CaptionCue): Boolean =
+        first.segment < second.segment || first.segment == second.segment && first.endCharExclusive <= second.startChar
+
+    private fun conflictsWithAlignment(hint: CaptionCue, frame: Long): Boolean = words.any {
+        it.cue.id !in invalidated &&
+            if (it.cue.startFrame <= frame) !before(it.cue, hint) else !before(hint, it.cue)
+    }
+
+    /** Coarse head motion may follow a mapped phrase but cannot qualify individual word timing. */
+    private fun approximatePhrase(frame: Long): Pair<Int, IntRange>? {
+        val display = hints ?: return null
+        phrases.lastOrNull { frame in it.startFrame until it.endFrameExclusive }?.let { return it.segment to it.range }
+        val index = words.indexOfLast { it.cue.startFrame <= frame && it.cue.id !in invalidated }
+        val anchor = words.getOrNull(index)?.cue
+        if (anchor != null) {
+            val text = sources[anchor.segment]?.text ?: return null
+            val next = words.getOrNull(index + 1)?.cue
+            if (frame < anchor.endFrameExclusive || next != null && next.id !in invalidated && display.adjacent(anchor, next, text)) {
+                var start: CaptionCue = anchor
+                for (i in index - 1 downTo maxOf(0, index - 3)) {
+                    val prior = words[i].cue
+                    if (prior.id in invalidated || !display.adjacent(prior, start, text)) break
+                    start = prior
+                }
+                return anchor.segment to (start.startChar until anchor.endCharExclusive)
+            }
+        }
+        return display.phraseAt(frame)
+    }
 
     private fun offerPhrase(cue: CaptionCue): Boolean {
         val index = phrases.indexOfFirst { it.id == cue.id }
@@ -470,6 +570,7 @@ class CaptionSession(
             invalidated.remove(it.cue.id)
         }
         phrases.removeAll { it.segment == segment }
+        hints?.retireThrough(segment)
         sources.remove(segment)
         retiredSegmentThrough = maxOf(retiredSegmentThrough, segment)
         counters = counters.copy(evictedCues = counters.evictedCues + removed.size)
@@ -497,6 +598,8 @@ class CaptionSession(
     }
 
     private fun clearWork() {
+        hints?.clear()
+        lastEstimated = null
         candidates.clear()
         words.clear()
         phrases.clear()

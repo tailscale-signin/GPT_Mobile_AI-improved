@@ -127,16 +127,19 @@ internal data class VoiceCaptionHighlightHold(
                 // FINISHED is text-only. The session retains its last accepted word
                 // solely for a subdued completed style, never a live timing claim.
                 val completed = timing.completedWordRange?.let { caption.highlightRange(it, words) }
-                    ?: range?.takeIf { sameSource }?.let { caption.highlightRange(it, words) }
+                    ?: range?.takeIf { sameSource && !estimated }?.let { caption.highlightRange(it, words) }
                 return empty.copy(range = completed, verifiedRange = completed)
             }
-            if (precision != null && precision != CaptionPrecision.WORD_ALIGNED) return empty
             if (!speaking) return empty
+            if (precision == CaptionPrecision.ESTIMATED_WORD && timing != null) {
+                val hint = caption.playbackWord(observed, words, timing) ?: return empty
+                return empty.copy(range = hint, estimated = true)
+            }
             if (precision != CaptionPrecision.WORD_ALIGNED || timing == null || !timing.allowsWordHighlight()) return empty
             val actual = caption.playbackWord(observed, words, timing)
             val held = if (timing.captionSyncHeldWord && !timing.retractsWord) {
                 timing.completedWordRange?.let { caption.highlightRange(it, words) }
-                    ?: range?.takeIf { sameSource }?.let { caption.highlightRange(it, words) }
+                    ?: range?.takeIf { sameSource && !estimated }?.let { caption.highlightRange(it, words) }
             } else {
                 null
             }

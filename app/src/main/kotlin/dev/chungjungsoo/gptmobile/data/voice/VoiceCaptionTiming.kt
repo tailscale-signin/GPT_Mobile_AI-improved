@@ -48,8 +48,19 @@ data class VoiceCaptionTiming(
 
     /** Only presentation is gated; the producer retains every timing hint for alignment. */
     internal fun allowsWordHighlight(): Boolean = if (captionSyncPrecision != null) {
-        captionSyncPrecision == CaptionPrecision.WORD_ALIGNED &&
-            cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT)
+        when (captionSyncPrecision) {
+            CaptionPrecision.WORD_ALIGNED -> cueProvenance in setOf(VoiceWordCueProvenance.FORCED_ALIGNMENT, VoiceWordCueProvenance.ASR_ALIGNMENT)
+            CaptionPrecision.ESTIMATED_WORD ->
+                estimatedFallback &&
+                    playing &&
+                    !captionSyncCompleted &&
+                    !captionSyncHeldWord &&
+                    cueProvenance == VoiceWordCueProvenance.ESTIMATED &&
+                    captionSyncClockQuality == CaptionClockQuality.TIMESTAMP_LOCKED &&
+                    presentedFrame in wordStartFrame until wordEndFrame &&
+                    rawPresentedFrame?.let { it > 0 && it >= presentedFrame } == true
+            else -> false
+        }
     } else {
         cueProvenance != VoiceWordCueProvenance.SYNTHESIS_SEGMENT &&
             (
@@ -63,7 +74,7 @@ data class VoiceCaptionTiming(
     internal fun showsSpokenWord(): Boolean = !captionSyncHeldWord &&
         presentedFrame in wordStartFrame until wordEndFrame &&
         allowsWordHighlight() &&
-        (!estimatedFallback || rawPresentedFrame?.let { it in wordStartFrame until wordEndFrame } == true)
+        (captionSyncPrecision != null || !estimatedFallback || rawPresentedFrame?.let { it in wordStartFrame until wordEndFrame } == true)
 
     /** Validate the immutable device observation before accepting even an empty cue. */
     internal fun isCurrentAfter(previous: VoiceCaptionTiming): Boolean =

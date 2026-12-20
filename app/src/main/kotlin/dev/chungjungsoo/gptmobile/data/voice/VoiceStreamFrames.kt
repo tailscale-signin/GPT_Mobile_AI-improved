@@ -173,6 +173,39 @@ internal class VoiceStreamFrames(
         return mapped
     }
 
+    /**
+     * Read-only projection after accepting PCM. Do not feed optional SDK estimates into
+     * accept(): a bad offset or a correction must never poison the strict stream cursor.
+     */
+    fun displayHint(cue: VoiceWordCue): VoiceStreamCue? {
+        if (cue.provenance != VoiceWordCueProvenance.ESTIMATED ||
+            cue.revision < 0 ||
+            cue.startFrame < 0 ||
+            cue.endFrame <= cue.startFrame ||
+            cue.endFrame > frames ||
+            cue.startByte < 0 ||
+            cue.endByte <= cue.startByte ||
+            cue.endByte - cue.startByte > MAX_HINT_BYTES
+        ) {
+            return null
+        }
+        val range = try {
+            sourceRange(cue.startByte, cue.endByte)
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (_: IllegalStateException) {
+            return null
+        }
+        if (range.isEmpty()) return null
+        return VoiceStreamCue(range, cue.startFrame, cue.endFrame, cue.provenance, cue.finalEnd, cue.revision, cue.startByte, cue.endByte)
+    }
+
+    /** Only a fixed-input synthesis call owns its entire stream. */
+    fun fixedPhraseRange(): IntRange? {
+        if (incrementalText != null || text.isBlank()) return null
+        return sourceRange(0, byteBoundaries.lastIndex).takeUnless(IntRange::isEmpty)
+    }
+
     /** Validate a whole acoustic result before it can change caption state. PCM state is untouched. */
     fun captionUpdate(update: VoiceCaptionUpdate): VoiceStreamCaptionUpdate? {
         if (update.startByte < 0 ||
@@ -243,6 +276,7 @@ internal class VoiceStreamFrames(
         const val MAX_STREAM_FRAMES = VOICE_PCM_SAMPLE_RATE * 30L
         const val MAX_CUES = 2_048
         const val MAX_REVISION_WORDS = 256
+        private const val MAX_HINT_BYTES = 1_024
 
         /** Interior UTF-8 bytes remain -1; surrogate pairs map only at code point boundaries. */
         internal fun utf8Boundaries(text: String): IntArray {

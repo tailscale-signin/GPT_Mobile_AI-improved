@@ -63,7 +63,7 @@ def main():
     production = [
         voice / (name + ".kt")
         for name in [
-            "VoiceCaptionTiming",
+            "VoiceCaptureRecovery", "VoiceCaptureFailure", "VoiceMicrophoneLease", "VoiceCaptionTiming",
             "VoiceSpeechText",
             "ReasoningTagScanner",
             "VoicePronunciationOverrides",
@@ -77,6 +77,7 @@ def main():
         for name in ["VoiceCaption", "VoiceCaptionMotion", "VoiceCaptionLine", "VoiceCaptionLayoutCache"]
     ]
     production += [root / "caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionIdentity.kt"]
+    production += [root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BackgroundPreparationSignal.kt"]
     suites = ["VoiceCaptionTest", "VoiceCaptionMotionTest", "VoiceCaptionLayoutCacheTest"]
     sources = production + [tests / (name + ".kt") for name in suites]
     source_hashes = {str(path.relative_to(root)): digest(path) for path in sources}

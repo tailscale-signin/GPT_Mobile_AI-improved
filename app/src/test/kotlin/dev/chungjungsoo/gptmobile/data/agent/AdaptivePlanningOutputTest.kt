@@ -152,6 +152,31 @@ class AdaptivePlanningOutputTest {
         )
     }
 
+    @Test fun highRiskFactQuestionsRetainAdaptivePlanning() {
+        for (task in listOf(
+            "What dose of ibuprofen can a child take?",
+            "What are the tax rules for contractors?",
+            "What is a safe dose of lithium?"
+        )) {
+            assertEquals(task, IntelligenceTaskKind.FACT_LOOKUP, IntelligenceExecutionPolicy.classify(task))
+            assertTrue(task, AdaptiveIntelligenceController.classify(task).highRisk)
+            for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+                val accepted = policy(effort, output = 600, task = task)
+                assertTrue(task, accepted.planningEnabled)
+                assertEquals(task, 600, accepted.outputFor(IntelligenceWorkflowSession.PLAN_ROLE))
+                assertFalse(task, "DIRECT_TASK_SUFFICIENT" in accepted.limitReasons)
+                assertTrue(
+                    task,
+                    IntelligenceExecutionPolicy.shouldBufferAnswer(task, effort, IntelligenceExecutionOwner.ORDINARY, 600, 4)
+                )
+                assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+            }
+        }
+        val ordinary = "What is the population of Ottawa?"
+        assertFalse(policy(IntelligenceEffort.PRO, task = ordinary).planningEnabled)
+        assertFalse(policy(IntelligenceEffort.PRO, output = 128, task = "What is a safe dose of lithium?").planningEnabled)
+    }
+
     @Test fun retainedPlansKeepOriginalAllocation() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE
         val fresh = policy(IntelligenceEffort.PRO)

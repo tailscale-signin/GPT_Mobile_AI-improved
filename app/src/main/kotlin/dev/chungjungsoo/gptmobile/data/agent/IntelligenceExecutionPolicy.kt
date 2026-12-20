@@ -219,7 +219,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         private fun complex(task: String, taskKind: IntelligenceTaskKind): Boolean = when (taskKind) {
             IntelligenceTaskKind.CONVERSATION -> false
             IntelligenceTaskKind.FACT_LOOKUP -> AdaptiveIntelligenceController.classify(task).let {
-                it.analytical || it.explicitDepth || it.objectives > 1
+                it.highRisk || it.analytical || it.explicitDepth || it.objectives > 1
             }
             IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.COMPOSITION -> task.isNotBlank()
             else -> true

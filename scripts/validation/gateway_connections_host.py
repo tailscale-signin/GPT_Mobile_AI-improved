@@ -52,6 +52,7 @@ def main():
         'GatewayConnectionOwner', 'GatewayControlTransport', 'GatewayControlModels', 'GatewayControlRepository',
         'GatewayReadRouteHandoff', 'GatewayReadRouteRegistry')]
     paths += [base + 'network/BoundedMetadata.kt', base + 'network/LocalEndpointConnectionPolicy.kt', base + 'github/GatewayArtifactReadCache.kt']
+    paths += ['app/src/main/java/dev/chungjungsoo/gptmobile/llama/LlamaLaunchSettings.kt']
     paths += [tests + name + '.kt' for name in ('GatewayConnectionOwnerTest', 'GatewayControlConnectionTransportTest', 'GatewayReadRouteHandoffTest')]
     fixtures = sorted((root / 'scripts/validation/fixtures/gateway_connections').glob('*.kt'))
     inputs = {path: digest(root / path) for path in paths}

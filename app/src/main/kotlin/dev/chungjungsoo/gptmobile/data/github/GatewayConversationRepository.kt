@@ -107,7 +107,7 @@ class GatewayConversationRepository @Inject constructor(
                 val fresh = client.conversation(route.config, record.conversationId)
                 requireSameIdentity(fresh, record.gatewayId, record.principalId, record.conversationId)
                 check(fresh.profileId == profile.uid && fresh.model == original.model && fresh.repository == original.repository && GatewayGitHubHostPolicy.identity(fresh.githubHost) == GatewayGitHubHostPolicy.identity(original.githubHost) && (original.sourceBranch == null || original.sourceBranch == fresh.sourceBranch) && (original.sourceSha == null || original.sourceSha == fresh.sourceSha)) { "The saved conversation execution destination changed." }
-                verifyCurrentSelection(profile, prior?.executionSelection, fresh.executionBinding)
+                verifyCurrentSelection(profile, prior?.executionSelection, fresh.executionBinding, features.gatewayLlamaPolicy(profile, chatId))
             }
             for (binding in bindings.filter { it.request.profileId in chat.activePlatform && records.none { record -> record.executionProfileUid == it.request.profileId } }) {
                 val profile = selected(requireNotNull(binding.request.profileId), binding.request.model)
@@ -115,7 +115,7 @@ class GatewayConversationRepository @Inject constructor(
                 val observed = identity(binding.profileUid, binding.endpoint, binding.gatewayId, binding.principalId)
                 check(binding.gatewayId != null && observed.gatewayId == binding.gatewayId && observed.principalId == binding.principalId) { "The original gateway identity is unverified. Reconnect before continuing." }
                 check(!profile.disableAllTools && !profile.disableRemoteTools && features.githubProfileOverrides[profile.uid]?.githubTools == true && features.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == binding.profileUid) { "The original gateway selection or tool consent changed." }
-                verifyCurrentSelection(profile, binding.executionSelection, binding.executionAdmission?.binding)
+                verifyCurrentSelection(profile, binding.executionSelection, binding.executionAdmission?.binding, features.gatewayLlamaPolicy(profile, chatId))
             }
             for (pending in submissions.filter { it.executionProfileUid in chat.activePlatform && records.none { record -> record.executionProfileUid == it.executionProfileUid } && bindings.none { binding -> binding.request.profileId == it.executionProfileUid } }) {
                 val reservation = runCatching { json.decodeFromString<GatewayOrdinaryReservation>(pending.payload) }.getOrNull() ?: error("The original saved command identity is incomplete. Reconnect to it before sending another turn.")
@@ -134,9 +134,9 @@ class GatewayConversationRepository @Inject constructor(
         }
     }
 
-    private suspend fun verifyCurrentSelection(profile: PlatformV2, saved: GatewayExecutionSelection?, binding: JsonObject?) {
+    private suspend fun verifyCurrentSelection(profile: PlatformV2, saved: GatewayExecutionSelection?, binding: JsonObject?, llamaPolicy: GatewayLlamaPolicy?) {
         val privacy = saved?.privacyScope ?: binding?.get("privacy_scope")?.jsonPrimitive?.content ?: error("The original execution identity is incomplete. Reconnect to the saved conversation before sending.")
-        val current = executionSelection(profile, profile.providerConnectionUid?.let { settings.getProviderConnection(it) }, privacy)
+        val current = executionSelection(profile, profile.providerConnectionUid?.let { settings.getProviderConnection(it) }, privacy, llamaPolicy)
         if (saved != null) check(current == saved) { "The original model profile or provider connection changed. Restore its saved settings before sending." }
         if (binding != null) GatewayExecutionAdmission(binding, JsonObject(emptyMap())).verifySelection(current)
     }
@@ -148,7 +148,7 @@ class GatewayConversationRepository @Inject constructor(
         check(!profile.disableAllTools && !profile.disableRemoteTools && features.githubProfileOverrides[profile.uid]?.githubTools == true) { "Remote GitHub tool permission changed before submission." }
         val selected = profile.copy(model = dao.selectedModel(binding.chatId, profile.uid) ?: profile.model, reasoning = features.conversationReasoning[binding.chatId] ?: profile.reasoning)
         check(selected.model == binding.request.model) { "The original chat model changed before submission." }
-        verifyCurrentSelection(selected, requireNotNull(binding.executionSelection), binding.executionAdmission?.binding)
+        verifyCurrentSelection(selected, requireNotNull(binding.executionSelection), binding.executionAdmission?.binding, features.gatewayLlamaPolicy(selected, binding.chatId))
         val configured = features.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid
         check(configured == binding.profileUid || configured == null && binding.request.conversationId != null) { "The original engineering gateway selection changed before submission." }
         binding.originalContext?.let { original ->

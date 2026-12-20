@@ -61,7 +61,7 @@ internal class ChatDebugRedactor(credentials: List<String> = emptyList()) {
     }
 }
 
-private val sensitive = Regex("(?i)^(?:token|secretRef|protectedReference|password|secret|authorization|proxy.authorization|cookie|set.cookie|(?:x[-_])?(?:goog[-_])?api.?key|access.?token|refresh.?token|client.?secret|credential|credentials|lastShareToken)$")
+private val sensitive = Regex("(?i)^(?:token|secretRef|protectedReference|password|secret|authorization|proxy.authorization|cookie|set.cookie|(?:x[-_])?(?:goog[-_])?api.?key|access.?token|refresh.?token|client.?secret|credential|credentials|lastShareToken|budgetMessage|reasoning_budget_message)$")
 private val bearer = Regex("(?i)\\b(bearer|basic)\\s+[a-z0-9._~+/=-]+")
 private val knownKey = Regex("\\b(?:ghs_[A-Za-z0-9._-]{36,}|(?:sk-|hf_|ghp_|github_pat_)[A-Za-z0-9_-]{8,})")
 private val assignment = Regex("(?i)((?:api.?key|access.?token|refresh.?token|password|client.?secret|authorization)\\s*[:=]\\s*[\"']?)[^\"'\\s,};&]+")

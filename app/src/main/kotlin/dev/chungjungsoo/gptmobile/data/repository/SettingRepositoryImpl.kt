@@ -478,8 +478,9 @@ class SettingRepositoryImpl @Inject constructor(
         if (previous != null && previous.reasoning != platform.reasoning) {
             settingDataSource.mutateFeatureSettings { current ->
                 val mode = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.preference(platform.reasoning, null)
+                val preference = current.profileReasoningPreferences[platform.uid] ?: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference()
                 current.copy(
-                    profileReasoningPreferences = current.profileReasoningPreferences + (platform.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(mode, dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                    profileReasoningPreferences = current.profileReasoningPreferences + (platform.uid to preference.copy(mode = mode, origin = dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
                     llamaReasoningModes = if (platform.compatibleType == ClientType.LLAMA) current.llamaReasoningModes + (platform.uid to mode) else current.llamaReasoningModes
                 )
             }

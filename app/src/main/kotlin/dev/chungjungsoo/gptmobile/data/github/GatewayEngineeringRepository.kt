@@ -590,7 +590,8 @@ class GatewayEngineeringRepository @Inject constructor(
         val connection = profile.providerConnectionUid?.let { settings.getProviderConnection(it) }
         val originalExecution = savedSnapshot?.executionBinding
         val privacyScope = originalExecution?.get("privacy_scope")?.jsonPrimitive?.content ?: "$principal/chat/$chatId/repository/$repository"
-        val selection = executionSelection(profile, connection, privacyScope)
+        val llamaPolicy = featuresAtAdmission.gatewayLlamaPolicy(profile, chatId)
+        val selection = executionSelection(profile, connection, privacyScope, llamaPolicy)
         val originalAdmission = originalExecution?.let { GatewayExecutionAdmission(it, JsonObject(emptyMap())) }
         prepareSubmissionModel(
             chatId, storedProfile, profile, gateway, featuresAtAdmission, frozenConfig,
@@ -603,6 +604,8 @@ class GatewayEngineeringRepository @Inject constructor(
         val (preferences, batchMode, contextVariant, selectedPolicy) = policy
         val budgetSelection = options.resolveBudget(capability, preferences.engineeringMode, objective, featuresAtAdmission.tokenBudget.totalRunTokens)
         val admission = completeSubmissionAdmission(
+            chatId,
+            llamaPolicy,
             profile,
             gateway,
             frozenConfig,
@@ -695,7 +698,8 @@ class GatewayEngineeringRepository @Inject constructor(
         }
         check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before model preparation." }
         if (!admissionAllowed()) throw GatewayEngineeringRequestRejected(403, "Remote tool permission changed before model preparation. The draft was not submitted.")
-        val reasoningMode = ReasoningPolicy.preference(storedProfile.reasoning, featuresAtAdmission.llamaReasoningModes[profile.uid], featuresAtAdmission.conversationReasoning[chatId])
+        val reasoningMode = featuresAtAdmission.gatewayLlamaPolicy(profile, chatId)?.mode
+            ?: ReasoningPolicy.preference(storedProfile.reasoning, featuresAtAdmission.llamaReasoningModes[profile.uid], featuresAtAdmission.conversationReasoning[chatId])
         // The inference profile supplies the model; the verified engineering Gateway owns the load.
         val preparationProfile = gateway.copy(model = profile.model, compatibleType = profile.compatibleType)
         val prepared = modelPreparation.prepareSelected(preparationProfile, reasoningMode, forceRefresh = true)
@@ -740,6 +744,7 @@ class GatewayEngineeringRepository @Inject constructor(
         val afterPreparation = settings.fetchPlatformV2s().singleOrNull { it.uid == profileUid && it.enabled }
         val currentFeatures = settings.getFeatureSettings()
         check(afterPreparation != null && ConfiguredDispatchAuthority.profileRevision(afterPreparation) == ConfiguredDispatchAuthority.profileRevision(storedProfile) && currentFeatures.llamaReasoningModes[profile.uid] == featuresAtAdmission.llamaReasoningModes[profile.uid] && currentFeatures.conversationReasoning[chatId] == featuresAtAdmission.conversationReasoning[chatId]) { "The selected model or reasoning setting changed during preparation. Review the retained draft before sending it." }
+        check(currentFeatures.gatewayLlamaPolicy(profile, chatId) == featuresAtAdmission.gatewayLlamaPolicy(profile, chatId)) { "The llama.cpp reasoning controls changed during preparation. Review the draft before sending." }
         check(savedBinding != null || currentFeatures.githubProfileOverrides[profile.uid]?.engineeringGatewayProfileUid == gateway.uid) { "The engineering gateway changed during model preparation." }
         val preferences = currentFeatures.githubProfileOverrides[profile.uid] ?: GitHubChatProfileOverride.newProfile
         if (savedBinding == null) {
@@ -764,6 +769,8 @@ class GatewayEngineeringRepository @Inject constructor(
     }
 
     private suspend fun completeSubmissionAdmission(
+        chatId: Int,
+        llamaPolicy: GatewayLlamaPolicy?,
         profile: PlatformV2,
         gateway: PlatformV2,
         frozenConfig: ProviderRequestConfig,
@@ -774,13 +781,14 @@ class GatewayEngineeringRepository @Inject constructor(
     ): GatewayExecutionAdmission {
         check(settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }?.engineeringConfig() == frozenConfig) { "The gateway configuration changed before binding admission." }
         val admission = if (originalAdmission == null) {
-            client.prepareBinding(admissionConfig, selection)
+            client.prepareBinding(admissionConfig, selection, llamaPolicy?.controls?.budgetMessage)
         } else {
             validateOriginalBinding(admissionConfig, selection, originalAdmission)
         }
         val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid && it.enabled }
             ?: error("The selected profile was disabled during admission.")
-        check(executionSelection(current.copy(model = profile.model, reasoning = profile.reasoning), current.providerConnectionUid?.let { settings.getProviderConnection(it) }, selection.privacyScope) == selection) { "The selected profile changed during admission. Review it before starting." }
+        val currentPolicy = settings.getFeatureSettings().gatewayLlamaPolicy(current, chatId)
+        check(executionSelection(current.copy(model = profile.model, reasoning = profile.reasoning), current.providerConnectionUid?.let { settings.getProviderConnection(it) }, selection.privacyScope, currentPolicy) == selection) { "The selected profile changed during admission. Review it before starting." }
         val currentGateway = if (savedBinding == null) settings.engineeringGateway(profile.uid) else settings.fetchPlatformV2s().singleOrNull { it.uid == gateway.uid && it.enabled }
         check(currentGateway?.engineeringConfig() == frozenConfig) { "The engineering gateway changed during admission." }
         return admission

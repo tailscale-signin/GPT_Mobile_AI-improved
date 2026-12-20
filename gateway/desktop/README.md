@@ -14,6 +14,123 @@ Gateway connects GPT Mobile to your model backend and approved PC tools. The Win
 4. Engineering starts enabled for new owner connections. Android can change worker and chat limits, batch mode, validation workers, approved routes and models, public maps, startup, updates and diagnostics. Windows and Android show the same committed revision, effective settings and pending changes. Configure the GitHub account and allowed repositories on the PC for jobs that use them. Private LAN owners follow this PC's configured repository list. A bare LAN address also supports ordinary shared model access.
 5. **Home** opens even when the model is offline. Opening the installed dashboard starts the supervisor when needed. Start menu shortcuts and the installed executables resolve the active version. If the native window cannot start, its launcher can open the compatibility dashboard. Logs and retained work are in the installation folder.
 
+## Use llama.cpp with Android and Windows
+
+### Set reasoning per profile
+
+In GPT Mobile, open the llama.cpp profile and choose **Auto**, **Always on** or **Always off**.
+Then open **Llama reasoning options** to set effort, a thinking-token budget, an optional
+one-line instruction for ending thinking, and history preservation. Restore server defaults
+to clear these overrides. Existing profiles keep their saved behavior.
+
+Choose **Follow Instant–Pro** with a blank budget to scale the thinking allowance.
+These are requested ceilings. The app and Gateway leave space for the answer when the
+server or a repair attempt has a smaller output limit.
+
+| Slider | Requested effort | Thinking tokens |
+| --- | --- | ---: |
+| Instant | Template default, or minimal with Always on | 0, or 128 with Always on |
+| Fast | low | 256 |
+| High | medium | 1,024 |
+| Extra High | high | 3,072 |
+| Pro | xhigh | 8,192 |
+
+- A fixed effort can also be `max`. Ordinary chat selects an advertised level no higher
+  than the request when the template lists supported levels. The app omits rejected levels.
+  A verified Off toggle takes priority. Automatic helpers can prefer a verified Off toggle.
+- A manual budget overrides slider scaling. Use `0` to request an immediate end to thinking.
+  Use `-1` to inherit the running server budget. At server startup, `-1` means unrestricted.
+  Positive budgets leave one quarter of the output allowance for the answer, with a
+  minimum reserve of one token and a maximum reserve of 1,024. A transition message
+  requires a template with thinking end tags. Keep secrets out of it.
+- **Preserve** lets a compatible template use prior reasoning. For regular saved chats,
+  the app can include existing reasoning only when the template declares support, the
+  prior question and answer match, and the profile, model and privacy checks pass.
+  Private chats, Combined responses and ambiguous history are excluded from this replay.
+  This adds no new chat history store. Turning preservation off leaves saved messages intact.
+- A saved GitHub engineering job binds its generation settings at admission. A template
+  that rejects a bound setting requires a compatible selection. If you change those
+  settings, restore the original ones to continue the job or start a new conversation.
+- Generation receipts show the controls sent. A model may ignore them. The app keeps
+  transition text out of the receipts.
+
+### Launch a local server from Windows Gateway
+
+Use this optional launcher when Windows Gateway and llama.cpp run on the same PC.
+If you already start llama.cpp elsewhere, you can keep that arrangement. Android sends
+generation controls per request. It cannot restart the PC's server through a chat.
+
+1. Set the Gateway backend to a loopback address such as `http://127.0.0.1:8080`.
+2. Save the following example as `data\llama-server.json` under the Gateway installation
+   folder. Replace the local paths with your own. The example lets authorized owners
+   choose the four resource settings for the next launch from Android. Omit
+   `use_gateway_startup` or set it to `false` to keep all startup settings local.
+
+```json
+{
+  "executable": "D:/llama.cpp/build-ninja-final/bin/llama-server.exe",
+  "models_dir": "D:/AI Models",
+  "models_preset": "D:/llama.cpp/models-optimized.ini",
+  "models_max": 1,
+  "models_autoload": true,
+  "jinja": true,
+  "flash_attn": "on",
+  "sleep_idle_seconds": 300,
+  "reasoning": "auto",
+  "reasoning_effort": "default",
+  "reasoning_budget": -1,
+  "reasoning_budget_message": "Give the final answer now.",
+  "reasoning_preserve": false,
+  "use_gateway_startup": true,
+  "kv_unified_per_slot": 32768,
+  "gpu_layers": "auto",
+  "fit_target": 1024,
+  "parallel": 1
+}
+```
+
+For a single GGUF, replace all four `models_*` keys with `"model": "D:/AI Models/model.gguf"`.
+Remove optional keys to keep the corresponding binary or router preset defaults.
+Command-line settings can override model presets and can be visible in process listings.
+
+3. To adjust the next launch from Android, refresh **Gateway settings** using an
+   owner connection with permission to edit `llama_startup`. Choose the GPU layers,
+   memory margin, slots and optional context per slot, then save. This replaces the
+   four resource settings together. Clearing the override restores the PC file's
+   values. Neither action changes a running model or restarts a process.
+   Older paired devices may need a new owner grant. You can also copy the four
+   values from **Windows Gateway startup** and merge them into the file manually.
+   Keep one copy of each key. The PC alone chooses executable and model paths.
+
+4. In PowerShell, run the following commands from the installation folder. The first
+   command checks paths, types and flags against the installed binary's help. Once that
+   succeeds, make sure another server is not using the same port and run the second.
+   The second runs in the foreground. Leave the terminal open while using it.
+
+```powershell
+.\Start-Gateway.ps1 -Command llama-check
+.\Start-Gateway.ps1 -Command llama-server
+```
+
+With the source checkout, invoke `python gateway/desktop/entry.py llama-check --root <install-folder>`
+and then replace `llama-check` with `llama-server`. Restart the server to apply changes
+to this file. Older installations can run the updated release's `Gateway.exe` directly
+with the same command and `--root` arguments.
+
+| Resource setting | llama.cpp flag | Effect |
+| --- | --- | --- |
+| `kv_unified_per_slot` | `--kv-unified-per-slot` | Limits context per slot. Without an explicit total context, two 32,768-token slots can require a 65,536-token pool. |
+| `gpu_layers` | `--gpu-layers` | Accepts `"auto"`, `"all"` or a nonnegative layer count. |
+| `fit_target` | `--fit-target` | Enables `--fit on` and requests a free-memory margin in MiB. Use one number or an array for several devices. |
+| `parallel` | `--parallel` | Requests 1 to 64 simultaneous slots, or `-1` for automatic selection. The Gateway worker limit is independent. |
+
+The example requests one slot and a 1,024 MiB memory margin. Check the loaded model's
+reported context and slot count before increasing concurrency. A model with an
+8,192-token training context can cap a 32,768-token request at 8,192 tokens even if
+the larger cache fits. Lower the per-slot setting in that case to avoid reserving
+unused memory. See the [llama.cpp server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+for template and version details.
+
 ## Updates and recovery
 
 The manager checks the official `tailscale-signin/GPT_Mobile_AI-improved` GitHub Releases feed, at most once per configured interval (24 hours by default). Gateway 18 accepts newer stable numeric Gateway releases with an exact `Gateway-<version>-windows-x64.zip` asset and a GitHub-provided SHA-256 digest. Downloads use HTTPS with an explicit redirect-host allowlist. Metadata/download/extraction limits, per-file hashes, path checks, and isolated runtime preflight apply before staging. These are integrity checks anchored in the official GitHub account and TLS, **not Authenticode code signing**.

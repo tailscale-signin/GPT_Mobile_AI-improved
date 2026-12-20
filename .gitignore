@@ -56,6 +56,7 @@ __pycache__/
 gateway/*.sqlite3*
 gateway/.gateway-v14.lock
 gateway/.venv/
+gateway/**/llama-server.json
 
 # Generated desktop distributions
 /dist/

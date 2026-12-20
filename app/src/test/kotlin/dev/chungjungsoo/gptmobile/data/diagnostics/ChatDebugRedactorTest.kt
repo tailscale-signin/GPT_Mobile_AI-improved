@@ -14,6 +14,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatDebugRedactorTest {
+    @Test fun llamaTransitionMessagesArePrivateButTokenLimitsRemainVisible() {
+        val fields = buildJsonObject {
+            put("budgetMessage", "private profile instruction")
+            put("reasoning_budget_message", "private wire instruction")
+            put("reasoning_budget_tokens", 128)
+        }
+        val nested = buildJsonObject { put("savedPolicy", fields.toString()) }
+        for (safe in listOf(redactChatDebugData(nested).toString(), diagnosticMessageForStorage(fields.toString()))) {
+            assertFalse(safe.contains("private profile instruction"))
+            assertFalse(safe.contains("private wire instruction"))
+            assertTrue(safe.contains("128"))
+        }
+    }
+
     @Test fun installationTokensAreFullyRedactedInExportsAndStoredLogsWithoutASecretField() {
         val stateless = "ghs_" + "12345_" + "header_a-".repeat(16) + "." + "payload_b-".repeat(20) + "." + "signature_c-".repeat(16)
         val legacy = "ghs_" + "A".repeat(36)

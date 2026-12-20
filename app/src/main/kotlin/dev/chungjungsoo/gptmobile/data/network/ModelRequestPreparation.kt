@@ -200,7 +200,30 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         if (review && config.providerType == "LLAMA" && llama.supportsReviewSchema(config, model, discovered)) {
             original = JsonObject(original + ("response_format" to dev.chungjungsoo.gptmobile.data.github.GitHubReviewSchema.format))
         }
-        val root = if (reasoning != null) dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.apply(original, reasoning) else original
+        val root = if (reasoning != null) {
+            val toggled = dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy.apply(original, reasoning)
+            val caps = discovered?.llamaReasoningCapabilities
+            val controls = config.llamaReasoningOptions?.resolve(
+                reasoning.effective,
+                config.requestedIntelligenceEffort,
+                caps?.levels.orEmpty(),
+                caps?.rejected.orEmpty(),
+                caps?.supportsPreserve
+            )
+            val configured = controls?.applyTo(toggled) ?: toggled
+            if (controls?.preserve == true &&
+                caps?.supportsPreserve == true &&
+                requestContext[dev.chungjungsoo.gptmobile.data.privacy.PrivateDispatchContext] == null &&
+                requestContext[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
+                !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+            ) {
+                config.llamaReasoningHistory?.applyTo(configured) ?: configured
+            } else {
+                configured
+            }
+        } else {
+            original
+        }
         val resultReserve = modelToolResultReserve(root, config.nextToolResultReserveTokens, config.allowToolRequests, config.requestRole, preparedPlan?.advertisedTools ?: 0, requestContext[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null)
         val permissionRevision = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.revision ?: config.permissionRevision
         val minimumOutput = dev.chungjungsoo.gptmobile.data.context.UsefulOutputBudget.minimum(

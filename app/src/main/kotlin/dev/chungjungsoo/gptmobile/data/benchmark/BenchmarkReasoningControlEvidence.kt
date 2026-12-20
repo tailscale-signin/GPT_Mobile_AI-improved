@@ -69,7 +69,7 @@ internal fun benchmarkReasoningControlEvidence(event: ProviderEvent.RequestConfi
 }
 
 private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, invocationId: String?, requestId: String?, generationId: String?): BenchmarkReasoningControlEvidence {
-    val booleans = setOf("reasoning.enabled", "chat_template_kwargs.enable_thinking", "chat_template_kwargs.thinking", "generationConfig.thinkingConfig.includeThoughts")
+    val booleans = setOf("reasoning.enabled", "chat_template_kwargs.enable_thinking", "chat_template_kwargs.thinking", "chat_template_kwargs.preserve_reasoning", "reasoning_budget_message_present", "generationConfig.thinkingConfig.includeThoughts")
     val controls = JsonObject(
         receipt.serializedControls.orEmpty().filter { (key, value) ->
             val setting = value as? JsonPrimitive
@@ -80,6 +80,7 @@ private fun benchmarkReasoningControlEvidence(receipt: ReasoningControlReceipt, 
                 key == "output_config.effort" -> setting.isString && setting.content in setOf("low", "medium", "high", "xhigh", "max")
                 key == "generationConfig.thinkingConfig.thinkingLevel" -> setting.isString && setting.content in setOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "minimal", "low", "medium", "high")
                 key == "thinking.type" -> setting.isString && setting.content in setOf("enabled", "adaptive", "disabled")
+                key == "reasoning_budget_tokens" -> !setting.isString && setting.intOrNull?.let { it in -1..16_777_216 } == true
                 key == "thinking.budget_tokens" -> !setting.isString && setting.intOrNull?.let { it >= 0 } == true
                 key == "generationConfig.thinkingConfig.thinkingBudget" -> !setting.isString && setting.intOrNull?.let { it >= -1 } == true
                 else -> false

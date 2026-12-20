@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.network.LocalEndpointConnectionPolicy
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.network.boundedMetadata
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.llama.LlamaLaunchSettings
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
@@ -57,6 +58,7 @@ class GatewayControlConnectionTransportTest {
         val release = CountDownLatch(1)
         var rejectSettings = false
         var settings: GatewayControlSnapshot? = null
+        var applySettings: ((GatewayControlCommand) -> GatewayControlReceipt)? = null
         var blockedPath = "/gateway/blocked"
         var conditionalReply: Pair<String, String>? = null
         private val executor = Executors.newCachedThreadPool()
@@ -131,7 +133,13 @@ class GatewayControlConnectionTransportTest {
                                 return@createContext
                             }
                         }
-                        val reply = (conditionalReply?.second ?: if (path == "/gateway/settings" && settings != null) Json.encodeToString(requireNotNull(settings)) else exchange.remoteAddress.port.toString()).toByteArray()
+                        val patch = applySettings
+                        val reply = when {
+                            path == "/gateway/settings" && exchange.requestMethod == "PATCH" && patch != null -> Json.encodeToString(patch(Json.decodeFromString<GatewayControlCommand>(body)))
+                            conditionalReply != null -> requireNotNull(conditionalReply).second
+                            path == "/gateway/settings" && settings != null -> Json.encodeToString(requireNotNull(settings))
+                            else -> exchange.remoteAddress.port.toString()
+                        }.toByteArray()
                         exchange.sendResponseHeaders(200, reply.size.toLong())
                         exchange.responseBody.use { it.write(reply) }
                     }
@@ -220,6 +228,61 @@ class GatewayControlConnectionTransportTest {
     }.execute { response ->
         check(response.status.value == 200)
         response.boundedMetadata()
+    }
+
+    @Test fun launchResourcesRequireAnAdvertisedOwnerGrantAndAValidTypedObject() {
+        val field = GatewayControlField.LLAMA_STARTUP
+        val reset = JsonObject(mapOf(field.wire to JsonObject(emptyMap())))
+        val owner = GatewayControlSnapshot(
+            GATEWAY_CONTROL_SCHEMA, "pc", "phone", 1, 1.0, reset, reset, role = "owner",
+            capabilities = JsonObject(mapOf("controlSettings.v1" to JsonPrimitive(true), "llamaStartup.v1" to JsonPrimitive(true))),
+            writableFields = listOf(field.wire)
+        ).validate("pc", "phone")
+        owner.validateChanges(reset)
+        for (other in listOf(
+            owner.copy(role = "viewer"),
+            owner.copy(writableFields = emptyList()),
+            owner.copy(desired = JsonObject(emptyMap())),
+            owner.copy(capabilities = JsonObject(owner.capabilities + ("llamaStartup.v1" to JsonPrimitive(false))))
+        )) {
+            assertFalse(other.offersLlamaStartup())
+            assertThrows(IllegalArgumentException::class.java) { other.validateChanges(reset) }
+        }
+        val malformed = listOf(JsonPrimitive("{}"), JsonObject(mapOf("executable" to JsonPrimitive("other"))))
+        for (bad in malformed) {
+            val request = JsonObject(mapOf(field.wire to bad))
+            assertThrows(IllegalArgumentException::class.java) { owner.validateChanges(request) }
+            assertThrows(IllegalArgumentException::class.java) { owner.copy(desired = request).validate("pc", "phone") }
+        }
+    }
+
+    @Test fun launchSettingsTravelOnlyThroughRevisionCheckedOwnerPatchesAndClearToPcDefaults() = runBlocking {
+        withReadRoutes { server, _, _, _, repository, binding ->
+            val field = GatewayControlField.LLAMA_STARTUP.wire
+            val reset = JsonObject(mapOf(field to JsonObject(emptyMap())))
+            val changes = JsonObject(mapOf(field to LlamaLaunchSettings("auto", "1024,512", "2", "16384", true).gatewayValue()))
+            server.settings = requireNotNull(server.settings).copy(desired = reset, effective = reset, writableFields = listOf(field))
+            val commands = CopyOnWriteArrayList<GatewayControlCommand>()
+            server.applySettings = { command ->
+                commands += command
+                val current = requireNotNull(server.settings)
+                current.validateChanges(command.changes)
+                val next = current.copy(revision = current.revision + 1, desired = command.changes, effective = command.changes)
+                server.settings = next
+                GatewayControlReceipt("gptmobile.gateway.command.v1", command.commandId, next.installationId, next.principalId, next.revision, "applied", next)
+            }
+            repository.apply(binding.profile(), 1, changes)
+            assertEquals(changes, repository.states.value[binding.profileUid]?.snapshot?.desired)
+            repository.apply(binding.profile(), 1, reset)
+            assertEquals(GatewayControlPhase.CONFLICT, repository.states.value[binding.profileUid]?.phase)
+            assertEquals(1, commands.size)
+            repository.apply(binding.profile(), 2, reset)
+            assertEquals(reset, repository.states.value[binding.profileUid]?.snapshot?.desired)
+            assertEquals(listOf(changes, reset), commands.map { it.changes })
+            assertEquals(listOf(1L, 2L), commands.map { it.expectedRevision })
+            assertEquals(listOf("GET", "PATCH", "GET", "GET", "PATCH"), server.observed.map { it.method })
+            assertTrue(server.observed.all { it.path == "/gateway/settings" })
+        }
     }
 
     @Test fun pairedReadIdentityIncludesSameDeviceGrantAndEligibilityChanges() = runBlocking {

@@ -182,6 +182,14 @@ def main():
         atomic_json(root/'settings.json',cfg)
         exe=root/'releases'/VERSION/'Gateway.exe'
         subprocess.run([str(exe),'validate-engine','--root',str(root)],check=True,timeout=40)
+        # Exercise the frozen command and module without executing an external binary.
+        probe_root = Path(temp) / 'local server check'
+        atomic_json(probe_root / 'settings.json', cfg)
+        atomic_json(probe_root / 'data' / 'llama-server.json', {})
+        probe = subprocess.run([str(exe), 'llama-check', '--root', str(probe_root), '--quiet'],
+                               capture_output=True, timeout=40)
+        assert probe.returncode == 1 and b'Choose a model file or router mode' in probe.stderr, probe
+        results.append('frozen llama-check rejects an incomplete local profile before process launch')
         (root/'data'/'preserve.txt').write_text('user data',encoding='utf-8')
         powershell=str(Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe')
         launcher=[powershell,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(root/'Start-Gateway.ps1')]

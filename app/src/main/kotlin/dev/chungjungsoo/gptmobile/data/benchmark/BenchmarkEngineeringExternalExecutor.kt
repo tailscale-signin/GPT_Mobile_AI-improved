@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringClient
 import dev.chungjungsoo.gptmobile.data.github.GatewayScopeIdentity
 import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
 import dev.chungjungsoo.gptmobile.data.github.engineeringGateway
+import dev.chungjungsoo.gptmobile.data.github.gatewayLlamaPolicy
 import dev.chungjungsoo.gptmobile.data.github.withGatewayIdentity
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -69,7 +70,7 @@ class BenchmarkEngineeringExternalExecutor @Inject constructor(
             val current = requireNotNull(settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid && it.enabled })
             check(current == profile && current.model.isNotBlank() && settings.engineeringGateway(profile.uid) == gateway)
             val connection = current.providerConnectionUid?.let { settings.getProviderConnection(it) }
-            return dev.chungjungsoo.gptmobile.data.github.executionSelection(current, connection, "qualification-readback").profileRevision
+            return dev.chungjungsoo.gptmobile.data.github.executionSelection(current, connection, "qualification-readback", settings.getFeatureSettings().gatewayLlamaPolicy(current)).profileRevision
         }
         val expectedRevision = revision()
         val identity = client.connectionIdentity(gateway.engineeringConfig())

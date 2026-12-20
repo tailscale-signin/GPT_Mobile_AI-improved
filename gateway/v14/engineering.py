@@ -22,7 +22,7 @@ from v14.actions import canonical_json
 from v14.batch import BatchTransportWait, digest, is_rate_limit_response, provider_rate_limit_delay, retry_delay
 from v14.evidence import CRITERION_KINDS, CRITERION_TYPES, EvidenceLedger, completion_gate, criterion_type, observation_failure, verification_only, verifies_existing_revision
 from v14.engineering_memory import EngineeringMemory
-from v14.execution_binding import ExecutionBindings, ExecutionBindingError, fingerprint
+from v14.execution_binding import ExecutionBindings, ExecutionBindingError, fingerprint, template_controls
 from v14.inference_capabilities import InferenceCapabilities
 from v14.inference_scheduler import install_scheduler
 from v14.graph_context import public_graph_receipt
@@ -1845,8 +1845,7 @@ class EngineeringService:
         if metadata.get('permissions', {}).get('pull') is not True:
             raise PermissionError('Repository context authorization was revoked')
         payload = {'model': binding['requested_model_id'], 'messages': [{'role': 'user', 'content': text}]}
-        if 'reasoning' in binding.get('generation_parameters', {}):
-            payload['chat_template_kwargs'] = {'enable_thinking': binding['generation_parameters']['reasoning']}
+        payload.update(template_controls(binding))
         def before_send():
             selected, actual = current()
             if selected != binding or actual.get('tokenizer_endpoint') != endpoint or actual.get('capability_revision') != observation.get('capability_revision'):

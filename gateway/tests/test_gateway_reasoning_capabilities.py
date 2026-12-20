@@ -21,6 +21,7 @@ class ReasoningCapabilityTests(unittest.TestCase):
         self.calls = []
         self.parameter, self.behavior, self.props_model = 'enable_thinking', 'verified', 'A'
         self.template_revision = 'one'
+        self.template_caps = {}
         fixture = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -42,6 +43,7 @@ class ReasoningCapabilityTests(unittest.TestCase):
                     return self.reply({'data': [{'id': 'A'}]})
                 if path.path == '/props':
                     return self.reply({'model_alias': fixture.props_model, 'model_sha256': 'fixture-weights',
+                                       'chat_template_caps': fixture.template_caps,
                                        'chat_template': '{% if ' + fixture.parameter + ' %} fixture-' + fixture.template_revision,
                                        'default_generation_settings': {'n_ctx': 8192}})
                 return self.reply({}, 404)
@@ -123,6 +125,47 @@ class ReasoningCapabilityTests(unittest.TestCase):
             self.assertEqual('A', body['model'])
             self.assertEqual([{'role': 'user', 'content': 'Template capability check.'}], body['messages'])
         self.assertFalse(any('/chat/completions' in call[1] for call in self.calls))
+
+    def test_template_declarations_are_bounded_and_bound_to_the_loaded_model(self):
+        self.parameter = 'unrelated'
+        self.template_caps = {'reasoning_effort_levels': ['none', 'minimal', 'high', 'high', 'xhigh', 'private', {}],
+                              'reasoning_effort_rejected': ['off', 'xhigh', 'max', None],
+                              'supports_preserve_reasoning': False, 'template': 'private'}
+        result = self.capabilities.selected_model('A')
+        self.assertEqual({'reasoning_effort_levels': ['minimal', 'high'], 'reasoning_effort_rejected': ['xhigh', 'max'],
+                          'supports_preserve_reasoning': False}, result['chatTemplateCaps'])
+        self.assertNotIn('reasoningControl', result)
+        self.assertNotIn('private', json.dumps(result))
+        self.assertEqual(['/v1/models', '/props'], [call[1] for call in self.calls])
+        self.template_caps['supports_preserve_reasoning'] = True
+        self.assertEqual(result, dict(self.capabilities.selected_model('A'), observationAgeMs=result['observationAgeMs']))
+        refreshed = self.capabilities.selected_model('A', force=True)
+        self.assertIs(True, refreshed['chatTemplateCaps']['supports_preserve_reasoning'])
+        self.assertNotEqual(result['capabilityRevision'], refreshed['capabilityRevision'])
+        self.props_model = 'B'
+        self.assertNotIn('chatTemplateCaps', self.capabilities.selected_model('A', force=True))
+
+    def test_untrusted_or_invalidated_template_declarations_are_omitted(self):
+        self.template_caps = {'reasoning_effort_levels': ['low'] * 17, 'reasoning_effort_rejected': 'high',
+                              'supports_preserve_reasoning': 'true'}
+        self.assertNotIn('chatTemplateCaps', self.capabilities.selected_model('A'))
+        self.template_caps = {'supports_preserve_reasoning': True}
+        self.behavior = 'reload'
+        result = self.capabilities.selected_model('A', force=True)
+        self.assertEqual('METADATA_CHANGED', result['reasoningProbe']['outcome'])
+        self.assertNotIn('chatTemplateCaps', result)
+
+    def test_token_measurement_includes_effort_and_template_options_only(self):
+        prompt = {'model': 'A', 'messages': [], 'reasoning_effort': 'high', 'chat_template_kwargs': {'preserve_reasoning': False}}
+        payload = dict(prompt, reasoning_budget_message='private', reasoning_budget_tokens=2048)
+        with patch.object(self.capabilities, '_json', return_value={'input_tokens': 128}) as post:
+            self.assertEqual((128, 'SELECTED_TOKENIZER'), self.capabilities.count(payload, {'tokenizer_endpoint': 'test'}))
+            self.assertEqual(prompt, post.call_args.kwargs['body'])
+        size, source = self.capabilities.count(payload, {})
+        self.assertEqual('CONSERVATIVE_UTF8_BOUND', source)
+        self.assertEqual(size, self.capabilities.count(prompt, {})[0])
+        del prompt['reasoning_effort']
+        self.assertLess(self.capabilities.count(prompt, {})[0], size)
 
     def test_unproven_control_does_not_invalidate_known_capacity_and_is_negatively_cached(self):
         for behavior, outcome, attempts, state in (

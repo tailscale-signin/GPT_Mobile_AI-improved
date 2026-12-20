@@ -20,13 +20,16 @@ from urllib.parse import urlsplit
 
 from desktop.configuration import load, public_repository_maps
 from v14.engineering_batch_policy import load_policy
+from v14.llama_launch import startup_limit, validate_startup
 
 SCHEMA = 'gptmobile.gateway.settings.v1'
 FIELDS = frozenset({'engineering_enabled', 'workers', 'active_chats', 'batch_mode',
                     'local_validation_workers', 'backend', 'model', 'public_repository_maps',
                     'start_at_login', 'update_mode', 'update_interval_hours', 'debug_mode',
                     'validation_profile', 'host_request'})
-HOST_FIELDS = FIELDS | {'github_credentials_suspended'}
+# Keep the original scope of existing pairing grants, including full grants.
+PHONE_FIELDS = FIELDS | {'llama_startup'}
+HOST_FIELDS = PHONE_FIELDS | {'github_credentials_suspended'}
 CREDENTIAL_SUSPENSION_MIGRATION = 'github_credential_suspension_v1'
 HOST_REQUESTS = frozenset({'Review phone network access', 'Open engineering setup', 'Review pending restart'})
 RUNTIME_FIELDS = frozenset({'workers', 'active_chats', 'backend', 'model', 'public_repository_maps', 'debug_mode'})
@@ -105,6 +108,25 @@ def github_credentials_suspended(root):
     return github_credential_policy(root)[0]
 
 
+def startup_preference(root):
+    """Read the last committed preference without opening a writable journal at server startup."""
+    path = Path(root) / 'data' / 'jobs.sqlite3'
+    if not path.exists():
+        return {}
+    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_control_settings'").fetchone():
+            return {}
+        row = db.execute('SELECT desired,effective FROM gateway_control_settings WHERE id=1').fetchone()
+        if row is None:
+            raise ValueError('Missing Gateway startup preferences.')
+        desired, effective = (_credential_settings(document).get('llama_startup', {}) for document in row)
+        validate_startup(desired)
+        validate_startup(effective)
+        if desired != effective:
+            raise ValueError('Inconsistent Gateway startup preferences.')
+        return effective
+
+
 def require_github_credential_use(root):
     if github_credentials_suspended(root):
         raise PermissionError('GITHUB_CREDENTIALS_SUSPENDED')
@@ -147,7 +169,7 @@ def reject_self_backend(origin, listener):
         raise ControlError('invalid_backend', message='Choose a model backend separate from this Gateway listener')
 
 
-def validate_changes(changes, current, *, local=False, listener=None, approved_backends=()):
+def validate_changes(changes, current, *, local=False, listener=None, approved_backends=(), llama_limit=None):
     if not isinstance(changes, dict) or not changes or set(changes) - HOST_FIELDS:
         raise ControlError('unsupported_settings_fields')
     if 'github_credentials_suspended' in changes:
@@ -155,6 +177,13 @@ def validate_changes(changes, current, *, local=False, listener=None, approved_b
             raise ControlError('host_approval_required', 403)
         if set(changes) != {'github_credentials_suspended'}:
             raise ControlError('credential_suspension_command_required')
+    if 'llama_startup' in changes:
+        if llama_limit is None or 'llama_startup' not in current:
+            raise ControlError('host_approval_required', 403)
+        try:
+            validate_startup(changes['llama_startup'], llama_limit)
+        except ValueError as exc:
+            raise ControlError('invalid_setting_value', message=str(exc)) from None
     result = dict(current, **changes)
     if 'host_request' in changes and (len(changes) != 1 or not isinstance(changes['host_request'], str) or changes['host_request'] not in HOST_REQUESTS):
         raise ControlError('invalid_host_request')
@@ -376,10 +405,21 @@ class ControlStore:
             capabilities['privateAddress.v1'] = True
         if account or capabilities.get('privateAddress.v1') and grant['role'] == 'owner':
             capabilities['connectionSettings.v1'] = True
+        writable = set(HOST_FIELDS if local else PHONE_FIELDS if account else
+                       PHONE_FIELDS.intersection(json.loads(grant['fields'])) if grant['role'] == 'owner' else ())
+        if 'llama_startup' in writable and startup_limit(self.root, desired['backend']) is not None:
+            # Legacy journals have no preference. Never project the local profile or its paths.
+            desired.setdefault('llama_startup', {})
+            effective.setdefault('llama_startup', {})
+            capabilities['llamaStartup.v1'] = True
+        else:
+            writable.discard('llama_startup')
+            desired.pop('llama_startup', None)
+            effective.pop('llama_startup', None)
         return {'schema': SCHEMA, 'installation_id': self.installation(db), 'principal_id': principal,
                 'revision': row['revision'], 'observed_at': self.now(), 'changed_at': row['changed'], 'changed_by': row['author'],
                 'desired': desired, 'effective': effective, 'pending': pending,
-                'writable_fields': sorted(HOST_FIELDS if local else FIELDS if account else FIELDS.intersection(json.loads(grant['fields'])) if grant['role'] == 'owner' else []),
+                'writable_fields': sorted(writable),
                 'role': 'owner' if local or account else grant['role'],
                 'capabilities': capabilities,
                 'repositories': repositories,
@@ -407,7 +447,7 @@ class ControlStore:
             if rejected:
                 if rejected['digest'] != digest:
                     raise ControlError('command_identity_conflict', 409)
-                return json.loads(rejected['receipt'])
+                return self._visible_rejection(rejected['receipt'], snapshot)
             if previous:
                 if previous['digest'] != digest:
                     raise ControlError('command_identity_conflict', 409)
@@ -429,8 +469,10 @@ class ControlStore:
                     else:
                         cfg = load(self.root)
                         listener = (cfg['bind_host'], cfg['port'], cfg['network_hostnames'].split(',') + [socket.gethostname()])
+                limit = (startup_limit(self.root, changes.get('backend', snapshot['desired']['backend']))
+                         if 'llama_startup' in changes else None)
                 updated = validate_changes(changes, snapshot['desired'], local=local, listener=listener,
-                                           approved_backends=snapshot['approved_backends'])
+                                           approved_backends=snapshot['approved_backends'], llama_limit=limit)
                 if 'validation_profile' in changes:
                     from desktop.phone_policies import approved, state
                     approved(db, changes['validation_profile'])
@@ -461,6 +503,14 @@ class ControlStore:
                 # This host decision is effective in the committing transaction,
                 # independently of runtime readiness or deferred worker settings.
                 effective['github_credentials_suspended'] = updated['github_credentials_suspended']
+            # This preference becomes effective for the next explicit desktop launch only.
+            # A scoped edit or host opt-out must not erase a previously saved preference.
+            if 'llama_startup' not in updated:
+                stored = json.loads(db.execute('SELECT desired FROM gateway_control_settings WHERE id=1').fetchone()[0])
+                if 'llama_startup' in stored:
+                    updated['llama_startup'] = stored['llama_startup']
+            if 'llama_startup' in updated:
+                effective['llama_startup'] = updated['llama_startup']
             pending = [item for item in snapshot['pending'] if item['field'] not in changes and item['field'] != 'engineering_enabled']
             for field in changes:
                 if field not in {'engineering_enabled', 'host_request'} and updated[field] != effective[field]:
@@ -481,13 +531,24 @@ class ControlStore:
         db.execute('INSERT INTO gateway_control_rejections VALUES (?,?,?,?)', (principal, payload['command_id'], digest, encoded(receipt)))
         return receipt
 
+    @staticmethod
+    def _visible_rejection(document, current):
+        receipt = json.loads(document)
+        if 'llama_startup' not in current['writable_fields']:
+            # Replaying a rejected command cannot restore a withdrawn field in the phone UI.
+            previous = receipt['snapshot']
+            for state in ('desired', 'effective'):
+                previous[state].pop('llama_startup', None)
+            previous['writable_fields'] = [key for key in previous['writable_fields'] if key != 'llama_startup']
+            previous['capabilities'].pop('llamaStartup.v1', None)
+        return receipt
+
     def _receipt(self, db, principal, command_id, local=False):
         row = db.execute('SELECT * FROM gateway_control_commands WHERE principal=? AND id=?', (principal, command_id)).fetchone()
         if not row:
             rejected = db.execute('SELECT receipt FROM gateway_control_rejections WHERE principal=? AND id=?', (principal, command_id)).fetchone()
             if rejected:
-                self._snapshot(db, principal, local)
-                return json.loads(rejected[0])
+                return self._visible_rejection(rejected[0], self._snapshot(db, principal, local))
             raise ControlError('command_not_found', 404)
         snapshot = self._snapshot(db, principal, local)
         fields = set(json.loads(row['changes']))
@@ -495,7 +556,7 @@ class ControlStore:
         status = 'setup_required' if any(x['reason'] in {'probe_failed', 'invalid_backend', 'host_action_required', 'runtime_unavailable', 'setup_required', 'validation_policy_changed', 'validation_profile_changed', 'validation_profile_setup_required'} for x in pending) else 'waiting_for_jobs' if pending else 'applied'
         if 'host_request' in fields:
             status = db.execute('SELECT state FROM gateway_control_host_requests WHERE principal=? AND id=?', (principal, command_id)).fetchone()[0]
-        elif any(snapshot['desired'][key] != value for key, value in json.loads(row['changes']).items()):
+        elif any(snapshot['desired'].get(key) != value for key, value in json.loads(row['changes']).items()):
             status = 'superseded'
         return {'schema': 'gptmobile.gateway.command.v1', 'command_id': command_id,
                 'installation_id': snapshot['installation_id'], 'principal_id': principal,
@@ -565,13 +626,18 @@ class ControlStore:
             if row['revision'] != revision:
                 return False
             try:
-                suspended = _credential_suspension(_credential_settings(row['desired']), _credential_settings(row['effective']))
+                stored = _credential_settings(row['desired'])
+                suspended = _credential_suspension(stored, _credential_settings(row['effective']))
             except (ValueError, TypeError, RecursionError):
                 raise ControlError('github_credential_policy_unavailable', 503) from None
             # Runtime observation cannot grant credential authority or defer a
             # decision that the local host already committed synchronously.
             effective = dict(effective, github_credentials_suspended=suspended)
-            pending = [item for item in pending if item['field'] != 'github_credentials_suspended']
+            # Runtime observations never set or clear preferences for an external process.
+            effective.pop('llama_startup', None)
+            if 'llama_startup' in stored:
+                effective['llama_startup'] = stored['llama_startup']
+            pending = [item for item in pending if item['field'] not in {'github_credentials_suspended', 'llama_startup'}]
             values = encoded(effective), encoded(pending)
             if values != (row['effective'], row['pending']):
                 db.execute('UPDATE gateway_control_settings SET effective=?,pending=? WHERE id=1', values)
@@ -586,8 +652,11 @@ class ControlStore:
         fields = payload.get('fields', sorted(FIELDS))
         repositories = payload.get('repositories', [])
         role = payload.get('role', 'owner')
+        allowed = self._owner_fields() if role == 'owner' and not connect else FIELDS
+        if 'fields' not in payload or address and fields == sorted(FIELDS):
+            fields = sorted(allowed)
         if (not isinstance(name, str) or not 1 <= len(name) <= 100 or any(ord(c) < 32 for c in name)
-                or role not in {'owner', 'viewer'} or not isinstance(fields, list) or any(x not in FIELDS for x in fields)
+                or role not in {'owner', 'viewer'} or not isinstance(fields, list) or any(x not in allowed for x in fields)
                 or not isinstance(repositories, list) or len(repositories) > 256
                 or any(not isinstance(x, str) or not REPOSITORY.fullmatch(x) for x in repositories)):
             raise ControlError('invalid_pairing_scope')
@@ -668,6 +737,9 @@ class ControlStore:
                 return {'pairing_id': row['id'], 'state': 'awaiting_confirmation'}, 202
             return self._issue_device(db, row, secret, row['state'] == 'connect_approved'), 200
 
+    def _owner_fields(self):
+        return PHONE_FIELDS if startup_limit(self.root, load(self.root)['backend']) is not None else FIELDS
+
     def connect_account_key(self, public_key, generation, secret):
         from desktop.phone_policies import state
         from desktop.account_address import tag, credential_key
@@ -684,7 +756,7 @@ class ControlStore:
             policy = state(self.root)
             repos = sorted(policy['repositories']) if policy['state'] == 'READY' else []
             row = dict(device_id=device_id, name='Android · GitHub credential', public_key=public_key,
-                       role='owner', fields=encoded(sorted(FIELDS)), repositories=encoded(repos))
+                       role='owner', fields=encoded(sorted(self._owner_fields())), repositories=encoded(repos))
             db.execute('INSERT OR REPLACE INTO gateway_account_address_keys VALUES (?,?)', (device_id, generation))
             receipt = self._issue_device(db, row, secret, True)
             db.execute('INSERT OR IGNORE INTO gateway_control_address_devices VALUES (?)', (device_id,))

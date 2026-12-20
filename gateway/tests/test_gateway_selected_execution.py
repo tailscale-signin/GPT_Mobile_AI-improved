@@ -326,6 +326,114 @@ class SelectedExecutionTests(unittest.TestCase):
             store.stop()
         self.temp.cleanup()
 
+    def test_llama_reasoning_controls_survive_repair_and_restart_without_exposing_instruction(self):
+        selection = selected(self.endpoint)
+        message = 'Conclua agora. Give the result in one sentence.'
+        selection['generation_parameters'].update(reasoning=True, reasoning_effort='high',
+            reasoning_budget_tokens=12345, reasoning_budget_message=message, preserve_reasoning=False)
+        binding = self.service.prepare_binding('owner', selection)['binding']
+        self.assertNotIn(message, json.dumps(binding))
+        self.assertIn('reasoning_budget_message_sha256', binding['generation_parameters'])
+        self.assertTrue(self.service.prepare_binding('owner', selection)['binding_reused'])
+        with self.assertRaises(ExecutionBindingError):
+            self.service.bindings.reasoning_message('other', binding)
+        request = dict(self.request, request_id='reasoning-bound', execution_binding_id=binding['binding_id'])
+        job = self.store.claim(self.store.create('owner', request)['id'])[0]
+        self.empty_once = True
+        self.backend.model(job, 'planner', {})
+        self.assertEqual(2, len(self.calls))
+        self.store.complete(job, job['_execution_lease'], 'READ', {})
+        store, backend, service = self.service_for(self.runtime_for('boot-two'))
+        resumed = store.claim(job['id'])[0]
+        backend.model(resumed, 'independent reviewer', {})
+        self.assertEqual(3, len(self.calls))
+        for call in self.calls:
+            request = call['body']
+            self.assertEqual({'enable_thinking': True, 'preserve_reasoning': False}, request['chat_template_kwargs'])
+            self.assertEqual('high', request['reasoning_effort'])
+            self.assertEqual(message, request['reasoning_budget_message'])
+            self.assertEqual(request['max_tokens'] - request['max_tokens'] // 4, request['reasoning_budget_tokens'])
+        receipts = store.model_attempts(job['id'])
+        self.assertEqual(3, len(receipts))
+        retained = service.artifacts.json_value(resumed, resumed['data']['latest_model_input'])
+        self.assertNotIn(message, json.dumps([retained, self.token_requests, receipts, service.job_response(resumed)]))
+        for row in receipts:
+            sent = row['generation_settings']['transmitted']
+            self.assertFalse(sent['chat_template_kwargs.preserve_reasoning'])
+            self.assertEqual('high', sent['reasoning_effort'])
+            self.assertTrue(sent['reasoning_budget_message_present'])
+        self.assertNotIn(message.encode(), (Path(self.temp.name) / 'jobs.db').read_bytes())
+        store.tx(lambda db: db.execute("UPDATE engineering_reasoning_messages SET payload='{}'"))
+        with self.assertRaises(ExecutionBindingError) as failure:
+            backend.model(resumed, 'planner', {})
+        self.assertEqual('EXECUTION_BINDING_CORRUPT', failure.exception.code)
+        self.assertEqual(3, len(self.calls))
+
+    def test_llama_zero_budget_and_auto_are_distinct_and_fenced_at_dispatch(self):
+        selection = selected(self.endpoint)
+        selection['generation_parameters'].update(reasoning_budget_tokens=0, preserve_reasoning=False)
+        binding = self.service.prepare_binding('owner', selection)['binding']
+        request = dict(self.request, request_id='reasoning-auto', execution_binding_id=binding['binding_id'])
+        job = self.store.claim(self.store.create('owner', request)['id'])[0]
+        self.backend.model(job, 'planner', {})
+        wire = self.calls[-1]['body']
+        self.assertEqual(0, wire['reasoning_budget_tokens'])
+        self.assertEqual({'preserve_reasoning': False}, wire['chat_template_kwargs'])
+        self.assertNotIn('reasoning_effort', wire)
+        dispatch = self.runtime.http_post
+        for key, replacement in [('reasoning_budget_tokens', False), ('reasoning_effort', 'high'),
+                                 ('chat_template_kwargs', {'preserve_reasoning': True}),
+                                 ('reasoning_budget_message', 'unauthorized-instruction')]:
+            def tampered(url, **arguments):
+                arguments['json'][key] = replacement
+                return dispatch(url, **arguments)
+            with patch.object(self.runtime, 'http_post', side_effect=tampered):
+                with self.assertRaises(ExecutionBindingError) as error:
+                    self.backend.model(job, 'planner', {})
+            self.assertEqual('EXECUTION_PARAMETERS_CHANGED', error.exception.code)
+        self.assertEqual(1, len(self.calls))
+        self.assertNotIn('unauthorized-instruction', json.dumps(self.store.model_attempts(job['id'])))
+
+    def test_bound_template_uses_verified_thinking_spelling_for_count_and_generation(self):
+        self.props_overrides = {'chat_template': '{{ thinking }}'}
+        selection = selected(self.endpoint)
+        selection['generation_parameters'].update(reasoning=False, reasoning_budget_tokens=0, preserve_reasoning=False)
+        with patch.object(self.service.capabilities, 'reasoning_control', return_value=None):
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.service.prepare_binding('owner', selection)
+            self.assertEqual('EXECUTION_PARAMETERS_UNSUPPORTED', failure.exception.code)
+        with patch.object(self.service.capabilities, 'reasoning_control', return_value={'parameter': 'thinking'}):
+            binding = self.service.prepare_binding('owner', selection)['binding']
+        request = dict(self.request, request_id='reasoning-template', execution_binding_id=binding['binding_id'])
+        job = self.store.claim(self.store.create('owner', request)['id'])[0]
+        self.backend.model(job, 'planner', {})
+        self.assertTrue(self.token_requests)
+        for body in [self.calls[-1]['body'], *self.token_requests]:
+            self.assertEqual({'thinking': False, 'preserve_reasoning': False}, body['chat_template_kwargs'])
+        self.assertEqual(0, self.calls[-1]['body']['reasoning_budget_tokens'])
+
+    def test_llama_generation_parameters_are_provider_scoped_and_strictly_typed(self):
+        for options in ({'reasoning_effort': 'auto'}, {'reasoning_budget_tokens': True},
+                        {'preserve_reasoning': 1}, {'reasoning_budget_tokens': -2},
+                        {'reasoning_budget_message': 'x' * 513}, {'reasoning_budget_message': 'bad\x00'},
+                        {'reasoning': False, 'reasoning_effort': 'high'},
+                        {'reasoning_budget_message_sha256': 'a' * 64}, {'parallel': 2}):
+            selection = selected(self.endpoint)
+            selection['generation_parameters'].update(options)
+            with self.assertRaises(ExecutionBindingError) as failure:
+                self.service.prepare_binding('owner', selection)
+            self.assertIn(failure.exception.code, {'EXECUTION_PARAMETERS_INVALID', 'EXECUTION_PARAMETERS_UNSUPPORTED'})
+        selection = selected(self.endpoint)
+        selection['generation_parameters'].update(reasoning_effort='max')
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.service.prepare_binding('owner', dict(selection, provider_kind='OLLAMA'))
+        self.assertEqual('EXECUTION_PARAMETERS_UNSUPPORTED', failure.exception.code)
+        self.props_overrides = {'chat_template_caps': {'reasoning_effort_rejected': ['max']}}
+        with self.assertRaises(ExecutionBindingError) as failure:
+            self.service.prepare_binding('owner', selection)
+        self.assertEqual('EXECUTION_PARAMETERS_UNSUPPORTED', failure.exception.code)
+        self.assertEqual([], self.calls)
+
     def test_adaptive_sampling_is_fenced_on_actual_requests_and_retained_in_receipts(self):
         selection = selected(self.endpoint)
         selection['generation_parameters'].update(temperature=.9, top_p=.7, reasoning=True)

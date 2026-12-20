@@ -37,7 +37,7 @@ data class EffectiveProfileSettings(
     val summary: String
         get() {
             val reasoningValue = when (reasoning.mode) {
-                ReasoningMode.AUTO -> "Follow slider"
+                ReasoningMode.AUTO -> if (provider == "LLAMA") "Auto" else "Follow slider"
                 ReasoningMode.ON -> "Always on"
                 ReasoningMode.OFF -> "Off"
             }

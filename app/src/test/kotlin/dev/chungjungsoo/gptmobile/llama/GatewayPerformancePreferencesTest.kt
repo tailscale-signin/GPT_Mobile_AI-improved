@@ -81,5 +81,23 @@ class GatewayPerformancePreferencesTest {
         assertEquals("200000", headers(settings)["X-Gateway-Result-Char-Limit"])
     }
 
+    @Test
+    fun launchPreferencesPreserveOldChoicesAndNeverBecomeHeaders() {
+        val defaults = AdvancedSettingsJson.decode(null)
+        assertEquals(-1, defaults.nGpuLayers)
+        assertEquals(1, defaults.nParallel)
+        assertEquals(32768, defaults.kvUnifiedPerSlot)
+        assertEquals("1024", defaults.fitTargetMiB)
+        val old = AdvancedSettingsJson.decode("""{"nGpuLayers":35,"nParallel":4,"nCtx":8192,"kvUnified":false}""")
+        assertEquals(35, old.nGpuLayers)
+        assertEquals(4, old.nParallel)
+        assertEquals(8192, old.nCtx)
+        assertFalse(old.kvUnified)
+        assertTrue(old.limitContextPerSlot)
+        val custom = old.copy(fitTargetMiB = "1024,2048", kvUnifiedPerSlot = 65536, kvUnified = true, limitContextPerSlot = false)
+        assertEquals(custom, AdvancedSettingsJson.decode(AdvancedSettingsJson.encode(custom)))
+        assertEquals(headers(defaults), headers(custom))
+    }
+
     private fun headers(settings: AdvancedSettings) = GatewayPerformancePreferences.headersForSettings(settings)
 }

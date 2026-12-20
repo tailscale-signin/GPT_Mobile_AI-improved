@@ -470,6 +470,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             throw IllegalArgumentException("The selected NVIDIA model supports text only. Remove image attachments or choose a verified vision model.")
         }
         val initialMessages = attachmentEncoder.openAIChatMessages(turns, platform.systemPrompt)
+        val llamaHistory = LlamaReasoningHistory.capture(turns, platform, constraints)
         val candidateKeys = ApiCredentialRotator.keysForNewRequest(platform.providerConnectionUid ?: platform.uid, platform.token)
         val keyIndexCounter = AtomicInteger(0)
         constraints.restoredGatewayJob?.let { binding ->
@@ -615,6 +616,8 @@ class OpenAICompatibleAdapter @Inject constructor(
             permissionRevision = constraints.permissionRevision,
             requireKnownCapacity = constraints.requireKnownCapacity,
             reasoningMode = constraints.reasoningModeOverride ?: llamaReasoning,
+            llamaReasoningOptions = constraints.profileReasoningPreference?.llama.takeIf { isLlama },
+            llamaReasoningHistory = llamaHistory,
             preferCachedInstantReasoning = isLlama &&
                 constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                 constraints.reasoningModeOverride in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) &&
@@ -1567,7 +1570,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 constraints.attemptId?.let { put("X-Gateway-Attempt-ID", it) }
             }
         }
-        val prior = if (!config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) {
+        val prior = if (config.llamaReasoningOptions != null || !config.allowReasoning || config.reasoningMode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) {
             configuredHeaders.filterKeys { !it.equals("X-Gateway-Reasoning-Effort", ignoreCase = true) }
         } else {
             configuredHeaders

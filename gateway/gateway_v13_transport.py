@@ -10,8 +10,10 @@ import time
 import requests
 
 from gateway_v13_runtime import (GatewayContractError, backend_template_error, consume_sse, normalize_backend_messages,
+                                has_llama_reasoning, limit_llama_reasoning, serialized_reasoning_controls,
                                 validate_completion_tools, validate_tool_message_pairs, visible_answer_text)
 from v14.inference_execution import before_physical_dispatch, observe_physical_response, selected_dispatch_headers, checkpoint_structured_stream
+from v14.inference_scheduler import bound_invocation
 from v14.debug import diagnostic_trace_headers
 
 
@@ -19,7 +21,7 @@ def _nonnegative_int(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def backend_template_failure(response):
+def backend_template_failure(response, request=None):
     """A deterministic template rejection is not a retryable HTTP 500 outage.
 
     Keep the original status/type/code and an evidence digest, not the backend's
@@ -30,8 +32,18 @@ def backend_template_failure(response):
     try:
         body = response.json()
     except (TypeError, ValueError):
-        return None
-    return backend_template_error(body.get("error", body) if isinstance(body, dict) else None, response.status_code)
+        body = None
+    error = backend_template_error(body.get("error", body) if isinstance(body, dict) else None, response.status_code)
+    message = request.get("reasoning_budget_message") if isinstance(request, dict) else None
+    if isinstance(message, str) and message and (
+            json.dumps(message)[1:-1] in json.dumps(body) if body is not None else message in response.text):
+        # Never relay a backend echo of the private transition. Other backend
+        # rejections still go through normal context/slot recovery.
+        return GatewayContractError(
+            "The backend rejected the request. Check the model's reasoning options and output limit.",
+            "backend_http_error", response.status_code, details={"backend_status": response.status_code},
+        )
+    return error
 
 
 def _observed_usage(data):
@@ -318,17 +330,17 @@ def post_chat(
             instruction = "Return a concise visible answer using available evidence. State missing evidence honestly. Do not output hidden reasoning or request more tools."
             request.pop("tools", None)
             request["tool_choice"] = "none"
-            controls = request.get("chat_template_kwargs") or {}
-            explicit_on = any(controls.get(name) is True for name in ("enable_thinking", "thinking")) or request.get("reasoning_effort") not in (None, "auto", "none")
-            if not explicit_on:
-                control = "thinking" if "thinking" in controls else "enable_thinking"
-                request["chat_template_kwargs"] = {**controls, control: False}
+            if not has_llama_reasoning(request) and bound_invocation.get() is None:
+                request["chat_template_kwargs"] = {**(request.get("chat_template_kwargs") or {}), "enable_thinking": False}
                 request["reasoning_effort"] = "none"
         request["messages"] = normalize_backend_messages(payload.get("messages", []), instruction=instruction)
         request["parallel_tool_calls"] = False
         request["max_tokens"] = cap
         if "max_completion_tokens" in request:
             request["max_completion_tokens"] = cap
+        if "n_predict" in request:
+            request["n_predict"] = cap
+        limit_llama_reasoning(request)
         if prepare_repair is not None:
             try:
                 prepare_repair(request)
@@ -449,7 +461,7 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
                 raise InterruptedError("Model request cancelled.")
             if time.monotonic() >= deadline_at:
                 raise GatewayContractError("Backend model deadline exceeded.", "backend_deadline_exceeded", 504)
-            rejection = backend_template_failure(response)
+            rejection = backend_template_failure(response, request)
             if rejection is not None:
                 raise rejection
             return response, None
@@ -481,15 +493,7 @@ def _post_once(session, url, request, connect_timeout, idle_timeout, deadline_at
                                   "first_user_visible_text_ms": None}
         reported = data.get("model")
         reported = reported if isinstance(reported, str) and 0 < len(reported) <= 512 and all(ord(c) >= 32 for c in reported) else None
-        serialized_controls = {}
-        for container, key in (("reasoning", "enabled"), ("chat_template_kwargs", "enable_thinking"), ("chat_template_kwargs", "thinking")):
-            values = request.get(container)
-            value = values.get(key) if isinstance(values, dict) else None
-            if isinstance(value, bool):
-                serialized_controls[f"{container}.{key}"] = value
-        effort = request.get("reasoning_effort")
-        if isinstance(effort, str) and effort in {"none", "minimal", "low", "medium", "high", "xhigh"}:
-            serialized_controls["reasoning_effort"] = effort
+        serialized_controls = serialized_reasoning_controls(request)
         data["gateway_provenance"] = {"schema_version": 1, "origin": "BACKEND_RESPONSE",
                                       "backend_endpoint_digest": hashlib.sha256(url.encode("utf-8")).hexdigest(),
                                       "serialized_controls": serialized_controls, "effective_controls": None,

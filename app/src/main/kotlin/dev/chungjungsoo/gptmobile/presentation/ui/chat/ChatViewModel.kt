@@ -3862,9 +3862,10 @@ class ChatViewModel @Inject constructor(
                 val latest = checkNotNull(settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profile.uid && it.enabled && it.compatibleType == ClientType.LLAMA }) { "The selected profile is unavailable." }
                 if (!latest.reasoning) settingRepository.updatePlatformV2(latest.copy(reasoning = true))
                 settingRepository.mutateFeatureSettings { current ->
+                    val preference = current.profileReasoningPreferences[profile.uid] ?: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference()
                     current.copy(
                         profileReasoningPreferences = current.profileReasoningPreferences +
-                            (profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                            (profile.uid to preference.copy(mode = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO, origin = dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
                         llamaReasoningModes = current.llamaReasoningModes + (profile.uid to dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO)
                     )
                 }

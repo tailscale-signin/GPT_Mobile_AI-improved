@@ -1891,12 +1891,11 @@ private fun LlamaAdvancedSettingsDialog(
     var apiTimeoutText by remember { mutableStateOf(initialSettings.apiTimeout.toString()) }
     var routerModeEnabled by remember { mutableStateOf(initialSettings.routerModeEnabled) }
     var selectedModel by remember { mutableStateOf(initialSettings.selectedModel) }
-    var nGpuLayersText by remember { mutableStateOf(initialSettings.nGpuLayers.toString()) }
+    var launchSettings by remember { mutableStateOf(initialSettings.launchSettings()) }
+    var kvUnified by remember { mutableStateOf(initialSettings.kvUnified) }
     var nThreadsText by remember { mutableStateOf(initialSettings.nThreads.toString()) }
     var nBatchText by remember { mutableStateOf(initialSettings.nBatch.toString()) }
     var nCtxText by remember { mutableStateOf(initialSettings.nCtx.toString()) }
-    var nParallelText by remember { mutableStateOf(initialSettings.nParallel.toString()) }
-    var kvUnified by remember { mutableStateOf(initialSettings.kvUnified) }
     var temperatureText by remember { mutableStateOf(initialSettings.temperature.toString()) }
     var topPText by remember { mutableStateOf(initialSettings.topP.toString()) }
     var topKText by remember { mutableStateOf(initialSettings.topK.toString()) }
@@ -2029,14 +2028,19 @@ private fun LlamaAdvancedSettingsDialog(
                     singleLine = true
                 )
 
-                OutlinedTextField(
+                LlamaLaunchFields(launchSettings) { launchSettings = it }
+                Text("Local preferences", style = MaterialTheme.typography.titleSmall)
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    value = nGpuLayersText,
-                    onValueChange = { nGpuLayersText = it },
-                    label = { Text("GPU Layers (n_gpu_layers)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    singleLine = true
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(text = "Unified KV cache (local only)")
+                    Switch(
+                        checked = kvUnified,
+                        onCheckedChange = { kvUnified = it }
+                    )
+                }
 
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
@@ -2051,7 +2055,7 @@ private fun LlamaAdvancedSettingsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     value = nCtxText,
                     onValueChange = { nCtxText = it },
-                    label = { Text("Context Size (n_ctx)") },
+                    label = { Text("Saved total context (local only)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     singleLine = true
                 )
@@ -2067,33 +2071,12 @@ private fun LlamaAdvancedSettingsDialog(
 
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
-                    value = nParallelText,
-                    onValueChange = { nParallelText = it },
-                    label = { Text("Parallel Slots (n_parallel)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth(),
                     value = apiTimeoutText,
                     onValueChange = { apiTimeoutText = it },
                     label = { Text("API Timeout (ms)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     singleLine = true
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Unified KV Cache")
-                    Switch(
-                        checked = kvUnified,
-                        onCheckedChange = { kvUnified = it }
-                    )
-                }
 
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
@@ -2186,7 +2169,7 @@ private fun LlamaAdvancedSettingsDialog(
 
                 Text(text = "Gateway performance", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "Applies to all Llama AI profiles using Gateway v10.1. Direct llama.cpp servers ignore these options.",
+                    text = "Applies to Gateway profiles. Explicit profile reasoning settings take priority.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2201,7 +2184,7 @@ private fun LlamaAdvancedSettingsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     value = gatewayReasoningEffort,
                     onValueChange = { gatewayReasoningEffort = it },
-                    label = { Text("Gateway reasoning effort") },
+                    label = { Text("Fallback reasoning effort") },
                     singleLine = true
                 )
                 Row(
@@ -2289,7 +2272,7 @@ private fun LlamaAdvancedSettingsDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
-                enabled = gatewaySettingsValid,
+                enabled = gatewaySettingsValid && launchSettings.error == null,
                 onClick = {
                     val updated = initialSettings.copy(
                         gatewayPerformanceProfile = gatewayPerformanceProfile.trim().lowercase(java.util.Locale.ROOT).ifBlank { initialSettings.gatewayPerformanceProfile },
@@ -2308,12 +2291,15 @@ private fun LlamaAdvancedSettingsDialog(
                         apiTimeout = apiTimeoutText.toIntOrNull() ?: initialSettings.apiTimeout,
                         routerModeEnabled = routerModeEnabled,
                         selectedModel = selectedModel.trim().ifEmpty { initialSettings.selectedModel },
-                        nGpuLayers = nGpuLayersText.toIntOrNull() ?: initialSettings.nGpuLayers,
+                        nGpuLayers = checkNotNull(launchSettings.layerCount),
+                        fitTargetMiB = launchSettings.fitTarget.trim(),
                         nThreads = nThreadsText.toIntOrNull() ?: initialSettings.nThreads,
                         nBatch = nBatchText.toIntOrNull() ?: initialSettings.nBatch,
                         nCtx = nCtxText.toIntOrNull() ?: initialSettings.nCtx,
-                        nParallel = nParallelText.toIntOrNull() ?: initialSettings.nParallel,
+                        nParallel = launchSettings.parallel.trim().toInt(),
                         kvUnified = kvUnified,
+                        limitContextPerSlot = launchSettings.includePerSlot,
+                        kvUnifiedPerSlot = if (launchSettings.includePerSlot) launchSettings.perSlot.trim().toInt() else initialSettings.kvUnifiedPerSlot,
                         temperature = temperatureText.toFloatOrNull() ?: initialSettings.temperature,
                         topP = topPText.toFloatOrNull() ?: initialSettings.topP,
                         topK = topKText.toIntOrNull() ?: initialSettings.topK,

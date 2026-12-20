@@ -1,5 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
+import dev.chungjungsoo.gptmobile.data.context.ReasoningTemplateControl
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +14,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReasoningControlReceiptTest {
+    @Test fun llamaControlsUseTheFinalOutputLimitAndNeverPublishTransitionText() {
+        val initial = Json.parseToJsonElement("""{"max_tokens":16384,"chat_template_kwargs":{"other":1,"thinking":false}}""") as JsonObject
+        val decision = ReasoningPolicy.resolve(ReasoningMode.ON, true, ReasoningTemplateControl.ENABLE_THINKING)
+        val controls = LlamaReasoningOptions("max", 8192, "Private transition", false)
+        val request = controls.resolve(decision.effective, null).applyTo(ReasoningPolicy.apply(initial, decision))
+        val first = applyOutputAllowance(request, "LLAMA", 4096)
+        assertEquals(JsonPrimitive(3072), first["reasoning_budget_tokens"])
+        val final = applyOutputAllowance(first, "LLAMA", 880)
+        assertEquals(JsonPrimitive(660), final["reasoning_budget_tokens"])
+        assertEquals(final, applyOutputAllowance(final, "LLAMA", 880))
+        assertEquals(JsonPrimitive("Private transition"), final["reasoning_budget_message"])
+        assertEquals(JsonPrimitive("max"), final["reasoning_effort"])
+        assertEquals(Json.parseToJsonElement("""{"enable_thinking":true,"other":1,"preserve_reasoning":false}"""), final["chat_template_kwargs"])
+        val receipt = ReasoningControlReceipt.fromPayload(final.toString(), true)
+        val evidence = receipt.evidence().toString()
+        assertFalse(evidence.contains("Private transition"))
+        assertTrue(evidence.contains("reasoning_budget_message_present"))
+        assertTrue(evidence.contains("reasoning_budget_tokens=660"))
+        assertFalse(receipt.transmitsDisable)
+        assertEquals(JsonPrimitive(8192), applyOutputAllowance(request, "OPENAI", 880)["reasoning_budget_tokens"])
+    }
+
+    @Test fun immediateEndAndInheritedBudgetRemainDistinctFromVerifiedTemplateOff() {
+        for (tokens in listOf(-1, 0)) {
+            val options = LlamaReasoningOptions("high", tokens, preserve = false)
+            val configured = options.resolve(ReasoningMode.AUTO, null).applyTo(JsonObject(emptyMap()))
+            val wire = applyOutputAllowance(configured, "LLAMA", 1)
+            assertEquals(JsonPrimitive(tokens), wire["reasoning_budget_tokens"])
+            assertFalse(ReasoningControlReceipt.fromPayload(wire.toString(), true).transmitsDisable)
+            assertEquals(tokens != 0, wire.containsKey("reasoning_effort"))
+        }
+        val decision = ReasoningPolicy.resolve(ReasoningMode.OFF, true, ReasoningTemplateControl.THINKING)
+        val options = LlamaReasoningOptions("high", 300, "Finish", true)
+        val wire = options.resolve(decision.effective, null).applyTo(ReasoningPolicy.apply(JsonObject(emptyMap()), decision))
+        assertEquals(Json.parseToJsonElement("""{"chat_template_kwargs":{"thinking":false}}"""), wire)
+        assertTrue(ReasoningControlReceipt.fromPayload(wire.toString(), false).transmitsDisable)
+    }
+
     @Test fun nativeWireControlsPreserveIntentWithoutConfusingVisibilityWithBackendDisable() {
         val config = ProviderRequestConfig(
             "https://private.example/v1",

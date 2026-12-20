@@ -20,7 +20,8 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 internal fun ProfileReasoningPreferenceControl(
     preference: ProfileReasoningPreference,
     enabled: Boolean,
-    onModeChanged: (ReasoningMode) -> Unit
+    onModeChanged: (ReasoningMode) -> Unit,
+    llama: Boolean = false
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text("Reasoning", style = MaterialTheme.typography.titleMedium)
@@ -35,9 +36,14 @@ internal fun ProfileReasoningPreferenceControl(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(selected = preference.mode == mode, onClick = null, enabled = enabled)
-                Text(ProfileReasoningPreference(mode).title, Modifier.padding(start = 8.dp))
+                Text(if (llama && mode == ReasoningMode.AUTO) "Auto" else ProfileReasoningPreference(mode).title, Modifier.padding(start = 8.dp))
             }
         }
-        Text(preference.explanation, style = MaterialTheme.typography.bodySmall)
+        val explanation = when {
+            llama && preference.mode == ReasoningMode.AUTO -> "Let the app and model template decide when to think."
+            llama && preference.mode == ReasoningMode.ON -> "Request reasoning on every eligible turn."
+            else -> preference.explanation
+        }
+        Text(explanation, style = MaterialTheme.typography.bodySmall)
     }
 }

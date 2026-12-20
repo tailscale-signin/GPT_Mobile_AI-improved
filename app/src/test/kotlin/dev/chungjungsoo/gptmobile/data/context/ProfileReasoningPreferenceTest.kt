@@ -10,6 +10,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileReasoningPreferenceTest {
+    @Test fun llamaOptionsTravelWithTheAcceptedTurnAndKeepOlderProfilesUnchanged() {
+        val prior = Json.decodeFromString<ProfileReasoningPreference>("""{"mode":"AUTO","origin":"USER"}""")
+        assertEquals(null, prior.llama)
+        val options = LlamaReasoningOptions("slider", 0, "Finish with the answer.", false)
+        val accepted = prior.copy(llama = options)
+        assertEquals(accepted, Json.decodeFromString<ProfileReasoningPreference>(Json.encodeToString(accepted)))
+        assertFalse(accepted.toString().contains("Finish with the answer."))
+        assertEquals(options, ProfileReasoningPolicy.forSlider(accepted, IntelligenceEffort.PRO).llama)
+        for (invalid in listOf(options.copy(effort = "unknown"), options.copy(budgetTokens = -2), options.copy(budgetTokens = 16_777_217), options.copy(budgetMessage = "x".repeat(513)), options.copy(budgetMessage = "a\nb"))) {
+            assertFalse(invalid.isValid())
+        }
+    }
+
+    @Test fun llamaSliderScalesWithinTheSelectedTemplateAndExplicitOffWins() {
+        val slider = LlamaReasoningOptions(effort = "slider", preserve = true)
+        val ramp = IntelligenceEffort.entries.map { slider.resolve(ReasoningMode.AUTO, it) }
+        assertEquals(listOf(null, "low", "medium", "high", "xhigh"), ramp.map { it.effort })
+        assertEquals(listOf(0, 256, 1024, 3072, 8192), ramp.map { it.budgetTokens })
+        assertEquals(128, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)
+        assertEquals(LlamaReasoningOptions(), slider.resolve(ReasoningMode.OFF, IntelligenceEffort.PRO))
+        val bounded = slider.resolve(ReasoningMode.AUTO, IntelligenceEffort.PRO, listOf("low", "medium", "high"), listOf("high"), false)
+        assertEquals(LlamaReasoningOptions("medium", 8192), bounded)
+        assertEquals(null, slider.resolve(ReasoningMode.ON, IntelligenceEffort.FAST, listOf("high")).effort)
+        assertEquals(null, slider.resolve(ReasoningMode.ON, IntelligenceEffort.FAST, rejected = listOf("low")).effort)
+        assertEquals(-1, slider.copy(budgetTokens = -1).resolve(ReasoningMode.ON, IntelligenceEffort.FAST).budgetTokens)
+    }
+
     @Test fun legacyOffIsPreservedAndDistinguishedFromUserChoice() {
         val legacy = ProfileReasoningPolicy.capture(false, null)
         assertEquals(ReasoningMode.OFF, legacy.mode)

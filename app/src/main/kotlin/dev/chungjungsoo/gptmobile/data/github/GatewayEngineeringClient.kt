@@ -402,8 +402,8 @@ class GatewayEngineeringClient internal constructor(
         return requireNotNull(capability.principalId)
     }
 
-    suspend fun prepareBinding(config: ProviderRequestConfig, selection: GatewayExecutionSelection): GatewayExecutionAdmission {
-        val payload = buildJsonObject { put("selection", selectionJson.encodeToJsonElement(GatewayExecutionSelection.serializer(), selection)) }
+    suspend fun prepareBinding(config: ProviderRequestConfig, selection: GatewayExecutionSelection, budgetMessage: String? = null): GatewayExecutionAdmission {
+        val payload = buildJsonObject { put("selection", selectionJson.encodeToJsonElement(GatewayExecutionSelection.serializer(), selection.forAdmission(budgetMessage))) }
         val result = json.decodeFromString<GatewayExecutionAdmission>(request(config, "bindings", payload.toString()))
         result.verify(selection)
         return result

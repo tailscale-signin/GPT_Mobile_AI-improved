@@ -454,7 +454,11 @@ internal class GatewayControlRepository @Inject constructor(
                 "setup_required" -> "Saved. Complete the listed prerequisites on the PC."
                 "waiting_pc" -> "Request saved for review on the PC. The requested host action has not been performed."
                 "reviewed" -> "The PC marked this request as reviewed. This receipt does not confirm a host operation."
-                else -> "Applied on ${profile.name.take(80)}."
+                else -> if (GatewayControlField.LLAMA_STARTUP.wire in command.changes) {
+                    "Saved on ${profile.name.take(80)} for the next llama-server launch. The server was not restarted."
+                } else {
+                    "Applied on ${profile.name.take(80)}."
+                }
             },
             fresh = true
         )

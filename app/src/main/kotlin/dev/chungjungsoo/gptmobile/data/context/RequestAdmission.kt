@@ -19,6 +19,13 @@ data class RuntimeFingerprint(
     val allocationRevision: String
 )
 
+/** Template declarations for the loaded model. They do not verify a thinking toggle or model output. */
+data class LlamaReasoningCapabilities(
+    val levels: List<String> = emptyList(),
+    val rejected: List<String> = emptyList(),
+    val supportsPreserve: Boolean? = null
+)
+
 @Serializable
 data class CapacitySnapshot(
     val fingerprint: RuntimeFingerprint,
@@ -26,7 +33,8 @@ data class CapacitySnapshot(
     val inputTokens: Long? = null,
     val outputTokens: Long? = null,
     val provenance: CapacityProvenance = CapacityProvenance.UNKNOWN,
-    val observedAtMillis: Long = 0
+    val observedAtMillis: Long = 0,
+    @kotlinx.serialization.Transient val llamaReasoningCapabilities: LlamaReasoningCapabilities? = null
 ) {
     init {
         require(listOfNotNull(contextTokens, inputTokens, outputTokens).all { it > 0 })

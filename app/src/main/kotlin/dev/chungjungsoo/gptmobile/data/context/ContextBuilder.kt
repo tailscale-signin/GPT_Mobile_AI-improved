@@ -3,8 +3,12 @@ package dev.chungjungsoo.gptmobile.data.context
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedManifest
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedSources
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveThoughts
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
@@ -232,8 +236,15 @@ class ContextBuilder @Inject constructor() {
         return if (sanitizedContent == message.content && message.activeRevisionIndex == ACTIVE_REVISION_LATEST) {
             message
         } else {
+            // Keep attribution and thoughts on the same selected revision as the visible answer.
+            // A canonical Combined answer has already had its thoughts cleared.
             message.copy(
                 content = sanitizedContent,
+                thoughts = message.effectiveThoughts(),
+                timeline = message.effectiveTimeline(),
+                currentRunId = message.effectiveRunId(),
+                combinedSources = message.effectiveCombinedSources(),
+                combinedManifest = message.effectiveCombinedManifest(),
                 activeRevisionIndex = ACTIVE_REVISION_LATEST
             )
         }

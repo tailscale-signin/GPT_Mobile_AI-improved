@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.context
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Provenance distinguishes an intentional preference from an older boolean default. */
 @Serializable
@@ -9,7 +12,8 @@ enum class ReasoningPreferenceOrigin { DEFAULT, USER, LEGACY_PROFILE, LEGACY_LLA
 @Serializable
 data class ProfileReasoningPreference(
     val mode: ReasoningMode = ReasoningMode.AUTO,
-    val origin: ReasoningPreferenceOrigin = ReasoningPreferenceOrigin.DEFAULT
+    val origin: ReasoningPreferenceOrigin = ReasoningPreferenceOrigin.DEFAULT,
+    val llama: LlamaReasoningOptions? = null
 ) {
     val title: String
         get() = if (origin == ReasoningPreferenceOrigin.LEGACY_PROFILE && mode == ReasoningMode.OFF) {
@@ -32,6 +36,72 @@ data class ProfileReasoningPreference(
                 "Reasoning stays off at every effort level. Evidence gathering and checking can still increase."
             }
         }
+}
+
+/** Frozen with the accepted turn. Null fields leave the corresponding server settings alone. */
+@Serializable
+data class LlamaReasoningOptions(
+    val effort: String? = null,
+    val budgetTokens: Int? = null,
+    val budgetMessage: String? = null,
+    val preserve: Boolean? = null
+) {
+    fun isValid(): Boolean = (effort == null || effort == "slider" || effort in LEVELS) &&
+        (budgetTokens == null || budgetTokens in -1..16_777_216) &&
+        (budgetMessage == null || budgetMessage.isNotBlank() && budgetMessage.length <= 512 && budgetMessage.none(Char::isISOControl))
+
+    /** Keep a fixed choice or follow the accepted slider. A template rejection must never cause a retry. */
+    fun resolve(
+        mode: ReasoningMode,
+        slider: IntelligenceEffort?,
+        levels: List<String> = emptyList(),
+        rejected: List<String> = emptyList(),
+        supportsPreserve: Boolean? = null
+    ): LlamaReasoningOptions {
+        require(isValid()) { "Check the llama.cpp reasoning controls for this profile." }
+        val history = preserve?.takeIf { !it || mode != ReasoningMode.OFF && supportsPreserve != false }
+        if (mode == ReasoningMode.OFF) return LlamaReasoningOptions(budgetTokens = budgetTokens?.takeIf { it == 0 }, preserve = history)
+        val automatic = if (effort == "slider") {
+            when (slider) {
+                IntelligenceEffort.INSTANT -> "minimal" to if (mode == ReasoningMode.ON) 128 else 0
+                IntelligenceEffort.FAST -> "low" to 256
+                IntelligenceEffort.BALANCED -> "medium" to 1024
+                IntelligenceEffort.DEEP -> "high" to 3072
+                IntelligenceEffort.PRO -> "xhigh" to 8192
+                null -> null
+            }
+        } else {
+            null
+        }
+        val budget = budgetTokens ?: automatic?.second
+        val requested = if (effort == "slider") automatic?.first else effort
+        val selected = when {
+            requested == null || budget == 0 -> null
+            levels.isEmpty() -> requested.takeUnless { it in rejected }
+            else -> LEVELS.take(LEVELS.indexOf(requested) + 1).lastOrNull { it in levels && it !in rejected }
+        }
+        return LlamaReasoningOptions(selected, budget, budgetMessage, history)
+    }
+
+    /** Call after the verified template toggle and before token measurement. */
+    internal fun applyTo(root: JsonObject): JsonObject {
+        require(isValid() && effort != "slider")
+        val fields = root.toMutableMap()
+        effort?.let { fields["reasoning_effort"] = JsonPrimitive(it) }
+        budgetTokens?.let { fields["reasoning_budget_tokens"] = JsonPrimitive(it) }
+        budgetMessage?.let { fields["reasoning_budget_message"] = JsonPrimitive(it) }
+        preserve?.let {
+            val kwargs = (fields["chat_template_kwargs"] as? JsonObject).orEmpty()
+            fields["chat_template_kwargs"] = JsonObject(kwargs + ("preserve_reasoning" to JsonPrimitive(it)))
+        }
+        return JsonObject(fields)
+    }
+
+    override fun toString(): String = "LlamaReasoningOptions(effort=$effort, budgetTokens=$budgetTokens, hasMessage=${budgetMessage != null}, preserve=$preserve)"
+
+    companion object {
+        private val LEVELS = listOf("minimal", "low", "medium", "high", "xhigh", "max")
+    }
 }
 
 data class ResolvedProfileReasoning(val mode: ReasoningMode, val source: String)

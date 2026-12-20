@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -233,9 +234,10 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
     var showPairing by remember(profile.uid, initialPairingLink) { mutableStateOf(initialPairingLink != null && !state.writable) }
     var engineeringConfirmation by remember(profile.uid) { mutableStateOf(false) }
     var revokeConfirmation by remember(profile.uid) { mutableStateOf(false) }
-    var draft by remember(profile.uid) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
-    var draftRevision by remember(profile.uid) { mutableStateOf<Long?>(null) }
     val snapshot = state.snapshot
+    val target = Triple(profile.uid, snapshot?.installationId, snapshot?.principalId)
+    var draft by remember(target, profile.apiUrl) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
+    var draftRevision by remember(target, profile.apiUrl) { mutableStateOf<Long?>(null) }
     LaunchedEffect(snapshot?.revision, state.phase) {
         if (state.phase == GatewayControlPhase.LIVE && draft.isNotEmpty() && draft.all { (field, value) -> snapshot?.desired?.get(field) == value }) {
             draft = emptyMap()
@@ -386,13 +388,15 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
         }
         var advanced by rememberSaveable(profile.uid) { mutableStateOf(false) }
         val groups = listOf(
-            Triple("Models and capacity", Icons.Rounded.Storage, listOf(GatewayControlField.BACKEND, GatewayControlField.MODEL, GatewayControlField.WORKERS, GatewayControlField.ACTIVE_CHATS)),
+            Triple("Models and capacity", Icons.Rounded.Storage, listOf(GatewayControlField.BACKEND, GatewayControlField.MODEL, GatewayControlField.WORKERS, GatewayControlField.ACTIVE_CHATS, GatewayControlField.LLAMA_STARTUP)),
             Triple("Execution and diagnostics", Icons.Rounded.Tune, listOf(GatewayControlField.BATCH, GatewayControlField.VALIDATION_WORKERS, GatewayControlField.VALIDATION_PROFILE, GatewayControlField.MAPS, GatewayControlField.DIAGNOSTICS)),
             Triple("Startup and updates", Icons.Rounded.Refresh, listOf(GatewayControlField.STARTUP, GatewayControlField.UPDATE_MODE, GatewayControlField.UPDATE_INTERVAL))
         )
         for ((title, icon, fields) in groups) {
             var expanded by rememberSaveable(profile.uid, title) { mutableStateOf(false) }
-            val available = fields.filter { it.wire in snapshot.desired }
+            val available = fields.filter {
+                it.wire in snapshot.desired && (it != GatewayControlField.LLAMA_STARTUP || snapshot.offersLlamaStartup())
+            }
             if (available.isEmpty()) continue
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -404,6 +408,22 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                     if (expanded) {
                         available.forEach { field ->
                             val value = draft[field.wire] ?: snapshot.desired.getValue(field.wire)
+                            if (field == GatewayControlField.LLAMA_STARTUP) {
+                                val confirmed = snapshot.desired[field.wire] as? JsonObject ?: return@forEach
+                                val proposed = value as? JsonObject ?: return@forEach
+                                // A newer revision or different PC must invalidate the open, unreviewed editor.
+                                key(target, profile.apiUrl, snapshot.revision) {
+                                    GatewayLlamaLaunchEditor(
+                                        confirmed = confirmed,
+                                        requested = proposed,
+                                        enabled = live && (draftRevision == null || draftRevision == snapshot.revision)
+                                    ) { next ->
+                                        draft = if (next == confirmed) draft - field.wire else draft + (field.wire to next)
+                                        draftRevision = if (draft.isEmpty()) null else draftRevision ?: snapshot.revision
+                                    }
+                                }
+                                return@forEach
+                            }
                             val choices = when (field) {
                                 GatewayControlField.VALIDATION_PROFILE -> snapshot.validationProfiles
                                 GatewayControlField.BACKEND -> snapshot.approvedBackends.associateWith { it }
@@ -497,7 +517,8 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                 Text("Original change awaiting confirmation", style = MaterialTheme.typography.titleSmall)
                 Text("PC: ${state.targetEndpoint ?: profile.name} · installation ${pending.installationId.takeLast(12)}", style = MaterialTheme.typography.bodySmall)
                 pending.changes.forEach { (field, value) ->
-                    Text("${GatewayControlField.fromWire(field)?.label ?: field}: ${(value as? JsonPrimitive)?.content.orEmpty()}", style = MaterialTheme.typography.bodySmall)
+                    val summary = if (field == GatewayControlField.LLAMA_STARTUP.wire) launchSettingsSummary(value) else (value as? JsonPrimitive)?.content.orEmpty()
+                    Text("${GatewayControlField.fromWire(field)?.label ?: field} · $summary", style = MaterialTheme.typography.bodySmall)
                 }
                 Text("Checks whether this change already reached the PC before retrying it. Refresh alone never resends it.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { model.retryPending(profile, state) }, enabled = !busy && state.phase == GatewayControlPhase.RECONCILING && snapshot != null && state.targetEndpoint != null) { Text("Retry original change") }

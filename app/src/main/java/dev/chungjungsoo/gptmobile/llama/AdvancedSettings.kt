@@ -24,12 +24,16 @@ data class AdvancedSettings(
     var modelTags: String = "",
 
     // Inference Settings
-    var nGpuLayers: Int = 35,
+    // Saved values −1 and −2 export as the strings auto and all. Other values are layer counts.
+    var nGpuLayers: Int = -1,
     var nThreads: Int = 8,
     var nBatch: Int = 512,
     var nCtx: Int = 8192,
-    var nParallel: Int = 4,
+    var nParallel: Int = 1,
     var kvUnified: Boolean = true,
+    var limitContextPerSlot: Boolean = true,
+    var kvUnifiedPerSlot: Int = 32768,
+    var fitTargetMiB: String = "1024",
 
     // Generation Parameters
     var temperature: Float = 0.7f,

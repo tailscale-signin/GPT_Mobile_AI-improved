@@ -301,7 +301,7 @@ internal class DiagnosticContentRedactor(
             "arguments", "toolarguments", "resolvedarguments", "canonicalarguments", "requestbody", "responsebody",
             "privateterms", "customprivateterms", "replacementmap", "replacements", "decryptedcontent",
             "recalledfacts", "recalledmemory", "attachments", "draftattachments", "labels",
-            "query", "queries", "prompt", "userprompt", "systemprompt", "thoughts", "thinking",
+            "query", "queries", "prompt", "userprompt", "systemprompt", "thoughts", "thinking", "budgetmessage", "reasoningbudgetmessage",
             "localport", "localip", "gatewayaddress", "serialnumber", "androidid", "deviceid",
             "profilename", "connectionname", "profilelabel", "connectionlabel",
             "error", "failuremessage", "failurereason", "terminalreason", "lasterror", "errormessage", "errorbody"

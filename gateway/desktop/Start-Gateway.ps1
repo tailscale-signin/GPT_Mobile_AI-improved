@@ -1,4 +1,4 @@
-param([ValidateSet('supervise','settings','github-settings','engineering-setup','stop','check','install','restart','remove-firewall','dashboard')][string]$Command = 'supervise', [switch]$Headless)
+param([ValidateSet('supervise','settings','github-settings','engineering-setup','stop','check','install','restart','remove-firewall','dashboard','llama-check','llama-server')][string]$Command = 'supervise', [switch]$Headless)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 try {

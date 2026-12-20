@@ -489,6 +489,20 @@ internal fun parseGatewayReasoningControl(body: String, capacity: CapacitySnapsh
     return ReasoningTemplateControl.entries.singleOrNull { it.parameter == text(proof, "parameter") }
 }
 
+/** Mirror the Gateway allowlist. 'none' and 'off' disable thinking and are never effort choices. */
+private fun parseLlamaReasoningCapabilities(caps: JsonObject?): LlamaReasoningCapabilities? {
+    if (caps == null) return null
+    val efforts = setOf("minimal", "low", "medium", "high", "xhigh", "max")
+    fun levels(key: String): List<String> = (caps[key] as? JsonArray)?.takeIf { it.size <= 16 }
+        ?.mapNotNull { entry -> (entry as? JsonPrimitive)?.takeIf { it.isString && it.content in efforts }?.content }
+        ?.distinct().orEmpty()
+    val rejected = levels("reasoning_effort_rejected")
+    val supported = levels("reasoning_effort_levels") - rejected.toSet()
+    val preserve = (caps["supports_preserve_reasoning"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+    if (supported.isEmpty() && rejected.isEmpty() && preserve == null) return null
+    return LlamaReasoningCapabilities(supported, rejected, preserve)
+}
+
 /** n_ctx is the generation allocation in /props; never divide it by total_slots. */
 internal fun parseLlamaCapacity(body: String, config: ProviderRequestConfig, model: String, now: Long): CapacitySnapshot? {
     if (body.length > 1_000_000) return null
@@ -506,7 +520,12 @@ internal fun parseLlamaCapacity(body: String, config: ProviderRequestConfig, mod
         allocation,
         outputTokens = (root["max_output_tokens"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }?.coerceAtMost(allocation),
         provenance = CapacityProvenance.VERIFIED_ROUTE,
-        observedAtMillis = now
+        observedAtMillis = now,
+        llamaReasoningCapabilities = if ((root["model_alias"] ?: root["model"]) == JsonPrimitive(model)) {
+            parseLlamaReasoningCapabilities(root["chat_template_caps"] as? JsonObject)
+        } else {
+            null
+        }
     )
 }
 
@@ -541,6 +560,11 @@ internal fun parseGatewayCapacity(body: String, config: ProviderRequestConfig, m
         context,
         outputTokens = output,
         provenance = CapacityProvenance.VERIFIED_ROUTE,
-        observedAtMillis = now
+        observedAtMillis = now,
+        llamaReasoningCapabilities = if ((number("observationAgeMs") ?: -1L) in 0L until 20_000L) {
+            parseLlamaReasoningCapabilities(selected["chatTemplateCaps"] as? JsonObject)
+        } else {
+            null
+        }
     )
 }

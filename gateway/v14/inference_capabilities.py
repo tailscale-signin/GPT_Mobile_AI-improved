@@ -23,6 +23,30 @@ def positive(value, maximum=2097152):
     return value if type(value) is int and 0 < value <= maximum else None
 
 
+def _reasoning_caps(caps):
+    """Expose only bounded template declarations. The thinking toggle still requires a render probe."""
+    if not isinstance(caps, dict):
+        return {}
+    efforts = {'minimal', 'low', 'medium', 'high', 'xhigh', 'max'}
+
+    def levels(name):
+        values = caps.get(name)
+        if not isinstance(values, list) or len(values) > 16:
+            return []
+        return list(dict.fromkeys(value for value in values if isinstance(value, str) and value in efforts))
+
+    result = {}
+    rejected = levels('reasoning_effort_rejected')
+    supported = [level for level in levels('reasoning_effort_levels') if level not in rejected]
+    if supported:
+        result['reasoning_effort_levels'] = supported
+    if rejected:
+        result['reasoning_effort_rejected'] = rejected
+    if type(caps.get('supports_preserve_reasoning')) is bool:
+        result['supports_preserve_reasoning'] = caps['supports_preserve_reasoning']
+    return result
+
+
 class InferenceCapabilities:
     def __init__(self, runtime, clock=time.monotonic, *, deadline_at=None):
         self.runtime, self.clock = runtime, clock
@@ -261,6 +285,8 @@ class InferenceCapabilities:
                     if control is not None:
                         result['reasoningControl'] = control
                     result['reasoningProbe'] = dict(probe, observationAgeMs=max(0, int((self.clock() - completed) * 1000)))
+                if observed.get('chat_template_caps') and result.get('reasoningProbe', {}).get('outcome') != 'METADATA_CHANGED':
+                    result['chatTemplateCaps'] = copy.deepcopy(observed['chat_template_caps'])
         except ExecutionBindingError as error:
             result = unverified
             result['failureCode'] = error.code
@@ -524,6 +550,10 @@ class InferenceCapabilities:
                     'evidence_origin': 'GATEWAY_OBSERVED_PROVIDER_METADATA', 'hardware': {},
                     'total_slots': positive(props.get('total_slots'), 8) if route['provider_kind'] == 'LLAMA' else None,
                     'limits_verified': True}
+        if route['provider_kind'] == 'LLAMA':
+            caps = _reasoning_caps(props.get('chat_template_caps'))
+            if caps:
+                observed['chat_template_caps'] = caps
         for name in ('model_file_digest', 'offloaded_layers', 'accelerator', 'memory'):
             value = props.get(name)
             if value is not None and len(canonical(value).encode()) <= 4096:
@@ -561,9 +591,11 @@ class InferenceCapabilities:
 
     def count(self, payload, observation):
         location = observation.get('tokenizer_endpoint')
+        prompt = {key: value for key, value in payload.items()
+                  if key in {'model', 'messages', 'tools', 'tool_choice', 'response_format', 'chat_template_kwargs', 'reasoning_effort'}}
         if location:
             try:
-                data = self._json('POST', location, body={key: value for key, value in payload.items() if key in {'model', 'messages', 'tools', 'tool_choice', 'response_format', 'chat_template_kwargs'}}, maximum=65536)
+                data = self._json('POST', location, body=prompt, maximum=65536)
                 measured = positive(data.get('input_tokens')) or positive(data.get('prompt_tokens'))
                 if measured is not None:
                     return measured, 'SELECTED_TOKENIZER'
@@ -571,7 +603,7 @@ class InferenceCapabilities:
                 pass
         # UTF-8 bytes plus framing is deliberately conservative for local tokenizers;
         # it is not relabelled as an observed/native token count.
-        encoded = canonical({key: value for key, value in payload.items() if key in {'model', 'messages', 'tools', 'tool_choice', 'response_format', 'chat_template_kwargs'}}).encode()
+        encoded = canonical(prompt).encode()
         return len(encoded) + 64 * (len(payload.get('messages', [])) + len(payload.get('tools', [])) + 1), 'CONSERVATIVE_UTF8_BOUND'
 
     @staticmethod

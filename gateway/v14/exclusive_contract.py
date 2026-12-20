@@ -8,6 +8,7 @@ import json
 import uuid
 from contextvars import ContextVar
 
+from gateway_v13_runtime import has_llama_reasoning, serialized_reasoning_controls
 from v14.execution_binding import ExecutionBindingError
 
 LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro'})
@@ -115,10 +116,12 @@ def text_round_settings(payload):
         raise RuntimeError('Exclusive text round requires an active contract.')
     contract, _ = observer
     effort = payload.get('reasoning_effort')
-    budget = payload.get('thinking_budget_tokens', payload.get('reasoning_budget_tokens'))
-    if effort is None and budget is None:
+    budget = payload.get('reasoning_budget_tokens', payload.get('thinking_budget_tokens'))
+    supplied = has_llama_reasoning(payload)
+    if not supplied:
         effort = DEFAULT_REASONING[contract['level']]
     return {'request_role': 'primary', 'client_tool_choice': 'none',
+            'client_llama_controls': supplied,
             'client_reasoning_effort': effort, 'client_thinking_budget_tokens': budget,
             'original_max_tokens': payload.get('max_tokens')}
 
@@ -188,16 +191,9 @@ def before_dispatch(url, payload):
     # Reassert the accepted restriction at the physical provider boundary.
     if contract['version'] == 2:
         payload['tool_choice'] = 'none'
-    effort = payload.get('reasoning_effort')
-    budget = payload.get('thinking_budget_tokens')
-    controls = {}
-    if isinstance(effort, str) and effort in {'none', 'minimal', 'low', 'medium', 'high', 'xhigh'}:
-        controls['reasoning_effort'] = effort
-    if type(budget) is int and 0 <= budget <= 16777216:
-        controls['thinking_budget_tokens'] = budget
     record = {'invocation_id': 'inv_' + uuid.uuid4().hex, 'state': 'DISPATCH_RESERVED',
               'requested_model': contract['model'], 'reported_model': None,
-              'serialized_reasoning_controls': controls,
+              'serialized_reasoning_controls': serialized_reasoning_controls(payload),
               'endpoint_digest': hashlib.sha256(url.encode('utf-8')).hexdigest(),
               'input_tokens': None, 'output_tokens': None, 'reasoning_tokens': None}
     persist('begin', record)

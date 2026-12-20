@@ -35,7 +35,7 @@ internal fun ReasoningCapabilityContent(
         Text(
             when {
                 state.checking -> "Checking support for this model and route…"
-                observation?.status == ReasoningCapabilityStatus.SUPPORTED -> if (mode == ReasoningMode.AUTO) "Auto uses the server’s reasoning default." else "${mode.name.lowercase().replaceFirstChar { it.uppercase() }} is supported by the verified template control."
+                observation?.status == ReasoningCapabilityStatus.SUPPORTED -> if (mode == ReasoningMode.AUTO) "Auto lets the app and template decide when to think." else "${mode.name.lowercase().replaceFirstChar { it.uppercase() }} is supported by the verified template control."
                 observation?.status == ReasoningCapabilityStatus.UNSUPPORTED -> "${mode.name.lowercase().replaceFirstChar { it.uppercase() }} is unsupported by this model and template. The saved setting remains unchanged."
                 else -> "Support is unverified. On and Off stay blocked until this exact model and route are qualified."
             },

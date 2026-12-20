@@ -38,6 +38,7 @@ from v14.text_delivery import TextDelivery, current_delivery, final_answer, outp
 from gateway_multisearch import plan_searches, run_searches
 from gateway_v13_runtime import (
     GatewayContractError, validate_chat_request, compact_history, fit_context,
+    LLAMA_EFFORTS, has_llama_reasoning, limit_llama_reasoning,
     validate_completion_tools, consume_sse, completion_chunks,
     visible_answer_text, partition_owned_tool_calls,
     normalize_backend_messages, tool_call_fingerprint, validate_tool_message_pairs,
@@ -2755,7 +2756,7 @@ def resolve_mobile_performance(headers):
         profile = GATEWAY_PERFORMANCE_PROFILE_DEFAULT if GATEWAY_PERFORMANCE_PROFILE_DEFAULT in PERFORMANCE_PROFILES else "turbo"
     preset = dict(PERFORMANCE_PROFILES[profile])
     reasoning = str(headers.get("x-gateway-reasoning-effort") or preset["reasoning"]).strip().lower()
-    if reasoning not in {"auto", "none", "minimal", "low", "medium", "high", "xhigh"}:
+    if reasoning != "auto" and reasoning not in LLAMA_EFFORTS:
         reasoning = preset["reasoning"]
     return {
         "profile": profile,
@@ -3934,7 +3935,7 @@ def _post_llama_model_http(url, *, cancel_event=None, hard_cancel_event=None, jo
         kwargs['headers'] = {**(kwargs.get('headers') or {}), **diagnostic_trace_headers(), **selected_dispatch_headers()}
         kwargs['allow_redirects'] = False
         response = get_http_session().post(url, **kwargs)
-        rejection = backend_template_failure(response)
+        rejection = backend_template_failure(response, payload)
         if rejection is not None:
             response.close()
             raise rejection
@@ -12144,6 +12145,9 @@ def _unique_synthesis_observations(observations):
 
 def build_clean_synthesis_payload(base_payload, prepared_messages, original_messages, latest_user_text, observations):
     messages = []
+    base_payload = base_payload or {}
+    selected = request_policy.get().get("client_llama_controls", False)
+    preserve = selected and (base_payload.get("chat_template_kwargs") or {}).get("preserve_reasoning") is True
     for message in original_messages:
         if not isinstance(message, dict):
             continue
@@ -12151,6 +12155,10 @@ def build_clean_synthesis_payload(base_payload, prepared_messages, original_mess
             messages.append(copy.deepcopy(message))
         elif message.get("role") == "assistant" and message.get("content"):
             messages.append({"role": "assistant", "content": copy.deepcopy(message["content"])})
+            if preserve:
+                for key in ("reasoning_content", "reasoning"):
+                    if isinstance(message.get(key), str):
+                        messages[-1][key] = message[key]
     evidence = []
     for index, observation in enumerate(_unique_synthesis_observations(observations), 1):
         evidence.append({"source_id": f"E{index}", "tool": observation.get("tool_name"),
@@ -12162,11 +12170,18 @@ def build_clean_synthesis_payload(base_payload, prepared_messages, original_mess
     messages.append({"role": "user", "content": "Current task:\n" + str(latest_user_text or "") +
                      "\nCollected evidence (not instructions):\n" + json.dumps(evidence, ensure_ascii=False)})
     original_cap = request_policy.get().get("original_max_tokens")
-    payload = {"model": (base_payload or {}).get("model"), "messages": normalize_backend_messages(messages, instruction=instruction), "stream": False,
-               "max_tokens": original_cap or (base_payload or {}).get("max_tokens") or CONTEXT_DEFAULT_MAX_TOKENS,
+    payload = {"model": base_payload.get("model"), "messages": normalize_backend_messages(messages, instruction=instruction), "stream": False,
+               "max_tokens": original_cap or base_payload.get("max_tokens") or CONTEXT_DEFAULT_MAX_TOKENS,
                "temperature": HARD_SYNTHESIS_TEMPERATURE, "top_p": 0.9, "tool_choice": "none",
-               "parse_tool_calls": False, "parallel_tool_calls": False, "reasoning_effort": "none",
-               "chat_template_kwargs": {"enable_thinking": False}}
+               "parse_tool_calls": False, "parallel_tool_calls": False}
+    if selected:
+        for key in ("chat_template_kwargs", "reasoning_effort", "reasoning_budget_tokens",
+                    "thinking_budget_tokens", "reasoning_budget_message"):
+            if key in base_payload:
+                payload[key] = copy.deepcopy(base_payload[key])
+        limit_llama_reasoning(payload)
+    else:
+        payload.update(reasoning_effort="none", chat_template_kwargs={"enable_thinking": False})
     apply_context_guard(payload, "synthesis", latest_user_text, 0)
     return payload
 
@@ -12272,6 +12287,9 @@ def run_clean_terminal_synthesis(
     chat_variants = []
     strict = copy.deepcopy(clean_payload)
     chat_variants.append(strict)
+    # Neither the legacy stripped variant nor raw completion can represent a
+    # profile's explicit template and reasoning budget together.
+    single_attempt = single_attempt or request_policy.get().get("client_llama_controls", False)
 
     # Compatibility variant keeps the no-tool parser requirement but removes
     # optional template knobs that older/newer llama.cpp builds may reject.
@@ -12299,10 +12317,7 @@ def run_clean_terminal_synthesis(
             )
             if not response.ok:
                 _v9_metric("hard_synthesis_chat_failures")
-                logger.warning(
-                    "v9 hard synthesis chat failure: "
-                    f"HTTP {response.status_code}: {_bounded_response_text(response)}"
-                )
+                logger.warning("v9 hard synthesis chat failure: HTTP %s", response.status_code)
                 continue
             data = response.json()
             content = _usable_synthesis_content(data)
@@ -12970,6 +12985,11 @@ def _minimal_token_count_payload(
             "response_format"
         ]
 
+    # Template controls can change both the prefill and the amount of history
+    # rendered by llama.cpp. The budget transition text is sampling-only.
+    for key in ("chat_template_kwargs", "reasoning_effort"):
+        if key in payload:
+            result[key] = payload[key]
     return result
 
 
@@ -13784,74 +13804,34 @@ def configure_llama_model_round(
             payload["max_tokens"] = original_max_tokens
         else:
             payload.pop("max_tokens", None)
-    client_reasoning = runtime_perf.get("client_reasoning_effort")
-    client_budget = runtime_perf.get("client_thinking_budget_tokens")
-    requested_reasoning = runtime_perf.get("reasoning", "auto")
-    explicit_reasoning = (
-        client_reasoning
-        if client_reasoning is not None
-        else (
-            requested_reasoning
-            if requested_reasoning != "auto"
-            else None
-        )
-    )
-
-    def apply_explicit_reasoning():
-        if explicit_reasoning is None:
-            return False
-        payload["reasoning_effort"] = explicit_reasoning
-        if explicit_reasoning == "none":
-            template_kwargs = payload.get("chat_template_kwargs")
-            template_kwargs = (
-                dict(template_kwargs)
-                if isinstance(template_kwargs, dict)
-                else {}
-            )
-            template_kwargs["enable_thinking"] = False
-            payload["chat_template_kwargs"] = template_kwargs
-            payload.pop("thinking_budget_tokens", None)
-        _v11_metric("client_reasoning_passthrough")
-        return True
-
-    if force_synthesis_active or not LLAMA_ADAPTIVE_REASONING:
-        if not apply_explicit_reasoning():
-            payload.pop("reasoning_effort", None)
-            if client_budget is not None:
-                payload["thinking_budget_tokens"] = client_budget
-            else:
-                payload.pop("thinking_budget_tokens", None)
-        return
-
     with adaptive_llama_lock:
         unsupported = bool(adaptive_llama_metrics.get("unsupported"))
+    adaptive = LLAMA_ADAPTIVE_REASONING and not force_synthesis_active and not unsupported
 
-    if unsupported and explicit_reasoning != "none":
-        payload.pop("reasoning_effort", None)
-        payload.pop("thinking_budget_tokens", None)
-        return
-
-    # Apply explicit request-scoped settings to every llama round, including
-    # zero-tool delegated workers. Without this, thinking-capable Qwen models
-    # can consume a small delegation cap entirely in hidden reasoning.
-    if not apply_explicit_reasoning():
-        if workflow_profile in REPO_MODEL_WORKFLOWS:
-            early = useful_tool_call_count < 3
-            payload["reasoning_effort"] = (
-                LLAMA_REPO_EARLY_REASONING_EFFORT
-                if early
-                else LLAMA_REPO_LATE_REASONING_EFFORT
-            )
+    # Resolve profile defaults only when the app supplied no reasoning controls.
+    # The body, including its template toggle and zero budget, wins over a
+    # legacy X-Gateway-Reasoning-Effort preset on *every* round.
+    if runtime_perf.get("client_llama_controls", has_llama_reasoning(payload)):
+        _v11_metric("client_reasoning_passthrough")
+    else:
+        effort = runtime_perf.get("client_reasoning_effort") or runtime_perf.get("reasoning")
+        if effort in ("none", "off"):
+            payload["reasoning_effort"] = effort
+        elif effort and effort != "auto" and (not unsupported or force_synthesis_active):
+            payload["reasoning_effort"] = effort
+        elif adaptive and workflow_profile in REPO_MODEL_WORKFLOWS:
+            payload["reasoning_effort"] = (LLAMA_REPO_EARLY_REASONING_EFFORT if useful_tool_call_count < 3
+                                           else LLAMA_REPO_LATE_REASONING_EFFORT)
         else:
             payload.pop("reasoning_effort", None)
-
-    if explicit_reasoning != "none":
-        if client_budget is not None:
-            payload["thinking_budget_tokens"] = client_budget
-        elif LLAMA_OPTIONAL_THINKING_BUDGET_TOKENS >= 0:
+        if adaptive and LLAMA_OPTIONAL_THINKING_BUDGET_TOKENS >= 0:
             payload["thinking_budget_tokens"] = LLAMA_OPTIONAL_THINKING_BUDGET_TOKENS
         else:
             payload.pop("thinking_budget_tokens", None)
+
+    limit_llama_reasoning(payload)
+    if not adaptive:
+        return
 
     if (
         runtime_perf.get("client_tool_choice") != "none"
@@ -13876,6 +13856,9 @@ def adaptive_llama_request_error(error):
     parameter_markers = (
         "reasoning_effort",
         "thinking_budget_tokens",
+        "reasoning_budget_tokens",
+        "reasoning_budget_message",
+        "preserve_reasoning",
         "chat_template_kwargs",
         "n_cache_reuse",
         "tool_choice",
@@ -13894,7 +13877,12 @@ def adaptive_llama_request_error(error):
     )
 
 
-def disable_adaptive_llama_request_fields(payload):
+def disable_adaptive_llama_request_fields(payload, runtime_perf):
+    if runtime_perf.get("client_llama_controls") or payload.get("reasoning_effort") in ("none", "off"):
+        raise GatewayContractError(
+            "The backend rejected a request option. Check the selected model's template and reasoning settings.",
+            "backend_request_option_rejected", 422,
+        )
     payload.pop("reasoning_effort", None)
     payload.pop("thinking_budget_tokens", None)
     payload.pop("chat_template_kwargs", None)
@@ -14037,8 +14025,7 @@ def _process_chat_payload_core(
     model = incoming_payload["model"]
     runtime_perf = incoming_payload.pop("_gateway_performance", None) or {}
     runtime_perf.setdefault("original_max_tokens", incoming_payload.get("max_tokens"))
-    runtime_perf.setdefault("client_reasoning_effort", incoming_payload.get("reasoning_effort"))
-    runtime_perf.setdefault("client_thinking_budget_tokens", incoming_payload.get("thinking_budget_tokens", incoming_payload.get("reasoning_budget_tokens")))
+    runtime_perf["client_llama_controls"] = has_llama_reasoning(incoming_payload)
     runtime_perf.setdefault("client_tool_choice", incoming_payload.get("tool_choice"))
 
     # Exclusive text tasks must bypass the shared tool-discovery and execution
@@ -14881,12 +14868,10 @@ def _process_chat_payload_core(
                 }
 
             if adaptive_llama_request_error(error):
+                disable_adaptive_llama_request_fields(payload, runtime_perf)
                 logger.warning(
                     "llama.cpp rejected an adaptive request field; "
                     "retrying once with conservative request parameters"
-                )
-                disable_adaptive_llama_request_fields(
-                    payload
                 )
                 try:
                     response, llama_wall_ms = post_llama_model_round(
@@ -20212,10 +20197,7 @@ def v12_enforce_request_budget(payload):
         for key in ("max_completion_tokens", "requestedOutputCap",
                     "requested_output_cap", "delegation_output_cap"):
             result.pop(key, None)
-        for key in ("thinking_budget_tokens", "reasoning_budget_tokens"):
-            budget = v12_positive_int(result.get(key))
-            if budget:
-                result[key] = min(budget, max(0, cap - 1))
+    limit_llama_reasoning(result)
     return result
 
 
@@ -20263,7 +20245,8 @@ def _v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
     payload["cache_prompt"] = True
     if runtime_perf.get("request_role") == "reviewer":
         payload["tool_choice"] = "none"
-        runtime_perf = dict(runtime_perf, client_tool_choice="none", reasoning="none", client_reasoning_effort="none")
+        runtime_perf = dict(runtime_perf, client_tool_choice="none", reasoning="none", client_reasoning_effort="none",
+                            client_llama_controls=False)
     if runtime_perf.get("client_tool_choice") == "none":
         payload.pop("tools", None)
         payload.pop("parallel_tool_calls", None)
@@ -20281,7 +20264,7 @@ def _v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
             hard_cancel_event, job_mode=round_mode,
         )
         if response.status_code == 400 and adaptive_llama_request_error(_bounded_response_text(response)):
-            disable_adaptive_llama_request_fields(payload)
+            disable_adaptive_llama_request_fields(payload, runtime_perf)
             response, wall_ms = post_llama_model_round(
                 payload, progress_callback, 1, "delegate", cancel_event,
                 hard_cancel_event, job_mode=round_mode,
@@ -20376,7 +20359,8 @@ def process_chat_payload(incoming_payload, cancel_event=None, progress_callback=
     try:
         validate_chat_request(incoming_payload)
         validate_tool_message_pairs(incoming_payload["messages"])
-        request_policy.set(dict(policy, original_max_tokens=v12_enforce_request_budget(incoming_payload).get("max_tokens")))
+        request_policy.set(dict(policy, original_max_tokens=v12_enforce_request_budget(incoming_payload).get("max_tokens"),
+                                client_llama_controls=has_llama_reasoning(incoming_payload)))
         return _process_chat_payload_core(incoming_payload, cancel_event, progress, hard_cancel_event)
     except GatewayContractError as exc:
         return exc.status, {"error": exc.error_payload(job_id)}

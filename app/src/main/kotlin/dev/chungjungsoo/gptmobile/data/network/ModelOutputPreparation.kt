@@ -201,6 +201,15 @@ internal fun applyOutputAllowance(
         )
     }
     val capped = JsonObject(root + keys.associateWith { value })
+    if (provider == "LLAMA") {
+        // Reapply after each context replan, before measuring and admitting the final bytes.
+        val budget = (capped["reasoning_budget_tokens"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()
+        if (budget == null || budget <= 0L) return capped
+        val remaining = tokens - (tokens / 4).coerceIn(1L, 1024L)
+        if (budget <= remaining) return capped
+        val adjusted = capped + ("reasoning_budget_tokens" to JsonPrimitive(remaining))
+        return JsonObject(if (remaining == 0L) adjusted - "reasoning_effort" else adjusted)
+    }
     if (provider != "ANTHROPIC") return capped
     val thinking = capped["thinking"] as? JsonObject ?: return capped
     if (thinking["type"] != JsonPrimitive("enabled")) return capped

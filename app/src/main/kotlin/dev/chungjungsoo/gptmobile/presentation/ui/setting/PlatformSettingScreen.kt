@@ -641,7 +641,19 @@ fun PlatformSettingScreen(
                             features.profileReasoningPreferences[platformData.uid],
                             features.llamaReasoningModes[platformData.uid].takeIf { platformData.compatibleType == ClientType.LLAMA }
                         )
-                        ProfileReasoningPreferenceControl(reasoningPreference, platformData.enabled, settingViewModel::setProfileReasoningMode)
+                        ProfileReasoningPreferenceControl(
+                            reasoningPreference,
+                            platformData.enabled,
+                            settingViewModel::setProfileReasoningMode,
+                            llama = platformData.compatibleType == ClientType.LLAMA
+                        )
+                        if (platformData.compatibleType == ClientType.LLAMA) {
+                            LlamaReasoningSettings(
+                                preference = reasoningPreference,
+                                enabled = platformData.enabled,
+                                onSave = settingViewModel::setLlamaReasoningOptions
+                            )
+                        }
                         EffectiveProfileSettingsPanel(
                             effectiveProfileSettings(platformData, reasoningPreference),
                             platformData.enabled,
@@ -1377,8 +1389,21 @@ internal fun profileControlSearchEntries(profile: dev.chungjungsoo.gptmobile.dat
         controls += 2 to R.string.batch_mode
         if (profile.batchMode) controls += 2 to R.string.batch_api_url
     }
-    return controls.map { (tab, resource) ->
+    val entries = controls.map { (tab, resource) ->
         val title = stringResource(resource)
-        SettingsSearchEntry("profile.${profile.uid}.$resource", title, "AI › ${profile.name} › ${if (tab == 0) "Profile" else "Advanced"}", SettingsSearchDestination.PROFILES, "${profile.uid}|$tab|$title", "${profile.name} ${profile.model}")
-    } + listOf(SettingsSearchEntry("profile.${profile.uid}.tools", "Tools", "AI › ${profile.name} › Tools", SettingsSearchDestination.PROFILES, "${profile.uid}|1|", "${profile.name} permissions services"))
+        val keywords = if (resource == R.string.llama_advanced_settings) "Windows Gateway startup GPU layers reserve fit target parallel slots KV context" else ""
+        SettingsSearchEntry("profile.${profile.uid}.$resource", title, "AI › ${profile.name} › ${if (tab == 0) "Profile" else "Advanced"}", SettingsSearchDestination.PROFILES, "${profile.uid}|$tab|$title", "${profile.name} ${profile.model} $keywords")
+    }.toMutableList()
+    if (profile.compatibleType == ClientType.LLAMA) {
+        entries += SettingsSearchEntry(
+            "profile.${profile.uid}.llama_reasoning",
+            LLAMA_REASONING_TITLE,
+            "AI › ${profile.name} › Advanced",
+            SettingsSearchDestination.PROFILES,
+            "${profile.uid}|2|$LLAMA_REASONING_TITLE",
+            "${profile.name} ${profile.model} thinking effort budget tokens message preserve history"
+        )
+    }
+    entries += SettingsSearchEntry("profile.${profile.uid}.tools", "Tools", "AI › ${profile.name} › Tools", SettingsSearchDestination.PROFILES, "${profile.uid}|1|", "${profile.name} permissions services")
+    return entries
 }

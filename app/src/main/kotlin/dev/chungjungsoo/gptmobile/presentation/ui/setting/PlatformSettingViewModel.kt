@@ -8,6 +8,8 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.agent.tool.namespaceMcpToolName
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
+import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.dao.ToolConnectionDao
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -357,11 +359,28 @@ class PlatformSettingViewModel @Inject constructor(
             val permitted = mode != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
             if (profile.reasoning != permitted) settingRepository.updatePlatformV2(profile.copy(reasoning = permitted))
             settingRepository.mutateFeatureSettings { current ->
+                val preference = current.profileReasoningPreferences[profile.uid] ?: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference()
                 current.copy(
                     profileReasoningPreferences = current.profileReasoningPreferences +
-                        (profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference(mode, dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
+                        (profile.uid to preference.copy(mode = mode, origin = dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin.USER)),
                     llamaReasoningModes = if (profile.compatibleType == ClientType.LLAMA) current.llamaReasoningModes + (profile.uid to mode) else current.llamaReasoningModes
                 )
+            }
+        }
+    }
+
+    fun setLlamaReasoningOptions(options: LlamaReasoningOptions?) {
+        val profile = platformState.value?.takeIf { it.compatibleType == ClientType.LLAMA && it.enabled } ?: return
+        if (options?.isValid() == false) return
+        viewModelScope.launch {
+            settingRepository.mutateFeatureSettings { current ->
+                // Read inside the mutation so an intervening mode change cannot be undone.
+                val previous = ProfileReasoningPolicy.capture(
+                    profile.reasoning,
+                    current.profileReasoningPreferences[profile.uid],
+                    current.llamaReasoningModes[profile.uid]
+                )
+                current.copy(profileReasoningPreferences = current.profileReasoningPreferences + (profile.uid to previous.copy(llama = options)))
             }
         }
     }

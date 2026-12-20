@@ -103,7 +103,7 @@ internal fun redactBenchmarkExport(value: JsonElement, includePrivateProfileDeta
             val normalized = key.lowercase().replace("_", "")
             when {
                 normalized == "pricingsnapshot" && item is JsonObject -> put(key, redactBenchmarkExport(redactBenchmarkPricingSnapshot(item, includePrivateProfileDetails), includePrivateProfileDetails))
-                normalized in setOf("token", "secretref", "apikey", "authorization", "cookie", "password") -> put(key, JsonNull)
+                normalized in setOf("token", "secretref", "apikey", "authorization", "cookie", "password", "budgetmessage", "reasoningbudgetmessage") -> put(key, JsonNull)
                 !includePrivateProfileDetails &&
                     item is JsonPrimitive &&
                     item.isString &&

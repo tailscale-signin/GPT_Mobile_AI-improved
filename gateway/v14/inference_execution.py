@@ -16,7 +16,7 @@ from requests.models import complexjson
 
 from v14.adaptive_sampling import resolve_policy, generation_parameters
 from v14.engineering_secret_scan import model_projection, require_clean_model_content
-from v14.execution_binding import ExecutionBindingError, canonical, fingerprint
+from v14.execution_binding import ExecutionBindingError, canonical, fingerprint, template_controls
 from v14.inference_budget import fit_engineering_payload, plan_tokens, stage_reserves
 from v14.graph_context import admitted_graph_receipt
 from v14.task_context import admitted_receipt as admitted_task_context
@@ -26,7 +26,28 @@ from v14.inference_resources import admission as memory_admission, reservation a
 from v14.prefix_cache import cache_for, cold, invalidate_unbound
 from v14.debug import diagnostic_execution_event
 from v14.batch import is_rate_limit_response
-from gateway_v13_runtime import GatewayContractError, normalize_backend_messages
+from gateway_v13_runtime import (GatewayContractError, limit_llama_reasoning, normalize_backend_messages,
+                                 serialized_reasoning_controls)
+
+
+def _check_reasoning(binding, payload):
+    """Require the exact bound template and budget after each output-cap adjustment."""
+    selected = binding['generation_parameters']
+    expected = template_controls(binding)
+    if 'reasoning_budget_tokens' in selected:
+        expected['reasoning_budget_tokens'] = selected['reasoning_budget_tokens']
+    expected['max_tokens'] = payload.get('max_tokens')
+    limit_llama_reasoning(expected)
+    expected.pop('max_tokens')
+    actual = {k: payload[k] for k in ('reasoning', 'reasoning_effort', 'chat_template_kwargs',
+              'reasoning_budget_tokens', 'thinking_budget_tokens') if k in payload}
+    message = payload.get('reasoning_budget_message', '')
+    digest = selected.get('reasoning_budget_message_sha256')
+    matches = (isinstance(message, str) and hashlib.sha256(message.encode()).hexdigest() == digest
+               if digest is not None else 'reasoning_budget_message' not in payload)
+    # Canonical JSON keeps boolean false distinct from the integer zero.
+    if not matches or canonical(actual) != canonical(expected):
+        raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to change the selected reasoning policy.')
 
 
 def before_physical_dispatch(url, payload):
@@ -178,8 +199,7 @@ class BoundModelInvocation:
             for key in ('temperature', 'top_p', 'top_k', 'repeat_penalty', 'seed'):
                 if key in selected and payload.get(key) != selected[key]:
                     raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to replace a selected generation parameter.')
-            if 'reasoning' in selected and payload.get('chat_template_kwargs', {}).get('enable_thinking') != selected['reasoning']:
-                raise ExecutionBindingError('EXECUTION_PARAMETERS_CHANGED', 'A transport attempted to change the selected reasoning policy.')
+            _check_reasoning(self.binding, payload)
             # Each transport retry is a new boundary, before cache and tokenizer access.
             require_clean_model_content(payload)
             self.cache_plan = self.prefix_cache.prepare(self, payload)
@@ -198,12 +218,13 @@ class BoundModelInvocation:
             self.current['request_body'] = {'forecast_bytes': len(wire), 'sha256': hashlib.sha256(wire).hexdigest()}
             controls = ('temperature', 'top_k', 'top_p', 'repeat_penalty', 'max_tokens', 'seed')
             serialized = {key: payload[key] for key in controls if key in payload}
-            reasoning = (payload.get('chat_template_kwargs') or {}).get('enable_thinking')
+            serialized.update(serialized_reasoning_controls(payload))
+            reasoning = (payload.get('chat_template_kwargs') or {}).get(self.binding.get('reasoning_parameter', 'enable_thinking'))
             if type(reasoning) is bool:
                 serialized['reasoning'] = reasoning
             self.current['generation_settings'] = {
                 'requested': {key: value for key, value in self.binding['generation_parameters'].items()
-                              if key in (*controls, 'reasoning')},
+                              if key in (*controls, 'reasoning', 'reasoning_effort', 'reasoning_budget_tokens', 'preserve_reasoning')},
                 'serialized': serialized, 'transmitted': None, 'provider_reported': None}
             self.current.update(execution_budget_receipt=self.budget_receipt, budget=budget, capability_revision=self.capability['capability_revision'],
                                 state='DISPATCHED', dispatched=True,
@@ -322,8 +343,7 @@ class BoundModelInvocation:
                 request[key] = selected[key]
         if 'context_tokens' in selected and selected['context_tokens'] != self.capability['context_tokens']:
             raise ExecutionBindingError('EXECUTION_CONTEXT_CONFIGURATION_CHANGED', 'The selected context allocation differs from the running model allocation.')
-        if 'reasoning' in selected:
-            request['chat_template_kwargs'] = {'enable_thinking': selected['reasoning']}
+        request.update(template_controls(self.binding))
         if 'json_schema' in self.capability.get('structured_output_formats', []):
             request['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'engineering_action_v1', 'strict': False,
                 'schema': {'type': 'object', 'required': ['protocol_version', 'head_sha'],
@@ -345,6 +365,11 @@ class BoundModelInvocation:
             self.task_context = admitted_task_context(self.job['data']['task_context_receipt'], request)
             self.job['data']['task_context_receipt'] = copy.deepcopy(self.task_context)
         request['max_tokens'] = self.initial_budget['output_tokens']
+        if 'reasoning_budget_tokens' in selected:
+            request['reasoning_budget_tokens'] = selected['reasoning_budget_tokens']
+        if 'reasoning_budget_message_sha256' in selected:
+            request['reasoning_budget_message'] = self.service.bindings.reasoning_message(self.job['principal'], self.binding)
+        limit_llama_reasoning(request)
         self.budget_receipt = budget_receipt(request, self.initial_budget, self.binding, self.capability,
             parent=self.budget_receipt, stage='admission')
         if self.compaction:

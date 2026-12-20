@@ -86,6 +86,9 @@ data class ReasoningControlReceipt(
             val template = root?.get("chat_template_kwargs") as? JsonObject
             val templateControls = listOf("enable_thinking", "thinking").mapNotNull { key -> template.booleanSetting(key)?.let { key to it } }
             val effort = root.enumSetting("reasoning_effort", REASONING_WIRE_EFFORTS)
+            val llamaBudget = root.integerSetting("reasoning_budget_tokens")?.takeIf { it in -1..16_777_216 }
+            val preserve = template.booleanSetting("preserve_reasoning")
+            val hasBudgetMessage = (root?.get("reasoning_budget_message") as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
             val responseEffort = reasoning.enumSetting("effort", REASONING_WIRE_EFFORTS)
             val anthropic = root?.get("thinking") as? JsonObject
             val anthropicType = anthropic.enumSetting("type", setOf("enabled", "adaptive", "disabled"))
@@ -101,6 +104,9 @@ data class ReasoningControlReceipt(
                 enabled?.let { put("reasoning.enabled", it) }
                 templateControls.forEach { (key, value) -> put("chat_template_kwargs.$key", value) }
                 effort?.let { put("reasoning_effort", it) }
+                llamaBudget?.let { put("reasoning_budget_tokens", it) }
+                preserve?.let { put("chat_template_kwargs.preserve_reasoning", it) }
+                if (hasBudgetMessage) put("reasoning_budget_message_present", true)
                 responseEffort?.let { put("reasoning.effort", it) }
                 anthropicType?.let { put("thinking.type", it) }
                 anthropicBudget?.let { put("thinking.budget_tokens", it) }

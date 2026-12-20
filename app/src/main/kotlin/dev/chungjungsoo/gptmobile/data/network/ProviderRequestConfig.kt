@@ -71,7 +71,9 @@ data class ProviderRequestConfig(
     /** Adapter context for explaining an omitted control; never a provider capability grant. */
     internal val reasoningCapabilityRouting: String? = null,
     internal val reasoningFallbackCandidatesPresent: Boolean = false,
-    internal val reasoningControlIntentionallyOmitted: Boolean = false
+    internal val reasoningControlIntentionallyOmitted: Boolean = false,
+    internal val llamaReasoningOptions: dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions? = null,
+    internal val llamaReasoningHistory: dev.chungjungsoo.gptmobile.data.agent.provider.LlamaReasoningHistory? = null
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

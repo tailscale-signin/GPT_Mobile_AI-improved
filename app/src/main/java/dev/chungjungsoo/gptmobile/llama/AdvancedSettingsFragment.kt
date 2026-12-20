@@ -8,8 +8,8 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
-import dev.chungjungsoo.gptmobile.databinding.FragmentAdvancedLlamaSettingsBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dev.chungjungsoo.gptmobile.databinding.FragmentAdvancedLlamaSettingsBinding
 
 class AdvancedSettingsFragment : Fragment() {
 
@@ -162,7 +162,7 @@ class AdvancedSettingsFragment : Fragment() {
         }
 
         viewModel.updateSettings(
-            AdvancedSettings().apply {
+            (viewModel.settings.value?.copy() ?: AdvancedSettings()).apply {
                 serverUrl = binding.etServerUrl.text.toString()
                 apiTimeout = binding.etApiTimeout.text.toString().toIntOrNull() ?: 30000
                 maxRetries = binding.etMaxRetries.text.toString().toIntOrNull() ?: 3
@@ -175,11 +175,11 @@ class AdvancedSettingsFragment : Fragment() {
                 selectedModel = binding.etSelectedModel.text.toString()
                 modelAliases = binding.etModelAliases.text.toString()
                 modelTags = binding.etModelTags.text.toString()
-                nGpuLayers = binding.etNGpuLayers.text.toString().toIntOrNull() ?: 35
+                nGpuLayers = binding.etNGpuLayers.text.toString().toIntOrNull() ?: nGpuLayers
                 nThreads = binding.etNThreads.text.toString().toIntOrNull() ?: 8
                 nBatch = binding.etNBatch.text.toString().toIntOrNull() ?: 512
                 nCtx = binding.etNCtx.text.toString().toIntOrNull() ?: 8192
-                nParallel = binding.etNParallel.text.toString().toIntOrNull() ?: 4
+                nParallel = binding.etNParallel.text.toString().toIntOrNull() ?: nParallel
                 kvUnified = binding.cbKVUnified.isChecked
                 temperature = binding.etTemperature.text.toString().toFloatOrNull() ?: 0.7f
                 topP = binding.etTopP.text.toString().toFloatOrNull() ?: 0.95f

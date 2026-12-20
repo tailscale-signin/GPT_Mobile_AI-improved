@@ -502,7 +502,11 @@ class BenchmarkFixtureRunnerV3Test {
         val test = BenchmarkCase("length", "Length", "speed", "Write 180 to 220 words about rain.")
         val sample = BenchmarkSample("length", "Length", "speed", BenchmarkOutcome.FAILED, terminalReceived = true, finishReason = "length", canonicalAnswer = "water ".repeat(160), validation = BenchmarkValidationResult("v4", false, factualCorrect = true, lengthCompliant = false))
         assertNull(benchmarkFinalRepairKind(test, sample, false))
-        for (reason in listOf("", " ", " LENGTH ", "max_tokens", "output_limit", "content_filter", " REFUSAL ", "blocked", "safety", "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use")) {
+        val rejectedReasons = listOf(
+            "", " ", " LENGTH ", "max_tokens", "output_limit", "content_filter", " REFUSAL ", "blocked",
+            "safety", "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
+        )
+        for (reason in rejectedReasons) {
             assertNull(benchmarkFinalRepairKind(test, sample.copy(finishReason = reason), false))
         }
         val complete = sample.copy(finishReason = "stop")
@@ -534,7 +538,7 @@ class BenchmarkFixtureRunnerV3Test {
         )
         val variants = listOf(listOf(null), listOf("stop")) + rejectedReasons.flatMap { reason ->
             listOf(listOf(reason), listOf(reason, "stop"))
-        }
+        } + listOf(listOf("content_filter", "length", "stop"), listOf(" ", "max_tokens", "stop"))
         for (reasons in variants) {
             val receipt = benchmarkRepairFinalAnswer(
                 test,
@@ -556,7 +560,10 @@ class BenchmarkFixtureRunnerV3Test {
             )
             val expected = if (reasons == listOf(null) || reasons == listOf("stop")) "PASSED" else "FAILED"
             assertEquals(reasons.toString(), expected, receipt?.outcome)
-            if (expected == "FAILED") assertEquals(reasons.first(), receipt?.finishReason)
+            if (expected == "FAILED") {
+                val cutoff = reasons.lastOrNull { it?.trim()?.lowercase() in setOf("length", "max_tokens", "output_limit") }
+                assertEquals(cutoff ?: reasons.first(), receipt?.finishReason)
+            }
         }
     }
 }

@@ -52,9 +52,10 @@ internal fun benchmarkFinalRepairKind(test: BenchmarkCase, original: BenchmarkSa
     }
 }
 
-private val benchmarkRejectedRepairFinishes = setOf(
-    "length", "max_tokens", "output_limit", "content_filter", "refusal", "blocked", "safety",
-    "error", "failed", "incomplete", "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
+private val benchmarkRepairCutoffFinishes = setOf("length", "max_tokens", "output_limit")
+private val benchmarkRejectedRepairFinishes = benchmarkRepairCutoffFinishes + setOf(
+    "content_filter", "refusal", "blocked", "safety", "error", "failed", "incomplete",
+    "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
 )
 
 private fun benchmarkRepairFinishAllowed(reason: String?): Boolean =
@@ -151,7 +152,11 @@ internal suspend fun benchmarkRepairFinalAnswer(
                             // usage frame reports a different terminal reason.
                             if (!benchmarkRepairFinishAllowed(event.finishReason)) {
                                 rejected = true
-                                if (rejectedFinish == null) rejectedFinish = event.finishReason
+                                // A later explicit cutoff must not disappear behind an earlier
+                                // rejected but non-cutoff marker in the retained receipt.
+                                if (rejectedFinish == null || event.finishReason?.trim()?.lowercase() in benchmarkRepairCutoffFinishes) {
+                                    rejectedFinish = event.finishReason
+                                }
                             }
                             input.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
                             output.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)

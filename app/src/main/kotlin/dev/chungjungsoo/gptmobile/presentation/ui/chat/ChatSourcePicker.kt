@@ -121,7 +121,7 @@ internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifi
 }
 
 @Composable
-private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modifier = Modifier) {
+internal fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
     val background = when {
         brand == null -> MaterialTheme.colorScheme.primaryContainer
         brand.monochrome -> Color(brand.color)
@@ -133,7 +133,7 @@ private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modif
                 Image(
                     painterResource(brand.icon),
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(7.dp),
+                    modifier = Modifier.fillMaxSize().padding(if (compact) 3.dp else 7.dp),
                     colorFilter = if (brand.monochrome) ColorFilter.tint(if (background.luminance() > 0.5f) Color.Black else Color.White) else null
                 )
             } else {
@@ -141,7 +141,7 @@ private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modif
                     if (engine) Icons.Rounded.Search else Icons.Rounded.Public,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.fillMaxSize().padding(7.dp)
+                    modifier = Modifier.fillMaxSize().padding(if (compact) 3.dp else 7.dp)
                 )
             }
         }
@@ -149,7 +149,7 @@ private fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modif
 }
 
 @Composable
-private fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: () -> Unit) {
+internal fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: () -> Unit) {
     val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     var center by remember { mutableStateOf<Offset?>(null) }

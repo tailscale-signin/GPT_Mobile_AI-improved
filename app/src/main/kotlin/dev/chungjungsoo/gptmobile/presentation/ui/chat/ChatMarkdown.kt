@@ -142,7 +142,8 @@ private data class MarkdownRenderRequest(
     val wording: CombinedWordingPresentation?,
     val outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
     val githubReferences: GitHubAssistantReferenceContext?,
-    val sharedCacheAllowed: Boolean
+    val sharedCacheAllowed: Boolean,
+    val combinedResponse: Boolean
 )
 
 private data class PreparedChatMarkdown(
@@ -154,6 +155,7 @@ private data class PreparedChatMarkdown(
     val sourceLinkRanges: List<IntRange> = emptyList(),
     val outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
     val renderer: SettledMarkdownRenderer? = null,
+    val featured: List<FeaturedReference> = emptyList(),
     val rendererMayBeShared: Boolean = false
 )
 
@@ -233,7 +235,9 @@ private fun ChatMarkdownContent(
         onDispose { resources.close() }
     }
     val displayMathNonce = remember(contentIdentity) { UUID.randomUUID().toString().replace("-", "") }
-    var attributionSelection by remember(contentIdentity) { mutableStateOf<Pair<String, Set<String>>?>(null) }
+    val structure = LocalStructureProgress.current
+    val showAttribution by remember(structure) { androidx.compose.runtime.derivedStateOf { structure == null || structure.value >= 0.5f } }
+    var attributionSelection by remember(contentIdentity, showAttribution) { mutableStateOf<Pair<String, Set<String>>?>(null) }
     attributionSelection?.let { (passage, owners) ->
         wording?.let { CombinedOriginalSourceDialog(passage, owners, it) { attributionSelection = null } }
     }
@@ -246,7 +250,7 @@ private fun ChatMarkdownContent(
     val privateSession by dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
     val sharedCacheAllowed = !privatePresentation && !privateSession && !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.privateSessionActive
     val latestRequest = rememberUpdatedState(
-        MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed)
+        MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed, structure != null)
     )
     LaunchedEffect(contentIdentity, formattingAttempt) {
         // Finish each in-flight render and retain only the latest pending delta.
@@ -308,7 +312,11 @@ private fun ChatMarkdownContent(
                         // Both parsers share this bounded background queue; live deltas never
                         // populate the shared cache. Font, theme and layout remain current.
                         val renderer = prepareChatMarkdownRenderer(combined, request.streaming, request.sharedCacheAllowed) { renderContext.ensureActive() }
-                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(renderer = renderer, rendererMayBeShared = !request.streaming && request.sharedCacheAllowed)
+                        PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(
+                            renderer = renderer,
+                            featured = if (request.combinedResponse && !request.streaming) featuredReferences(combined, request.content, mapped?.second, request.wording) else emptyList(),
+                            rendererMayBeShared = !request.streaming && request.sharedCacheAllowed
+                        )
                     }
                 }
             }
@@ -340,7 +348,8 @@ private fun ChatMarkdownContent(
     val contentDrawn = contentDrawCallback(rendered.outputTrace, rendered.contentDigest, onContentDrawn)
     val combinedMarkdown = rendered.markdown
     val renderedDigest = rendered.contentDigest
-    val profileIndex = rendered.profileIndex
+    val profileIndex = if (showAttribution) rendered.profileIndex else remember { ProfileSpanIndex(emptyList()) }
+    val featured = if (showAttribution && !privatePresentation) rendered.featured else emptyList()
     SideEffect { interactionOwner.update(renderedDigest) }
     val memoryRanges = rendered.memoryRanges
     val inlineMathByPlaceholder = remember(parsed.inlineMath) {
@@ -354,8 +363,8 @@ private fun ChatMarkdownContent(
             }
             .toMap()
     }
-    val gatewaySource = ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
-    val answerForeground = if (gatewaySource) ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current) else proseColor
+    val gatewaySource = structure == null && ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
+    val answerForeground = if (gatewaySource) ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current) else proseColor.takeIf { showAttribution }
     val normalTextColor = answerForeground ?: MaterialTheme.colorScheme.onSurface
     // One timestamp per arriving chunk, rather than one boxed Long per character.
     val arrivalSegments = remember(contentIdentity) { mutableStateListOf<Pair<Int, Long>>() }
@@ -392,7 +401,7 @@ private fun ChatMarkdownContent(
     val targetBg = SuggestionHighlightManager.HIGHLIGHT_TRANSLUCENT_BG
 
     val sourceLinkRanges = rendered.sourceLinkRanges
-    val annotator = remember(privatePresentation, sourceLinkRanges, memoryRanges, rendered.profileIndex, provenance, wording, answerForeground, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
+    val annotator = remember(privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
         markdownAnnotator { source, child ->
             val text = source.substring(child.startOffset, child.endOffset)
             val hasMath = containsInlineMathPlaceholder(text)
@@ -533,6 +542,8 @@ private fun ChatMarkdownContent(
         fadeClock,
         arrivalSegments,
         profileIndex,
+        featured,
+        structure,
         wording,
         combinedMarkdown,
         interactionOwner,
@@ -542,7 +553,8 @@ private fun ChatMarkdownContent(
         // Read the animation clock only in the graphics layer. A fade tick must not
         // rebuild annotations, reparse Markdown, or measure settled paragraphs.
         fun Modifier.streamFade(startOffset: Int): Modifier = graphicsLayer {
-            alpha = if (hasStreamed.value) streamAlphaAtOffset(startOffset, arrivalSegments, fadeClock.longValue) else 1f
+            val streamAlpha = if (hasStreamed.value) streamAlphaAtOffset(startOffset, arrivalSegments, fadeClock.longValue) else 1f
+            alpha = streamAlpha * (structure?.let { kotlin.math.abs(2f * it.value - 1f) } ?: 1f)
         }
 
         markdownComponents(
@@ -597,6 +609,7 @@ private fun ChatMarkdownContent(
                         }
                     )
                     if (remainingRows > 0) TextButton(onClick = { visibleRows += 12 }) { Text("Show ${minOf(12, remainingRows)} more rows · $remainingRows remaining") }
+                    FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
                     CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
                 }
             },
@@ -712,6 +725,7 @@ private fun ChatMarkdownContent(
                 } else {
                     Column(Modifier.streamFade(model.node.startOffset)) {
                         DefaultParagraph(model.content, model.node, model.typography.paragraph, annotator, plainTextAllowed = plainTextAllowed)
+                        FeaturedSourceBubble(featured, model.node.startOffset, model.node.endOffset)
                         CombinedSharedSourceMarkers(combinedMarkdown, profileIndex.overlapping(model.node.startOffset, model.node.endOffset), wording) { passage, owners -> if (interactionOwner.accepts(renderedDigest)) attributionSelection = passage to owners }
                     }
                 }

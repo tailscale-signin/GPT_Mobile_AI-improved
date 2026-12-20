@@ -569,6 +569,17 @@ private fun ChatScreenContent(
         observedPromptKey = newestPromptKey
         promptTrackingReady = true
     }
+    val combinedChat = chatRoom.conversationMode == ConversationMode.COMBINED
+    var structureEnabled by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
+    val structureProgress = if (combinedChat) {
+        androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (structureEnabled) 1f else 0f,
+            animationSpec = tween(STRUCTURE_DURATION_MS),
+            label = "Combined source structure"
+        )
+    } else {
+        null
+    }
     var inspectedCombinedTurn by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     var inspectedCombinedProfileUid by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(activePlatformUids, inspectedCombinedProfileUid) {
@@ -588,6 +599,7 @@ private fun ChatScreenContent(
                     ?.firstOrNull { it.id == chatViewModel.targetMessageId }
                 val question = groupedMessages.userMessages.getOrNull(turnIndex)
                 if (target != null && question != null && (!target.isCombinedSynthesis() || chatViewModel.searchTarget.sourceUid.isNotBlank())) {
+                    structureEnabled = true
                     inspectedCombinedTurn = chatMessagePairKey(question, turnIndex)
                     inspectedCombinedProfileUid = chatViewModel.searchTarget.sourceUid.takeIf(String::isNotBlank) ?: target.platformType
                 }
@@ -1170,11 +1182,14 @@ private fun ChatScreenContent(
                                     debugSettings = featureSettings,
                                     debugMemorySources = debugMemorySources,
                                     showReasoning = featureSettings.showReasoning,
-                                    combinedMode = chatRoom.conversationMode == ConversationMode.COMBINED,
+                                    combinedMode = combinedChat,
+                                    sourceProgress = structureProgress,
+                                    tabsVisible = structureEnabled,
                                     selectedCombinedProfileUid = inspectedCombinedProfileUid.takeIf {
                                         inspectingCombinedSource && inspectedCombinedTurn == chatMessagePairKey(message, index)
                                     },
                                     onCombinedProfileClick = { uid ->
+                                        if (uid != null) structureEnabled = true
                                         isHoldingEntryCenter = false
                                         isFollowingBottom = false
                                         isModelTabPositionLocked = true
@@ -1603,6 +1618,20 @@ private fun ChatScreenContent(
                         )
                     }
                     ChatInputBox(
+                        outsideAction = if (combinedChat) {
+                            {
+                                SourceStructureButton(structureEnabled) { next ->
+                                    structureEnabled = next
+                                    if (!next) {
+                                        isModelTabPositionLocked = false
+                                        inspectedCombinedTurn = null
+                                        inspectedCombinedProfileUid = null
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         workflowInspectionRuns = if (chatToolConfig.github != null) {
                             activeAgentRuns.values.filter { it.chatId == chatRoom.id }.mapNotNull { agentRunsById[it.runId] }
                         } else {
@@ -1686,51 +1715,53 @@ private fun ChatScreenContent(
                             false
                         }
                         val dockProfiles = combinedVisibleTabs(frozenProfiles, combinedReady)
-                        ChatStartupControlReveal(startup, slide = true) { enabled ->
-                            ChatProfileDock(
-                                enabled = enabled,
-                                profileUids = if (combined) dockProfiles.map { it.uid } else chatViewModel.enabledPlatformsInChat,
-                                combinedProfilesReady = dockProfiles.isNotEmpty(),
-                                names = enabledPlatformLookup.mapValues { it.value.name } + frozenProfiles.associate { it.uid to it.name },
-                                selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { inspectedCombinedTurn == dockKey && dockProfiles.any { it.uid == inspectedCombinedProfileUid } } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
-                                pausedUids = disabledPlatformUids,
-                                generatingUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.GENERATING }.mapTo(hashSetOf()) { it.uid } else chatViewModel.enabledPlatformsInChat.filterIndexed { index, _ -> dockTurn == lastMessageIndex && loadingStates.getOrNull(index) == ChatViewModel.LoadingState.Loading }.toSet(),
-                                combined = combined,
-                                combinedWaiting = combined && dockTurn >= 0 && !combinedReady,
-                                combinedGenerating = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.GENERATING,
-                                onSelect = { uid ->
-                                    isHoldingEntryCenter = false
-                                    isFollowingBottom = false
-                                    isModelTabPositionLocked = true
-                                    if (combined) {
-                                        inspectedCombinedTurn = dockKey.takeIf { uid != null }
-                                        inspectedCombinedProfileUid = uid
-                                    } else if (uid != null && dockTurn >= 0) {
-                                        val index = chatViewModel.enabledPlatformsInChat.indexOf(uid)
-                                        if (index >= 0) chatViewModel.updateChatPlatformIndex(dockTurn, index)
+                        SourceStructureDock(!combined || structureEnabled) {
+                            ChatStartupControlReveal(startup, slide = true) { enabled ->
+                                ChatProfileDock(
+                                    enabled = enabled && (!combined || structureEnabled),
+                                    profileUids = if (combined) dockProfiles.map { it.uid } else chatViewModel.enabledPlatformsInChat,
+                                    combinedProfilesReady = dockProfiles.isNotEmpty(),
+                                    names = enabledPlatformLookup.mapValues { it.value.name } + frozenProfiles.associate { it.uid to it.name },
+                                    selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { inspectedCombinedTurn == dockKey && dockProfiles.any { it.uid == inspectedCombinedProfileUid } } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
+                                    pausedUids = disabledPlatformUids,
+                                    generatingUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.GENERATING }.mapTo(hashSetOf()) { it.uid } else chatViewModel.enabledPlatformsInChat.filterIndexed { index, _ -> dockTurn == lastMessageIndex && loadingStates.getOrNull(index) == ChatViewModel.LoadingState.Loading }.toSet(),
+                                    combined = combined,
+                                    combinedWaiting = combined && dockTurn >= 0 && !combinedReady,
+                                    combinedGenerating = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.GENERATING,
+                                    onSelect = { uid ->
+                                        isHoldingEntryCenter = false
+                                        isFollowingBottom = false
+                                        isModelTabPositionLocked = true
+                                        if (combined) {
+                                            inspectedCombinedTurn = dockKey.takeIf { uid != null }
+                                            inspectedCombinedProfileUid = uid
+                                        } else if (uid != null && dockTurn >= 0) {
+                                            val index = chatViewModel.enabledPlatformsInChat.indexOf(uid)
+                                            if (index >= 0) chatViewModel.updateChatPlatformIndex(dockTurn, index)
+                                        }
+                                    },
+                                    onPause = chatViewModel::togglePlatformDisabled,
+                                    failedUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid } else replies.filter { response -> response.currentRunId?.let(agentRunsById::get)?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) }.mapNotNull { it.platformType }.toSet(),
+                                    responseLabels = frozenProfiles.associate { profile ->
+                                        profile.uid to when {
+                                            profile.message?.content.isNullOrBlank() -> "No response"
+                                            profile.status == CombinedResponseStatus.FAILED -> "Partial answer"
+                                            replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveCombinedSources()?.any { it.platformUid == profile.uid } == true -> "Usable contribution"
+                                            else -> "Response received"
+                                        }
+                                    },
+                                    combinedLabel = replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveTimeline()?.lastOrNull { it.combinedQuality != null }?.combinedQuality?.let { if (it.complete) "Completion checks passed" else "Partial answer" },
+                                    combinedFailed = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.FAILED,
+                                    profileColorIdentities = if (combined) {
+                                        ProfileAttributionPalette.forSelection(
+                                            (chatViewModel.enabledPlatformsInChat + frozenProfiles.map { it.uid }).distinct(),
+                                            featureSettings.profileAttributionColors
+                                        )
+                                    } else {
+                                        emptyMap()
                                     }
-                                },
-                                onPause = chatViewModel::togglePlatformDisabled,
-                                failedUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid } else replies.filter { response -> response.currentRunId?.let(agentRunsById::get)?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) }.mapNotNull { it.platformType }.toSet(),
-                                responseLabels = frozenProfiles.associate { profile ->
-                                    profile.uid to when {
-                                        profile.message?.content.isNullOrBlank() -> "No response"
-                                        profile.status == CombinedResponseStatus.FAILED -> "Partial answer"
-                                        replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveCombinedSources()?.any { it.platformUid == profile.uid } == true -> "Usable contribution"
-                                        else -> "Response received"
-                                    }
-                                },
-                                combinedLabel = replies.firstOrNull { it.isCombinedSynthesis() }?.effectiveTimeline()?.lastOrNull { it.combinedQuality != null }?.combinedQuality?.let { if (it.complete) "Completion checks passed" else "Partial answer" },
-                                combinedFailed = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.FAILED,
-                                profileColorIdentities = if (combined) {
-                                    ProfileAttributionPalette.forSelection(
-                                        (chatViewModel.enabledPlatformsInChat + frozenProfiles.map { it.uid }).distinct(),
-                                        featureSettings.profileAttributionColors
-                                    )
-                                } else {
-                                    emptyMap()
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -2497,6 +2528,8 @@ internal fun ChatMessagePair(
     debugSettings: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     showReasoning: Boolean = true,
     combinedMode: Boolean = false,
+    sourceProgress: androidx.compose.runtime.State<Float>? = null,
+    tabsVisible: Boolean = true,
     selectedCombinedProfileUid: String? = null,
     onCombinedProfileClick: (String?) -> Unit = {},
     smartSuggestionsEnabled: Boolean = true,
@@ -2851,11 +2884,11 @@ internal fun ChatMessagePair(
                 modifier = Modifier
                     .fillMaxWidth()
                     .responseProfileSwipe(
-                        count = if (combinedMode) tabProfiles.size + 1 else enabledPlatformsInChat.size,
+                        count = if (combinedMode) (if (tabsVisible) tabProfiles.size + 1 else 1) else enabledPlatformsInChat.size,
                         selected = if (combinedMode) tabProfiles.indexOfFirst { it.uid == selectedProfile?.uid } + 1 else displayPlatformIndex,
                         select = { next ->
                             if (combinedMode) {
-                                if (tabProfiles.isNotEmpty()) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid)
+                                if (tabsVisible && tabProfiles.isNotEmpty()) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid)
                             } else {
                                 onPlatformClick(messageIndex, next)
                             }
@@ -2987,7 +3020,18 @@ internal fun ChatMessagePair(
                     } + (providerRetryAt?.let { " · ${formatter.format(java.util.Date(it))}" } ?: "")
                     GitHubActivityPreview(preview, latest = true, motion = rememberGitHubProgressMotion(active = true), animateEntry = false)
                 }
-                androidx.compose.runtime.CompositionLocalProvider(LocalGitHubAssistantReferences provides receiptScopedGitHubReferences, LocalTaskWaitKind provides visibleWait?.kind) {
+                val featured = if (sourceProgress != null && !isResponseLoading) {
+                    val origins = if (isSourceResponse) listOfNotNull(selectedSource) else synthesisMessage?.effectiveCombinedSources().orEmpty()
+                    rememberFeaturedSourceIndex(provenanceToolEvents, origins.flatMap { it.evidenceRefs })
+                } else {
+                    FeaturedSourceIndex()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalStructureProgress provides sourceProgress,
+                    LocalFeaturedSources provides featured,
+                    LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
+                    LocalTaskWaitKind provides visibleWait?.kind
+                ) {
                     selectedAssistantMessage?.let { response ->
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageSpeaker(response, assistantContent)
                     }
@@ -3764,6 +3808,7 @@ fun ChatInputBox(
     diagnostics: ComposerInputDiagnostics? = null,
     onPickScanPage: (() -> Unit)? = null,
     composerActions: (@Composable (leadingActions: @Composable () -> Unit, trailingActions: @Composable () -> Unit) -> Unit)? = null,
+    outsideAction: (@Composable () -> Unit)? = null,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
@@ -3938,16 +3983,15 @@ fun ChatInputBox(
             if (selectedAttachments.isNotEmpty()) {
                 FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
             }
-            Surface(
+            ComposerBubble(
+                outsideAction = outsideAction,
                 modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
                     .onGloballyPositioned { overlayAnchor.bounds = it.composerWindowBounds() }
                     .testTag("chat_input_glass"),
                 shape = inputShape,
                 color = inputBackground,
                 contentColor = composerColors.text,
-                tonalElevation = 0.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, inputOutline),
-                shadowElevation = 0.dp
+                border = androidx.compose.foundation.BorderStroke(1.dp, inputOutline)
             ) {
                 Box(
                     Modifier.onFocusChanged {

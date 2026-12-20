@@ -229,6 +229,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return false
             val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return false
             return atomicSubject.matches(subject) &&
+                !AdaptiveIntelligenceController.classify(subject).ambiguous &&
                 !compoundSubject.containsMatchIn(subject) &&
                 listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
         }

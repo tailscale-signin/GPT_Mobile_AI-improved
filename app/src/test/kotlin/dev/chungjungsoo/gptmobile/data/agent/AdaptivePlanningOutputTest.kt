@@ -72,6 +72,28 @@ class AdaptivePlanningOutputTest {
         assertTrue("PRO_RESEARCH_PLAN_SKIPPED" in selfContained.limitReasons)
     }
 
+    @Test fun contextDependentVitalStatusRetainsPlanning() {
+        for (task in listOf(
+            "Is he alive?",
+            "Has she died?",
+            "Did my previous professor die?",
+            "Is that person dead?",
+            "ia he alive?"
+        )) {
+            val accepted = policy(IntelligenceEffort.PRO, task = task)
+            assertFalse(task, IntelligenceExecutionPolicy.atomicLookup(task))
+            assertTrue(task, accepted.planningEnabled)
+            assertFalse(task, "ATOMIC_FACT_PLAN_SKIPPED" in accepted.limitReasons)
+            assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+        }
+        val named = "Is William Shakespeare alive?"
+        assertTrue(IntelligenceExecutionPolicy.atomicLookup(named))
+        val accepted = policy(IntelligenceEffort.PRO, task = named)
+        assertFalse(accepted.planningEnabled)
+        assertTrue("ATOMIC_FACT_PLAN_SKIPPED" in accepted.limitReasons)
+        assertEquals(2, accepted.reviewPasses)
+    }
+
     @Test fun retainedPlansKeepOriginalAllocation() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE
         val fresh = policy(IntelligenceEffort.PRO)

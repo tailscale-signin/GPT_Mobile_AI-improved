@@ -40,6 +40,7 @@ internal fun benchmarkAcceptanceEngineeringDelivery(sample: BenchmarkSample): Bo
     val assessment = benchmarkAcceptanceWorkflowAssessment(sample) ?: return null
     if (assessment.workflowCompleted == false) return false
     if (!benchmarkAcceptanceSuccessfulTransport(sample) || benchmarkAcceptanceOutputCutoff(sample) != false) return null
+    if (!benchmarkRepairFinishAllowed(sample.finishReason)) return null
     val validation = sample.validation ?: return null
     val checks = listOf(validation.factualCorrect, validation.formatCompliant, validation.protocolCompliant)
     return when {

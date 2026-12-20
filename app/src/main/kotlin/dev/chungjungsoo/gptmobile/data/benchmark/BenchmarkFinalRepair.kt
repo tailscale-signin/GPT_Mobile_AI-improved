@@ -58,7 +58,7 @@ private val benchmarkRejectedRepairFinishes = benchmarkRepairCutoffFinishes + se
     "canceled", "cancelled", "tool_calls", "function_call", "tool_use"
 )
 
-private fun benchmarkRepairFinishAllowed(reason: String?): Boolean =
+internal fun benchmarkRepairFinishAllowed(reason: String?): Boolean =
     reason == null || (reason.isNotBlank() && reason.trim().lowercase() !in benchmarkRejectedRepairFinishes)
 
 /** One no-tools remote request, within the original deadline and round allowance. */

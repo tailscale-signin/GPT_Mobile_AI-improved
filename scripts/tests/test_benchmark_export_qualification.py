@@ -2664,6 +2664,22 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertIs(result["runs"]["n"]["checks"]["engineeringStrict"], True)
         self.assertNotEqual("MET", result["benchmarkTargetStatus"])
 
+    def test_original_workflow_delivery_rejects_explicit_final_failure(self):
+        for finish in ("blocked", "REFUSAL", " content_filter ", "error", "failed", "incomplete",
+                       "canceled", "cancelled", "tool_calls", "function_call", "tool_use", "safety"):
+            with self.subTest(finish=finish):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                original_outcome = sample["outcome"]
+                sample["finishReason"] = finish
+                self.assertIsNone(qualification.terminal_workflow_delivery(sample))
+                self.assertIs(qualification.first_pass_workflow_evidence(sample), True)
+                self.assertEqual(original_outcome, sample["outcome"])
+        sample["finishReason"] = "stop"
+        sample["rounds"] = [{"finishReason": "tool_calls"}, {"finishReason": "stop"}]
+        self.assertIs(qualification.terminal_workflow_delivery(sample), True)
+
     def test_malformed_workflow_receipts_withhold_qualification_without_crashing(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for field, value, check in (

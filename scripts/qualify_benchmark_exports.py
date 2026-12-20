@@ -843,7 +843,8 @@ def terminal_workflow_delivery(sample):
         return None
     if completed is False:
         return False
-    if not successful_transport_status_consistent(sample) or output_cutoff_observation(sample) is not False:
+    if (not successful_transport_status_consistent(sample) or output_cutoff_observation(sample) is not False
+            or not repair_finish_allowed(sample.get("finishReason"))):
         return None
     if not isinstance(validation, dict):
         return None

@@ -144,6 +144,13 @@ class BenchmarkOutcomePresentationTest {
         val stop = BenchmarkRoundMetrics(1, 20, 10, false, "stop", true)
         val invalidSamples = listOf(
             sample.copy(finishReason = "length"),
+            sample.copy(finishReason = "blocked"),
+            sample.copy(finishReason = "REFUSAL"),
+            sample.copy(finishReason = " content_filter "),
+            sample.copy(finishReason = "error"),
+            sample.copy(finishReason = "incomplete"),
+            sample.copy(finishReason = "canceled"),
+            sample.copy(finishReason = "tool_calls"),
             sample.copy(finishReason = " "),
             sample.copy(answerTruncated = true),
             sample.copy(rounds = listOf(cutoff, stop), finishReason = "stop"),
@@ -154,6 +161,8 @@ class BenchmarkOutcomePresentationTest {
         )
         assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample))
         assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample.copy(rounds = listOf(stop))))
+        val toolRound = cutoff.copy(finishReason = "tool_calls")
+        assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample.copy(rounds = listOf(toolRound, stop), finishReason = "stop")))
         for (invalid in invalidSamples) {
             assertNull(benchmarkAcceptanceEngineeringDelivery(invalid))
             val evidence = benchmarkIndependentOutcomeEvidence(listOf(invalid))

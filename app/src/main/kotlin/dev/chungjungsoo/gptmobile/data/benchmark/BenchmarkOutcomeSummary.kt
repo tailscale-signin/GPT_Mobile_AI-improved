@@ -210,6 +210,7 @@ internal fun benchmarkVerifiedWorkflowAnswer(sample: BenchmarkSample): Boolean? 
         workflow == false -> false
         workflow != true || validation == null -> null
         !benchmarkAcceptanceSuccessfulTransport(sample) || benchmarkAcceptanceOutputCutoff(sample) != false -> null
+        !benchmarkRepairFinishAllowed(sample.finishReason) -> null
         validation.factualCorrect == false || validation.formatCompliant == false || validation.protocolCompliant == false -> false
         validation.factualCorrect == true && validation.formatCompliant == true && validation.protocolCompliant == true -> true
         else -> null

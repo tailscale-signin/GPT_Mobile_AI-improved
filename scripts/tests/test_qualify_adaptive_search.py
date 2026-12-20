@@ -335,6 +335,52 @@ class AdaptiveQualificationTest(unittest.TestCase):
         receipt['outputTarget'] = previous
         self.assertTrue(self.assess()['passed'])
 
+    def test_cold_trial_cannot_claim_a_cached_application_answer(self):
+        receipt = self.event('PRO', 'direct')['searchEffort']
+        visible = self.event('PRO', 'direct', 'FIRST_VISIBLE_TEXT')
+        receipt['answeredFromCache'] = True
+        visible['outputOrigin'] = 'APPLICATION_REPORT'
+        report = self.assess()
+        self.assertIn('unexpected_cached_cold_answer', report['violations'])
+        self.assertEqual(29, report['ip39']['cold']['PRO']['direct']['completed'])
+        receipt['answeredFromCache'] = False
+        visible['outputOrigin'] = 'MODEL_TEXT'
+        self.assertTrue(self.assess()['passed'])
+
+    def test_warm_model_answer_requires_actual_provider_receipts(self):
+        receipt = self.event('PRO', 'lookup', warm=True)['searchEffort']
+        for field, value in (('providerRequestEffort', 'FAST'),
+                             ('acceptedWorkingContext', 1),
+                             ('acceptedOutput', 0),
+                             ('generalToolLimit', None),
+                             ('answeredFromCache', 'false')):
+            with self.subTest(field=field):
+                previous = receipt.get(field)
+                receipt[field] = value
+                report = self.assess()
+                expected = ('invalid_cached_answer_receipt' if field == 'answeredFromCache'
+                            else 'warm_provider_receipt_missing_or_mismatched')
+                self.assertIn(expected, report['violations'])
+                cell = report['ip39']['warmLookup']['PRO']
+                self.assertEqual(29, cell['completed'])
+                self.assertEqual(1, cell['measuredFailures'])
+                if previous is None:
+                    del receipt[field]
+                else:
+                    receipt[field] = previous
+        self.assertTrue(self.assess()['passed'])
+
+    def test_warm_application_answer_does_not_invent_a_provider_request(self):
+        receipt = self.event('PRO', 'lookup', warm=True)['searchEffort']
+        receipt['answeredFromCache'] = True
+        for field in ('providerRequestEffort', 'acceptedWorkingContext',
+                      'acceptedOutput', 'generalToolLimit'):
+            del receipt[field]
+        self.event('PRO', 'lookup', 'FIRST_VISIBLE_TEXT', warm=True)['outputOrigin'] = 'APPLICATION_REPORT'
+        report = self.assess()
+        self.assertTrue(report['passed'], report['violations'])
+        self.assertEqual(30, report['ip39']['warmLookup']['PRO']['completed'])
+
     def test_dispatch_and_policy_gates(self):
         self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
         self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096

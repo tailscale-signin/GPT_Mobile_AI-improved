@@ -212,7 +212,10 @@ def assess(manifest, events):
         begin, finish = start.get('monotonicNanos'), end.get('monotonicNanos')
         if not whole(begin) or not whole(finish) or finish < begin:
             raise ValueError("Missing or reversed duration")
-        origin = 'APPLICATION_REPORT' if actual.get('answeredFromCache') else 'MODEL_TEXT'
+        cached_answer = actual.get('answeredFromCache', False)
+        if type(cached_answer) is not bool:
+            errors.append('invalid_cached_answer_receipt')
+        origin = 'APPLICATION_REPORT' if cached_answer is True else 'MODEL_TEXT'
         draws = [e for e in group if e.get('kind') == 'FIRST_VISIBLE_TEXT' and e.get('measured') is True
                       and e.get('outputOrigin') == origin and e.get('fence') == end.get('fence')
                       and end.get('fence') is not None and whole(e.get('monotonicNanos'))
@@ -261,6 +264,8 @@ def assess(manifest, events):
             last = max(last, settled)
             if actual.get('acceptedWorkingContext') != row.get('contextLimit'):
                 errors.append('context_disagreement')
+            if actual.get('answeredFromCache') is True:
+                errors.append('unexpected_cached_cold_answer')
             if success and (actual.get('providerRequestEffort') != level
                             or not whole(actual.get('acceptedOutput')) or not actual['acceptedOutput']
                             or not whole(actual.get('generalToolLimit'))):
@@ -296,6 +301,12 @@ def assess(manifest, events):
                     warm_review_errors.add('incorrect_warm_response')
                 warm_errors_before = len(errors)
                 reused, delivered, warm_duration, when, warm_settled = read(row.get('reuseRunId'), level)
+                if delivered and reused.get('answeredFromCache') is not True and (
+                        reused.get('providerRequestEffort') != level
+                        or reused.get('acceptedWorkingContext') != row.get('contextLimit')
+                        or not whole(reused.get('acceptedOutput')) or not reused['acceptedOutput']
+                        or not whole(reused.get('generalToolLimit'))):
+                    errors.append('warm_provider_receipt_missing_or_mismatched')
                 warm_sources = (reused.get('evidence') or {}).get('sourceCount')
                 # An engine-cache hit does not prove that page acquisition was avoided.
                 # Keep the same permission and require a typed positive source count.

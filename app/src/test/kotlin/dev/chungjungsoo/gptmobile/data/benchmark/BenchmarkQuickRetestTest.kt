@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 import dev.chungjungsoo.gptmobile.data.localruntime.GenerationConfigReceipt
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeCleanupReceipt
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
+import dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteEvidence
+import dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteStatus
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -586,7 +588,12 @@ class BenchmarkQuickRetestTest {
             invocationIds = listOf(invocation),
             rounds = listOf(
                 BenchmarkRoundMetrics(
-                    1, 10, 10, false, "stop", true,
+                    1,
+                    10,
+                    10,
+                    false,
+                    "stop",
+                    true,
                     reportedModelIds = listOfNotNull(model),
                     providerTimingObservations = listOfNotNull(timing)
                 )

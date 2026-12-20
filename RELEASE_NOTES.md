@@ -1,5 +1,11 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 20 · Interrupted delivery and tool ownership
+
+Disclose the five exact Android source and regression paths for bounded interrupted reply delivery, local-owner startup restoration and cross-exchange tool result ownership.
+
+The December 20 interrupted-reply and tool ownership paths are scoped candidate changes only. Full integrated Android tests, current architecture replay, physical-device recovery and signed publication remain unqualified.
+
 ## December 20 · Privacy Mode and Temporary Chat
 
 - Choose Privacy Mode above Send at the bottom right. Privacy Options groups common switches and keeps provider details inside an expandable section. A saved private conversation stays locked when you change defaults or switch profiles.

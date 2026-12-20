@@ -98,6 +98,80 @@ class GitHubAdaptiveReviewTest {
         }
     }
 
+    /**
+     * E20-120. Both arms receive the same two PR observations and one remaining
+     * comparison slot. The fixed sequence is list, metadata, patches. The
+     * production planner selects the third read in the other arm. The same
+     * planner assesses both outcomes without funding another acquisition.
+     * Byte counts simulate the local transport limit, not elapsed time.
+     */
+    @Test fun sequentialControlAndPlannerShareTheSameComparisonBudget() {
+        val cap = 4 * 1024 * 1024
+        data class Case(val name: String, val inventoryBytes: Int, val patchBytes: Int, val valid: Boolean = true)
+        data class Score(val verified: Int, val sizeRejections: Int)
+        val cases = listOf(
+            Case("small", 512, 512),
+            Case("at-limit", 512, cap - 512),
+            Case("patch-one-over", 512, cap - 511),
+            Case("oversized-patches", 512, cap * 2),
+            Case("oversized-inventory", cap + 1, 512),
+            Case("wrong-head", 512, 512, false),
+            Case("partial-tree", 512, 512, false),
+            Case("access-denied", 512, 512, false)
+        )
+        fun measure(sequential: Boolean): Score {
+            var verified = 0
+            var rejections = 0
+            for (case in cases) {
+                val rows = origin()
+                fun plan(acquire: Boolean) = requireNotNull(GitHubReviewComparison.plan(task, tools, rows, acquireSource = acquire, nowMillis = 1000L))
+                val request = if (sequential) {
+                    args(true)
+                } else {
+                    val read = plan(true).nextCalls.single()
+                    assertEquals("github_context", read.name)
+                    read.arguments
+                }
+                val patches = request["include_patches"] == JsonPrimitive(true)
+                assertEquals(args(patches), request)
+                val oversized = case.inventoryBytes + (if (patches) case.patchBytes else 0) > cap
+                rows["comparison"] = when {
+                    oversized -> {
+                        rejections++
+                        failure(patches)
+                    }
+                    case.name == "access-denied" -> JsonObject(failure(patches) + json("""{"error_code":"AUTH_REQUIRED","result":{}}"""))
+                    else -> {
+                        val revision = if (case.name == "wrong-head") base else head
+                        val complete = case.name != "partial-tree"
+                        val response = json(
+                            """{"base_sha":"$installed","head_sha":"$revision","files":[{"filename":"app/Review.kt","status":"modified"}],
+                            "files_total":1,"tree_complete":$complete,"file_inventory_complete":$complete,"has_more":false}"""
+                        )
+                        row("comparison", "github_context", request, response)
+                    }
+                }
+                val checkpoint = plan(false).checkpoint
+                val accepted = checkpoint["comparison_verified"] == JsonPrimitive(true)
+                assertEquals(case.name, case.valid && !oversized, accepted)
+                if (accepted) {
+                    assertEquals(JsonPrimitive(installed), checkpoint["base_sha"])
+                    assertEquals(JsonPrimitive(head), checkpoint["head_sha"])
+                    verified++
+                }
+                for (key in listOf("whole_pr_inventory_verified", "whole_pr_review_verified", "source_review_verified")) {
+                    assertFalse(case.name + " " + key, checkpoint[key] == JsonPrimitive(true))
+                }
+            }
+            return Score(verified, rejections)
+        }
+        val control = measure(sequential = true)
+        val planner = measure(sequential = false)
+        assertEquals(Score(2, 3), control)
+        assertEquals(if (GitHubAdaptiveReview.enabled) Score(4, 1) else control, planner)
+        println("E20-120 cases=${cases.size} callsPerArm=${cases.size * 3} adaptive=${GitHubAdaptiveReview.enabled} sequential=$control planner=$planner")
+    }
+
     @Test fun onlyGrowingPinnedTreeReadsMayContinueAndWavesAreFinite() {
         val pair = GitHubAdaptiveReview.PairScope(repository, "accepted", "", installed, head)
         fun page(n: Int, status: String = "IN_PROGRESS") = row(

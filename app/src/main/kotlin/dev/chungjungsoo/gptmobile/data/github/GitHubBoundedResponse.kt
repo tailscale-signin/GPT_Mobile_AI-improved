@@ -37,7 +37,7 @@ internal data class GitHubBoundedResponse(val status: HttpStatusCode, val header
 internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (HttpStatusCode) -> Unit)? = null, block: HttpRequestBuilder.() -> Unit): GitHubBoundedResponse =
     prepareRequest(url, block).execute { response ->
         onStatus?.invoke(response.status)
-        val limit = 4 * 1024 * 1024
+        val limit = GITHUB_INSPECTION_BYTES
         if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge()
         val output = ByteArrayOutputStream()
         val channel = response.bodyAsChannel()

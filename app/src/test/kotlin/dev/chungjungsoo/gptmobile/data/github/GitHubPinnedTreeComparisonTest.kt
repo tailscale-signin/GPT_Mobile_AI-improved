@@ -51,12 +51,12 @@ class GitHubPinnedTreeComparisonTest {
         put("tree", buildJsonObject { put("sha", tree) })
     }
 
-    private fun session(enabled: Boolean = true, fetch: suspend (String) -> JsonElement): GitHubRepositorySession = GitHubRepositorySession(
+    private fun session(enabled: Boolean = true, store: GitHubRepositoryStateStore = GitHubRepositoryStateStore(), task: String = "task", fetch: suspend (String) -> JsonElement): GitHubRepositorySession = GitHubRepositorySession(
         "account",
         "connection",
         "conversation",
-        "task",
-        GitHubRepositoryStateStore(),
+        task,
+        store,
         request = { path ->
             when (path) {
                 "$root/git/commits/$base" -> commit(base, left)
@@ -91,6 +91,71 @@ class GitHubPinnedTreeComparisonTest {
         assertEquals(JsonPrimitive("GITHUB_RESPONSE_TOO_LARGE"), second["patches_unavailable_reason"])
         assertEquals(JsonPrimitive(true), second["tree_complete"])
         assertEquals(JsonPrimitive("UNAVAILABLE"), second.getValue("files").jsonArray.single().jsonObject["patch_state"])
+    }
+
+    @Test fun adjacentTasksSkipOnlyTheFailedBulkPatchAndStillPinBothRevisions() = runTest {
+        val store = GitHubRepositoryStateStore()
+        var attempts = 0
+        suspend fun run(task: String, memory: GitHubRepositoryStateStore): JsonObject {
+            val session = session(store = memory, task = task) { path ->
+                when (path) {
+                    "$root/git/trees/$left?recursive=1" -> tree(left, emptyList())
+                    "$root/git/trees/$right?recursive=1" -> tree(right, listOf(entry("A.kt", id(1))))
+                    "$root/compare/$base...$head?per_page=1&page=1" -> {
+                        attempts++
+                        throw GitHubResponseTooLarge()
+                    }
+                    else -> error(path)
+                }
+            }
+            return session.execute("changed_since", "owner", "repo", args).jsonObject
+        }
+        assertEquals(JsonPrimitive("GITHUB_RESPONSE_TOO_LARGE"), run("first", store)["patches_unavailable_reason"])
+        val second = run("second", store)
+        assertEquals(1, attempts)
+        assertEquals(JsonPrimitive("PRIOR_PATCH_SIZE_REJECTION"), second["patches_unavailable_reason"])
+        assertEquals(JsonPrimitive(1), second["files_total"])
+        assertEquals(JsonPrimitive(base), second["base_sha"])
+        assertEquals(JsonPrimitive(head), second["head_sha"])
+        assertEquals(JsonPrimitive("UNAVAILABLE"), second.getValue("files").jsonArray.single().jsonObject["patch_state"])
+        run("separate", GitHubRepositoryStateStore())
+        assertEquals(2, attempts)
+    }
+
+    @Test fun bulkRejectionIsTemporaryAndScopedToAnExactPairAndPrincipal() {
+        var nanos = 1L
+        val policy = GitHubComparisonPreflight { nanos }
+        fun key(account: String = "a", connection: String = "c", conversation: String = "chat", repo: String = "Owner/Repo", from: String = base, to: String = head) =
+            policy.identity(account, connection, conversation, repo, from, to)
+        policy.rejected(key())
+        assertTrue(policy.recentlyRejected(key(repo = "owner/repo")))
+        for (other in listOf(key(account = ""), key(account = "b"), key(connection = "d"), key(conversation = "different"), key(repo = "other/repo"), key(from = left), key(to = right))) {
+            assertFalse(policy.recentlyRejected(other))
+        }
+        nanos += GitHubComparisonPreflight.TTL_NANOS
+        assertFalse(policy.recentlyRejected(key()))
+        policy.rejected(key())
+        nanos = 0
+        assertFalse(policy.recentlyRejected(key()))
+    }
+
+    @Test fun patchPreflightDifferentiatesTheFileCeilingFromEstimatedBytes() = runTest {
+        for ((count, bytes, reason) in listOf(Triple(301, 1L, "COMPARE_FILE_LIMIT"), Triple(2, 2097152L, "PATCH_SIZE_ESTIMATE"), Triple(1, Long.MAX_VALUE, "PATCH_SIZE_ESTIMATE"))) {
+            val session = session { path ->
+                when (path) {
+                    "$root/git/trees/$left?recursive=1" -> tree(left, emptyList())
+                    "$root/git/trees/$right?recursive=1" -> tree(right, (1..count).map { JsonObject(entry("$it.kt", id(it)) + ("size" to JsonPrimitive(bytes))) })
+                    else -> error("Unbounded compare requested despite known risk, $path")
+                }
+            }
+            val result = session.execute("changed_since", "owner", "repo", args).jsonObject
+            assertEquals(JsonPrimitive(reason), result["patches_unavailable_reason"])
+            assertEquals(JsonPrimitive(count), result["files_total"])
+            assertEquals(JsonPrimitive(true), result["tree_complete"])
+        }
+        val sample = mapOf("one" to buildJsonObject { put("size", GITHUB_INSPECTION_BYTES - 1) })
+        assertEquals(null, GitHubComparisonPreflight.bulkPatchRisk(listOf("one"), sample, emptyMap()))
+        assertEquals(null, GitHubComparisonPreflight.bulkPatchRisk((1..300).map { it.toString() }, emptyMap(), emptyMap()))
     }
 
     @Test fun pairedWalkSkipsUnchangedSubtreesAndResumesBeforeAnyLargeRequest() = runTest {

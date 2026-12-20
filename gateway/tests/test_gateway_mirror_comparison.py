@@ -92,6 +92,8 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual('src/p0000.txt', result['files'][0]['filename'])
         last = self.compare(self.ancestor, head, offset=8100, expected_manifest=result['manifest_sha256'])
         self.assertEqual(50, len(last['files']))
+        self.assertEqual(result['directory_summary'], last['directory_summary'])
+        self.assertEqual(8150, last['directory_summary']['entries'][0]['added'])
         self.assertEqual('src/p8149.txt', last['files'][-1]['filename'])
         self.assertIsNone(last['next_offset'])
         self.assertEqual(result['manifest_sha256'], last['manifest_sha256'])
@@ -102,6 +104,24 @@ class MirrorTests(unittest.TestCase):
             self.compare(self.ancestor, head, offset=100)
         with self.assertRaisesRegex(ValueError, 'bounded tree'):
             self.compare(self.ancestor, head, prefix='src', detail='tree')
+
+    def test_directory_rollup_respects_filters_and_discloses_omissions(self):
+        before = self.commit({'old/file.txt': self.a, 'deleted': self.b}, self.ancestor)
+        head = self.commit({'new/file.txt': self.a, 'build/skip': self.blob(b'compiled output')}, before)
+        summary = self.compare(before, head, scope='exclude_generated', limit=1)['directory_summary']
+        self.assertEqual(2, summary['directories'])
+        self.assertEqual(0, summary['omitted_directories'])
+        self.assertEqual(1, summary['entries'][0]['deleted'])
+        self.assertEqual('new', summary['entries'][1]['directory'])
+        self.assertEqual(1, summary['entries'][1]['renamed'])
+        larger = self.commit({f'p{i}/readme': self.b for i in range(37)}, head)
+        result = self.compare(head, larger, limit=1)
+        summary = result['directory_summary']
+        self.assertEqual(24, len(summary['entries']))
+        self.assertEqual(summary['directories'] - 24, summary['omitted_directories'])
+        self.assertEqual(result['files_total'], sum(r['files'] for r in summary['entries']) + summary['omitted_files'])
+        empty = self.compare(head, head)['directory_summary']
+        self.assertEqual((0, []), (empty['directories'], empty['entries']))
 
     def test_diverged_histories_direct_and_pr_modes_and_tree_and_patch(self):
         base = self.commit({'seed': self.a, 'base-only': self.b}, self.ancestor)
@@ -156,6 +176,75 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual(('lfs_pointer', 4500000, False), (large['kind'], large['lfs_bytes'], large['downloaded']))
         self.assertEqual(1, self.compare(base, head, scope='generated')['files_total'])
         self.assertEqual(4, self.compare(base, head, scope='exclude_generated')['files_total'])
+
+    def test_patch_omissions_are_decided_before_git_patch_even_for_deleted_binary(self):
+        raw = self.blob(b'text header\n' + b'x' * 9000 + b'\x00private payload')
+        base = self.commit({'removed.txt': raw, 'changed.txt': raw}, self.ancestor)
+        head = self.commit({
+            'changed.txt': self.b,
+            'binary.txt': self.blob(b'\0secret'),
+            'unreadable': self.blob(b'\xff\xfe'),
+            'large.txt': self.blob(b'x' * (comparison.MAX_DETAIL + 1)),
+            'pointer': self.blob(b'version https://git-lfs.github.com/spec/v1\r\next-0-test sha256:abc\r\n'
+                                 b'oid sha256:' + b'4' * 64 + b'\r\nsize 900000\r\n'),
+        }, base)
+        with patch.object(comparison, 'run_bounded', wraps=comparison.run_bounded) as command:
+            for path, reason in [('binary.txt', 'binary'), ('removed.txt', 'binary'), ('changed.txt', 'binary'),
+                                 ('pointer', 'lfs_pointer'), ('large.txt', 'size_limit'), ('unreadable', 'non_utf8')]:
+                with self.subTest(path=path):
+                    result = self.compare(base, head, prefix=path, detail='patch')
+                    self.assertEqual(reason, result['detail_omitted'])
+                    self.assertFalse(result['detail_complete'])
+                    self.assertNotIn('content', result)
+                    self.assertNotIn('detail_sha256', result)
+                    self.assertTrue(result['inventory_complete'])
+                    if reason == 'binary':
+                        self.assertTrue(any(result['files'][0].get(side, {}).get('binary') for side in ('before', 'after')))
+                    if reason == 'lfs_pointer':
+                        self.assertFalse(result['files'][0]['after']['downloaded'])
+                    if reason == 'size_limit':
+                        self.assertIsNone(result['files'][0]['after']['binary'])
+        self.assertFalse(any('--patch' in call.args[0] for call in command.call_args_list))
+
+    def test_generated_rename_and_suffix_require_recorded_scope_before_patch(self):
+        base = self.commit({'Build/artifact': self.a}, self.ancestor)
+        head = self.commit({'source.txt': self.a, 'a.min.js': self.b, 'buildable/manual.js': self.blob(b'ordinary')}, base)
+        with patch.object(comparison, 'run_bounded', wraps=comparison.run_bounded) as command:
+            result = self.compare(base, head, detail='patch')
+        self.assertFalse(any('--patch' in call.args[0] for call in command.call_args_list))
+        self.assertEqual('generated_requires_explicit_scope', result['detail_omitted'])
+        self.assertEqual(2, result['scope_record']['generated_count'])
+        self.assertEqual(0, result['scope_record']['generated_excluded'])
+        self.assertEqual(3, result['files_total'])
+        generated = self.compare(base, head, scope='generated', detail='patch')
+        self.assertEqual(['a.min.js', 'source.txt'], [r['filename'] for r in generated['files']])
+        self.assertIn('+unrelated content', generated['content'])
+        source = self.compare(base, head, scope='exclude_generated', detail='patch')
+        self.assertEqual(2, source['scope_record']['generated_excluded'])
+        self.assertEqual(1, source['files_total'])
+        self.assertIn('+ordinary', source['content'])
+        self.assertFalse(source['full_pr_scope'])
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            self.compare(base, head, scope='generated', expected_manifest=source['manifest_sha256'])
+
+    def test_probe_and_detail_budgets_keep_inventory_usable(self):
+        files = {f'file-{i:02}': self.blob(bytes([65 + i]) * comparison.MAX_DETAIL) for i in range(18)}
+        head = self.commit({'seed': self.a, **files}, self.ancestor)
+        first = self.compare(self.ancestor, head, detail='patch')
+        self.assertEqual('detail_limit', first['detail_omitted'])
+        self.assertNotIn('content', first)
+        self.assertEqual(18, first['files_total'])
+        self.assertGreater(first['next_offset'], 0)
+        last = self.compare(self.ancestor, head, offset=first['next_offset'], expected_manifest=first['manifest_sha256'])
+        self.assertEqual(sorted(files), [row['filename'] for row in first['files'] + last['files']])
+        self.assertIsNone(last['next_offset'])
+
+    def test_detail_cannot_expand_a_deleted_path_into_excluded_descendants(self):
+        head = self.commit({'seed/build/data': self.b}, self.ancestor)
+        result = self.compare(self.ancestor, head, scope='exclude_generated', detail='patch')
+        self.assertEqual(['seed'], [row['filename'] for row in result['files']])
+        self.assertEqual('ambiguous_paths', result['detail_omitted'])
+        self.assertNotIn('content', result)
 
     def test_unavailable_unpinned_mismatched_and_missing_objects_cannot_succeed(self):
         head = self.commit({'seed': self.b}, self.ancestor)

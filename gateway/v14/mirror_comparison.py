@@ -29,7 +29,34 @@ RAW = re.compile(r':([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) (\S+)')
 MODES = {'000000': 'absent', '100644': 'file', '100755': 'executable', '120000': 'symlink', '160000': 'submodule'}
 MAX_FILES = 100_000
 MAX_BYTES = 64 * 1024 * 1024
-GENERATED_DIRS = frozenset({'build', 'dist', 'generated', 'node_modules', '.gradle', 'out'})
+MAX_DETAIL = 64 * 1024
+MAX_PAGE_PROBE = 1024 * 1024
+MAX_PAGE_BYTES = 128 * 1024
+GENERATED_DIRS = frozenset({'build', 'dist', 'generated', 'node_modules', '.gradle', 'out', '__pycache__'})
+GENERATED_SUFFIX = re.compile(r'(?:\.generated\.[a-z0-9]+|\.g\.cs|\.min\.(?:js|css)|\.pb\.go|_pb2\.py|\.pyc)$')
+LFS_POINTER = re.compile(
+    rb'version https://(?:git-lfs|hawser)\.github\.com/spec/v1\r?\n'
+    rb'(?:ext-[0-9]+-[A-Za-z0-9_.-]+ [^\r\n]+\r?\n)*'
+    rb'oid sha256:([0-9a-f]{64})\r?\nsize ([0-9]{1,19})(?:\r?\n)?')
+
+
+def generated_path(path):
+    parts = path.casefold().split('/')
+    return bool(GENERATED_DIRS.intersection(parts[:-1]) or GENERATED_SUFFIX.search(parts[-1]))
+
+
+def inspect_blob(entry, data):
+    """Classify only local Git bytes. Never evaluate .gitattributes, filters or LFS URLs."""
+    pointer = LFS_POINTER.fullmatch(data) if len(data) <= 1024 and entry['kind'] != 'symlink' else None
+    if pointer:
+        entry.update(kind='lfs_pointer', lfs_sha256=pointer[1].decode(), lfs_bytes=int(pointer[2]), downloaded=False)
+        return
+    entry['binary'] = b'\0' in data
+    if not entry['binary']:
+        try:
+            data.decode('utf-8')
+        except UnicodeDecodeError:
+            entry.update(binary=None, inspection='non_utf8')
 
 
 def enabled():
@@ -79,7 +106,7 @@ class Index:
             CREATE INDEX pairs ON paths(old_sha,new_sha);
             CREATE TABLE blobs(sha TEXT PRIMARY KEY, size INTEGER);
         ''')
-        self.total = self.selected = self.checked = 0
+        self.total = self.selected = self.checked = self.generated = 0
 
     def stream(self, git, args, raw):
         status = None
@@ -108,7 +135,8 @@ class Index:
                 self.total += 1
                 if self.total > MAX_FILES:
                     raise ValueError('Inventory file limit exceeded')
-                generated = any(GENERATED_DIRS.intersection(path.split('/')[:-1]) for path in fields)
+                generated = any(map(generated_path, fields))
+                self.generated += int(generated)
                 include = self.scope == 'all' or generated == (self.scope == 'generated')
                 self.selected += int(include)
                 self.db.execute('INSERT INTO paths VALUES(?,?,?,?,?,?,NULL,NULL,NULL,NULL)',
@@ -155,10 +183,44 @@ class Index:
         if self.db.execute('SELECT 1 FROM blobs WHERE size IS NULL LIMIT 1').fetchone():
             raise ValueError('Incomplete object verification')
 
+    def directories(self):
+        """Roll up the selected inventory, never just this response page.
+
+        Count each rename/copy once at its destination. The empty directory is
+        the repository root. SQLite can spill grouping and sorting to disk.
+        """
+        if self.checked != self.total:
+            raise ValueError('Directory counts require both inventories')
+        self.db.create_function('parent_dir', 1, lambda path: path.rpartition('/')[0])
+        rows = self.db.execute("""
+            SELECT parent_dir(name) AS parent, count(*) AS n,
+                   sum(status='A'), sum(status='M'), sum(status='D'),
+                   sum(substr(status,1,1)='R'), sum(substr(status,1,1)='C'), sum(status='T')
+            FROM paths WHERE selected IS NOT NULL GROUP BY parent ORDER BY n DESC, parent
+        """)
+        top, total, directories, omitted, budget = [], 0, 0, 0, 8192
+        for parent, count, added, modified, deleted, renamed, copied, changed_type in rows:
+            total += count
+            directories += 1
+            if count != added + modified + deleted + renamed + copied + changed_type:
+                raise ValueError('Unclassified inventory status')
+            row = dict(directory=parent, files=count, added=added, modified=modified,
+                       deleted=deleted, renamed=renamed, copied=copied, type_changed=changed_type)
+            size = len(json.dumps(row))
+            if len(top) >= 24 or size > budget:
+                omitted += count
+                continue
+            budget -= size
+            top.append(row)
+        if total != self.selected:
+            raise ValueError('Directory inventory mismatch')
+        return dict(group_by='destination_parent', directories=directories, entries=top,
+                    omitted_directories=directories - len(top), omitted_files=omitted)
+
     def page(self, git, offset, limit):
         if offset > self.selected:
             raise ValueError('Invalid offset')
-        rows, candidates, used = [], {}, 0
+        rows, candidates, used, probe = [], {}, 0, 0
         for status, name, previous, generated, old_mode, new_mode, old_sha, new_sha in self.db.execute(
                 '''SELECT status,name,previous,generated,old_mode,new_mode,old_sha,new_sha FROM paths
                    WHERE selected>? ORDER BY selected LIMIT ?''', (offset, limit)):
@@ -171,32 +233,81 @@ class Index:
                 entry = row[key] = dict(mode=mode, sha=sha, kind=MODES[mode])
                 if mode != '160000':
                     entry['bytes'] = self.db.execute('SELECT size FROM blobs WHERE sha=?', (sha,)).fetchone()[0]
-                    if mode != '120000' and 100 <= entry['bytes'] <= 1024:
-                        candidates.setdefault(sha, []).append(entry)
-            size = len(json.dumps(row))
-            if rows and used + size > 128 * 1024:
+                    if entry['bytes'] > MAX_DETAIL:
+                        entry.update(binary=None, inspection='size_limit')
+            # Cap bytes read across distinct blobs before starting a batch. Stop at
+            # a row boundary so the next offset never skips an uninspected file.
+            entries = [row[key] for key in ('before', 'after') if key in row
+                       and row[key].get('bytes', MAX_DETAIL + 1) <= MAX_DETAIL]
+            extra = sum({entry['sha']: entry['bytes'] + 64 for entry in entries
+                         if entry['sha'] not in candidates}.values())
+            size = len(json.dumps(row)) + 512  # Reserve space for both pointer records.
+            if rows and (used + size > MAX_PAGE_BYTES or probe + extra > MAX_PAGE_PROBE):
                 break
             used += size
+            probe += extra
+            for entry in entries:
+                candidates.setdefault(entry['sha'], []).append(entry)
             rows.append(row)
         if candidates:
             with tempfile.TemporaryFile() as inputs:
                 inputs.write(''.join(sha + '\n' for sha in candidates).encode('ascii'))
                 inputs.seek(0)
                 data = io.BytesIO()
-                git(['cat-file', '--batch'], stdin=inputs, destination=data, maximum=256 * 1024)
+                git(['cat-file', '--batch'], stdin=inputs, destination=data, maximum=probe)
             data.seek(0)
             for sha, entries in candidates.items():
                 size = entries[0]['bytes']
                 if data.readline() != f'{sha} blob {size}\n'.encode():
-                    raise ValueError('Incomplete pointer inspection')
-                pointer = data.read(size)
-                if data.read(1) != b'\n':
-                    raise ValueError('Incomplete pointer')
-                match = re.fullmatch(rb'version https://git-lfs.github.com/spec/v1\r?\noid sha256:([0-9a-f]{64})\r?\nsize ([0-9]{1,19})\r?\n?', pointer)
-                if match:
-                    for entry in entries:
-                        entry.update(kind='lfs_pointer', lfs_sha256=match[1].decode(), lfs_bytes=int(match[2]), downloaded=False)
+                    raise ValueError('Incomplete blob inspection')
+                content = data.read(size)
+                if len(content) != size or data.read(1) != b'\n':
+                    raise ValueError('Incomplete blob')
+                for entry in entries:
+                    inspect_blob(entry, content)
+            if data.read(1):
+                raise ValueError('Unexpected blob inspection result')
         return rows
+
+
+def file_detail(git, flags, left, head, row, scope, detail):
+    paths = [row['filename']]
+    status = row['status']
+    if 'previous_filename' in row:
+        paths.append(row['previous_filename'])
+        status += f"{row['similarity']:03d}"
+    info = dict(detail=detail, detail_paths=paths)
+
+    def omitted(reason):
+        return dict(info, detail_omitted=reason, detail_complete=False)
+
+    entries = [row[key] for key in ('before', 'after') if key in row]
+    for entry in entries:
+        if entry.get('inspection') == 'size_limit':
+            return omitted('size_limit')
+        if detail == 'patch':
+            if entry['kind'] in {'lfs_pointer', 'submodule'}:
+                return omitted(entry['kind'])
+            if entry.get('binary') is not False:
+                return omitted(entry.get('inspection', 'binary'))
+    if detail == 'patch' and row['generated'] and scope != 'generated':
+        return omitted('generated_requires_explicit_scope')
+
+    # A copy source can also be modified, and a file can be replaced by a
+    # directory. Reject a pathspec that would expand to any other inventory row.
+    selectors = [left, head, '--', *paths]
+    expected = ('\0'.join([status, *reversed(paths)]) + '\0').encode()
+    receipt = git(['diff', *flags, '--name-status', '-z', *selectors], maximum=MAX_BYTES)
+    if receipt['output_sha256'] != hashlib.sha256(expected).hexdigest():
+        return omitted('ambiguous_paths')
+    body = io.BytesIO()
+    git(['diff', *flags, '--submodule=short', '--' + detail, *selectors],
+        destination=body, maximum=MAX_DETAIL * 5)
+    data = body.getvalue()
+    if len(data) > MAX_DETAIL:
+        return omitted('detail_limit')
+    return dict(info, detail_complete=True, content=data.decode('utf-8'),
+                detail_sha256=hashlib.sha256(data).hexdigest())
 
 
 def compare(mirror, repository, origins, base, head, trees, cancel, deadline, *, mode='merge_base',
@@ -262,7 +373,11 @@ def compare(mirror, repository, origins, base, head, trees, cancel, deadline, *,
             manifest = dict(schema='gateway.local-comparison.v1', repository=repository, github_host=origins.host,
                             base_sha=base, head_sha=head, base_tree_sha=trees[base], head_tree_sha=trees[head],
                             mode=mode, compared_from_sha=left, merge_base_sha=left if mode == 'merge_base' else None,
-                            compared_from_tree_sha=left_tree, prefix=prefix, scope=scope, generated_rule='directory-v1',
+                            compared_from_tree_sha=left_tree, prefix=prefix, scope=scope, generated_rule='directory-suffix-v2',
+                            scope_record=dict(generated_count=index.generated, excluded_count=index.total - index.selected,
+                                              generated_excluded=index.generated if scope == 'exclude_generated' else 0,
+                                              generated_patch_scope='generated', detail_byte_limit=MAX_DETAIL),
+                            directory_summary=index.directories(),
                             name_status_sha256=names, raw_sha256=raw, files_total=index.selected,
                             observed_before_scope=index.total, inventory_complete=True,
                             full_pr_scope=not prefix and scope == 'all' and mode == 'merge_base',
@@ -294,13 +409,7 @@ def compare(mirror, repository, origins, base, head, trees, cancel, deadline, *,
             elif detail in {'stat', 'patch'}:
                 if not rows:
                     raise ValueError('Select an inventory row for file detail')
-                row = rows[0]
-                paths = [row['filename']] + ([row['previous_filename']] if 'previous_filename' in row else [])
-                body = io.BytesIO()
-                git(['diff', *flags, '--stat' if detail == 'stat' else '--patch', left, head, '--', *paths],
-                    destination=body, maximum=64 * 1024)
-                result.update(detail=detail, detail_paths=paths, content=body.getvalue().decode('utf-8'),
-                              detail_sha256=hashlib.sha256(body.getvalue()).hexdigest())
+                result.update(file_detail(git, flags, left, head, rows[0], scope, detail))
             check_cancellation()
             reconcile_count(result, None)
             return result

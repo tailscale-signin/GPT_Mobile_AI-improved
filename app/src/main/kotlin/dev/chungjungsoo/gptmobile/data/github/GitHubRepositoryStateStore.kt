@@ -62,6 +62,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         require(publicationClaimLimit > 0)
         require(protectedCapacityBytes in MAX_PROTECTED_RECORD_BYTES.toLong()..MAX_PROTECTED_BYTES)
     }
+    internal val comparisonPreflight = GitHubComparisonPreflight()
     private val mutex = Mutex()
     private val directory: File? by lazy(directoryProvider)
     private val values = LinkedHashMap<String, JsonObject>(16, 0.75f, true)

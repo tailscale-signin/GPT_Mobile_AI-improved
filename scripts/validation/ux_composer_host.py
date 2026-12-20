@@ -59,7 +59,7 @@ def port(name, value):
 for name in [
     'data/agent/ReplayJsonBytes.kt', 'data/agent/ReplayUtf8.kt',
     'data/database/entity/ToolConnection.kt', 'data/github/GitHubChatDecisions.kt',
-    'data/github/GitHubRepositoryStateStore.kt', 'data/github/GitHubRepositoryInput.kt',
+    'data/github/GitHubRepositoryStateStore.kt', 'data/github/GitHubComparisonPreflight.kt', 'data/github/GitHubRepositoryInput.kt',
     'data/github/RepositoryGraphOperationCatalog.kt', 'data/github/GitHubTaskIntent.kt',
     'data/github/GitHubTaskIntentScope.kt', 'data/github/GitHubIntentAdmission.kt',
     'data/github/GitHubMcpIntentAdmission.kt', 'data/github/GitHubRepositoryReadScope.kt',

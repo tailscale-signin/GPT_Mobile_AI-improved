@@ -194,6 +194,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompactTaskContext.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonCoverage.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubComparisonPreflight.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCompoundAnalysis.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceAdmissionDiagnostics.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConformanceFeasibility.kt",

@@ -1505,6 +1505,16 @@ def repeat_observation(run):
                 or sample.get("category") == "speed" and (
                     not qualified_speed_evidence(sample) or not scored_visible_envelope_evidence(run, [sample]))):
             return None
+        # Do not credit a rejected final generation as a successful repeat.
+        # Tool-only fixtures may intentionally finish on a tool request;
+        # engineering delivery requires a completed answer.
+        finish = sample.get("finishReason")
+        if not repair_finish_allowed(finish) and not (
+                sample.get("category") == "tools"
+                and sample.get("workload") != "github_engineering_fixture_v1"
+                and isinstance(finish, str)
+                and finish.strip().lower() in {"tool_calls", "function_call", "tool_use"}):
+            return None
         # These are retained stream phase observations, not provider-only or
         # tool-dispatch latency. Require the same qualified speed envelope.
         if field in ("firstTextMs", "streamDecodeDurationMs"):
@@ -1751,7 +1761,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
-            "repeatTimingEvidencePolicy": "retained-long-duration-v1",
+            "repeatTimingEvidencePolicy": "retained-long-duration-terminal-v2",
             "repeatStreamPhaseEvidencePolicy": "qualified-stream-phases-v1",
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,

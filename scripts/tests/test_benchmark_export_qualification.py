@@ -743,6 +743,35 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
                              incomplete["caseRepeatTimings"][case]["endToEndDurationMs"])
 
+    def test_repeated_non_speed_timing_requires_consistent_final_termination(self):
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        sample = run["samples"][0]
+        sample.update(endToEndDurationMs=100, admissionWaitMs=5)
+        for marker in ("content_filter", "refusal", "blocked", "safety", "error", "failed",
+                       "incomplete", "canceled", "cancelled", "tool_calls", "function_call",
+                       "tool_use", " TOOL_CALLS ", False, [], {}, " ", None, "stop",
+                       "response.completed"):
+            for category, workload in (("intelligence", None), ("tools", None),
+                                       ("tools", "github_engineering_fixture_v1")):
+                with self.subTest(marker=marker, category=category, workload=workload):
+                    sample.update(category=category, workload=workload, finishReason=marker)
+                    original = copy.deepcopy(run)
+                    observed = qualification.repeat_observation(run)
+                    valid = marker in (None, "stop", "response.completed") or (
+                        category == "tools" and workload is None
+                        and marker in ("tool_calls", "function_call", "tool_use", " TOOL_CALLS "))
+                    timings = observed["caseTimings"][sample["testId"]]
+                    self.assertEqual(100 if valid else None, timings["endToEndDurationMs"])
+                    self.assertEqual(5 if valid else None, timings["admissionWaitMs"])
+                    self.assertEqual("PASSED", observed["outcomes"][sample["testId"]])
+                    self.assertEqual(original, run)
+        # A missing qualified repeat remains in the planned denominator.
+        self.assertEqual(
+            dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+            qualification.repeated_case_timing(
+                {str(i): {"caseTimings": {"q": {"endToEndDurationMs": value}}}
+                 for i, value in enumerate((100, 200, None))}, "q", "endToEndDurationMs"))
+
     def test_repeat_timing_rejects_out_of_range_android_long_durations(self):
         reports = copy.deepcopy(self.three) + [
             self.report("STANDARD", qualification.NATIVE, "r2"),
@@ -767,7 +796,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                                     else "medianAdmissionWaitMs")
                     self.assertIsNone(result["runs"]["r3"]["repeatObservation"][median_field])
                     self.assertEqual(original, candidate)
-                    self.assertEqual("retained-long-duration-v1", result["repeatTimingEvidencePolicy"])
+                    self.assertEqual("retained-long-duration-terminal-v2", result["repeatTimingEvidencePolicy"])
         self.assertTrue(qualification.retained_duration_ms(0))
         self.assertTrue(qualification.retained_duration_ms(2**63 - 1))
 

@@ -405,6 +405,52 @@ class AdaptiveQualificationTest(unittest.TestCase):
                     self.events.pop(position)
             self.assertTrue(self.assess()['passed'])
 
+    def test_duplicate_manifest_cold_run_disqualifies_both_claimants(self):
+        first = self.trials['PRO', 'direct', 0]
+        second = self.trials['PRO', 'direct', 1]
+        original = second['runId']
+        second['runId'] = first['runId']
+        report = self.assess()
+        self.assertFalse(report['passed'])
+        self.assertTrue(any('ambiguous manifest binding' in e for e in report['violations']))
+        cell = report['ip39']['cold']['PRO']['direct']
+        self.assertEqual(28, cell['completed'])
+        self.assertEqual(2, cell['unobserved'])
+        self.assertEqual(0, cell['measuredFailures'])
+        second['runId'] = original
+        self.assertTrue(self.assess()['passed'])
+
+    def test_duplicate_manifest_warm_run_disqualifies_both_claimants(self):
+        first = self.trials['PRO', 'lookup', 0]
+        second = self.trials['PRO', 'lookup', 1]
+        original = second['reuseRunId']
+        second['reuseRunId'] = first['reuseRunId']
+        report = self.assess()
+        self.assertFalse(report['passed'])
+        cold = report['ip39']['cold']['PRO']['lookup']
+        warm = report['ip39']['warmLookup']['PRO']
+        self.assertEqual(30, cold['completed'])
+        self.assertEqual(28, warm['completed'])
+        self.assertEqual(2, warm['unobserved'])
+        self.assertEqual(0, warm['measuredFailures'])
+        second['reuseRunId'] = original
+        self.assertTrue(self.assess()['passed'])
+
+    def test_duplicate_manifest_cold_and_warm_alias_disqualifies_both(self):
+        cold = self.trials['PRO', 'direct', 0]
+        lookup = self.trials['PRO', 'lookup', 0]
+        original = lookup['reuseRunId']
+        lookup['reuseRunId'] = cold['runId']
+        report = self.assess()
+        self.assertFalse(report['passed'])
+        self.assertEqual(29, report['ip39']['cold']['PRO']['direct']['completed'])
+        self.assertEqual(1, report['ip39']['cold']['PRO']['direct']['unobserved'])
+        self.assertEqual(30, report['ip39']['cold']['PRO']['lookup']['completed'])
+        self.assertEqual(29, report['ip39']['warmLookup']['PRO']['completed'])
+        self.assertEqual(1, report['ip39']['warmLookup']['PRO']['unobserved'])
+        lookup['reuseRunId'] = original
+        self.assertTrue(self.assess()['passed'])
+
     def test_dispatch_and_policy_gates(self):
         self.event('INSTANT', 'lookup')['searchEffort'].update(physicalDispatches=3, engineAttempts=3)
         self.event('FAST', 'lookup')['searchEffort']['outputTarget'] = 4096

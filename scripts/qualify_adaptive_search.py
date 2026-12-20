@@ -10,7 +10,7 @@ import json
 import math
 import random
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
@@ -146,6 +146,16 @@ def ip39_prompt_violations(rows):
     return sorted(errors)
 
 
+def ambiguous_run_ids(rows):
+    """A journal run can substantiate only one declared cold or warm observation."""
+    references = Counter(
+        run for row in rows
+        for run in (row.get('runId'), row.get('reuseRunId') if row['workload'] == 'lookup' else None)
+        if isinstance(run, str) and run
+    )
+    return {run for run, count in references.items() if count > 1}
+
+
 def assess(manifest, events):
     expected = schedule(manifest['seed'], manifest['repeats'])
     rows = manifest['trials']
@@ -165,6 +175,7 @@ def assess(manifest, events):
             else:
                 bucket[key] = e
     used = set()
+    ambiguous = ambiguous_run_ids(rows)
     revision_errors = set()
     expected_revision = manifest.get('appSourceCommit')
     revision_bound = isinstance(expected_revision, str) and bool(re.fullmatch(r'[0-9a-f]{40}', expected_revision))
@@ -175,6 +186,10 @@ def assess(manifest, events):
     def read(run, level):
         if not isinstance(run, str) or not run or run in used or run not in groups:
             raise ValueError("Absent or reused journal identity")
+        # Reject every claimant, including the first one encountered. Otherwise
+        # duplicated manifest bindings can contribute a successful latency sample.
+        if run in ambiguous:
+            raise ValueError("Absent or reused journal identity: ambiguous manifest binding")
         used.add(run)
         # Conflicting copies cannot establish an authoritative duration or
         # successful outcome. Never choose one by journal ingestion order.

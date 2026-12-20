@@ -34,7 +34,7 @@ class IntelligencePublicationTest {
             var saved: JsonObject? = null
             val workflow = IntelligenceWorkflowSession(
                 delegate = answer(original, "original"), policy = policy, task = task,
-                open = { role, instruction, _ ->
+                open = { role, instruction, _, _ ->
                     trace += role
                     if (role == IntelligenceWorkflowSession.REPAIR_ROLE) {
                         answer("The result is 4", "model-correction")
@@ -81,7 +81,7 @@ class IntelligencePublicationTest {
         var saved: JsonObject? = null
         val workflow = IntelligenceWorkflowSession(
             answer("4", "primary"), policy, task,
-            open = { _, _, _ -> answer("incomplete private verdict", "private-check", "length") },
+            open = { _, _, _, _ -> answer("incomplete private verdict", "private-check", "length") },
             continueWith = { error("Only one private stage is allowed") },
             load = { saved }, save = { saved = it }, admit = { _, _, _ -> true }, clock = { 1_000L }
         )
@@ -123,7 +123,7 @@ class IntelligencePublicationTest {
                 val continued = OutputLimitRecoverySession(originalProvider, maxContinuations = 3) { _, _ -> error("An active control cannot open a continuation") }
                 val workflow = IntelligenceWorkflowSession(
                     delegate = continued, policy = policy, task = task,
-                    open = { role, instruction, _ ->
+                    open = { role, instruction, _, _ ->
                         privateCalls++
                         when (role) {
                             IntelligenceWorkflowSession.PLAN_ROLE -> answer("""{"steps":[{"goal":"Explain bounded retries","check":"Preserve cancellation"}]}""", "plan")

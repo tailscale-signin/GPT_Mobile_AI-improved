@@ -2,6 +2,12 @@ package dev.chungjungsoo.gptmobile.data.context
 
 /** App-owned acquisition needs result space even when the writer advertises no tools. */
 internal object AppSearchResultReservation {
+    /** Protect one useful evidence packet before optional history fills the writer. */
+    fun minimumTokens(settings: TokenBudgetSettings): Int {
+        val capacity = settings.normalized().contextTokens
+        return if (capacity in 1 until Int.MAX_VALUE) minOf(2048, capacity / 4) else 0
+    }
+
     fun bytes(plan: ContextPlan, settings: TokenBudgetSettings, appAcquisition: Boolean = false): Int {
         // This is initial admission, never a second allowance or a new capacity claim.
         if (plan.toolResultBytes != 0 || plan.multipass != null) return 0

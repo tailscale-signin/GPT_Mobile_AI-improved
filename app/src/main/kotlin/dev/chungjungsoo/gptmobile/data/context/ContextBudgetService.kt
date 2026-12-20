@@ -109,7 +109,7 @@ object ContextBudgetService {
         history = turns.filterNot { it.isCurrentTurn }.sumOf { estimate(it.userMessage.content).toLong() + estimate(it.assistantMessage?.content.orEmpty()) + 16 }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         attachments = turns.sumOf { (it.userMessage.attachments.size.toLong() + (it.assistantMessage?.attachments?.size ?: 0)) * 2048 }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     )
-    fun plan(turns: List<ConversationTurn>, system: String, tools: List<AgentToolDefinition>, settings: TokenBudgetSettings, toolResultReserveCap: Int? = null, planningProvenance: CapacityProvenance = CapacityProvenance.UNKNOWN, safetyReserveTokens: Int? = null, reserveEstimatedSafety: Boolean = false, continuityRequiredSchemas: Set<String>? = null, allowOutputReduction: Boolean = false, requiredSchemaNames: Set<String> = emptySet(), requestedTask: String? = null): ContextPlan {
+    fun plan(turns: List<ConversationTurn>, system: String, tools: List<AgentToolDefinition>, settings: TokenBudgetSettings, toolResultReserveCap: Int? = null, planningProvenance: CapacityProvenance = CapacityProvenance.UNKNOWN, safetyReserveTokens: Int? = null, reserveEstimatedSafety: Boolean = false, continuityRequiredSchemas: Set<String>? = null, allowOutputReduction: Boolean = false, requiredSchemaNames: Set<String> = emptySet(), requestedTask: String? = null, minimumResultTokens: Int = 0): ContextPlan {
         val config = settings.normalized()
         val outputLimit = config.outputTokens.takeIf { it > 0 }
         val question = requestedTask ?: turns.lastOrNull { it.isCurrentTurn }?.userMessage?.content.orEmpty()
@@ -130,8 +130,11 @@ object ContextBudgetService {
             )
         }
         val requestedOutput = outputLimit ?: minOf(4096, config.contextTokens / 4)
-        var resultReserve = if (tools.isEmpty()) 0 else minOf(config.contextTokens / 8, 8192, toolResultReserveCap?.coerceAtLeast(0) ?: Int.MAX_VALUE)
+        val evidenceReserve = minimumResultTokens.coerceIn(0, config.contextTokens)
+        val estimatedSafety = reserveEstimatedSafety || evidenceReserve > 0
+        var resultReserve = maxOf(evidenceReserve, if (tools.isEmpty()) 0 else minOf(config.contextTokens / 8, 8192, toolResultReserveCap?.coerceAtLeast(0) ?: Int.MAX_VALUE))
         val safety = safetyReserveTokens ?: minOf(256, config.contextTokens / 16)
+        val estimatedSafetyFloor = if (evidenceReserve > 0) safety else safetyReserveTokens ?: 0
         fun cost(turn: ConversationTurn): Int {
             val attachments = turn.userMessage.attachments.size.toLong() + (turn.assistantMessage?.attachments?.size ?: 0)
             return (estimate(turn.userMessage.content).toLong() + estimate(turn.assistantMessage?.content.orEmpty()) + attachments * 2048 + 16).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -145,15 +148,15 @@ object ContextBudgetService {
         val requiredSchemaTokens = if (allowOutputReduction) requiredSchemas.sumOf { toolSchemaTokens(it).toLong() + 16 } else 0L
         val protectedHistoryTokens = protectedHistory.sumOf { cost(it).toLong() }
         val requiredInput = currentTokens + requiredSchemaTokens + protectedHistoryTokens
-        fun inputSafety() = if (reserveEstimatedSafety) maxOf(RequestAdmission.estimateSafety(requiredInput + resultReserve), safetyReserveTokens?.toLong() ?: 0L) else safety.toLong()
+        fun inputSafety() = if (estimatedSafety) maxOf(RequestAdmission.estimateSafety(requiredInput + resultReserve), estimatedSafetyFloor.toLong()) else safety.toLong()
         val minimumOutput = minOf(requestedOutput, 512)
         if (allowOutputReduction && config.contextTokens.toLong() - requiredInput - resultReserve - inputSafety() < minimumOutput) {
             // A useful next result does not require the entire default 512-token
             // reservation on a 4K route. Keep at least 256 tokens for evidence
             // while preserving the adaptive output floor and exact required input.
-            val minimumResults = minOf(resultReserve, 256)
-            val inputAllowance = if (reserveEstimatedSafety) {
-                minOf(RequestAdmission.maximumEstimatedPrompt(config.contextTokens.toLong() - minimumOutput), config.contextTokens.toLong() - minimumOutput - (safetyReserveTokens ?: 0))
+            val minimumResults = minOf(resultReserve, maxOf(256, evidenceReserve))
+            val inputAllowance = if (estimatedSafety) {
+                minOf(RequestAdmission.maximumEstimatedPrompt(config.contextTokens.toLong() - minimumOutput), config.contextTokens.toLong() - minimumOutput - estimatedSafetyFloor)
             } else {
                 config.contextTokens.toLong() - minimumOutput - safety
             }
@@ -185,8 +188,8 @@ object ContextBudgetService {
                 )
             )
         }
-        val promptLimit = if (reserveEstimatedSafety) {
-            minOf(RequestAdmission.maximumEstimatedPrompt(config.contextTokens.toLong() - output), config.contextTokens.toLong() - output - (safetyReserveTokens ?: 0)).minus(resultReserve).coerceAtLeast(0).toInt()
+        val promptLimit = if (estimatedSafety) {
+            minOf(RequestAdmission.maximumEstimatedPrompt(config.contextTokens.toLong() - output), config.contextTokens.toLong() - output - estimatedSafetyFloor).minus(resultReserve).coerceAtLeast(0).toInt()
         } else {
             config.contextTokens - output - resultReserve - safety
         }
@@ -208,8 +211,8 @@ object ContextBudgetService {
         if (selection == null) {
             val requiredTurns = protectedHistory + listOfNotNull(continuity) + current
             val requiredCosts = breakdown(requiredTurns, system, requiredSchemas)
-            val requiredSafety = if (reserveEstimatedSafety) {
-                maxOf(RequestAdmission.estimateSafety(requiredCosts.total.toLong() + resultReserve), safetyReserveTokens?.toLong() ?: 0L)
+            val requiredSafety = if (estimatedSafety) {
+                maxOf(RequestAdmission.estimateSafety(requiredCosts.total.toLong() + resultReserve), estimatedSafetyFloor.toLong())
             } else {
                 safety.toLong()
             }
@@ -238,6 +241,13 @@ object ContextBudgetService {
         used += optionalHistory.sumOf(::cost)
         val coverage = ConversationContextCoverage.requireComplete(turns, history + current, question)
         val omitted = turns.size - current.size - history.size
+        if (evidenceReserve > 0 && tools.isEmpty()) {
+            // Only initial planning can assign the remaining spare input. The
+            // protected floor was removed before history selection; this does
+            // not replenish the execution budget or borrow the reply allowance.
+            val ceiling = minOf(config.contextTokens / 2, 32_768)
+            resultReserve += minOf((promptLimit - used).coerceAtLeast(0), (ceiling - resultReserve).coerceAtLeast(0))
+        }
         return ContextPlan(
             history + current,
             system,

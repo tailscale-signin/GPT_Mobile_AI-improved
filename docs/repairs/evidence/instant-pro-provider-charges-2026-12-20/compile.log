@@ -1,0 +1,16 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/mnt/instant-pro-d5ecf7111be2/ip36-charge-host-06/source/BenchmarkEffortComparisonTest.kt:213:93: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkEffortComparisonPlan'.
+        val changed = experiment.copy(effortComparisonPlan = experiment.effortComparisonPlan!!.copy(acceptedPreference = off))
+                                                                                            ^^
+/mnt/instant-pro-d5ecf7111be2/ip36-charge-host-06/source/BenchmarkEffortComparisonTest.kt:380:69: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'BenchmarkEffortQuality'.
+            last.observation.copy(quality = last.observation.quality!!.copy(customScore = Double.NaN, questionsCorrect = 5))
+                                                                    ^^
+/mnt/instant-pro-d5ecf7111be2/ip36-charge-host-06/source/InvocationUsageEvidence.kt:17:17: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        retained?.get("cost_basis") == JsonPrimitive("not_dispatched") &&
+                ^^
+/mnt/instant-pro-d5ecf7111be2/ip36-charge-host-06/source/InvocationUsageEvidence.kt:25:21: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+            retained?.get("provider_reported_cost_confirmed") == JsonPrimitive(true) &&
+                    ^^
+/mnt/instant-pro-d5ecf7111be2/ip36-charge-host-06/source/InvocationUsageEvidence.kt:26:24: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+                charges?.get("status") == JsonPrimitive("COMPLETE") &&
+                       ^^

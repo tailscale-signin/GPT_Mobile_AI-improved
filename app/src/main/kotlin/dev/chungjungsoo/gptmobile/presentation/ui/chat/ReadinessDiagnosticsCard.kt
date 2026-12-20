@@ -72,6 +72,19 @@ internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean, ownershi
         dev.chungjungsoo.gptmobile.data.diagnostics.linkedInvocationToDrawMillis(events)?.let {
             Text("First model text drawn: $it ms from its matched invocation start", style = MaterialTheme.typography.bodySmall)
         }
+        val answerTiming = dev.chungjungsoo.gptmobile.data.diagnostics.linkedInputToAnswerTiming(events, runId, ownershipFence)
+        answerTiming.firstModelTextMillis?.let {
+            Text("Input saved to first model text received: $it ms · includes preparation and search", style = MaterialTheme.typography.bodySmall)
+        }
+        answerTiming.firstModelDrawMillis?.let {
+            Text("Input saved to first answer drawn: $it ms · measured display", style = MaterialTheme.typography.bodySmall)
+        }
+        answerTiming.successfulRunMillis?.let {
+            Text("Input saved to successful run end: $it ms", style = MaterialTheme.typography.bodySmall)
+        }
+        answerTiming.failedMillis?.let {
+            Text("Input saved to unsuccessful termination: $it ms · excluded from completion latency", style = MaterialTheme.typography.bodySmall)
+        }
         val visible = events.firstOrNull { it.kind == RunDiagnosticKind.FIRST_VISIBLE_TEXT }
         val drawDelay = dev.chungjungsoo.gptmobile.data.diagnostics.linkedParsedToDrawMillis(events)
         if (drawDelay != null) {

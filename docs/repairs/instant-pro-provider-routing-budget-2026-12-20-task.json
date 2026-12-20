@@ -1,0 +1,25 @@
+{
+  "schema": "instant-pro-provider-routing-budget.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "4742f8577974a0333beefe67b081aa897138d588",
+  "intent": "Default automatic routes to parameter-compatible providers; retain advertised reasoning metadata; reserve visible output for documented, advertised Anthropic reasoning budgets in final request preparation. Preserve explicit settings and unknown capability states.",
+  "state": "implemented_scoped_host_verified",
+  "qualification": {
+    "focused_host_tests": "passed_164_jvm_cases_exact_formatted_source_bytes",
+    "formatting": "passed_ktlint_1_3_1_14_kotlin_files",
+    "full_request_preparation_integration": "pending_canonical_android_ci",
+    "live_provider_effectiveness": "not_run",
+    "publication": "pending_exact_main_checks_and_release"
+  },
+  "retained_logs": {
+    "normalization": "trailing whitespace and terminal blank lines only",
+    "raw_sha256": {
+      "compile.log": "689fafc3e1c914eb6f0840e819cee258ed4a6177d85a09330c5f54bccd20a55f",
+      "junit.log": "a274938188eebddff4f79c47fe51a33a064f7f6f287e5eddb2442525f4a74eda"
+    }
+  }
+}

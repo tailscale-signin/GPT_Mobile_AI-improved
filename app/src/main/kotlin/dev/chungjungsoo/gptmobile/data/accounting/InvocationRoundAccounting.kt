@@ -36,6 +36,8 @@ internal class InvocationRoundAccounting(
     private var reportedModelId: String? = null
     private var reportedModelConflict = false
     private var providerReceipt: kotlinx.serialization.json.JsonObject? = null
+    private val reportedCharges = dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeLedger()
+    private val chargeJson = kotlinx.serialization.json.Json { encodeDefaults = true }
     var actualAccelerator: String? = null
     var serverRequestId: String? = null
     var serializedOutputCap: Int? = null
@@ -112,7 +114,9 @@ internal class InvocationRoundAccounting(
     fun retainedInputSource(): String = if (inputSource == "not_dispatched" || input != null && retainedInput() == input) inputSource else "estimated"
     fun retainedOutputSource(): String = if (outputSource == "not_dispatched" || output != null && retainedOutput() == output) outputSource else "estimated"
     fun estimatedUsage(): Boolean = input == null || output == null || !measuredUsageSource(inputSource) || !measuredUsageSource(outputSource) || recoveryUsage()?.let { !it.inputComplete || !it.outputComplete } == true
-    fun usageEvidence(costConfirmed: Boolean, includeSourceDelivery: Boolean = true): String = kotlinx.serialization.json.buildJsonObject {
+    fun usageEvidence(finalTokenEstimateAvailable: Boolean, includeSourceDelivery: Boolean = true, notDispatchedCost: Boolean = false): String = kotlinx.serialization.json.buildJsonObject {
+        val charges = reportedCharges.evidence(dispatch.receipts.map { it.physicalAttemptId }, dispatch.provenUnsentAttemptIds())
+        val provenNoCharge = notDispatchedCost && hasNoExecutionEvidence() && dispatch.provenEntirelyUnsent()
         dispatch.taskObjective?.let { put("task_objective", it.receipt()) }
         dispatch.compiledResearchReceipt?.let { put("compiled_research_envelope", it) }
         put("invocation_id", kotlinx.serialization.json.JsonPrimitive(record.id))
@@ -124,7 +128,23 @@ internal class InvocationRoundAccounting(
         put("input", inputCounter.evidence())
         put("output", outputCounter.evidence())
         put("final_usage_complete", kotlinx.serialization.json.JsonPrimitive(!estimatedUsage()))
-        put("cost_confirmed", kotlinx.serialization.json.JsonPrimitive(costConfirmed))
+        // costMicros remains a token-price estimate, even when the token counts are final.
+        put("cost_confirmed", kotlinx.serialization.json.JsonPrimitive(provenNoCharge))
+        put(
+            "cost_basis",
+            kotlinx.serialization.json.JsonPrimitive(
+                if (provenNoCharge) {
+                    "not_dispatched"
+                } else if (price != null) {
+                    "token_price_estimate"
+                } else {
+                    "unknown"
+                }
+            )
+        )
+        put("estimated_cost_available", kotlinx.serialization.json.JsonPrimitive(!provenNoCharge && (finalTokenEstimateAvailable || record.costMicros != null)))
+        put("provider_reported_cost_confirmed", kotlinx.serialization.json.JsonPrimitive(charges.completeTotal != null))
+        put("provider_reported_charges", chargeJson.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeEvidence.serializer(), charges))
         dispatch.preflightRejection?.let { rejection ->
             put(
                 "preflight_rejection",
@@ -136,6 +156,7 @@ internal class InvocationRoundAccounting(
             )
         }
         if (includeSourceDelivery) dispatch.sourceDeliveryEvidence()?.let { put("github_source_delivery", it) }
+        if (includeSourceDelivery) dispatch.searchDeliveryEvidence()?.let { put("search_source_delivery", it) }
         val serializedSettings = dispatch.serializedRequestSettings
         (dispatch.latestSerializedRequestSettings?.get("settings") ?: requestSettings)?.let { put("request_settings", it) }
         if (serializedSettings.isNotEmpty()) put("serialized_requests", kotlinx.serialization.json.JsonArray(serializedSettings))
@@ -214,6 +235,7 @@ internal class InvocationRoundAccounting(
     }
 
     private fun hasNoExecutionEvidence() = generatedBytes == 0L &&
+        !reportedCharges.hasObservations &&
         recoveryAttempts.isEmpty() &&
         recoveryAttemptEvidence.isEmpty() &&
         savedJobAttemptEvidence.isEmpty() &&
@@ -289,6 +311,16 @@ internal class InvocationRoundAccounting(
             }
             is ProviderEvent.Usage -> {
                 if (event.invocationId != null && event.invocationId != record.id) return
+                event.reportedCharge?.let { charge ->
+                    reportedCharges.accept(
+                        charge,
+                        event.phase == dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.FINAL,
+                        setOfNotNull(
+                            event.reasoningControlReceipt?.physicalAttemptId?.let { dev.chungjungsoo.gptmobile.data.network.providerObservationHash(it) },
+                            event.providerResponseTiming?.physicalAttemptIdHash
+                        )
+                    )
+                }
                 if ((event.retryAttempts ?: 1) > 1 || event.writerObservationKey != null || event.advisoryRole != null) calibrationReusedOrMixed = true
                 GatewayRecoveryEvidence.fromRecovery(event.gatewayRecovery)?.let(::recordRecoveryEvidence)
                 event.reasoningControlReceipt?.let { requestSettings = it.evidence() }
@@ -584,7 +616,7 @@ internal class InvocationRoundAccounting(
                     requestAdmissionReceipts = dispatch.receipts.toList().takeIf { it.isNotEmpty() }?.let { kotlinx.serialization.json.Json.encodeToString(it) },
                     observedInputTokens = input?.toLong(),
                     observedOutputTokens = output?.toLong(),
-                    usageEvidenceJson = usageEvidence(entirelyUnsent || !estimatedUsage() && price != null),
+                    usageEvidenceJson = usageEvidence(entirelyUnsent || !estimatedUsage() && price != null, notDispatchedCost = entirelyUnsent),
                     costMicros = if (entirelyUnsent) {
                         0
                     } else if (!estimatedUsage()) {

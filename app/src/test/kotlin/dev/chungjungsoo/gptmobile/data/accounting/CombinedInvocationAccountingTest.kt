@@ -113,7 +113,10 @@ class CombinedInvocationAccountingTest {
         assertEquals("physical", evidence["physical_attempt_id"]!!.jsonPrimitive.content)
         assertEquals("PROVIDER_OUTPUT_PARTIAL", (evidence["failure"] as JsonObject)["code"]!!.jsonPrimitive.content)
         assertTrue((evidence["input"] as JsonObject).containsKey("observations"))
-        assertEquals("MEASURED", evidence["cost_state"]!!.jsonPrimitive.content)
+        assertEquals("TOKEN_PRICE_ESTIMATE", evidence["cost_state"]!!.jsonPrimitive.content)
+        assertEquals(JsonPrimitive(false), evidence["cost_confirmed"])
+        assertEquals(JsonNull, evidence["cost_measured_micros"])
+        assertEquals(JsonPrimitive(saved.costMicros), evidence["cost_estimated_micros"])
     }
 
     @Test

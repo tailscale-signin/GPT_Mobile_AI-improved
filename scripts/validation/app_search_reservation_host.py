@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run actual app-search reservation and complete finite-context planning owners.
 
-Only empty conversation/tool fixtures run here. History, Combined orchestration,
-Android persistence, physical search and the bound execution budget remain outside
-this host scope; their unused ports fail if entered. Native JUnit tests also cover
-the cache and bound dispatch integration.
+The default fixtures have empty conversation/tool inputs. With --history-regressions,
+the native conversation coverage owner and chronological history selector also run.
+Combined orchestration, Android persistence, physical search, the alternative
+LangChain memory selector and the bound execution budget remain outside this scope.
 """
 import argparse
 import hashlib
@@ -19,6 +19,7 @@ parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent
 parser.add_argument("--dependencies", type=Path, required=True)
 parser.add_argument("--out", type=Path, required=True)
 parser.add_argument("--diagnostic-budget-regressions", action="store_true", help="Also execute captured aggregate capacity and owned prompt-floor regressions; no history or network qualification")
+parser.add_argument("--history-regressions", action="store_true", help="Execute actual history selection and conversation coverage with app-search evidence reservation")
 args = parser.parse_args()
 root, output = args.repo.resolve(), args.out.resolve()
 source = output / "sources"
@@ -113,9 +114,20 @@ class RequestCapacityException(code: String, message: String, input: Long, safet
 enum class TokenMeasurementKind { UTF8_ESTIMATE }
 """
 }
+if args.history_regressions:
+    write(base + "context/ConversationContextCoverage.kt")
+    write(base + "github/GitHubRequestMaterial.kt")
+    path = base + "context/MemoryTokenWindow.kt"
+    write(path, header("context") + between(read(path), "internal object MemoryTokenWindow {", "    fun select(") + "}\n")
+    write("app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchEvidencePlanningTest.kt")
+    ports["MessageBoundary.kt"] = header("database.entity") + """
+data class FixtureAttachment(val filePathForDisplay: String, val mimeType: String, val sizeBytes: Long, val extractedText: String? = null, val extractionNote: String? = null)
+data class MessageV2(val content: String, val platformType: String? = null, val attachments: List<FixtureAttachment> = emptyList(), val id: Int = 0, val chatId: Int = 0)
+"""
+    ports["ContextBoundaries.kt"] = header("context") + "class CombinedPass" + ports["ContextBoundaries.kt"].split("class CombinedPass", 1)[1]
 for name, value in ports.items():
     (source / name).write_text(value)
-    manifest["ports"][name] = {"sha256": digest(value.encode()), "scope": "Only empty conversation/tool inputs run; these boundaries are not qualified."}
+    manifest["ports"][name] = {"sha256": digest(value.encode()), "scope": "Message value boundary only; Android, Combined and alternative memory selection are unqualified." if args.history_regressions else "Only empty conversation/tool inputs run; these boundaries are not qualified."}
 pins = json.loads((args.dependencies / "pinned-sha256.json").read_text())
 names = ["kotlin-compiler-embeddable-2.4.20", "kotlin-stdlib-2.4.20", "kotlin-reflect-1.6.10", "kotlin-script-runtime-2.4.20", "kotlinx-coroutines-core-jvm-1.11.0", "kotlinx-serialization-core-jvm-1.11.0", "kotlinx-serialization-json-jvm-1.11.0", "annotations-23.0.0", "junit-4.13.2", "hamcrest-core-1.3"]
 jars = [args.dependencies / (name + ".jar") for name in names]
@@ -134,6 +146,8 @@ if compiled.returncode:
     print(compiled.stdout + compiled.stderr)
     raise SystemExit(compiled.returncode)
 classes = ["dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservationTest"]
+if args.history_regressions:
+    classes.append("dev.chungjungsoo.gptmobile.data.context.AppSearchEvidencePlanningTest")
 if args.diagnostic_budget_regressions:
     classes.append("dev.chungjungsoo.gptmobile.data.context.DiagnosticContextBudgetTest")
 manifest["test_classes"] = classes

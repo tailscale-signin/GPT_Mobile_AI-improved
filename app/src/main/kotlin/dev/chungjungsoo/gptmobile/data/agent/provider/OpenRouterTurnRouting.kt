@@ -4,6 +4,10 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
+import java.security.MessageDigest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Resolve after merging connection and profile restrictions. OpenRouter orders
  * eligible hosts and handles failover within a single submitted request. */
@@ -56,16 +60,43 @@ internal data class OpenRouterTurnRouting(
                 !model.endsWith(":floor")
             val provider = when {
                 constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)
-                automatic -> policy.copy(sort = requestedSort, allowFallbacks = policy.allowFallbacks ?: true)
+                automatic -> policy.copy(sort = requestedSort, allowFallbacks = policy.allowFallbacks ?: true, requireParameters = policy.requireParameters ?: true)
                 else -> policy
             }
-            val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness")
+            val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review")
+            val effectiveProvider = if (strictSchema) provider.copy(requireParameters = true) else provider
             return OpenRouterTurnRouting(
-                if (strictSchema) provider.copy(requireParameters = true) else provider,
+                effectiveProvider,
                 models,
-                // A cheap endpoint from a prior turn must not pin an Instant request, or vice versa.
-                sessionId.takeUnless { automatic }
+                // Omitting session_id lets OpenRouter identify the old conversation
+                // from its opening messages. Bind allowed affinity to this objective.
+                if (automatic) objectiveSession(sessionId, model, apiUrl, constraints, role, effectiveProvider) else sessionId
             )
+        }
+
+        private fun objectiveSession(sessionId: String?, model: String, apiUrl: String?, constraints: RequestConstraints, role: String, provider: OpenRouterProviderRouting): String? {
+            if (sessionId.isNullOrBlank()) return null
+            val binding = buildJsonObject {
+                put("version", 1)
+                put("session", sessionId)
+                put("model", model)
+                put("endpoint", apiUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: "https://openrouter.ai/api/v1")
+                put("effort", constraints.intelligenceEffort?.name)
+                put("voiceLatency", constraints.voiceLatencyRouting)
+                put("role", role)
+                put("sourceTranslation", constraints.sourceTranslation)
+                put("tools", constraints.allowTools)
+                put("schema", constraints.finalResponseSchemaJson != null)
+                put("reasoningMode", constraints.reasoningModeOverride?.name)
+                put("profileReasoningMode", constraints.profileReasoningPreference?.mode?.name)
+                put("reasoningAllowed", constraints.allowReasoning)
+                put("maximizeReasoning", constraints.maximizeReasoning)
+                put("engineeringEffort", constraints.gitHubEffort?.name)
+                put("outputLimit", constraints.maxOutputTokens)
+                put("contextLimit", constraints.contextCeiling)
+                put("provider", Json.encodeToJsonElement(OpenRouterProviderRouting.serializer(), provider))
+            }
+            return "gptmobile-objective-v1-" + MessageDigest.getInstance("SHA-256").digest(binding.toString().toByteArray(Charsets.UTF_8)).toHexString()
         }
     }
 }

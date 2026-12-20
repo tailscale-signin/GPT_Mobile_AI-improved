@@ -6,6 +6,19 @@ Disclose the five exact Android source and regression paths for bounded interrup
 
 The December 20 interrupted-reply and tool ownership paths are scoped candidate changes only. Full integrated Android tests, current architecture replay, physical-device recovery and signed publication remain unqualified.
 
+## December 20 · Instant–Pro evidence and request reliability
+
+- Reserve useful search evidence before optional conversation history consumes the working context. Preserve required history, explicit answer length and existing authorization limits.
+- Give acquisition one shared deadline while keeping individual query timeouts separate. Fresh presets allow 3, 6, 30, 60 and 120 seconds across Instant through Pro; focused questions can finish earlier. Timeouts retain useful sources and disclose remaining gaps.
+- Keep private planning formats separate from final-answer instructions, use supported strict schemas, and build fresh helper messages from the selected text while preserving local-only restrictions. This adds no multi-stage claim verifier.
+- Give each private helper one bounded evidence view. The same view is used for request admission and dispatch, while the answer keeps its selected sources.
+- Bind permitted OpenRouter session affinity to the selected mode and routing objective, preserving the selected model, privacy settings and manual provider choices.
+- Require supported parameters by default on automatic OpenRouter routes. Preserve nullable model capabilities and reserve visible output for exact Anthropic models that advertise a reasoning token budget, rebounding after context adjustments. Other models keep their supported controls; provider effectiveness remains separately observed.
+- Retain source/span identity and compare complete selected records with the final serialized writer request. Diagnostics distinguish source preparation, serialization and actual transmission without retaining source text in the receipt.
+- Preserve exact provider-reported charges separately from token-price estimates, including missing or conflicting retry charges. Distinguish input-to-model receipt, measured answer draw, successful run end and unsuccessful terminal duration.
+
+These changes have focused source-bound regression coverage. Live quality and latency improvements, the complete latest APK/device study and held-out preset qualification require their own execution evidence.
+
 ## December 20 · Privacy Mode and Temporary Chat
 
 - Choose Privacy Mode above Send at the bottom right. Privacy Options groups common switches and keeps provider details inside an expandable section. A saved private conversation stays locked when you change defaults or switch profiles.

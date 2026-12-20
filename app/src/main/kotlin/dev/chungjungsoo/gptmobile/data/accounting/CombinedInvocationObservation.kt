@@ -90,16 +90,30 @@ internal fun combinedInvocationUsageEvidence(
     put("cost_reserved_at_admission_micros", reservation.costMicros?.let(::JsonPrimitive) ?: JsonNull)
     put("usage_scope", if (attemptCount == 1) "SINGLE_PHYSICAL_ATTEMPT" else "UNSEPARATED_PHYSICAL_RESERVATION")
     put("final_usage_complete", measuredPhysicalUsage)
-    put("cost_confirmed", measuredPhysicalUsage && physical.costMicros != null)
+    val provenNoCharge = physical.status == "NOT_DISPATCHED" && physical.costMicros == 0L
+    put("cost_confirmed", provenNoCharge)
+    put(
+        "cost_basis",
+        if (provenNoCharge) {
+            "not_dispatched"
+        } else if (physical.costMicros != null) {
+            "token_price_estimate"
+        } else {
+            "unknown"
+        }
+    )
+    put("provider_reported_cost_confirmed", attemptCount == 1 && retained?.get("provider_reported_cost_confirmed") == JsonPrimitive(true))
     put(
         "cost_state",
         when {
-            measuredPhysicalUsage && physical.costMicros != null -> "MEASURED"
+            provenNoCharge -> "NOT_DISPATCHED"
+            measuredPhysicalUsage && physical.costMicros != null -> "TOKEN_PRICE_ESTIMATE"
             physical.costMicros != null -> "RESERVED_UNRESOLVED"
             else -> "UNKNOWN_PRICE"
         }
     )
-    put("cost_measured_micros", physical.costMicros?.takeIf { measuredPhysicalUsage }?.let(::JsonPrimitive) ?: JsonNull)
+    put("cost_measured_micros", physical.costMicros?.takeIf { provenNoCharge }?.let(::JsonPrimitive) ?: JsonNull)
+    put("cost_estimated_micros", physical.costMicros?.takeIf { measuredPhysicalUsage && !provenNoCharge }?.let(::JsonPrimitive) ?: JsonNull)
     put("cost_reserved_unresolved_micros", physical.costMicros?.takeUnless { measuredPhysicalUsage }?.let(::JsonPrimitive) ?: JsonNull)
     if (attemptCount > 1) {
         for ((name, source) in listOf("input" to physical.inputTokenSource, "output" to physical.outputTokenSource)) {

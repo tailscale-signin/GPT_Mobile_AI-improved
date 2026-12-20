@@ -160,6 +160,41 @@ class MeasuredModelOutputPreparationTest {
         assertEquals(source["messages"], prepared.root["messages"])
     }
 
+    @Test fun openRouterReasoningBudgetAndParameterRoutingAreMeasuredAfterTheFinalCapChanges() = runBlocking {
+        val model = "anthropic/claude-budget"
+        dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.remember(
+            listOf(
+                dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem(
+                    model,
+                    supportedParameters = listOf("reasoning"),
+                    reasoning = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoningCapabilities(supportedEfforts = null, supportsMaxTokens = true)
+                )
+            )
+        )
+        val config = ProviderRequestConfig("https://openrouter.ai/api/v1", null, providerType = "OPENROUTER", selectedModel = model, requestedIntelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+        val source = JsonObject(root(output = 4096) + mapOf("model" to JsonPrimitive(model), "reasoning" to JsonObject(mapOf("effort" to JsonPrimitive("max")))))
+        val budgetPlan = requireNotNull(OpenRouterReasoningBudget.forRequest(source, config))
+        val exactRuntime = RuntimeFingerprint("connection", "route", "credential", model, model, "build", "template", "4096")
+        val exactCapacity = CapacitySnapshot(exactRuntime, 4096, provenance = CapacityProvenance.VERIFIED_ROUTE)
+        val bodies = mutableListOf<String>()
+        val (prepared, proof) = prepareMeasuredModelOutput(source, "OPENROUTER", 4096, exactCapacity, CapacityAdmissionObservation(exactCapacity), 1024, openRouterReasoningBudget = budgetPlan) { candidate ->
+            bodies += candidate
+            ServingTokenMeasurement(researchHash(candidate), "a".repeat(64), exactRuntime, 1000)
+        }
+        val cap = prepared.allowance.tokens
+        val budget = ((prepared.root["reasoning"] as JsonObject)["max_tokens"] as JsonPrimitive).content.toLong()
+        assertTrue(cap < 4096)
+        assertTrue(budget >= 1024)
+        assertTrue(cap - budget >= maxOf(1024L, minOf(2048L, cap / 2)))
+        assertTrue(bodies.size >= 2)
+        assertEquals(prepared.root.toString(), bodies.last())
+        assertEquals(researchHash(bodies.last()), proof?.requestSha256)
+        assertEquals(JsonPrimitive(true), (prepared.root["provider"] as JsonObject)["require_parameters"])
+        assertEquals(source["messages"], prepared.root["messages"])
+        val admitted = RequestAdmission.prepare(prepared.root.toString(), "primary", exactCapacity, requireNotNull(proof).measurement, cap, "permission", servingTokenMeasurement = proof)
+        assertEquals(prepared.root.toString(), admitted.dispatchPayload(exactRuntime, "permission"))
+    }
+
     @Test fun optionalAnnotationsYieldBeforeTheRequestedAnswerEvenWhenAShortAnswerWouldFit() = runBlocking {
         val parameters = buildJsonObject {
             put("description", "optional")

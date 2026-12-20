@@ -90,6 +90,7 @@ data class ReasoningControlReceipt(
             val preserve = template.booleanSetting("preserve_reasoning")
             val hasBudgetMessage = (root?.get("reasoning_budget_message") as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
             val responseEffort = reasoning.enumSetting("effort", REASONING_WIRE_EFFORTS)
+            val responseBudget = reasoning.integerSetting("max_tokens")?.takeIf { it in 0..16_777_216 }
             val anthropic = root?.get("thinking") as? JsonObject
             val anthropicType = anthropic.enumSetting("type", setOf("enabled", "adaptive", "disabled"))
             val anthropicBudget = anthropic.integerSetting("budget_tokens")?.takeIf { it >= 0 }
@@ -108,6 +109,7 @@ data class ReasoningControlReceipt(
                 preserve?.let { put("chat_template_kwargs.preserve_reasoning", it) }
                 if (hasBudgetMessage) put("reasoning_budget_message_present", true)
                 responseEffort?.let { put("reasoning.effort", it) }
+                responseBudget?.let { put("reasoning.max_tokens", it) }
                 anthropicType?.let { put("thinking.type", it) }
                 anthropicBudget?.let { put("thinking.budget_tokens", it) }
                 anthropicEffort?.let { put("output_config.effort", it) }
@@ -124,6 +126,7 @@ data class ReasoningControlReceipt(
                 templateControls.any { it.second } ||
                 (effort != null && effort != "none") ||
                 (responseEffort != null && responseEffort != "none") ||
+                (responseBudget != null && responseBudget > 0) ||
                 anthropicType in setOf("enabled", "adaptive") ||
                 (anthropicBudget != null && anthropicBudget > 0) ||
                 (googleBudget != null && googleBudget != 0) ||
@@ -132,7 +135,7 @@ data class ReasoningControlReceipt(
             val support = when {
                 control == null -> "NOT_TRANSMITTED"
                 conflict -> "CONFLICTING"
-                !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "thinking.budget_tokens", "output_config.effort", "generationConfig.thinkingConfig.thinkingBudget", "generationConfig.thinkingConfig.thinkingLevel") } -> "EFFORT_ONLY"
+                !disables && controls.keys.all { it in setOf("reasoning_effort", "reasoning.effort", "reasoning.max_tokens", "thinking.budget_tokens", "output_config.effort", "generationConfig.thinkingConfig.thinkingBudget", "generationConfig.thinkingConfig.thinkingLevel") } -> "EFFORT_ONLY"
                 controls.keys == setOf("generationConfig.thinkingConfig.includeThoughts") -> "VISIBILITY_ONLY"
                 else -> "UNVERIFIED"
             }

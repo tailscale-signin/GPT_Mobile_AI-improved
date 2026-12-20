@@ -162,7 +162,7 @@ class IntelligenceTurnExecutionTest {
                 if (failSave) error("storage unavailable")
                 if (!dropWrites) saved[key] = value
             },
-            open = { role, instruction, _ ->
+            open = { role, instruction, _, _ ->
                 calls += role
                 val text = if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
                     "{\"steps\":[{\"goal\":\"retry bounds\",\"check\":\"failure cases\"}]}"

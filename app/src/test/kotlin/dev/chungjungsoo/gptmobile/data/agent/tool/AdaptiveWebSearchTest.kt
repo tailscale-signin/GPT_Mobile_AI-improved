@@ -22,6 +22,74 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
+    @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
+        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L)
+        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L)
+        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            assertEquals(totals[index], effort.budget.acquisitionMillis)
+            assertEquals(queries[index], policy.timeoutMillis)
+            assertEquals(totals[index], policy.remainingAcquisitionMillis(start = false))
+            assertEquals(queries[index], policy.receipt().searchTimeoutMillis)
+            assertEquals(totals[index], policy.receipt().acquisitionTimeoutMillis)
+            assertEquals(effort.budget.searches, policy.dispatches)
+            assertEquals(effort.budget.pages, policy.pages)
+        }
+    }
+
+    @Test fun proAcquisitionOutlastsOneQueryButRetainsItsOriginalTotalDeadline() {
+        var now = 0L
+        val budget = IntelligenceEffort.PRO.budget
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, budget.searches, budget.pages, budget.results, budget.searchMillis, acquisitionTimeoutMillis = budget.acquisitionMillis, nanoTime = { now })
+        assertEquals(120_000L, policy.remainingAcquisitionMillis())
+        now = 13_000_000_000L
+        assertEquals(12_000L, policy.timeoutMillis)
+        assertEquals(107_000L, policy.remainingAcquisitionMillis())
+        now = 120_000_000_000L
+        assertEquals(0L, policy.remainingAcquisitionMillis())
+        assertFalse(policy.reservePage())
+    }
+
+    @Test fun anExpiredOwnerDeadlineCannotBeWidenedByTheProPreset() = runBlocking {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        withContext(policy + dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(0)) {
+            assertFalse(admitSearchTransport())
+        }
+        assertEquals(0, policy.usedSearches)
+        assertEquals(0, policy.receipt().physicalDispatches)
+    }
+
+    @Test fun acquisitionDeadlineStartsAfterPreparationAndNeverRenews() {
+        var now = 0L
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 8, 4, 10, 1000, nanoTime = { now })
+        now = 60_000_000_000L
+        assertEquals(1000L, policy.remainingAcquisitionMillis(start = false))
+        assertEquals(1000L, policy.remainingAcquisitionMillis())
+        now += 700_000_000L
+        assertEquals(300L, policy.remainingAcquisitionMillis())
+        assertTrue(policy.reserveSearch())
+        assertEquals(300L, policy.remainingAcquisitionMillis())
+        now += 300_000_000L
+        assertEquals(0L, policy.remainingAcquisitionMillis())
+        assertFalse(policy.reservePage())
+        now += 60_000_000_000L
+        assertEquals(0L, policy.remainingAcquisitionMillis(start = false))
+        assertEquals(1, policy.usedSearches)
+        assertEquals(0, policy.usedPages)
+    }
+
+    @Test fun expiredAcquisitionCannotAdmitAnotherPhysicalSearch() = runBlocking {
+        var now = 0L
+        val policy = AdaptiveWebSearch(IntelligenceEffort.INSTANT, 2, 1, 3, 1000, nanoTime = { now })
+        withContext(policy) {
+            assertTrue(admitSearchTransport())
+            now = 1_000_000_000L
+            assertFalse(admitSearchTransport())
+        }
+        assertEquals(1, policy.usedSearches)
+        assertEquals(1, policy.receipt().physicalDispatches)
+    }
+
     @Test fun exhaustedBindingsAreRemovedWithoutBorrowingCallsFromAnotherLane() {
         fun tool(name: String, vararg capabilities: AgentToolCapability, spent: Boolean = false) = object : AgentTool {
             override val definition = AgentToolDefinition(name, "fixture", buildJsonObject {}, capabilities = capabilities.toSet())

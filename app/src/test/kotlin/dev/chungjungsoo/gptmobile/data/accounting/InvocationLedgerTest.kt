@@ -24,6 +24,77 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InvocationLedgerTest {
+    @Test fun preparedSearchManifestReachesPersistedInvocationThroughFinalSerializer() = runTest {
+        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(true)
+        try {
+            val saved = mutableListOf<ModelInvocation>()
+            val dao = mockk<InvocationDao>(relaxed = true)
+            every { dao.recent() } returns flowOf(emptyList())
+            coEvery { dao.save(any()) } answers { saved += firstArg<ModelInvocation>() }
+            val database = mockk<ChatDatabaseV2>()
+            every { database.invocationDao() } returns dao
+            val record = "[S1] https://publisher.example/report\nThe launch was not approved.\n"
+            val source = dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource.capture("S1", "https://publisher.example/report", "The launch was not approved.", "The launch was not approved.", "PAGE_EXCERPT", true, record)
+            val manifest = dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(listOf(source))
+            val native = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertEquals(null, kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch])
+                    val dispatch = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext])
+                    val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint("connection", "route", "credential", "model", "model", "epoch", "template", "allocation")
+                    val admission = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare("payload", "primary", dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 10000), dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(1, 1, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE), 100, "permissions").receipt
+                    dispatch.serialized("""{"messages":[{"role":"user","content":${kotlinx.serialization.json.JsonPrimitive(record)}}]}""", admission.copy(physicalAttemptId = "first"))
+                    dispatch.armHttp()
+                    requireNotNull(dispatch.takeHttpTrace()).mark(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END)
+                    dispatch.serialized("""{"messages":[{"role":"user","content":"No retained source"}]}""", admission.copy(physicalAttemptId = "second"))
+                    dispatch.armHttp()
+                    emit(ProviderEvent.TextDelta("Qualified answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            InvocationLedger(database).wrap(native, "run", "turn", "OPENAI", "selected", "primary", 10, 100, 4096, preparedSearchEvidence = manifest).streamRound(emptyList(), emptyList()).toList()
+            val evidence = kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(saved.last().usageEvidenceJson)).jsonObject
+            val attempts = evidence.getValue("search_source_delivery").jsonObject.getValue("attempts") as kotlinx.serialization.json.JsonArray
+            assertEquals(listOf("first", "second"), attempts.map { it.jsonObject.getValue("physical_attempt_id").jsonPrimitive.content })
+            assertEquals(listOf("true", "false"), attempts.map { it.jsonObject.getValue("serialized_evidence_complete").jsonPrimitive.content })
+            assertEquals(listOf("REQUEST_BODY_SENT", "TRANSMISSION_UNVERIFIED"), attempts.map { it.jsonObject.getValue("transport").jsonPrimitive.content })
+            assertTrue(attempts.all { it.jsonObject.getValue("factual_verification").jsonPrimitive.content == "NOT_ESTABLISHED_BY_SERIALIZATION" })
+            assertTrue(!evidence.toString().contains("publisher.example") && !evidence.toString().contains("launch"))
+        } finally {
+            dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(false)
+        }
+    }
+
+    @Test fun preparedSearchManifestStillRequiresDiagnosticsAndNonPrivateDispatch() = runTest {
+        for ((diagnostics, privateDispatch) in listOf(false to false, true to true)) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(diagnostics)
+            try {
+                val saved = mutableListOf<ModelInvocation>()
+                val dao = mockk<InvocationDao>(relaxed = true)
+                every { dao.recent() } returns flowOf(emptyList())
+                coEvery { dao.save(any()) } answers { saved += firstArg<ModelInvocation>() }
+                val database = mockk<ChatDatabaseV2>()
+                every { database.invocationDao() } returns dao
+                val source = dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource.capture("S1", "https://example.test", "Private source", "Private source", "PAGE_EXCERPT", true, "Private source")
+                val native = object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        val dispatch = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext])
+                        val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint("connection", "route", "credential", "model", "model", "epoch", "template", "allocation")
+                        val admission = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare("payload", "primary", dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 10000), dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(1, 1, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE), 100, "permissions").receipt
+                        dispatch.serialized("""{"messages":[{"role":"user","content":"Private source"}]}""", admission.copy(physicalAttemptId = "attempt"))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                val privacy = if (privateDispatch) dev.chungjungsoo.gptmobile.data.privacy.PrivateDispatchContext.Builder(1, emptySet()).seal() else kotlin.coroutines.EmptyCoroutineContext
+                withContext(privacy) {
+                    InvocationLedger(database).wrap(native, "run", "turn", "OPENAI", "selected", "primary", 10, 100, 4096, preparedSearchEvidence = dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch(listOf(source))).streamRound(emptyList(), emptyList()).toList()
+                }
+                assertTrue(!requireNotNull(saved.last().usageEvidenceJson).contains("search_source_delivery"))
+            } finally {
+                dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(false)
+            }
+        }
+    }
+
     @Test fun selectedExplanationCompletesAccountingBeforeParticipationReadsItsReceipt() = runTest {
         val saved = mutableListOf<ModelInvocation>()
         val dao = mockk<InvocationDao>(relaxed = true)

@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
+import dev.chungjungsoo.gptmobile.data.agent.tool.admitSearchTransport
 import dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
@@ -38,6 +39,88 @@ import org.junit.Assert.assertTrue
 
 /** Shared executable cases: only trace persistence is supplied by the Android/JVM test boundary. */
 internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSession) {
+    suspend fun proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() {
+        var now = 0L
+        var searches = 0
+        var reads = 0
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 8, 4, 8, 1000, acquisitionTimeoutMillis = 2000, nanoTime = { now })
+        val search = tool("pro-total-window", "web_search") { id, _ ->
+            assertTrue(admitSearchTransport())
+            searches++
+            now += 1_000_000_000L
+            result(id, listOf(source("https://report$searches.example/battery", "Battery recycling report $searches describes the recovery of reusable materials from retired cells.")))
+        }.copy(modelToolName = "web_search")
+        val state = AppSearchContext()
+        val evidence = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search and compare battery recycling technologies.", platformType = null)),
+                listOf(search),
+                trace(),
+                "pro-total-window",
+                12_000,
+                {},
+                policy,
+                pageReaders = listOf(
+                    reader { id, _ ->
+                        reads++
+                        AgentToolResult(id, ToolResultContent.Text("An expired acquisition cannot open another page."), false)
+                    }
+                )
+            )
+        }
+        assertEquals(2, searches)
+        assertEquals(2, policy.usedSearches)
+        assertEquals(1, state.evidenceReceipt?.verificationSearches)
+        assertEquals(0, reads)
+        assertEquals(0L, policy.remainingAcquisitionMillis())
+        assertTrue(requireNotNull(evidence).contains("https://report1.example/battery"))
+    }
+
+    suspend fun oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() {
+        var now = 0L
+        var searches = 0
+        var reads = 0
+        val policy = AdaptiveWebSearch(IntelligenceEffort.PRO, 8, 4, 8, 1000, nanoTime = { now })
+        val engine = tool("single-deadline", "web_search") { id, _ ->
+            searches++
+            now = 1_000_000_000L
+            result(
+                id,
+                listOf(
+                    source("https://first.example/battery", "Battery recycling recovers reusable materials from retired cells."),
+                    source("https://second.example/battery", "Battery recycling processes differ in their energy requirements.")
+                )
+            )
+        }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Aggregate", "web_search", "web_search")
+        val state = AppSearchContext()
+        val evidence = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search and compare battery recycling technologies.", platformType = null)),
+                listOf(search),
+                trace(),
+                "one-deadline",
+                12_000,
+                {},
+                policy,
+                pageReaders = listOf(
+                    reader { id, _ ->
+                        reads++
+                        AgentToolResult(id, ToolResultContent.Text("A page should not be opened after the acquisition deadline."), false)
+                    }
+                )
+            )
+        }
+        assertEquals(1, searches)
+        assertEquals(0, reads)
+        assertEquals(1, policy.usedSearches)
+        assertEquals(0, policy.usedPages)
+        assertEquals(0, state.evidenceReceipt?.verificationSearches)
+        assertTrue(requireNotNull(evidence).contains("https://first.example/battery"))
+        assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
+        assertEquals("PAGE_BUDGET_EXHAUSTED", state.evidenceReceipt?.completionReason)
+    }
+
     suspend fun randomizedEffortOrderRecoversOnlyEligibleEvidence() {
         // Each seed starts an isolated conversation with the same source fixture.
         for (seed in 0 until 8) {
@@ -365,7 +448,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun exhaustedReaderCallsStopBeforeTheNextTraceAfterTimeout() {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
-            // Discovery and the stalled page each get this allowance. Leave enough
+            // Discovery and the stalled page share this allowance. Leave enough
             // wall time for the real aggregate dispatcher to return the six leads.
             val policy = AdaptiveWebSearch(effort, 1, 6, 8, 3_000)
             val state = AppSearchContext()

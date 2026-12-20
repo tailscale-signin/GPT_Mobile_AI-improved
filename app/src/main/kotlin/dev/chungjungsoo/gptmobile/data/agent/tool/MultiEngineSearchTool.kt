@@ -388,6 +388,7 @@ class MultiEngineSearchTool(
         val callerDeadline = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline]
         fun remainingMillis() = minOf(
             callerDeadline?.optionalMillis() ?: Long.MAX_VALUE,
+            effort?.remainingAcquisitionMillis() ?: Long.MAX_VALUE,
             (minOf(searchTimeoutMillis, effort?.timeoutMillis ?: searchTimeoutMillis) - collectionReserve - (nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
         )
         suspend fun prepareOptional(index: Int, refill: Boolean, recovery: Boolean = false): Prepared? {

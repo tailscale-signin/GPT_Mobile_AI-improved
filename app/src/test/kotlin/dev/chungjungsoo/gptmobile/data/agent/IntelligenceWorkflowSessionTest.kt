@@ -1092,6 +1092,14 @@ class IntelligenceWorkflowSessionTest {
             assertEquals("JSON_INVALID", reviews.first().text("rejectionCode"))
             assertFalse("output" in reviews.first())
             assertEquals(reviews.first().text("key") + ":format", reviews.last().text("key"))
+            val schemas = fixture.helperSchemas.filter { it.first == IntelligenceWorkflowSession.REVIEW_ROLE }.map { it.second }
+            assertEquals(2, schemas.size)
+            assertNotNull(schemas.first())
+            assertEquals(schemas.first(), schemas.last())
+            val properties = Json.parseToJsonElement(requireNotNull(schemas.first())).jsonObject.getValue("json_schema").jsonObject.getValue("schema").jsonObject.getValue("properties").jsonObject
+            for (field in listOf("candidateDigest", "evidenceDigest")) {
+                assertEquals(JsonArray(listOf(requireNotNull(originalPacket).getValue(field))), properties.getValue(field).jsonObject["enum"])
+            }
         }
     }
 
@@ -1489,6 +1497,7 @@ class IntelligenceWorkflowSessionTest {
         val receipts = mutableListOf<IntelligenceWorkflowReceipt>()
         val savedBeforeOpen = mutableListOf<Boolean>()
         val helperCatalogs = mutableListOf<List<AgentToolDefinition>>()
+        val helperSchemas = mutableListOf<Pair<String, String?>>()
         var response: (String, String) -> Flow<ProviderEvent> = { role, instruction -> answer(if (role == IntelligenceWorkflowSession.PLAN_ROLE) PLAN else verdict(instruction)) }
         var primary: () -> Flow<ProviderEvent> = { answer("draft answer", "primary-call") }
 
@@ -1503,9 +1512,10 @@ class IntelligenceWorkflowSessionTest {
             delegate = delegate,
             policy = policy,
             task = task,
-            open = { role, instruction, cap ->
+            open = { role, instruction, cap, schema ->
                 assertTrue(cap in 1..policy.outputTokens)
                 trace += role
+                helperSchemas += role to schema
                 savedBeforeOpen += (saved?.get("stages") as? JsonArray)?.lastOrNull()?.jsonObject?.text("status") == "STARTED"
                 object : AgentProviderSession {
                     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {

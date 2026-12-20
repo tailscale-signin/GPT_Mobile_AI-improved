@@ -28,8 +28,9 @@ internal fun prepareModelOutput(
     minimumTokens: Long,
     estimate: (String) -> RequestMeasurement = RequestAdmission::estimate,
     toolResultReserveTokens: Long = 0,
-    geminiAdaptiveBudget: Int? = null
-): ModelOutputPreparation = fitSerializedOutput(root, provider, requested, capacity, observation, minimumTokens, toolResultReserveTokens, geminiAdaptiveBudget, estimate)
+    geminiAdaptiveBudget: Int? = null,
+    openRouterReasoningBudget: OpenRouterReasoningBudget? = null
+): ModelOutputPreparation = fitSerializedOutput(root, provider, requested, capacity, observation, minimumTokens, toolResultReserveTokens, geminiAdaptiveBudget, openRouterReasoningBudget, estimate)
 
 /**
  * Use one candidate at a time. Compact only schema annotations before reducing a requested
@@ -45,6 +46,7 @@ private inline fun fitSerializedOutput(
     minimumTokens: Long,
     toolResultReserveTokens: Long,
     geminiAdaptiveBudget: Int?,
+    openRouterReasoningBudget: OpenRouterReasoningBudget?,
     count: (String) -> RequestMeasurement
 ): ModelOutputPreparation {
     val goal = minOf(requested?.takeIf { it > 0 } ?: EffectiveOutputAllowance.DEFAULT_TOKENS, capacity.outputTokens ?: Long.MAX_VALUE)
@@ -73,7 +75,7 @@ private inline fun fitSerializedOutput(
                 continue
             }
         }
-        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens)
+        val bounded = applyOutputAllowance(candidate, provider, allowance.tokens, geminiAdaptiveBudget, minimumTokens, openRouterReasoningBudget)
         if (bounded == candidate) return ModelOutputPreparation(candidate, allowance, compacted, toolResultReserveTokens)
         candidate = bounded
         output = allowance.tokens
@@ -93,11 +95,12 @@ internal suspend fun prepareMeasuredModelOutput(
     estimate: (String) -> RequestMeasurement = RequestAdmission::estimate,
     toolResultReserveTokens: Long = 0,
     geminiAdaptiveBudget: Int? = null,
+    openRouterReasoningBudget: OpenRouterReasoningBudget? = null,
     measure: suspend (String) -> ServingTokenMeasurement?
 ): Pair<ModelOutputPreparation, ServingTokenMeasurement?> {
     var counted: ServingTokenMeasurement? = null
     var estimateOnly = false
-    val prepared = fitSerializedOutput(root, provider, requested, capacity, observation, minimumTokens, toolResultReserveTokens, geminiAdaptiveBudget) { payload ->
+    val prepared = fitSerializedOutput(root, provider, requested, capacity, observation, minimumTokens, toolResultReserveTokens, geminiAdaptiveBudget, openRouterReasoningBudget) { payload ->
         val proof = if (estimateOnly) null else measure(payload)
         if (proof == null) {
             check(counted == null) { "REQUEST_IDENTITY_CHANGED: The serving tokenizer could not verify the changed body. No inference was sent." }
@@ -176,7 +179,8 @@ internal fun applyOutputAllowance(
     provider: String?,
     tokens: Long,
     geminiAdaptiveBudget: Int? = null,
-    minimumVisibleTokens: Long = 1
+    minimumVisibleTokens: Long = 1,
+    openRouterReasoningBudget: OpenRouterReasoningBudget? = null
 ): JsonObject {
     require(tokens > 0)
     val value = JsonPrimitive(tokens)
@@ -201,6 +205,7 @@ internal fun applyOutputAllowance(
         )
     }
     val capped = JsonObject(root + keys.associateWith { value })
+    if (provider == "OPENROUTER" && openRouterReasoningBudget != null) return openRouterReasoningBudget.bound(capped, tokens, minimumVisibleTokens)
     if (provider == "LLAMA") {
         // Reapply after each context replan, before measuring and admitting the final bytes.
         val budget = (capped["reasoning_budget_tokens"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()

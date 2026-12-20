@@ -57,7 +57,7 @@ internal class IntelligenceWorkflowSession(
     private val delegate: AgentProviderSession,
     private val policy: IntelligenceExecutionPolicy,
     private val task: String,
-    private val open: suspend (role: String, instruction: String, outputCap: Int) -> AgentProviderSession,
+    private val open: suspend (role: String, instruction: String, outputCap: Int, schemaJson: String?) -> AgentProviderSession,
     private val continueWith: suspend (advisoryPlan: String) -> AgentProviderSession,
     private val load: suspend () -> JsonObject?,
     private val save: suspend (JsonObject) -> Unit,
@@ -757,8 +757,9 @@ internal class IntelligenceWorkflowSession(
             return null
         }
         val outputCap = outputLimit ?: policy.outputFor(role)
+        val schema = IntelligenceHelperPrompt.schema(role, key)
         val admitted = try {
-            val accepted = admit(role, instruction.length, outputCap)
+            val accepted = admit(role, instruction.length + schema.orEmpty().length, outputCap)
             currentCoroutineContext().ensureActive()
             accepted
         } catch (cancelled: CancellationException) {
@@ -814,7 +815,7 @@ internal class IntelligenceWorkflowSession(
                 false
             } else {
                 withTimeoutOrNull(dispatchRemaining) {
-                    open(role, instruction, outputCap).streamRound(emptyList(), emptyList()).collect { event ->
+                    open(role, instruction, outputCap, schema).streamRound(emptyList(), emptyList()).collect { event ->
                         when (event) {
                             is ProviderEvent.TextDelta -> {
                                 if (event.text.length > characterLimit - text.length || event.lineage.origin !in setOf(OutputOrigin.MODEL_TEXT, OutputOrigin.UNKNOWN)) {

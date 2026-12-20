@@ -33,6 +33,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
 import dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore
 import dev.chungjungsoo.gptmobile.data.research.UniversalEvidenceMemory
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline
@@ -53,6 +54,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -64,6 +66,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var cachedStatus: String? = null
     var evidenceReceipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt? = null
     var preparedEvidence: String = ""
+    var preparedSources: List<SearchEvidenceSource> = emptyList()
     var settledReadOnlyAnswer: Boolean = false
     var searchFailureFallback: Boolean = false
     var historicalStatusFallbackAllowed: Boolean = false
@@ -256,7 +259,7 @@ internal object AppAssistedSearch {
         val existing = pending.putIfAbsent(key, flight)
         if (existing != null) {
             // Never launch a duplicate request while the owner is still active.
-            val completed = withTimeoutOrNull(policy.timeoutMillis) { true to existing.await() }
+            val completed = withTimeoutOrNull(minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(start = false))) { true to existing.await() }
                 ?: return AgentToolResult(callId, ToolResultContent.Text("Shared search is still pending."), true, errorCode = "TIMEOUT", dispatched = false)
             val shared = completed.second ?: if (access.grant != null) retainedEvidence(access, task) else null
             return if (shared != null && access.canReuse() && shared.fresh(access.nowNanos())) reuse(shared) else execute()
@@ -444,6 +447,7 @@ internal object AppAssistedSearch {
         state?.cachedStatus = null
         state?.evidenceReceipt = null
         state?.preparedEvidence = ""
+        state?.preparedSources = emptyList()
         state?.settledReadOnlyAnswer = false
         state?.searchFailureFallback = false
         state?.historicalStatusFallbackAllowed = false
@@ -491,6 +495,7 @@ internal object AppAssistedSearch {
                         state?.evidenceReceipt = receipt
                         state?.recoveryDecision = TaskRecoveryDecision.REUSE_FRESH_EVIDENCE
                         state?.preparedEvidence = evidence
+                        state?.preparedSources = packet.records
                         emit(ApiState.Notice("Search is unavailable. Using eligible retained source evidence.", persistent = false))
                         return evidence
                     }
@@ -500,6 +505,7 @@ internal object AppAssistedSearch {
                 state?.searchFailureCode = "SEARCH_AGGREGATE_UNAVAILABLE"
                 state?.recoveryDecision = TaskRecoveryDecision.QUALIFIED_ANSWER
                 state?.preparedEvidence = evidence
+                state?.preparedSources = emptyList()
                 policy?.observedRecovery(
                     dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
                         TaskRecoveryDecision.QUALIFIED_ANSWER.name,
@@ -534,8 +540,9 @@ internal object AppAssistedSearch {
                     executeWithEvidenceCache(cacheAccess, task, call.callId) {
                         // Cache lookup has a separate bound. Only physical acquisition
                         // consumes the provider deadline and dispatch admission.
-                        withTimeoutOrNull(policy.timeoutMillis) {
-                            withContext(RetrievalDeadline.after(policy.timeoutMillis)) {
+                        val remaining = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
+                        withTimeoutOrNull(remaining) {
+                            withContext(RetrievalDeadline.after(remaining)) {
                                 beforeSearchDispatch()
                                 search.tool.execute(call.callId, arguments)
                             }
@@ -766,10 +773,14 @@ internal object AppAssistedSearch {
                 ""
             }
             return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length - deliveryGuidance.length, contract.sourceLimit, graph)) {
-                is EvidenceCompaction.Ready -> (guidance + deliveryGuidance + compacted.packet).also { state?.preparedEvidence = it }
+                is EvidenceCompaction.Ready -> (guidance + deliveryGuidance + compacted.packet).also {
+                    state?.preparedEvidence = it
+                    state?.preparedSources = compacted.records
+                }
                 EvidenceCompaction.InsufficientCapacity -> {
                     state?.cachedStatus = null
                     state?.preparedEvidence = ""
+                    state?.preparedSources = emptyList()
                     // Preserve the existing reconciliation fence and its single terminal error.
                     if (reconciliation != null) return null
                     val blocked = receipt.copy(
@@ -965,6 +976,7 @@ internal object AppAssistedSearch {
         val limit = if (policy.effort == IntelligenceEffort.PRO) 4 else 3
         val width = minOf(initial.concurrency, limit, policy.effort.budget.parallelism).coerceAtLeast(1)
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
+        fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
         val pending = pageReadOrder(usable, task, contract).toMutableList()
         val updated = usable.toMutableList()
         val lock = Mutex()
@@ -990,7 +1002,7 @@ internal object AppAssistedSearch {
                 remaining,
                 if (attempts == 0) initial.reads.coerceAtLeast(1) else Int.MAX_VALUE
             )
-            if (waveSize <= 0 || deadline?.optionalMillis() == 0L) {
+            if (waveSize <= 0 || remainingMillis() == 0L) {
                 reason = "PAGE_BUDGET_EXHAUSTED"
                 break
             }
@@ -1009,7 +1021,7 @@ internal object AppAssistedSearch {
                         wave.map { index ->
                             async worker@{
                                 if (stopped.get()) return@worker Enrichment(listOf(usable[index]), 0, "SKIPPED")
-                                val timeout = minOf(plan.timeout(usable[index], policy.timeoutMillis, slow), deadline?.optionalMillis() ?: Long.MAX_VALUE)
+                                val timeout = minOf(plan.timeout(usable[index], policy.timeoutMillis, slow), remainingMillis())
                                 enrichPages(
                                     listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
                                     { events.send(it) }, remainingCalls, index, lock, false, timeout
@@ -1056,7 +1068,7 @@ internal object AppAssistedSearch {
                     stale = if (plan.allDatedPagesStale(acquired)) 1 else 0,
                     stagnantWaves = stagnant,
                     callsLeft = remainingCalls() ?: Int.MAX_VALUE,
-                    millisLeft = deadline?.optionalMillis() ?: Long.MAX_VALUE,
+                    millisLeft = remainingMillis(),
                     answerReserveMillis = 0L,
                     independentCheckPending = !complete ||
                         graph.pageFindings == 0 ||
@@ -1070,7 +1082,7 @@ internal object AppAssistedSearch {
                 break
             }
             if (action == AdaptiveIntelligenceController.Action.DELIVER_PARTIAL) {
-                if (remainingCalls() == 0 || deadline?.optionalMillis() == 0L) {
+                if (remainingCalls() == 0 || remainingMillis() == 0L) {
                     reason = "PAGE_BUDGET_EXHAUSTED"
                     break
                 }
@@ -1134,7 +1146,7 @@ internal object AppAssistedSearch {
             val history = ResearchAcquisitionPlan.ReadHistory(usable)
             val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
             while (pendingReads.isNotEmpty() && attemptedReads < readLimit) {
-                val timeLeft = minOf(timeoutMillis ?: Long.MAX_VALUE, deadline?.optionalMillis() ?: Long.MAX_VALUE)
+                val timeLeft = minOf(timeoutMillis ?: Long.MAX_VALUE, deadline?.optionalMillis() ?: Long.MAX_VALUE, policy?.remainingAcquisitionMillis() ?: Long.MAX_VALUE)
                 if ((remainingCalls() ?: Int.MAX_VALUE) <= 0 || timeLeft <= 0 || policy != null && policy.usedPages >= policy.pages) {
                     stopReason = "PAGE_BUDGET_EXHAUSTED"
                     break
@@ -1399,6 +1411,7 @@ internal object AppAssistedSearch {
             state?.searchFailureFallback = true
             state?.searchFailureCode = failureCode
             state?.preparedEvidence = fallback
+            state?.preparedSources = emptyList()
             emit(ApiState.Notice("Search did not return usable sources. Continuing with a qualified response.", persistent = false))
             return fallback
         }
@@ -1505,7 +1518,7 @@ internal object AppAssistedSearch {
         val rounds = if (pageConflict) 1 else maxOf(policy.effort.optionalVerificationPasses, directions.size, 1)
         for (round in 1..rounds) {
             val remaining = remainingCalls() ?: Int.MAX_VALUE
-            if (policy.usedSearches >= policy.dispatches || remaining <= (if (pageConflict) 0 else contract.minimumPageReads)) break
+            if (policy.usedSearches >= policy.dispatches || remaining <= (if (pageConflict) 0 else contract.minimumPageReads) || policy.remainingAcquisitionMillis() <= 0) break
             if (policy.usedSearches >= initialTarget.searches && graph.conflicts == 0 && contract.acquisitionReady(initial + additional)) break
             val origins = (initial + additional).mapNotNull(SearchEvidenceContract::publisher).distinct().take(8)
             val preferred = AuthoritativeSearchEvidence.preferredDomains(task) - origins.toSet()
@@ -1542,8 +1555,9 @@ internal object AppAssistedSearch {
             emit(ApiState.ToolCall(trace.start(call).sequence))
             val result = try {
                 attempts++
-                withContext(policy + AppOwnsPageEnrichment() + RetrievalDeadline.after(policy.timeoutMillis)) {
-                    withTimeoutOrNull(policy.timeoutMillis) { search.tool.execute(call.callId, request) }
+                val timeLeft = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
+                withContext(policy + AppOwnsPageEnrichment() + RetrievalDeadline.after(timeLeft)) {
+                    withTimeoutOrNull(timeLeft) { search.tool.execute(call.callId, request) }
                 } ?: AgentToolResult(call.callId, ToolResultContent.Text("Verification timed out."), true, errorCode = "TIMEOUT")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1689,11 +1703,11 @@ internal object AppAssistedSearch {
     }
 
     internal sealed interface EvidenceCompaction {
-        data class Ready(val packet: String) : EvidenceCompaction
+        data class Ready(val packet: String, val records: List<SearchEvidenceSource> = emptyList()) : EvidenceCompaction
         data object InsufficientCapacity : EvidenceCompaction
     }
 
-    internal data class CompactedEvidence(val text: String, val sourceCount: Int, val omittedSources: Int)
+    internal data class CompactedEvidence(val text: String, val sourceCount: Int, val omittedSources: Int, val records: List<SearchEvidenceSource> = emptyList())
 
     private fun JsonObject.hasPageText(): Boolean = (get("pageText") as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
 
@@ -1736,6 +1750,7 @@ internal object AppAssistedSearch {
                 .thenBy { it.index }
         ).take(100)
         val records = mutableListOf<String>()
+        val delivered = mutableListOf<SearchEvidenceSource>()
         var pagesWritten = 0
         // Reserve room for other acquired pages before spending the entire
         // packet on the first article. A complete passage can exceed its share.
@@ -1780,12 +1795,36 @@ internal object AppAssistedSearch {
             val record = base + (if (partial) partialMarker else "") + prefix + excerpt + "\n"
             if (used + separator + record.length <= limit) {
                 records += record
+                delivered += SearchEvidenceSource.capture(
+                    citationId = "S${index + 1}",
+                    url = url,
+                    body = passage,
+                    excerpt = excerpt,
+                    kind = when {
+                        page != null -> "PAGE_EXCERPT"
+                        passage.isNotBlank() -> "SEARCH_PREVIEW"
+                        else -> "DISCOVERY_ONLY"
+                    },
+                    complete = !partial && passage.isNotBlank(),
+                    renderedRecord = record,
+                    previewComplete = (source["previewPartial"] as? JsonPrimitive)?.booleanOrNull?.not()
+                        ?: if (page == null && (source.containsKey("partial") || source.containsKey("truncated"))) {
+                            source["partial"] != JsonPrimitive(true) && source["truncated"] != JsonPrimitive(true)
+                        } else {
+                            null
+                        },
+                    fetchedBodyComplete = if (source["readStatus"] == JsonPrimitive("READ")) {
+                        (source["pagePartial"] as? JsonPrimitive)?.booleanOrNull?.not()
+                    } else {
+                        null
+                    }
+                )
                 if (page != null) pagesWritten++
                 used += separator + record.length
             }
         }
         val text = if (records.isEmpty()) "" else header + records.joinToString("\n")
-        return CompactedEvidence(text, records.size, sources.size - records.size)
+        return CompactedEvidence(text, records.size, sources.size - records.size, delivered)
     }
 
     internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null): EvidenceCompaction {
@@ -1797,7 +1836,7 @@ internal object AppAssistedSearch {
         } else {
             first
         }
-        return if (compacted.sourceCount == 0) EvidenceCompaction.InsufficientCapacity else EvidenceCompaction.Ready(compacted.text)
+        return if (compacted.sourceCount == 0) EvidenceCompaction.InsufficientCapacity else EvidenceCompaction.Ready(compacted.text, compacted.records)
     }
 
     internal fun compactEvidence(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8): String =

@@ -9,6 +9,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenRouterCatalogLimitsTest {
+    @Test fun nullEffortsAcceptDocumentedGatewayValuesWhileOmittedAndEmptyStayDistinct() {
+        val json = Json { ignoreUnknownKeys = true }
+        val parsed = json.decodeFromString<OpenRouterModelsResponse>(
+            """{"data":[{"id":"test/all","supported_parameters":["reasoning"],"reasoning":{"supported_efforts":null,"supports_max_tokens":true}},{"id":"test/omitted","supported_parameters":["reasoning"],"reasoning":{}},{"id":"test/empty","supported_parameters":["reasoning"],"reasoning":{"supported_efforts":[],"supports_max_tokens":false}},{"id":"test/plain"}]}"""
+        )
+        assertNull(parsed.data[0].reasoning?.supportedEfforts)
+        assertEquals(emptyList<String>(), parsed.data[1].reasoning?.supportedEfforts)
+        OpenRouterCatalogLimits.remember(parsed.data)
+        assertEquals(setOf("none", "minimal", "low", "medium", "high", "xhigh", "max"), OpenRouterCatalogLimits.forRequest("OPENROUTER", null, "test/all")?.reasoningEfforts)
+        assertEquals(true, OpenRouterCatalogLimits.forRequest("OPENROUTER", null, "test/all")?.reasoningMaxTokensSupported)
+        assertEquals(false, OpenRouterCatalogLimits.forRequest("OPENROUTER", null, "test/empty")?.reasoningMaxTokensSupported)
+        for (model in listOf("test/omitted", "test/empty", "test/plain")) {
+            assertTrue(OpenRouterCatalogLimits.forRequest("OPENROUTER", null, model)?.reasoningEfforts?.isEmpty() == true)
+        }
+        assertNull(OpenRouterCatalogLimits.forRequest("OPENROUTER", null, "test/omitted")?.reasoningMaxTokensSupported)
+    }
+
+    @Test fun reasoningBudgetMetadataNeverSurvivesRouteUncertaintyOrCatalogExpiry() {
+        val model = OpenRouterModelItem("anthropic/budget", supportedParameters = listOf("reasoning"), reasoning = OpenRouterReasoningCapabilities(supportedEfforts = null, supportsMaxTokens = true))
+        OpenRouterCatalogLimits.remember(listOf(model), monotonicMillis = 1000)
+        assertEquals(true, OpenRouterCatalogLimits.forRequest("OPENROUTER", null, model.id, monotonicMillis = 1000)?.reasoningMaxTokensSupported)
+        assertNull(OpenRouterCatalogLimits.forRequest("OPENROUTER", null, model.id, "{\"provider\":{\"order\":[\"host\"]}}", monotonicMillis = 1000)?.reasoningMaxTokensSupported)
+        assertNull(OpenRouterCatalogLimits.forRequest("OPENROUTER", "https://private.example", model.id, monotonicMillis = 1000))
+        assertNull(OpenRouterCatalogLimits.forRequest("OPENROUTER", null, model.id, monotonicMillis = 1001 + OpenRouterCatalogLimits.MAX_AGE_MILLIS))
+    }
+
     @Test fun fallbackKeepsOnlyAuthorizedModelsWithTheCompleteRequestContract() {
         val ready = OpenRouterModelItem(
             "a/ready",

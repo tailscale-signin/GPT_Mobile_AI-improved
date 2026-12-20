@@ -1,12 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
-import dev.chungjungsoo.gptmobile.data.network.OPENROUTER_REPORTED_CHARGE_SOURCE
 import dev.chungjungsoo.gptmobile.data.network.OPENROUTER_SERVING_ROUTE_SOURCE
 import dev.chungjungsoo.gptmobile.data.network.ProviderReportedCharge
 import dev.chungjungsoo.gptmobile.data.network.ProviderServingRouteStatus
 import dev.chungjungsoo.gptmobile.data.network.providerChargeDecimal
-import dev.chungjungsoo.gptmobile.data.network.validChargeModel
-import dev.chungjungsoo.gptmobile.data.network.validServingProvider
+import dev.chungjungsoo.gptmobile.data.network.validationProblem
 import java.math.BigDecimal
 import kotlinx.serialization.Serializable
 
@@ -76,7 +74,7 @@ internal fun benchmarkProviderCharges(
                     finals.isEmpty() -> exclude("final_charge_missing")
                     else -> {
                         val charge = finals.single()
-                        val problem = charge.problem(physical)
+                        val problem = charge.validationProblem(physical)
                         val contradictsTiming = timings.filter { it.physicalAttemptIdHash == physical }.any { timing ->
                             timing.invocationIdHash?.let { it != identities.single().first } == true ||
                                 timing.generationIdHash?.let { it != charge.generationIdHash } == true ||
@@ -126,14 +124,4 @@ internal fun benchmarkProviderCharges(
         reportedMinusEstimate = delta,
         exclusions = exclusions
     )
-}
-
-private fun ProviderReportedCharge.problem(physical: String): String? = when {
-    issue != null -> "charge_evidence_invalid"
-    physicalAttemptIdHash != physical || !physical.matches(Regex("[a-f0-9]{64}")) -> "charge_owner_unbound"
-    generationIdHash?.matches(Regex("[a-f0-9]{64}")) != true -> "generation_identity_missing"
-    source != OPENROUTER_REPORTED_CHARGE_SOURCE || currency != "USD" -> "charge_source_or_currency_unsupported"
-    !validServingProvider(servingProvider) || !validChargeModel(reportedModel) -> "charge_route_or_model_unconfirmed"
-    providerChargeDecimal(amount) == null -> "charge_amount_invalid"
-    else -> null
 }

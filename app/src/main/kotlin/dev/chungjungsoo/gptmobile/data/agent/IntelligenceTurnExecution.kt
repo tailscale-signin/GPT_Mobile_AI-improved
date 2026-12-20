@@ -41,7 +41,7 @@ internal object IntelligenceTurnExecution {
         reasoningPreference: String,
         load: suspend (String) -> JsonObject?,
         save: suspend (String, JsonObject) -> Unit,
-        open: suspend (String, String, Int) -> AgentProviderSession,
+        open: suspend (String, String, Int, String?) -> AgentProviderSession,
         continueWith: suspend (String) -> AgentProviderSession,
         admit: suspend (String, Int, Int) -> Boolean,
         evidence: () -> String,

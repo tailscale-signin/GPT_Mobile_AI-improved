@@ -5,6 +5,8 @@ The production experiment owner, persisted batch declarations, profile and task 
 are compiled, together with the complete invocation usage collector and token reconciler.
 The exact provider-charge observer and all-in charge reducer also execute, including
 decimal precision, physical/generation ownership, incomplete coverage and replay guards.
+Ordinary invocation charge capture and export distinguish exact reported decimals from
+token-price estimates; the full InvocationRoundAccounting/Room path remains outside this runner.
 Unrelated Android/runtime and provider event DTOs are ports. The actual paired-plan admission,
 per-item frozen-manifest selection, retry rejection and descriptive aggregation execute here.
 Quality graders are an explicit failing port: projection tests supply separate observed axes.
@@ -57,12 +59,14 @@ def main():
         receipt['declarations'].append(dict(path=base+path,source_sha256=sha(raw),start=start,end=end,compiled_sha256=sha(selected.encode())))
         return selected
 
-    for owner in ['benchmark/BenchmarkEffortComparison','benchmark/BenchmarkInvocationUsage','benchmark/BenchmarkProviderCharges','network/ProviderReportedCharge','network/ProviderServingRouteEvidence','network/ProviderRequestIdentity','agent/ProviderUsageAccounting','context/ProfileReasoningPreference','agent/IntelligenceEffort','database/entity/PlatformV2','model/ClientType']:
+    for owner in ['benchmark/BenchmarkEffortComparison','benchmark/BenchmarkInvocationUsage','benchmark/BenchmarkProviderCharges','network/ProviderReportedCharge','network/ProviderServingRouteEvidence','network/ProviderRequestIdentity','agent/ProviderUsageAccounting','context/ProfileReasoningPreference','agent/IntelligenceEffort','agent/ResponseDetail','github/GitHubRequestMaterial','database/entity/PlatformV2','model/ClientType']:
         whole(base+owner+'.kt')
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparisonTest.kt')
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsageTest.kt')
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProviderChargesTest.kt')
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedChargeTest.kt')
+    whole(base+'accounting/InvocationUsageEvidence.kt')
+    whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationUsageEvidenceTest.kt')
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.'+package+'\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     pieces={
@@ -145,7 +149,7 @@ fun benchmarkHash(value:String)=java.security.MessageDigest.getInstance("SHA-256
         (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(compiled.stdout+compiled.stderr)
         return compiled.returncode
-    command=['java','-ea','-Xmx256m','-cp',os.pathsep.join([str(out/'tests.jar'),cp]),'org.junit.runner.JUnitCore','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortComparisonTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInvocationUsageTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkProviderChargesTest','dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeTest']
+    command=['java','-ea','-Xmx256m','-cp',os.pathsep.join([str(out/'tests.jar'),cp]),'org.junit.runner.JUnitCore','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortComparisonTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInvocationUsageTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkProviderChargesTest','dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeTest','dev.chungjungsoo.gptmobile.data.accounting.InvocationUsageEvidenceTest']
     receipt['commands'].append(command)
     tested=subprocess.run(command,capture_output=True,text=True)
     logs=tested.stdout+tested.stderr

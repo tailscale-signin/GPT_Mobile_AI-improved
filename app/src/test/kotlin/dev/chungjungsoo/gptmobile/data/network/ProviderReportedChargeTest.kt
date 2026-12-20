@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -130,5 +132,86 @@ class ProviderReportedChargeTest {
         val malformed = requireNotNull(observer.observe(physical, null, null, null, true, JsonNull))
         assertNull(malformed.amount)
         assertEquals("charge_amount_invalid", malformed.issue)
+    }
+
+    @Test fun invocationCaptureKeepsExactMoneyAndDeduplicatesFinalFrames() {
+        val ledger = ProviderReportedChargeLedger()
+        val receipt = requireNotNull(ProviderReportedChargeObserver().observe(physical, route(), "gen-a", "vendor/model", true, value("0.000000012345678901"), value("0.8")))
+        repeat(3) { ledger.accept(receipt, true, setOf(physical)) }
+        val evidence = ledger.evidence(listOf("physical-a"))
+        assertEquals("COMPLETE", evidence.status)
+        assertEquals(1, evidence.finalReportedRequests)
+        assertEquals("0.000000012345678901", evidence.completeTotal)
+        assertEquals("0.8", evidence.receipts.single().upstreamInferenceCost)
+        val restored = Json.decodeFromString<ProviderReportedChargeEvidence>(Json.encodeToString(evidence))
+        assertEquals(evidence, restored)
+        assertEquals("not_observed", restored.invoiceEvidence)
+    }
+
+    @Test fun invocationRetriesRequireEveryAttemptWithoutPromotingInterimOrMissingMoney() {
+        val ledger = ProviderReportedChargeLedger()
+        val first = requireNotNull(ProviderReportedChargeObserver().observe(physical, route(), "gen-a", "vendor/model", true, value("0.1")))
+        ledger.accept(first, true)
+        assertEquals("PARTIAL", ledger.evidence(listOf("physical-a", "physical-b")).status)
+        assertNull(ledger.evidence(listOf("physical-a", "physical-b")).completeTotal)
+        val second = first.copy(physicalAttemptIdHash = nextPhysical, generationIdHash = providerObservationHash("gen-b"), amount = "0.3", finalObservation = false)
+        ledger.accept(second, false)
+        assertEquals("0.1", ledger.evidence(listOf("physical-a", "physical-b")).observedSubtotal)
+        ledger.accept(second.copy(finalObservation = true), true)
+        assertEquals("0.4", ledger.evidence(listOf("physical-a", "physical-b")).completeTotal)
+        assertNull(ledger.evidence(listOf("physical-a", "physical-b", null)).completeTotal)
+    }
+
+    @Test fun invocationCaptureRejectsGenerationReplaysAndContradictoryFinalReceipts() {
+        val first = requireNotNull(ProviderReportedChargeObserver().observe(physical, route(), "gen-a", "vendor/model", true, value("0.1")))
+        val conflicting = ProviderReportedChargeLedger()
+        conflicting.accept(first, true)
+        conflicting.accept(first.copy(amount = "0.2"), true)
+        assertEquals("CONFLICTING", conflicting.evidence(listOf("physical-a")).status)
+        assertNull(conflicting.evidence(listOf("physical-a")).observedSubtotal)
+        val replayed = ProviderReportedChargeLedger()
+        replayed.accept(first, true)
+        replayed.accept(first.copy(physicalAttemptIdHash = nextPhysical), true)
+        val evidence = replayed.evidence(listOf("physical-a", "physical-b"))
+        assertEquals("CONFLICTING", evidence.status)
+        assertEquals(2, evidence.exclusions["generation_replayed_across_attempts"])
+        assertNull(evidence.completeTotal)
+    }
+
+    @Test fun invocationCaptureRequiresDispatchOwnershipAndCompatibleUsagePhase() {
+        val first = requireNotNull(ProviderReportedChargeObserver().observe(physical, route(), "gen-a", "vendor/model", true, value("0")))
+        val wrongOwner = ProviderReportedChargeLedger()
+        wrongOwner.accept(first, true, setOf(nextPhysical))
+        assertNull(wrongOwner.evidence(listOf("physical-a")).completeTotal)
+        assertEquals("charge_response_evidence_conflict", wrongOwner.evidence(listOf("physical-a")).receipts.single().issue)
+        val wrongPhase = ProviderReportedChargeLedger()
+        wrongPhase.accept(first, false)
+        assertNull(wrongPhase.evidence(listOf("physical-a")).completeTotal)
+        val unbound = ProviderReportedChargeLedger()
+        unbound.accept(first, true)
+        assertNull(unbound.evidence(emptyList()).completeTotal)
+        val contradictory = unbound.evidence(listOf("physical-a"), setOf("physical-a"))
+        assertEquals("CONFLICTING", contradictory.status)
+        assertNull(contradictory.completeTotal)
+        val unsentRetry = unbound.evidence(listOf("physical-a", "physical-b"), setOf("physical-b"))
+        assertEquals("0", unsentRetry.completeTotal)
+    }
+
+    @Test fun invocationCaptureIsBoundedAndUnknownOrMalformedAmountsNeverBecomeZero() {
+        val ledger = ProviderReportedChargeLedger()
+        assertNull(ledger.evidence(emptyList()).completeTotal)
+        val first = requireNotNull(ProviderReportedChargeObserver().observe(physical, route(), "gen-a", "vendor/model", true, value("0.1")))
+        ledger.accept(first.copy(amount = "private invalid value", issue = "private invalid reason"), true)
+        assertNull(ledger.evidence(listOf("physical-a")).completeTotal)
+        assertFalse(Json.encodeToString(ledger.evidence(listOf("physical-a"))).contains("private invalid"))
+        val bounded = ProviderReportedChargeLedger()
+        val attempts = (0..64).map { "attempt-$it" }
+        attempts.forEach { attempt ->
+            bounded.accept(first.copy(physicalAttemptIdHash = providerObservationHash(attempt), generationIdHash = providerObservationHash("generation-$attempt")), true)
+        }
+        val evidence = bounded.evidence(attempts)
+        assertTrue(evidence.captureTruncated)
+        assertEquals(64, evidence.receipts.size)
+        assertNull(evidence.completeTotal)
     }
 }

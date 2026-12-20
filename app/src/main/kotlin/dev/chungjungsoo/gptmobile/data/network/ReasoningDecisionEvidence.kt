@@ -109,7 +109,7 @@ internal fun reasoningDecisionEvidence(root: JsonObject?, config: ProviderReques
         model,
         catalog.status.name,
         catalog.observedAtMillis,
-        catalog.limits?.let { digest(listOf(model, catalog.observedAtMillis, it.context, it.output, it.reasoningControlAdvertised, it.reasoningEfforts.sorted(), it.toolsSupported, it.reasoningMandatory).joinToString("\u0000")) },
+        catalog.limits?.let { digest(listOf(model, catalog.observedAtMillis, it.context, it.output, it.reasoningControlAdvertised, it.reasoningEfforts.sorted(), it.reasoningMaxTokensSupported, it.toolsSupported, it.reasoningMandatory).joinToString("\u0000")) },
         fallback,
         !tools.isNullOrEmpty(),
         tools?.takeIf { it.isNotEmpty() }?.let { digest(canonical(it).toString()) },

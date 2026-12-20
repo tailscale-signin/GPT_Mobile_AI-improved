@@ -1,0 +1,9 @@
+/mnt/instant-pro-d5ecf7111be2/ip22-advisory-execution-final-05/source/AnswerValidationSession.kt:107:100: warning: 'class ThreadDeath : Error' is deprecated. Deprecated in Java.
+                    if (error is CancellationException || error is VirtualMachineError || error is ThreadDeath) throw error
+                                                                                                   ^^^^^^^^^^^
+/mnt/instant-pro-d5ecf7111be2/ip22-advisory-execution-final-05/source/IntelligenceWorkflowSession.kt:631:107: warning: redundant call of conversion method.
+                    is ToolResultContent.ResourceLinks -> value.links.take(16).joinToString(" ") { it.uri.toString() }
+                                                                                                          ^^^^^^^^^^
+/mnt/instant-pro-d5ecf7111be2/ip22-advisory-execution-final-05/source/ToolRoundAdmission.kt:107:46: warning: redundant call of conversion method.
+        bytes += ReplayUtf8.byteCount(value).toInt()
+                                             ^^^^^^^

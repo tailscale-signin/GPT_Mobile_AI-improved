@@ -2,6 +2,57 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import java.util.TreeMap
 
+internal data class InputAnswerTiming(
+    val firstModelTextMillis: Long? = null,
+    val firstModelDrawMillis: Long? = null,
+    val successfulRunMillis: Long? = null,
+    val failedMillis: Long? = null
+)
+
+/** Includes preparation and acquisition before the provider starts. The anchor is retained input,
+ * not an inferred tap timestamp; restarted processes and unowned/error/progress draws stay unknown.
+ * A primary draft may be received before publication. Successful terminal timing describes the run,
+ * while only the independently linked measured draw establishes visible model-text delivery. */
+internal fun linkedInputToAnswerTiming(events: List<RunDiagnosticEvent>, runId: String, fence: Long? = null): InputAnswerTiming {
+    val scoped = events.filter { it.runId == runId }
+    val input = scoped.firstOrNull { it.kind == RunDiagnosticKind.INPUT_PERSISTED } ?: return InputAnswerTiming()
+    if (input.monotonicNanos == null || input.processSession.isBlank()) return InputAnswerTiming()
+    val sameRun = scoped.filter { it.processSession == input.processSession && (it.fence == null || fence == null || it.fence == fence) }
+    val starts = firstInvocationEvents(sameRun, RunDiagnosticKind.INVOCATION_STARTED)
+    val texts = firstInvocationEvents(sameRun, RunDiagnosticKind.FIRST_TEXT, OutputOrigin.MODEL_TEXT)
+    fun matchedText(event: RunDiagnosticEvent): Boolean {
+        val key = event.invocationKey() ?: return false
+        val start = starts[key] ?: return false
+        return start.role in setOf(RunDiagnosticRole.PRIMARY, RunDiagnosticRole.SYNTHESIS, RunDiagnosticRole.REPAIR) &&
+            elapsed(input, start) != null &&
+            elapsed(start, event) != null
+    }
+    val visibleInvocations = sameRun.filter {
+        it.outputOrigin == OutputOrigin.MODEL_TEXT &&
+            (it.kind == RunDiagnosticKind.FIRST_VISIBLE_ANSWER || it.kind == RunDiagnosticKind.FIRST_VISIBLE_TEXT && it.measured == true)
+    }.mapNotNullTo(mutableSetOf()) { it.invocationId }
+    val text = sameRun.firstOrNull {
+        it.kind == RunDiagnosticKind.FIRST_TEXT &&
+            it.outputOrigin == OutputOrigin.MODEL_TEXT &&
+            matchedText(it) &&
+            (it.role != RunDiagnosticRole.REPAIR || it.invocationId in visibleInvocations)
+    }
+    val draw = sameRun.firstOrNull { event ->
+        if (event.kind != RunDiagnosticKind.FIRST_VISIBLE_TEXT || event.measured != true || event.outputOrigin != OutputOrigin.MODEL_TEXT) return@firstOrNull false
+        if (fence != null && event.fence != fence) return@firstOrNull false
+        val parsed = event.invocationKey()?.let(texts::get) ?: return@firstOrNull false
+        matchedText(parsed) && elapsed(parsed, event) != null
+    }
+    val terminal = sameRun.firstOrNull { it.kind == RunDiagnosticKind.RUN_TERMINAL && (fence == null || it.fence == fence) }
+    val terminalMillis = terminal?.let { elapsed(input, it) }
+    return InputAnswerTiming(
+        firstModelTextMillis = text?.let { elapsed(input, it) },
+        firstModelDrawMillis = draw?.let { elapsed(input, it) },
+        successfulRunMillis = terminalMillis.takeIf { terminal?.successful == true && text != null && elapsed(text, terminal) != null },
+        failedMillis = terminalMillis.takeIf { terminal?.successful == false }
+    )
+}
+
 /** A run can include several providers and verification rounds. Never infer output lineage
  * from the first/latest invocation or compare monotonic values from different processes. */
 internal fun linkedParsedToDrawMillis(events: List<RunDiagnosticEvent>): Long? {

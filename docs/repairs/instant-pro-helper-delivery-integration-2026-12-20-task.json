@@ -1,0 +1,38 @@
+{
+  "schema": "instant-pro-helper-delivery-integration.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "4742f8577974a0333beefe67b081aa897138d588",
+  "intent": "Repair the final app-search source manifest handoff into invocation accounting and remove duplicated app-search evidence from private helper requests while retaining the current question, necessary conversation history and local-only restrictions. The existing helper schedule and selected model remain unchanged.",
+  "state": "implemented_focused_host_validated",
+  "requirements": [
+    "IP20",
+    "IP28"
+  ],
+  "owned_sources": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessages.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt"
+  ],
+  "qualification": {
+    "source_review": "Confirmed upstream flowOn could not supply SearchEvidenceDispatch to the outer ledger, and the helper conversation plus review instruction contained overlapping search packets.",
+    "focused_tests": "PASS: 233 workflow/helper JUnit tests and final158 search/serialization/context-handoff tests; all whole-file and declaration source identities unchanged during their respective runs and rechecked before handoff.",
+    "canonical_fast": "root_owned",
+    "android_compile": "not_run; verified-memory admission unavailable in this environment",
+    "hosted_ci": "pending delivered commit",
+    "full_ledger_regressions": "Two new InvocationLedgerTest methods cover actual wrapper/serializer and persisted DAO receipt plus diagnostics/private-dispatch gates; execution awaits canonical Android CI dependencies.",
+    "delivery_pipeline": "PASS: exact repository manifest argument, ledger privacy/context-construction block, serialized-source observation and terminal receipt insertion exercised as a pipeline. HTTP evidence and remaining database/accounting owners are explicit unqualified boundary ports.",
+    "formatting": "PASS: ktlint 1.3.1 formatted the six owned Kotlin files before both passing runs.",
+    "source_visibility": "InvocationLedger.wrap is internal so its typed internal SearchEvidenceDispatch argument does not leak an internal implementation type into a public Kotlin signature. Final158 search qualification follows this change."
+  },
+  "evidence_directory": "docs/repairs/evidence/instant-pro-helper-delivery-integration-2026-12-20",
+  "remaining_independent_gaps": [
+    "IP17 renderer still lacks a turn-bound S-ID map; serializer identity does not qualify displayed citation resolution.",
+    "IP16 AP hospital/BBC home contradiction remains unqualified and is root-owned follow-up."
+  ],
+  "latest_verified_base_sha": "4742f8577974a0333beefe67b081aa897138d588"
+}

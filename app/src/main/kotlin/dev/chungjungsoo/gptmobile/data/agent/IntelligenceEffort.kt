@@ -25,11 +25,11 @@ enum class IntelligenceEffort(
 
     internal val budget: EffortBudget
         get() = when (this) {
-            INSTANT -> EffortBudget(2, 8, 2, 4_096, 768, 3_000L, 1, 0)
-            FAST -> EffortBudget(3, 12, 4, 8_192, 1_536, 6_000L, 2, 1)
-            BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2)
-            DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3)
-            PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4)
+            INSTANT -> EffortBudget(2, 8, 2, 4_096, 768, 3_000L, 1, 0, acquisitionMillis = 3_000L)
+            FAST -> EffortBudget(3, 12, 4, 8_192, 1_536, 6_000L, 2, 1, acquisitionMillis = 6_000L)
+            BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
+            DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
+            PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
         }
 
     /** Stable Combined policy stops, independent of enum ordering. */
@@ -83,7 +83,9 @@ internal data class EffortBudget(
     val output: Int,
     val searchMillis: Long,
     val parallelism: Int,
-    val advisoryCalls: Int
+    val advisoryCalls: Int,
+    /** One total acquisition window; each query and page retains its smaller timeout. */
+    val acquisitionMillis: Long = searchMillis
 ) {
     /** A status answer still needs space for evidence, uncertainty and citations. */
     fun lookupOutput(limit: Int, detail: ResponseDetail): Int {

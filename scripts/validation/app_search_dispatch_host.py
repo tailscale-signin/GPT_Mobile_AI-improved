@@ -146,6 +146,7 @@ for path in (context / "sources").glob("*.kt"):
         shutil.copyfile(path, source / path.name)
 
 for name in [
+    "network/SearchEvidenceDispatch",
     "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ReadUrlOrigin", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
     "repository/SearchTaskRecovery", "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
     "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",

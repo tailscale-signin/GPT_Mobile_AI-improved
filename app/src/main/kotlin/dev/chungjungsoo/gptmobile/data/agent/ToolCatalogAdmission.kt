@@ -327,7 +327,8 @@ internal fun planAuthorizedToolContext(
     requestedTask: String? = null,
     requireToolExecution: Boolean = true,
     allowOutputReduction: Boolean = false,
-    planningProvenance: CapacityProvenance = CapacityProvenance.UNKNOWN
+    planningProvenance: CapacityProvenance = CapacityProvenance.UNKNOWN,
+    appSearchAcquisition: Boolean = false
 ): ContextPlan {
     // Saved receipts and prepared evidence can contain tool names and imperatives.
     // They remain context, never new requirements attributed to the user.
@@ -343,8 +344,9 @@ internal fun planAuthorizedToolContext(
         task.lineSequence().none { it.trim() == "[github-workflow-preset:test_integration]" }
     val lookup = if (effectiveGitHubMode) GitHubLookupRoute.from(task) else null
     val fullGitHubCatalog = effectiveGitHubMode && !scopedGitHubStatus && lookup == null
+    val evidenceReserve = if (appSearchAcquisition && !effectiveGitHubMode) dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation.minimumTokens(limits) else 0
     // Current user intent wins over repository keywords in memory or workspace instructions.
-    if (!fullGitHubCatalog && CurrentRequestContract.from(task).conversational) return ContextBudgetService.plan(turns, prompt, emptyList(), limits, planningProvenance = planningProvenance, allowOutputReduction = allowOutputReduction, requestedTask = task)
+    if (!fullGitHubCatalog && CurrentRequestContract.from(task).conversational) return ContextBudgetService.plan(turns, prompt, emptyList(), limits, planningProvenance = planningProvenance, allowOutputReduction = allowOutputReduction, requestedTask = task, minimumResultTokens = evidenceReserve)
     val definitions = tools.map { it.tool.definition }
     val recovery = definitions.filter { it.modelVisible && it.name == "read_recovery_context" }
     val required = (
@@ -458,7 +460,8 @@ internal fun planAuthorizedToolContext(
         continuityRequiredSchemas = pinnedSchemas.mapTo(hashSetOf()) { it.name }.takeIf { effectiveGitHubMode },
         allowOutputReduction = allowOutputReduction,
         requiredSchemaNames = pinnedSchemas.mapTo(hashSetOf()) { it.name },
-        requestedTask = task
+        requestedTask = task,
+        minimumResultTokens = evidenceReserve
     )
     val omittedRequired = pinnedSchemas.filterNot { wanted -> plan.tools.any { it.name == wanted.name } }
     if (omittedRequired.isNotEmpty()) {

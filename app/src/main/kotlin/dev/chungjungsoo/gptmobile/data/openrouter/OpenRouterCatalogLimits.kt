@@ -22,9 +22,11 @@ internal object OpenRouterCatalogLimits {
         val observedAtMillis: Long = 0,
         val reasoningObjectAdvertised: Boolean = false,
         val structuredOutputs: Boolean = false,
-        val imageInput: Boolean = false
+        val imageInput: Boolean = false,
+        val reasoningMaxTokensSupported: Boolean? = null
     )
     const val MAX_AGE_MILLIS = 3_600_000L
+    private val gatewayReasoningEfforts = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
     private data class Snapshot(val time: Long, val observedAtMillis: Long, val models: Map<String, Limits>)
 
@@ -51,12 +53,13 @@ internal object OpenRouterCatalogLimits {
                     model.supportedParameters.orEmpty().any { it == "reasoning" || it == "reasoning_effort" },
                     model.supportedParameters?.contains("temperature"),
                     "tools" in model.supportedParameters.orEmpty(),
-                    model.reasoning?.supportedEfforts.orEmpty().filterTo(linkedSetOf()) { it in setOf("none", "minimal", "low", "medium", "high", "xhigh", "max") },
+                    model.reasoning?.let { it.supportedEfforts ?: gatewayReasoningEfforts }.orEmpty().filterTo(linkedSetOf()) { it in gatewayReasoningEfforts },
                     model.reasoning?.mandatory,
                     observedAtMillis,
                     "reasoning" in model.supportedParameters.orEmpty(),
                     "structured_outputs" in model.supportedParameters.orEmpty(),
-                    (model.architecture?.get("input_modalities") as? JsonArray)?.contains(JsonPrimitive("image")) == true
+                    (model.architecture?.get("input_modalities") as? JsonArray)?.contains(JsonPrimitive("image")) == true,
+                    model.reasoning?.supportsMaxTokens
                 )
             }
         )
@@ -116,7 +119,7 @@ internal object OpenRouterCatalogLimits {
         return if (generationOptionsOnly(routing)) {
             Observation(ObservationStatus.AVAILABLE, limits, current.observedAtMillis)
         } else {
-            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null), current.observedAtMillis)
+            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
         }
     }
 

@@ -1,0 +1,64 @@
+{
+  "schema": "instant-pro-evidence-budget-deadline.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "starting_head": "22bb8381b72b9e4ac30a59766e5e9c06e87e6680",
+  "intent": "Reserve app-owned search evidence before optional conversation history and retain one acquisition deadline across search, authorized follow-ups and page reads. Preserve output and safety limits, current user constraints, exact tool authority and strict mutation uncertainty. Do not add multi-stage claim verification.",
+  "implementation_head": "6dd14732fda3368ea3b8f569d1341f8d549bce14",
+  "state": "implemented_focused_host_validated",
+  "requirements": [
+    {
+      "id": "IP02",
+      "status": "implemented_focused_host_validated",
+      "owner": "ContextBudgetService and ToolCatalogAdmission"
+    },
+    {
+      "id": "IP09",
+      "status": "implemented_focused_host_validated",
+      "owner": "AdaptiveWebSearch and AppAssistedSearch"
+    }
+  ],
+  "qualification": {
+    "source_review": "Pinned implementation head plus recorded working-tree source hashes in focused receipts; no concurrent source changes during the passing executions.",
+    "history_and_reservation": "PASS: 12 JUnit tests after final planner formatting. Actual ContextBudgetService, ConversationContextCoverage and chronological MemoryTokenWindow selectors; normal/detailed evidence priority and protected history. Android persistence and alternative LangChain selector are unqualified boundary ports.",
+    "search_and_serialization": "PASS: 153 JUnit tests after final search-source formatting, with unchanged source hashes. Includes distinct per-query/total mode ceilings, Pro continuation past one query timeout, expired owner deadline refusal, retained evidence after total expiry, trusted partial reads, compaction, adjacent spans and exact serialized source-record observation.",
+    "bound_dispatch_and_cache": "PASS: 8 original AppAssistedSearchBudgetTest methods plus 8 prerequisite reservation cases after final helper formatting and nonoverlapping concurrent base updates. Source identities unchanged; actual bound execution budgets, no Android persistence or live-network qualification.",
+    "environmental_attempts": "Earlier two attempts produced no JUnit outcome after /workspace filled; rerun from /mnt preserved source work and passed. Dependency checksums copied from an existing committed receipt and verified, not regenerated.",
+    "android_compile": "not_run; verified-memory admission unavailable in this environment",
+    "canonical_fast": "root_qualification_pending",
+    "hosted_ci": "pending delivered commit",
+    "rejected_source_change_attempt": "The intermediate 153-case run passed JUnit but concurrent formatting changed SearchEvidenceDispatch.kt; its source binding was rejected and no passing receipt is used. The final unchanged-source run replaced it."
+  },
+  "evidence_directory": "docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20",
+  "fresh_acquisition_presets": [
+    {
+      "effort": "INSTANT",
+      "query_timeout_ms": 3000,
+      "total_acquisition_ms": 3000
+    },
+    {
+      "effort": "FAST",
+      "query_timeout_ms": 6000,
+      "total_acquisition_ms": 6000
+    },
+    {
+      "effort": "BALANCED",
+      "query_timeout_ms": 10000,
+      "total_acquisition_ms": 30000
+    },
+    {
+      "effort": "DEEP",
+      "query_timeout_ms": 12000,
+      "total_acquisition_ms": 60000
+    },
+    {
+      "effort": "PRO",
+      "query_timeout_ms": 12000,
+      "total_acquisition_ms": 120000
+    }
+  ],
+  "latest_verified_base_sha": "4742f8577974a0333beefe67b081aa897138d588"
+}

@@ -69,6 +69,24 @@ class AdaptiveDiscoveryTest {
         assertTrue(released)
     }
 
+    @Test fun graphExcerptKeepsAdjacentSentencesAndTheirExactBudget() {
+        val graph = ClaimEvidenceGraph("Orion study results")
+        val url = "https://publisher.example/report"
+        val body = "Orion study enrolled 23 volunteer participants in 2025. Orion study found no evidence of harm."
+        graph.add(
+            listOf(
+                buildJsonObject {
+                    put("url", url)
+                    put("pageText", body)
+                }
+            )
+        )
+        val excerpt = graph.excerpt(url, body, body.length)
+        assertEquals(body, excerpt)
+        assertFalse(excerpt.orEmpty().contains("[…]"))
+        assertTrue(graph.excerpt(url, body, body.length - 1).orEmpty().length < body.length)
+    }
+
     @Test fun weakHedgeCannotCancelUsefulPrimary() = runBlocking {
         val pair = raceReads(5, {
             delay(40)

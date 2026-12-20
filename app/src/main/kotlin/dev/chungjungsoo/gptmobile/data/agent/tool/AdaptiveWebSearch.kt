@@ -22,12 +22,14 @@ internal class AdaptiveWebSearch(
     val pages: Int,
     val sources: Int,
     val timeoutMillis: Long,
-    val searchAllowed: Boolean = true
+    val searchAllowed: Boolean = true,
+    val acquisitionTimeoutMillis: Long = timeoutMillis,
+    private val nanoTime: () -> Long = System::nanoTime
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AdaptiveWebSearch> {
         fun forEffort(effort: IntelligenceEffort?, searchAllowed: Boolean = true): AdaptiveWebSearch? = effort?.let {
             val budget = it.budget
-            AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed)
+            AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed, acquisitionTimeoutMillis = budget.acquisitionMillis)
         }
     }
 
@@ -95,7 +97,23 @@ internal class AdaptiveWebSearch(
     private val engineAttempts = AtomicInteger()
     private val pageAttempts = AtomicInteger()
     private val reusedEvidence = AtomicInteger()
-    val startedNanos = System.nanoTime()
+    val startedNanos = nanoTime()
+    private var acquisitionStartedNanos: Long? = null
+
+    /** Cache and preparation time do not start the one physical acquisition clock. */
+    @Synchronized
+    fun remainingAcquisitionMillis(start: Boolean = true): Long {
+        val now = nanoTime()
+        val allowance = acquisitionTimeoutMillis.coerceIn(0, 300_000)
+        val acquiredAt = acquisitionStartedNanos ?: if (start) {
+            now.also { acquisitionStartedNanos = it }
+        } else {
+            return allowance
+        }
+        val elapsed = (now - acquiredAt).coerceAtLeast(0)
+        return (allowance * 1_000_000L - elapsed).coerceAtLeast(0) / 1_000_000L
+    }
+
     val usedSearches: Int get() = engineAttempts.get()
     val usedPages: Int get() = pageAttempts.get()
     val cacheHits: Int get() = reusedEvidence.get()
@@ -174,10 +192,11 @@ internal class AdaptiveWebSearch(
         sentReasoning,
         acknowledged,
         recovery,
-        sourceHealth
+        sourceHealth,
+        acquisitionTimeoutMillis
     )
     fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
-    fun reservePage(): Boolean = searchAllowed && reserve(pageAttempts, pages)
+    fun reservePage(): Boolean = searchAllowed && remainingAcquisitionMillis() > 0 && reserve(pageAttempts, pages)
 
     private fun reserve(count: AtomicInteger, limit: Int): Boolean {
         while (true) {
@@ -227,7 +246,7 @@ internal suspend fun admitSearchTransport(): Boolean {
     val context = currentCoroutineContext()
     val reservation = context[ReservedSearchAttempt]
     val policy = context[AdaptiveWebSearch] ?: return reservation == null
-    if (!policy.searchAllowed) return false
+    if (!policy.searchAllowed || policy.remainingAcquisitionMillis() <= 0 || context[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline]?.optionalMillis() == 0L) return false
     if (reservation?.claim(policy) == true) return true
     if (!policy.reserveSearch()) return false
     if (reservation == null) policy.evaluated()

@@ -60,11 +60,11 @@ def main():
         'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
-        'agent/provider/OpenRouterTurnReasoning', 'agent/provider/OpenRouterTurnRouting', 'agent/provider/GeminiAdaptiveEffort',
+        'agent/provider/OpenRouterTurnReasoning', 'agent/provider/OpenRouterTurnRouting', 'agent/provider/IntelligenceAdvisorySchema', 'agent/provider/ProviderResponseFormatPolicy', 'agent/provider/GeminiAdaptiveEffort',
         'agent/provider/AnthropicAdaptiveEffort', 'agent/provider/DeepSeekAdaptiveEffort',
-        'network/ReasoningControlReceipt', 'network/ReasoningDecisionEvidence', 'network/SerializedToolSourceRanges', 'network/ProviderReasoningCapabilities',
+        'network/ReasoningControlReceipt', 'network/ReasoningDecisionEvidence', 'network/SerializedToolSourceRanges', 'network/ProviderReasoningCapabilities', 'network/OpenRouterReasoningBudget',
         'openrouter/OpenRouterPolicy', 'openrouter/account/OpenRouterAccount', 'openrouter/OpenRouterProfileOverrides',
-        'openrouter/OpenRouterCatalogLimits', 'openrouter/OpenRouterModel', 'openrouter/OpenRouterAdvancedOptions',
+        'openrouter/OpenRouterCatalogLimits', 'openrouter/OpenRouterModel', 'openrouter/OpenRouterAdvancedOptions', 'openrouter/OpenRouterCatalogSnapshotStore',
         'dto/openai/request/ChatCompletionRequest', 'dto/openai/request/ChatMessage',
         'dto/openai/request/ResponsesRequest', 'dto/openai/common/Role', 'dto/openai/common/MessageContent',
         'nvidia/NvidiaRequestPolicy', 'nvidia/NvidiaModelCapabilities', 'model/ClientType'
@@ -74,11 +74,11 @@ def main():
     whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/domain/model/OpenRouterSettings.kt')
     tests = [
         'agent/provider/ProviderCredentialRotationTest', 'network/ProviderRouteTelemetryTest', 'network/ProviderRouteHealthTest', 'readiness/ComposerActivityTest', 'readiness/ReadinessSettingsTest', 'agent/provider/OpenAiPromptCacheTest', 'openrouter/OpenRouterCatalogLimitsTest',
-        'openrouter/OpenRouterWorkspaceContractTest', 'openrouter/OpenRouterPresenceTest',
-        'github/GitHubMechanicalStageBudgetTest', 'agent/provider/GitHubReasoningPolicyTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest',
+        'openrouter/OpenRouterWorkspaceContractTest', 'openrouter/OpenRouterPresenceTest', 'openrouter/OpenRouterCatalogSnapshotStoreTest',
+        'github/GitHubMechanicalStageBudgetTest', 'agent/provider/GitHubReasoningPolicyTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest', 'agent/provider/IntelligenceAdvisorySchemaTest', 'agent/provider/ProviderResponseFormatPolicyTest',
         'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
-        'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest',
+        'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest', 'network/OpenRouterReasoningBudgetTest',
         'network/ReasoningDecisionEvidenceTest', 'nvidia/NvidiaRequestPolicyTest'
     ]
     for name in tests:

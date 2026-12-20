@@ -6,6 +6,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticDrawTimingTest {
+    @Test fun inputLatencyIncludesPreparationAndIgnoresPrivateHelpersAndNotices() {
+        val input = event(RunDiagnosticKind.INPUT_PERSISTED, null, 0)
+        val helperStart = event(RunDiagnosticKind.INVOCATION_STARTED, "helper", 2_000_000).copy(role = RunDiagnosticRole.REVIEWER)
+        val helperText = event(RunDiagnosticKind.FIRST_TEXT, "helper", 3_000_000).copy(role = RunDiagnosticRole.REVIEWER)
+        val started = event(RunDiagnosticKind.INVOCATION_STARTED, "answer", 29_000_000_000)
+        val text = event(RunDiagnosticKind.FIRST_TEXT, "answer", 30_000_000_000)
+        val draw = event(RunDiagnosticKind.FIRST_VISIBLE_TEXT, "answer", 30_100_000_000).copy(fence = 2)
+        val terminal = event(RunDiagnosticKind.RUN_TERMINAL, null, 31_000_000_000).copy(fence = 2, successful = true)
+        val progress = event(RunDiagnosticKind.FIRST_VISIBLE_TEXT, null, 1_000_000).copy(outputOrigin = OutputOrigin.PROGRESS_NOTICE)
+        val timing = linkedInputToAnswerTiming(listOf(input, helperStart, helperText, progress, started, text, draw, terminal), "run", 2)
+        assertEquals(InputAnswerTiming(30_000, 30_100, 31_000, null), timing)
+    }
+
+    @Test fun failedRunsRetainFailureDurationAndCannotBeFastSuccessfulAnswers() {
+        val input = event(RunDiagnosticKind.INPUT_PERSISTED, null, 1_000_000)
+        val failure = event(RunDiagnosticKind.RUN_TERMINAL, null, 41_000_000).copy(successful = false, fence = 2)
+        val error = event(RunDiagnosticKind.FIRST_VISIBLE_TEXT, null, 40_000_000).copy(outputOrigin = OutputOrigin.SYSTEM_ERROR, fence = 2)
+        assertEquals(InputAnswerTiming(failedMillis = 40), linkedInputToAnswerTiming(listOf(input, error, failure), "run", 2))
+        assertEquals(InputAnswerTiming(), linkedInputToAnswerTiming(listOf(input, failure.copy(successful = true)), "run", 2))
+    }
+
+    @Test fun inputTimingRejectsRestartedClocksUnmatchedDrawsAndOtherOwnership() {
+        val input = event(RunDiagnosticKind.INPUT_PERSISTED, null, 1_000_000)
+        val start = event(RunDiagnosticKind.INVOCATION_STARTED, "answer", 3_000_000)
+        val text = event(RunDiagnosticKind.FIRST_TEXT, "answer", 5_000_000)
+        val draw = event(RunDiagnosticKind.FIRST_VISIBLE_TEXT, "answer", 9_000_000).copy(fence = 2)
+        val events = listOf(input, start, text, draw)
+        assertEquals(8L, linkedInputToAnswerTiming(events, "run", 2).firstModelDrawMillis)
+        assertNull(linkedInputToAnswerTiming(events, "other", 2).firstModelDrawMillis)
+        assertNull(linkedInputToAnswerTiming(events, "run", 3).firstModelDrawMillis)
+        assertNull(linkedInputToAnswerTiming(events.dropLast(1) + draw.copy(processSession = "restarted"), "run", 2).firstModelDrawMillis)
+        assertNull(linkedInputToAnswerTiming(listOf(input, start, draw), "run", 2).firstModelDrawMillis)
+        assertEquals(InputAnswerTiming(), linkedInputToAnswerTiming(listOf(input.copy(monotonicNanos = null)) + events, "run", 2))
+    }
+
+    @Test fun privateWorkflowRolesCannotMasqueradeAsPrimaryModelTiming() {
+        assertEquals(RunDiagnosticRole.ASSIST, RunDiagnosticRole.from("intelligence-plan"))
+        assertEquals(RunDiagnosticRole.REVIEWER, RunDiagnosticRole.from("intelligence-review"))
+        assertEquals(RunDiagnosticRole.REPAIR, RunDiagnosticRole.from("intelligence-format-repair"))
+        assertEquals(RunDiagnosticRole.PRIMARY, RunDiagnosticRole.from("primary"))
+        assertEquals(RunDiagnosticRole.UNKNOWN, RunDiagnosticRole.from("future-unobserved-role"))
+    }
+
+    @Test fun hiddenFormatRepairDoesNotBecomeAVisibleAnswerLatency() {
+        val input = event(RunDiagnosticKind.INPUT_PERSISTED, null, 0)
+        val start = event(RunDiagnosticKind.INVOCATION_STARTED, "format", 1_000_000).copy(role = RunDiagnosticRole.REPAIR)
+        val text = event(RunDiagnosticKind.FIRST_TEXT, "format", 2_000_000).copy(role = RunDiagnosticRole.REPAIR)
+        val terminal = event(RunDiagnosticKind.RUN_TERMINAL, null, 4_000_000).copy(successful = true)
+        assertEquals(InputAnswerTiming(), linkedInputToAnswerTiming(listOf(input, start, text, terminal), "run"))
+    }
+
+    @Test fun bufferedPrimaryTextAndSuccessfulRunDoNotEstablishVisibleModelDelivery() {
+        val input = event(RunDiagnosticKind.INPUT_PERSISTED, null, 0)
+        val start = event(RunDiagnosticKind.INVOCATION_STARTED, "draft", 1_000_000)
+        val text = event(RunDiagnosticKind.FIRST_TEXT, "draft", 2_000_000)
+        val appReport = event(RunDiagnosticKind.FIRST_VISIBLE_TEXT, null, 3_000_000).copy(outputOrigin = OutputOrigin.APPLICATION_REPORT)
+        val terminal = event(RunDiagnosticKind.RUN_TERMINAL, null, 4_000_000).copy(successful = true)
+        val timing = linkedInputToAnswerTiming(listOf(input, start, text, appReport, terminal), "run")
+        assertEquals(2L, timing.firstModelTextMillis)
+        assertEquals(4L, timing.successfulRunMillis)
+        assertNull(timing.firstModelDrawMillis)
+    }
+
     @Test fun receiptAndDrawKeepTheirDistinctOwnedInvocationSpans() {
         val started = event(RunDiagnosticKind.INVOCATION_STARTED, "invocation", 3_000_000)
         val text = event(RunDiagnosticKind.FIRST_TEXT, "invocation", 11_000_000)

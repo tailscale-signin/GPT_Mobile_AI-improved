@@ -6,6 +6,16 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
+internal fun ProviderReportedCharge.validationProblem(physical: String): String? = when {
+    issue != null -> "charge_evidence_invalid"
+    physicalAttemptIdHash != physical || !physical.matches(Regex("[a-f0-9]{64}")) -> "charge_owner_unbound"
+    generationIdHash?.matches(Regex("[a-f0-9]{64}")) != true -> "generation_identity_missing"
+    source != OPENROUTER_REPORTED_CHARGE_SOURCE || currency != "USD" -> "charge_source_or_currency_unsupported"
+    !validServingProvider(servingProvider) || !validChargeModel(reportedModel) -> "charge_route_or_model_unconfirmed"
+    providerChargeDecimal(amount) == null -> "charge_amount_invalid"
+    else -> null
+}
+
 /** Exact response-reported money, independent of token-price estimates and invoices. */
 @Serializable
 data class ProviderReportedCharge(
@@ -127,6 +137,115 @@ internal class ProviderReportedChargeObserver {
                 attempt.model == null -> "reported_model_missing"
                 else -> null
             }
+        )
+    }
+}
+
+/** Persisted response evidence stays separate from the invocation's token-price estimate. */
+@Serializable
+internal data class ProviderReportedChargeEvidence(
+    val status: String,
+    val expectedPhysicalRequests: Int,
+    val finalReportedRequests: Int,
+    val observedSubtotal: String?,
+    val completeTotal: String?,
+    val exclusions: Map<String, Int>,
+    val receipts: List<ProviderReportedCharge>,
+    val captureTruncated: Boolean,
+    val currency: String = "USD",
+    val policy: String = "invocation-provider-reported-charges-v1",
+    val invoiceEvidence: String = "not_observed",
+    val componentPolicy: String = "upstream_inference_cost is retained separately and never added to usage.cost"
+)
+
+/** One bounded capture per logical invocation; every admitted retry needs its own final receipt. */
+internal class ProviderReportedChargeLedger {
+    private val receipts = linkedMapOf<String, ProviderReportedCharge>()
+    private val conflicts = mutableSetOf<String>()
+    private var unbound = false
+    private var truncated = false
+    var hasObservations = false
+        private set
+
+    fun accept(charge: ProviderReportedCharge, finalUsage: Boolean, physicalEvidence: Set<String> = emptySet()) {
+        hasObservations = true
+        val physical = charge.physicalAttemptIdHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        if (physical == null) {
+            unbound = true
+            return
+        }
+        if (physical !in receipts && receipts.size >= 64) {
+            truncated = true
+            return
+        }
+        val problem = charge.validationProblem(physical) ?: when {
+            physicalEvidence.any { it != physical } -> "charge_response_evidence_conflict"
+            charge.finalObservation && !finalUsage -> "charge_phase_conflict"
+            else -> null
+        }
+        // Keep only bounded, typed metadata; invalid response values cannot become free text in an export.
+        val retained = charge.copy(
+            amount = providerChargeDecimal(charge.amount),
+            upstreamInferenceCost = providerChargeDecimal(charge.upstreamInferenceCost),
+            generationIdHash = charge.generationIdHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) },
+            servingProvider = charge.servingProvider?.takeIf(::validServingProvider),
+            reportedModel = charge.reportedModel?.takeIf(::validChargeModel),
+            source = charge.source.takeIf { it == OPENROUTER_REPORTED_CHARGE_SOURCE } ?: "unsupported",
+            currency = charge.currency.takeIf { it == "USD" } ?: "unsupported",
+            issue = problem
+        )
+        val previous = receipts[physical]
+        if (previous?.finalObservation == true && previous != retained) conflicts += physical
+        if (previous?.finalObservation != true || retained.finalObservation) receipts[physical] = retained
+    }
+
+    fun evidence(physicalAttemptIds: List<String?>, provenUnsentAttemptIds: Set<String> = emptySet()): ProviderReportedChargeEvidence {
+        val exclusions = linkedMapOf<String, Int>()
+        fun exclude(reason: String) {
+            exclusions[reason] = (exclusions[reason] ?: 0) + 1
+        }
+        val admitted = physicalAttemptIds.mapNotNull { safeProviderRequestIdentity(it)?.let(::providerObservationHash) }.toSet()
+        val unsent = provenUnsentAttemptIds.mapNotNull { safeProviderRequestIdentity(it)?.let(::providerObservationHash) }.toSet()
+        val expected = admitted - unsent
+        if (physicalAttemptIds.any { safeProviderRequestIdentity(it) == null }) exclude("physical_identity_missing")
+        if (unbound) exclude("charge_owner_unbound")
+        if (truncated) exclude("charge_capture_incomplete")
+        receipts.keys.filter { it !in expected }.forEach {
+            exclude(if (it in unsent) "charge_on_proven_unsent_attempt" else "charge_owner_unbound")
+        }
+        val candidates = linkedMapOf<String, ProviderReportedCharge>()
+        expected.forEach { physical ->
+            val charge = receipts[physical]
+            when {
+                physical in conflicts -> exclude("charge_receipt_conflict")
+                charge == null || !charge.finalObservation -> exclude("final_charge_missing")
+                charge.validationProblem(physical) != null -> exclude(charge.issue ?: requireNotNull(charge.validationProblem(physical)))
+                else -> candidates[physical] = charge
+            }
+        }
+        val replayed = candidates.entries.groupBy { it.value.generationIdHash }.values.filter { it.size > 1 }.flatten().map { it.key }
+        replayed.forEach {
+            candidates.remove(it)
+            exclude("generation_replayed_across_attempts")
+        }
+        val subtotal = candidates.values.takeIf { it.isNotEmpty() }?.map { requireNotNull(it.amount).toBigDecimal() }
+            ?.fold(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)?.stripTrailingZeros()?.toPlainString()?.let(::providerChargeDecimal)
+        if (candidates.isNotEmpty() && subtotal == null) exclude("charge_total_out_of_range")
+        val complete = subtotal?.takeIf { expected.isNotEmpty() && candidates.size == expected.size && exclusions.isEmpty() }
+        return ProviderReportedChargeEvidence(
+            status = when {
+                complete != null -> "COMPLETE"
+                exclusions.keys.any { it.contains("conflict") || it in setOf("generation_replayed_across_attempts", "charge_on_proven_unsent_attempt") } -> "CONFLICTING"
+                candidates.isNotEmpty() -> "PARTIAL"
+                else -> "NOT_OBSERVED"
+            },
+            expectedPhysicalRequests = expected.size,
+            finalReportedRequests = candidates.size,
+            observedSubtotal = subtotal,
+            completeTotal = complete,
+            exclusions = exclusions,
+            receipts = receipts.map { (physical, charge) -> if (physical in conflicts) charge.copy(issue = "charge_receipt_conflict") else charge },
+            captureTruncated = truncated
         )
     }
 }

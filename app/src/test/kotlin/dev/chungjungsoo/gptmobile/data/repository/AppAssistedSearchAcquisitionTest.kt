@@ -7,6 +7,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class AppAssistedSearchAcquisitionTest {
+    @Test fun proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() = runBlocking { cases().proFollowupCanUseTheRemainingTotalWindowAfterOneQuery() }
+
+    @Test fun oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() = runBlocking { cases().oneAcquisitionDeadlineStopsFollowupSearchAndPagesWithoutDiscardingSources() }
+
     private fun cases() = AppSearchAcquisitionCases {
         mockk<ToolTraceSession>().also { trace ->
             coEvery { trace.start(any()) } returns mockk<ToolEvent>(relaxed = true)

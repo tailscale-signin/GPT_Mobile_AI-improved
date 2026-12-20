@@ -14,6 +14,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReasoningControlReceiptTest {
+    @Test fun openRouterBudgetIsRecordedAsRequestedControlWithoutClaimingProviderExecution() {
+        val receipt = ReasoningControlReceipt.fromPayload("""{"reasoning":{"max_tokens":4096,"exclude":true}}""", true)
+        assertEquals("reasoning.max_tokens=4096", receipt.transmittedControl)
+        assertEquals(JsonPrimitive(4096), receipt.serializedControls?.get("reasoning.max_tokens"))
+        assertEquals("EFFORT_ONLY", receipt.providerSupport)
+        assertFalse(receipt.transmitsDisable)
+        assertEquals(kotlinx.serialization.json.JsonNull, receipt.evidence()["effective_reasoning"])
+        for (invalid in listOf("\"4096\"", "-1", "16777217", "999999999999999999999")) {
+            assertNull(ReasoningControlReceipt.fromPayload("""{"reasoning":{"max_tokens":$invalid}}""", true).transmittedControl)
+        }
+        assertFalse(ReasoningControlReceipt.fromPayload("""{"reasoning":{"max_tokens":0}}""", true).transmitsDisable)
+        val conflict = ReasoningControlReceipt.fromPayload("""{"reasoning":{"enabled":false,"max_tokens":1024}}""", false)
+        assertEquals("CONFLICTING", conflict.providerSupport)
+        assertFalse(conflict.transmitsDisable)
+    }
+
     @Test fun llamaControlsUseTheFinalOutputLimitAndNeverPublishTransitionText() {
         val initial = Json.parseToJsonElement("""{"max_tokens":16384,"chat_template_kwargs":{"other":1,"thinking":false}}""") as JsonObject
         val decision = ReasoningPolicy.resolve(ReasoningMode.ON, true, ReasoningTemplateControl.ENABLE_THINKING)

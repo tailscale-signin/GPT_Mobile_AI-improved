@@ -124,7 +124,20 @@ internal class ClaimEvidenceGraph(task: String) {
      * statements bound to this exact URL, including both sides of a dispute. */
     fun excerpt(url: String, body: String, limit: Int): String? {
         val selected = sortedMapOf<Int, String>()
-        var remaining = limit
+        fun render(values: Map<Int, String>): String = buildString {
+            var previousEnd: Int? = null
+            for ((offset, passage) in values.toSortedMap()) {
+                previousEnd?.let { end ->
+                    if (offset >= end && body.substring(end, offset).isBlank()) {
+                        append(body, end, offset)
+                    } else {
+                        append("\n[…]\n")
+                    }
+                }
+                append(passage)
+                previousEnd = offset + passage.length
+            }
+        }
         val covered = mutableSetOf<String>()
         val available = findings.mapNotNull { finding ->
             val passage = finding.support.firstOrNull { it.page && it.url == url }?.passage ?: return@mapNotNull null
@@ -132,20 +145,18 @@ internal class ClaimEvidenceGraph(task: String) {
             if (offset < 0) null else Triple(finding, passage, offset)
         }.toMutableList()
         val topics = available.associate { it.second to contextTopics(it.second) }
-        while (available.isNotEmpty() && remaining > 0) {
+        while (available.isNotEmpty() && limit > 0) {
             val best = available.maxByOrNull { (finding, passage, _) ->
                 finding.score + (if (finding.disputed) 2.0 else 0.0) +
                     (topics[passage].orEmpty() - covered).size.coerceAtMost(2) * 0.15
             } ?: break
             available.remove(best)
             val (_, passage, offset) = best
-            val cost = passage.length + if (selected.isEmpty()) 0 else 5
-            if (cost > remaining || offset in selected) continue
+            if (offset in selected || render(selected + (offset to passage)).length > limit) continue
             selected[offset] = passage
             covered.addAll(topics[passage].orEmpty())
-            remaining -= cost
         }
-        return selected.values.joinToString("\n[…]\n").ifBlank { null }
+        return render(selected).ifBlank { null }
     }
 
     fun priorities(): Map<String, Double> {

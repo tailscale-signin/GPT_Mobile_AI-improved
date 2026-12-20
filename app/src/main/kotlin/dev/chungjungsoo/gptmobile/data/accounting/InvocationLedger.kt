@@ -192,7 +192,7 @@ class InvocationLedger @Inject constructor(
         // Statistics are user data. Recovery ends abandoned requests without deleting history.
         dao.recover()
     }
-    fun wrap(
+    internal fun wrap(
         session: AgentProviderSession,
         parentRunId: String,
         turnKey: String,
@@ -207,6 +207,7 @@ class InvocationLedger @Inject constructor(
         preparedAssistEvidence: Set<kotlinx.serialization.json.JsonObject> = emptySet(),
         combined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext? = null,
         taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null,
+        preparedSearchEvidence: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null,
         onInvocation: (String) -> Unit = {}
     ): AgentProviderSession = object : AgentProviderSession by session {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
@@ -271,15 +272,15 @@ class InvocationLedger @Inject constructor(
                 return@flow
             }
             val invocationContext = kotlinx.coroutines.currentCoroutineContext()
-            val sourceTrace = if (LocalDiagnosticsPolicy.enabled &&
+            val allowSourceTrace = LocalDiagnosticsPolicy.enabled &&
                 invocationContext[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
                 invocationContext[dev.chungjungsoo.gptmobile.data.privacy.PrivateDispatchContext] == null
-            ) {
+            val sourceTrace = if (allowSourceTrace) {
                 dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace.capture(exchanges)
             } else {
                 null
             }
-            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective, researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope)
+            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective, researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope, searchTrace = preparedSearchEvidence?.takeIf { allowSourceTrace })
             // On-device inference has no HTTP serializer. Bind its configured identity
             // without claiming a network request or generation before the provider runs.
             if (provider == "LITERT_LM" && profileUid != null) dispatch.observeOnDeviceProfile(profileUid, model, kind)

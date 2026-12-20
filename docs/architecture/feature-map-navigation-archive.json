@@ -8722,6 +8722,110 @@
       "blob_sha": "96b5e74220e3fe5027f7b8735a14616dbe50386b",
       "bytes": 18909,
       "sha256": "61624c01df8c8301e2ff257d27059d3a549376d51ff7b73cfc396cf42e55f8e8"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/SearchEvidenceDispatch.kt",
+      "blob_sha": "282fcd19b484ee0ecae1a2c0c9e898043532d0cb",
+      "bytes": 5643,
+      "sha256": "8d09192f8e6df418a4478b9d06beef717e8c99315265e81752632162dad4d5e5"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/SearchEvidenceDispatchTest.kt",
+      "blob_sha": "ded8423c8bd9b982aa23811cee44c033b3618976",
+      "bytes": 10001,
+      "sha256": "53ac087d8b45f871d37d26d60a4f27cea2d46bb44e7fb585037558cfc5ce908f"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchEvidencePlanningTest.kt",
+      "blob_sha": "58f0512c135df0b21ba21c4829e479a6b8c26d86",
+      "bytes": 3856,
+      "sha256": "87a330ee294ae201241b40b099ed81fa3b846f394a0e80aca4d312180b764525"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "documents",
+      "path": "docs/repairs/instant-pro-evidence-budget-deadline-2026-12-20.md",
+      "blob_sha": "11d39f568ac5641a470c536b6a98d0dc0878e49d",
+      "bytes": 4652,
+      "sha256": "819571b3a0308585ad64d323770a268946f828a8cdf39e3045dfcf12c5f69940"
+    },
+    {
+      "feature": "prepared-turn-admission",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/IntelligenceAdvisorySchema.kt",
+      "blob_sha": "71d5217cad6e4d7c394a42ff1042baa607c5cac4",
+      "bytes": 2265,
+      "sha256": "36cd263e076209f1c979f7d1872bba9f64dde53ea8fb9f1f719bd1601a3964a4"
+    },
+    {
+      "feature": "prepared-turn-admission",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessages.kt",
+      "blob_sha": "00c12ecf0ff39678f814a4c58100c64d09b49204",
+      "bytes": 3312,
+      "sha256": "6a92b9ac2a5c2374e0f6c4142866b531c54615385c59dc13a51854dc13d10e88"
+    },
+    {
+      "feature": "prepared-turn-admission",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/IntelligenceAdvisorySchemaTest.kt",
+      "blob_sha": "9fdcbcd03936286121e674998a276b8053bf32af",
+      "bytes": 4500,
+      "sha256": "17f6ee2bbe20862cad11c480d7b538c4e01e237c41d9266cc718178105dd67fd"
+    },
+    {
+      "feature": "prepared-turn-admission",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessagesTest.kt",
+      "blob_sha": "d84a6cc5caf901361b77e0b6fbb2ba9a0beb8598",
+      "bytes": 12765,
+      "sha256": "95efdf136cbd8c0bc7d4056f800ca132e53f660a0dbdcf257bdf16cd6d841e2e"
+    },
+    {
+      "feature": "diagnostic-operation-accounting",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedCharge.kt",
+      "blob_sha": "6ea892477530d9614f3fbad051c778451b635620",
+      "bytes": 13167,
+      "sha256": "e669db77ab7322e379e7ba6f6891939e0bf7344af066f159a8e26ff040578591"
+    },
+    {
+      "feature": "diagnostic-operation-accounting",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTiming.kt",
+      "blob_sha": "6b098404ebedc6c2d4b1cf4a4f804631cef8024e",
+      "bytes": 10471,
+      "sha256": "8b48766d45b47d460a0dcc9886807eff185c3621073b19a827e3d5b1fb203792"
+    },
+    {
+      "feature": "diagnostic-operation-accounting",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContextTest.kt",
+      "blob_sha": "3d627e98275e1c143cd71bde17854faccbd5e569",
+      "bytes": 18157,
+      "sha256": "10e7b0eaced17914576a602b40a085119eeda473e9a339ef774f120bc70559db"
+    },
+    {
+      "feature": "diagnostic-operation-accounting",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDrawTimingTest.kt",
+      "blob_sha": "e612a4eb8df7470bb244f6540c7089434426ae6e",
+      "bytes": 19243,
+      "sha256": "55234500cd07bcf889fb04ef5ee3095de54e1e261958d6f5eaaa4c608e47dfc2"
+    },
+    {
+      "feature": "diagnostic-operation-accounting",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationProviderChargesTest.kt",
+      "blob_sha": "b7076d292ab858fe0d019928156d138fcc0108d3",
+      "bytes": 7621,
+      "sha256": "9f63cc18ba1ea246b8232fbc9cea15051732be6cc2a72f2cb2d4d9593f831226"
     }
   ],
   "extensions": [
@@ -8776,6 +8880,14 @@
       "purpose": "Add complete retrieval source/test navigation while preserving all existing direct references, routing contracts, validation gates and the 524288-byte runtime feature-map limit.",
       "source_binding": "These records bind the final formatted working-tree source bytes by Git blob and SHA-256; the reviewed head identifies the integrated baseline, not a test or publication receipt.",
       "reference_count": 54
+    },
+    {
+      "task": "instant-pro-source-delivery-2026-12-20",
+      "reviewed_at_head": "4742f8577974a0333beefe67b081aa897138d588",
+      "purpose": "Keep auxiliary Instant\u2013Pro source/test navigation alongside the existing active entry owners without increasing the 524288-byte runtime feature-map limit. Existing references, fixtures and validation gates remain intact.",
+      "source_binding": "Git blob and SHA-256 bind these formatted working-tree files. The baseline revision is not a test or publication receipt.",
+      "reference_start_index": 1083,
+      "reference_count": 13
     }
   ],
   "additional_batches": [
@@ -9174,7 +9286,7 @@
     {
       "task": "gateway20-compiler-native-candidates-2026-12-12",
       "reviewed_at_head": "ccd41f9f22138f1f9c8754cea320ce8827d41622",
-      "rule": "Move unchanged December1–9 and November repair narratives from active runtime feature navigation into this exact-identity archive. Keep all features, execution owners, tests, routing entry points, positive/negative fixtures, commands and invariants active. Current repair narratives remain active. Referencing features retain this archive as a navigation document.",
+      "rule": "Move unchanged December1\u20139 and November repair narratives from active runtime feature navigation into this exact-identity archive. Keep all features, execution owners, tests, routing entry points, positive/negative fixtures, commands and invariants active. Current repair narratives remain active. Referencing features retain this archive as a navigation document.",
       "reference_count": 41
     },
     {

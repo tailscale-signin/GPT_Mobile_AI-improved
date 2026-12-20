@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Bridges a physical serializer to its existing invocation owner without retaining prompt bytes. */
-internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null, researchEnvelope: dev.chungjungsoo.gptmobile.data.research.CompiledResearchEnvelope? = null) : AbstractCoroutineContextElement(Key) {
+internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null, researchEnvelope: dev.chungjungsoo.gptmobile.data.research.CompiledResearchEnvelope? = null, private val searchTrace: dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatch? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestDispatchContext> {
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }
@@ -48,6 +48,8 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     private val omittedRejections = java.util.concurrent.atomic.AtomicLong()
     val omittedRejectedRequestReceipts: Long get() = omittedRejections.get()
     private val serializedSettings = CopyOnWriteArrayList<JsonObject>()
+    private val searchDeliveries = CopyOnWriteArrayList<JsonObject>()
+    private val omittedSearchDeliveries = java.util.concurrent.atomic.AtomicLong()
     val serializedRequestSettings: List<JsonObject> get() = serializedSettings.toList()
     private val reasoningControls = CopyOnWriteArrayList<dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt>()
 
@@ -221,6 +223,27 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
 
     fun sourceDeliveryEvidence(): JsonObject? = sourceTrace?.evidence(attemptTraces::get)
 
+    fun searchDeliveryEvidence(): JsonObject? = searchDeliveries.takeIf { it.isNotEmpty() }?.let { observations ->
+        kotlinx.serialization.json.buildJsonObject {
+            put("attempts_omitted", JsonPrimitive(omittedSearchDeliveries.get()))
+            put(
+                "attempts",
+                JsonArray(
+                    observations.map { observation ->
+                        val id = (observation["physical_attempt_id"] as? JsonPrimitive)?.content
+                        val trace = id?.let(attemptTraces::get)
+                        val transport = when {
+                            trace?.evidence()?.requestBodyCompleted == true -> "REQUEST_BODY_SENT"
+                            trace?.provenUnsent == true -> "PROVEN_UNSENT"
+                            else -> "TRANSMISSION_UNVERIFIED"
+                        }
+                        JsonObject(observation + ("transport" to JsonPrimitive(transport)))
+                    }
+                )
+            )
+        }
+    }
+
     /** Rejection is an unsent candidate, never a successful serialization or a physical dispatch. */
     fun rejected(candidate: RequestRejectionReceipt, role: String) {
         require(candidate.valid())
@@ -267,6 +290,15 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
 
     fun serialized(payload: String, receipt: RequestAdmissionReceipt, config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig? = null, inspectGitHubSource: Boolean = false) {
         config?.let(::observePreparedRoute)
+        if (searchTrace != null && receipt.physicalAttemptId != null) {
+            synchronized(searchDeliveries) {
+                if (searchDeliveries.size < MAX_RETAINED_REQUEST_SETTINGS) {
+                    searchDeliveries += JsonObject(searchTrace.compare(payload) + ("physical_attempt_id" to JsonPrimitive(receipt.physicalAttemptId)))
+                } else {
+                    omittedSearchDeliveries.incrementAndGet()
+                }
+            }
+        }
         val parsed by lazy(LazyThreadSafetyMode.NONE) { runCatching { Json.parseToJsonElement(payload) }.getOrNull() }
         if (inspectGitHubSource && sourceTrace != null && receipt.physicalAttemptId != null) {
             sourceTrace.record(receipt.physicalAttemptId, parsed as? JsonObject)

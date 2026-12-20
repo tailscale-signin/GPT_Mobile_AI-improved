@@ -248,7 +248,8 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             minimumOutput,
             estimator::estimate,
             toolResultReserveTokens = resultReserve,
-            geminiAdaptiveBudget = config.geminiAdaptiveBudget
+            geminiAdaptiveBudget = config.geminiAdaptiveBudget,
+            openRouterReasoningBudget = OpenRouterReasoningBudget.forRequest(root, config)
         ) { candidate ->
             llama.measureRequest(candidate, config, model, discovered) {
                 val context = kotlinx.coroutines.currentCoroutineContext()

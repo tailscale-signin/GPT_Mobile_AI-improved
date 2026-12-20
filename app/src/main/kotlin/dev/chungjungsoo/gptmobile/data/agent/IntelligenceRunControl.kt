@@ -97,7 +97,9 @@ internal class IntelligenceRunControlScope(
     fun retainCompletedOriginalForReview() {
         synchronized(publicationLock) {
             val current = state
-            if (!retired.get() && current?.reviewing == true && latestAction == IntelligenceRunAction.THINK_DEEPER &&
+            if (!retired.get() &&
+                current?.reviewing == true &&
+                latestAction == IntelligenceRunAction.THINK_DEEPER &&
                 current.revision == acceptedRevision
             ) {
                 completedOriginalForReview.set(true)

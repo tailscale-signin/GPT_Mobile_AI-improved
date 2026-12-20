@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +57,20 @@ internal fun NewChatTypeScreen(
     NewChatRevealPanel(revealOrigin) {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            bottomBar = {
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    NewChatPrivacyControl(
+                        selected = privacySelected,
+                        enabled = true,
+                        onChanged = onPrivacyChanged,
+                        tag = "new_chat_type_privacy",
+                        onSettings = { privacyOptions = true }
+                    )
+                }
+            },
             topBar = {
                 CenterAlignedTopAppBar(
                     title = { Text("New Chat", style = MaterialTheme.typography.titleLarge) },
@@ -73,15 +88,6 @@ internal fun NewChatTypeScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item(key = "privacy") {
-                    NewChatPrivacyControl(
-                        selected = privacySelected,
-                        enabled = true,
-                        onChanged = onPrivacyChanged,
-                        tag = "new_chat_type_privacy",
-                        onSettings = { privacyOptions = true }
-                    )
-                }
                 val options = dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes(features)
                 items(options, key = { it.name }) { option ->
                     if (option == options.firstOrNull { it.requiredPluginId != null }) {

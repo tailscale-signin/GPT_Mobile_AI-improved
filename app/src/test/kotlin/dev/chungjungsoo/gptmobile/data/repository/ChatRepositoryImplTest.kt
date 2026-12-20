@@ -170,16 +170,15 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun unverifiedPrivateSendAndReopenedRetryNeverFallBackToOrdinaryChat() = runBlocking {
+    fun savedPrivateConversationRemainsMaskedWhenOptionsAreOffAndOrdinaryChatStaysIndependent() = runBlocking {
         val secret = "private-code-4927"
         val persistence = persistenceFixture()
         coEvery { persistence.getChatRoom(51) } returns ChatRoomV2(id = 51, title = "Private", privacyModeLocked = true)
         coEvery { persistence.getChatRoom(52) } returns ChatRoomV2(id = 52, title = "Ordinary", privacyModeLocked = false)
         val verifier = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyProviderVerifier>()
         coEvery { verifier.verify(any()) } returns dev.chungjungsoo.gptmobile.data.privacy.PrivacyProviderVerifier.Result(
-            dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Decision(false, "Fixture route is unverified")
+            dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Decision(false, "Fixture route uses masked text")
         )
-        coEvery { verifier.alternatives(any(), any()) } returns "Choose a verified profile."
         var availability = false
         val privacy = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore>()
         every { privacy.verifier } returns verifier
@@ -196,22 +195,23 @@ class ChatRepositoryImplTest {
         assertTrue(mixed.toString(), mixed.any { it is ApiState.Error && it.errorCode == "CONVERSATION_PRIVACY_MISMATCH" })
         assertTrue(api.requests.isEmpty())
         val first = repository.completeChat(listOf(user), emptyList(), profile, "private-first").toList()
-        assertTrue(first.toString(), first.any { it is ApiState.Error && it.errorCode == "PRIVACY_PROVIDER_INELIGIBLE" })
-        assertTrue(api.requests.isEmpty())
-        assertTrue(api.requestPrivacy.isEmpty())
+        assertTrue(first.toString(), first.any { it is ApiState.Success })
+        assertFalse(api.requests.single().toString().contains(secret))
+        assertEquals(listOf(true), api.requestPrivacy)
 
         availability = true
         val ordinary = repository.completeChat(listOf(user.copy(id = 2, chatId = 52)), emptyList(), profile, "ordinary").toList()
         assertTrue(ordinary.toString(), ordinary.any { it is ApiState.Success })
-        assertTrue(api.requests.single().toString().contains(secret))
-        assertEquals(listOf(false), api.requestPrivacy)
+        assertTrue(api.requests[1].toString().contains(secret))
+        assertEquals(listOf(true, false), api.requestPrivacy)
 
         availability = false
+        coEvery { verifier.verify(any()) } throws java.io.IOException("Metadata unavailable")
         val reopened = createRepository(openAIAPI = api, persistenceOverride = persistence, privacyModeOverride = privacy)
         val retry = reopened.completeChat(listOf(user), emptyList(), profile, "private-reopened-retry").toList()
-        assertTrue(retry.toString(), retry.any { it is ApiState.Error && it.errorCode == "PRIVACY_PROVIDER_INELIGIBLE" })
-        assertEquals(1, api.requests.size)
-        assertEquals(listOf(false), api.requestPrivacy)
+        assertTrue(retry.toString(), retry.any { it is ApiState.Success })
+        assertFalse(api.requests[2].toString().contains(secret))
+        assertEquals(listOf(true, false, true), api.requestPrivacy)
         io.mockk.coVerify(exactly = 2) { persistence.markPrivacyModeUsed(51) }
         io.mockk.coVerify(exactly = 0) { persistence.markPrivacyModeUsed(52) }
     }
@@ -2207,7 +2207,7 @@ class ChatRepositoryImplTest {
                 ApiState.Loading,
                 ApiState.Thinking("Plan"),
                 ApiState.Success("Answer", OutputLineage(OutputOrigin.MODEL_TEXT)),
-                deliveryNotice("test-run", answerBytes = 6, reasoningBytes = 4, completed = true),
+                deliveryNotice(states, "test-run", answerBytes = 6, reasoningBytes = 4, completed = true),
                 ApiState.Done
             ),
             states
@@ -2284,7 +2284,7 @@ class ChatRepositoryImplTest {
                 ApiState.Notice(LiteRtLmAdapter.DEFAULT_LOADING_MODEL),
                 ApiState.Thinking("plan"),
                 ApiState.Success("hello", OutputLineage(OutputOrigin.MODEL_TEXT, reportedModelId = localPlatform().model)),
-                deliveryNotice("local-run", answerBytes = 5, reasoningBytes = 4, completed = true),
+                deliveryNotice(states, "local-run", answerBytes = 5, reasoningBytes = 4, completed = true),
                 ApiState.Done
             ),
             states
@@ -2473,7 +2473,7 @@ class ChatRepositoryImplTest {
                 ApiState.ToolCall(toolSequence = 0),
                 ApiState.ToolCall(toolSequence = 0),
                 ApiState.Success("after", OutputLineage(OutputOrigin.MODEL_TEXT, reportedModelId = localPlatform().model)),
-                deliveryNotice("run-local-tool", answerBytes = 11, completed = true),
+                deliveryNotice(states, "run-local-tool", answerBytes = 11, completed = true),
                 ApiState.Done
             ),
             states.map { if (it is ApiState.ToolCall) it.copy(metrics = null) else it }
@@ -2610,7 +2610,7 @@ class ChatRepositoryImplTest {
             listOf(
                 ApiState.Loading,
                 ApiState.Thinking("Still reasoning"),
-                deliveryNotice(runId, reasoningBytes = 15, completed = false),
+                deliveryNotice(states, runId, reasoningBytes = 15, completed = false),
                 ApiState.Error(
                     "Groq reached the model output limit before producing a final answer.",
                     errorCode = "OUTPUT_LIMIT",
@@ -2658,7 +2658,7 @@ class ChatRepositoryImplTest {
                 ApiState.Loading,
                 ApiState.Thinking("Secret"),
                 ApiState.Success("Visible", OutputLineage(OutputOrigin.MODEL_TEXT)),
-                deliveryNotice("test-run", answerBytes = 7, reasoningBytes = 6, completed = true),
+                deliveryNotice(states, "test-run", answerBytes = 7, reasoningBytes = 6, completed = true),
                 ApiState.Done
             ),
             states
@@ -2748,7 +2748,7 @@ class ChatRepositoryImplTest {
         assertEquals(
             listOf(
                 ApiState.Loading,
-                deliveryNotice(runId, completed = false),
+                deliveryNotice(states, runId, completed = false),
                 ApiState.Error(
                     "Gemini safety settings blocked the prompt: SAFETY",
                     failureDetails = buildJsonObject {
@@ -2792,7 +2792,7 @@ class ChatRepositoryImplTest {
         assertEquals(
             listOf(
                 ApiState.Loading,
-                deliveryNotice(runId, completed = false),
+                deliveryNotice(states, runId, completed = false),
                 ApiState.Error(
                     "Gemini safety settings blocked the response.",
                     failureDetails = buildJsonObject {
@@ -2872,7 +2872,7 @@ class ChatRepositoryImplTest {
             listOf(
                 ApiState.Loading,
                 ApiState.Success("Answer", OutputLineage(OutputOrigin.MODEL_TEXT)),
-                deliveryNotice("test-run", answerBytes = 6, completed = true),
+                deliveryNotice(states, "test-run", answerBytes = 6, completed = true),
                 ApiState.Done
             ),
             states
@@ -3009,7 +3009,7 @@ class ChatRepositoryImplTest {
         assertEquals(
             listOf(
                 ApiState.Loading,
-                deliveryNotice(runId, completed = false),
+                deliveryNotice(states, runId, completed = false),
                 ApiState.Error(
                     "Service temporarily unavailable due to high error rates. Please wait a moment before trying again.",
                     errorCode = "CIRCUIT_BREAKER_OPEN",
@@ -3541,7 +3541,7 @@ class ChatRepositoryImplTest {
     }
 
     /** Exact stream observations belong before completion/error; persistence and provider completion remain unknown. */
-    private fun deliveryNotice(runId: String, answerBytes: Int = 0, reasoningBytes: Int = 0, completed: Boolean): ApiState.Notice = ApiState.Notice(
+    private fun deliveryNotice(states: List<ApiState>, runId: String, answerBytes: Int = 0, reasoningBytes: Int = 0, completed: Boolean): ApiState.Notice = ApiState.Notice(
         "",
         answerDelivery = AnswerDeliveryReceipt(
             runId = runId,
@@ -3554,7 +3554,14 @@ class ChatRepositoryImplTest {
             emittedReportBytes = 0,
             emittedRetainedBytes = 0,
             emittedUnattributedBytes = 0,
-            bufferFlushed = completed
+            bufferFlushed = completed,
+            intelligence = requireNotNull(states.filterIsInstance<ApiState.Notice>().single { it.answerDelivery != null }.answerDelivery?.intelligence).also { ledger ->
+                assertEquals(JsonPrimitive("engine21.delivery.v1"), ledger["schema"])
+                assertEquals(JsonPrimitive("ORDINARY"), ledger["owner"])
+                assertEquals(JsonPrimitive(false), ledger["execution_authority"])
+                assertEquals(JsonPrimitive(false), ledger["acceptance_authority"])
+                assertTrue(ledger["outcome"]?.jsonPrimitive?.content in if (completed) setOf("ANSWER_EMITTED", "ANSWER_WITH_GAPS") else setOf("UNAVAILABLE", "INTERRUPTED"))
+            }
         )
     )
 

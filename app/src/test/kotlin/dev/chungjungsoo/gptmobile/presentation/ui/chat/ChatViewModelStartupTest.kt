@@ -208,6 +208,34 @@ class ChatViewModelStartupTest {
         verify(exactly = 0) { coordinator.start(any()) }
     }
 
+    @Test fun privateShortcutStartsWithAFreshProtectedDraftWithoutChangingTheDefault() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val state = SavedStateHandle(mapOf("chatRoomId" to 0, "startup" to true, "startupPrivate" to true, "enabledPlatforms" to ""))
+        val model = createViewModel(chatId = 0, combined = false, startup = true, restoredState = state)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        assertTrue(model.startupSelection.value.privacySelected)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        assertTrue(model.question.text.isEmpty())
+        model.setComposerPrivacy(false)
+        assertFalse(model.startupSelection.value.privacySelected)
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun emptySavedChatAcceptsALockAndDoesNotLoseItsUnsentDraft() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val model = createViewModel(combined = false) {
+            coEvery { repository.configureEmptyChat(any(), any()) } answers { firstArg<ChatRoomV2>() }
+        }
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        model.setComposerPrivacy(true)
+        runCurrent()
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        assertEquals("Saved draft", model.question.text.toString())
+        model.setComposerPrivacy(false)
+        assertTrue(model.chatRoom.value.privacyModeLocked)
+        coVerify(exactly = 1) { repository.configureEmptyChat(match { it.id == 7 && it.privacyModeLocked }, any()) }
+    }
+
     @Test fun temporaryChatDoesNotSelectPrivacyAndPrivacyCanBeEnabledIndependently() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(chatId = 0, startup = true)

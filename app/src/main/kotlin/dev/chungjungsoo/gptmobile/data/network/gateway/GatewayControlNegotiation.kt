@@ -38,6 +38,16 @@ internal class GatewayControlNegotiation(
     private suspend fun prepareVerified(config: ProviderRequestConfig): ProviderRequestConfig {
         val resume = currentCoroutineContext()[GatewayCapabilityResumeContext]
         resume?.validate(config)
+        if (currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall.Key] != null &&
+            config.providerType in setOf("LLAMA", "OLLAMA")
+        ) {
+            if (resume != null) throw GatewayTurnRejected(GatewayTurnRejected.Reason.PRIVACY)
+            return prepareMaskedDirectModel(
+                config,
+                knownGateway = { GatewayClientDiagnostics.runtimeEpoch(it) != "unobserved" },
+                offersGateway = { api.getCapabilities(it, forceRefresh = true) != null }
+            )
+        }
         val networkEpoch = LocalServiceHealth.networkEpoch
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)

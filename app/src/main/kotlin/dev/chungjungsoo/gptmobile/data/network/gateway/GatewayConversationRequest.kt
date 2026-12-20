@@ -1,10 +1,14 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
+import dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -13,7 +17,7 @@ import kotlinx.serialization.json.put
 /** Only application-owned messages cross the provider boundary. */
 internal class GatewayTurnRejected(val reason: Reason, cause: Throwable? = null) : IllegalStateException(reason.guidance, cause) {
     enum class Reason(val code: String, val guidance: String) {
-        PRIVACY("PRIVACY_SERVICE_UNVERIFIED", "Private chats require verified stateless inference. No Gateway job was submitted."),
+        PRIVACY("PRIVACY_SERVICE_UNVERIFIED", "Privacy Mode cannot use stored Gateway jobs. Choose a direct model or update the Gateway for stateless chat. No job was submitted."),
         MODEL("SELECTED_MODEL_NOT_AVAILABLE", "Select a model in the Gateway profile before sending. No model request was sent."),
         OWNER("ENGINEERING_STATE_OR_INPUT_CHANGED", "Reopen the original chat and check its Gateway profile and pending jobs. No model request was sent."),
         CALLBACK("GATEWAY_UNSUPPORTED_CONTRACT", "Gateway history is unavailable and no model request was sent. Reopen the chat to reconnect.")
@@ -69,31 +73,99 @@ internal suspend fun <T> gatewayStorageOperation(operation: String, block: suspe
     }
 }
 
-/** A private conversation can use only the separately verified stateless transport.
- * Recheck even a prebuilt request when the caller resumes or arms its command.
+private fun rejectPrivateJob(): Nothing = throw GatewayTurnRejected(GatewayTurnRejected.Reason.PRIVACY)
+
+/** A direct model accepts masked text only. No queue, history, tools, or Gateway headers. */
+private fun directBinding(config: ProviderRequestConfig): String {
+    val owner = ConversationPrivacyContext.capture() ?: rejectPrivateJob()
+    owner.requireKnownAuthority()
+    if (!owner.enabled ||
+        config.providerType !in setOf("LLAMA", "OLLAMA") ||
+        config.gatewayConversationSync ||
+        config.gatewayQueuedModelLifecycle ||
+        config.requireGatewayConversation ||
+        config.gatewayExclusiveLevel != null ||
+        config.gatewayConversationKey != null ||
+        config.gatewayConversationId != null ||
+        config.gatewayOwnerControl ||
+        config.gatewayReadRoute != null ||
+        config.queuePersistent ||
+        config.queueScope != null ||
+        config.onGatewayCommandPrepared != null ||
+        config.onGatewayCommandDispatching != null ||
+        config.onGatewayCommandNotDispatched != null ||
+        config.allowToolRequests ||
+        config.extraHeaders.isNotEmpty() ||
+        config.lockedApiUrl != config.apiUrl ||
+        config.selectedModel != config.lockedModel ||
+        !validGatewayAvailabilityModel(config.selectedModel.orEmpty()) ||
+        !PrivacyProfileEligibility.privateGateway(config.apiUrl) ||
+        java.net.URI(config.apiUrl).rawPath.trimEnd('/') !in setOf("", "/v1")
+    ) {
+        rejectPrivateJob()
+    }
+    return researchHash(
+        listOf(
+            owner.chatId, owner.policyRevision, owner.taskBinding, config.providerType, config.profileUid, config.apiUrl,
+            config.selectedModel, researchHash(config.token.orEmpty()), config.permissionRevision
+        ).joinToString("\u0000")
+    )
+}
+
+/** The private Gateway endpoint is separate. Only a definite negative capability response
+ * from an unknown local origin can identify a plain llama.cpp or Ollama server.
  */
-private fun requireOrdinaryGatewayRoute(config: ProviderRequestConfig) {
+internal suspend fun prepareMaskedDirectModel(
+    config: ProviderRequestConfig,
+    knownGateway: (ProviderRequestConfig) -> Boolean,
+    offersGateway: suspend (ProviderRequestConfig) -> Boolean
+): ProviderRequestConfig {
+    if (currentCoroutineContext()[MaskedProviderCall.Key] == null) rejectPrivateJob()
+    val binding = directBinding(config)
+    val origin = config.copy(apiUrl = config.apiUrl.trimEnd('/').removeSuffix("/v1"), maskedDirectRoute = null)
+    fun known() = knownGateway(config) || knownGateway(origin)
+    if (known() || offersGateway(origin) || known() || directBinding(config) != binding) rejectPrivateJob()
+    currentCoroutineContext().ensureActive()
+    return config.copy(maskedDirectRoute = binding)
+}
+
+private fun requireOrdinaryGatewayRoute(config: ProviderRequestConfig, payload: String, commandId: String? = null) {
+    if (config.maskedDirectRoute != null) {
+        if (commandId != null || directBinding(config) != config.maskedDirectRoute) rejectPrivateJob()
+        val body = Json.parseToJsonElement(payload) as? JsonObject ?: rejectPrivateJob()
+        if (body["model"] != JsonPrimitive(config.selectedModel) ||
+            body["messages"] !is JsonArray ||
+            listOf("gateway", "tools", "functions", "plugins", "session_id", "previous_response_id", "models").any { it in body } ||
+            body["store"]?.let { it != JsonPrimitive(false) } == true ||
+            body["tool_choice"]?.let { it != JsonPrimitive("none") } == true
+        ) {
+            rejectPrivateJob()
+        }
+        return
+    }
     if (config.gatewayConversationSync ||
         config.requireGatewayConversation ||
         config.gatewayExclusiveLevel != null ||
         config.providerType in setOf("LLAMA", "OLLAMA") ||
         config.extraHeaders.keys.any { it.startsWith("X-Gateway-", true) }
     ) {
-        val policy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.capture()
+        val policy = ConversationPrivacyContext.capture()
         policy?.requireKnownAuthority()
-        if (policy?.enabled == true) throw GatewayTurnRejected(GatewayTurnRejected.Reason.PRIVACY)
+        if (policy?.enabled == true) rejectPrivateJob()
     }
 }
 
 internal data class GatewayConversationRequest(val payload: String, val commandId: String? = null) {
     suspend fun armDispatch(config: ProviderRequestConfig) {
-        requireOrdinaryGatewayRoute(config)
+        if (config.maskedDirectRoute != null && currentCoroutineContext()[MaskedProviderCall.Key] == null) rejectPrivateJob()
+        requireOrdinaryGatewayRoute(config, payload, commandId)
         if (commandId == null) return
         config.onGatewayCommandDispatching?.invoke(commandId)
     }
 
     suspend fun beforeDispatch(config: ProviderRequestConfig) {
-        requireOrdinaryGatewayRoute(config)
+        if (config.maskedDirectRoute != null && currentCoroutineContext()[MaskedProviderCall.Key] == null) rejectPrivateJob()
+        requireOrdinaryGatewayRoute(config, payload, commandId)
         if (commandId == null) return
         currentCoroutineContext().ensureActive()
         val reserve = config.onGatewayCommandPrepared ?: throw GatewayTurnRejected(GatewayTurnRejected.Reason.CALLBACK)
@@ -120,7 +192,7 @@ internal data class GatewayConversationRequest(val payload: String, val commandI
 
 /** Add history metadata only to a gateway that explicitly supports this contract. */
 internal fun gatewayConversationRequest(serialized: String, config: ProviderRequestConfig): GatewayConversationRequest {
-    requireOrdinaryGatewayRoute(config)
+    requireOrdinaryGatewayRoute(config, serialized)
     check(!config.requireGatewayConversation || config.gatewayConversationSync && gatewayStoresVisibleTurn(config) && config.onGatewayCommandPrepared != null && config.onGatewayCommandDispatching != null) {
         "GATEWAY_QUEUE_DURABILITY_REQUIRED: The original Gateway did not confirm saved conversation support. The queued turn was not dispatched."
     }

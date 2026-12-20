@@ -62,9 +62,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -99,12 +97,21 @@ internal class ComposerOverlayAnchor {
     var confirmSelection: (() -> Unit)? = null
 }
 
-/** Keep measured size, using screen coordinates shared by the activity and popup windows. */
-internal fun LayoutCoordinates.composerWindowBounds(): Rect {
-    val origin = positionOnScreen()
-    if (origin == Offset.Unspecified) return Rect.Zero
-    return Rect(origin, Size(size.width.toFloat(), size.height.toFloat()))
-}
+/** The IME can move either window without changing a node's coordinates inside its parent.
+ * Track both screen origins without the default debounce, preserving the full, unclipped size. */
+private fun Modifier.trackScreenBounds(onBounds: (Rect) -> Unit): Modifier =
+    onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) { layout ->
+        val position = layout.positionInScreen
+        onBounds(
+            Rect(
+                Offset(position.x.toFloat(), position.y.toFloat()),
+                Size(layout.width.toFloat(), layout.height.toFloat())
+            )
+        )
+    }
+
+internal fun Modifier.trackComposerAnchor(anchor: ComposerOverlayAnchor): Modifier =
+    trackScreenBounds { anchor.bounds = it }
 
 internal val LocalComposerOverlayAnchor = staticCompositionLocalOf<ComposerOverlayAnchor?> { null }
 
@@ -169,7 +176,7 @@ internal fun ComposerIntelligenceOverlay(
         // Activity and popup have different window origins. Use the shared screen space.
         var popupOrigin by remember { mutableStateOf(Offset.Unspecified) }
         Box(
-            Modifier.fillMaxSize().onGloballyPositioned { popupOrigin = it.positionOnScreen() }
+            Modifier.fillMaxSize().trackScreenBounds { popupOrigin = it.topLeft }
                 .onPreviewKeyEvent {
                     if (it.key == androidx.compose.ui.input.key.Key.Enter || it.key == androidx.compose.ui.input.key.Key.Escape) {
                         if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) confirm()

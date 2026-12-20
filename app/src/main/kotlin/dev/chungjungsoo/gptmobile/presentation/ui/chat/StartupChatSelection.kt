@@ -77,6 +77,9 @@ internal object StartupChatSelectionPolicy {
         else -> null
     }
 
+    /** Pending and inconclusive retention checks do not affect the local send decision. */
+    fun canSubmit(selection: StartupChatSelection, blocker: String?): Boolean = selection.ready && !selection.updating && blocker == null
+
     fun canEdit(ready: Boolean, acceptedFirstTurn: Boolean, preparing: Boolean, generating: Boolean, updating: Boolean): Boolean =
         ready && !acceptedFirstTurn && !preparing && !generating && !updating
 

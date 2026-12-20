@@ -132,6 +132,18 @@ class StartupChatSelectionTest {
         assertFalse(StartupChatSelectionPolicy.choosePrivacy(two, false, savedLock = false).privacySelected)
     }
 
+    @Test fun privateTextCanSubmitWithoutAnyProviderRetentionEvidence() {
+        for (mode in listOf(NewChatType.SINGLE, NewChatType.MULTI_CHAT)) {
+            val selected = if (mode == NewChatType.SINGLE) listOf("one") else profiles
+            val draft = StartupChatSelection(mode, selected, ready = true, privacySelected = true)
+            val blocker = StartupChatSelectionPolicy.blocker(draft, profiles.toSet(), modes, false)
+            assertTrue(StartupChatSelectionPolicy.canSubmit(draft, blocker))
+            assertFalse(StartupChatSelectionPolicy.canSubmit(draft.copy(updating = true), blocker))
+            assertFalse(StartupChatSelectionPolicy.canSubmit(draft.copy(ready = false), blocker))
+            assertFalse(StartupChatSelectionPolicy.canSubmit(draft, "Local masking unavailable"))
+        }
+    }
+
     @Test fun privateModeBlocksUnsupportedWorkflowsBeforeAnyToolOrRepositoryChecks() {
         for (mode in listOf(NewChatType.GITHUB, NewChatType.RESEARCH, NewChatType.COMBINED)) {
             val selection = StartupChatSelection(mode, listOf("one"), ready = true, privacySelected = true)

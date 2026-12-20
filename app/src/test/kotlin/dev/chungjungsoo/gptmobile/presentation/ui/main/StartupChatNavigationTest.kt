@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.main
 
 import dev.chungjungsoo.gptmobile.presentation.common.Route
+import java.net.URI
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,6 +11,15 @@ class StartupChatNavigationTest {
     @Test
     fun coldLauncherOpensStartupFromChatList() {
         assertTrue(shouldOpenStartupChat(true, Route.CHAT_LIST, false))
+    }
+
+    @Test
+    fun privateShortcutOpensAnEmptyChatWithoutChangingTheLauncherRoute() {
+        val privateDraft = URI(Route.STARTUP_PRIVATE_CHAT)
+        assertEquals("chat_room/0", privateDraft.path)
+        assertEquals(listOf("startup=true", "startupPrivate=true"), privateDraft.query.split("&"))
+        assertTrue(Route.CHAT_ROOM.contains("startupPrivate={startupPrivate}"))
+        assertEquals("chat_room/0?startup=true", Route.STARTUP_CHAT)
     }
 
     @Test

@@ -33,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,7 +58,6 @@ import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.pricing.decimalRate
 import dev.chungjungsoo.gptmobile.data.pricing.priceContextKey
-import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.readiness.ConfiguredInferenceRoute
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
@@ -104,11 +102,9 @@ internal fun NewChatProfileScreen(
 ) {
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
-    val privacy by viewModel.privacyState.collectAsStateWithLifecycle()
     val privacySelected by viewModel.privacySelected.collectAsStateWithLifecycle()
     dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(privacySelected)
     val privacyUpdates by viewModel.privacyUpdates.collectAsStateWithLifecycle()
-    val privacyChecking by viewModel.privacyChecking.collectAsStateWithLifecycle()
     val selected by viewModel.selectedUids.collectAsStateWithLifecycle()
     val modelPreparation by viewModel.gatewayModelPreparation.collectAsStateWithLifecycle()
     val primary by viewModel.primaryUid.collectAsStateWithLifecycle()
@@ -152,22 +148,9 @@ internal fun NewChatProfileScreen(
     var detailsRoute by rememberSaveable { mutableStateOf<ConfiguredInferenceRoute?>(null) }
     var detailsContext by rememberSaveable { mutableStateOf<String?>(null) }
     var privacySettingsOpen by rememberSaveable { mutableStateOf(false) }
-    var privacyRefresh by remember { mutableIntStateOf(0) }
     val filter = ProfileFilter.entries.firstOrNull { it.name == filterName } ?: ProfileFilter.ALL
     val sort = ProfileSort.entries.firstOrNull { it.name == sortName } ?: ProfileSort.FAVORITES
     val labels = remember(profiles) { collectReusableProfileLabels(profiles.map { it.labels }) }
-    val checkedProfiles by viewModel.checkedProfiles.collectAsStateWithLifecycle()
-    LaunchedEffect(profiles, privacy, privacySelected, windowFocused, privacyRefresh, privacySettingsOpen) {
-        if (windowFocused && !privacySettingsOpen) {
-            do {
-                viewModel.checkPrivacyProfiles(profiles)
-                if (privacySelected) delay(60_000)
-            } while (privacySelected)
-        }
-    }
-    val privacyDecisions = remember(profiles, privacySelected, checkedProfiles) {
-        profiles.filter { it.enabled }.associate { it.uid to viewModel.privacyDecision(it) }
-    }
     val availableUids = remember(profiles) {
         profiles.filter { it.enabled }.mapTo(mutableSetOf()) { it.uid }
     }
@@ -260,13 +243,6 @@ internal fun NewChatProfileScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    NewChatPrivacyControl(
-                        selected = privacySelected,
-                        enabled = !creating,
-                        onChanged = viewModel::setPrivacyMode,
-                        tag = "new_chat_privacy_mode",
-                        onSettings = { privacySettingsOpen = true }
-                    )
                     ProfileSearchField(query, { query = it }, Modifier.testTag("new_chat_search"))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProfileFilter.entries.forEach { option ->
@@ -312,6 +288,14 @@ internal fun NewChatProfileScreen(
                     if (profiles.none { it.enabled }) {
                         TextButton(onClick = onManageProfiles) { Text("Add or enable an AI profile") }
                     }
+                    NewChatPrivacyControl(
+                        selected = privacySelected,
+                        enabled = !creating,
+                        onChanged = viewModel::setPrivacyMode,
+                        tag = "new_chat_privacy_mode",
+                        modifier = Modifier.align(Alignment.End),
+                        onSettings = { privacySettingsOpen = true }
+                    )
                     Button(
                         onClick = { viewModel.start(onCreated) },
                         enabled = canStart,
@@ -337,7 +321,7 @@ internal fun NewChatProfileScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (privacySelected || privacyUpdates.saving || privacyUpdates.failed) {
+            if (privacyUpdates.saving || privacyUpdates.failed) {
                 item(key = "privacy_status") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (privacyUpdates.saving) Text("Saving privacy options…", style = MaterialTheme.typography.bodySmall)
@@ -345,29 +329,6 @@ internal fun NewChatProfileScreen(
                             Text("Privacy options could not be saved. Review the default and retry.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = { viewModel.retryPrivacySave() }, enabled = !privacyUpdates.saving, modifier = Modifier.testTag("new_chat_privacy_retry")) {
                                 Text("Retry saving")
-                            }
-                        }
-                        if (privacySelected) {
-                            Text("Profile privacy checks", style = MaterialTheme.typography.titleSmall)
-                            val counts = privacyDecisions.values.groupingBy { it.status }.eachCount()
-                            Text(
-                                listOf(
-                                    "${counts[PrivacyProfileEligibility.Status.AVAILABLE] ?: 0} verified",
-                                    "${counts[PrivacyProfileEligibility.Status.CHECKING] ?: 0} checking",
-                                    "${counts[PrivacyProfileEligibility.Status.NOT_VERIFIED] ?: 0} not verified",
-                                    "${counts[PrivacyProfileEligibility.Status.INCOMPATIBLE] ?: 0} incompatible"
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.testTag("privacy_profile_counts")
-                            )
-                            Text(
-                                "You can open a local draft with any enabled profile. Sending requires on-device inference or a verified destination.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { privacyRefresh++ }, enabled = !privacyChecking, modifier = Modifier.testTag("privacy_profiles_recheck")) {
-                                    Text(if (privacyChecking) "Checking profiles…" else "Recheck profiles")
-                                }
                             }
                         }
                     }
@@ -403,8 +364,8 @@ internal fun NewChatProfileScreen(
                             ChatRouteChoice.entries.forEach { choice ->
                                 val rank = if (choice == ChatRouteChoice.AUTO && kind == NewChatType.SINGLE) suggestedMode else choice
                                 val research = kind == NewChatType.RESEARCH || rank == ChatRouteChoice.RESEARCH
-                                val target = remember(rank, research, visible, availableUids, insights, gatewayAvailability, features, researchPolicy, privacySelected, privacyDecisions) {
-                                    recommendedChatProfile(rank, visible.filter { it.uid in availableUids }, insights, gatewayAvailability, research, profileAllowed = { !privacySelected || privacyDecisions[it.uid]?.eligible == true }) { profile ->
+                                val target = remember(rank, research, visible, availableUids, insights, gatewayAvailability, features, researchPolicy, privacySelected) {
+                                    recommendedChatProfile(rank, visible.filter { it.uid in availableUids }, insights, gatewayAvailability, research, profileAllowed = { !privacySelected || !research }) { profile ->
                                         features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) &&
                                             researchReadinessReason(researchPolicy, features, profile.uid, !profile.disableAllTools && !profile.disableRemoteTools) == null
                                     }
@@ -432,7 +393,7 @@ internal fun NewChatProfileScreen(
                             val evidence = qualityRouteEvidence(proposal, insights[proposal.uid])
                             val permitted = stillConfigured &&
                                 proposal.enabled &&
-                                (!privacySelected || privacyDecisions[proposal.uid]?.eligible == true) &&
+                                (!privacySelected || !proposedResearch) &&
                                 (proposedChoice != ChatRouteChoice.QUALITY || evidence != null)
                             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${proposedChoice?.label.orEmpty()} suggestion: ${aiProfileDisplayName(proposal.name)}", style = MaterialTheme.typography.titleSmall)
@@ -482,7 +443,6 @@ internal fun NewChatProfileScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SelectPlatformProfileCard(
                         profile = profile,
-                        privacyStatus = privacyDecisions[profile.uid]?.status.takeIf { privacySelected },
                         selected = profile.uid in currentSelection,
                         insight = insights[profile.uid]?.takeIf { it.matches(profile) },
                         onToggle = viewModel::toggleProfile,
@@ -502,14 +462,6 @@ internal fun NewChatProfileScreen(
                             }
                         }
                     )
-                    if (privacySelected) {
-                        val decision = viewModel.privacyDecision(profile)
-                        Text(decision.explanation, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("privacy_profile_reason_${profile.uid}"))
-                        decision.policyUrl?.let { url ->
-                            val handler = androidx.compose.ui.platform.LocalUriHandler.current
-                            TextButton(onClick = { handler.openUri(url) }) { Text("Provider privacy terms") }
-                        }
-                    }
                     modelPreparation[profile.uid]?.takeIf { profile.uid in currentSelection }?.let { state ->
                         GatewayModelPreparationContent(state) { viewModel.recheckGatewayModel(profile.uid) }
                     }

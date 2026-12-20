@@ -323,7 +323,7 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun suggestionsRemainSelectedAcrossPrivacyChecks() = runTest {
+    fun privateTextSuggestionsRemainUsableBeforeAndAfterInconclusiveChecks() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
@@ -344,8 +344,8 @@ class SharedMultiChatCreationTest {
             val observer = backgroundScope.launch { viewModel.profiles.collect {} }
             runCurrent()
             viewModel.chooseSuggestedProfile(profile.uid, false)
-            assertTrue(viewModel.selectedUids.value.isEmpty())
-            assertTrue(viewModel.error.value.orEmpty().contains("privacy requirements"))
+            assertEquals(listOf(profile.uid), viewModel.selectedUids.value)
+            assertTrue(viewModel.error.value.isNullOrEmpty())
             coEvery { verifier.verify(profile) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(true, "Verified"))
             viewModel.checkPrivacyProfiles(listOf(profile))
             viewModel.chooseSuggestedProfile(profile.uid, false)
@@ -354,7 +354,11 @@ class SharedMultiChatCreationTest {
             viewModel.checkPrivacyProfiles(listOf(profile))
             viewModel.chooseSuggestedProfile(profile.uid, false)
             assertEquals(listOf(profile.uid), viewModel.selectedUids.value)
-            assertTrue(viewModel.error.value.orEmpty().contains("privacy requirements"))
+            assertTrue(viewModel.error.value.isNullOrEmpty())
+            assertTrue(viewModel.privacySelected.value)
+            viewModel.chooseSuggestedProfile(profile.uid, true)
+            assertTrue(viewModel.error.value.orEmpty().contains("Research"))
+            assertEquals(NewChatType.SINGLE, viewModel.type)
             observer.cancel()
         } finally {
             store.clear()

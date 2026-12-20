@@ -73,7 +73,9 @@ data class ProviderRequestConfig(
     internal val reasoningFallbackCandidatesPresent: Boolean = false,
     internal val reasoningControlIntentionallyOmitted: Boolean = false,
     internal val llamaReasoningOptions: dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions? = null,
-    internal val llamaReasoningHistory: dev.chungjungsoo.gptmobile.data.agent.provider.LlamaReasoningHistory? = null
+    internal val llamaReasoningHistory: dev.chungjungsoo.gptmobile.data.agent.provider.LlamaReasoningHistory? = null,
+    /** Ephemeral binding after a masked local request has ruled out a Gateway. Never serialized. */
+    internal val maskedDirectRoute: String? = null
 ) {
     /**
      * Resolves an API endpoint path against the base apiUrl, normalizing any

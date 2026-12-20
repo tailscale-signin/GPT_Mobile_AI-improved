@@ -539,6 +539,42 @@ class PocketCaptionVoicePhraseEngineTest {
         engine.close()
     }
 
+    @Test fun unavailablePrefixPackReportsStatusWithoutReplacingSdkTimingOnWarmReuse() {
+        val source = Source { text, emit ->
+            emit(VoicePcmChunk(FloatArray(2_400) { .2f }, wordCues = listOf(VoiceWordCue(0, text.toByteArray().size, 0, 2_400))))
+        }
+        PocketCaptionVoicePhraseEngine(
+            source,
+            { null },
+            captionImplementationId = PocketCaptionPolicy.IMPLEMENTATION_ID,
+            captionModelSha256 = "a".repeat(64),
+            sourceWordTiming = true,
+            acousticContextFrames = 6_000,
+            phraseClock = true,
+            openPrefixAlignment = true
+        ).use { engine ->
+            val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
+            for (text in listOf("Bonjour", "Olá")) {
+                engine.resetCancellation()
+                engine.setCaptionAlignmentEnabled(true)
+                val frames = VoiceStreamFrames(text)
+                engine.streamCaptioned(text, 0, 1f, updates::add) { chunk ->
+                    frames.accept(chunk)
+                    chunk.onTimelineAccepted?.invoke()
+                    true
+                }
+                frames.finish()
+                val update = requireNotNull(updates.poll(3, TimeUnit.SECONDS))
+                assertEquals("PACK_UNAVAILABLE", update.alignmentEvidence?.status)
+                assertEquals(text.toByteArray().size, update.endByte)
+                assertEquals(2_400L, update.endFrame)
+                assertTrue(update.wordCues.isEmpty())
+                assertNull(frames.captionUpdate(update))
+                assertTrue(updates.isEmpty())
+            }
+        }
+    }
+
     @Test fun blockedModelOpeningCannotHoldAnyPcmOrTheSynthesisOwner() {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)

@@ -59,28 +59,51 @@ class ChatStartupContentInstrumentedTest {
         var saved by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
-                ChatStartupContent(
-                    mode = NewChatType.SINGLE,
-                    modes = modes,
-                    profiles = profiles,
-                    selectedProfileUids = listOf("last"),
-                    onModeSelected = {},
-                    onProfileSelected = {},
-                    onManageProfiles = {},
-                    modifier = Modifier.fillMaxSize(),
-                    animate = false,
-                    privacySelected = selected,
-                    privacyLocked = saved,
-                    onPrivacyChanged = { selected = it }
-                )
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    ChatStartupContent(
+                        mode = NewChatType.SINGLE,
+                        modes = modes,
+                        profiles = profiles,
+                        selectedProfileUids = listOf("last"),
+                        onModeSelected = {},
+                        onProfileSelected = {},
+                        onManageProfiles = {},
+                        modifier = Modifier.weight(1f),
+                        animate = false
+                    )
+                    ChatInputBox(
+                        privacyAction = {
+                            dev.chungjungsoo.gptmobile.presentation.common.ComposerPrivacyControl(
+                                selected = selected,
+                                locked = saved,
+                                enabled = true,
+                                onChanged = { selected = it }
+                            )
+                        }
+                    )
+                }
             }
         }
         val toggle = compose.onNodeWithTag("chat_startup_privacy")
-        toggle.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff().performClick()
+        fun assertAboveSend() {
+            val bounds = toggle.fetchSemanticsNode().boundsInRoot
+            val send = compose.onNodeWithTag("chat_send").fetchSemanticsNode().boundsInRoot
+            val bubble = compose.onNodeWithTag("chat_input_glass").fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue(bounds.bottom <= bubble.top && bounds.right >= send.center.x && bounds.left <= send.center.x)
+        }
+        toggle.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertIsOff().performClick()
         toggle.assertIsOn()
-        compose.onNodeWithTag("chat_startup_privacy_status_last").performScrollTo().assertIsDisplayed()
+        assertAboveSend()
+        compose.onNodeWithTag("chat_startup_privacy_options").assertIsDisplayed()
+        compose.onNodeWithTag("chat_startup_privacy_status_last").assertDoesNotExist()
+        compose.onNodeWithText("unverified", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("Route checked", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("chat_message_input").performClick()
+        compose.waitForIdle()
+        assertAboveSend()
         compose.runOnIdle { saved = true }
-        toggle.performScrollTo().assertIsOn().assertIsNotEnabled()
+        toggle.assertIsDisplayed().assertIsOn().assertIsNotEnabled()
+        assertAboveSend()
     }
 
     @Test

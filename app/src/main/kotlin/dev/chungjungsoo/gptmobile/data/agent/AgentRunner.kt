@@ -140,11 +140,12 @@ class AgentRunner(
     private val gitHubAdmissionBinding: String? = null,
     private val recordGitHubCapabilities: (suspend (JsonObject) -> Unit)? = null,
     private val loopAllowanceOwner: String? = diagnosticRunId,
-    private val savedPageRecoveryMemory: GitHubSavedPageRecoveryMemory? = null
+    private val savedPageRecoveryMemory: GitHubSavedPageRecoveryMemory? = null,
+    private val retryClockMillis: () -> Long = System::currentTimeMillis
 ) {
     private val replayRenderCache = ToolExchangeCompactor.RenderCache()
     private val retryAllowance by lazy {
-        dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance(checkpoint?.retryStorageFile, checkpoint?.taskBinding ?: java.util.UUID.randomUUID().toString())
+        dev.chungjungsoo.gptmobile.data.github.GitHubRetryAllowance(checkpoint?.retryStorageFile, checkpoint?.taskBinding ?: java.util.UUID.randomUUID().toString(), retryClockMillis)
     }
     private val replayIndex = ToolReplayIndex()
     private val replayCompactionLogGate = ReplayCompactionLogGate()

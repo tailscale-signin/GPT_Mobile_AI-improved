@@ -435,6 +435,10 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 type = NavType.BoolType
                 defaultValue = false
             },
+            navArgument("startupPrivate") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
             navArgument("regenerate") {
                 type = NavType.BoolType
                 defaultValue = false
@@ -530,6 +534,11 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                             conversation.leaveConversation {
                                 navController.navigate(Route.STARTUP_CHAT) { popUpTo(Route.CHAT_ROOM) { inclusive = true } }
                             }
+                        },
+                        onNewPrivateChat = {
+                            // Keep this composer on the back stack. Never copy it into the private draft.
+                            conversation.checkpointComposer()
+                            navController.navigate(Route.STARTUP_PRIVATE_CHAT)
                         },
                         onNewResearch = {
                             conversation.leaveConversation {

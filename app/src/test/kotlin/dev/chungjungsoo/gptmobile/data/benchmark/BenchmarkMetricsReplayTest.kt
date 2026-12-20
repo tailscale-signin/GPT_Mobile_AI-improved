@@ -250,7 +250,7 @@ class BenchmarkMetricsReplayTest {
         val valid = summary(assisted)
         assertEquals(1, valid.assistedDelivered)
         assertEquals(1, valid.independentEvidence?.successfulFinalRepairs)
-        assertEquals("benchmark-independent-outcome-evidence-v6", valid.independentEvidence?.policy)
+        assertEquals("benchmark-independent-outcome-evidence-v7", valid.independentEvidence?.policy)
         assertEquals(0, valid.strictPassed)
         val invalid = listOf(
             assisted.copy(repair = repair.copy(outcome = "FAILED")),

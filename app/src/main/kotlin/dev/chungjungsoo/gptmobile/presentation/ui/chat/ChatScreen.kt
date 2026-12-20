@@ -114,7 +114,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -214,6 +213,7 @@ fun ChatScreen(
     bottomInteractionContent: (@Composable () -> Unit)? = null,
     onManageProfiles: () -> Unit = {},
     onNewChat: (() -> Unit)? = null,
+    onNewPrivateChat: (() -> Unit)? = null,
     onNewResearch: (() -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
@@ -247,6 +247,7 @@ fun ChatScreen(
                 bottomInteractionContent = bottomInteractionContent,
                 onManageProfiles = onManageProfiles,
                 onNewChat = onNewChat,
+                onNewPrivateChat = onNewPrivateChat,
                 onNewResearch = onNewResearch,
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight
@@ -274,6 +275,7 @@ private fun ChatScreenContent(
     bottomInteractionContent: (@Composable () -> Unit)?,
     onManageProfiles: () -> Unit,
     onNewChat: (() -> Unit)?,
+    onNewPrivateChat: (() -> Unit)?,
     onNewResearch: (() -> Unit)?,
     viewportWidth: Dp,
     viewportHeight: Dp
@@ -967,7 +969,6 @@ private fun ChatScreenContent(
                     isTitleCustomized = chatRoom.isTitleCustomized,
                     isMenuItemEnabled = chatRoom.id > 0,
                     isModelItemEnabled = chatViewModel.enabledPlatformsInChat.isNotEmpty(),
-                    privacyLocked = chatRoom.privacyModeLocked,
                     onBackAction = onBackFromChat,
                     scrollBehavior = scrollBehavior,
                     onChatTitleItemClick = chatViewModel::openChatTitleDialog,
@@ -1634,7 +1635,30 @@ private fun ChatScreenContent(
                             requested = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.selected("test_integration").toolCalls
                         )
                     }
+                    val locked = chatRoom.id > 0 && (chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled)
+                    val emptyTextChat = chatRoom.conversationMode == ConversationMode.STANDARD &&
+                        chatToolConfig.github == null &&
+                        chatToolConfig.combined == null &&
+                        chatToolConfig.research?.researchToggle != true &&
+                        groupedMessages.userMessages.isEmpty() &&
+                        !hasOlderHistory &&
+                        !hasNewerHistory &&
+                        pendingPrompts.isEmpty()
+                    val editPrivacy = startup.visible || emptyTextChat
                     ChatInputBox(
+                        privacyAction = if (isLoaded && (locked || editPrivacy || onNewPrivateChat != null)) {
+                            {
+                                dev.chungjungsoo.gptmobile.presentation.common.ComposerPrivacyControl(
+                                    selected = if (startup.visible) startup.selection.privacySelected else chatRoom.privacyModeLocked,
+                                    locked = locked,
+                                    enabled = if (startup.visible) startup.interactive else isIdle && sendPreparation.isEmpty(),
+                                    onChanged = chatViewModel::setComposerPrivacy,
+                                    onNewPrivateChat = onNewPrivateChat.takeUnless { editPrivacy || locked }
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         outsideAction = if (combinedChat) {
                             {
                                 SourceStructureButton(structureEnabled) { next ->
@@ -3433,7 +3457,6 @@ internal fun ChatTopBar(
     onDisablePlatformClick: () -> Unit = {},
     onOutlineClick: () -> Unit = {},
     onStatisticsClick: () -> Unit = {},
-    privacyLocked: Boolean = false,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     startup: Boolean = false,
@@ -3564,14 +3587,6 @@ internal fun ChatTopBar(
                     Text("Workspace")
                 }
             }
-        }
-        if (privacyLocked) {
-            Text(
-                "Private policy locked · Yellow marks confirmed local replacements",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("chat_permanent_privacy")
-            )
         }
         AnimatedVisibility(
             visible = expanded,
@@ -3843,6 +3858,7 @@ fun ChatInputBox(
     onPickScanPage: (() -> Unit)? = null,
     composerActions: (@Composable (leadingActions: @Composable () -> Unit, trailingActions: @Composable () -> Unit) -> Unit)? = null,
     outsideAction: (@Composable () -> Unit)? = null,
+    privacyAction: (@Composable () -> Unit)? = null,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
@@ -4017,10 +4033,19 @@ fun ChatInputBox(
             if (selectedAttachments.isNotEmpty()) {
                 FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
             }
+            if (privacyAction != null) {
+                val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty()
+                val besideStop = isRunning && composerSelected && expansion >= 0.99f && hasDraft
+                val trailingSlots = listOf(outsideAction != null, showWorkflow && hasDraft, besideStop).count { it }
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 48.dp * trailingSlots, bottom = 4.dp).testTag("chat_privacy_above_send"),
+                    horizontalArrangement = Arrangement.End
+                ) { privacyAction() }
+            }
             ComposerBubble(
                 outsideAction = outsideAction,
                 modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
-                    .onGloballyPositioned { overlayAnchor.bounds = it.composerWindowBounds() }
+                    .trackComposerAnchor(overlayAnchor)
                     .testTag("chat_input_glass"),
                 shape = inputShape,
                 color = inputBackground,

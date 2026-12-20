@@ -6,13 +6,8 @@ import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import java.net.URI
 
 /**
- * Conservative privacy-mode admission for the initial implementation.
- *
- * A provider's marketing claim or a model's name is never proof of endpoint ZDR.
- * Remote routes remain disabled until the actual account, endpoint, router, all
- * fallbacks, and outbound sanitization path can be verified before each request.
- * The local gateway is exempt from third-party retention policy checks only when
- * it is a private, locally hosted inference route, NOT when it relays to cloud AI.
+ * Eligibility describes the extra provider controls available for one request.
+ * Local masking stays available when the provider's retention cannot be checked.
  */
 object PrivacyProfileEligibility {
     enum class Status { AVAILABLE, CHECKING, NOT_VERIFIED, INCOMPATIBLE }
@@ -34,21 +29,17 @@ object PrivacyProfileEligibility {
         ENDPOINT_UNSUPPORTED("This endpoint cannot enforce the private route. Use an official OpenRouter API endpoint.", true),
         CREDENTIAL_MISSING("Add a valid inference API key to this profile before checking privacy."),
         ROUTING_UNSUPPORTED("This profile contains routing, model fallbacks or plugin options that the private text route cannot enforce. Review its advanced options.", true),
-        ACCOUNT_PRIVACY_UNVERIFIED("Finish account setup in Privacy settings. For OpenRouter, use Check my account to apply protection automatically and review default plugins."),
+        ACCOUNT_PRIVACY_UNVERIFIED("The account’s retention settings could not be verified. Masking remains available."),
         ACCOUNT_APPROVAL_EXPIRED("Account verification needs a refresh. Open Privacy settings to renew quick setup, or import current organization evidence in Advanced."),
         ACCOUNT_APPROVAL_INVALID("The saved privacy setup does not match this account, key or endpoint. Open Privacy settings and check the account again."),
         ACCOUNT_APPROVAL_AMBIGUOUS("More than one account approval matches this route. Ask the issuer for one unambiguous approval."),
         PUBLISHED_POLICY_CHANGED("The provider's privacy policy changed. Review it and refresh account setup in Privacy settings."),
         MODEL_RESOLUTION_UNVERIFIED("The selected model could not be resolved to a verified version. Choose a specific version or recheck the provider catalog."),
-        CATALOG_MALFORMED("The provider returned incomplete or conflicting endpoint metadata. Recheck later; no private prompt was sent."),
-        MODEL_NOT_LISTED("No verified endpoint is listed for this selected model. Choose another model or recheck later."),
-        NO_STRICT_ZDR_ENDPOINT("No endpoint for this model currently proves strict ZDR with Safety Retention excluded. Recheck later or choose another model."),
+        CATALOG_MALFORMED("The provider returned incomplete or conflicting endpoint metadata. Masking remains available."),
+        MODEL_NOT_LISTED("The selected model has no listed ZDR endpoint. Masking remains available."),
+        NO_STRICT_ZDR_ENDPOINT("No endpoint for this model is currently listed with strict ZDR and Safety Retention excluded. Masking remains available."),
         PROVIDER_RESTRICTIONS("The profile's provider restrictions exclude every verified private endpoint. Review its routing options.", true),
         AMBIGUOUS_ENDPOINT("The available provider selector can include an unverified endpoint variant. Choose another model or recheck later."),
-        MANAGEMENT_KEY_MISSING("Add an OpenRouter management key in Privacy settings so the app can verify the assigned privacy guardrail."),
-        GUARDRAIL_UNVERIFIED("The assigned guardrail does not verify ZDR for this model group with both Safety Retention choices excluded. Review OpenRouter privacy setup."),
-        GUARDRAIL_UPDATE_UNCONFIRMED("A privacy guardrail update has an unknown outcome. Confirm or apply the strict settings in OpenRouter, then recheck; the app will not repeat the update."),
-        GUARDRAIL_ASSIGNMENT_UNVERIFIED("The approved guardrail is not confirmed on this inference key. Review its assignment in OpenRouter."),
         KEY_UNAVAILABLE("The inference key is invalid, expired or has the wrong role. Update the profile's API key."),
         VERIFICATION_RATE_LIMITED("OpenRouter temporarily limited privacy checks. Wait and recheck; Privacy Mode stays on."),
         VERIFICATION_UNAVAILABLE("Privacy verification could not be completed. Check the connection and recheck; Privacy Mode stays on.");
@@ -88,7 +79,7 @@ object PrivacyProfileEligibility {
                 profile.apiUrl.trimEnd('/') !in dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity.endpoints -> Reason.ENDPOINT_UNSUPPORTED
                 profile.token.isNullOrBlank() || profile.token.any { it.isWhitespace() || it.isISOControl() || it == ',' || it == ';' } -> Reason.CREDENTIAL_MISSING
                 PrivateOpenRouterRouting.options(profile.openRouterRouting) == null -> Reason.ROUTING_UNSUPPORTED
-                else -> Reason.ACCOUNT_PRIVACY_UNVERIFIED
+                else -> return Decision(false, "OpenRouter will check the selected model and endpoint using this profile’s inference key.", OPENROUTER_TERMS, Status.CHECKING)
             }
             return reason.decision(OPENROUTER_TERMS)
         }

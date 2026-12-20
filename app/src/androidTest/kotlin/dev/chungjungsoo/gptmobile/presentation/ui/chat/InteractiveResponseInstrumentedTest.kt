@@ -2,17 +2,23 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -40,6 +46,14 @@ import org.junit.Test
 class InteractiveResponseInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
+    // performScrollTo handles only the closest scrolling parent. Bring the row into the
+    // vertical viewport first, then reveal the actual button inside its horizontal row.
+    private fun clickChartControl(label: String, index: Int = 0) {
+        val row = hasScrollAction() and hasAnyAncestor(hasScrollAction()) and hasAnyDescendant(hasText(label))
+        compose.onAllNodes(row)[index].performScrollTo()
+        compose.onAllNodesWithText(label)[index].performScrollTo().assertIsDisplayed().performClick()
+    }
+
     private val chart = AnswerDataset(
         2,
         "line",
@@ -56,17 +70,17 @@ class InteractiveResponseInstrumentedTest {
         val reply = "Growth\n\n```gptmobile-visual\n$history\n```\n\nDecline\n\n```gptmobile-visual\n$projection\n```"
         compose.setContent {
             MaterialTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) { ChatMarkdown(reply, animateStreaming = false) }
+                Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) { ChatMarkdown(reply, animateStreaming = false) }
             }
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("answer_chart_plot").fetchSemanticsNodes().size == 2 }
         compose.onNodeWithText("Data status: UN medium projection; approximate rounded values").assertExists()
         compose.onNodeWithText("gptmobile-visual", substring = true).assertDoesNotExist()
-        compose.onAllNodesWithText("View table")[1].performScrollTo().performClick()
-        compose.onNodeWithText("People").performScrollTo().performClick()
+        clickChartControl("View table", index = 1)
+        clickChartControl("People")
         compose.onNodeWithText("People ↑").assertExists()
         compose.onNodeWithText("10.19 billion people").assertExists()
-        compose.onNodeWithText("View chart").performScrollTo().performClick()
+        clickChartControl("View chart")
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("answer_chart_plot").fetchSemanticsNodes().size == 2 }
     }
 
@@ -75,7 +89,7 @@ class InteractiveResponseInstrumentedTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalChartQuestion provides { draft = it }) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) { InteractiveAnswerChart(chart) }
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) { InteractiveAnswerChart(chart) }
                 }
             }
         }
@@ -83,10 +97,11 @@ class InteractiveResponseInstrumentedTest {
             click(Offset(center.x * 1.66f, center.y))
         }
         compose.onNodeWithText("Latency: 8 ms").assertExists()
-        compose.onNodeWithText("Runtime").performScrollTo().performClick()
+        clickChartControl("Runtime")
         compose.onNodeWithText("Runtime: 16 ms").assertDoesNotExist()
         compose.onNodeWithText("Export visible data").assertIsSelected()
-        compose.onNodeWithText("Export all data").performScrollTo().performClick().assertIsSelected()
+        clickChartControl("Export all data")
+        compose.onNodeWithText("Export all data").assertIsSelected()
         compose.onNodeWithText("Ask AI about selection").performScrollTo().performClick()
         compose.runOnIdle { assertNull(draft) }
         compose.onNodeWithText("Add to draft").performClick()

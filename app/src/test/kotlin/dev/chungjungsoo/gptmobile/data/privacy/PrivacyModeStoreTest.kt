@@ -46,20 +46,23 @@ class PrivacyModeStoreTest {
     }
 
     @Test
-    fun privateDispatchAlwaysRequiresVerificationEvenAfterRestoringLegacyOptOut() {
+    fun legacyRetentionChoiceCannotBlockLocalMaskingAfterRestart() {
         val fixture = Fixture()
         val initial = fixture.store.effectiveSnapshot(true)
-        assertTrue(initial.requireVerifiedRetention)
+        assertFalse(initial.requireVerifiedRetention)
+        assertTrue(initial.enabled)
         fixture.store.requestVerifiedRetention(true)
         val strict = fixture.store.effectiveSnapshot(true)
-        assertTrue(strict.requireVerifiedRetention)
+        assertFalse(strict.requireVerifiedRetention)
+        assertTrue(strict.enabled)
         assertTrue(strict.revision > initial.revision)
         fixture.awaitUpdates()
         assertEquals(strict, fixture.recreate().effectiveSnapshot(true))
         fixture.store.requestVerifiedRetention(false)
         fixture.awaitUpdates()
         val restored = fixture.recreate().effectiveSnapshot(true)
-        assertTrue(restored.requireVerifiedRetention)
+        assertFalse(restored.requireVerifiedRetention)
+        assertTrue(restored.enabled)
         assertTrue(restored.revision > strict.revision)
     }
 

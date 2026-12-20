@@ -308,8 +308,6 @@ class ChatRepositoryImpl(
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
     private val transientIntelligenceWork = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.ConcurrentHashMap<String, JsonObject>>()
     private val history = dev.chungjungsoo.gptmobile.data.chat.ConversationHistoryRepository(chatRoomV2Dao, messageV2Dao, agentRunDao, workspace, conversationSearch)
-    private suspend fun privacyAlternatives(profile: PlatformV2): String =
-        privacyMode?.verifier?.alternatives(settingRepository.fetchPlatformV2s(), profile.uid).orEmpty()
 
     override suspend fun prepareCombinedTurn(
         execution: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext,
@@ -1039,7 +1037,7 @@ class ChatRepositoryImpl(
         agentPersistenceDao.recoveryRun(parentRunId)?.let { parent ->
             check(conversationPrivacy.chatId == parent.chatId) { "CONVERSATION_PRIVACY_MISMATCH: The research owner changed." }
             val room = checkNotNull(agentPersistenceDao.getChatRoom(parent.chatId)) { "CONVERSATION_POLICY_UNAVAILABLE: The research conversation is no longer available." }
-            check(!room.privacyModeLocked) { "PRIVACY_SERVICE_UNVERIFIED: This private conversation cannot use an unverified research service." }
+            check(!room.privacyModeLocked) { "PRIVACY_SERVICE_UNVERIFIED: Research is unavailable in private text chats." }
         }
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         require(dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOutputBudget.minimum(role) != null)
@@ -2509,24 +2507,9 @@ class ChatRepositoryImpl(
             userMessages.lastOrNull()?.chatId?.takeIf { it > 0 }?.let { agentPersistenceDao.markPrivacyModeUsed(it) }
         }
         if (privateMode != null && (chatToolConfig?.github != null || chatToolConfig?.research?.researchToggle == true || chatToolConfig?.combined != null || stage != null || userMessages.any { it.attachments.isNotEmpty() } || assistantMessages.any { turn -> turn.any { it.attachments.isNotEmpty() } })) {
-            emit(ApiState.Error("This conversation uses an unverified tool, attachment or workflow. Choose a text chat with a verified profile.", errorCode = "PRIVACY_SERVICE_UNVERIFIED", taskOutcome = "BLOCKED"))
+            emit(ApiState.Error("Privacy Mode supports text chats. Remove attachments and turn off external tools or workflows to send.", errorCode = "PRIVACY_SERVICE_UNVERIFIED", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)
             return@privateChat
-        }
-        if (privateMode != null && platform.compatibleType != ClientType.LITERT_LM) {
-            // Reject before preparing context. PrivateInferenceSession checks again at dispatch.
-            val verified = try {
-                kotlinx.coroutines.withTimeoutOrNull(20_000L) { privacyMode?.verifier?.verify(platform) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (verified?.decision?.eligible != true || verified.route?.kind != platform.compatibleType) {
-                emit(ApiState.Error("Privacy Mode could not verify this profile. Choose a verified profile or an on-device model.", errorCode = "PRIVACY_PROVIDER_INELIGIBLE", taskOutcome = "BLOCKED"))
-                emit(ApiState.Done)
-                return@privateChat
-            }
         }
         retainToolAdmission(runId, platform, userMessages.lastOrNull()?.chatId, dev.chungjungsoo.gptmobile.data.agent.RunToolAdmissionStage.STAGE_NOT_REACHED)
         val auditUser = userMessages.lastOrNull()
@@ -8078,10 +8061,15 @@ class ChatRepositoryImpl(
                     turns,
                     if (!constraints.allowTools) emptyList() else effectiveTools.map { it.tool }.filter { objectiveScope.permits(it.definition) }
                 ) { privateTurns, privateProfile ->
-                    // Verification runs inside the admitted session after queuing. A failed check
-                    // must never open an ordinary provider or durable Gateway session.
-                    dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools()) { privacyAlternatives(platform) }
-                        .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
+                    // The optional check happens before we select a transport, never as a retry
+                    // after a failed or partially dispatched request. Both paths mask the full turn.
+                    val route = dev.chungjungsoo.gptmobile.data.privacy.privateChatRoute(store.verifier, privateProfile)
+                    if (route == null) {
+                        dev.chungjungsoo.gptmobile.data.privacy.maskedProviderSession(store, privateProfile, privateTurns, ::providerSession)
+                    } else {
+                        dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession.forChat(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools(), route)
+                            .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
+                    }
                 }
             } else {
                 providerSession(turns, invocationPlatform)
@@ -10749,7 +10737,7 @@ class ChatRepositoryImpl(
     override suspend fun checkCombinedQueuedJob(runId: String): String = withContext(Dispatchers.IO) {
         val run = requireNotNull(agentPersistenceDao.recoveryRun(runId))
         val room = checkNotNull(agentPersistenceDao.getChatRoom(run.chatId)) { "CONVERSATION_POLICY_UNAVAILABLE: The queued conversation is no longer available." }
-        check(!room.privacyModeLocked) { "PRIVACY_SERVICE_UNVERIFIED: This private conversation cannot resume an unverified external job." }
+        check(!room.privacyModeLocked) { "PRIVACY_SERVICE_UNVERIFIED: External jobs cannot resume in private text chats." }
         val snapshot = run.synthesisSnapshot?.takeIf { run.synthesisKey != null }?.let { raw ->
             require(dev.chungjungsoo.gptmobile.data.research.researchHash(raw) == run.synthesisKey)
             kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).also { it.bindAcceptedStage() }

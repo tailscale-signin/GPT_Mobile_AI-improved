@@ -481,7 +481,7 @@ class OpenAICompatibleAdapter @Inject constructor(
         val restoredProviderInvocations = mutableMapOf<String, ProviderToolInvocation>()
         val gatewayJobIdentity = GatewaySessionJobIdentity(restoredGatewayJob?.jobId)
         var clientToolsAdvertised = false
-        val gatewayPerformanceHeaders = if (platform.compatibleType == ClientType.LLAMA) {
+        val gatewayPerformanceHeaders = if (platform.compatibleType == ClientType.LLAMA && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) {
             attachmentEncoder.gatewayPerformanceHeaders()
         } else {
             emptyMap()
@@ -494,6 +494,7 @@ class OpenAICompatibleAdapter @Inject constructor(
         }
         val stickySessionId = if (
             platform.compatibleType == ClientType.OPENROUTER &&
+            !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&
             (openRouterProviderSettings?.stickySessionRoutingEnabled ?: true)
         ) {
             val chatId = turns.firstOrNull()?.userMessage?.chatId ?: 0
@@ -656,7 +657,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             onGatewayCommandDispatching = constraints.onGatewayCommandDispatching.takeIf { gatewayTaskRole(constraints.requestRole ?: "primary") || constraints.requestRole == "synthesis" },
             continuationPrefixDigest = constraints.continuationPrefixDigest,
             freeProvider = if (platform.compatibleType == ClientType.FREE) dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.requireFor(platform) else null,
-            extraHeaders = (if (isOpenRouter) dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.headers(routerSettings, constraints.freshResponse || freshOnce, !requestTools.isNullOrEmpty()) else emptyMap()) + llamaGatewayHeaders,
+            extraHeaders = (if (isOpenRouter) dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.headers(routerSettings, constraints.freshResponse || freshOnce || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active(), !requestTools.isNullOrEmpty()) else emptyMap()) + llamaGatewayHeaders,
             openRouterReceipt = if (isOpenRouter) {
                 dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptContext(
                     connectionUid = platform.providerConnectionUid ?: platform.uid,
@@ -910,7 +911,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                                 rawError.orEmpty().contains("connection refused", ignoreCase = true) ||
                                 rawError.orEmpty().contains("failed to connect", ignoreCase = true)
                             )
-                    if (!constraints.lockSelectedRoute && !emulatorFallbackTried && connectionFailed && isLocalLoopbackUrl(currentConfig.apiUrl)) {
+                    if (!constraints.lockSelectedRoute && currentConfig.lockedApiUrl == null && !emulatorFallbackTried && connectionFailed && isLocalLoopbackUrl(currentConfig.apiUrl)) {
                         val fallbackUrl = rewriteLoopbackForEmulator(currentConfig.apiUrl)
                         if (fallbackUrl != currentConfig.apiUrl) {
                             emulatorFallbackTried = true
@@ -999,8 +1000,27 @@ class OpenAICompatibleAdapter @Inject constructor(
                 tools: List<AgentToolDefinition>,
                 exchanges: List<AgentToolExchange>
             ): Flow<ProviderEvent> = flow {
-                if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall.Key] == null) {
-                    dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
+                val masked = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall.Key] != null
+                if (!masked) dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
+                val directModel = masked && (isLlama || isOllama)
+                if (directModel &&
+                    (
+                        constraints.allowTools ||
+                            constraints.allowGatewayLocalTools ||
+                            tools.isNotEmpty() ||
+                            exchanges.isNotEmpty() ||
+                            constraints.restoredGatewayJob != null ||
+                            constraints.gatewayNewStageAfterTerminal ||
+                            constraints.requireGatewayConversation ||
+                            constraints.gatewayExclusiveLevel != null ||
+                            constraints.gatewayConversationKey != null ||
+                            constraints.gatewayConversationId != null ||
+                            constraints.queuePersistent ||
+                            exclusive != null ||
+                            gatewayJobIdentity.jobId != null
+                        )
+                ) {
+                    throw dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected(dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected.Reason.PRIVACY)
                 }
                 require(constraints.allowTools || tools.isEmpty()) { "Tools are disabled for this request." }
                 var providerExchanges = exchanges.map { exchange ->
@@ -1046,7 +1066,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 var lastFailedMessage: String? = null
 
                 // Gateway job affinity changes as metadata arrives, so this remains round-scoped.
-                val llamaGatewayHeaders = if (isLlama) {
+                val llamaGatewayHeaders = if (isLlama && !directModel) {
                     gatewayPerformanceHeaders +
                         gatewayJobIdentity.jobId?.let { mapOf("X-Gateway-Job-ID" to it) }.orEmpty() +
                         mapOf("X-Gateway-Allow-Local-Tools" to gatewayToolsAllowed.toString())
@@ -1062,7 +1082,19 @@ class OpenAICompatibleAdapter @Inject constructor(
                     val keyIndex = ((startIndex + attempt) % candidateKeys.size + candidateKeys.size) % candidateKeys.size
                     keyIndexCounter.set(keyIndex)
                     val activeKey = candidateKeys[keyIndex]
-                    val config = requestConfiguration(activeKey, requestTools, freshOnce, llamaGatewayHeaders, mechanicalReasoning)
+                    val prepared = requestConfiguration(activeKey, requestTools, freshOnce, llamaGatewayHeaders, mechanicalReasoning)
+                    val config = if (directModel) {
+                        prepared.copy(
+                            lockedApiUrl = platform.apiUrl,
+                            lockedModel = platform.model,
+                            queueScope = null,
+                            onGatewayCommandPrepared = null,
+                            onGatewayCommandNotDispatched = null,
+                            onGatewayCommandDispatching = null
+                        )
+                    } else {
+                        prepared
+                    }
                     var roundFailed = false
                     var canRotate = false
 
@@ -1099,7 +1131,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     var currentRequestMessages = baseMessages
 
                     while (true) {
-                        val requestConfig = delegatedLlamaRequestConfig(config, isLlama, effectiveOutputTokens, constraints.copy(allowGatewayLocalTools = gatewayToolsAllowed)).copy(captureGenerationReceipt = true)
+                        val requestConfig = delegatedLlamaRequestConfig(config, isLlama && !directModel, effectiveOutputTokens, constraints.copy(allowGatewayLocalTools = gatewayToolsAllowed)).copy(captureGenerationReceipt = true)
                         val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning)
                         providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "CHAT_COMPLETIONS", request.responseFormat)?.let { emit(it) }
                         val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))

@@ -7,7 +7,9 @@ This change targets tailscale-signin/GPT_Mobile_AI-improved, draft PR #2651 on
 
 ## Interaction and storage
 
-The Home startup picker and the New Chat type picker both offer Privacy Mode.
+The chat composer places Privacy Mode at the bottom right above Send. The
+alternate picker keeps the control by its continuation action. The options panel
+shows common categories first and expands provider status only on request.
 A fresh choice starts from the user's default. The choice follows the draft
 through profile selection and restoration. Saving a protected conversation
 locks it. Changing the default, selecting a different profile, retrying a
@@ -22,10 +24,12 @@ saved private chat retains its local transcript until the user deletes it.
 
 The saved room owns dispatch. Look up its protection at execution and check
 again after queuing. A missing or mismatched owner stops the attempt. Device
-inference can stay local. Protected remote text requires masking and an
-eligible, verified route. A failed account, endpoint, model or local Gateway
-check cannot select the ordinary provider session. Incompatible services
-remain blocked. Only reviewed transport-free tools may run locally.
+inference can stay local. Protected remote text always requires local masking.
+Before any send, a bounded read-only check can select additional provider
+protections with the regular inference key. An unavailable result selects
+the masked text session. It never authorizes a plaintext request, a second
+send after failure, remote tools or a durable Gateway job. A changed request
+owner, permission or masked payload stops the send. Only reviewed transport-free tools may run locally.
 
 Temporary and protected sessions suppress ordinary journal and request
 snapshots. A metadata export can establish the selected protection and
@@ -38,8 +42,8 @@ what a remote provider received or retained.
 Exercise both pickers with each default, explicit overrides, navigation back,
 restart and stale editor updates. Compare ordinary, temporary, private and
 private temporary chats. Repeat with a queued request whose owner changes,
-a missing room, a denied provider, a changed local Gateway backend, and
+a missing room, unavailable provider metadata, a changed local Gateway backend, and
 unverified web, delegated and research work. Check an ordinary request still
-works after a denied private retry. Verify export refusal, temporary cleanup,
+works after a masked private retry. Verify export refusal, temporary cleanup,
 and preservation of an unrelated saved chat. Device UI, live accounts and real
 Windows execution require matching installed builds for qualification.

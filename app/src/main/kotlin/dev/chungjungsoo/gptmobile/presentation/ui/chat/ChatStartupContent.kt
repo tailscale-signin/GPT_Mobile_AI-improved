@@ -79,9 +79,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
-import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.presentation.common.FeatureMaturityBadge
-import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemedAppIcon
 import dev.chungjungsoo.gptmobile.presentation.ui.home.conversationTypeIcon
@@ -105,13 +103,7 @@ internal fun ChatStartupContent(
     configurationContent: (@Composable () -> Unit)? = null,
     profileModifier: Modifier = Modifier,
     savingSelection: Boolean = false,
-    onRemoveUnavailable: (() -> Unit)? = null,
-    privacySelected: Boolean = false,
-    privacyLocked: Boolean = false,
-    onPrivacyChanged: ((Boolean) -> Unit)? = null,
-    onPrivacySettings: (() -> Unit)? = null,
-    privacyChecks: Map<String, PrivacyProfileEligibility.Decision> = emptyMap(),
-    onRecheckPrivacy: (() -> Unit)? = null
+    onRemoveUnavailable: (() -> Unit)? = null
 ) {
     val motionEnabled = startupMotionEnabled(animate)
     val fontScale = LocalDensity.current.fontScale
@@ -175,17 +167,6 @@ internal fun ChatStartupContent(
                     )
                 }
             }
-            if (onPrivacyChanged != null) {
-                NewChatPrivacyControl(
-                    selected = privacySelected,
-                    enabled = enabled,
-                    onChanged = onPrivacyChanged,
-                    locked = privacyLocked,
-                    onSettings = onPrivacySettings,
-                    tag = "chat_startup_privacy",
-                    modifier = Modifier.widthIn(max = 420.dp)
-                )
-            }
             StartupProfileDropdown(
                 mode = mode,
                 profiles = profiles,
@@ -195,30 +176,8 @@ internal fun ChatStartupContent(
                 onManageProfiles = onManageProfiles,
                 savingSelection = savingSelection,
                 onRemoveUnavailable = onRemoveUnavailable,
-                modifier = profileModifier,
-                privacySelected = privacySelected,
-                privacyChecks = privacyChecks
+                modifier = profileModifier
             )
-            if (privacySelected && notice == null && selectedProfileUids.isNotEmpty()) {
-                Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    selectedProfileUids.forEach { uid ->
-                        val profile = profiles.firstOrNull { it.uid == uid } ?: return@forEach
-                        val decision = privacyChecks[uid]
-                        Text(
-                            "${aiProfileDisplayName(profile.name)} · ${privacyLabel(decision)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (decision?.eligible == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("chat_startup_privacy_status_$uid").semantics { liveRegion = LiveRegionMode.Polite }
-                        )
-                        decision?.takeUnless { it.eligible }?.let {
-                            Text(it.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (onRecheckPrivacy != null && privacyChecks.values.any { !it.eligible }) {
-                        TextButton(onClick = onRecheckPrivacy, enabled = enabled) { Text("Recheck profiles") }
-                    }
-                }
-            }
             Column(
                 Modifier.fillMaxWidth().selectableGroup(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -430,9 +389,7 @@ internal fun StartupProfileDropdown(
     onManageProfiles: () -> Unit,
     savingSelection: Boolean,
     onRemoveUnavailable: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    privacySelected: Boolean = false,
-    privacyChecks: Map<String, PrivacyProfileEligibility.Decision> = emptyMap()
+    modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable(mode) { mutableStateOf(false) }
     val selectedProfiles = remember(profiles, selectedProfileUids) { selectedProfileUids.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid } } }
@@ -507,13 +464,6 @@ internal fun StartupProfileDropdown(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (privacySelected) {
-                                val decision = privacyChecks[profile.uid]
-                                Text(
-                                    if (decision == null && !checked) "Check on selection" else privacyLabel(decision),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
                         }
                     },
                     leadingIcon = { StartupProfileIcon(profile) },
@@ -559,11 +509,4 @@ private fun StartupProfileIcon(profile: PlatformV2?) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
         Icon(if (local) Icons.Rounded.Memory else Icons.Rounded.CloudQueue, null, Modifier.padding(8.dp).size(20.dp))
     }
-}
-
-private fun privacyLabel(decision: PrivacyProfileEligibility.Decision?): String = when (decision?.status) {
-    PrivacyProfileEligibility.Status.AVAILABLE -> "Verified"
-    PrivacyProfileEligibility.Status.INCOMPATIBLE -> "Incompatible · Send blocked"
-    PrivacyProfileEligibility.Status.NOT_VERIFIED -> "Not verified · Send blocked"
-    PrivacyProfileEligibility.Status.CHECKING, null -> "Checking privacy…"
 }

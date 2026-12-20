@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -80,7 +79,7 @@ class ComposerControlsInstrumentedTest {
 
     @Test
     fun composerAnchorRetainsMeasuredSizeWhenAnAncestorClipsIt() {
-        val bounds = AtomicReference<androidx.compose.ui.geometry.Rect>()
+        val anchor = ComposerOverlayAnchor()
         val expectedWidth = AtomicReference<Float>()
         composeRule.setContent {
             val density = LocalDensity.current
@@ -88,12 +87,12 @@ class ComposerControlsInstrumentedTest {
             Box(Modifier.width(100.dp).height(80.dp).clipToBounds()) {
                 Box(
                     Modifier.requiredWidth(240.dp).height(60.dp)
-                        .onGloballyPositioned { bounds.set(it.composerWindowBounds()) }
+                        .trackComposerAnchor(anchor)
                 )
             }
         }
         composeRule.runOnIdle {
-            assertEquals(expectedWidth.get(), bounds.get().width, 1f)
+            assertEquals(expectedWidth.get(), anchor.bounds.width, 1f)
         }
     }
 
@@ -128,13 +127,8 @@ class ComposerControlsInstrumentedTest {
         val editor = composeRule.onNodeWithTag("chat_message_input").getUnclippedBoundsInRoot()
         val toolbar = composeRule.onNodeWithTag("chat_composer_actions").getUnclippedBoundsInRoot()
         assertTrue("Selected text is above the controls even for one line", editor.bottom <= toolbar.top + 1.dp)
-        val originalBounds = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionOnScreen, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
         composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
-        val overlayBounds = composeRule.onNodeWithTag("chat_intelligence_panel").fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionOnScreen, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-        assertEquals(originalBounds.left, overlayBounds.left, 1f)
-        assertEquals(originalBounds.top, overlayBounds.top, 1f)
-        assertEquals(originalBounds.width, overlayBounds.width, 1f)
-        assertEquals(originalBounds.height, overlayBounds.height, 1f)
+        assertPanelTracksComposer()
         composeRule.onNodeWithTag("chat_intelligence_slider").assertIsEnabled()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(4f) }
         composeRule.runOnIdle {
@@ -248,13 +242,7 @@ class ComposerControlsInstrumentedTest {
         composeRule.waitUntil(5000) { window.get()?.isWindowFocused == true }
         composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
         awaitEditingPanel(window, editing, editorFocused)
-        assertInsideComposer("chat_intelligence_panel")
-        val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()
-        val panel = composeRule.onNodeWithTag("chat_intelligence_panel").fetchSemanticsNode()
-        assertEquals("Panel screen x", surface.positionOnScreen.x, panel.positionOnScreen.x, 1f)
-        assertEquals("Panel screen y", surface.positionOnScreen.y, panel.positionOnScreen.y, 1f)
-        assertEquals("Panel width", surface.size.width, panel.size.width)
-        assertEquals("Panel height", surface.size.height, panel.size.height)
+        assertPanelTracksComposer()
         assertInsideComposer("chat_intelligence_slider")
         composeRule.onNodeWithTag("chat_intelligence_scrim").performClick()
         for (tag in listOf("chat_attach", "chat_intelligence_effort", "chat_stop", "chat_send")) {
@@ -273,7 +261,7 @@ class ComposerControlsInstrumentedTest {
         try {
             composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_effort").fetchSemanticsNodes().isNotEmpty() }
             composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
-            composeRule.onNodeWithTag("chat_intelligence_panel").assertIsDisplayed()
+            composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
         } catch (timeout: ComposeTimeoutException) {
             val observed = editing.get()
             throw AssertionError(
@@ -283,6 +271,26 @@ class ComposerControlsInstrumentedTest {
                 timeout
             )
         }
+    }
+
+    private fun assertPanelTracksComposer() {
+        // Compare the two live windows after any keyboard resize. A pre-click snapshot
+        // can still describe the taller editor before the IME reduced its available space.
+        composeRule.waitUntil(5_000) {
+            val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()
+            val panel = composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().singleOrNull()
+            panel != null &&
+                surface.size == panel.size &&
+                kotlin.math.abs(surface.positionOnScreen.x - panel.positionOnScreen.x) <= 1f &&
+                kotlin.math.abs(surface.positionOnScreen.y - panel.positionOnScreen.y) <= 1f
+        }
+        assertInsideComposer("chat_intelligence_panel")
+        val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()
+        val panel = composeRule.onNodeWithTag("chat_intelligence_panel").fetchSemanticsNode()
+        assertEquals("Panel screen x", surface.positionOnScreen.x, panel.positionOnScreen.x, 1f)
+        assertEquals("Panel screen y", surface.positionOnScreen.y, panel.positionOnScreen.y, 1f)
+        assertEquals("Panel width", surface.size.width, panel.size.width)
+        assertEquals("Panel height", surface.size.height, panel.size.height)
     }
 
     private fun assertInsideComposer(tag: String) {

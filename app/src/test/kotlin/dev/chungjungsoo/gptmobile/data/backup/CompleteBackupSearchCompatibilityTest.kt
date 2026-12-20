@@ -53,6 +53,8 @@ class CompleteBackupSearchCompatibilityTest {
             ConversationSearchDatabase.install(current)
             seed(current, "Canonical reply")
             index(current, "Private derived tokens")
+            current.execSQL("INSERT INTO chats_v2(chat_id,title,is_temporary) VALUES(2,'Temporary',1),(20,'Saved',0)")
+            current.execSQL("INSERT INTO model_invocations(turnKey) VALUES('2:discard'),('20:keep')")
             val file = File.createTempFile("search-backup-", ".sqlite", RuntimeEnvironment.getApplication().cacheDir)
             try {
                 CompleteBackupDatabase.snapshot(current, file)
@@ -62,11 +64,17 @@ class CompleteBackupSearchCompatibilityTest {
                         assertFalse("Derived search schema or FTS shadow table leaked into the archive", it.moveToFirst())
                     }
                     snapshot.rawQuery("SELECT name FROM sqlite_sequence WHERE name GLOB 'conversation_search_*'", null).use { assertFalse(it.moveToFirst()) }
+                    snapshot.rawQuery("SELECT turnKey FROM model_invocations", null).use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals("20:keep", it.getString(0))
+                        assertFalse(it.moveToNext())
+                    }
                     snapshot.rawQuery("SELECT content FROM messages_v2 WHERE message_id=1", null).use {
                         assertTrue(it.moveToFirst())
                         assertEquals("Canonical reply", it.getString(0))
                     }
                 }
+                assertEquals(2, count(current, "model_invocations"))
                 assertEquals(1, matches(current, "Private"))
                 assertEquals(1, count(current, "conversation_search_chunks"))
             } finally {
@@ -229,7 +237,8 @@ class CompleteBackupSearchCompatibilityTest {
                     db.execSQL("CREATE TABLE agent_runs(run_id TEXT PRIMARY KEY NOT NULL,chat_id INTEGER NOT NULL,user_message_id INTEGER,assistant_message_id INTEGER,profile_uid TEXT,provider_snapshot TEXT,model_snapshot TEXT,synthesis_key TEXT,synthesis_snapshot TEXT,status TEXT,terminal_error TEXT)")
                     db.execSQL("CREATE TABLE agent_run_policy_refs(runId TEXT,chatId INTEGER,digest TEXT)")
                     db.execSQL("CREATE TABLE tool_approvals(runId TEXT)")
-                    db.execSQL("CREATE TABLE model_invocations(parentRunId TEXT)")
+                    db.execSQL("CREATE TABLE model_invocations(parentRunId TEXT,turnKey TEXT)")
+                    db.execSQL("CREATE TABLE workspace_records(chatId INTEGER,runId TEXT)")
                     db.execSQL("CREATE TABLE tool_events(status TEXT,error TEXT)")
                     db.execSQL("CREATE TABLE openrouter_batch_cache(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,value TEXT NOT NULL)")
                 }

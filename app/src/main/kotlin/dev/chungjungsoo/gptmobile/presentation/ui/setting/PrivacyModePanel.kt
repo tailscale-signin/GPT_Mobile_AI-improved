@@ -1,12 +1,21 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -31,6 +44,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyCategory
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,14 +62,14 @@ class PrivacyModeViewModel @Inject constructor(
     val state = store.state
     val updates = store.updates
     internal val authority get() = store.verifier.authority
-    internal val setup get() = store.verifier.accountSetup
+    internal val verifier get() = store.verifier
     internal val openRouterProfiles = settings.observePlatformV2s().map { profiles ->
         profiles.filter {
             it.enabled &&
                 it.compatibleType == ClientType.OPENROUTER &&
                 it.apiUrl.trimEnd('/') in OpenRouterIdentity.endpoints &&
                 !it.token.isNullOrBlank()
-        }.distinctBy { it.apiUrl.trimEnd('/') to it.token }
+        }.distinctBy { it.uid }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setEnabled(enabled: Boolean) = store.requestEnabled(enabled)
@@ -74,105 +88,169 @@ internal fun PrivacyModePanel(viewModel: PrivacyModeViewModel = hiltViewModel())
     val state by viewModel.state.collectAsStateWithLifecycle()
     val updates by viewModel.updates.collectAsStateWithLifecycle()
     val profiles by viewModel.openRouterProfiles.collectAsStateWithLifecycle()
-    var customize by remember { mutableStateOf(false) }
-    var details by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Privacy Mode by default", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (state.enabled) "On for new text chats" else "Off for new text chats",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = if (state.enabled) colors.primaryContainer else colors.surfaceContainerHigh
+        ) {
+            PrivacySwitch(
+                title = "Use Privacy Mode by default",
+                detail = "Applies to new text chats. You can change it before you save.",
+                tag = "settings_privacy_mode",
                 checked = state.enabled,
-                onCheckedChange = viewModel::setEnabled,
-                modifier = Modifier.testTag("settings_privacy_mode")
+                onChange = viewModel::setEnabled
             )
         }
-        if (updates.saving) Text("Saving privacy settings…", style = MaterialTheme.typography.bodySmall)
+        if (updates.saving) Text("Saving…", style = MaterialTheme.typography.bodySmall)
         if (updates.failed) {
-            Text("Privacy settings could not be saved. Review the current choices and retry.", color = MaterialTheme.colorScheme.error)
+            Text("Couldn’t save your choices.", color = colors.error)
             TextButton(onClick = viewModel::retrySaving, enabled = !updates.saving, modifier = Modifier.testTag("privacy_settings_retry")) {
-                Text("Retry saving")
+                Text("Try again")
             }
         }
-        Text(
-            "Choose Privacy Mode separately for each new text chat. This default never changes an open draft or unlocks a saved chat. Temporary Chat controls removal on close independently.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text("Verified retention required", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("settings_verified_retention"))
-        Text(
-            "Private chats use on-device inference, a verified local Gateway or a verified cloud endpoint. If verification fails, sending stops and your draft stays on this device.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "The lock marks the conversation's permanent policy. Yellow text marks confirmed replacements or local restoration for that message; it does not mean every sensitive detail was detected or that the whole conversation stayed on this device. Review custom terms when a detail needs explicit protection.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("privacy_guarantees_explained")
-        )
-        ProviderVerificationSetup(viewModel.authority, viewModel.setup, profiles)
-        TextButton(onClick = { customize = !customize }, modifier = Modifier.testTag("privacy_customize")) {
-            Text(if (customize) "Hide custom protections" else "Customize protections")
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("What to hide", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(
+                "In private chats, your device replaces matching details before sending. It can miss some details.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.testTag("privacy_guarantees_explained")
+            )
         }
-        if (customize) {
-            Text("Information to protect", style = MaterialTheme.typography.titleSmall)
-            Text("All categories are protected by default. Add names or other details as custom private terms.", style = MaterialTheme.typography.bodySmall)
-            PrivacyCategory.entries.forEach { category ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(category.title, style = MaterialTheme.typography.bodyMedium)
-                        Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Column {
+                @Composable
+                fun categorySwitch(category: PrivacyCategory) {
+                    PrivacySwitch(
+                        title = category.title,
+                        detail = category.description,
+                        tag = "privacy_category_${category.name}",
                         checked = category in state.categories,
-                        onCheckedChange = { viewModel.setCategory(category, it) },
-                        modifier = Modifier.testTag("privacy_category_${category.name}")
+                        onChange = { viewModel.setCategory(category, it) }
                     )
                 }
+                val common = listOf(PrivacyCategory.IDENTITIES, PrivacyCategory.CONTACTS, PrivacyCategory.LOCATIONS)
+                common.forEach { categorySwitch(it) }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                val others = PrivacyCategory.entries.filter { it !in common && it != PrivacyCategory.CUSTOM }
+                PrivacyDisclosure(
+                    "More categories",
+                    "${others.count { it in state.categories }} of ${others.size} on",
+                    "privacy_customize"
+                ) {
+                    others.forEach { categorySwitch(it) }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                PrivacyDisclosure("My private words", "Add names or phrases to hide", "privacy_words") {
+                    PrivacySwitch(
+                        title = "Hide my words",
+                        detail = "Use the list saved on this device.",
+                        tag = "privacy_category_CUSTOM",
+                        checked = PrivacyCategory.CUSTOM in state.categories,
+                        onChange = { viewModel.setCategory(PrivacyCategory.CUSTOM, it) }
+                    )
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        PrivateTermsEditor(viewModel)
+                    }
+                }
             }
-            PrivateTermsEditor(viewModel)
         }
-        TextButton(onClick = { details = !details }) {
-            Text(if (details) "Hide protection details" else "How protection works")
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Column {
+                PrivacyDisclosure("Provider privacy", "Check what OpenRouter may keep", "settings_verified_retention") {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        ProviderVerificationSetup(viewModel.authority, viewModel.verifier, profiles)
+                    }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                PrivacyDisclosure("How it works", "Saved chats, temporary chats and tools", "privacy_details") {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("A saved private chat stays locked. Changing the default won’t unlock it. Turn on Temporary Chat separately to remove a chat when you close it.", style = MaterialTheme.typography.bodySmall)
+                        Text("Yellow highlights show details replaced or restored on this device. To keep messages on your device, choose an on-device model.", style = MaterialTheme.typography.bodySmall)
+                        Text("Local tools such as the calculator can run in private chats. Connected tools, GitHub and Research stay off.", style = MaterialTheme.typography.bodySmall)
+                        Text("Routine diagnostics leave out private text. A full forensic export can include the original messages. Review it before sharing.", style = MaterialTheme.typography.bodySmall)
+                        PrivacyBenchmarkPanel()
+                    }
+                }
+            }
         }
-        if (details) {
-            Text("Cloud access requires verification of the account, model, endpoint and upstream retention policy before sending. Private text never falls back to an unverified provider. External services and attachments require their own checks.", style = MaterialTheme.typography.bodySmall)
-            Text("Enabled calculator, current-date and text-slicing tools run on this device. Their results pass through the same personal-data permissions and local masking before reaching a model. GitHub, Research and connected service tools remain blocked until their external routes meet the privacy requirements.", style = MaterialTheme.typography.bodySmall)
-            Text("Route verification reports only the checks it actually passed. Not verified means evidence is incomplete; incompatible means a strict-route requirement is unmet. These labels do not disable profile selection or prove that automated masking found every private detail.", style = MaterialTheme.typography.bodySmall)
-            Text("Automated masking recognizes common formats and your custom terms. Provider agreements may allow legally required exceptions and non-content usage metadata. Other cloud providers require their applicable account and endpoint approvals.", style = MaterialTheme.typography.bodySmall)
-            Text("Diagnostic exports omit private text and thoughts by default. Full forensic export is a separate choice with a local preview and may contain originals even for a locked private chat.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** The entire row is a single switch, including its label and explanation. */
+@Composable
+private fun PrivacySwitch(title: String, detail: String, tag: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(tag)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
         }
-        PrivacyBenchmarkPanel()
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
+private fun PrivacyDisclosure(title: String, detail: String, tag: String, content: @Composable () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(tag)
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+            .clickable(role = Role.Button) { expanded = !expanded }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+    }
+    if (expanded) content()
+}
+
+@Composable
 private fun PrivateTermsEditor(viewModel: PrivacyModeViewModel) {
+    PrivateConversationScreenProtection(true)
     var terms by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, attempt) {
+        loading = true
+        loadFailed = false
         try {
             terms = viewModel.privateTerms()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            error = true
+            loadFailed = true
         } finally {
             loading = false
         }
+    }
+    if (loadFailed) {
+        Text("Couldn’t load your private words.", color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = { attempt++ }, modifier = Modifier.testTag("privacy_words_retry")) { Text("Try again") }
+        return
     }
     OutlinedTextField(
         value = terms,
@@ -181,10 +259,11 @@ private fun PrivateTermsEditor(viewModel: PrivacyModeViewModel) {
             saved = false
         },
         enabled = !loading && !saving,
-        label = { Text("Custom private terms (one per line)") },
-        modifier = Modifier.fillMaxWidth()
+        label = { Text("One word or phrase per line") },
+        maxLines = 5,
+        modifier = Modifier.fillMaxWidth().testTag("privacy_words_editor")
     )
-    TextButton(enabled = !loading && !saving, onClick = {
+    TextButton(enabled = !loading && !saving, modifier = Modifier.testTag("privacy_words_save"), onClick = {
         if (!saving) {
             saving = true
             val value = terms
@@ -202,6 +281,6 @@ private fun PrivateTermsEditor(viewModel: PrivacyModeViewModel) {
                 }
             }
         }
-    }) { Text(if (saved) "Terms saved" else "Save private terms") }
-    if (error) Text("Could not access the encrypted private terms.", color = MaterialTheme.colorScheme.error)
+    }) { Text(if (saved) "Words saved" else "Save words") }
+    if (error) Text("Couldn’t save your private words. Try again.", color = MaterialTheme.colorScheme.error)
 }

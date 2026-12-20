@@ -407,6 +407,7 @@ for test in (
 ):
     check_instrumentation(folder / 'composer-controls-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest', test)
 for test in (
+    'privacySwitchIsDirectlyAccessibleAndCannotUnlockSavedChats',
     'singleSelectionAndRestoredProfileHaveAccessibleIdentity',
     'selectedProfilesAreNamesOnlyAndBetaLabelsAreOwnedByTheirModes',
     'modeSelectionRetainsProfilesAndMultiPickerStaysOpenUntilExplicitDismissal',

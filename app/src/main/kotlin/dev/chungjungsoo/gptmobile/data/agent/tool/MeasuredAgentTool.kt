@@ -77,20 +77,21 @@ class MeasuredAgentTool(
         }
         // Record the locally bound read effect before generic error metadata
         // assigns reconciliation to a missing transport response.
-        val measuredResult = if (operationEffect == ToolOperationEffect.READ_ONLY &&
+        val effect = ToolReplaySafety.observedEffect(definition.name, arguments, operationEffect)
+        val measuredResult = if (effect == ToolOperationEffect.READ_ONLY &&
             result.callId == callId &&
             result.isError &&
             ObservedExecutionOutcome.isReadTransportCode(result.errorCode) &&
             result.executionReceipt?.containsKey(ObservedExecutionOutcome.FIELD) != true
         ) {
-            ObservedExecutionOutcome.attach(result, operationEffect, executionOwner.name)
+            ObservedExecutionOutcome.attach(result, effect, executionOwner.name)
         } else {
             result
         }
-        val observed = ObservedExecutionOutcome.attach(ToolFailureMetadata.receipt(measuredResult, definition.name, replaySafe = replaySafe), operationEffect, executionOwner.name)
+        val observed = ObservedExecutionOutcome.attach(ToolFailureMetadata.receipt(measuredResult, definition.name, replaySafe = replaySafe), effect, executionOwner.name)
         val normalized = if (observed.isError) {
-            val selected = ObservedExecutionOutcome.tool(observed, operationEffect, executionOwner.name).recovery
-            val legacy = if (!approvedReadOnly && operationEffect == ToolOperationEffect.READ_ONLY && selected == ObservedExecutionOutcome.Recovery.RETRY_READ_ELIGIBLE) ObservedExecutionOutcome.Recovery.BLOCKED else selected
+            val selected = ObservedExecutionOutcome.tool(observed, effect, executionOwner.name).recovery
+            val legacy = if (!approvedReadOnly && effect == ToolOperationEffect.READ_ONLY && selected == ObservedExecutionOutcome.Recovery.RETRY_READ_ELIGIBLE) ObservedExecutionOutcome.Recovery.BLOCKED else selected
             val digest = dev.chungjungsoo.gptmobile.data.diagnostics.captureIssueReport { dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext.identifierHash("call", callId) }
             if (digest == null) observed else observed.copy(executionReceipt = JsonObject(observed.executionReceipt.orEmpty() + ("recovery_policy_shadow" to dev.chungjungsoo.gptmobile.data.agent.PolicyShadowObservation.recovery(digest, selected, legacy))))
         } else {

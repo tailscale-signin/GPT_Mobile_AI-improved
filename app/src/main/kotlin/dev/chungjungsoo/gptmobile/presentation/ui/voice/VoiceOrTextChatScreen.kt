@@ -24,6 +24,7 @@ internal fun VoiceOrTextChatScreen(
     bottomInteractionContent: (@Composable () -> Unit)?,
     onManageProfiles: () -> Unit = {},
     onNewChat: (() -> Unit)? = null,
+    onNewPrivateChat: (() -> Unit)? = null,
     onNewResearch: (() -> Unit)? = null,
     presentation: VoiceRoomPresentationViewModel = hiltViewModel()
 ) {
@@ -46,6 +47,7 @@ internal fun VoiceOrTextChatScreen(
         ChatScreen(
             onManageProfiles = onManageProfiles,
             onNewChat = onNewChat,
+            onNewPrivateChat = onNewPrivateChat,
             onNewResearch = onNewResearch,
             chatViewModel = chatViewModel,
             onBackAction = onBackAction,

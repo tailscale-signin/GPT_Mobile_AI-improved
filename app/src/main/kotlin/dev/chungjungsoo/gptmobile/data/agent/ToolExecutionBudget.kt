@@ -698,7 +698,8 @@ class ToolExecutionBudget(
                 if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
                 deliveryOutcome = if (normalizedResult.outputBudgetExhausted || normalizedResult.content != result.content || (result.retainedContent != null && result.retainedContent != result.content)) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.TRUNCATED else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
                 success = !normalizedResult.isError
-                return ObservedExecutionOutcome.attach(normalizedResult, if (replayableRead) ToolOperationEffect.READ_ONLY else operationEffect, executionOwner.name)
+                val effect = ToolReplaySafety.observedEffect(tool.definition.name, arguments, if (replayableRead) ToolOperationEffect.READ_ONLY else operationEffect)
+                return ObservedExecutionOutcome.attach(normalizedResult, effect, executionOwner.name)
             }
 
             private fun recordReconciliation(result: AgentToolResult) {

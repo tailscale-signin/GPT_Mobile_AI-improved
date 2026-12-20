@@ -165,14 +165,17 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
                             if (!current.completed(result.copy(cues = cues), elapsed, completeSource)) return@completed
                             if (result.status == PocketCaptionStatus.ALIGNED) capture.aligned(window, cues) else capture.rejected(result.status, window)
                             checkAttempt(ticket)
-                            if (window.openPrefix && cues.isEmpty()) return@completed
-                            if (ticket == originalTicket) replayPhrase?.remember(cues, window.startFrame, window.samples)
+                            // A missing pack still needs a terminal status callback. Do not turn
+                            // empty intermediate prefix polls into updates or replay entries.
+                            val measuredPrefix = window.openPrefix && cues.isNotEmpty()
+                            if (window.openPrefix && !measuredPrefix && !(window.finalSource && result.status == PocketCaptionStatus.PACK_UNAVAILABLE)) return@completed
+                            if (ticket == originalTicket && cues.isNotEmpty()) replayPhrase?.remember(cues, window.startFrame, window.samples)
                             onCaptionUpdate(
                                 VoiceCaptionUpdate(
-                                    if (window.openPrefix) cues.first().startByte else window.targetStartByte,
-                                    if (window.openPrefix) cues.last().endByte else window.targetEndByte,
-                                    if (window.openPrefix) cues.first().startFrame else window.startFrame,
-                                    if (window.openPrefix) cues.last().endFrame else window.endFrame,
+                                    if (measuredPrefix) cues.first().startByte else window.targetStartByte,
+                                    if (measuredPrefix) cues.last().endByte else window.targetEndByte,
+                                    if (measuredPrefix) cues.first().startFrame else window.startFrame,
+                                    if (measuredPrefix) cues.last().endFrame else window.endFrame,
                                     cues,
                                     current.evidence()
                                 )
@@ -424,7 +427,7 @@ internal class PocketCaptionVoicePhraseEngine internal constructor(
             alignedWords = acceptedWords.size
             // An optional final rejection is diagnostic evidence, not permission
             // to clear earlier verified partial captions with an empty full range.
-            return !completeSource || accepted
+            return !completeSource || accepted || (result.status == PocketCaptionStatus.PACK_UNAVAILABLE && alignedWords == 0)
         }
 
         @Synchronized fun unavailable(reason: PocketCaptionStatus) {

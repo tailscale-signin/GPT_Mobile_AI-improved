@@ -6,11 +6,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,7 +21,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,12 +28,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes
-import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
-import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 @Stable
 internal class StartupProfileGeometry {
@@ -51,8 +42,6 @@ internal data class ChatStartupExperience(
     val interactive: Boolean,
     val canSubmit: Boolean,
     val privacyLocked: Boolean,
-    val privacyChecks: Map<String, PrivacyProfileEligibility.Decision>,
-    val recheckPrivacy: () -> Unit,
     val transition: State<Float>,
     val selection: StartupChatSelection,
     val profiles: List<PlatformV2>,
@@ -95,38 +84,14 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
         if (visible) model.startupSelectionBlocker(selection, enabledProfiles.associateBy { it.uid }, features, tools) else null
     }
     val room by model.chatRoom.collectAsStateWithLifecycle()
-    val models by model.chatPlatformModels.collectAsStateWithLifecycle()
-    val focused = LocalWindowInfo.current.isWindowFocused
-    val selected = remember(selection.profileUids, enabledProfiles) { enabledProfiles.filter { it.uid in selection.profileUids } }
-    val checkRoutes = visible && focused && selection.privacySelected && selection.ready && blocker == null
-    var refresh by remember { mutableIntStateOf(0) }
-    // Only check selected destinations. No draft text is part of a metadata check.
-    var checks by remember(model, selected, models, checkRoutes, refresh) {
-        mutableStateOf<Map<String, PrivacyProfileEligibility.Decision>>(emptyMap())
-    }
-    LaunchedEffect(model, selected, models, checkRoutes, refresh) {
-        if (checkRoutes) {
-            val slots = Semaphore(4)
-            selected.forEach { profile ->
-                launch {
-                    val result = slots.withPermit { model.verifyStartupProfile(profile) }
-                    ensureActive()
-                    checks = checks + (profile.uid to result)
-                }
-            }
-        }
-    }
-    val routesReady = !selection.privacySelected || checkRoutes && selection.profileUids.all { checks[it]?.eligible == true }
-    val displayedProfiles = if (accepted) activeProfiles else selection.profileUids
+    val displayedProfiles = if (visible) selection.profileUids else activeProfiles
     val primary = profiles.firstOrNull { it.uid == displayedProfiles.firstOrNull() }
     return ChatStartupExperience(
         destination = model.startupDestination,
         visible = visible,
         interactive = visible && StartupChatSelectionPolicy.canEdit(selection.ready, accepted, preparing.isNotEmpty(), loading.any { it == ChatViewModel.LoadingState.Loading }, selection.updating),
-        canSubmit = blocker == null && !selection.updating && routesReady,
+        canSubmit = StartupChatSelectionPolicy.canSubmit(selection, blocker),
         privacyLocked = room.id > 0 && (room.privacyModeLocked || room.privacyModeEnabled),
-        privacyChecks = checks,
-        recheckPrivacy = { refresh++ },
         transition = rememberStartupExitProgress(visible, features.responseAnimation),
         selection = if (blocker == null || selection.notice != null) selection else selection.copy(notice = blocker),
         profiles = enabledProfiles,
@@ -173,13 +138,6 @@ internal fun ChatStartupOverlay(
     modifier: Modifier = Modifier
 ) {
     var githubSheet by rememberSaveable { mutableStateOf(false) }
-    var privacyOptions by rememberSaveable { mutableStateOf(false) }
-    if (privacyOptions && state.visible) {
-        NewChatPrivacyOptions {
-            privacyOptions = false
-            state.recheckPrivacy()
-        }
-    }
     if (state.destination && state.progress < 0.65f) {
         Box(
             modifier.graphicsLayer { alpha = (1f - state.progress / 0.65f).coerceIn(0f, 1f) }
@@ -194,12 +152,6 @@ internal fun ChatStartupOverlay(
                     modes = state.modes,
                     profiles = state.profiles,
                     selectedProfileUids = state.selection.profileUids,
-                    privacySelected = state.selection.privacySelected,
-                    privacyLocked = state.privacyLocked,
-                    onPrivacyChanged = model::setStartupPrivacy,
-                    onPrivacySettings = { privacyOptions = true },
-                    privacyChecks = state.privacyChecks,
-                    onRecheckPrivacy = state.recheckPrivacy,
                     onModeSelected = model::chooseStartupMode,
                     onProfileSelected = model::selectStartupProfile,
                     onManageProfiles = onManageProfiles,

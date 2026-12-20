@@ -48,6 +48,26 @@ class ChatStartupToolbarTest {
         }
     }
 
+    @Test fun savedConversationOffersANewPrivateChatWithoutChangingHistory() {
+        var opened = 0
+        compose.setContent {
+            MaterialTheme {
+                dev.chungjungsoo.gptmobile.presentation.common.ComposerPrivacyControl(
+                    selected = false,
+                    locked = false,
+                    enabled = true,
+                    onChanged = { error("An existing conversation must stay unchanged") },
+                    onNewPrivateChat = { opened++ }
+                )
+            }
+        }
+        compose.onNodeWithTag("chat_startup_privacy").assertDoesNotExist()
+        compose.onNodeWithTag("chat_start_private").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.onNodeWithTag("chat_privacy_options").assertIsEnabled()
+        compose.onNodeWithText("unverified", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, opened) }
+    }
+
     @Test fun deliberateNewChatMenuActionRemainsAvailable() {
         var created = 0
         compose.setContent {

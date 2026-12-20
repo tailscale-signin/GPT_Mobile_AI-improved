@@ -33,7 +33,8 @@ internal class PrivateInferenceSession private constructor(
     private val turns: List<ConversationTurn>,
     private val constraints: dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints,
     private val alternatives: suspend () -> String,
-    private val synthetic: PrivateSyntheticInput?
+    private val synthetic: PrivateSyntheticInput?,
+    private val checkedOpenRouter: VerifiedPrivateRoute? = null
 ) : AgentProviderSession {
     constructor(
         verifier: PrivacyProviderVerifier,
@@ -139,9 +140,13 @@ internal class PrivateInferenceSession private constructor(
                 suspend fun transmit() {
                     // Verify after acquiring the free-provider permit. Queued work cannot reuse
                     // the eligibility decision made when the conversation was opened.
-                    val verified = verifier.verify(profile)
-                    val route = verified.route?.takeIf { verified.decision.eligible && it.kind == profile.compatibleType }
-                        ?: throw RouteUnavailable(if (verified.decision.eligible) PrivacyProfileEligibility.Reason.VERIFICATION_UNAVAILABLE.decision() else verified.decision)
+                    // The ordinary-key OpenRouter probe is done once per chat round. Its exact
+                    // identity and routing revision are rechecked by the network interceptor.
+                    val route = checkedOpenRouter ?: run {
+                        val verified = verifier.verify(profile)
+                        verified.route?.takeIf { verified.decision.eligible && it.kind == profile.compatibleType }
+                            ?: throw RouteUnavailable(if (verified.decision.eligible) PrivacyProfileEligibility.Reason.VERIFICATION_UNAVAILABLE.decision() else verified.decision)
+                    }
                     val localGateway = route.kind == ClientType.LLAMA || route.kind == ClientType.OLLAMA
                     if (localGateway) {
                         check(route.url == VerifiedPrivateRoute.gateway(profile) && route.model == profile.model)
@@ -338,6 +343,18 @@ internal class PrivateInferenceSession private constructor(
     private class RouteUnavailable(val decision: PrivacyProfileEligibility.Decision) : Exception()
 
     companion object {
+        internal fun forChat(
+            verifier: PrivacyProviderVerifier,
+            store: PrivacyModeStore,
+            profile: PlatformV2,
+            turns: List<ConversationTurn>,
+            constraints: dev.chungjungsoo.gptmobile.data.agent.provider.RequestConstraints,
+            route: VerifiedPrivateRoute
+        ): PrivateInferenceSession {
+            require(route.kind == profile.compatibleType)
+            return PrivateInferenceSession(verifier, store, profile, turns, constraints, { "" }, null, route.takeIf { it.kind == ClientType.OPENROUTER })
+        }
+
         internal fun synthetic(
             verifier: PrivacyProviderVerifier,
             store: PrivacyModeStore,

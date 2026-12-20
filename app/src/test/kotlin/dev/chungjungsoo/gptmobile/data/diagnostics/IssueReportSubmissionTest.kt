@@ -2721,10 +2721,12 @@ class IssueReportSubmissionTest {
     @Test fun crawlerPolicyNamesAndClippedCountsRequireNewCapabilityBeforePostingApprovedBytes() {
         val feature = IssueReportDiagnostics.CRAWLER_POLICY_FEATURE
         val newNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
-        val oldNames = IssueReportIncidentCapsule.policyFieldNames - newNames
+        // Preserve the receiver's original 85-name inventory as newer fields are added.
+        val laterNames = setOf("profileBehavior.crawlerSelectionInitialized", "profileBehavior.ultra")
+        val oldNames = IssueReportIncidentCapsule.policyFieldNames - newNames - laterNames
         assertEquals(85, oldNames.size)
         val cases = listOf(oldNames.sorted() to false) + newNames.sorted().map { listOf(it) to true } +
-            (86..87).map { IssueReportIncidentCapsule.policyFieldNames.sorted().take(it) to true }
+            (86..IssueReportIncidentCapsule.policyFieldNames.size).map { IssueReportIncidentCapsule.policyFieldNames.sorted().take(it) to true }
         for ((names, needsUpdate) in cases) {
             val context = IssueReportContext.fromFields(
                 "CHAT_FAILURE",

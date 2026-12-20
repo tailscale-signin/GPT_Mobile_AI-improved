@@ -10,6 +10,10 @@ interface ApprovedReadOnlyAgentTool {
 }
 
 internal object ToolReplaySafety {
+    /** A read-only wrapper cannot prove the outcome of a dispatched graph index update. */
+    fun observedEffect(name: String, arguments: JsonObject, declared: ToolOperationEffect): ToolOperationEffect =
+        if (GitHubAuthorizationBoundary.isLocalGraphIndexing(name, arguments)) ToolOperationEffect.MUTATION else declared
+
     fun isReplayableRead(name: String, arguments: JsonObject, tool: AgentTool? = null): Boolean {
         if (GitHubAuthorizationBoundary.isLocalGraphIndexing(name, arguments)) return false
         return name == ProgressiveToolCatalog.NAME ||

@@ -250,6 +250,7 @@ class GitHubTransportSessionContinuationTest {
             AgentRunLimits(maxToolCalls = 64, maxRounds = 16, githubTask = true, githubMode = true, githubTaskRequest = task),
             checkpoint = toolCheckpoint,
             onToolResult = { call, result -> firstBook.observe(call, result) },
+            retryClockMillis = { clock },
             remainingTaskMillis = firstBook::remainingTaskMillis
         ).run(session(firstBook), listOf(executor)).toList()
         val failure = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }.filterIsInstance<ProviderEvent.Failed>().single()
@@ -261,6 +262,7 @@ class GitHubTransportSessionContinuationTest {
         assertEquals(0, generationChecks)
         val original = events.filterIsInstance<AgentRunEvent.ToolFinished>().single()
         val originalAllowance = requireNotNull(original.result.executionReceipt?.get("retry_allowance") as? JsonObject)
+        assertEquals(JsonPrimitive(61_000L), originalAllowance["deadline_ms"])
         val originalRoot = (originalAllowance.getValue("root_operation") as JsonPrimitive).content
         assertEquals(JsonPrimitive(1), originalAllowance["physical_attempts"])
         assertEquals(originalRoot, toolCheckpoint.retainedRetryOperation(original.call))
@@ -311,6 +313,7 @@ class GitHubTransportSessionContinuationTest {
                 AgentRunLimits(maxToolCalls = 64, maxRounds = 16, githubTask = true, githubMode = true, githubTaskRequest = task),
                 checkpoint = reopened,
                 onToolResult = { call, result -> resumedBook.observe(call, result) },
+                retryClockMillis = { clock },
                 remainingTaskMillis = resumedBook::remainingTaskMillis
             ).run(resumed, listOf(success)).first { it is AgentRunEvent.ToolFinished && it.call.callId == initial.call.callId }
         } as AgentRunEvent.ToolFinished

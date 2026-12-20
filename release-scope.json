@@ -642,8 +642,9 @@
     "Bind directory counts and omitted partitions to the verified Gateway comparison manifest.",
     "Keep comparison refusal history within repository state so historical validation tools retain their exact source bindings.",
     "Refresh the Gateway source manifest after correcting the generated-file rename fixture.",
-    "Offer Privacy Mode in both new-chat selectors. Keep saved private chats locked, verify providers before sending, restrict diagnostic exports and delete temporary conversation data.",
-    "Account for the integrated shared-branch changes to research and combined sources, intelligence, model controls, GitHub authorization, Gateway setup and queues, speech and diagnostic coverage."
+    "Place Privacy Mode above Send, simplify Privacy Options and use the regular OpenRouter key for read-only route checks. Keep local masking available when metadata cannot be verified. Lock saved private chats, restrict diagnostic exports and clean up temporary data.",
+    "Account for the integrated shared-branch changes to research and combined sources, intelligence, model controls, GitHub authorization, Gateway setup and queues, speech and diagnostic coverage.",
+    "Include the shared benchmark and intelligence updates, stronger startup and delivery regression checks, caption status handling, tool reconciliation and Android layout coverage."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -9280,7 +9281,20 @@
     "scripts/requirements-pocket-alignment-benchmark.txt",
     "scripts/validation/engine21_trials.py",
     "scripts/validation/intelligence-22.sh",
-    "scripts/validation/test_engine21_trials.py"
+    "scripts/validation/test_engine21_trials.py",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSettingsInstrumentedTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/PrivacyProfileSelectionInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMultilingualDiagnostic.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivacyProfileEligibility.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateChatRoute.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProviderVerificationSetup.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolAuthorizationOutcomeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMultilingualDiagnosticTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/OpenRouterPrivacyDiscoveryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProviderVerificationSetupTest.kt",
+    "scripts/benchmark_generation_ownership.py",
+    "scripts/tests/test_benchmark_generation_ownership.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayClientDiagnostics.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

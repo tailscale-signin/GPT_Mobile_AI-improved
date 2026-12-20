@@ -31,6 +31,12 @@ class PrivacyProfileSelectionInstrumentedTest {
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.width(320.dp)) {
+                    dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
+                        selected = status != null,
+                        enabled = true,
+                        onChanged = {},
+                        tag = "private_selection"
+                    )
                     SelectPlatformProfileCard(
                         profile = profile,
                         selected = selected,
@@ -40,8 +46,7 @@ class PrivacyProfileSelectionInstrumentedTest {
                             selected = !selected
                         },
                         onFavorite = {},
-                        onInsights = {},
-                        privacyStatus = status
+                        onInsights = {}
                     )
                 }
             }
@@ -50,6 +55,7 @@ class PrivacyProfileSelectionInstrumentedTest {
         val statuses = listOf(null) + PrivacyProfileEligibility.Status.entries
         statuses.forEach { next ->
             compose.runOnIdle { status = next }
+            compose.onNodeWithTag("privacy_profile_status_${profile.uid}").assertDoesNotExist()
             compose.onNodeWithTag("profile_select_${profile.uid}")
                 .assertIsEnabled().assertIsOff().performClick().assertIsOn()
             compose.onNodeWithTag("profile_select_${profile.uid}")

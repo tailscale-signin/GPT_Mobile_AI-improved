@@ -97,7 +97,8 @@ internal data class VerifiedPrivateRoute(
     val providerOptions: JsonObject = JsonObject(emptyMap()),
     val model: String? = null,
     val routingRevision: String? = null,
-    val gatewayBinding: String? = null
+    val gatewayBinding: String? = null,
+    val openRouterProfile: String? = null
 ) {
     companion object {
         const val VERTEX_TERMS = "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention"
@@ -335,6 +336,18 @@ internal object PrivateOpenRouterRouting {
         }
         requireNotNull(options(JsonObject(merged).toString()))
     }.getOrNull()
+
+    /** GET /key describes the key's effective policy, not the provider's actual behavior. */
+    fun keyRequiresZdr(data: JsonObject, model: String): Boolean {
+        val policy = data["data_policy"] as? JsonObject ?: return false
+        val required = policy["zdr_required"] as? JsonObject ?: return false
+        val group = when (val owner = model.substringBefore('/')) {
+            "google", "openai", "anthropic" -> owner
+            "x-ai" -> "xai"
+            else -> "other"
+        }
+        return required[group] == JsonPrimitive(true)
+    }
 
     fun strictRow(row: JsonObject): Boolean =
         row["safety_retention"] == JsonPrimitive(false) && retentionMetadataAgrees(row)

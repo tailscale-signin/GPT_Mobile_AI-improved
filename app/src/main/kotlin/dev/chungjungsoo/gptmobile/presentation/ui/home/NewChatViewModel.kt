@@ -136,7 +136,7 @@ class NewChatViewModel @Inject constructor(
             } else {
                 PrivacyProfileEligibility.Decision(
                     false,
-                    "Checking this model's privacy requirements. No conversation text is sent.",
+                    "Checking this model’s route without sending conversation text.",
                     local.policyUrl,
                     PrivacyProfileEligibility.Status.CHECKING
                 )
@@ -152,7 +152,7 @@ class NewChatViewModel @Inject constructor(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            PrivacyProfileEligibility.Decision(false, "Could not complete verification. Recheck the connection and try again.")
+                            PrivacyProfileEligibility.Decision(false, "Retention is unverified. Masking remains on.")
                         }
                         if (privacyCheckGeneration.get() != generation || store.snapshot() != state) return@launch
                         checked.update { it + (profile to decision) }
@@ -230,8 +230,8 @@ class NewChatViewModel @Inject constructor(
             _error.value = "This profile changed. Review its current settings before choosing it."
             return
         }
-        if (privacySelected.value && !privacyDecision(profile).eligible) {
-            _error.value = "This suggestion no longer meets the selected privacy requirements."
+        if (privacySelected.value && research) {
+            _error.value = "Research uses external services. Choose a text profile for this private chat."
             return
         }
         gatewayAvailability.value[uid]?.let { route ->

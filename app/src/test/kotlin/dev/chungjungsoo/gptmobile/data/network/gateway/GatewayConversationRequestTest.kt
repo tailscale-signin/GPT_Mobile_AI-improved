@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.network.gateway
 
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
+import dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall
 import java.io.IOException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,6 +57,91 @@ class GatewayConversationRequestTest {
         prepared.armDispatch(selected)
         assertEquals(1, reservations)
         assertEquals(1, dispatches)
+    }
+
+    private fun direct(provider: String = "LLAMA") = ProviderRequestConfig(
+        "http://127.0.0.1:8080/v1",
+        null,
+        providerType = provider,
+        selectedModel = "selected",
+        lockedModel = "selected",
+        lockedApiUrl = "http://127.0.0.1:8080/v1",
+        allowToolRequests = false
+    )
+
+    @Test fun aMaskedDirectModelNeedsNoGatewayJobOrHistory() = runTest {
+        withContext(ConversationPrivacyContext(28, true) + MaskedProviderCall) {
+            for (provider in listOf("LLAMA", "OLLAMA")) {
+                var reads = 0
+                val clean = prepareMaskedDirectModel(direct(provider), { false }) {
+                    assertEquals("http://127.0.0.1:8080", it.apiUrl)
+                    reads++
+                    false
+                }
+                val request = gatewayConversationRequest(payload, clean)
+                assertEquals(payload, request.payload)
+                assertEquals(null, request.commandId)
+                request.beforeDispatch(clean)
+                request.armDispatch(clean)
+                assertEquals(1, reads)
+                withContext(ConversationPrivacyContext(29, true)) {
+                    assertTrue(runCatching { request.armDispatch(clean) }.exceptionOrNull() is GatewayTurnRejected)
+                }
+            }
+        }
+    }
+
+    @Test fun aGatewayOrInconclusiveProbeCannotBecomeADirectModel() = runTest {
+        withContext(ConversationPrivacyContext(28, true)) {
+            assertTrue(runCatching { prepareMaskedDirectModel(direct(), { false }) { false } }.exceptionOrNull() is GatewayTurnRejected)
+            withContext(MaskedProviderCall) {
+                assertTrue(runCatching { prepareMaskedDirectModel(direct(), { true }) { error("must not probe") } }.exceptionOrNull() is GatewayTurnRejected)
+                assertTrue(runCatching { prepareMaskedDirectModel(direct(), { false }) { true } }.exceptionOrNull() is GatewayTurnRejected)
+                val timeout = IOException("metadata timed out")
+                assertSame(timeout, runCatching { prepareMaskedDirectModel(direct(), { false }) { throw timeout } }.exceptionOrNull())
+                var observed = false
+                val changed = runCatching {
+                    prepareMaskedDirectModel(direct(), { observed }) {
+                        observed = true
+                        false
+                    }
+                }
+                assertTrue(changed.exceptionOrNull() is GatewayTurnRejected)
+            }
+        }
+    }
+
+    @Test fun aDirectModelGrantCannotBeUsedForCommandsToolsOrOtherDestinations() = runTest {
+        val owner = ConversationPrivacyContext(28, true)
+        val clean = withContext(owner + MaskedProviderCall) {
+            val granted = prepareMaskedDirectModel(direct(), { false }) { false }
+            val request = gatewayConversationRequest(payload, granted)
+            for (changed in listOf(
+                granted.copy(queueScope = "id"),
+                granted.copy(queuePersistent = true),
+                granted.copy(requireGatewayConversation = true),
+                granted.copy(gatewayConversationId = "history"),
+                granted.copy(gatewayConversationSync = true),
+                granted.copy(gatewayQueuedModelLifecycle = true),
+                granted.copy(onGatewayCommandPrepared = { error("must not reserve") }),
+                granted.copy(allowToolRequests = true),
+                granted.copy(extraHeaders = mapOf("X-Gateway-Job-ID" to "job")),
+                granted.copy(apiUrl = "http://127.0.0.1:8090/v1", lockedApiUrl = "http://127.0.0.1:8090/v1"),
+                granted.copy(token = "other")
+            )) {
+                assertTrue(runCatching { request.beforeDispatch(changed) }.exceptionOrNull() is GatewayTurnRejected)
+                assertTrue(runCatching { request.armDispatch(changed) }.exceptionOrNull() is GatewayTurnRejected)
+            }
+            for (field in listOf("gateway", "tools", "plugins", "session_id", "previous_response_id", "store")) {
+                val forged = JsonObject(Json.parseToJsonElement(payload).jsonObject + (field to JsonPrimitive(true)))
+                assertTrue(runCatching { gatewayConversationRequest(forged.toString(), granted) }.exceptionOrNull() is GatewayTurnRejected)
+            }
+            assertTrue(runCatching { request.copy(commandId = "job").armDispatch(granted) }.exceptionOrNull() is GatewayTurnRejected)
+            granted
+        }
+        withContext(owner) {
+            assertTrue(runCatching { GatewayConversationRequest(payload).armDispatch(clean) }.exceptionOrNull() is GatewayTurnRejected)
+        }
     }
 
     @Test fun gatewayAdmissionRejectionKeepsItsTypedPrecheckAndNoDispatch() = runTest {

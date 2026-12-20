@@ -143,6 +143,10 @@ class GitHubContinuityUpgradeTest {
         records["first"] = receipt("github_ci", "jobs", page(1, "failure"))
         assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])
         records["first"] = receipt("github_ci", "jobs", page(1, "success"))
+        // A new first page invalidates the old suffix. Only a fresh second page can complete it.
+        assertEquals(JsonPrimitive(false), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])
+        records.remove("last")
+        records["last"] = receipt("github_ci", "jobs", page(2, "success"))
         assertEquals(JsonPrimitive(true), GitHubRequestCompletion.evaluate(task, claims, answer, records)["completion_verified"])
         records["head"] = buildJsonObject {
             put("trusted", true)

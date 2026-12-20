@@ -127,7 +127,7 @@ internal object GatewayClientDiagnostics {
         return config.copy(extraHeaders = without + mapOf(CLIENT_HEADER to metadata, "traceparent" to "00-$trace-${trace.takeLast(16)}-01", "X-Request-ID" to trace))
     }
 
-    private val captureAllowed: Boolean get() = LocalDiagnosticsPolicy.enabled && !AppLogRecorder.privateSessionActive
+    private val captureAllowed: Boolean get() = LocalDiagnosticsPolicy.enabled && !AppLogRecorder.privateSessionActive && dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.capture()?.enabled != true
 
     /** Negotiation prepares headers; it does not create a physical HTTP attempt. */
     fun preparationHeaders(config: ProviderRequestConfig): Map<String, String> =

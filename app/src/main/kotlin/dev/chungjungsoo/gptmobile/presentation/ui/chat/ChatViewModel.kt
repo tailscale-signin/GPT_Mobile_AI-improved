@@ -1157,7 +1157,7 @@ class ChatViewModel @Inject constructor(
             savedStateHandle.get<String>("startupChatMode") ?: persistedMode?.name,
             savedStateHandle.get<List<String>>("startupProfileUids") ?: room.activePlatform.takeIf { room.id > 0 }
                 ?: initialPlatformUids.takeIf { requestedConversationMode == ConversationMode.GATEWAY },
-            defaultPrivate = privacyMode?.state?.value?.enabled == true,
+            defaultPrivate = savedStateHandle.get<Boolean>("startupPrivate") == true || privacyMode?.state?.value?.enabled == true,
             restoredPrivate = savedStateHandle.get<Boolean>("startupPrivacySelected"),
             persistedPrivate = (room.privacyModeLocked || room.privacyModeEnabled).takeIf { room.id > 0 }
         )
@@ -1188,6 +1188,66 @@ class ChatViewModel @Inject constructor(
             isGenerationBusy(),
             _startupSelection.value.updating
         )
+
+    /** Opening an existing empty draft from history bypasses the startup selection route. */
+    fun setComposerPrivacy(enabled: Boolean) {
+        if (startupDestination) {
+            setStartupPrivacy(enabled)
+            return
+        }
+        val room = _chatRoom.value
+        val tools = _chatToolConfig.value
+        if (leavingConversation ||
+            !_isLoaded.value ||
+            _sendPreparation.value.isNotEmpty() ||
+            isGenerationBusy() ||
+            room.id < 0 ||
+            room.conversationMode != ConversationMode.STANDARD ||
+            tools.github != null ||
+            tools.combined != null ||
+            tools.research?.researchToggle == true ||
+            _groupedMessages.value.userMessages.isNotEmpty() ||
+            _pendingPrompts.value.isNotEmpty()
+        ) {
+            return
+        }
+        if (room.id == 0) {
+            savedStateHandle["emptyDraftPrivate"] = enabled
+            val updated = room.copy(privacyModeLocked = enabled)
+            updateDiagnosticPrivacy(updated)
+            _chatRoom.value = updated
+            memoryPreview?.clear()
+            loadAvailableChatTools()
+            return
+        }
+        if (!enabled || room.privacyModeLocked || room.privacyModeEnabled) return
+        updateSendPreparation(SendPreparation.STARTUP_CHECK, true)
+        savedStateHandle["privacyLockPending"] = room.id
+        memoryPreview?.clear()
+        viewModelScope.launch {
+            try {
+                startupConfigurationMutex.withLock {
+                    draftMutex.withLock {
+                        val current = _chatRoom.value
+                        check(current.id == room.id && !leavingConversation)
+                        // The DAO checks for accepted turns inside the same transaction as the lock.
+                        val saved = chatRepository.configureEmptyChat(current.copy(privacyModeLocked = true), _chatPlatformModels.value)
+                        check(saved.id == room.id && saved.privacyModeLocked)
+                        updateDiagnosticPrivacy(saved)
+                        _chatRoom.value = saved
+                        savedStateHandle.remove<Int>("privacyLockPending")
+                        loadAvailableChatTools()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Could not save Privacy Mode. Retry the switch before sending. Your draft is kept."
+            } finally {
+                updateSendPreparation(SendPreparation.STARTUP_CHECK, false)
+            }
+        }
+    }
 
     /** Protect immediately. A draft already allocated by autosave can only acquire a lock. */
     fun setStartupPrivacy(enabled: Boolean) {
@@ -1226,18 +1286,6 @@ class ChatViewModel @Inject constructor(
             } finally {
                 _startupSelection.update { it.copy(updating = false) }
             }
-        }
-    }
-
-    internal suspend fun verifyStartupProfile(profile: PlatformV2): dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Decision {
-        val resolved = resolvePlatformModel(profile)
-        return try {
-            withTimeoutOrNull(20_000L) { privacyMode?.verifier?.verify(resolved)?.decision }
-                ?: dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Reason.VERIFICATION_UNAVAILABLE.decision()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility.Reason.VERIFICATION_UNAVAILABLE.decision()
         }
     }
 
@@ -1410,7 +1458,7 @@ class ChatViewModel @Inject constructor(
         _startupSelection.update { it.copy(notice = blocker) }
     }
 
-    /** Preview and send share the same local checks. Send also verifies the live account and provider. */
+    /** Preview and send share local checks. Provider retention checks never disable masked text. */
     internal fun startupSelectionBlocker(
         selection: StartupChatSelection,
         profiles: Map<String, PlatformV2>,
@@ -1418,7 +1466,7 @@ class ChatViewModel @Inject constructor(
         tools: ChatMcpToolConfig
     ): String? {
         if (selection.privacySelected) {
-            if (privacyMode == null) return "Privacy checks are unavailable. Your draft stays on this device."
+            if (privacyMode == null) return "Local masking is unavailable. Your draft stays on this device."
             val requiresQueue = selection.profileUids.any { uid ->
                 profiles[uid]?.let { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(it, features.gatewayExclusiveConnections) } == true
             }
@@ -1560,6 +1608,10 @@ class ChatViewModel @Inject constructor(
         // The first tap owns its frozen draft and resumes after admission.
         // Keyboard/accessibility taps can arrive before Compose disables Send.
         if (_sendPreparation.value.isNotEmpty()) return
+        if (savedStateHandle.get<Int>("privacyLockPending") == _chatRoom.value.id && !_chatRoom.value.privacyModeLocked) {
+            _attachmentNotice.value = "Retry the Privacy Mode switch before sending. Your draft is kept."
+            return
+        }
         val attempt = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(voiceResponsePolicy = voiceResponsePolicy, voicePortuguesePlayback = voicePortuguesePlayback?.validated(voiceResponsePolicy))
         val questionText = question.text.toString()
         val hasReadyAttachments = _selectedAttachments.value.any { it.status == ChatAttachmentDraft.Status.Ready }
@@ -1832,7 +1884,7 @@ class ChatViewModel @Inject constructor(
             val tools = _chatToolConfig.value
             val blocker = when {
                 room.conversationMode == ConversationMode.GATEWAY || pendingGatewayHandoff != null ->
-                    "Private chats cannot use Gateway queues. Select a verified direct profile."
+                    "Private chats cannot use Gateway queues. Select a direct text profile."
                 room.conversationMode == ConversationMode.COMBINED || tools.combined != null || tools.github != null || tools.research?.researchToggle == true ->
                     "This workflow is unavailable in Privacy Mode. Choose a private text chat."
                 attachments.isNotEmpty() -> "Remove attachments before sending a private text message."
@@ -6124,7 +6176,8 @@ class ChatViewModel @Inject constructor(
                     title = "Untitled Chat",
                     enabledPlatform = initialPlatformUids,
                     activePlatform = initialPlatformUids,
-                    conversationMode = requestedConversationMode
+                    conversationMode = requestedConversationMode,
+                    privacyModeLocked = !startupDestination && savedStateHandle.get<Boolean>("emptyDraftPrivate") == true
                 )
             } else {
                 chatRepository.fetchChatRoom(chatRoomId)

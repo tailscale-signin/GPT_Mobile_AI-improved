@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +53,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
-import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.readiness.ConfiguredInferenceRoute
 import dev.chungjungsoo.gptmobile.data.readiness.configuredInferenceRoute
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -70,8 +68,7 @@ internal fun SelectPlatformProfileCard(
     onInsights: (ConfiguredInferenceRoute) -> Unit,
     gatewayAvailability: GatewayAvailability? = null,
     animateGateway: Boolean = false,
-    onFocus: (Boolean) -> Unit = {},
-    privacyStatus: PrivacyProfileEligibility.Status? = null
+    onFocus: (Boolean) -> Unit = {}
 ) {
     val health by dev.chungjungsoo.gptmobile.data.free.FreeCatalogState.status.collectAsState()
     val now by dev.chungjungsoo.gptmobile.presentation.common.freeProviderClock()
@@ -82,13 +79,6 @@ internal fun SelectPlatformProfileCard(
         gatewayAvailability.gatewayProfileUid == profile.uid
     val route = androidx.compose.runtime.remember(profile.compatibleType, profile.apiUrl, gatewayIdentityObserved) {
         configuredInferenceRoute(profile.compatibleType, profile.apiUrl, gatewayIdentityObserved)
-    }
-    val privacyLabel = when (privacyStatus) {
-        PrivacyProfileEligibility.Status.AVAILABLE -> "Privacy · Available"
-        PrivacyProfileEligibility.Status.CHECKING -> "Privacy · Checking"
-        PrivacyProfileEligibility.Status.NOT_VERIFIED -> "Privacy · Not verified"
-        PrivacyProfileEligibility.Status.INCOMPATIBLE -> "Privacy · Incompatible"
-        null -> null
     }
     val favoriteLabel = stringResource(if (profile.isFavorite) R.string.picker_remove_favorite else R.string.picker_add_favorite)
     val surface = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
@@ -113,7 +103,6 @@ internal fun SelectPlatformProfileCard(
                         .combinedClickable(enabled = selected || unavailable == null, role = Role.Checkbox, onClick = { onToggle(profile.uid) }, onLongClick = onFavorite)
                         .semantics(mergeDescendants = true) {
                             toggleableState = ToggleableState(selected)
-                            privacyLabel?.let { stateDescription = it }
                             customActions = listOf(
                                 CustomAccessibilityAction(favoriteLabel) {
                                     onFavorite()
@@ -148,9 +137,6 @@ internal fun SelectPlatformProfileCard(
                             val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.fromApiUrl(profile.apiUrl)
                             val description = provider?.let { dev.chungjungsoo.gptmobile.presentation.common.freeProviderAvailability(it, profile.model, health[it], now, profile.token) } ?: blocked.message
                             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        privacyLabel?.let { label ->
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("privacy_profile_status_${profile.uid}"))
                         }
                     }
                 }

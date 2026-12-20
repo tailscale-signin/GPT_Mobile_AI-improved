@@ -2,9 +2,9 @@
 
 ## December 20 · Privacy Mode and Temporary Chat
 
-- Choose Privacy Mode from the Home chat picker or New Chat. A saved private conversation stays locked when you change defaults or switch profiles.
+- Choose Privacy Mode above Send at the bottom right. Privacy Options groups common switches and keeps provider details inside an expandable section. A saved private conversation stays locked when you change defaults or switch profiles.
 - Temporary Chat controls deletion. Select both options to get private sending and temporary storage. Saved private chats keep their local transcript until you delete them.
-- Private remote requests require a verified route. Switch to a supported profile if verification fails. Unverified web, research, delegated and attachment requests are blocked.
+- OpenRouter checks use the normal profile key without changing your account. When the check is unavailable, private text still uses local masking. A provider may retain masked text. Connected tools, research, delegation and attachments remain off in private text chats.
 - Routine diagnostics for private and temporary chats omit conversation content. A full forensic export requires a separate review and can reveal the original text.
 - Private Gateway chat requires matching Android and Gateway builds. Live provider settings, physical Android behavior and Windows inference still need hands-on verification. Previously shared diagnostic archives cannot be recalled.
 

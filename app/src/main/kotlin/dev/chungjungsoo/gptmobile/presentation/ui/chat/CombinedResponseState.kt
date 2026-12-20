@@ -170,7 +170,13 @@ internal fun combinedAnswerStatus(
 internal fun combinedProfileTabOrder(profileUids: List<String>, failedUids: Set<String>): List<String> =
     profileUids.filterNot { it in failedUids } + profileUids.filter { it in failedUids }
 
-/** Profile inspection opens only after the whole turn has settled. A paused run can still resume. */
+/** Completed replies are readable immediately. Keep failure inspection behind the turn gate. */
+internal fun combinedVisibleTabs(profiles: List<CombinedResponseProfile>, settled: Boolean): List<CombinedResponseProfile> {
+    val ready = profiles.filter { it.status == CombinedResponseStatus.COMPLETED }
+    return if (settled) ready + profiles.filter { it.status == CombinedResponseStatus.FAILED } else ready
+}
+
+/** A paused run can still resume. */
 internal fun combinedProfileTabsReady(
     synthesis: MessageV2?,
     profiles: List<CombinedResponseProfile>,

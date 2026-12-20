@@ -16,7 +16,19 @@ class CombinedPresentationTest {
     private val run = AgentRun("combined-synthesis:1", 1, 1, 2, "writer", "provider", "model")
 
     @Test
-    fun tabsWaitForSynthesisAndEveryActiveProfile() {
+    fun completedRepliesAppearIndependentlyAndRetryRemovesTheTab() {
+        val first = profile("a", CombinedResponseStatus.GENERATING)
+        val second = profile("b", CombinedResponseStatus.COMPLETED)
+        val failed = profile("c", CombinedResponseStatus.FAILED)
+        val paused = profile("d", CombinedResponseStatus.PAUSED)
+        assertEquals(listOf(second), combinedVisibleTabs(listOf(first, failed, second, paused), false))
+        assertTrue(combinedVisibleTabs(listOf(first, second.copy(status = first.status)), false).isEmpty())
+        val done = first.copy(status = CombinedResponseStatus.COMPLETED)
+        assertEquals(listOf(done, second, failed), combinedVisibleTabs(listOf(done, failed, second, paused), true))
+    }
+
+    @Test
+    fun failureInspectionWaitsForSynthesisAndEveryActiveProfile() {
         val completed = profile("a", CombinedResponseStatus.COMPLETED)
         val generating = profile("b", CombinedResponseStatus.GENERATING)
         val failed = profile("b", CombinedResponseStatus.FAILED)

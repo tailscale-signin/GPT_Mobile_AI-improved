@@ -611,7 +611,6 @@ private fun ChatScreenContent(
         emptyList()
     }
     val inspectingCombinedSource = chatRoom.conversationMode == ConversationMode.COMBINED &&
-        (inspectableProfiles.size > 1 || groupedMessages.assistantMessages.getOrNull(inspectedTurnIndex).orEmpty().any { it.isCombinedSynthesis() }) &&
         inspectableProfiles.any { it.uid == inspectedCombinedProfileUid }
     val backFade = dev.chungjungsoo.gptmobile.presentation.common.rememberBackFade()
     val onBackFromChat: () -> Unit = {
@@ -1686,13 +1685,14 @@ private fun ChatScreenContent(
                         } else {
                             false
                         }
+                        val dockProfiles = combinedVisibleTabs(frozenProfiles, combinedReady)
                         ChatStartupControlReveal(startup, slide = true) { enabled ->
                             ChatProfileDock(
                                 enabled = enabled,
-                                profileUids = if (combined) frozenProfiles.map { it.uid } else chatViewModel.enabledPlatformsInChat,
-                                combinedProfilesReady = combinedReady,
+                                profileUids = if (combined) dockProfiles.map { it.uid } else chatViewModel.enabledPlatformsInChat,
+                                combinedProfilesReady = dockProfiles.isNotEmpty(),
                                 names = enabledPlatformLookup.mapValues { it.value.name } + frozenProfiles.associate { it.uid to it.name },
-                                selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { combinedReady && inspectedCombinedTurn == dockKey } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
+                                selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { inspectedCombinedTurn == dockKey && dockProfiles.any { it.uid == inspectedCombinedProfileUid } } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
                                 pausedUids = disabledPlatformUids,
                                 generatingUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.GENERATING }.mapTo(hashSetOf()) { it.uid } else chatViewModel.enabledPlatformsInChat.filterIndexed { index, _ -> dockTurn == lastMessageIndex && loadingStates.getOrNull(index) == ChatViewModel.LoadingState.Loading }.toSet(),
                                 combined = combined,
@@ -2595,14 +2595,8 @@ internal fun ChatMessagePair(
             combinedProfiles,
             agentRunsById
         )
-    val tabProfiles = if (combinedMode) {
-        val byUid = combinedProfiles.associateBy { it.uid }
-        val failed = combinedProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid }
-        combinedProfileTabOrder(combinedProfiles.map { it.uid }, failed).mapNotNull(byUid::get)
-    } else {
-        combinedProfiles
-    }
-    val selectedProfile = combinedProfiles.firstOrNull { it.uid == selectedCombinedProfileUid }.takeIf { hasCombinedTabs && combinedTabsReady }
+    val tabProfiles = combinedVisibleTabs(combinedProfiles, combinedTabsReady)
+    val selectedProfile = tabProfiles.firstOrNull { it.uid == selectedCombinedProfileUid }
     val isSourceResponse = selectedProfile != null
     val isCombinedConversation = combinedMode && !isSourceResponse
     // Keep profile-coloured prose visible in chat; verbose match diagnostics are opt-in and debug-only.
@@ -2857,11 +2851,11 @@ internal fun ChatMessagePair(
                 modifier = Modifier
                     .fillMaxWidth()
                     .responseProfileSwipe(
-                        count = if (combinedMode) (if (combinedTabsReady) combinedProfiles.size + 1 else 1) else enabledPlatformsInChat.size,
+                        count = if (combinedMode) tabProfiles.size + 1 else enabledPlatformsInChat.size,
                         selected = if (combinedMode) tabProfiles.indexOfFirst { it.uid == selectedProfile?.uid } + 1 else displayPlatformIndex,
                         select = { next ->
                             if (combinedMode) {
-                                if (combinedTabsReady) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid)
+                                if (tabProfiles.isNotEmpty()) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid)
                             } else {
                                 onPlatformClick(messageIndex, next)
                             }
@@ -2872,6 +2866,8 @@ internal fun ChatMessagePair(
                     CombinedGenerationPreview(
                         profiles = combinedProfiles,
                         synthesizing = combinedSynthesisIndex >= 0,
+                        toolEventsByRun = toolEventsByRun,
+                        animate = debugSettings.responseAnimation,
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
                 }

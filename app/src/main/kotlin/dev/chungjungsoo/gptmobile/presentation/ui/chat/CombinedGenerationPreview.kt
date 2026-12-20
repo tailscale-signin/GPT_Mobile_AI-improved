@@ -2,21 +2,20 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
+import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
 
 internal fun combinedFailureHelp(category: String?, details: String?): String = when {
     category == "ENDPOINT_RETIRED" -> "This model is no longer available. Choose another model in the profile settings."
@@ -35,72 +34,62 @@ internal fun combinedFailureHelp(category: String?, details: String?): String = 
 internal fun CombinedGenerationPreview(
     profiles: List<CombinedResponseProfile>,
     synthesizing: Boolean,
+    toolEventsByRun: Map<String, List<ToolEvent>>,
+    animate: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val motion = rememberGitHubProgressMotion(animate && profiles.any { it.status == CombinedResponseStatus.GENERATING })
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Combined activity", style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (synthesizing) {
-                "The combined writer is organizing the available findings."
-            } else {
-                "Profiles are preparing their replies. Findings appear here as they arrive."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        val findings = remember(profiles) {
-            combinedPreviewFindings(
-                profiles.filter { it.status != CombinedResponseStatus.FAILED }.map { profile ->
-                    profile.uid to dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(profile.message?.content.orEmpty())
-                }
-            )
-        }
-        if (findings.isNotEmpty()) {
-            Text("Findings so far", style = MaterialTheme.typography.titleSmall)
-            findings.forEach { finding ->
-                key(finding.profileUid) {
-                    val name = profiles.firstOrNull { it.uid == finding.profileUid }?.name ?: "Profile"
-                    Text("$name · ${finding.text}", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
         profiles.forEach { profile ->
-            key(profile.uid) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (profile.status == CombinedResponseStatus.GENERATING) {
-                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                            }
-                            Text(profile.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            Text(
-                                when (profile.status) {
-                                    CombinedResponseStatus.GENERATING -> "Writing"
-                                    CombinedResponseStatus.PAUSED -> "Waiting"
-                                    CombinedResponseStatus.COMPLETED -> "Reply ready"
-                                    CombinedResponseStatus.FAILED -> "Couldn't respond"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            when (profile.status) {
-                                CombinedResponseStatus.FAILED -> "This profile could not provide a usable reply."
-                                CombinedResponseStatus.PAUSED -> "This profile is waiting before it can continue."
-                                CombinedResponseStatus.COMPLETED -> "Reply saved."
-                                CombinedResponseStatus.GENERATING -> "Preparing findings for the combined answer."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            val message = profile.message
+            val runId = message?.effectiveRunId()
+            key(profile.uid, runId) {
+                val timeline = message?.effectiveTimeline().orEmpty()
+                val events = runId?.let(toolEventsByRun::get).orEmpty()
+                val active = profile.status == CombinedResponseStatus.GENERATING
+                val checkpoint = remember(timeline) { universalChatLatestSummary(timeline) }
+                val summary = remember(checkpoint, message?.content, profile.status) {
+                    if (profile.status == CombinedResponseStatus.FAILED) {
+                        null
+                    } else {
+                        checkpoint?.let(::publicCheckpointLine) ?: combinedPreviewExcerpt(
+                            ConversationSubject.withoutMetadata(message?.effectiveContent().orEmpty()),
+                            streaming = active
+                        ).takeIf { it.isNotBlank() }
                     }
                 }
+                val activity = when (profile.status) {
+                    CombinedResponseStatus.GENERATING -> remember(events, timeline, summary) {
+                        generationActivityLabel(events, timeline).takeUnless { it == summary?.lineSequence()?.firstOrNull() } ?: "Working"
+                    }
+                    CombinedResponseStatus.PAUSED -> "Waiting"
+                    CombinedResponseStatus.COMPLETED -> "Reply ready"
+                    CombinedResponseStatus.FAILED -> "Couldn't respond"
+                }
+                val identity = "combined:${profile.uid}:$runId"
+                GitHubActivityPreview(
+                    raw = "${profile.name} · $activity",
+                    latest = active,
+                    motion = motion,
+                    animateEntry = animate,
+                    lineIdentity = "$identity:$activity"
+                )
+                if (summary != null) {
+                    PublicActivitySummary(
+                        text = remember(summary) { GitHubProgressPresentation.preview(summary) },
+                        animateEntry = animate && active,
+                        lineIdentity = "$identity:summary",
+                        sourceOwned = checkpoint != null && !checkpoint.modelAuthored
+                    )
+                }
             }
+        }
+        if (synthesizing) {
+            Text(
+                "Combining replies",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

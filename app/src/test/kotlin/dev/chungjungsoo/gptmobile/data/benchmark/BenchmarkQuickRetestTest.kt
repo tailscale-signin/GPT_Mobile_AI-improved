@@ -254,6 +254,23 @@ class BenchmarkQuickRetestTest {
         }
     }
 
+    @Test fun finishedQuickReceiptRequiresConsistentCanaryConfirmation() {
+        val original = source()
+        val next = current().copy(startedAt = 400)
+        val proof = retained().reuse
+        for (status in listOf("PENDING_CANARY", "SCHEMA_CANARIES_PENDING", "CANARIES_CONFIRMED", "INVALIDATED", "UNKNOWN")) {
+            for (passed in listOf(false, true)) {
+                val receipt = proof.copy(status = status, freshCanaryPassed = passed)
+                val prior = current().copy(id = "prior", finished = true, readiness = metadata().copy(reuse = receipt))
+                val confirmed = status == "CANARIES_CONFIRMED" && passed
+                assertEquals(!confirmed, prior.invalidatesRetainedSetup())
+                assertEquals(confirmed, benchmarkQuickRetestSource(listOf(original, prior), next, plan, 400) != null)
+            }
+        }
+        val pending = current().copy(readiness = metadata().copy(reuse = proof))
+        assertFalse(pending.invalidatesRetainedSetup())
+    }
+
     @Test fun unfinishedBindingCheckpointRetainsProofUntilInterruptionOrDeletion() {
         assertFalse(current().invalidatesRetainedSetup())
         assertTrue(current().copy(stoppedReason = "An unfinished setup-reuse owner was deleted.").invalidatesRetainedSetup())
@@ -689,7 +706,7 @@ class BenchmarkQuickRetestTest {
         val newer = current().copy(
             id = "scored-drift",
             finished = true,
-            readiness = metadata().copy(reuse = proof.reuse.copy(status = "CANARIES_CONFIRMED")),
+            readiness = metadata().copy(reuse = proof.reuse.copy(status = "CANARIES_CONFIRMED", freshCanaryPassed = true)),
             samples = listOf(serving(sample(plan.single()), "model-b", "route-a"))
         )
         assertTrue(proof.reuse.observedServingIdentity.isNotEmpty())
@@ -729,7 +746,7 @@ class BenchmarkQuickRetestTest {
         val original = source()
         val next = current().copy(startedAt = 500)
         val observed = benchmarkObservedSetupIdentity(listOf(serving(sample(plan.single()), "model-a", "route-a")))
-        val receipt = retained().reuse.copy(status = "CANARIES_CONFIRMED", observedServingIdentity = observed)
+        val receipt = retained().reuse.copy(status = "CANARIES_CONFIRMED", freshCanaryPassed = true, observedServingIdentity = observed)
         val previous = current().copy(
             id = "previous-quick",
             finished = true,
@@ -876,7 +893,7 @@ class BenchmarkQuickRetestTest {
     }
 
     @Test fun failedCanariesSchemaErrorsAndCancellationRevokeOriginalReuseAuthority() {
-        val run = current().copy(readiness = metadata().copy(reuse = retained().reuse.copy(status = "CANARIES_CONFIRMED")))
+        val run = current().copy(readiness = metadata().copy(reuse = retained().reuse.copy(status = "CANARIES_CONFIRMED", freshCanaryPassed = true)))
         assertFalse(run.invalidatesRetainedSetup())
         assertTrue(run.copy(canceled = true).invalidatesRetainedSetup())
         assertTrue(run.copy(stoppedReason = "Interrupted").invalidatesRetainedSetup())

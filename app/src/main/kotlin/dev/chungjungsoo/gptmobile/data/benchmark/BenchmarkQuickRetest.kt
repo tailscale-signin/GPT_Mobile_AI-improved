@@ -302,6 +302,10 @@ internal fun BenchmarkRun.invalidatesRetainedSetup(): Boolean =
         readiness?.reuse?.status == "INVALIDATED" ||
         (
             finished &&
+                readiness?.reuse?.let { it.status != "CANARIES_CONFIRMED" || !it.freshCanaryPassed } == true
+            ) ||
+        (
+            finished &&
                 mode == BenchmarkMode.STANDARD &&
                 benchmarkReadinessExecutionConflict(readiness?.probes.orEmpty().mapNotNull { it.sample } + samples)
             ) ||

@@ -27,10 +27,14 @@ internal object GitHubVerificationCatalog {
             val args = row["arguments"] as? JsonObject ?: return false
             val result = row["result"] as? JsonObject ?: return false
             return (row["tool"] as? JsonPrimitive)?.contentOrNull?.githubOperationFamily() == "github_pr" &&
-                args["action"] == JsonPrimitive("list") && args["verify_live"] == JsonPrimitive(true) &&
-                row["trusted"] == JsonPrimitive(true) && row["success"] == JsonPrimitive(true) &&
-                row["verification_eligible"] == JsonPrimitive(true) && row["immutable"] == JsonPrimitive(false) &&
-                result["complete"] == JsonPrimitive(true) && result["has_more"] == JsonPrimitive(false) &&
+                args["action"] == JsonPrimitive("list") &&
+                args["verify_live"] == JsonPrimitive(true) &&
+                row["trusted"] == JsonPrimitive(true) &&
+                row["success"] == JsonPrimitive(true) &&
+                row["verification_eligible"] == JsonPrimitive(true) &&
+                row["immutable"] == JsonPrimitive(false) &&
+                result["complete"] == JsonPrimitive(true) &&
+                result["has_more"] == JsonPrimitive(false) &&
                 (result["pull_requests"] as? JsonArray)?.isNotEmpty() == true
         }
         val scope = listOf("binding", "repository", "epoch", "tool", "arguments", "repository_role")

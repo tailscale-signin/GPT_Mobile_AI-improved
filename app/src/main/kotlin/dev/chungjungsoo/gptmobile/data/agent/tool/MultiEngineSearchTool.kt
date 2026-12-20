@@ -222,6 +222,8 @@ class MultiEngineSearchTool(
         fun recentPerformance(index: Int) = SearchRoutingPolicy.recent(foregroundHealth[healthKey(index)], clock.millis())
         fun observation(index: Int) = SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]
         fun blocked(index: Int): String? {
+            // Use the same cooldown for planning, queue admission and physical dispatch.
+            if ((blockedUntil[emptyKey(index)] ?: 0L) > clock.millis()) return "cooldown"
             val tool = selected[index]
             return SearchRoutingPolicy.blocked(
                 tool.searchPreflight?.invoke(),
@@ -477,9 +479,14 @@ class MultiEngineSearchTool(
                 result.isError -> "failed"
                 else -> searchEvidenceOutcome(result)
             }
-            if (ready.effectiveCount > 0 && outcome in setOf("authentication_failed", "rate_limited", "challenge", "cooldown")) {
+            if (ready.effectiveCount > 0 &&
+                result.dispatched &&
+                !result.sharedResult &&
+                outcome in setOf("authentication_failed", "rate_limited", "challenge", "cooldown")
+            ) {
                 val serverRetry = (providerPayload(result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
-                blockedUntil[emptyKey(index)] = maxOf(serverRetry ?: 0L, clock.millis() + if (outcome == "authentication_failed") 5 * 60_000L else 60_000L)
+                val until = maxOf(serverRetry ?: 0L, clock.millis() + if (outcome == "authentication_failed") 5 * 60_000L else 60_000L)
+                blockedUntil.merge(emptyKey(index), until) { prior, next -> maxOf(prior, next) }
             }
             if (!refill && ready.effectiveCount > 0) {
                 val key = emptyKey(index)

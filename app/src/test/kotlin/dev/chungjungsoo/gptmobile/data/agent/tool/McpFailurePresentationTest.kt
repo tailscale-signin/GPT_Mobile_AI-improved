@@ -11,6 +11,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpFailurePresentationTest {
+    @Test fun unsupportedDiscoveryAndMissingRoutesHaveDifferentRepairs() {
+        fun failure(rule: String) = mcpFailurePresentation(
+            McpProtocolConfigurationException("MCP_DISCOVERY_CONFIGURATION", "Paused", 404, rule),
+            McpConnectionHealth()
+        )
+        val method = failure("DISCOVERY_METHOD_SUPPORTED_REQUIRED")
+        assertEquals(false, method.retryable)
+        assertTrue(method.message.contains("server/discover"))
+        val route = failure("ENDPOINT_ROUTE_REQUIRED")
+        assertTrue(route.message.contains("endpoint path"))
+        assertFalse(route.message.contains("server/discover"))
+    }
+
+    @Test fun refusedConnectionIsCountedOnceEvenWhenAnotherRouteHitsTheSameCooldown() {
+        val health = dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
+        val url = "http://127.0.0.1:39875/mcp"
+        val physical = java.net.ConnectException("Connection refused")
+        assertFalse(physical.isMcpRefusalCooldown())
+        try {
+            health.recordFailure(url, physical)
+            val gate = requireNotNull(runCatching { health.requireAvailable(url) }.exceptionOrNull())
+            assertTrue(IOException("wrapped", gate).isMcpRefusalCooldown())
+        } finally {
+            health.checkAgain(url)
+        }
+    }
+
     @Test fun privacyDenialIsLocalPolicyAndCannotInheritAnEarlierTransportReceipt() {
         for (failure in listOf(
             dev.chungjungsoo.gptmobile.data.network.PrivateMetadataDenied(),

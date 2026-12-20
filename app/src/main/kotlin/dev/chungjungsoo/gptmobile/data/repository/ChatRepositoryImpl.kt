@@ -4910,6 +4910,27 @@ class ChatRepositoryImpl(
                 systemPrompt = recalled.prefix() + researchMemory.text + documentContext + baseSystemPrompt()
             )
         }
+        if (repositoryTask &&
+            input.stage == null &&
+            !synthesisRun &&
+            !localResearch &&
+            !reviewedPreparationUnavailable &&
+            chatToolConfig?.combined == null &&
+            chatToolConfig?.research?.researchToggle != true &&
+            compactPrompt == null &&
+            promptContextTokens in 1 until Int.MAX_VALUE
+        ) {
+            val mandatory = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(
+                contextTurns.filter { it.isCurrentTurn },
+                requestPlatform.systemPrompt.orEmpty(),
+                emptyList()
+            ).total
+            if (dev.chungjungsoo.gptmobile.data.context.PreparedContextBudget.needsCompactEngineeringPrompt(promptContextTokens, limits.outputTokens, mandatory)) {
+                compactGitHub = true
+                minimalGitHub = true
+                requestPlatform = platform.withSystemPrompt(systemPrompt = recalled.prefix() + researchMemory.text + documentContext + baseSystemPrompt())
+            }
+        }
         if (chatToolConfig?.intelligenceEffort != null && !repositoryTask && !synthesisRun && input.stage == null && chatToolConfig.combined == null) {
             // This is a working window. Preserve named history, attached material,
             // project rules and mandatory input even when larger than the preset.

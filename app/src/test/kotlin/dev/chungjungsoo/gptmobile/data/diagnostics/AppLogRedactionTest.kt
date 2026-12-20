@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppLogRedactionTest {
+    @Test fun vendorSettingsWarningKeepsItsOwnOriginWithoutHidingCrashes() {
+        assertEquals("AndroidVendorSettings", androidDiagnosticSource("E/System (42): Settings key: <asus_leak_detect_proj> is not readable"))
+        assertEquals("Android", androidDiagnosticSource("E/AndroidRuntime: FATAL EXCEPTION: main"))
+        assertEquals("Android", androidDiagnosticSource("E/System (42): Settings key: <other> is not readable"))
+    }
+
     @Test fun exactJsonHeaderKeysAreRedactedWithoutConsumingTimingSiblings() {
         val raw = """{"cookie":"session=private; quoted=\"private\"","Authorization":"Bearer private","api_key":"private","traceCookie":12,"durationNs":775090000}"""
         val safe = redactLogMessage(raw)

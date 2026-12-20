@@ -7,6 +7,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubContinuationRequestScopeTest {
+    @Test fun repeatedLongRequestsUseOneCopyButChangedRestrictionsStayVerbatim() {
+        val task = "Inspect the retained data. ".repeat(1000) + "Do not write."
+        val same = GitHubExecutionContinuation.continuationScope(task, task)
+        assertTrue(same.indexOf(task) == same.lastIndexOf(task) && task in same)
+        val latest = "$task\nOnly PR 2651."
+        val changed = GitHubExecutionContinuation.continuationScope(task, latest)
+        assertTrue(changed.contains("Accepted task and constraints:\n$task\nNewest user instruction:\n$latest\n"))
+    }
+
     private val report = """
         Review the following implementation report and recommend changes.
         ## Implementation update

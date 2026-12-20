@@ -125,7 +125,11 @@ internal fun mcpFailurePresentation(error: Throwable, health: McpConnectionHealt
         "AUTHENTICATION_REQUIRED" -> "Authentication is required. Update this server's credentials or sign in again, then reconnect. Automatic discovery is paused."
         "TLS_FAILURE" -> "The secure connection to the MCP server failed. Check its certificate and TLS configuration, then reconnect. Automatic discovery is paused."
         "DNS_FAILURE" -> "This MCP server's hostname could not be resolved. Check its configured address, DNS and VPN connection, then retry. Other connections and the saved catalogue remain available."
-        "PROTOCOL_CONFIGURATION" -> "The MCP server's protocol response is invalid or unsupported. Check the server or bridge configuration, then reconnect. Automatic discovery is paused."
+        "PROTOCOL_CONFIGURATION" -> when (protocolFailure?.validationRule ?: observedFailure?.lastValidationRule) {
+            "DISCOVERY_METHOD_SUPPORTED_REQUIRED" -> "The endpoint rejected server/discover. Check the MCP bridge version and its Streamable HTTP route. Reconnect after correcting the configuration. Automatic discovery is paused."
+            "ENDPOINT_ROUTE_REQUIRED" -> "The MCP route was not found. Check the complete endpoint path on the server, then reconnect. Automatic discovery is paused."
+            else -> "The MCP server's protocol response is invalid or unsupported. Check the server or bridge configuration, then reconnect. Automatic discovery is paused."
+        }
         "ENDPOINT_CONFIGURATION" -> "The MCP endpoint path or server configuration is invalid. Check the configured URL and running service, then reconnect. Automatic discovery is paused."
         "LOCAL_VALIDATION" -> when (localFailure?.validationRule ?: observedFailure?.lastValidationRule) {
             "CREDENTIAL_REFRESH_REQUIRED" -> "Reconnect this saved connection to renew its OAuth access token, then start a new audit."

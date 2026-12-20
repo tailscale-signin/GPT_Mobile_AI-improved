@@ -64,6 +64,15 @@ internal object GitHubReviewSourceQueue {
     private val source = Regex("(?i)\\.(?:kt|kts|java|py|js|jsx|ts|tsx|go|rs|c|cc|cpp|h|swift|m|mm|rb|php|sh|sql)$")
     private val test = Regex("(?i)(?:^|/)(?:tests?|androidTest|testFixtures)(?:/|$)|(?:Test|Tests|Spec)\\.[a-z]+$|(?:^|/)test_[^/]+\\.[a-z]+$")
     private val hunk = Regex("(?m)^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@")
+    /** A located production change is more useful than an unrelated file header. */
+    internal fun reviewLocationPriority(row: JsonObject): Int {
+        val path = row.text("filename")
+        if (!source.containsMatchIn(path) || test.containsMatchIn(path)) return 0
+        val located = hunk.containsMatchIn(row.text("patch").ifEmpty { row.text("hunk_headers") })
+        val application = path.startsWith("app/src/main/") || path.startsWith("src/main/")
+        return (if (located) 6 else 0) + (if (application) 3 else 0)
+    }
+
     data class Work(val recipes: List<JsonObject>, val checkpoint: JsonObject)
     private data class Window(val revision: String, val path: String, val start: Int, val lines: Int, val selection: String)
 
@@ -139,6 +148,7 @@ internal object GitHubReviewSourceQueue {
             val path = row.text("filename")
             (if (task.contains(path) || task.contains(path.substringAfterLast('/'))) 32 else 0) +
                 (if (audit && (path.contains("/github/", true) || path.contains("/diagnostics/", true))) 16 else 0) +
+                (if (audit) reviewLocationPriority(row) else 0) +
                 (if (integrationReview && (path.contains("github", true) || path.contains("gateway", true))) 8 else 0) +
                 (if (source.containsMatchIn(path)) 4 else 0) + (if (test.containsMatchIn(path)) 0 else 2) +
                 GitHubContextTerms.terms(path.substringAfterLast('/'), 32).count { it in taskTerms }.coerceAtMost(4) * 3 +
@@ -151,7 +161,8 @@ internal object GitHubReviewSourceQueue {
             // A small paired sample is preferable to exhausting a large inventory
             // without ever reading code. Do not sample non-source inventory rows.
             val candidates = ranked.filter { source.containsMatchIn(it.text("filename")) }
-            listOfNotNull(candidates.firstOrNull { it.text("status") == "modified" } ?: candidates.firstOrNull())
+            val named = candidates.firstOrNull { it.text("filename") in explicitPaths }
+            listOfNotNull(named ?: candidates.firstOrNull { it.text("status") == "modified" } ?: candidates.firstOrNull())
         } else {
             val targets = ranked.filter { source.containsMatchIn(it.text("filename")) && !test.containsMatchIn(it.text("filename")) }.take(2)
             val related = targets.flatMap { row -> GitHubSearchContext.related(row.text("filename"), ranked.map { it.text("filename") }).map { (it as JsonPrimitive).content } }.toSet()

@@ -2,6 +2,14 @@ package dev.chungjungsoo.gptmobile.data.context
 
 /** Optional repository context never displaces admitted user input or tool evidence. */
 internal object PreparedContextBudget {
+    /** Reserve a result and the next tool turn before adding optional engineering instructions. */
+    fun needsCompactEngineeringPrompt(context: Int, output: Int, mandatory: Int): Boolean {
+        if (context !in 1 until Int.MAX_VALUE || mandatory < 0) return false
+        val reply = output.takeIf { it > 0 } ?: minOf(4096, context / 4)
+        val available = RequestAdmission.maximumEstimatedPrompt(context.toLong() - reply)
+        return mandatory.toLong() + 2L * ReplayAllowance.MINIMUM_GITHUB_CYCLE_REPLAY > available
+    }
+
     data class RepositorySections(val memory: String, val source: String, val text: String) {
         /** Recount exactly once without optional memory. No new lookup or truncated source. */
         suspend fun admit(tryPlan: suspend (String) -> Boolean): Boolean {

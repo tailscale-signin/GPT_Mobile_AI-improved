@@ -595,6 +595,12 @@ class McpClientManager internal constructor(
             }
             if (error is McpBackoffException) throw error
             if (error is McpCatalogInvalidatedException) throw error
+            // A shared TCP cooldown is a local refusal to dispatch. Counting it again
+            // here would extend the per-connection breaker without contacting the server.
+            if (!observation.responseObserved && error.isMcpRefusalCooldown()) {
+                healthOrder.publish(observation) { retained?.restore(config.connectionUid) }
+                throw error
+            }
             // The remembered endpoint gate is not a new HTTP exchange or observation.
             if (error is McpEndpointConfigurationException && error.httpStatus == null) throw error
             if (error is McpProtocolConfigurationException) {
@@ -1477,6 +1483,10 @@ internal fun mcpConnectFailureReportCode(error: Throwable): String =
 
 internal fun Throwable.isMcpUnauthorized(): Boolean = generateSequence(this) { it.cause?.takeUnless { cause -> cause === it } }.take(8)
     .any { error -> error is McpAuthenticationRequiredException || error is McpDiscoveryOAuthRefreshException || (error is StreamableHttpError && error.code in setOf(401, 403)) || (error is ModernMcpError && error.status in setOf(401, 403)) }
+
+internal fun Throwable.isMcpRefusalCooldown(): Boolean = generateSequence(this) { it.cause?.takeUnless { cause -> cause === it } }.take(8)
+    .filterIsInstance<dev.chungjungsoo.gptmobile.data.network.LocalServiceUnavailableException>()
+    .any { it.cooldown != null && it.health == dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.CONNECTION_REFUSED }
 
 /** Only replay discovery/resource reads after a dropped connection, never tools/call. */
 internal fun Throwable.isMcpInterruptedRead(): Boolean = generateSequence(this) { it.cause?.takeUnless { cause -> cause === it } }.take(8)

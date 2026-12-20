@@ -716,6 +716,9 @@ class ReadUrlTool(
             executionReceipt = JsonObject(
                 result.executionReceipt.orEmpty() + buildMap {
                     put("source_availability_observation", JsonPrimitive(observation))
+                    put("request_replay_allowed", JsonPrimitive(false))
+                    put("recovery_action", JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"))
+                    if (observation == "TIMEOUT_COOLDOWN") put("original_error_code", JsonPrimitive("TIMEOUT"))
                     // This is the observed source status, not a claim that another request occurred.
                     status?.let { put("sourceHttpStatus", JsonPrimitive(it)) }
                 }

@@ -12,6 +12,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreparedContextBudgetTest {
+    @Test fun engineeringPromptShrinksBeforeTheNextTurnExhaustsTheWindow() {
+        assertTrue(PreparedContextBudget.needsCompactEngineeringPrompt(4096, 768, 4227))
+        assertTrue(PreparedContextBudget.needsCompactEngineeringPrompt(8273, 768, 6146))
+        assertFalse(PreparedContextBudget.needsCompactEngineeringPrompt(49152, 768, 6146))
+        assertFalse(PreparedContextBudget.needsCompactEngineeringPrompt(Int.MAX_VALUE, 768, 4227))
+    }
+
     private val read = AgentToolDefinition("read_recovery_context", "Read retained task evidence", buildJsonObject {})
     private fun turn(user: String, answer: String? = null, current: Boolean = false) =
         ConversationTurn(MessageV2(content = user, platformType = null), answer?.let { MessageV2(content = it, platformType = null) }, current)

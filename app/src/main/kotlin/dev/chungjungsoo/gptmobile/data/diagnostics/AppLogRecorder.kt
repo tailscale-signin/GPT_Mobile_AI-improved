@@ -276,7 +276,7 @@ object AppLogRecorder {
                         val line = stream.readLine() ?: break
                         if (isKnownAndroidDiagnosticNoise(line)) continue
                         val level = line.firstOrNull()?.toString()?.takeIf { it in setOf("V", "D", "I", "W", "E", "F") } ?: "I"
-                        record("Android", line, level)
+                        record(androidDiagnosticSource(line), line, level)
                     }
                 }
                 if (mutableEnabled.value) mutableError.value = "Android log stream ended. App event tracking continues; toggle tracking to reconnect."
@@ -825,6 +825,14 @@ object AppLogRecorder {
         BoundedDiagnosticLogStore(folder, "current.log", "previous.log", DiagnosticLogFiles.RECENT_FILE_BYTES)
             .append(line, durable)
     }
+}
+
+/** Keep system warnings available for diagnosis without attributing them to app logic. */
+internal fun androidDiagnosticSource(line: String): String = when {
+    line.startsWith("E/System") && line.contains("Settings key: <asus_leak_detect_proj> is not readable") -> "AndroidVendorSettings"
+    line.startsWith("W/libc") && line.contains("Access denied finding property \"ro.hardware.chipname\"") -> "AndroidVendorProperty"
+    line.startsWith("W/native") && line.contains("inference_feedback_manager.cc:") -> "AndroidInferenceFeedback"
+    else -> "Android"
 }
 
 internal fun isKnownAndroidDiagnosticNoise(line: String): Boolean {

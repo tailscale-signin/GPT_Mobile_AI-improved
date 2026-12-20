@@ -659,6 +659,9 @@ class ReadUrlToolTest {
         assertFalse(repeated.dispatched)
         assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("requestSent"))
         assertEquals(JsonPrimitive("TIMEOUT_COOLDOWN"), repeated.executionReceipt?.get("source_availability_observation"))
+        assertEquals(JsonPrimitive("TIMEOUT"), repeated.executionReceipt?.get("original_error_code"))
+        assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("request_replay_allowed"))
+        assertTrue(SearchFailureRecovery.blocked(repeated))
         assertEquals(0, policy.usedPages)
         assertEquals(1, requests)
     }

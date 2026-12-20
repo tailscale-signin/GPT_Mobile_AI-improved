@@ -12,6 +12,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReviewWavePlanningTest {
+    @Test fun interactionReviewPrefersLocatedProductionChangesOverBareHeaders() {
+        fun score(path: String, headers: String = "") = GitHubReviewSourceQueue.reviewLocationPriority(
+            buildJsonObject {
+                put("filename", path)
+                put("hunk_headers", headers)
+            }
+        )
+        val changed = "@@ -230,7 +233,8 @@"
+        assertTrue(score("app/src/main/Policy.kt", changed) > score("app/src/main/Policy.kt"))
+        assertTrue(score("app/src/main/Policy.kt") > score("scripts/check.py"))
+        assertEquals(0, score("app/src/test/PolicyTest.kt", changed))
+        assertEquals(0, score("inventory.json", changed))
+    }
+
     private val head = "a".repeat(40)
     private val base = "b".repeat(40)
     private val task = "Review this branch.\nBaseline: $base"

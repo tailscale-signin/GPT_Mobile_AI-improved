@@ -501,6 +501,23 @@ class AgentPersistenceDaoInstrumentedTest {
     }
 
     @Test
+    fun startupRestoresOnlyBlankInterruptedDirectRepliesOnce() = runBlocking {
+        val first = persistTurn(newChat(), "Question", "interrupted", 100L)
+        val second = persistTurn(newChat(), "Second", "partial", 110L)
+        val dao = database.agentPersistenceDao()
+        database.agentRunDao().updateStatus("partial", AgentRunStatus.RUNNING, 112L, null, null)
+        assertTrue(dao.checkpointRunningMessage(second.assistantMessages.single().copy(content = "Retained")))
+        database.agentRunDao().interruptActiveRuns(120L)
+        assertEquals(listOf("interrupted"), dao.blankInterruptedReplies())
+        assertTrue(dao.restoreInterruptedReply("interrupted"))
+        assertFalse(dao.restoreInterruptedReply("interrupted"))
+        assertFalse(dao.restoreInterruptedReply("partial"))
+        assertTrue(dao.recoveryMessage(first.assistantMessages.single().id)?.content.orEmpty().contains("interrupted"))
+        assertEquals("Retained", dao.recoveryMessage(second.assistantMessages.single().id)?.content)
+        assertEquals(AgentRunStatus.INTERRUPTED, dao.recoveryRun("interrupted")?.status)
+    }
+
+    @Test
     fun finalAnswerCommit_rollsBackAnswerWhenTerminalStatusWriteFails() = runBlocking {
         val persisted = persistTurn(newChat(), "Question", "run-1", 100L)
         val dao = database.agentPersistenceDao()

@@ -567,6 +567,41 @@ interface AgentPersistenceDao :
     )
     suspend fun cancelInterruptedToolEvents(completedAt: Long)
 
+    @Query(
+        """SELECT r.run_id FROM agent_runs r JOIN messages_v2 m ON m.message_id = r.assistant_message_id
+            WHERE r.status = 'INTERRUPTED' AND r.gateway_job_id IS NULL AND r.display_role = 'DIRECT_REPLY'
+            AND r.synthesis_key IS NULL AND r.synthesis_snapshot IS NULL AND m.content = ''
+            AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence
+            AND m.chat_id = r.chat_id AND m.platform_type IS NOT NULL AND m.combined_manifest IS NULL"""
+    )
+    suspend fun blankInterruptedReplies(): List<String>
+
+    /** Startup may have stopped between marking a run interrupted and saving its public summary. */
+    @Transaction
+    suspend fun restoreInterruptedReply(runId: String): Boolean {
+        val run = rawRecoveryRun(runId) ?: return false
+        if (run.status != "INTERRUPTED" ||
+            run.displayRole != "DIRECT_REPLY" ||
+            run.gatewayJobId != null ||
+            run.synthesisKey != null ||
+            run.synthesisSnapshot != null
+        ) return false
+        val message = rawRecoveryMessage(run.assistantMessageId) ?: return false
+        if (message.currentRunId != runId ||
+            message.chatId != run.chatId ||
+            message.ownershipFence != run.ownershipFence ||
+            message.platformType == null ||
+            message.content.isNotEmpty() ||
+            message.combinedManifest != null ||
+            message.combinedSources.isNotEmpty() ||
+            message.timeline.any { it.type == AssistantTimelineItemType.TEXT && it.content.isNotBlank() } ||
+            getChatRoom(run.chatId)?.isArchived != false
+        ) return false
+        val report = dev.chungjungsoo.gptmobile.data.agent.interruptedConversationReport(message.timeline)
+        rawUpdateMessage(message.copy(content = report, timeline = message.timeline.appendChronologicalText(report)).withPersistedAnswerDelivery(runId, "INTERRUPTED"))
+        return true
+    }
+
     @Query("SELECT * FROM combined_delivery_checkpoints WHERE runId = :runId AND revisionId = :revisionId")
     suspend fun rawCombinedDeliveryCheckpoint(runId: String, revisionId: String): dev.chungjungsoo.gptmobile.data.database.entity.CombinedDeliveryCheckpoint?
 

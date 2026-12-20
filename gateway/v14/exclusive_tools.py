@@ -233,6 +233,10 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                     web_request = tool_request(name, args)
                     web_request.setdefault('options', {})['level'] = contract['level']
                     acquiring = name in ('web_read', 'web_crawl', 'web_extract', 'web_research') and not args.get('jobId')
+                    if name == 'web_search':
+                        if requests_left <= 0:
+                            raise WebError('WEB_BUDGET_EXHAUSTED')
+                        web_request['options']['maxPhysicalRequests'] = requests_left
                     if acquiring:
                         if min(sources_left, pages_left, requests_left, bytes_left) <= 0:
                             raise WebError('WEB_BUDGET_EXHAUSTED')
@@ -252,6 +256,8 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                     receipt['source_count'] = len({p['evidenceId'] for p in result.get('results', [])
                                                    if isinstance(p, dict) and p.get('evidenceId') and p.get('text')
                                                    and not p.get('duplicateOf') and not p.get('nearDuplicateOf')})
+                    if name == 'web_search':
+                        requests_left -= max(result.get('physicalRequests', 0), 1)
                     if acquiring:
                         sources_left -= receipt['source_count']
                         pages_left -= max(len(result.get('results', [])), result.get('attemptedPages', 0), 1)
@@ -264,6 +270,7 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                         result['limitation'] = 'No usable page was retrieved. Explain the limitation. Do not claim a successful read.'
                     result = model_result(result)
                 except WebError as error:
+                    requests_left -= getattr(error, 'physical_requests', 0)
                     receipt.update(web_state='failed', source_count=0)
                     result = {'error': {'code': error.code, 'retryable': error.retryable}}
             else:

@@ -25,10 +25,16 @@ internal class GatewayResearchReader(
         val acquisition = context[ResearchAcquisitionContext]
         val ledger = acquisition?.budget?.ledger
         // Document cursors, domain restrictions and custom policy readers need the native adapter.
-        if (acquisition == null || ledger == null || context[CrawlerAcquisitionOnly] == null || context[CrawlerRequestPolicy] != null ||
-            arguments.keys.any { it !in setOf("url", "includeLinks") } || arguments["includeLinks"] != JsonPrimitive(true) ||
+        if (acquisition == null ||
+            ledger == null ||
+            context[CrawlerAcquisitionOnly] == null ||
+            context[CrawlerRequestPolicy] != null ||
+            arguments.keys.any { it !in setOf("url", "includeLinks") } ||
+            arguments["includeLinks"] != JsonPrimitive(true) ||
             !researchCaptureCachingAllowed()
-        ) return local.execute(callId, arguments)
+        ) {
+            return local.execute(callId, arguments)
+        }
         val url = CrawlPolicy.url(arguments.crawlString("url"))
         CrawlerOriginCooldown.requireAvailable(url)
         val remote = controller.session() ?: return local.execute(callId, arguments)
@@ -36,7 +42,11 @@ internal class GatewayResearchReader(
         val plan = controller.plan.bounded(1, 0).copy(requests = 4, seconds = 12, bytes = 2 * 1024 * 1024)
         val request = plan.request(id, listOf(url), "", searchAllowed = false, background = false)
         fun failure(code: String, message: String, dispatched: Boolean) = AgentToolResult(
-            callId, ToolResultContent.Text(message), true, errorCode = code, dispatched = dispatched
+            callId,
+            ToolResultContent.Text(message),
+            true,
+            errorCode = code,
+            dispatched = dispatched
         )
         return withResearchAcquisitionPermit(url) {
             controller.requireAllowed()
@@ -72,9 +82,13 @@ internal class GatewayResearchReader(
                     "reader" to JsonPrimitive(page.engine)
                 )
                 val full = ToolResultContent.Json(JsonObject(document.toJson() + provenance))
-                val excerpt = if (page.content.length <= 2400) full else ToolResultContent.Json(
-                    JsonObject(document.copy(content = page.content.take(2400).dropLastWhile { it.isHighSurrogate() }, truncated = true, status = "partially_read").toJson() + provenance)
-                )
+                val excerpt = if (page.content.length <= 2400) {
+                    full
+                } else {
+                    ToolResultContent.Json(
+                        JsonObject(document.copy(content = page.content.take(2400).dropLastWhile { it.isHighSurrogate() }, truncated = true, status = "partially_read").toJson() + provenance)
+                    )
+                }
                 AgentToolResult(callId, excerpt, false, retainedContent = full, sharedResult = row["cacheHit"] == JsonPrimitive(true), dispatched = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled

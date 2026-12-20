@@ -162,3 +162,32 @@ browser sandbox qualification or Android device behavior.
 The Docker worker profiles, external readers and search providers require
 separate qualification. Existing configured MCP search and Android reader
 connections remain subject to their current permissions.
+
+## Managed reader setup and lifecycle
+
+Use the Windows AI center to prepare each optional Docker reader once. See
+[crawler worker settings](crawler_worker/NOTICE.md) for the pinned dependencies,
+commands and isolation requirements. An unprepared or unhealthy reader leaves
+the built-in reader available. A URL never triggers an image download.
+
+Use WEB_INTELLIGENCE_SEARXNG with a loopback base such as
+`http://127.0.0.1:8787` for a local JSON-enabled search service. The Gateway
+only searches through configured providers. The searchConfigured flag is a
+configuration hint. Each tool binding is checked again before use.
+
+Optional offline services require explicit operator configuration. Only use
+these services in an isolated environment without outbound access, proxies or
+credentials. WEB_INTELLIGENCE_LOCAL_ADAPTERS accepts a JSON object such as
+`{"egress":"isolated-local-only-v1","jina":8081,"firecrawl":3002,"scrapegraph":8766}`.
+Omit unused keys. Jina Reader receives inert HTML by POST and self-hosted
+Firecrawl receives an HTML file at /v2/parse. No fetch-by-URL fallback is made.
+For local field extraction, follow the isolated Ollama setup described in
+[v14/web_local_adapters.py](v14/web_local_adapters.py). A field must have a
+matching passage. The separate hosted reader remains opt-in and metered.
+
+New managed records expire seven days after creation. Set options.temporary
+to true for one-hour records without the capture cache. Expired records are
+unavailable on read, and subsequent writes remove them in bounded batches.
+An opaque operation marker remains for seven more days to prevent a stale
+retry from initiating new network requests. Saving to the Android Research
+library creates a separate copy under the user's control.

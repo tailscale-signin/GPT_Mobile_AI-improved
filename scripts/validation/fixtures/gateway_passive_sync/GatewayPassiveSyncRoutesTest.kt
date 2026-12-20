@@ -154,7 +154,7 @@ class GatewayPassiveSyncRoutesTest {
         val coordinator = AgentRunCoordinator()
         val chat = ChatRepository().apply { recoverable = listOf(AgentRun()) }
         val engineering = GatewayEngineeringRepository()
-        val monitor = GatewayNetworkRecoveryMonitor(android, coordinator, chat, settings, ResearchArchiveRepository(), service, engineering)
+        val monitor = GatewayNetworkRecoveryMonitor(android, coordinator, chat, settings, ResearchArchiveRepository(), service, engineering) { error("Passive recovery cannot request owner controls") }
         try {
             monitor.start()
             withTimeout(2_000) { while (coordinator.recoveries.get() == 0 || engineering.observations.get() == 0 || AppLogRecorder.events.none { "RESOURCE_DEFERRAL" in it }) delay(5) }
@@ -178,7 +178,7 @@ class GatewayPassiveSyncRoutesTest {
         val network = requireNotNull(android.connectivity)
         network.activeNetwork = null
         val engineering = GatewayEngineeringRepository()
-        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering)
+        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering) { error("Passive recovery cannot request owner controls") }
         try {
             monitor.start()
             withTimeout(2_000) { while (engineering.restorations.get() == 0) delay(5) }
@@ -197,7 +197,7 @@ class GatewayPassiveSyncRoutesTest {
 
     @Test fun aNewAcceptedEngineeringObservationWakesAnUnchangedNetwork() = runBlocking {
         val engineering = GatewayEngineeringRepository().apply { observation = GatewayObservationPolicy.Observation(GatewayObservationPolicy.Status.IDLE, 60_000) }
-        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering)
+        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering) { error("Passive recovery cannot request owner controls") }
         try {
             monitor.start()
             withTimeout(2_000) { while (engineering.observations.get() == 0) delay(5) }
@@ -215,7 +215,7 @@ class GatewayPassiveSyncRoutesTest {
         val network = requireNotNull(android.connectivity)
         network.activeNetwork = null
         val engineering = GatewayEngineeringRepository()
-        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering)
+        val monitor = GatewayNetworkRecoveryMonitor(android, AgentRunCoordinator(), ChatRepository(), settings, ResearchArchiveRepository(), service, engineering) { error("Passive recovery cannot request owner controls") }
         try {
             monitor.start()
             withTimeout(2_000) { while (engineering.restorations.get() == 0) delay(5) }

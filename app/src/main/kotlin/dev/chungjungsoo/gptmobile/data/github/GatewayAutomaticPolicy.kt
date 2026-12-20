@@ -30,14 +30,20 @@ internal suspend fun SettingRepository.forgetVerifiedGateway(profile: PlatformV2
 
 /** The owner's route proof is separate from tool grants and only applies to new work. */
 internal fun AppFeatureSettings.verifiedAutomaticGateway(profile: PlatformV2, gatewayId: String?, principalId: String?): Boolean =
-    gatewayAutomatic && GatewayChatProfilePolicy.supportsConnection(profile) &&
-        !gatewayId.isNullOrBlank() && !principalId.isNullOrBlank() && canRememberGatewayOwner(profile.apiUrl, principalId) &&
+    gatewayAutomatic &&
+        GatewayChatProfilePolicy.supportsConnection(profile) &&
+        !gatewayId.isNullOrBlank() &&
+        !principalId.isNullOrBlank() &&
+        canRememberGatewayOwner(profile.apiUrl, principalId) &&
         gatewayVerifiedConnections[profile.connectionKey] == gatewayIdentityKey(gatewayId, principalId)
 
 internal fun AppFeatureSettings.automaticChatCandidate(profile: PlatformV2): Boolean =
-    gatewayAutomatic && profile.connectionKey in gatewayVerifiedConnections &&
-        GatewayChatProfilePolicy.configured(profile) && GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile) &&
-        !profile.disableAllTools && !profile.disableRemoteTools &&
+    gatewayAutomatic &&
+        profile.connectionKey in gatewayVerifiedConnections &&
+        GatewayChatProfilePolicy.configured(profile) &&
+        GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile) &&
+        !profile.disableAllTools &&
+        !profile.disableRemoteTools &&
         profile.connectionKey !in gatewayExclusiveConnections
 
 /** A failed identity check on a remembered PC must never send the draft to a different owner. */
@@ -46,6 +52,7 @@ internal fun AppFeatureSettings.automaticChatAvailable(profile: PlatformV2, live
     check(live != null && verifiedAutomaticGateway(profile, live.gatewayId, live.principalId)) {
         "The saved Gateway owner could not be verified. Check the connection in Settings. Your draft is kept."
     }
-    return live.supportsFeature("automatic_gateway_v1") && live.supportsFeature("conversation_sync_v1") &&
+    return live.supportsFeature("automatic_gateway_v1") &&
+        live.supportsFeature("conversation_sync_v1") &&
         live.supportsContract("exclusiveTools", GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)
 }

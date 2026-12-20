@@ -111,7 +111,8 @@ class GatewayCrawlTest {
                     }
                 }
             }
-            val control = GatewayCrawlController(store, scope, limits, false, { true }) { session }
+            val transitions = mutableListOf<String>()
+            val control = GatewayCrawlController(store, scope, limits, false, { true }, { transitions.add(it.state) }) { session }
             val args = buildJsonObject { put("url", url) }
             val lost = requireNotNull(control.start(args, "one", true) {})
             assertEquals("INTERRUPTED", lost.state)
@@ -144,6 +145,7 @@ class GatewayCrawlTest {
             assertEquals(8, result.crawlInt("endCodePoint"))
             assertTrue(evidence.execute("split", JsonObject(range + ("end" to JsonPrimitive(8)))).isError)
             assertEquals(3, actions.size)
+            assertEquals(listOf("RUNNING", "COMPLETED"), transitions)
         } finally {
             dir.deleteRecursively()
         }

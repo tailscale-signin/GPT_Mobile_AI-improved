@@ -19,7 +19,8 @@ from v14.validation_host import command, environment
 
 RECIPES = Path(__file__).resolve().parent.parent / 'crawler_worker'
 FILES = ('Dockerfile', 'worker.py', 'article.cjs', 'package.json',
-         'core.in', 'browser.in', 'documents.in', 'NOTICE.md')
+         'core.in', 'browser.in', 'documents.in', 'NOTICE.md',
+         'core.lock', 'browser.lock', 'documents.lock', 'package-lock.json')
 PROFILES = {
     'core': ('scrapy', 'trafilatura', 'scrapling', 'readability', 'crawl4ai'),
     'browser': ('crawlee', 'playwright'),

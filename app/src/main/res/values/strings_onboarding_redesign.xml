@@ -15,7 +15,7 @@
     <string name="onboarding_phone_title">On your phone</string>
     <string name="onboarding_phone_description">Explore models matched to your device.</string>
     <string name="onboarding_gateway_title">Your Windows PC</string>
-    <string name="onboarding_gateway_description">Connect to your Gateway by its address.</string>
+    <string name="onboarding_gateway_description">Find your PC on private Wi-Fi and reconnect automatically after approval.</string>
     <string name="onboarding_appearance_title">Make it yours</string>
     <string name="onboarding_appearance_description">Choose a comfortable look. Change it any time.</string>
     <string name="onboarding_choose_appearance">Choose appearance</string>

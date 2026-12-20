@@ -1922,14 +1922,27 @@ class ChatViewModel @Inject constructor(
                             val preferences = settingRepository.getFeatureSettings()
                             val tools = _chatToolConfig.value
                             val profile = profiles.singleOrNull()
-                            if (profile != null && preferences.automaticChatCandidate(profile) &&
-                                !privateChat && !room.isTemporary && room.conversationMode == ConversationMode.STANDARD &&
-                                attachments.isEmpty() && attempt.voiceResponsePolicy == null && tools.voiceResponsePolicy == null &&
-                                !tools.allToolsDisabled && tools.github == null && tools.combined == null && tools.research?.researchToggle != true &&
-                                pendingGatewayHandoff == null && !isGenerationBusy() && _pendingPrompts.value.isEmpty() &&
-                                room.id !in preferences.conversationGateway && room.id !in preferences.researchChatIds &&
-                                room.id !in preferences.conversationGitHub && room.id !in preferences.gatewayExclusiveChats &&
-                                durablePromptQueue != null && database?.agentPersistenceDao()?.hasAcceptedChatMessages(room.id) == false
+                            if (profile != null &&
+                                preferences.automaticChatCandidate(profile) &&
+                                !privateChat &&
+                                !room.isTemporary &&
+                                room.conversationMode == ConversationMode.STANDARD &&
+                                attachments.isEmpty() &&
+                                attempt.voiceResponsePolicy == null &&
+                                tools.voiceResponsePolicy == null &&
+                                !tools.allToolsDisabled &&
+                                tools.github == null &&
+                                tools.combined == null &&
+                                tools.research?.researchToggle != true &&
+                                pendingGatewayHandoff == null &&
+                                !isGenerationBusy() &&
+                                _pendingPrompts.value.isEmpty() &&
+                                room.id !in preferences.conversationGateway &&
+                                room.id !in preferences.researchChatIds &&
+                                room.id !in preferences.conversationGitHub &&
+                                room.id !in preferences.gatewayExclusiveChats &&
+                                durablePromptQueue != null &&
+                                database?.agentPersistenceDao()?.hasAcceptedChatMessages(room.id) == false
                             ) {
                                 val live = automaticGatewayApi?.getCapabilities(profile.engineeringConfig(), forceRefresh = true)
                                 if (preferences.automaticChatAvailable(profile, live)) {

@@ -134,19 +134,21 @@ internal class MultiCrawlerTool(
             val reuse = created?.reuse ?: if (action == "resume" && terminal(job)) "EXPLICIT_HISTORY" else null
             val state = if (job.gateway != null) {
                 managed ?: requireNotNull(gateway) { "Restore the original Gateway to manage this job." }.action(job, action)
-            } else when (action) {
-                "fetch", "start", "resume" -> {
-                    check(budgetBound) { "Crawler readers require the shared execution budget" }
-                    requireCurrentPolicy(job)
-                    workStarted = reuse == null
-                    if (reuse != null) job else run(job, callId)
+            } else {
+                when (action) {
+                    "fetch", "start", "resume" -> {
+                        check(budgetBound) { "Crawler readers require the shared execution budget" }
+                        requireCurrentPolicy(job)
+                        workStarted = reuse == null
+                        if (reuse != null) job else run(job, callId)
+                    }
+                    "pause" -> pause(store, job.id)
+                    "cancel" -> {
+                        cancel(store, job.id)
+                    }
+                    "status", "results" -> job.copy(state = if (job.state == "RUNNING" && job.id !in active) "PAUSED" else job.state)
+                    else -> error("Unsupported crawler action")
                 }
-                "pause" -> pause(store, job.id)
-                "cancel" -> {
-                    cancel(store, job.id)
-                }
-                "status", "results" -> job.copy(state = if (job.state == "RUNNING" && job.id !in active) "PAUSED" else job.state)
-                else -> error("Unsupported crawler action")
             }
             val cursor = (arguments["cursor"] as? JsonPrimitive)?.intOrNull ?: 0
             require(cursor in 0..state.pageIds.size) { "Invalid results cursor" }

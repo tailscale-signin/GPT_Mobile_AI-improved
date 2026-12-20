@@ -57,7 +57,7 @@ def main():
     owners = [
         'agent/provider/ProviderCredentialRotation', 'network/ProviderRouteTelemetry', 'readiness/ConfiguredInferenceRoute', 'readiness/ReadinessInvalidation', 'privacy/ConversationPrivacyContext',
         'network/ProviderRouteHealth', 'readiness/ReadinessHints', 'readiness/ReadinessSettings', 'agent/provider/OpenAiPromptCache',
-        'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
+        'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'queue/GatewayQueuedSelection', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
         'agent/provider/OpenRouterTurnReasoning', 'agent/provider/OpenRouterTurnRouting', 'agent/provider/IntelligenceAdvisorySchema', 'agent/provider/ProviderResponseFormatPolicy', 'agent/provider/GeminiAdaptiveEffort',
@@ -93,7 +93,8 @@ def main():
         'GatewayExclusiveConnectionKey.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.research.researchHash\n' +
             declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal fun gatewayExclusiveConnectionKey(', '\n\n'),
         'ResponseDetail.kt': header('agent') + declaration('agent/ResponseDetail.kt', '@Serializable\nenum class ResponseDetail {', '\n\n    fun instruction(') + '\n}\n',
-        'GatewayExclusiveTurn.kt': header('network.gateway') + declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal class GatewayExclusiveTurn(', '\n/** A successful HTTP response'),
+        'GatewayExclusiveTurn.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection\n' +
+            declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal class GatewayExclusiveTurn(', '\n\n'),
         'GatewayAvailabilityModel.kt': header('network.gateway') + declaration('network/gateway/GatewayAvailability.kt', 'internal fun validGatewayAvailabilityModel(', '\n\n'),
         'GatewayProfilePolicy.kt': header('github') + 'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.model.*\n' +
             'internal object GitHubAutonomousEngineeringPolicy {\n' +

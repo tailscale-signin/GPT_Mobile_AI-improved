@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.crawl
 
 import android.content.Context
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.crawlerArguments
@@ -11,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebClient
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
+import kotlin.math.roundToInt
 
 internal object CrawlerIntegration {
     fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(), primary: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null, network: dev.chungjungsoo.gptmobile.data.network.NetworkClient? = null, gatewayWeb: GatewayWebClient? = null, chat: ChatMcpToolConfig? = null, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
@@ -47,19 +49,41 @@ internal object CrawlerIntegration {
         val intelligence = network?.takeIf { intelligenceSettings.enabled }?.let { CrawlerIntelligenceController.create(store, acceptedScope, intelligenceSettings, profiles, primary, it, allowed) }
         val preferred = CrawlerProfileResolver.resolve(intelligenceSettings, profiles, primary).gateway
         val managed = if (
-            preferred != null && gatewayWeb != null && features.gatewayAutomatic && intelligenceSettings.gatewayFirst &&
-            acceptedScope.persistent && nativeCaching && chat?.combined == null && engines.any { it.id == "native" } &&
+            preferred != null &&
+            gatewayWeb != null &&
+            features.gatewayAutomatic &&
+            intelligenceSettings.gatewayFirst &&
+            acceptedScope.persistent &&
+            nativeCaching &&
+            chat?.combined == null &&
+            engines.any { it.id == "native" } &&
             features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.READ_URL) &&
             chat?.isToolEnabled(listOf("read_url", ToolPluginId.READ_URL)) != false
         ) {
-            val effort = chat?.research?.effortPreset ?: chat?.intelligenceEffort ?: features.conversationIntelligenceEffort[scope.chatId]
+            val effort = chat?.research?.takeIf { it.researchToggle }?.let { selected ->
+                selected.effortPreset ?: IntelligenceEffort.fromSlider((selected.depth.coerceIn(1, 100) / 25f).roundToInt())
+            } ?: chat?.intelligenceEffort ?: features.conversationIntelligenceEffort[scope.chatId]
             val searchAllowed = features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.WEB_SEARCH) &&
                 chat?.isToolEnabled(listOf("web_search", ToolPluginId.WEB_SEARCH)) != false &&
                 tools.any { it.realToolName == "web_search" && it.connectionUid == null }
             GatewayCrawlController(
-                store, acceptedScope,
+                store,
+                acceptedScope,
                 GatewayCrawlPlan.forLevel(effort.gatewayExclusiveLevel()).bounded(pageLimit.coerceIn(1, 100), config.crawlerMaxDepth.coerceIn(0, 5)),
-                searchAllowed, allowed
+                searchAllowed,
+                allowed,
+                onCheckpoint = { job ->
+                    if (job.state == "RUNNING") {
+                        GatewayCrawlSyncWorker.schedule(context, job)
+                    } else if (features.responseNotifications && job.state in setOf("COMPLETED", "PARTIAL") && job.pageIds.isNotEmpty()) {
+                        dev.chungjungsoo.gptmobile.util.NotificationManager(context.applicationContext).showAIResponseNotification(
+                            conversationId = job.scope.chatId.toString(),
+                            messageId = job.scope.turnId.split(':').getOrNull(1).orEmpty(),
+                            title = if (job.state == "COMPLETED") "Gateway research complete" else "Gateway research finished with partial results",
+                            content = "${job.gateway?.uniqueSources ?: 0} distinct sources. Open the conversation to review them."
+                        )
+                    }
+                }
             ) { gatewayWeb.connect(preferred, features) }
         } else {
             null

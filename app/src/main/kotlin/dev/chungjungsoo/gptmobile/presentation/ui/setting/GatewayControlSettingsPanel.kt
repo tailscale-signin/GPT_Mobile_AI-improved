@@ -91,7 +91,8 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         if (allowed) operation?.invoke()
     }
     fun manualConnect(address: String, operation: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= 37 && requiresLocalNetworkAccess(address) &&
+        if (Build.VERSION.SDK_INT >= 37 &&
+            requiresLocalNetworkAccess(address) &&
             ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
         ) {
             pendingConnect = operation
@@ -765,8 +766,11 @@ private fun GatewayAutomaticModeRow(enabled: Boolean?, busy: Boolean, change: (B
         Column(Modifier.weight(1f)) {
             Text("Use my Gateway automatically", style = MaterialTheme.typography.titleMedium)
             Text(
-                if (enabled == false) "Choose your Gateway manually. Existing jobs keep their original PC."
-                else "Reconnect to a verified PC and use its available tools for supported requests.",
+                if (enabled == false) {
+                    "Choose your Gateway manually. Existing jobs keep their original PC."
+                } else {
+                    "Reconnect to a verified PC and use its available tools for supported requests."
+                },
                 style = MaterialTheme.typography.bodySmall
             )
         }

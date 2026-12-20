@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 class SettingRepository {
     @Volatile var features = AppFeatureSettings()
     var profiles = listOf(PlatformV2())
+    fun observeFeatureSettings() = kotlinx.coroutines.flow.flowOf(features)
     suspend fun getFeatureSettings() = features
     suspend fun fetchPlatformV2s() = profiles
 }

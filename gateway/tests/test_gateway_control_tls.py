@@ -3,6 +3,7 @@
 This verifies transport integration, not a physical Android/Windows pairing.
 """
 import base64
+import gc
 import hashlib
 import json
 from pathlib import Path
@@ -26,6 +27,10 @@ from desktop.control_settings import Controller
 
 class PairedControlTlsTests(unittest.TestCase):
     def setUp(self):
+        # Desktop discovery also runs Tk tests in this process. Drain their
+        # reference cycles on the UI thread before starting Uvicorn. Otherwise
+        # each Tk finalizer can stall the TLS thread waiting for a dead UI.
+        gc.collect()
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

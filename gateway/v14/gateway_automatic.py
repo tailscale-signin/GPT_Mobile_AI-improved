@@ -24,12 +24,14 @@ def crawler_path(path, method):
 
 def verified_caller(principal):
     return bool(principal.id and principal.id != 'network:shared'
-                and {'chat', 'tools'} <= principal.scopes
+                and {'chat', 'tools'} <= getattr(principal, 'scopes', frozenset())
                 and (not principal.id.startswith('paired:') or 'owner' in principal.scopes))
 
 
 def scoped_capabilities(base, principal):
     # Construct the private projection after the possibly shared readiness read.
+    if 'features' not in base and 'contracts' not in base:
+        return dict(base, principal_id=principal.id)
     trusted = verified_caller(principal)
     eligible = bool(trusted and base.get('gateway_id') and base['features'].get('conversation_sync_v1'))
     contracts = dict(base['contracts'],

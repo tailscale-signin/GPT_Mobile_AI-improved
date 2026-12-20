@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as Alert
 import java.net.URI
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.serialization.json.JsonPrimitive
 
 internal data class CrawlerSourcePassage(val text: String, val verification: String, val publishedAt: String?, val claim: String, val kind: String)
 internal data class CrawlerSourcePreview(val title: String, val url: String, val sourceId: String, val retrievedAt: Long, val partial: Boolean, val passages: List<CrawlerSourcePassage>, val excerpt: String, val engine: String, val contentHash: String, val method: String?, val model: String?, val profileUid: String?, val comparisons: List<CrawlerComparisonPreview>, val comparisonCount: Int)
@@ -40,7 +41,21 @@ internal fun CrawlerSourceDialog(page: CrawlerSourcePage, onPage: (Int) -> Unit,
                     items(page.sources, key = { it.sourceId }) { source ->
                         SelectionContainer {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(source.title, style = MaterialTheme.typography.titleSmall)
+                                val receipt = page.job.gateway?.receipts?.get(source.sourceId)
+                                val same = (receipt?.get("duplicateOf") as? JsonPrimitive)?.content
+                                val similar = (receipt?.get("nearDuplicateOf") as? JsonPrimitive)?.content
+                                val order = page.job.pageIds.indexOf(source.sourceId) + 1
+                                Text("$order. ${source.title}", style = MaterialTheme.typography.titleSmall)
+                                if (receipt?.get("cacheHit") == JsonPrimitive(true)) Text("Cached capture", style = MaterialTheme.typography.labelMedium)
+                                val original = page.job.pageIds.indexOfFirst { it == (same ?: similar) }
+                                if (original >= 0) {
+                                    val label = if (same != null) "Same content as source ${original + 1}" else "Similar version of source ${original + 1}. Check differences before citing."
+                                    Text(label, style = MaterialTheme.typography.labelMedium)
+                                    TextButton(onClick = { onPage(original / 10 * 10) }) { Text("View original source") }
+                                }
+                                if (source.comparisons.any { it.relation == "contradicts" }) {
+                                    Text("Possible conflict · Compare the quoted passages", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                                }
                                 Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 Text("${if (source.partial) "Partial text" else "Captured text"} · ${source.engine}", style = MaterialTheme.typography.labelSmall)
                                 Text(

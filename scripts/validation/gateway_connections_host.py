@@ -50,10 +50,10 @@ def main():
     tests = 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/'
     paths = [base + 'network/gateway/' + name + '.kt' for name in (
         'GatewayConnectionOwner', 'GatewayControlTransport', 'GatewayControlModels', 'GatewayControlRepository',
-        'GatewayReadRouteHandoff', 'GatewayReadRouteRegistry')]
+        'GatewayReadRouteHandoff', 'GatewayReadRouteRegistry', 'GatewayDiscoveryPolicy')]
     paths += [base + 'network/BoundedMetadata.kt', base + 'network/LocalEndpointConnectionPolicy.kt', base + 'github/GatewayArtifactReadCache.kt']
     paths += ['app/src/main/java/dev/chungjungsoo/gptmobile/llama/LlamaLaunchSettings.kt']
-    paths += [tests + name + '.kt' for name in ('GatewayConnectionOwnerTest', 'GatewayControlConnectionTransportTest', 'GatewayReadRouteHandoffTest')]
+    paths += [tests + name + '.kt' for name in ('GatewayConnectionOwnerTest', 'GatewayControlConnectionTransportTest', 'GatewayReadRouteHandoffTest', 'GatewayDiscoveryPolicyTest')]
     fixtures = sorted((root / 'scripts/validation/fixtures/gateway_connections').glob('*.kt'))
     inputs = {path: digest(root / path) for path in paths}
     inputs.update({str(path.relative_to(root)): digest(path) for path in fixtures})
@@ -138,7 +138,8 @@ def main():
         '-cp', str(out / 'tests.jar') + os.pathsep + classpath, 'org.junit.runner.JUnitCore',
         'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionOwnerTest',
         'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlConnectionTransportTest',
-        'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoffTest'])
+        'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReadRouteHandoffTest',
+        'dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDiscoveryPolicyTest'])
     receipt['inputs_unchanged'] = all(digest(root / path) == expected for path, expected in inputs.items())
     receipt['status'] = 'PASSED' if passed and receipt['inputs_unchanged'] else 'FAILED'
     if (out / 'junit.log').exists():

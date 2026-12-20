@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.readiness.ReadinessSettings
 
 data class AppFeatureSettings(
+    val gatewayAutomatic: Boolean = true,
     val githubBlobCache: Boolean = true,
     val conversationGitHub: Map<Int, GitHubConversationContext> = emptyMap(),
     val githubProfileOverrides: Map<String, GitHubChatProfileOverride> = emptyMap(),

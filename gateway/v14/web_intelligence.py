@@ -442,6 +442,9 @@ class PublicReader:
                     and getattr(cancelled, "automatic", True) and not cancelled()):
                 from v14.crawler_worker import extract
                 result = extract(body, mime=kind, url=url, deadline=deadline, cancelled=cancelled, render=shell)
+                if not result and not shell and kind in ("text/html", "application/xhtml+xml"):
+                    from v14.web_local_adapters import read_snapshot
+                    result = read_snapshot(body, mime=kind, deadline=deadline, cancelled=cancelled)
                 if result and result.get("text", "").strip() and (not shell or len(result["text"].strip()) >= 80):
                     backend = result["backend"]
                     title = (result.get("title") or title)[:512]
@@ -560,20 +563,55 @@ class WebIntelligence:
     def _init(self, db):
         db.execute("CREATE TABLE IF NOT EXISTS web_intelligence (owner TEXT, id TEXT, kind TEXT, payload TEXT, PRIMARY KEY(owner,id,kind))")
 
-    def save(self, owner, ident, kind, value):
+        db.execute("CREATE TABLE IF NOT EXISTS web_expiry (owner TEXT, id TEXT, kind TEXT, until_ms INTEGER, PRIMARY KEY(owner,id,kind))")
+        db.execute("CREATE INDEX IF NOT EXISTS web_expiry_due ON web_expiry(until_ms)")
+
+    @staticmethod
+    def _sweep(db, now):
+        # Bound cleanup work and never migrate old or manually retained records implicitly.
+        rows = db.execute("SELECT owner,id,kind FROM web_expiry WHERE until_ms<=? ORDER BY until_ms LIMIT 64", (now,)).fetchall()
+        if rows:
+            db.executemany("DELETE FROM web_intelligence WHERE owner=? AND id=? AND kind=?", rows)
+            db.executemany("DELETE FROM web_expiry WHERE owner=? AND id=? AND kind=?", rows)
+
+    def save(self, owner, ident, kind, value, *, expires=None):
         if kind == "job":
             value["revision"] = value.get("revision", 0) + 1
+            expires = value.get("expiresAt")
+        if kind == "cache":
+            expires = value.get("expiresAt")
         def write(db):
             self._init(db)
             identity = json.dumps(["web-v1", owner, ident, kind], separators=(",", ":"))
             payload = EngineeringCipher.encrypt(db, identity, json.dumps(value, ensure_ascii=False))
             db.execute("INSERT OR REPLACE INTO web_intelligence VALUES (?,?,?,?)", (owner, ident, kind, payload))
+            if expires is not None:
+                db.execute("INSERT OR REPLACE INTO web_expiry VALUES (?,?,?,?)", (owner, ident, kind, expires))
+                if kind == "job" and value.get("state") != "running":
+                    # A reused capture may outlive the first job that fetched it.
+                    db.executemany("UPDATE web_expiry SET until_ms=MAX(until_ms,?) WHERE owner=? AND id=? AND kind='evidence'",
+                                   [(expires, owner, item) for item in value.get("evidenceIds", [])])
+                if kind == "job" and value.get("operationId") and value.get("revision") == 1:
+                    binding = digest(json.dumps(["web-operation", owner, value["operationId"]]))
+                    token = json.dumps(["web-v1", owner, binding, "operation"], separators=(",", ":"))
+                    marker = {"jobId": ident, "fingerprint": value["requestFingerprint"]}
+                    encoded = EngineeringCipher.encrypt(db, token, json.dumps(marker))
+                    expired = db.execute("SELECT until_ms FROM web_expiry WHERE owner=? AND id=? AND kind='operation'",
+                                         (owner, binding)).fetchone()
+                    if expired and expired[0] <= int(time.time() * 1000):
+                        db.execute("DELETE FROM web_intelligence WHERE owner=? AND id=? AND kind='operation'", (owner, binding))
+                        db.execute("DELETE FROM web_expiry WHERE owner=? AND id=? AND kind='operation'", (owner, binding))
+                    db.execute("INSERT INTO web_intelligence VALUES (?,?,?,?)", (owner, binding, "operation", encoded))
+                    db.execute("INSERT INTO web_expiry VALUES (?,?,?,?)", (owner, binding, "operation", expires + 7 * 86400000))
+                self._sweep(db, int(time.time() * 1000))
         self.transaction(write)
 
     def load(self, owner, ident, kind):
         def read(db):
             self._init(db)
-            row = db.execute("SELECT payload FROM web_intelligence WHERE owner=? AND id=? AND kind=?", (owner, ident, kind)).fetchone()
+            row = db.execute("SELECT payload FROM web_intelligence LEFT JOIN web_expiry USING(owner,id,kind) "
+                             "WHERE owner=? AND id=? AND kind=? AND (until_ms IS NULL OR until_ms>?)",
+                             (owner, ident, kind, int(time.time() * 1000))).fetchone()
             if not row:
                 raise WebError("NOT_FOUND")
             identity = json.dumps(["web-v1", owner, ident, kind], separators=(",", ":"))
@@ -669,7 +707,7 @@ class WebIntelligence:
         archive = archive_identity(page["finalUrl"])
         if archive:
             evidence.update(sourceType="archive", archiveProvenance=archive)
-        self.save(owner, ident, "evidence", evidence)
+        self.save(owner, ident, "evidence", evidence, expires=getattr(cancelled, "job", {}).get("expiresAt"))
         ttl = page.get("cacheSeconds", 0)
         if getattr(cancelled, "allow_cache", False) and type(ttl) is int and ttl > 0 and page.get("complete"):
             self.save(owner, digest(url), "cache", {"evidenceId": ident, "expiresAt": now + min(300, ttl) * 1000})
@@ -711,10 +749,27 @@ class WebIntelligence:
             def stopped():
                 return cancelled() or time.monotonic() >= deadline
 
+            requests = 0
+
+            def reserve():
+                nonlocal requests
+                if stopped():
+                    raise WebError("CANCELLED")
+                if requests >= policy["maxPhysicalRequests"]:
+                    raise WebError("PHYSICAL_BUDGET_EXHAUSTED")
+                requests += 1
+
             stopped.level, stopped.max_sources = policy["level"], policy["maxSources"]
-            rows = self.search(query, stopped)
+            stopped.reserve = reserve
+            try:
+                rows = self.search(query, stopped)
+                if stopped():
+                    raise WebError("CANCELLED")
+            except WebError as error:
+                error.physical_requests = requests
+                raise
             return {"schemaVersion": 1, "sourceType": "search_snippet", "results": rows,
-                    "complete": False, "trust": "untrusted_source"}
+                    "physicalRequests": requests, "complete": False, "trust": "untrusted_source"}
         if op == "web_extract":
             fields = request.get("fields", [])
             if not isinstance(fields, list) or len(fields) > 50 or any(not isinstance(f, str) for f in fields):
@@ -747,7 +802,14 @@ class WebIntelligence:
         if policy["background"] and not root:
             raise WebError("OPERATION_ID_REQUIRED")
         ident = self._job_id(owner, root) if root else digest(f"{owner}:{fingerprint}:{time.time_ns()}")
-        job = {"schemaVersion": 1, "jobId": ident, "state": "running", "evidenceIds": [], "receipts": [],
+        temporary = options.get("temporary", False)
+        if type(temporary) is not bool:
+            raise WebError("INVALID_OPTIONS")
+        if temporary:
+            policy["allowCache"] = False
+        now = int(time.time() * 1000)
+        job = {"createdAt": now, "expiresAt": now + (3600 if temporary else 7 * 86400) * 1000,
+               "schemaVersion": 1, "jobId": ident, "state": "running", "evidenceIds": [], "receipts": [],
                "operationId": operation_id, "rootRunId": root, "requestFingerprint": fingerprint,
                "uniqueSources": 0, "failures": [], "attemptedPages": 0, "frontier": [(u, 0) for u in seeds],
                "seen": [], "hosts": sorted({urllib.parse.urlsplit(u).hostname for u in seeds}),
@@ -755,9 +817,13 @@ class WebIntelligence:
                "deadlineMs": int(time.time() * 1000) + policy["timeSeconds"] * 1000, **policy}
         if query:
             job["query"] = query
+        if op == "web_extract" and fields:
+            job["extractFields"] = fields
         result = self._submit(owner, job, cancelled, resume=False)
         if op == "web_extract":
             for page in result["results"]:
+                if "structured" in page:
+                    continue
                 try:
                     parsed = json.loads(page["text"])
                 except (ValueError, RecursionError):
@@ -779,7 +845,7 @@ class WebIntelligence:
     @staticmethod
     def _summary(job):
         return {k: v for k, v in job.items() if k not in (
-            "frontier", "seen", "hosts", "pending", "query", "discovery", "requestFingerprint", "searchPending")}
+            "frontier", "seen", "hosts", "pending", "query", "discovery", "requestFingerprint", "searchPending", "extractFields", "extractions")}
 
     def _status(self, owner, request, cancelled):
         ident = request.get("jobId")
@@ -825,6 +891,7 @@ class WebIntelligence:
             if digest(page["text"]) != page["contentHash"]:
                 raise WebError("INTEGRITY_FAILED")
             page.update(receipts.get(ident, {}))
+            page.update(job.get("extractions", {}).get(ident, {}))
             page["sourceId"] = ident
             if cursor is not None:
                 page.pop("links", None)
@@ -869,10 +936,13 @@ class WebIntelligence:
                 binding = digest(json.dumps(["web-operation", owner, operation]))
                 saved = self._existing(owner, binding, "operation")
                 payload = {"jobId": ident, "fingerprint": job["requestFingerprint"]}
+                if saved and previous is None and saved == payload:
+                    # The encrypted input and evidence have expired. A stale retry
+                    # is never authorization to acquire a fresh copy.
+                    raise WebError("OPERATION_EXPIRED")
                 if saved and saved != payload:
                     raise WebError("OPERATION_CONFLICT")
-                if not saved:
-                    self.save(owner, binding, "operation", payload)
+
             background = job.get("background", False)
             if background and not self.background.acquire(blocking=False):
                 raise WebError("RESOURCE_BUSY", True)
@@ -898,8 +968,9 @@ class WebIntelligence:
 
     def _drive(self, stop):
         job, owner = stop.job, stop.owner
+        incomplete = None
         try:
-            self._run(stop)
+            incomplete = self._run(stop)
         except Exception:
             # Retain unknown reservations. Never store provider exception text.
             stop.cancel.set()
@@ -910,10 +981,19 @@ class WebIntelligence:
             if not job.get("background"):
                 raise
         finally:
+            # Publish a finished checkpoint and retire its runner atomically.
+            # An immediate resume after a pause must see the slot as available.
             with self.lock:
-                self.active.pop((owner, job["jobId"]), None)
-                if job.get("background"):
-                    self.background.release()
+                try:
+                    if incomplete is not None:
+                        job["state"] = ("cancelled" if stop.cancel.is_set() else "interrupted" if stop.cancelled()
+                                        else "paused" if stop.pause.is_set() and (job["frontier"] or job.get("query"))
+                                        else "partial" if incomplete else "completed")
+                        stop.checkpoint()
+                finally:
+                    self.active.pop((owner, job["jobId"]), None)
+                    if job.get("background"):
+                        self.background.release()
 
     def _discover(self, stop):
         job = stop.job
@@ -945,6 +1025,8 @@ class WebIntelligence:
     def _receipt(job, evidence, index):
         receipt = {k: evidence[k] for k in ("evidenceId", "contentHash", "backend", "complete", "url", "imageId",
                                            "engines", "artifactHash", "retrievedAt", "sourceType") if k in evidence}
+        receipt.update(sequence=len(job["receipts"]) + 1, parserVersion=evidence.get("parserVersion", 1),
+                       physicalRequests=job.get("physicalRequests", 0))
         receipt["cacheHit"] = bool(evidence.get("cacheHit"))
         receipt["foundBy"] = job.get("discovery", {}).get(evidence["url"], [])
         receipt.update(index.classify(evidence))
@@ -955,7 +1037,17 @@ class WebIntelligence:
 
     def _fetch(self, stop, url):
         try:
-            return self.read(stop.owner, url, stop.deadline, stop)
+            page = self.read(stop.owner, url, stop.deadline, stop)
+            fields = stop.job.get("extractFields")
+            if fields and stop.automatic and not stop():
+                try:
+                    parsed = json.loads(page["text"])
+                except (ValueError, RecursionError):
+                    parsed = None
+                if not isinstance(parsed, dict):
+                    from v14.web_local_adapters import extract_fields
+                    page["_extraction"] = extract_fields(page["text"], fields, deadline=stop.deadline, cancelled=stop)
+            return page
         except WebError as error:
             return error
         except (OSError, ValueError, RuntimeError, http.client.HTTPException):
@@ -1018,6 +1110,9 @@ class WebIntelligence:
                         job["failures"].append({"url": url, "code": error.code, "retryable": error.retryable})
                     else:
                         job["evidenceIds"].append(outcome["evidenceId"])
+                        if extraction := outcome.pop("_extraction", None):
+                            # Field selection belongs to the request, never the shared capture.
+                            job.setdefault("extractions", {})[outcome["evidenceId"]] = extraction
                         self._receipt(job, outcome, index)
                         if depth < job["maxDepth"]:
                             for link in outcome["links"]:
@@ -1030,11 +1125,7 @@ class WebIntelligence:
         reached = job["uniqueSources"] >= stop.max_sources
         incomplete = (job["failures"] or (job["frontier"] and not reached)
                       or any(not r.get("complete") for r in job["receipts"]) or not job["receipts"])
-        with self.lock:
-            job["state"] = ("cancelled" if stop.cancel.is_set() else "interrupted" if stop.cancelled()
-                            else "paused" if stop.pause.is_set() and (job["frontier"] or job.get("query"))
-                            else "partial" if incomplete else "completed")
-            stop.checkpoint()
+        return bool(incomplete)
 
 
 def model_result(value):

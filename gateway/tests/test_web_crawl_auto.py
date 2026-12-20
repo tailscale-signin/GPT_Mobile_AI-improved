@@ -75,6 +75,19 @@ class ManagedCrawlTests(unittest.TestCase):
             with self.assertRaises(WebError):
                 self.web.execute(self.owner, {"operation": "web_research", "query": "do not dispatch"})
 
+    def test_standalone_search_charges_each_dispatch_even_on_failure(self):
+        def search(query, stop):
+            stop.reserve()
+            stop.reserve()
+            return [{"url": self.urls[0]}]
+        self.web.search = search
+        request = {"operation": "web_search", "query": "test", "options": {"maxPhysicalRequests": 2}}
+        self.assertEqual(self.web.execute(self.owner, request)["physicalRequests"], 2)
+        request["options"]["maxPhysicalRequests"] = 1
+        with self.assertRaisesRegex(WebError, "PHYSICAL_BUDGET_EXHAUSTED") as raised:
+            self.web.execute(self.owner, request)
+        self.assertEqual(raised.exception.physical_requests, 1)
+
     def test_search_discovery_uses_actual_pages_and_skips_duplicate_candidates(self):
         calls = []
         def search(query, stop):
@@ -220,3 +233,40 @@ class ManagedCrawlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ManagedLifetimeTests(unittest.TestCase):
+    def test_temporary_expiry_and_replay_guard(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "capture.sqlite"
+            def tx(op):
+                with contextlib.closing(sqlite3.connect(path)) as db:
+                    with db:
+                        return op(db)
+            reader = Reader()
+            web = WebIntelligence(tx, reader)
+            self.addCleanup(web.acquisition.shutdown)
+            request = {"operation": "web_read", "url": "https://example.org/", "operationId": "once",
+                       "options": {"temporary": True}}
+            result = web.execute("owner", request)
+            self.assertEqual(result["expiresAt"] - result["createdAt"], 3600000)
+            self.assertFalse(result["allowCache"])
+            self.assertEqual(web.execute("owner", request)["jobId"], result["jobId"])
+            with patch("v14.web_intelligence.time.time", return_value=result["expiresAt"] / 1000 + 1):
+                with self.assertRaisesRegex(WebError, "NOT_FOUND"):
+                    web.load("owner", result["evidenceIds"][0], "evidence")
+                with self.assertRaisesRegex(WebError, "OPERATION_EXPIRED"):
+                    web.execute("owner", request)
+            self.assertEqual(len(reader.calls), 1)
+
+    def test_structured_receipt_reuses_local_model_output(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.closing(
+                sqlite3.connect(Path(folder) / "job.sqlite", check_same_thread=False)) as db:
+            reader = Reader()
+            web = WebIntelligence(lambda op: op(db), reader)
+            self.addCleanup(web.acquisition.shutdown)
+            request = {"operation": "web_extract", "url": "https://example.org/", "operationId": "fields", "fields": ["title"]}
+            with patch("v14.web_local_adapters.extract_fields", return_value={"structured": {"title": "Read"}}) as extract:
+                for _ in range(2):
+                    result = web.execute("owner", request)
+                    self.assertEqual(result["results"][0]["structured"]["title"], "Read")
+                extract.assert_called_once()

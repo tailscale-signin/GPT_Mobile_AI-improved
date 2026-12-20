@@ -24,9 +24,13 @@ internal fun canRememberGatewayOwner(endpoint: String, principal: String): Boole
     if (!principal.startsWith("tailnet:device-")) return false
     val host = runCatching { URI(endpoint).host?.trim('[', ']') }.getOrNull() ?: return false
     val parts = host.split('.')
-    if (parts.size == 4 && parts.first() == "100" && (parts[1].toIntOrNull() ?: -1) in 64..127 &&
+    if (parts.size == 4 &&
+        parts.first() == "100" &&
+        (parts[1].toIntOrNull() ?: -1) in 64..127 &&
         parts.all { (it.toIntOrNull() ?: -1) in 0..255 }
-    ) return true
+    ) {
+        return true
+    }
     return host.startsWith("fd7a:115c:a1e0:", ignoreCase = true) || host.endsWith(".ts.net", ignoreCase = true)
 }
 

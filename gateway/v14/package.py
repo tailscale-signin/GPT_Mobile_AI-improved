@@ -14,10 +14,11 @@ REQUIRED.add('v14/agent_execution_qualification.py')
 REQUIRED.add('v14/exclusive_contract.py')
 REQUIRED.add('v14/llama_launch.py')
 REQUIRED.add('v14/exclusive_tools.py')
-REQUIRED.update({'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
+REQUIRED.update({'v14/web_local_adapters.py', 'v14/gateway_automatic.py', 'v14/web_discovery.py', 'v14/web_crawl_policy.py', 'v14/crawler_worker.py'})
 REQUIRED.update({'desktop/phone_approval.py', 'desktop/gateway_discovery.py', 'desktop/native/MainWindow.Automatic.cs'})
 REQUIRED.update('crawler_worker/' + name for name in (
-    'Dockerfile', 'article.cjs', 'worker.py', 'core.in', 'browser.in', 'documents.in', 'package.json', 'NOTICE.md'))
+    'Dockerfile', 'article.cjs', 'worker.py', 'core.in', 'browser.in', 'documents.in', 'package.json', 'NOTICE.md',
+    'core.lock', 'browser.lock', 'documents.lock', 'package-lock.json'))
 REQUIRED.add('desktop/Update-GatewayService.ps1')
 REQUIRED.add('v14/queue_observation.py')
 REQUIRED.add('v14/github_origins.py')

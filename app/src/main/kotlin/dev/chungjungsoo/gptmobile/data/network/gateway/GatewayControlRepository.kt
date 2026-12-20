@@ -148,10 +148,16 @@ internal class GatewayControlRepository @Inject constructor(
     /** Background reconnect only reads previously approved controls. Never claim a pending invitation here. */
     suspend fun refreshExistingOwner(profile: PlatformV2): GatewayControlState? = mutex(profile.uid).withLock {
         val binding = load(profile.uid) ?: return@withLock null
-        if (binding.originalEndpoint != original(profile) || binding.role != "owner" ||
-            !binding.engineeringBindingConfirmed || binding.revocationPending || binding.pending != null ||
-            pairing(profile.uid) != null || !canRememberGatewayOwner(profile.apiUrl, binding.principalId)
-        ) return@withLock null
+        if (binding.originalEndpoint != original(profile) ||
+            binding.role != "owner" ||
+            !binding.engineeringBindingConfirmed ||
+            binding.revocationPending ||
+            binding.pending != null ||
+            pairing(profile.uid) != null ||
+            !canRememberGatewayOwner(profile.apiUrl, binding.principalId)
+        ) {
+            return@withLock null
+        }
         refreshLocked(profile, binding)
         states.value[profile.uid]
     }

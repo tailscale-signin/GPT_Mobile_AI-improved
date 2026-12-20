@@ -18,6 +18,7 @@ internal class GatewayCrawlController(
     val plan: GatewayCrawlPlan,
     private val searchAllowed: Boolean,
     private val allowed: suspend () -> Boolean,
+    private val onCheckpoint: (CrawlJob) -> Unit = {},
     private val connect: suspend () -> GatewayWebSession?
 ) {
     suspend fun session(): GatewayWebSession? {
@@ -54,6 +55,7 @@ internal class GatewayCrawlController(
             if (store.read(id) != null) return@locked requireNotNull(store.read(id))
             check(allowed())
             store.update(id) { job }
+            runCatching { onCheckpoint(job) }
             dispatched()
             sync(job, remote, request)
         }
@@ -120,7 +122,7 @@ internal class GatewayCrawlController(
                 CrawlFailure(row.crawlString("url").take(8192), "Gateway", row.crawlString("code").take(96))
             }
             check(allowed())
-            return store.update(job.id) { saved ->
+            val updated = store.update(job.id) { saved ->
                 requireNotNull(saved)
                 saved.copy(
                     gateway = progress,
@@ -135,6 +137,11 @@ internal class GatewayCrawlController(
                     }
                 )
             }
+            // Per-job serialization and the durable terminal state prevent duplicate notifications.
+            if (updated.state != job.state && (updated.state in TERMINAL || updated.state == "RUNNING")) {
+                runCatching { onCheckpoint(updated) }
+            }
+            return updated
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

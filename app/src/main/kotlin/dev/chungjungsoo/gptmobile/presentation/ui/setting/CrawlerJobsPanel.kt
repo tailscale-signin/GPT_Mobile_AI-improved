@@ -26,13 +26,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
-import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlJob
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlStore
 import dev.chungjungsoo.gptmobile.data.crawl.MultiCrawlerTool
-import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.crawl.controlCrawl
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchArchiveRepository
 import javax.inject.Inject
@@ -46,8 +44,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 @HiltViewModel
 class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Context, private val resolver: AgentToolResolver, private val archive: ResearchArchiveRepository, private val connections: dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository, private val vault: dev.chungjungsoo.gptmobile.data.security.SecretVault) : ViewModel() {
@@ -79,7 +75,7 @@ class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Cont
                             page.sourceId,
                             page.retrievedAt,
                             page.truncated,
-                            page.analysis?.findings.orEmpty().take(32).map { CrawlerSourcePassage(it.passage, it.verification, it.publishedAt, it.claim, it.kind) },
+                            (page.analysis ?: saved.gateway?.let { dev.chungjungsoo.gptmobile.data.crawl.CrawlerEvidenceVerifier.deterministic(page, saved.query, true) })?.findings.orEmpty().take(32).map { CrawlerSourcePassage(it.passage, it.verification, it.publishedAt, it.claim, it.kind) },
                             page.content.take(1200),
                             page.engine,
                             page.analysis?.contentHash ?: dev.chungjungsoo.gptmobile.data.crawl.crawlHash(page.content),
@@ -173,16 +169,7 @@ class CrawlerJobsViewModel @Inject constructor(@ApplicationContext context: Cont
                         message.value = "Saved $saved captured pages to Research evidence. Scientific appraisal remains separate."
                     }
                     else -> {
-                        val parts = job.scope.turnId.split(':')
-                        val tools = resolver.resolve(job.scope.profileUid, userMessage = MessageV2(id = parts.getOrNull(1)?.toIntOrNull() ?: 0, chatId = job.scope.chatId, content = "Resume the accepted crawler job", platformType = null, createdAt = parts.getOrNull(2)?.toLongOrNull() ?: 0), cachedCataloguesOnly = true)
-                        val tool = requireNotNull(tools.firstOrNull { it.modelToolName == "crawler" }) { "Enable Crawlers for the original profile before resuming" }
-                        val result = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 32, maxConcurrentTools = 2)).bind(tool.tool).execute(
-                            "crawler-ui-${java.util.UUID.randomUUID()}",
-                            buildJsonObject {
-                                put("action", action)
-                                put("jobId", job.id)
-                            }
-                        )
+                        val result = resolver.controlCrawl(job, action)
                         message.value = if (result.isError) result.content.toString().take(400) else "Crawler progress updated"
                     }
                 }
@@ -212,15 +199,17 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel(),
     var visibleJobs by remember { mutableStateOf(20) }
     LaunchedEffect(Unit) { viewModel.refresh() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (gatewayProfiles == null) companions.forEach { connection ->
-            androidx.compose.runtime.key(connection.connectionUid) {
-                var keyText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-                Text("${connection.name} · ${if (connection.connectionUid in readyKeys) "Grant key saved" else "Grant key required"}", style = MaterialTheme.typography.labelLarge)
-                androidx.compose.material3.OutlinedTextField(value = keyText, onValueChange = { keyText = it }, label = { Text("Companion grant key · hexadecimal") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                TextButton(onClick = {
-                    viewModel.saveKey(connection, keyText.trim())
-                    keyText = ""
-                }, enabled = keyText.isNotBlank()) { Text("Save grant key") }
+        if (gatewayProfiles == null) {
+            companions.forEach { connection ->
+                androidx.compose.runtime.key(connection.connectionUid) {
+                    var keyText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                    Text("${connection.name} · ${if (connection.connectionUid in readyKeys) "Grant key saved" else "Grant key required"}", style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.material3.OutlinedTextField(value = keyText, onValueChange = { keyText = it }, label = { Text("Companion grant key · hexadecimal") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    TextButton(onClick = {
+                        viewModel.saveKey(connection, keyText.trim())
+                        keyText = ""
+                    }, enabled = keyText.isNotBlank()) { Text("Save grant key") }
+                }
             }
         }
         Text("Web Intelligence activity", style = MaterialTheme.typography.titleMedium)
@@ -258,11 +247,23 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel(),
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(job.hosts.joinToString().ifBlank { job.query.take(160) }, style = MaterialTheme.typography.titleSmall)
-                    Text("$state · ${if (remote != null) "Gateway · ${remote.level.replace('_', ' ').uppercase()}" else if (job.intelligencePolicy.isBlank()) job.mode else crawlerStrategyLabel(progress.strategy)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "$state · ${if (remote != null) {
+                            "Gateway · ${remote.level.replace('_', ' ').uppercase()}"
+                        } else if (job.intelligencePolicy.isBlank()) {
+                            job.mode
+                        } else {
+                            crawlerStrategyLabel(progress.strategy)
+                        }}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     if (job.intelligencePolicy.isNotBlank()) Text(progress.profileName.ifBlank { "Deterministic processing" }, style = MaterialTheme.typography.bodySmall)
                     val examined = remote?.attemptedPages ?: job.visited.size
                     LinearProgressIndicator(progress = { if (job.state == "COMPLETED") 1f else (examined.toFloat() / job.maxPages.coerceAtLeast(1)).coerceIn(0f, .99f) }, modifier = Modifier.fillMaxWidth())
                     if (remote != null) {
+                        val duplicates = remote.receipts.values.count { "duplicateOf" in it || "nearDuplicateOf" in it }
+                        Text("${remote.uniqueSources} distinct sources · $duplicates duplicates or similar versions · ${job.cacheHits} cached", style = MaterialTheme.typography.bodySmall)
                         CrawlerMetricRow(listOf("Unique sources" to "${remote.uniqueSources} / ${remote.maxSources}", "Web requests" to remote.physicalRequests.toString(), "Downloaded" to "${remote.downloadedBytes / 1024} KiB"))
                     }
                     CrawlerMetricRow(listOf("Pages captured" to "${job.pageIds.size} / ${job.maxPages}", "Examined" to examined.toString(), "Failures" to job.failures.size.toString()))
@@ -278,11 +279,11 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel(),
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (remote != null && job.state !in setOf("COMPLETED", "CANCELLED", "PARTIAL")) TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "status") }) { Text("Refresh") }
                         if (crawlerCanPause(job.state, running)) TextButton(onClick = { viewModel.action(job, "pause") }) { Text("Pause") }
-                        if (crawlerCanResume(job.state, running) || remote != null && job.state == "INTERRUPTED") TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "resume") }) { Text("Resume") }
-                        if (job.state !in setOf("COMPLETED", "CANCELLED", "PARTIAL")) TextButton(onClick = { viewModel.action(job, "cancel") }) { Text("Cancel") }
+                        if (crawlerCanResume(job.state, running) || remote != null && job.state == "INTERRUPTED") TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "resume") }) { Text(if (remote == null) "Resume" else "Continue") }
+                        if (job.state !in setOf("COMPLETED", "CANCELLED", "PARTIAL")) TextButton(onClick = { viewModel.action(job, "cancel") }) { Text(if (remote == null) "Cancel" else "Stop") }
                         if (job.pageIds.isNotEmpty()) TextButton(onClick = { viewModel.sources(job) }) { Text("View sources") }
                         TextButton(onClick = { diagnostics = job }) { Text("Diagnostics") }
-                        if (job.pageIds.isNotEmpty()) TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "archive") }) { Text("Save evidence") }
+                        if (job.pageIds.isNotEmpty()) TextButton(enabled = job.id !in busy, onClick = { viewModel.action(job, "archive") }) { Text("Save to Research") }
                         TextButton(enabled = job.id !in busy && !running, onClick = { viewModel.action(job, "delete") }) { Text("Delete") }
                     }
                 }
@@ -290,7 +291,14 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel(),
         }
         if (jobs.size > visibleJobs) TextButton(onClick = { visibleJobs += 20 }) { Text("Show more jobs") }
     }
-    sourcePage?.takeIf { page -> jobs.any { it.id == page.job.id } }?.let { sources -> CrawlerSourceDialog(sources, onPage = { viewModel.sources(sources.job, it) }, onDismiss = viewModel::dismissSources) }
+    sourcePage?.let { sources ->
+        jobs.firstOrNull { it.id == sources.job.id }?.let { current ->
+            LaunchedEffect(current.id, current.pageIds, current.state, sources.offset) {
+                if (current.pageIds != sources.job.pageIds || current.state != sources.job.state) viewModel.sources(current, sources.offset)
+            }
+            CrawlerSourceDialog(sources, onPage = { viewModel.sources(current, it) }, onDismiss = viewModel::dismissSources)
+        }
+    }
     diagnostics?.let { original -> CrawlerDiagnosticsDialog(jobs.firstOrNull { it.id == original.id } ?: original) { diagnostics = null } }
 }
 

@@ -204,9 +204,14 @@ class GatewayNetworkRecoveryMonitor @Inject internal constructor(
     private suspend fun refreshSavedOwners() {
         if (PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false) return
         for (profile in settings.fetchPlatformV2s().filter(GatewayChatProfilePolicy::supportsConnection)) {
-            if (AppForegroundTracker.isBackgrounded || validatedNetwork == null || !settings.getFeatureSettings().gatewayAutomatic ||
-                PrivacyModeStore.active() || PrivacyModeStore.auditPolicySnapshot()?.enabled != false
-            ) return
+            if (AppForegroundTracker.isBackgrounded ||
+                validatedNetwork == null ||
+                !settings.getFeatureSettings().gatewayAutomatic ||
+                PrivacyModeStore.active() ||
+                PrivacyModeStore.auditPolicySnapshot()?.enabled != false
+            ) {
+                return
+            }
             val state = try {
                 kotlinx.coroutines.withTimeoutOrNull(5_000) { controls.get().refreshExistingOwner(profile) }
             } catch (cancelled: CancellationException) {

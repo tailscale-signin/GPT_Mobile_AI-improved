@@ -42,7 +42,9 @@ class GatewayEngineeringDefaults @Inject constructor(
         val features = settings.getFeatureSettings()
         if (!features.gatewayAutomatic ||
             gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl) !in features.gatewayVerifiedConnections
-        ) return
+        ) {
+            return
+        }
         val saved = features.githubProfileOverrides[profile.uid]
         if (saved?.engineeringGatewayProfileUid != null || saved?.githubTools == false) return
         val capability = try {
@@ -53,7 +55,8 @@ class GatewayEngineeringDefaults @Inject constructor(
             // A direct inference endpoint can still serve phone-owned GitHub work.
             return
         }
-        if (capability.enabled && capability.supportsDurableChat &&
+        if (capability.enabled &&
+            capability.supportsDurableChat &&
             features.verifiedAutomaticGateway(profile, capability.gatewayId, capability.principalId)
         ) {
             settings.selectVerifiedEngineeringGateway(profile) { current ->

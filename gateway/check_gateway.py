@@ -84,7 +84,8 @@ def suite_patterns(root):
     # Keep explicitly required suites outside the legacy naming convention
     # in the same isolated, fail-closed execution gate.
     suites.extend(name for name in ('test_private_inference.py', 'test_retrieval_local.py',
-                                   'test_retrieval_comparison.py', RECEIPT_QUALIFICATION_SUITE)
+                                   'test_retrieval_comparison.py', 'test_web_crawl_auto.py',
+                                   'test_web_intelligence.py', RECEIPT_QUALIFICATION_SUITE)
                   if name not in suites)
     suites.append(STRESS_SUITE)
     return suites

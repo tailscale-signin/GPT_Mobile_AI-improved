@@ -177,6 +177,36 @@ class AdaptivePlanningOutputTest {
         assertFalse(policy(IntelligenceEffort.PRO, output = 128, task = "What is a safe dose of lithium?").planningEnabled)
     }
 
+    @Test fun contextDependentFactQuestionsRetainAdaptivePlanning() {
+        for (task in listOf(
+            "What is his name?",
+            "Where is her office?",
+            "What is their address?",
+            "Who is that person?",
+            "What is the previous result?",
+            "Where is it?"
+        )) {
+            assertEquals(task, IntelligenceTaskKind.FACT_LOOKUP, IntelligenceExecutionPolicy.classify(task))
+            assertTrue(task, AdaptiveIntelligenceController.classify(task).ambiguous)
+            for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+                val accepted = policy(effort, output = 600, task = task)
+                assertTrue(task, accepted.planningEnabled)
+                assertEquals(task, 600, accepted.outputFor(IntelligenceWorkflowSession.PLAN_ROLE))
+                assertFalse(task, "DIRECT_TASK_SUFFICIENT" in accepted.limitReasons)
+                assertFalse(task, "BOUNDED_FACT_REVIEW" in accepted.limitReasons)
+                assertTrue(
+                    task,
+                    IntelligenceExecutionPolicy.shouldBufferAnswer(task, effort, IntelligenceExecutionOwner.ORDINARY, 600, 4)
+                )
+                assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+            }
+        }
+        val direct = "Where is Ottawa?"
+        assertFalse(policy(IntelligenceEffort.PRO, task = direct).planningEnabled)
+        assertFalse(policy(IntelligenceEffort.PRO, output = 128, task = "Where is it?").planningEnabled)
+        assertFalse(policy(IntelligenceEffort.INSTANT, task = "Where is it?").planningEnabled)
+    }
+
     @Test fun retainedPlansKeepOriginalAllocation() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE
         val fresh = policy(IntelligenceEffort.PRO)

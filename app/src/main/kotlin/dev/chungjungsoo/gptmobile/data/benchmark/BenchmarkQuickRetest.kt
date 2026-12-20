@@ -256,7 +256,8 @@ private fun BenchmarkSample.responseSchemaFailure(): Boolean =
     category == "json" &&
         (
             outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.SKIPPED) ||
-                outcome == BenchmarkOutcome.PASSED && !readinessPassConsistent()
+                outcome == BenchmarkOutcome.PASSED &&
+                !readinessPassConsistent()
             ) ||
         failureCategory in setOf("CONSTRAINED_DECODING_FAILURE", "STRUCTURED_OUTPUT_MALFORMED", "STRUCTURED_OUTPUT_SCHEMA_MISMATCH", "STRUCTURED_OUTPUT_MODE_UNSUPPORTED", "BENCHMARK_SETUP_IDENTITY_CHANGED")
 

@@ -46,7 +46,7 @@ def plan(seed, repeats):
         if row['workload'] == 'lookup':
             row['reuseRunId'] = None
             row['warmCorrect'] = None
-    return dict(seed=seed, repeats=repeats, trials=rows)
+    return dict(seed=seed, repeats=repeats, appSourceCommit=None, trials=rows)
 
 
 def whole(x):
@@ -162,12 +162,29 @@ def assess(manifest, events):
                 errors.append('conflicting_event')
             bucket[key] = e
     used = set()
+    revision_errors = set()
+    expected_revision = manifest.get('appSourceCommit')
+    revision_bound = isinstance(expected_revision, str) and bool(re.fullmatch(r'[0-9a-f]{40}', expected_revision))
+    if not revision_bound:
+        revision_errors.add('missing_or_invalid_expected_app_source_commit')
+    revision_observed = set()
 
     def read(run, level):
         if not isinstance(run, str) or not run or run in used or run not in groups:
             raise ValueError("Absent or reused journal identity")
         used.add(run)
         group = list(groups[run].values())
+        # A campaign must not combine journal evidence from different app builds.
+        # The journal supplies the source commit; the manifest declares the target.
+        # This does not authenticate the APK or substitute for device provenance.
+        for event in group:
+            revision = event.get('appSourceCommit')
+            if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{40}', revision):
+                revision_errors.add('missing_or_invalid_observed_app_source_commit')
+            else:
+                revision_observed.add(revision)
+                if revision_bound and revision != expected_revision:
+                    revision_errors.add('app_source_commit_mismatch')
         if len({e['processSession'] for e in group}) != 1:
             raise ValueError("Incomparable process clocks")
         def one(kind, receipt=False):
@@ -333,8 +350,12 @@ def assess(manifest, events):
                                   scheduledPairs=manifest['repeats'],
                                   ineligibleColdPairs=manifest['repeats'] - len(eligible))
     return dict(passed=not errors, levels=stats, violations=sorted(set(errors)),
-                ip39=dict(passed=not errors and not diversity_errors and not warm_review_errors,
-                          violations=sorted(set(errors) | set(diversity_errors) | warm_review_errors),
+                ip39=dict(passed=not errors and not diversity_errors and not warm_review_errors and not revision_errors,
+                          violations=sorted(set(errors) | set(diversity_errors) | warm_review_errors | revision_errors),
+                          sourceRevisionBinding=dict(expected=expected_revision if revision_bound else None,
+                                                     observed=sorted(revision_observed),
+                                                     passed=not revision_errors and bool(revision_observed),
+                                                     apkProvenanceVerified=False),
                           cold=cold, warmLookup=warm,
                           pairedColdVsInstant=paired,
                           pairedWarmLookupVsInstant=warm_paired,
@@ -351,7 +372,7 @@ if __name__ == '__main__':
     modes.add_argument('--check', type=Path, metavar='MANIFEST')
     parser.add_argument('--repeats', type=int, default=30)
     parser.add_argument('--require-ip39', action='store_true',
-                        help='Require diverse repeated prompt blocks and matched answer detail in --check')
+                        help='Require diverse repeated prompt blocks, matched answer detail and source revision in --check')
     parser.add_argument('journals', nargs='*', type=Path)
     args = parser.parse_args()
     if args.require_ip39 and args.plan is not None:

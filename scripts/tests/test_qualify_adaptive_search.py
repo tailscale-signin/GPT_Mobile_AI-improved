@@ -12,6 +12,7 @@ class AdaptiveQualificationTest(unittest.TestCase):
 
     def setUp(self):
         self.manifest = plan(485, 30)
+        self.manifest['appSourceCommit'] = 'a' * 40
         self.events = []
         self.trials = {}
         for i, row in enumerate(self.manifest['trials']):
@@ -44,7 +45,8 @@ class AdaptiveQualificationTest(unittest.TestCase):
                                    monotonicNanos=100000000, outputOrigin='MODEL_TEXT'),
                               dict(kind='RUN_TERMINAL', monotonicNanos=2000000000, fence=2, successful=True)):
                     self.events.append(dict(event, processSession='p', runId=run, eventId=str(len(self.events)),
-                                            capturedAtMillis=len(self.events) * 2000))
+                                            capturedAtMillis=len(self.events) * 2000,
+                                            appSourceCommit=self.manifest['appSourceCommit']))
 
     def event(self, effort, workload, kind='CACHE_OBSERVATION', warm=False):
         row = self.trials[effort, workload, 0]
@@ -93,6 +95,27 @@ class AdaptiveQualificationTest(unittest.TestCase):
             prompt = f"{row['workload']}:{row['repeat']}"
             row['promptDigest'] = hashlib.sha256(prompt.encode()).hexdigest()
         self.assertIn('prompt_not_repeated_within_one_workload', self.assess()['ip39']['violations'])
+
+    def test_ip39_rejects_unbound_or_mixed_source_revisions_without_changing_smoke_gate(self):
+        for row in self.manifest['trials']:
+            prompt = f"{row['workload']}:{row['repeat'] // 3}"
+            row.update(promptDigest=hashlib.sha256(prompt.encode()).hexdigest(), answerDetail='normal')
+        report = self.assess()
+        self.assertTrue(report['ip39']['passed'])
+        self.assertTrue(report['ip39']['sourceRevisionBinding']['passed'])
+        self.assertFalse(report['ip39']['sourceRevisionBinding']['apkProvenanceVerified'])
+        warm = self.event('PRO', 'lookup', warm=True)
+        warm['appSourceCommit'] = 'b' * 40
+        report = self.assess()
+        self.assertTrue(report['passed'])
+        self.assertFalse(report['ip39']['passed'])
+        self.assertIn('app_source_commit_mismatch', report['ip39']['violations'])
+        self.assertEqual(['a' * 40, 'b' * 40], report['ip39']['sourceRevisionBinding']['observed'])
+        del warm['appSourceCommit']
+        self.assertIn('missing_or_invalid_observed_app_source_commit', self.assess()['ip39']['violations'])
+        warm['appSourceCommit'] = 'a' * 40
+        self.manifest['appSourceCommit'] = None
+        self.assertIn('missing_or_invalid_expected_app_source_commit', self.assess()['ip39']['violations'])
 
     def test_ip39_paired_latency_uses_prompt_clusters_not_repeated_trials(self):
         for row in self.manifest['trials']:

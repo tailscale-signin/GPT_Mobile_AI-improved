@@ -764,7 +764,7 @@ class AgentRunner(
             }
         }
         val searchContext = searchRoundContext(toolByName, executableToolByName, exchanges)
-        val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
+        val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceAtLeast(1) else limits.maxObservedToolCalls.coerceAtLeast(0)
         val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
         val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
         val sessionActionRequired = prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
@@ -1374,7 +1374,7 @@ class AgentRunner(
                 // A verified local expiration can be the very result that trips this guard.
                 // Keep one execution opportunity for the exact native restart; the next
                 // round still applies current schema, authority, and resource admission.
-                val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceIn(1, 1024) else limits.maxObservedToolCalls.coerceAtLeast(0)
+                val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceAtLeast(1) else limits.maxObservedToolCalls.coerceAtLeast(0)
                 if (automaticRecovery != null &&
                     !session.handlesToolsInternally &&
                     !retainedUnknownOutcome &&
@@ -2732,7 +2732,7 @@ class AgentRunner(
         }
         fun planAdmission(refreshContextId: String? = null) = planToolBatch(
             calls, batchAllowance, toolsForBatch.keys, toolCallsByName, blockedReadScopes,
-            if (limits.githubTask) limits.maxToolCalls else MAX_SAME_TOOL_CALLS_PER_RUN,
+            limits.maxToolCalls,
             restoredRetained, restoredCompleted.keys, refreshContextId, reusableReads.keys, ::failureScope
         )
         val initialAdmission = planAdmission()
@@ -3154,7 +3154,7 @@ class AgentRunner(
         replayTokens: Long,
         selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>
     ): ToolCatalogUpdate? {
-        val additions = discovered.filter { it.definition.name !in toolByName && it.definition.name !in executableToolByName && (consecutiveToolFailures[it.definition.name] ?: 0) < 2 && (toolCallsByName[it.definition.name] ?: 0) < (if (limits.githubTask) limits.maxToolCalls else MAX_SAME_TOOL_CALLS_PER_RUN) }
+        val additions = discovered.filter { it.definition.name !in toolByName && it.definition.name !in executableToolByName && (consecutiveToolFailures[it.definition.name] ?: 0) < 2 && (toolCallsByName[it.definition.name] ?: 0) < limits.maxToolCalls }
         if (additions.groupBy { it.definition.name }.any { it.value.size > 1 }) {
             emit(failed("AMBIGUOUS_TOOL_ALIAS", "Ambiguous discovered tool aliases; no discovered action dispatched."))
             return null
@@ -3232,7 +3232,14 @@ class AgentRunner(
         // A schema precheck never looked up the catalog. A fresh, bounded
         // correction must remain callable rather than counting as empty inventory.
         val discoveryOnly = calls.isNotEmpty() && calls.all { it.name == ProgressiveToolCatalog.NAME }
-        val noNewTools = discoveryOnly && allResults.all(DiscoveryArgumentProgress::stalled)
+        // Selecting another schema is useful only if the model subsequently
+        // executes an operation. A sequence of distinct selections can
+        // otherwise consume the entire task without reading any evidence.
+        val repeatedSchemaHandoff = limits.githubTask && hasActionableGitHubTools &&
+            discoveryOnly && calls.zip(allResults).all { (call, result) ->
+                DiscoveryArgumentProgress.schemaHandoff(call, result)
+            }
+        val noNewTools = discoveryOnly && (repeatedSchemaHandoff || allResults.all(DiscoveryArgumentProgress::stalled))
         val exhaustedDiscoveryRepair = discoveryOnly &&
             allResults.isNotEmpty() &&
             allResults.all { it.isError && !it.dispatched && it.executionReceipt?.get("argument_repair_exhausted") == JsonPrimitive(true) }
@@ -3410,7 +3417,11 @@ class AgentRunner(
             allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "This exact read produced no new evidence and remains suppressed. Follow its issued remote continuation, or use a different required action or unread range. Other authorized tools remain available within the current task budget. Workflow definitions do not establish executed checks or repository health.")
             emit(AgentRunEvent.Notice("Repeated reads were skipped. Continuing with remaining checks and unread pages.", persistent = false))
         } else if (suppressDiscovery && allResults.isNotEmpty()) {
-            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "Discovery stalled or its correction allowance was exhausted. Use an independently admitted GitHub operation next. If only discovery fits, select a different exact tool and action. Do not repeat the unchanged invalid or empty request.")
+            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), if (repeatedSchemaHandoff) {
+                "A schema has been selected. Use an advertised GitHub operation next with its required arguments. Discovery is paused for this round so you can collect evidence."
+            } else {
+                "Discovery made no progress. Use an independently admitted GitHub operation next with its required arguments."
+            })
             emit(AgentRunEvent.Notice("Repeated discovery is paused when a GitHub operation fits. Continuing with the available tools.", persistent = false))
         } else if (shouldInjectWrapUp && allResults.isNotEmpty()) {
             val wrapUpPrompt = ToolBudgetPolicy.buildWrapUpPrompt(remainingAllowance, combined = limits.combined != null)

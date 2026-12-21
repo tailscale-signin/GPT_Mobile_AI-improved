@@ -128,6 +128,14 @@ internal class ToolArgumentRepairBudget {
  * resetting the existing per-constraint, observed-call or model-round limits.
  */
 internal object DiscoveryArgumentProgress {
+    /** A selected schema must be used before another selection earns progress. */
+    fun schemaHandoff(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean =
+        call.name == ProgressiveToolCatalog.NAME &&
+            !call.callId.startsWith("checklist-") &&
+            "action" in call.arguments &&
+            !result.isError &&
+            ((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("selected_actions") is JsonObject
+
     fun hasCorrection(payload: JsonObject): Boolean =
         payload["state"] == JsonPrimitive("PRECHECK_REJECTED") &&
             ((payload["corrected_proposal_limit"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&

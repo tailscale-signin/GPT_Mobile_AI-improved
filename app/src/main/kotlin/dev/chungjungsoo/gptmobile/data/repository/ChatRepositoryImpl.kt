@@ -5247,10 +5247,10 @@ class ChatRepositoryImpl(
         val githubTaskScope = GitHubTaskScope.fromTools(input.taskRecovery?.originalRequest ?: input.effectiveUserMessages.lastOrNull()?.content.orEmpty(), chatToolConfig?.github, toolPreparation.resolvedTools)
         val resultBudgetGitHubTask = githubTaskScope.usesRepositoryIntelligence || input.githubTask || detectedGitHubTask
         val toolBudgetLimits = customRunner.limits.copy(
-            maxObservedToolCalls = if (resultBudgetGitHubTask) 4096 else customRunner.limits.maxObservedToolCalls,
+            maxObservedToolCalls = customRunner.limits.maxObservedToolCalls,
             githubMode = githubTaskScope.usesRepositoryIntelligence,
             githubTask = resultBudgetGitHubTask,
-            maxToolCalls = if (chatToolConfig?.combined != null || resultBudgetGitHubTask) effectiveMaxTools else minOf(effectiveMaxTools, 64),
+            maxToolCalls = effectiveMaxTools,
             combined = chatToolConfig?.combined,
             maxReplayTokens = minOf(customRunner.limits.maxReplayTokens, 4096),
             maxReplayResultTokens = minOf(customRunner.limits.maxReplayResultTokens, 1024),
@@ -5413,8 +5413,11 @@ class ChatRepositoryImpl(
         val requestedOutput = listOfNotNull(settings.outputTokens.takeIf { it > 0 }, combined?.plan?.outputTokens(combined.role)).minOrNull()
         val routeOutput = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.output(platform, requestedOutput)
         val admittedSettings = settings.copy(outputTokens = frozenOutput ?: dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(settings, routeOutput))
-        val allowAdaptiveOutput = features.tokenBudget.outputTokens <= 0 &&
-            (combined == null || dev.chungjungsoo.gptmobile.data.agent.CombinedContributorAllowance.canReduceForContext(combined))
+        // Ordinary requests may use the remaining context headroom below the
+        // configured output ceiling. Frozen Combined writers retain their
+        // separately accepted output contract.
+        val allowAdaptiveOutput = frozenOutput == null && (combined == null ||
+            features.tokenBudget.outputTokens <= 0 && dev.chungjungsoo.gptmobile.data.agent.CombinedContributorAllowance.canReduceForContext(combined))
         val plan = dev.chungjungsoo.gptmobile.data.agent.withGitHubSchemaAdmissionEvidence(platform.uid, platform.model, platform.maxTokens, capacityDecision, admittedSettings.contextTokens) {
             if (synthesisRun) {
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.planFullInputOrMultipass(turns, prompt, admittedSettings, combined)
@@ -5423,7 +5426,7 @@ class ChatRepositoryImpl(
                     val intent = if (dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.isToolFollowUp(task)) turns.dropLast(1).takeLast(6).lastOrNull { !dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.isToolFollowUp(it.userMessage.effectiveContent()) }?.userMessage?.effectiveContent().orEmpty() else ""
                     val required = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.requiredToolNames(task + "\n" + intent + "\n" + platform.systemPrompt.orEmpty(), tools.map { it.tool.definition })
                     val relevant = dev.chungjungsoo.gptmobile.data.context.LocalContextPlanner.relevantTools(task, tools.map { it.tool.definition }, required).map { it.name }.toSet()
-                    val plan = planPrimaryContext(turns, prompt, tools.filter { it.tool.definition.name in relevant }, admittedSettings, true, githubMode = false, requestedTask = requestedTask, requireToolExecution = requireToolExecution, capacityDecision = capacityDecision, appSearchAcquisition = appSearchAcquisition)
+                    val plan = planPrimaryContext(turns, prompt, tools.filter { it.tool.definition.name in relevant }, admittedSettings, true, githubMode = false, requestedTask = requestedTask, requireToolExecution = requireToolExecution, capacityDecision = capacityDecision, allowOutputReduction = allowAdaptiveOutput, appSearchAcquisition = appSearchAcquisition)
                     plan.copy(
                         authorizedTools = if (relevant.isEmpty()) plan.authorizedTools else tools.map { it.tool.definition },
                         toolOmissions = plan.toolOmissions + tools.filterNot { it.tool.definition.name in relevant }.associate { it.modelToolName to dev.chungjungsoo.gptmobile.data.context.ToolOmissionReason.NOT_NEEDED }
@@ -6311,14 +6314,12 @@ class ChatRepositoryImpl(
             platform.maxToolCalls,
             if (input.githubTask) {
                 Int.MAX_VALUE
-            } else if (chatToolConfig?.research?.researchToggle == true) {
-                64
             } else {
                 // Optional search and review have their own effort bounds. Required tool work
                 // retains the explicit profile/chat allowance instead of an invisible 24-call cap.
                 Int.MAX_VALUE
             }
-        ).coerceAtLeast(1)
+        ).coerceAtLeast(0)
         val runFeatures = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.features(settingRepository.getFeatureSettings(), platform.uid, chatToolConfig?.github)
         val githubCallLimit = if (input.githubTask) {
             dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.callLimit(
@@ -6339,9 +6340,9 @@ class ChatRepositoryImpl(
                 stage == null &&
                 !runId.startsWith("combined-synthesis:")
         }
-        val effectiveMaxTools = githubCallLimit?.effective ?: ordinaryEffort?.let {
-            minOf(configuredMaxTools, it.ordinaryToolCalls)
-        } ?: configuredMaxTools
+        // Intelligence effort controls optional work. Required authorized tool
+        // execution retains the profile/chat allowance.
+        val effectiveMaxTools = githubCallLimit?.effective ?: configuredMaxTools
         val toolCallCeilings = githubCallLimit?.let { callLimit ->
             dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationBudgetView.executionCeilings(
                 profile = platform.maxToolCalls,
@@ -6355,7 +6356,7 @@ class ChatRepositoryImpl(
         val customRunner = agentRunnerForPlatform(
             platform = platform,
             runOverride = effectiveMaxTools,
-            maxRoundsOverride = effectiveMaxTools,
+            maxRoundsOverride = if (chatToolConfig?.combined == null) Int.MAX_VALUE else effectiveMaxTools,
             combined = chatToolConfig?.combined,
             toolCallCeilings = toolCallCeilings
         )
@@ -7331,9 +7332,6 @@ class ChatRepositoryImpl(
         book.retainPolicy(authorizationRevision, definitions)
     }
 
-    private fun gitHubRoundLimit(task: String, configured: Int): Int =
-        if (!dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(task) && dev.chungjungsoo.gptmobile.data.github.GitHubTaskCoverage.boundedDiagnostic(task)) minOf(24, configured) else configured
-
     /** Persist a verified read wait before publishing any resumable status to the UI. */
     private suspend fun deferGitHubTransportWait(
         plan: dev.chungjungsoo.gptmobile.data.github.GitHubTransportWait.Plan,
@@ -7702,8 +7700,8 @@ class ChatRepositoryImpl(
                 maxToolCalls = githubPreset?.let {
                     dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.toolCalls(githubEffectiveTask, customRunner.limits.maxToolCalls, it)
                 } ?: customRunner.limits.maxToolCalls,
-                maxRounds = if (githubTask) gitHubRoundLimit(githubEffectiveTask, customRunner.limits.maxRounds) else customRunner.limits.maxRounds,
-                maxObservedToolCalls = if (githubTask) maxOf(customRunner.limits.maxObservedToolCalls, 4096) else customRunner.limits.maxObservedToolCalls,
+                maxRounds = customRunner.limits.maxRounds,
+                maxObservedToolCalls = customRunner.limits.maxObservedToolCalls,
                 maxRetainedEvidenceTokens = if (githubTask) minOf(limits.contextTokens / 3, 16_384) else customRunner.limits.maxRetainedEvidenceTokens,
                 maxGeneratedCharacters = budgetSettings.responseCharacterLimit,
                 detectRepetition = budgetSettings.repetitionGuardEnabled,
@@ -9671,7 +9669,7 @@ class ChatRepositoryImpl(
                                     runId,
                                     (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.toolCheckpointBinding
                                         ?: "${user.chatId}:${toolBudgetSourceMessageId ?: user.id}:${platform.uid}:${dispatchAuthority.revision}",
-                                    gitHubRoundLimit(githubEffectiveTask, customRunner.limits.maxRounds),
+                                    customRunner.limits.maxRounds,
                                     (githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.continuationAttemptsUsed() ?: 0,
                                     dispatchAuthority,
                                     validateSavedEvidence

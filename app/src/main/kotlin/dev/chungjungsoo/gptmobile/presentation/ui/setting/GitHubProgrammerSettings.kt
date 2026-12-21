@@ -521,6 +521,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
                     }
                 }
                 GitHubOverrideSwitch("Allow cloud engineering recall", "Permit this profile to receive historical repository memory. Off keeps recalled source and decisions on private destinations.", value.allowCloudEngineeringMemory, enabled) { onChange(value.copy(allowCloudEngineeringMemory = it)) }
+                GitHubOverrideSwitch("Unlimited tool calls", "Continue authorized tool work until the task finishes. Explicit request limits, permissions and deadlines still apply.", value.unlimitedToolCalls, enabled) { onChange(value.copy(unlimitedToolCalls = it)) }
                 Column {
                     Text("Workflow", style = MaterialTheme.typography.titleSmall)
                     OutlinedButton(onClick = { workflowMenu = true }, enabled = enabled, modifier = Modifier.testTag("github_workflow_preset")) {
@@ -535,9 +536,9 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
                         }
                     }
                     val preset = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.selected(value.workflowPreset)
-                    val effective = configuredCallLimit?.let { dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.callLimit(preset.prompt(), minOf(it, dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.callLimit(value.engineeringMode)), preset) }
+                    val effective = configuredCallLimit?.let { dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.callLimit(preset.prompt(), if (value.unlimitedToolCalls) Int.MAX_VALUE else minOf(it, dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.callLimit(value.engineeringMode)), preset) }
                     Text(
-                        if (effective == null) "Select a profile to see its allowance." else "Up to ${effective.effective} tool calls. The request and conversation can set a lower limit.",
+                        if (value.unlimitedToolCalls) "Tool calls are unlimited unless the request sets a limit." else if (effective == null) "Select a profile to see its allowance." else "Up to ${effective.effective} tool calls. The request and conversation can set a lower limit.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

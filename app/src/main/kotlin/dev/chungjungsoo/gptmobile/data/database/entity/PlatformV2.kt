@@ -69,9 +69,9 @@ data class PlatformV2(
     @ColumnInfo(name = "timeout")
     val timeout: Int = 300,
 
-    // Legacy backups omitted 50. New-profile creation supplies the default sentinel explicitly.
+    // The sentinel allows authorized calls throughout the run.
     @ColumnInfo(name = "max_tool_calls", defaultValue = "2147483647")
-    val maxToolCalls: Int = 50,
+    val maxToolCalls: Int = Int.MAX_VALUE,
 
     @ColumnInfo(name = "harassment_safety_threshold", defaultValue = "'BLOCK_NONE'")
     val harassmentSafetyThreshold: String = GeminiSafetySettings.BLOCK_NONE,

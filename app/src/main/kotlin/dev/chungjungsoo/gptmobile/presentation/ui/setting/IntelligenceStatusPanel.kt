@@ -180,7 +180,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>, invocations: List<Mode
             alternative.takeIf { previewAlternative && simulatedRank(it) < Long.MAX_VALUE }
         ).sortedBy(::simulatedRank)
         Text("Eligible simulated routes · ${simulatedSources.joinToString { it.engine }.ifEmpty { "None" }}", style = MaterialTheme.typography.bodySmall)
-        Text("Ordinary chat tool ceiling · ${previewLevel.ordinaryToolCalls}")
+        Text("Required tools use the profile and conversation allowance")
         Text("Optional specialists · ${previewLevel.optionalSpecialists} · review passes · ${previewLevel.optionalVerificationPasses}")
         Text(
             when {

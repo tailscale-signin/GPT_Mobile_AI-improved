@@ -55,11 +55,12 @@ class GitHubChatPolicyTest {
     @Test fun newlyPairedProfileUsesAdaptiveCeilingWhileSavedExplicitCapsRemainAuthoritative() {
         val fresh = dev.chungjungsoo.gptmobile.data.pairing.PairedServer(1, "Computer", "LLAMA", "http://192.168.1.4:8080/v1", "selected", 1200).profile(1000).copy(uid = "p")
         assertEquals(Int.MAX_VALUE, fresh.maxToolCalls)
-        assertEquals(256, GitHubChatPolicy.platform(fresh, features, context).maxToolCalls)
+        assertEquals(Int.MAX_VALUE, GitHubChatPolicy.platform(fresh, features, context).maxToolCalls)
         assertFalse(GitHubChatPolicy.platform(fresh, features, context).enabled)
-        assertEquals(100, GitHubChatPolicy.platform(fresh.copy(maxToolCalls = 100), features, context).maxToolCalls)
-        assertEquals(50, GitHubChatPolicy.platform(fresh.copy(maxToolCalls = 50), features, context).maxToolCalls)
-        val quick = features.copy(githubProfileOverrides = mapOf("p" to GitHubChatProfileOverride(engineeringMode = EngineeringMode.QUICK)))
+        val limited = features.copy(githubProfileOverrides = mapOf("p" to GitHubChatProfileOverride(unlimitedToolCalls = false)))
+        assertEquals(100, GitHubChatPolicy.platform(fresh.copy(maxToolCalls = 100), limited, context).maxToolCalls)
+        assertEquals(50, GitHubChatPolicy.platform(fresh.copy(maxToolCalls = 50), limited, context).maxToolCalls)
+        val quick = features.copy(githubProfileOverrides = mapOf("p" to GitHubChatProfileOverride(engineeringMode = EngineeringMode.QUICK, unlimitedToolCalls = false)))
         assertEquals(32, GitHubChatPolicy.platform(fresh, quick, context).maxToolCalls)
     }
 
@@ -343,7 +344,7 @@ class GitHubChatPolicyTest {
     }
 
     @Test fun githubControlsCanDisableSearchAndRepositoryAccessAndSelectSmallerBudget() {
-        val settings = features.copy(githubProfileOverrides = mapOf("p" to GitHubChatProfileOverride(webSearch = false, githubTools = false, engineeringMode = EngineeringMode.QUICK, maximumContext = false)))
+        val settings = features.copy(githubProfileOverrides = mapOf("p" to GitHubChatProfileOverride(webSearch = false, githubTools = false, engineeringMode = EngineeringMode.QUICK, maximumContext = false, unlimitedToolCalls = false)))
         val tools = requireNotNull(GitHubChatPolicy.tools(ChatMcpToolConfig(github = context), settings, "p"))
         assertFalse(tools.isToolEnabled("web_search"))
         assertFalse(tools.isToolEnabled("c"))

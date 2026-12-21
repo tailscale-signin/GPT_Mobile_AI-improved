@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 20 · Tool execution and intelligence
+
+GitHub tool calls default to unlimited authorized execution. Explicit request and conversation limits, permissions and deadlines remain in effect. Schema discovery hands off to executable operations, and ordinary context planning can use available output headroom. Regression tests are included. Android qualification remains pending. The release scope also includes 102 inherited changed paths previously omitted from its exact-path inventory.
+
 ## December 20 · Combined diagnostic recovery
 
 - Allow append-enabled contributors to fit a useful response within the available context when the user has no explicit output cap. Bound repeated reasoning-only output and keep continuation tool-free.

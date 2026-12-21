@@ -22,6 +22,7 @@ data class GitHubChatProfileOverride(
     val githubTools: Boolean = true,
     val engineeringMode: EngineeringMode = EngineeringMode.ULTRA_MAX,
     val maximumContext: Boolean = true,
+    val unlimitedToolCalls: Boolean = true,
     val engineeringMemory: GitHubEngineeringMemoryMode = GitHubEngineeringMemoryMode.HYBRID,
     val contextVariant: GitHubContextVariant = GitHubContextVariant.TASK,
     val allowCloudEngineeringMemory: Boolean = false,
@@ -149,7 +150,7 @@ internal object GitHubChatPolicy {
     fun platform(profile: PlatformV2, features: AppFeatureSettings, context: GitHubConversationContext?): PlatformV2 {
         val config = settings(features, profile.uid, context) ?: return profile
         return profile.copy(
-            maxToolCalls = minOf(profile.maxToolCalls, callLimit(config.engineeringMode))
+            maxToolCalls = if (config.unlimitedToolCalls) Int.MAX_VALUE else minOf(profile.maxToolCalls, callLimit(config.engineeringMode))
         )
     }
 
@@ -250,7 +251,7 @@ internal object GitHubChatPolicy {
             enabledToolIds = (request.enabledToolIds - controlled) + enabled,
             disabledToolIds = (request.disabledToolIds - controlled) + disabled,
             maxTools = request.maxTools ?: 64,
-            maxToolCalls = minOf(request.maxToolCalls ?: Int.MAX_VALUE, callLimit(config.engineeringMode)),
+            maxToolCalls = if (config.unlimitedToolCalls) request.maxToolCalls else minOf(request.maxToolCalls ?: Int.MAX_VALUE, callLimit(config.engineeringMode)),
             reasoning = request.reasoning,
             delegation = request.delegation.takeIf { recovery || patchReview || "delegate_to_model" in enabled },
             githubPatchReviewAllowed = patchReview,

@@ -16,7 +16,7 @@ class GitHubExecutionLimitsTest {
         val diagnostic = GitHubExecutionLimits.callLimit(ci.prompt(), 100, ci)
         assertEquals(48, diagnostic.effective)
         assertEquals(48, diagnostic.workflow)
-        assertEquals(listOf("workflow preset", "request ceiling"), diagnostic.sources)
+        assertEquals(listOf("workflow preset"), diagnostic.sources)
     }
 
     @Test fun routineStatusPreservesProfilePresetAndExplicitRequestCeilings() {
@@ -50,5 +50,18 @@ class GitHubExecutionLimitsTest {
         val beforeBinding = GitHubExecutionLimits.toolCalls(task, 512, preset)
         assertEquals(48, beforeBinding)
         assertEquals(beforeBinding, GitHubExecutionLimits.toolCalls(task, beforeBinding, preset))
+    }
+
+    @Test fun unlimitedProfileIgnoresWorkflowDefaultsAndRetainsExplicitLimits() {
+        val integration = GitHubWorkflowPreset.selected("test_integration")
+        val oldPrompt = integration.prompt().replace(
+            "Budget: ${integration.minutes} minutes.",
+            "Budget: at most ${integration.toolCalls} tool calls and ${integration.minutes} minutes. Preserve a checkpoint and identify remaining work if the budget ends."
+        )
+        assertEquals(Int.MAX_VALUE, GitHubExecutionLimits.toolCalls(integration.prompt(), Int.MAX_VALUE, integration))
+        assertEquals(Int.MAX_VALUE, GitHubExecutionLimits.toolCalls(oldPrompt, Int.MAX_VALUE, integration))
+        assertEquals(19, GitHubExecutionLimits.toolCalls("$oldPrompt\nAt most 19 tool calls.", Int.MAX_VALUE, integration))
+        assertEquals(7, GitHubExecutionLimits.toolCalls("Inspect status", 7, integration))
+        assertEquals(0, GitHubExecutionLimits.toolCalls("Inspect status with at most 0 tool calls", Int.MAX_VALUE, integration))
     }
 }

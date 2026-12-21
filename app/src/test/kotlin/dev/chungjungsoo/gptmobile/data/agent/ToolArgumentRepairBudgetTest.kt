@@ -253,4 +253,18 @@ class ToolArgumentRepairBudgetTest {
         assertEquals(JsonPrimitive(false), reject(changed).executionReceipt?.get("argument_repair_exhausted"))
         assertEquals(JsonPrimitive(false), ToolArgumentRepairBudget().rejection("new-turn", definition, buildJsonObject { put("number", 1) }, listOf("$.number: undeclared field")).executionReceipt?.get("argument_repair_exhausted"))
     }
+
+    @Test fun schemaSelectionRequiresAnOperationBeforeMoreDiscovery() {
+        val call = ProviderEvent.ToolCall("model-1", ProgressiveToolCatalog.NAME, buildJsonObject {
+            put("action", "list")
+            put("names", JsonArray(listOf(JsonPrimitive("github_issue"))))
+        })
+        val result = AgentToolResult("model-1", ToolResultContent.Json(buildJsonObject {
+            put("selected_actions", buildJsonObject { put("github_issue", "list") })
+        }), isError = false)
+        assertTrue(DiscoveryArgumentProgress.schemaHandoff(call, result))
+        assertFalse(DiscoveryArgumentProgress.schemaHandoff(call.copy(callId = "checklist-1"), result))
+        assertFalse(DiscoveryArgumentProgress.schemaHandoff(call, result.copy(isError = true)))
+        assertFalse(DiscoveryArgumentProgress.schemaHandoff(call.copy(arguments = JsonObject(emptyMap())), result))
+    }
 }

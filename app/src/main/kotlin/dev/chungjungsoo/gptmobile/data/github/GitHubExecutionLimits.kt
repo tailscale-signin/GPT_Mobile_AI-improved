@@ -231,16 +231,23 @@ internal object GitHubExecutionLimits {
             GitHubRequestCompletion.informational(task) -> 64
             else -> selected.toolCalls
         }
-        val labelledLimits = task.lineSequence().flatMap { budgetClause.findAll(it) }.flatMap { toolCallCount.findAll(it.groupValues[1]) }
-        val explicitLimit = (requestLimit.findAll(task) + labelledLimits).mapNotNull { it.groupValues[1].toLongOrNull() }
+        // Older generated presets embedded a tool ceiling in their prompt. It
+        // is a preset default, not an explicit user limit. Keep separately
+        // authored limits in the same request authoritative.
+        val limitText = if (GitHubWorkflowPreset.fromRequest(task) != null) {
+            task.lineSequence().filterNot { it.trim() == "Budget: at most ${selected.toolCalls} tool calls and ${selected.minutes} minutes. Preserve a checkpoint and identify remaining work if the budget ends." }.joinToString("\n")
+        } else task
+        val labelledLimits = limitText.lineSequence().flatMap { budgetClause.findAll(it) }.flatMap { toolCallCount.findAll(it.groupValues[1]) }
+        val explicitLimit = (requestLimit.findAll(limitText) + labelledLimits).mapNotNull { it.groupValues[1].toLongOrNull() }
             .minOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: Int.MAX_VALUE
-        val effective = minOf(configured.coerceAtLeast(0), scopeLimit, explicitLimit)
+        val admittedScope = if (configured == Int.MAX_VALUE) Int.MAX_VALUE else scopeLimit
+        val effective = minOf(configured.coerceAtLeast(0), admittedScope, explicitLimit)
         val sources = buildList {
             if (effective == configured.coerceAtLeast(0)) add("profile/chat allowance")
-            if (effective == scopeLimit) add(if (scopeLimit == selected.toolCalls) "workflow preset" else "task scope policy")
+            if (configured != Int.MAX_VALUE && effective == scopeLimit) add(if (scopeLimit == selected.toolCalls) "workflow preset" else "task scope policy")
             if (effective == explicitLimit) add("request ceiling")
         }
-        return CallLimit(effective, configured.coerceAtLeast(0), selected.toolCalls, scopeLimit, explicitLimit.takeUnless { it == Int.MAX_VALUE }, sources)
+        return CallLimit(effective, configured.coerceAtLeast(0), selected.toolCalls, admittedScope, explicitLimit.takeUnless { it == Int.MAX_VALUE }, sources)
     }
 
     private val requestLimit = Regex(

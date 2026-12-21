@@ -356,7 +356,8 @@ internal class IntelligenceExecutionPolicy private constructor(
             else -> 0
         }
 
-        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int): Boolean {
+        fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int, parallelUltra: Boolean = false): Boolean {
+            if (parallelUltra && effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY) return false
             val kind = classifyForEffort(task, effort)
             return effort != null && owner == IntelligenceExecutionOwner.ORDINARY && complex(task, kind) && outputTokens >= 256 && maxAdvisoryCalls > 0 && desiredReviews(effort, kind) > 0
         }
@@ -374,13 +375,16 @@ internal class IntelligenceExecutionPolicy private constructor(
             effectiveToolCalls: Int? = null,
             hardDeadlineMillis: Long? = null,
             reasoningPreference: String = "FOLLOW_SLIDER",
-            taskKind: IntelligenceTaskKind = classifyForEffort(task, effort)
+            taskKind: IntelligenceTaskKind = classifyForEffort(task, effort),
+            parallelUltra: Boolean = false
         ): IntelligenceExecutionPolicy {
             require(hardToolCalls >= 0 && requiredToolCalls >= 0 && maxAdvisoryCalls >= 0)
             require(outputTokens > 0 && acceptedAtMillis >= 0)
             val reasons = mutableListOf<String>()
             val complex = complex(task, taskKind)
-            val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256
+            require(!parallelUltra || effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY)
+            if (parallelUltra) reasons += "ULTRA_PARALLEL"
+            val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256 && !parallelUltra
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
             val deepEffort = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
             val balancedResearch = effort == IntelligenceEffort.BALANCED && taskKind == IntelligenceTaskKind.RESEARCH

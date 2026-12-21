@@ -2055,7 +2055,10 @@ interface AgentPersistenceDao :
         val run = recoveryRun(runId) ?: return false
         if (run.status != expectedRunStatus && !(expectedRunStatus == "RUNNING" && run.status == "QUEUED" && status != "COMPLETED")) return false
         val current = rawRecoveryMessage(run.assistantMessageId) ?: return false
-        if (current != expectedCurrent && !dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.sameExceptPlayback(current, expectedCurrent)) return false
+        if (current != expectedCurrent &&
+            !dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.sameExceptPlayback(current, expectedCurrent) &&
+            !dev.chungjungsoo.gptmobile.data.agent.AnswerCheckpointFence.compatibleProgress(expectedCurrent, current, assistantMessage)
+        ) return false
         if (current.ownershipFence != run.ownershipFence ||
             assistantMessage.ownershipFence != run.ownershipFence ||
             current.currentRunId != runId ||

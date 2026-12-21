@@ -9,7 +9,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Same-profile, text-only advisory work. The primary run owns the answer and evidence. */
 internal object UltraAdvisoryTeam {
-    const val OUTPUT_TOKENS = 1024
+    fun outputTokens(taskCharacters: Int): Int = when {
+        taskCharacters <= 300 -> 2_048
+        taskCharacters <= 2_000 -> 3_072
+        else -> 4_096
+    }
+
+    fun rolesFor(task: String): List<Role> = if (task.length <= 160 && IntelligenceExecutionPolicy.briefLookup(task)) {
+        listOf(Role.CHALLENGE)
+    } else {
+        Role.entries
+    }
     const val MAXIMUM_REPLY_CHARS = 1800
     fun deadlineMillis(inputTokens: Long, focused: Boolean): Long =
         (if (focused) 8_000L else 16_000L) + inputTokens.coerceIn(0L, if (focused) 6_000L else 24_000L)

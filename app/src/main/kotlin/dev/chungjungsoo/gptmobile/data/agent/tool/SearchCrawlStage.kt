@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ResearchReaderHealth
 import dev.chungjungsoo.gptmobile.data.agent.ToolOutcome
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -71,15 +72,36 @@ internal class SearchCrawlStage(
         val processingKey = if (acquisitionOnly) "acquisition-only" else "crawler:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(query.take(4000))
         val pending = AtomicInteger()
         val captured = arrayOfNulls<JsonObject>(urls.size)
+        val sufficient = AtomicBoolean(false)
+        val contract = if (effort != null && effort.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
+            query.isNotBlank() && AuthoritativeSearchEvidence.focusedLookup(query)
+        ) SearchEvidenceContract.resolve(query, effort, sources) else null
+        fun record(index: Int, page: JsonObject?) = synchronized(captured) {
+            captured[index] = page
+            if (contract != null && page != null && page["status"] == JsonPrimitive("completed") &&
+                page["truncated"] != JsonPrimitive(true)
+            ) {
+                val bodies = captured.filterNotNull().filter {
+                    it["status"] == JsonPrimitive("completed") && it["truncated"] != JsonPrimitive(true)
+                }.associateBy { canonicalSearchUrl((it["url"] as? JsonPrimitive)?.contentOrNull.orEmpty()) }
+                val enriched = sources.map { source ->
+                    val url = canonicalSearchUrl((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+                    val body = bodies[url]?.get("content")
+                    if (body == null) source else JsonObject(source + ("pageText" to body))
+                }
+                if (contract.acquisitionReady(enriched) && !contract.shouldExpandSearch(enriched, false, false)) sufficient.set(true)
+            }
+        }
         List(minOf(workers, urls.size)) {
             async {
                 while (true) {
+                    if (sufficient.get()) break
                     val index = pending.getAndIncrement()
                     if (index >= urls.size) break
                     val url = urls[index]
                     val pageKey = canonicalSearchUrl(url)
                     val key = "$pageKey:$processingKey"
-                    captured[index] = locks[(pageKey.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
+                    val result = locks[(pageKey.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
                         if (pageKey in deniedPages) return@withLock null
                         if (!stillEnabled() || effort?.searchAllowed == false) return@withLock null
                         if (caching) {
@@ -96,7 +118,7 @@ internal class SearchCrawlStage(
                             // Do not spend a page slot on a native-only route
                             // that the shared DNS gate cannot currently admit.
                             // Other configured readers remain eligible.
-                            if (acquisitionClosed || !stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
+                            if (sufficient.get() || acquisitionClosed || !stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
                             if (crawlers.isNotEmpty() && crawlers.all { it.connectionUid == null && it.realToolName == "read_url" } && !nativeDnsAvailable(url)) {
                                 dnsDeferred.incrementAndGet()
                                 return@withPermit null
@@ -114,6 +136,7 @@ internal class SearchCrawlStage(
                             }
                         }
                     }
+                    record(index, result)
                 }
             }
         }.awaitAll()
@@ -128,6 +151,7 @@ internal class SearchCrawlStage(
             put("cacheHits", reusedPages.get())
             put("dnsDeferredPages", dnsDeferred.get())
             put("retainedBytes", retainedBytes.get())
+            put("stoppedWhenEvidenceReady", sufficient.get())
             put("results", JsonArray(pages))
             if (crawlers.isEmpty()) {
                 put("notice", "No selected crawler is available for this profile.")

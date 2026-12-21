@@ -51,7 +51,8 @@ internal object IntelligenceTurnExecution {
         now: Long = System.currentTimeMillis(),
         clock: () -> Long = System::currentTimeMillis,
         evidenceGaps: () -> List<String> = { emptyList() },
-        recoverEvidence: suspend () -> Boolean = { false }
+        recoverEvidence: suspend () -> Boolean = { false },
+        parallelUltra: Boolean = false
     ): AgentProviderSession {
         if (effort == null) return delegate
         val binding = IntelligenceExecutionPolicy.digest(turnKey)
@@ -62,7 +63,7 @@ internal object IntelligenceTurnExecution {
             if (retained == null) {
                 IntelligenceExecutionPolicy.accept(
                     task, effort, owner, routeKey, actualToolLimit.coerceAtLeast(0), outputTokens.coerceAtLeast(1), maxAdvisoryCalls, now,
-                    effectiveToolCalls = actualToolLimit.coerceAtLeast(0), reasoningPreference = reasoningPreference
+                    effectiveToolCalls = actualToolLimit.coerceAtLeast(0), reasoningPreference = reasoningPreference, parallelUltra = parallelUltra
                 ).also { accepted ->
                     save(policyKey, accepted.receipt())
                     check(load(policyKey) == accepted.receipt()) { "The accepted intelligence policy was not retained." }
@@ -71,6 +72,7 @@ internal object IntelligenceTurnExecution {
                 IntelligenceExecutionPolicy.restore(retained).also { accepted ->
                     check(accepted.taskDigest == IntelligenceExecutionPolicy.digest(task) && accepted.routeDigest == IntelligenceExecutionPolicy.digest(routeKey))
                     check(accepted.effort == effort && accepted.owner == owner && accepted.reasoningPreference == reasoningPreference)
+                    check(("ULTRA_PARALLEL" in accepted.limitReasons) == parallelUltra)
                     // Changed bounds require the original task owner to re-admit, not refresh this policy.
                     check(accepted.effectiveToolCalls == actualToolLimit && accepted.outputTokens == outputTokens)
                     check(maxAdvisoryCalls >= 0 && accepted.maxAdvisoryCalls == maxAdvisoryCalls.coerceAtMost(4))

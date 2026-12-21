@@ -13,7 +13,8 @@ internal data class ResearchIntelligenceGuidance(
             IntelligenceEffort.FAST -> ResearchIntelligenceGuidance(3..8, 2, 1, 6)
             IntelligenceEffort.BALANCED -> ResearchIntelligenceGuidance(8..20, 4, 2, 10)
             IntelligenceEffort.DEEP -> ResearchIntelligenceGuidance(20..45, 6, 4, 15)
-            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ResearchIntelligenceGuidance(40..100, 8, 8, 20)
+            IntelligenceEffort.PRO -> ResearchIntelligenceGuidance(40..100, 8, 8, 20)
+            IntelligenceEffort.ULTRA -> ResearchIntelligenceGuidance(8..24, 3, 2, 10)
         }
     }
 }

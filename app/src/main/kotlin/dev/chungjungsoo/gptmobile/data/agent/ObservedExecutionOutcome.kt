@@ -217,7 +217,7 @@ internal data class ObservedExecutionOutcome(
                 callsLimit = result.toolCallBudgetLimit,
                 outputBytesUsed = result.toolResultBudgetUsedBytes,
                 outputBytesLimit = result.toolResultBudgetLimitBytes,
-                unresolvedOperations = if (unresolved) 1 else null
+                unresolvedOperations = if (unresolved) 1 else if (readTransportFailure) 0 else null
             )
         }
 

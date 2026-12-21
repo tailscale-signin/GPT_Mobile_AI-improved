@@ -124,13 +124,15 @@ internal object GitHubStatusRequest {
                         (receipt["result"] as? JsonObject)?.get("observationTruncated") == JsonPrimitive(true) ||
                             GitHubStatusEvidence.data(receipt)?.get("observationTruncated") == JsonPrimitive(true)
                         )
-                // A successful but incomplete status response cannot scope any dependent
-                // health reads. Refresh the selected repository once before giving up.
+                // Transport success alone does not establish an observation. A compact
+                // response can omit the fields required by the status evaluator.
                 val missingStatusIdentity = action == "status" &&
                     acceptedRepository != null &&
                     last["success"] == JsonPrimitive(true) &&
                     (!repositoryMatches || health(task) && (head == null || branch == null))
-                if (unusableClock(last) || missingStatusIdentity) {
+                val incompleteRead = last["success"] == JsonPrimitive(true) &&
+                    incompleteObservation(operation, action, last, head, branch, needsReviews)
+                if (unusableClock(last) || missingStatusIdentity || incompleteRead) {
                     if (last["success"] != JsonPrimitive(true) ||
                         (last["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true) ||
                         last["remote_mutation"] == JsonPrimitive(true) ||
@@ -433,6 +435,42 @@ internal object GitHubStatusRequest {
             )?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Check only the fields used by the status acceptance evaluator. A malformed
+     * successful read gets one live refresh through the existing read admission
+     * path. Unknown policy remains unknown and is never inferred from a refresh.
+     */
+    private fun incompleteObservation(operation: String, action: String, receipt: JsonObject, head: String?, branch: String?, needsReviews: Boolean): Boolean {
+        val data = GitHubStatusEvidence.data(receipt) ?: return action in setOf("commits", "list", "branch", "runs")
+        fun intact(rows: JsonArray?): Boolean = rows != null &&
+            (data["returned"] as? JsonPrimitive)?.intOrNull?.let { it == rows.size } != false &&
+            rows.all { it is JsonObject }
+        return when (operation to action) {
+            "github_context" to "commits" -> data["commit_sha"] != JsonPrimitive(head.orEmpty()) ||
+                !intact(data["items"] as? JsonArray) ||
+                (data["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any {
+                    (it["sha"] as? JsonPrimitive)?.contentOrNull?.matches(Regex("[a-fA-F0-9]{40}")) != true
+                }
+            "github_context" to "branch" -> {
+                val details = data["branch"] as? JsonObject
+                details?.get("name") != JsonPrimitive(branch.orEmpty()) ||
+                    (details?.get("commit") as? JsonObject)?.get("sha") != JsonPrimitive(head.orEmpty())
+            }
+            "github_pr" to "list" -> {
+                val rows = (data["items"] ?: data["pull_requests"]) as? JsonArray
+                !intact(rows) || needsReviews && rows.orEmpty().filterIsInstance<JsonObject>().any { row ->
+                    val number = (row["number"] as? JsonPrimitive)?.intOrNull
+                    val headSha = ((row["head"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
+                    val baseSha = ((row["base"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
+                    number == null || number <= 0 || headSha?.matches(Regex("[a-fA-F0-9]{40}")) != true ||
+                        baseSha?.matches(Regex("[a-fA-F0-9]{40}")) != true
+                }
+            }
+            "github_ci" to "runs" -> !intact(data["workflow_runs"] as? JsonArray)
+            else -> false
+        }
     }
 
     /** Retain the next authorized read without consuming a call or extending its ceiling. */

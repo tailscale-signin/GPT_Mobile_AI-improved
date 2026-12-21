@@ -247,6 +247,49 @@ class GitHubStatusPlanningBudgetTest {
         assertEquals(JsonPrimitive("checks"), next(rows, 4)?.arguments?.get("action"))
     }
 
+    @Test fun incompleteSuccessfulStatusReadsGetOneLiveRefresh() {
+        val cases = listOf(
+            Triple("github_context", "commits", "items"),
+            Triple("github_context", "branch", "branch"),
+            Triple("github_pr", "list", "items"),
+            Triple("github_ci", "runs", "workflow_runs")
+        )
+        for ((tool, action, field) in cases) {
+            val rows = initial(8, totalChecks = 0)
+            val entry = rows.entries.single { (_, row) ->
+                row["tool"] == JsonPrimitive(tool) &&
+                    row.getValue("arguments").jsonObject["action"] == JsonPrimitive(action)
+            }
+            val original = entry.value
+            val partial = JsonObject(original.getValue("result").jsonObject - field)
+            rows[entry.key] = JsonObject(original + ("result" to partial))
+            val refresh = requireNotNull(next(rows, 20))
+            assertEquals(tool, refresh.name)
+            assertEquals(JsonPrimitive(action), refresh.arguments["action"])
+            assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+            rows["refresh"] = JsonObject(original + mapOf("result" to partial, "arguments" to refresh.arguments))
+            val afterFailure = next(rows, 19)
+            assertFalse(afterFailure?.name == tool && afterFailure.arguments["action"] == JsonPrimitive(action))
+            rows["refresh"] = receipt(refresh, totalChecks = 0)
+            val afterSuccess = next(rows, 19)
+            assertFalse(afterSuccess?.name == tool && afterSuccess.arguments["action"] == JsonPrimitive(action))
+        }
+    }
+
+    @Test fun unresolvedStatusReadsCannotBeRefreshed() {
+        val rows = initial(8, totalChecks = 0)
+        val entry = rows.entries.single { (_, row) ->
+            row["tool"] == JsonPrimitive("github_context") &&
+                row.getValue("arguments").jsonObject["action"] == JsonPrimitive("commits")
+        }
+        rows[entry.key] = JsonObject(entry.value + mapOf(
+            "result" to JsonObject(entry.value.getValue("result").jsonObject - "items"),
+            "requires_reconciliation" to JsonPrimitive(true)
+        ))
+        val candidate = next(rows, 20)
+        assertFalse(candidate?.name == "github_context" && candidate.arguments["action"] == JsonPrimitive("commits"))
+    }
+
     @Test fun incompleteStatusWithAnUnresolvedOutcomeCannotStartALiveRefresh() {
         val original = initial(1).values.single()
         val row = JsonObject(original + mapOf("result" to JsonObject(emptyMap()), "requires_reconciliation" to JsonPrimitive(true)))

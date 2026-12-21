@@ -256,7 +256,7 @@ internal class ResearchModelCoordinator(
         val candidates = candidates(stage).filter { stage != ResearchModelStage.REVIEW || !requireIndependentReview || extractedBy.isNotBlank() && it.modelKey.isNotBlank() && it.modelKey != extractedBy }
         val deferred = mutableListOf<dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision>()
         for (target in candidates) {
-            if (!stillEnabled()) return null
+            if (authorizationStopped || !stillEnabled()) return null
             if (target.local && localIdentity(target) in unavailableLocalModels) continue
             val previousRoute = selectedRoutes.put(stage, target.profileUid)
             val routeChanged = previousRoute != null && previousRoute != target.profileUid
@@ -312,6 +312,12 @@ internal class ResearchModelCoordinator(
         stageTraces[event.id] = trace
         try {
             val budget = prepareTarget(attempt, deferred) ?: return@with null
+            // Readiness and checkpoint persistence may suspend while a sibling
+            // discovers that this attempt has lost ownership.
+            if (authorizationStopped) {
+                record(event.copy(outcome = "SKIPPED", reason = "RESEARCH_AUTHORIZATION_STOPPED", failurePhase = phase, failureCategory = "ADMISSION"))
+                return@with null
+            }
             phase = "GENERATION"
             generateTarget(attempt, budget, extractedBy)
         } catch (cancelled: CancellationException) {
@@ -426,7 +432,9 @@ internal class ResearchModelCoordinator(
                 return null
             }
             if (reply == null) {
-                recordTargetFailure(attempt, shared = true)
+                // A generation deadline can be specific to this stage's prompt
+                // or output budget. Keep its circuit local to the stage.
+                recordTargetFailure(attempt)
                 record(event.copy(outcome = "TIMED_OUT", durationMs = elapsed(started), reason = "MODEL_DEADLINE", failurePhase = "GENERATION", failureCategory = "TRANSPORT", providerHost = target.providerHost))
                 return null
             }
@@ -506,18 +514,20 @@ internal class ResearchModelCoordinator(
             if (delegated?.transportComplete == true && target.providerHost.isNotBlank()) dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.success(target.providerHost)
             if (category == "REQUEST_INVALID") {
                 rejectedRequests.add(requestKey)
-            } else if (category !in setOf("OUTPUT_LIMIT", "BUDGET_DENIED", "CONTEXT_LIMIT", "AUTHORIZATION", "ADMISSION")) {
+            } else if (category !in setOf("OUTPUT_LIMIT", "BUDGET_DENIED", "CONTEXT_LIMIT", "AUTHORIZATION", "ADMISSION", "SUPERSEDED")) {
                 recordTargetFailure(attempt, shared = category in setOf("TRANSPORT", "RATE_LIMITED", "PROVIDER_UNAVAILABLE", "PROVIDER_OVERLOADED", "RUNTIME_QUARANTINED", "REASONING_ONLY", "EMPTY_OUTPUT"))
             }
             val policyChanged = generateSequence<Throwable>(error) { it.cause?.takeUnless { next -> next === it } }.take(12).any { cause ->
                 listOf("DISPATCH_POLICY_CHANGED", "SOURCE_PERMISSION_REVOKED", "PERMISSION_DENIED").any { cause.message.orEmpty().contains(it, true) }
             }
-            if (policyChanged) authorizationStopped = true
+            // A superseded attempt cannot authorize any of its remaining workers.
+            // Do not retry it on another route or poison provider health for the next attempt.
+            if (policyChanged || category == "SUPERSEDED") authorizationStopped = true
             record(
                 event.copy(
-                    outcome = if (category in setOf("ADMISSION", "BUDGET_DENIED", "CONTEXT_LIMIT")) "SKIPPED" else "FAILED",
+                    outcome = if (category in setOf("ADMISSION", "BUDGET_DENIED", "CONTEXT_LIMIT", "SUPERSEDED")) "SKIPPED" else "FAILED",
                     durationMs = elapsed(started),
-                    reason = delegated?.kind?.name ?: "MODEL_EXECUTION_FAILED",
+                    reason = if (category == "SUPERSEDED") "RESEARCH_ATTEMPT_SUPERSEDED" else delegated?.kind?.name ?: "MODEL_EXECUTION_FAILED",
                     failurePhase = phase,
                     failureCategory = category,
                     exceptionType = error.javaClass.simpleName.take(100),
@@ -603,6 +613,7 @@ internal class ResearchModelCoordinator(
             val messages = generateSequence<Throwable>(error) { it.cause?.takeUnless { cause -> cause === it } }.take(8).joinToString(" ") { it.message.orEmpty() }
             val delegated = error as? dev.chungjungsoo.gptmobile.data.agent.tool.DelegateGenerationException
             return when {
+                messages.contains("RESEARCH_ATTEMPT_SUPERSEDED", true) -> "SUPERSEDED"
                 listOf("RESEARCH_STAGE_TERMINAL", "RESEARCH_WORKER_STAGE_TERMINAL", "RESEARCH_WORKER_NOT_ASSIGNED").any { messages.contains(it, true) } -> "ADMISSION"
                 messages.contains("REASONING_BUDGET_EXHAUSTED", true) -> "REASONING_ONLY"
                 messages.contains("NO_VISIBLE_ANSWER", true) -> "EMPTY_OUTPUT"

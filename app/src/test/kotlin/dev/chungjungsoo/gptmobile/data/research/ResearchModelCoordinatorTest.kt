@@ -70,6 +70,38 @@ class ResearchModelCoordinatorTest {
         assertEquals("AUTHORIZATION", coordinator.events.single().failureCategory)
     }
 
+    @Test fun supersededAttemptStopsAllRoutesWithoutQuarantiningTheNextAttempt() = runTest {
+        var oldCalls = 0
+        var peerCalls = 0
+        val old = endpoint("worker") {
+            oldCalls++
+            throw java.io.IOException("RESEARCH_ATTEMPT_SUPERSEDED")
+        }
+        val peer = endpoint("peer") {
+            peerCalls++
+            """{"claims":[]}"""
+        }
+        val scope = java.util.UUID.randomUUID().toString()
+        val coordinator = ResearchModelCoordinator(listOf(old, peer), healthScope = scope)
+        repeat(4) { assertNull(coordinator.generate(ResearchModelStage.EXTRACT, "packet-$it", 256)) }
+        assertEquals(1, oldCalls)
+        assertEquals(0, peerCalls)
+        assertEquals("SUPERSEDED", coordinator.events.single().failureCategory)
+        val next = ResearchModelCoordinator(listOf(endpoint("worker") { """{"claims":[]}""" }), healthScope = scope)
+        assertNotNull(next.generate(ResearchModelStage.EXTRACT, "new attempt", 256))
+    }
+
+    @Test fun slowPlanningDoesNotDisableExtractionOnTheSameRoute() = runTest {
+        val target = ResearchModelEndpoint("worker", "model", "route", false, { true }, timeoutMillis = 100L) { stage, _, _ ->
+            if (stage == ResearchModelStage.PLAN) delay(200)
+            ResearchModelReply("""{"claims":[]}""", "route")
+        }
+        val coordinator = ResearchModelCoordinator(listOf(target))
+        repeat(2) { assertNull(coordinator.generate(ResearchModelStage.PLAN, "plan-$it", 256)) }
+        assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "source", 256))
+        assertEquals("SUCCESS", coordinator.events.last().outcome)
+    }
+
     @Test fun completeSchemaAtProviderOutputLimitIsStillAccepted() = runTest {
         val target = ResearchModelEndpoint("worker", "m", "route", false, { true }) { _, _, _ ->
             ResearchModelReply("{\"claims\":[]}", "route", outputLimitReached = true, finishReason = "length")

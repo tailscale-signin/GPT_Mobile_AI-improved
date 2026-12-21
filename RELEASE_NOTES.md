@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 20 · Historical scan findings
+
+Record exact commit, path, rule and line exceptions for the reviewed synthetic Stripe fixture and Git/SHA-256 digests. Other findings remain subject to the full-history scan.
+
 ## December 20 · Tool default regression
 
 Update the platform default regression test for unlimited tool calls. Explicit user limits remain enforced.

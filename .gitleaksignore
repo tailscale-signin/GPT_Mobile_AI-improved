@@ -29,3 +29,24 @@ d02f7f85824ab130b7c8c11c784bb960618eccb4:app/src/test/kotlin/dev/chungjungsoo/gp
 d02f7f85824ab130b7c8c11c784bb960618eccb4:app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHeaderQueryTest.kt:generic-api-key:27
 daf4f82f86137445f2eab8d34bfa4efd881e1145:docs/repairs/pr813-integration-2026-11-07-task.json:generic-api-key:13
 e1a754336d291ee1ad72878078d7f854d3d0735e:docs/repairs/open-issues-verification-2026-11-12-task.json:generic-api-key:47
+
+# Reviewed historical synthetic Stripe fixture and Git/SHA-256 object digests.
+# Each exception is restricted to the observed commit, file, rule and line.
+1d3b6b00a25b4aef1ed8c3a0ca7bf01c8f52d2ee:docs/architecture/feature-map.json:generic-api-key:397
+24fd4b62a332dbca3421bb1fc4f78c2d0b2376e8:docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
+25577d21fb49d81885fa282e4b7a6957c4b30a87:docs/architecture/feature-map.json:generic-api-key:397
+25577d21fb49d81885fa282e4b7a6957c4b30a87:docs/architecture/feature-map.json:generic-api-key:408
+36a0d0fe2dee2debe80af85df5718a2843ba66d4:docs/architecture/feature-map.json:generic-api-key:397
+3d482228ab9ec4910720f8467d12566ec917784e:app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest.kt:stripe-access-token:112
+90fc9a892c81e486b76ff82720595686b258ed00:docs/architecture/feature-map.json:generic-api-key:397
+99444ea33c25e815b1b577d63df581e7fd2dabae:docs/architecture/feature-map.json:generic-api-key:397
+a3f7bd234c44452a7a9db2efdecd11f91378bdf2:docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/bound-dispatch/receipt.json:generic-api-key:599
+abf822e4269bb0573b2859c6944e11084823a8fb:docs/architecture/feature-map.json:generic-api-key:408
+c57d11eae769a112f5112c2b8de10be264f10fe9:app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest.kt:stripe-access-token:112
+c57d11eae769a112f5112c2b8de10be264f10fe9:docs/architecture/feature-map.json:generic-api-key:397
+c57d11eae769a112f5112c2b8de10be264f10fe9:docs/architecture/feature-map.json:generic-api-key:408
+c57d11eae769a112f5112c2b8de10be264f10fe9:docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/bound-dispatch/receipt.json:generic-api-key:599
+c57d11eae769a112f5112c2b8de10be264f10fe9:docs/repairs/evidence/ultra-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
+c57d11eae769a112f5112c2b8de10be264f10fe9:docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
+c789d72128322d60c21287f3c7b2351dba159107:docs/architecture/feature-map.json:generic-api-key:397
+c789d72128322d60c21287f3c7b2351dba159107:docs/repairs/evidence/ultra-2026-12-19/delegation-contract/receipt.json:generic-api-key:23

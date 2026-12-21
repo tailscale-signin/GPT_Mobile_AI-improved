@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Record exact historical secret-scan false positives for synthetic test data and source digests.",
     "Align the platform default regression test with unlimited tool calls while retaining explicit user limits.",
     "Include 102 previously omitted exact paths already changed in the inherited PR relative to the recorded release base.",
     "Allow unlimited authorized GitHub tool calls by default, improve discovery handoffs and context admission, and retain explicit limits and permissions.",

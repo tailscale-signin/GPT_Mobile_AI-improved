@@ -1587,6 +1587,7 @@
     },
     "modular_plugins": {
       "roots": [
+        "maps-plugin/src/main/kotlin/dev/melo/gptmobile/mapsplugin",
         "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin",
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util",
         "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin",
@@ -1606,6 +1607,8 @@
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
         "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin/DocumentPluginService.kt",
         "image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin/ImagePluginService.kt",
+        "maps-plugin/src/main/kotlin/dev/melo/gptmobile/mapsplugin/MapsActivity.kt",
+        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/MapPreviewRequest.kt",
         "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt"
       ]
     },
@@ -1639,6 +1642,7 @@
         ".github/workflows/image-companion.yml",
         ".github/workflows/integration-test.yml",
         ".github/workflows/ktlint.yml",
+        ".github/workflows/maps-companion.yml",
         ".github/workflows/marketplace-contracts.yml",
         ".github/workflows/modular-device-qualification.yml",
         ".github/workflows/modular-lite.yml",

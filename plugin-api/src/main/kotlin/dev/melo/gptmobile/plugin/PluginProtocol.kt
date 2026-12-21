@@ -8,6 +8,9 @@ object PluginProtocol {
     const val DOCUMENT_PACKAGE = "dev.melo.gptmobile.documentplugin"
     const val DOCUMENT_SERVICE = "dev.melo.gptmobile.documentplugin.DocumentPluginService"
     const val DOCUMENT_PERMISSION = "dev.melo.gptmobile.documentplugin.BIND"
+    const val MAPS_PACKAGE = "dev.melo.gptmobile.mapsplugin"
+    const val MAPS_ACTIVITY = "dev.melo.gptmobile.mapsplugin.MapsActivity"
+    const val MAPS_PERMISSION = "dev.melo.gptmobile.mapsplugin.OPEN"
     const val CHECK_PDF_PERMISSION = 8
     const val NO_TEXT = 6
     const val INVALID_INPUT = 7

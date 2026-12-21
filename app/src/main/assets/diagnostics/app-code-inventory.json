@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c6fdbefb157bdaf7544edb4184e40e00c246557a8470527f55ab16bcccaa0ea1",
-  "file_count": 4295,
-  "indexed_line_count": 770504,
+  "source_digest": "dedf10614202498a2da806ca3dc10d0a650471e147721d0f289fbe9b74c686ed",
+  "file_count": 4300,
+  "indexed_line_count": 770796,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -15,6 +15,7 @@
       "plugin-api/src/main",
       "document-plugin/src/main",
       "document-engine/src/main",
+      "maps-plugin/src/main",
       "core-domain/src/commonMain",
       "core-domain/src/jvmMain",
       "caption-core/src/commonMain",
@@ -41,19 +42,19 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 77,
-      "indexed_line_count": 9487
+      "indexed_line_count": 9489
     },
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
-      "file_count": 802,
-      "indexed_line_count": 142427
+      "file_count": 803,
+      "indexed_line_count": 142507
     },
     {
       "id": "accessibility_and_localization",
       "label": "Accessibility, themes and UI resources",
       "file_count": 216,
-      "indexed_line_count": 9646
+      "indexed_line_count": 9648
     },
     {
       "id": "agent_execution",
@@ -76,8 +77,8 @@
     {
       "id": "marketplace_plugins",
       "label": "Plugin marketplace",
-      "file_count": 23,
-      "indexed_line_count": 2518
+      "file_count": 27,
+      "indexed_line_count": 2715
     },
     {
       "id": "model_providers",
@@ -191,7 +192,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 75,
-      "indexed_line_count": 3994
+      "indexed_line_count": 4005
     }
   ],
   "files": [
@@ -199,8 +200,8 @@
       "path": "app/src/main/AndroidManifest.xml",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "29c9b069410ac86a0ff6c2cc598a9c19a7e002ed8e3d68d7f7a127d89fb0697b",
-      "indexed_lines": 214
+      "sha256": "b078ef67a0eadd7d2ef2eec05d8c1ad88c46251e122d02cd5ab16f276d9ddc13",
+      "indexed_lines": 216
     },
     {
       "path": "app/src/main/assets/mathjax/fonts/newcm/svg/dynamic/PUA.js",
@@ -696,15 +697,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/CompanionInstaller.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "3fceed43efaea930315d54f59a5d43a31e049430ebdbbf1cbc96f63864e45ac1",
-      "indexed_lines": 80
+      "sha256": "9bf34698c91713d054e995d2f2fb77f5487e65c8ddf2c82357b69659928eaae3",
+      "indexed_lines": 90
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/CompanionUpdates.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "5e89c5e750904c198a9150d4f672c0a393b3fa801267864e902485a67e2e0aec",
-      "indexed_lines": 119
+      "sha256": "45e2c891d4b9e01256f14fde009cfb36d76afaa943d656ccfafe2ee43a2fb194",
+      "indexed_lines": 120
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/PluginDownloads.kt",
@@ -21304,8 +21305,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/LocationToolMapPreview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e875afe6e337e9e3786cc11566e2712c46cd5ca561cd83b5f2d5ed8581f583ff",
-      "indexed_lines": 432
+      "sha256": "5214a6876bae294a29ae96ee7a4862deb3fd1f71a6c810603cd9004656d710e7",
+      "indexed_lines": 444
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MapsCompanion.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "53398d40604e5160b873256aca6fe3b613bff899e2dd1b9aa45f017c87854f15",
+      "indexed_lines": 59
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MarkdownInteractionOwner.kt",
@@ -24104,8 +24112,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/RuntimeMarketplace.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9d5991f771cd2f38402696c65f88123629174e560e9df66b840322422eb8b234",
-      "indexed_lines": 354
+      "sha256": "50838e753073e0c8c007886f8ad5d1bb6eebca779d72649d8165a07db02e57e7",
+      "indexed_lines": 363
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/UniversalMarketplaceScreen.kt",
@@ -26288,8 +26296,8 @@
       "path": "app/src/main/res/values/strings.xml",
       "area_id": "accessibility_and_localization",
       "kind": "ui_resource",
-      "sha256": "dda125724c5e0c928ce015e93b871c4daca8478cc8eae9d8eb9b54b6ac4bed1c",
-      "indexed_lines": 1302
+      "sha256": "39687487d9168af85ca6f544c2258b78eb35d224af49922d4f74349f70ff3803",
+      "indexed_lines": 1304
     },
     {
       "path": "app/src/main/res/values/strings_backup_preview.xml",
@@ -30079,6 +30087,27 @@
       "indexed_lines": 107
     },
     {
+      "path": "maps-plugin/src/main/AndroidManifest.xml",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "924aa10062f00ba813da29fc80dc3a50004dd54f7ddd7166312a9ab489383086",
+      "indexed_lines": 15
+    },
+    {
+      "path": "maps-plugin/src/main/kotlin/dev/melo/gptmobile/mapsplugin/MapsActivity.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "34abce1f932fcaf6d345f1012db4df8bbb8f72d9095552b3749c7d3e5874bd56",
+      "indexed_lines": 139
+    },
+    {
+      "path": "maps-plugin/src/main/res/values/strings.xml",
+      "area_id": "marketplace_plugins",
+      "kind": "ui_resource",
+      "sha256": "4d85293540f7a8771a243dc0a9854655b329898c3e54cbca2ba094792945ea0f",
+      "indexed_lines": 3
+    },
+    {
       "path": "mcp/amazon/bridge.mjs",
       "area_id": "external_integrations",
       "kind": "source",
@@ -30254,11 +30283,18 @@
       "indexed_lines": 18
     },
     {
+      "path": "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/MapPreviewRequest.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "4e094fd89b97d9de65ec56cff655f2f25a863f9311d264175c1e3f3539976b25",
+      "indexed_lines": 37
+    },
+    {
       "path": "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "0f4cd079d9883543d9ed158a05eb14144c02a38f060da0ab68a01c88289306af",
-      "indexed_lines": 26
+      "sha256": "011484905eb51ad4c196a05b3e2044b3bf49b4a5327f8d4c36ac3354d6d66542",
+      "indexed_lines": 29
     }
   ]
 }

@@ -1299,4 +1299,6 @@
     <string name="ultra_slider_enable_hint">Adds ULTRA after PRO on intelligence sliders.</string>
     <string name="ultra_slider_cost">Additional agents may use more tokens and take longer.</string>
     <string name="ultra_slider_advanced">Advanced delegation settings</string>
+    <string name="maps_companion_open">Open in Maps companion</string>
+    <string name="maps_companion_open_failed">Could not open the Maps companion.</string>
 </resources>

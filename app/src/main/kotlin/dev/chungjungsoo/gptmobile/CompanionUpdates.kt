@@ -13,9 +13,10 @@ internal object CompanionUpdates {
     private const val REPOSITORY = "tailscale-signin/GPT_Mobile_AI-improved"
     private const val MAX_INDEX_BYTES = 4 * 1024 * 1024
 
-    enum class Kind(val title: String, val slug: String, val packageName: String, val service: String, val permission: String) {
+    enum class Kind(val title: String, val slug: String, val packageName: String, val component: String, val permission: String, val opensActivity: Boolean = false) {
         IMAGE("Image", "image-plugin", PluginProtocol.IMAGE_PACKAGE, PluginProtocol.IMAGE_SERVICE, PluginProtocol.BIND_PERMISSION),
-        DOCUMENT("Document", "document-plugin", PluginProtocol.DOCUMENT_PACKAGE, PluginProtocol.DOCUMENT_SERVICE, PluginProtocol.DOCUMENT_PERMISSION);
+        DOCUMENT("Document", "document-plugin", PluginProtocol.DOCUMENT_PACKAGE, PluginProtocol.DOCUMENT_SERVICE, PluginProtocol.DOCUMENT_PERMISSION),
+        MAPS("Maps", "maps-plugin", PluginProtocol.MAPS_PACKAGE, PluginProtocol.MAPS_ACTIVITY, PluginProtocol.MAPS_PERMISSION, opensActivity = true);
 
         val tagPrefix get() = "$slug-v"
         val assetName get() = "$slug.apk"

@@ -52,10 +52,10 @@ def check_text(text, path):
             if manual_android:
                 provision = job.find('python3 scripts/provision_memory_model.py')
                 build = re.search(r'(?m)^\s*(?:-\s*)?(?:run:\s*)?(?:\./gradlew\b|bash gradlew\b|bash scripts/(?:run_gradle|validate)|python3 scripts/build_metrics)', job)
-                # The standalone companions does not consume the app's memory model.
+                # Standalone companion tasks do not consume the app's memory model.
                 gradle_lines = [line.strip() for line in job.splitlines() if 'gradlew' in line]
                 companion_only = bool(gradle_lines) and all(
-                    re.fullmatch(r'-?\s*run:\s*bash gradlew :(?:image-plugin:(?:testDebugUnitTest|assembleRelease)|document-plugin:assembleRelease)', line)
+                    re.fullmatch(r'-?\s*run:\s*bash gradlew :(?:(?:image-plugin|maps-plugin):(?:testDebugUnitTest|assembleRelease)|document-plugin:assembleRelease)', line)
                     for line in gradle_lines
                 )
                 if build and not companion_only and (provision < 0 or provision > build.start()):

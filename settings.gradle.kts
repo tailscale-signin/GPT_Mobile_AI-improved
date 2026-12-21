@@ -68,3 +68,4 @@ include(":caption-core")
 include(":image-plugin")
 
 include(":document-plugin")
+include(":maps-plugin")

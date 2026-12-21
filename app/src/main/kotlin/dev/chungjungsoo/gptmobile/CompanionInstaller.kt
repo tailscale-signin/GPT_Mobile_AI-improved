@@ -36,7 +36,8 @@ internal object CompanionInstaller {
     fun install(context: Context, file: File, kind: CompanionUpdates.Kind, expectedVersion: String? = null): Boolean {
         val pm = context.packageManager
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val archiveFlags = flags or PackageManager.GET_SERVICES or PackageManager.GET_META_DATA
+        val componentFlag = if (kind.opensActivity) PackageManager.GET_ACTIVITIES else PackageManager.GET_SERVICES
+        val archiveFlags = flags or componentFlag or PackageManager.GET_META_DATA
         val candidate = checkNotNull(pm.getPackageArchiveInfo(file.absolutePath, archiveFlags))
         val host = pm.getPackageInfo(context.packageName, flags)
         fun signers(info: android.content.pm.PackageInfo) = info.signingInfo?.apkContentsSigners.orEmpty().map {
@@ -44,12 +45,21 @@ internal object CompanionInstaller {
         }.toSet()
         require(candidate.packageName == kind.packageName)
         require(signers(host).isNotEmpty() && signers(candidate) == signers(host)) { "Companion signature does not match" }
-        val service = candidate.services.orEmpty().singleOrNull { it.name == kind.service }
+        val component = if (kind.opensActivity) {
+            candidate.activities.orEmpty().singleOrNull { it.name == kind.component }
+        } else {
+            candidate.services.orEmpty().singleOrNull { it.name == kind.component }
+        }
+        val permission = when (component) {
+            is android.content.pm.ActivityInfo -> component.permission
+            is android.content.pm.ServiceInfo -> component.permission
+            else -> null
+        }
         require(
-            service != null &&
-                service.exported &&
-                service.permission == kind.permission &&
-                PluginProtocol.acceptsProtocol(service.metaData?.getInt(PluginProtocol.META_PROTOCOL) ?: 0)
+            component != null &&
+                component.exported &&
+                permission == kind.permission &&
+                PluginProtocol.acceptsProtocol(component.metaData?.getInt(PluginProtocol.META_PROTOCOL) ?: 0)
         ) { "Companion protocol is incompatible" }
         require(expectedVersion == null || candidate.versionName == expectedVersion) { "Companion version does not match the release" }
         val installed = try {

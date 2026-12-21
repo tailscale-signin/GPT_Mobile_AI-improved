@@ -31,6 +31,7 @@ import dev.chungjungsoo.gptmobile.PluginDownloads
 import dev.chungjungsoo.gptmobile.PluginInstaller
 import dev.chungjungsoo.gptmobile.PluginStorageReport
 import dev.chungjungsoo.gptmobile.RuntimePlugin
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.MapsCompanion
 import dev.chungjungsoo.gptmobile.studio.Artwork
 import dev.chungjungsoo.gptmobile.studio.ImageCompanion
 import dev.chungjungsoo.gptmobile.util.DocumentExtraction
@@ -79,7 +80,14 @@ internal fun RuntimeMarketplace() {
     val documentVersion = remember(refresh, isModular) {
         if (isModular) DocumentExtraction.companionVersion(context) else null
     }
-    val installedVersions = mapOf(CompanionUpdates.Kind.IMAGE to companion?.version, CompanionUpdates.Kind.DOCUMENT to documentVersion)
+    val mapsVersion = remember(refresh, isModular) {
+        if (isModular) MapsCompanion.endpoint(context)?.version else null
+    }
+    val installedVersions = mapOf(
+        CompanionUpdates.Kind.IMAGE to companion?.version,
+        CompanionUpdates.Kind.DOCUMENT to documentVersion,
+        CompanionUpdates.Kind.MAPS to mapsVersion
+    )
     var companionReleases by remember { mutableStateOf<Map<CompanionUpdates.Kind, CompanionUpdates.Release>>(emptyMap()) }
     LaunchedEffect(refresh, isModular, installedVersions) {
         companionReleases = emptyMap()
@@ -317,8 +325,9 @@ internal fun RuntimeMarketplace() {
                     Switch(
                         checked = automaticCompanionUpdates,
                         onCheckedChange = { enabled ->
-                            companionPreferences.edit().putBoolean("automatic", enabled)
-                                .remove(CompanionUpdates.Kind.IMAGE.slug).remove(CompanionUpdates.Kind.DOCUMENT.slug).apply()
+                            companionPreferences.edit().putBoolean("automatic", enabled).apply {
+                                CompanionUpdates.Kind.entries.forEach { remove(it.slug) }
+                            }.apply()
                             automaticOfferStarted = false
                             automaticCompanionUpdates = enabled
                         },

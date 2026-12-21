@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <permission android:name="dev.melo.gptmobile.mapsplugin.OPEN" android:protectionLevel="signature" />
+    <application android:allowBackup="false"
+        android:label="GPT Mobile Maps"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false">
+        <activity android:name=".MapsActivity"
+            android:exported="true"
+            android:permission="dev.melo.gptmobile.mapsplugin.OPEN"
+            android:taskAffinity="">
+            <meta-data android:name="dev.melo.gptmobile.plugin.protocol" android:value="1" />
+        </activity>
+    </application>
+</manifest>

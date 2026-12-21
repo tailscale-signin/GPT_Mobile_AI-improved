@@ -13,7 +13,7 @@ ASSET = Path('app/src/main/assets/diagnostics/app-code-inventory.json')
 KOTLIN = Path('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt')
 PRODUCTION_ROOTS = (
     'app/src/main', 'local-gguf-runtime/src/main', 'local-kokoro-runtime/src/main',
-    'image-plugin/src/main', 'plugin-api/src/main', 'document-plugin/src/main', 'document-engine/src/main',
+    'image-plugin/src/main', 'plugin-api/src/main', 'document-plugin/src/main', 'document-engine/src/main', 'maps-plugin/src/main',
     'core-domain/src/commonMain', 'core-domain/src/jvmMain',
     'caption-core/src/commonMain', 'caption-core/src/jvmMain',
     'gateway', 'authentication', 'mcp',
@@ -59,7 +59,7 @@ def source_area(path):
     value = path.as_posix()
     for prefix, area in (
         ('local-kokoro-runtime/', 'voice_and_media'), ('local-gguf-runtime/', 'native_bridge'), ('core-domain/', 'portable_domain'),
-        ('caption-core/', 'voice_and_media'), ('image-plugin/', 'marketplace_plugins'), ('document-plugin/', 'marketplace_plugins'), ('document-engine/', 'marketplace_plugins'), ('plugin-api/', 'marketplace_plugins'),
+        ('caption-core/', 'voice_and_media'), ('image-plugin/', 'marketplace_plugins'), ('document-plugin/', 'marketplace_plugins'), ('document-engine/', 'marketplace_plugins'), ('maps-plugin/', 'marketplace_plugins'), ('plugin-api/', 'marketplace_plugins'),
         ('gateway/', 'gateway_software'), ('authentication/', 'authentication_service'),
         ('mcp/', 'external_integrations'), ('app/src/main/res/', 'accessibility_and_localization'),
         ('app/src/main/assets/', 'chat_ui'), ('app/src/main/java/', 'native_bridge'),
@@ -138,7 +138,7 @@ def production_paths(root):
     if settings.exists():
         modules = {name for group in re.findall(r'\binclude\s*\(([^)]*)\)', settings.read_text())
                    for name in re.findall(r'"(:[A-Za-z0-9_:-]+)"', group)}
-        if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':caption-core', ':macrobenchmark', ':image-plugin', ':document-plugin'}:
+        if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':caption-core', ':macrobenchmark', ':image-plugin', ':document-plugin', ':maps-plugin'}:
             raise ValueError('A new Gradle module requires explicit production inventory roots')
     paths = set()
     for folder in PRODUCTION_ROOTS:

@@ -1,0 +1,121 @@
+name: Maps companion qualification
+on:
+  push:
+    branches: [main, feature/windows-native-benchmark-kit]
+    paths:
+      - 'maps-plugin/**'
+      - 'plugin-api/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MapsCompanion.kt'
+      - '.github/workflows/maps-companion.yml'
+  pull_request:
+    paths:
+      - 'maps-plugin/**'
+      - 'plugin-api/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MapsCompanion.kt'
+      - '.github/workflows/maps-companion.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new independently versioned companion
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: maps-companion-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0'
+      - name: Test map request contract
+        run: bash gradlew :maps-plugin:testDebugUnitTest
+      - name: Build independent companion
+        run: bash gradlew :maps-plugin:assembleRelease
+      - name: Inspect companion payload
+        run: |
+          set -euo pipefail
+          apk=$(find maps-plugin/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/maps-apk-entries"
+          grep -Fx 'lib/arm64-v8a/libmaplibre.so' "$RUNNER_TEMP/maps-apk-entries"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep "package: name='dev.melo.gptmobile.mapsplugin'"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unsigned-maps-companion
+          path: maps-plugin/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'build-tools;37.0.0'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-maps-companion
+          path: build/maps-companion
+      - name: Sign with the approved host identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          fingerprint=$(keytool -exportcert -keystore "$key" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" | sha256sum)
+          [[ "${fingerprint%% *}" == "$EXPECTED_CERT_SHA256" ]]
+          apk=$(find build/maps-companion -name '*.apk' | head -1)
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out build/maps-plugin.apk "$apk"
+          "$signer" verify build/maps-plugin.apk
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: signed-maps-companion
+          path: build/maps-plugin.apk
+      - name: Publish immutable companion release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' maps-plugin/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="maps-plugin-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Increment the companion version before publishing' >&2
+            exit 1
+          fi
+          (cd build && sha256sum maps-plugin.apk > maps-plugin.sha256)
+          gh release create "$tag" build/maps-plugin.apk build/maps-plugin.sha256 --target "$GITHUB_SHA" --title "Maps companion $version" --draft
+          mkdir "$RUNNER_TEMP/verify-maps"
+          gh release download "$tag" --dir "$RUNNER_TEMP/verify-maps"
+          cmp build/maps-plugin.sha256 "$RUNNER_TEMP/verify-maps/maps-plugin.sha256"
+          (cd "$RUNNER_TEMP/verify-maps" && sha256sum --check --strict maps-plugin.sha256)
+          gh release edit "$tag" --draft=false --latest=false

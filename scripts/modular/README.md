@@ -101,14 +101,14 @@ remain available until those results support promotion.
 ## Independently versioned Image Studio companion
 
 The optional `:image-plugin` application has its own package and version code.
-Install or update its signed APK from Marketplace using the file picker.
+Install or update its signed APK from Marketplace.
 The host checks the signing identity, service permission and protocol before
 binding. The companion checks the caller identity and signature. Model and
 image data are passed as file descriptors, and native inference runs in the
 companion's private process. The companion copies the model into its private
 temporary directory for each request, which requires additional free storage.
 The existing image split remains available as a fallback when no companion is
-installed. Other plugins currently use matching-version splits.
+installed.
 
 The Image companion qualification workflow builds and tests the independent
 APK. A manual run on main can sign with the approved host identity and optionally
@@ -127,11 +127,18 @@ use the same parser as the split. The host uses the existing document split
 when the compatible companion is absent. The companion qualification workflow
 builds an APK and supports a signed release from main.
 
+## Maps companion
+
+The optional `:maps-plugin` APK opens a full-screen MapLibre map when the Maps
+split is absent. The host launches it only when the user opens a location preview.
+The companion receives bounded coordinates and labels over a signature-protected
+activity, and renders tiles from the same provider as the embedded map. The
+existing Maps split continues to provide embedded maps and route controls.
 
 ## Companion updates
 
-Marketplace checks stable, published Image Studio and Document Studio releases.
+Marketplace checks stable, published Image Studio, Document Studio and Maps releases.
 Each companion keeps its own version. Downloads use the release asset's size
 and SHA-256 digest. The installer checks the APK package, version, signer and
-IPC service before asking Android to confirm. Automatic preparation is optional
+companion entry point before asking Android to confirm. Automatic preparation is optional
 and runs when Marketplace is open. A manual download or APK file can also be used.

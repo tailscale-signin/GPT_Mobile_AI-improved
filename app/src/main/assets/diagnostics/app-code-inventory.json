@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fb9e8017cbb158d5d5766485c9392d3a844daa6a88589db25746a44c3e1f4177",
+  "source_digest": "aa2ce491612d5a79fe48869ed657569d7ad0a5db15b72295e31a9954a5f1a38d",
   "file_count": 4285,
-  "indexed_line_count": 769463,
+  "indexed_line_count": 769458,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 802,
-      "indexed_line_count": 142291
+      "indexed_line_count": 142286
     },
     {
       "id": "accessibility_and_localization",
@@ -22854,8 +22854,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "05f62aa75f350ced605c7a161d4c04358a4f5931f938e5d23b3c52f4d0c31986",
-      "indexed_lines": 841
+      "sha256": "cfd8a461e92c5d36bbac3debd574313aa93e1fd0d43bf0ea246ea849ce4bf50b",
+      "indexed_lines": 816
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
@@ -22917,8 +22917,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayWelcome.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4c4354e54dfc7a52abcdbbf1e7e4339fe270bc20cbd572295ed00eea32d8e1fb",
-      "indexed_lines": 67
+      "sha256": "8e519b92909a7a5273cd117204378abbf70238825e4b97758411f2a87da58f75",
+      "indexed_lines": 88
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubAccountAvatar.kt",
@@ -23806,8 +23806,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bb350cc5baac0a1b975e4837b5aadfc7b6d9855dfb4b389bd2194c2865c74e29",
-      "indexed_lines": 353
+      "sha256": "e0e86220d19a1c1fb14451e09b04e037f8bc2e628c37abb14761ce1cdba1626e",
+      "indexed_lines": 352
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingViewModel.kt",

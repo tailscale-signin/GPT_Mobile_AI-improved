@@ -239,7 +239,6 @@ fun SettingScreen(
                                 SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), { showUltra = true })
                                 SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
-                                GatewayExclusiveModeSettings()
                                 if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
                             }
                         }

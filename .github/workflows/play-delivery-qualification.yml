@@ -2,6 +2,17 @@ name: Play delivery qualification
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/windows-native-benchmark-kit]
+    paths:
+      - 'images/**'
+      - 'app/src/playDelivery/**'
+      - 'app/src/noPlayDelivery/**'
+      - 'app/play-*'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'scripts/play_delivery/**'
+      - '.github/workflows/play-delivery-qualification.yml'
   pull_request:
     paths:
       - 'images/**'

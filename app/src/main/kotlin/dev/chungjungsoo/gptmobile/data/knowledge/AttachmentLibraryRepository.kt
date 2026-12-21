@@ -4,7 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
-import dev.chungjungsoo.gptmobile.util.DocumentTextExtractor
+import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -47,7 +47,7 @@ class AttachmentLibraryRepository @Inject constructor(
             page.flatMap { row -> row.attachments.map { MemoryAttachment(row.chatId, row.messageId, it) } }.filterNot { it.attachment.mimeType.startsWith("image/") }.forEach { entry ->
                 val attachment = entry.attachment
                 try {
-                    val text = attachment.extractedText ?: DocumentTextExtractor.extract(context, File(attachment.filePathForDisplay), attachment.mimeType).text
+                    val text = attachment.extractedText ?: DocumentExtraction.extract(context, File(attachment.filePathForDisplay), attachment.mimeType).text
                     if (text.isNotBlank()) {
                         documents.index(attachment.resolvedDisplayName, text.take(1_000_000), chatId = entry.chatId, sourceKey = File(attachment.filePathForDisplay).name, explicitlyRestore = true)
                         indexed++

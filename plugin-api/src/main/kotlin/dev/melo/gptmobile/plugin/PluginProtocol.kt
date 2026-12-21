@@ -5,6 +5,12 @@ object PluginProtocol {
     const val IMAGE_PACKAGE = "dev.melo.gptmobile.imageplugin"
     const val IMAGE_SERVICE = "dev.melo.gptmobile.imageplugin.ImagePluginService"
     const val BIND_PERMISSION = "dev.melo.gptmobile.imageplugin.BIND"
+    const val DOCUMENT_PACKAGE = "dev.melo.gptmobile.documentplugin"
+    const val DOCUMENT_SERVICE = "dev.melo.gptmobile.documentplugin.DocumentPluginService"
+    const val DOCUMENT_PERMISSION = "dev.melo.gptmobile.documentplugin.BIND"
+    const val CHECK_PDF_PERMISSION = 8
+    const val NO_TEXT = 6
+    const val INVALID_INPUT = 7
     const val VERSION = 1
     const val META_PROTOCOL = "dev.melo.gptmobile.plugin.protocol"
     const val RUN = 1

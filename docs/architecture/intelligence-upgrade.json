@@ -12044,7 +12044,7 @@
       ],
       "state": "PARTIAL",
       "production_paths": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt"
       ],
       "test_paths": [
@@ -12100,7 +12100,7 @@
       ],
       "state": "PARTIAL",
       "production_paths": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt",

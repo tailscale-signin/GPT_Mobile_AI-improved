@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9c352c19c8162fbdb9d5b5a852630c75c66833894e9f85e39adbd703eba16a13",
-  "file_count": 4291,
-  "indexed_line_count": 769964,
+  "source_digest": "4af60dfac7ead4558ad37ecb090bd302082bb271e77aab6094ba135f30d0f69d",
+  "file_count": 4294,
+  "indexed_line_count": 770276,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -13,6 +13,8 @@
       "local-kokoro-runtime/src/main",
       "image-plugin/src/main",
       "plugin-api/src/main",
+      "document-plugin/src/main",
+      "document-engine/src/main",
       "core-domain/src/commonMain",
       "core-domain/src/jvmMain",
       "caption-core/src/commonMain",
@@ -38,14 +40,14 @@
     {
       "id": "android_shell",
       "label": "Android application and lifecycle",
-      "file_count": 80,
-      "indexed_line_count": 9767
+      "file_count": 77,
+      "indexed_line_count": 9487
     },
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 802,
-      "indexed_line_count": 142327
+      "indexed_line_count": 142332
     },
     {
       "id": "accessibility_and_localization",
@@ -57,7 +59,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 371,
-      "indexed_line_count": 74426
+      "indexed_line_count": 74427
     },
     {
       "id": "agent_tools",
@@ -74,8 +76,8 @@
     {
       "id": "marketplace_plugins",
       "label": "Plugin marketplace",
-      "file_count": 17,
-      "indexed_line_count": 1933
+      "file_count": 23,
+      "indexed_line_count": 2518
     },
     {
       "id": "model_providers",
@@ -189,7 +191,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 74,
-      "indexed_line_count": 3860
+      "indexed_line_count": 3861
     }
   ],
   "files": [
@@ -197,8 +199,8 @@
       "path": "app/src/main/AndroidManifest.xml",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "54213e2ccaa7ac8041e4b3b65ae9a4652172c8c9c080ad53fd5723cedbdce786",
-      "indexed_lines": 211
+      "sha256": "29c9b069410ac86a0ff6c2cc598a9c19a7e002ed8e3d68d7f7a127d89fb0697b",
+      "indexed_lines": 214
     },
     {
       "path": "app/src/main/assets/mathjax/fonts/newcm/svg/dynamic/PUA.js",
@@ -694,8 +696,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/CompanionInstaller.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "910dfbd400b20bb7e4eb774ae11683b90e3dcc4439b1fd0ba6f523fcf8b8d6ce",
-      "indexed_lines": 65
+      "sha256": "5715f67d3c9a20eb935c9376e45b3066030776222861eac1cea97c2f18ce03ff",
+      "indexed_lines": 66
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/PluginDownloads.kt",
@@ -4299,7 +4301,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "fd0d29a3cd57f53b7b28ef844829d3be95f4e84177c2279ba37f5bbe32633f71",
+      "sha256": "01e8f8298ab2a650e6a836bd7a3059d5af1bc81e8f7e4d44d2be952b95379caa",
       "indexed_lines": 1015
     },
     {
@@ -12342,7 +12344,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/AttachmentLibraryRepository.kt",
       "area_id": "memory_and_rag",
       "kind": "source",
-      "sha256": "084d5f8277f8c6f2ca975262399082fd28dbe7acbd4b2099c0b8bcec11d7ab62",
+      "sha256": "242ccd2a5c34e28d2c5cfb0af0d8580cc41921a0687ad239f5b7f0741d7e9beb",
       "indexed_lines": 67
     },
     {
@@ -16038,7 +16040,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "e439f11f8ea90aefd3ec7633831d687953806a6144f17c7c8d61258ae7e55da5",
+      "sha256": "245d03b81df4b3c8b025a568d5088227ea171aef654b1b30e8aa2c31d3f61e37",
       "indexed_lines": 210
     },
     {
@@ -16073,8 +16075,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "ede3e22ea8d44d99736913294fe55fe21285e429ccca3eae605987a252424b96",
-      "indexed_lines": 12235
+      "sha256": "fcc7a2b6e8a27c39d80c2fc8e1c0683f4316bbb37dc357abcea02ef1e45ef34c",
+      "indexed_lines": 12236
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -21666,8 +21668,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ScanPagePicker.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5b38d8496d41bd1e54ebd7748cb5d4a4dfe5781e884ebacc3ff3ca8737c761f6",
-      "indexed_lines": 152
+      "sha256": "b523ac283a16365abab38808c0486928215b37da011a952b9e9a56424ed417ab",
+      "indexed_lines": 147
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SelectTextBottomSheet.kt",
@@ -24095,8 +24097,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/RuntimeMarketplace.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e8d773ad36e7d0fc90538d2a60b1a197996551e27be95921ba28e9060fb6df50",
-      "indexed_lines": 258
+      "sha256": "340d587ea19ea8b44c3bcdf15890f2bdc22e88a7dafa1cec99635f7f1921062d",
+      "indexed_lines": 268
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/UniversalMarketplaceScreen.kt",
@@ -24946,13 +24948,6 @@
       "indexed_lines": 55
     },
     {
-      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AndroidPdfFonts.kt",
-      "area_id": "android_shell",
-      "kind": "source",
-      "sha256": "894f34a2103b0b608794865ba56185bafc23b2a35eca7d41e282951e310bd290",
-      "indexed_lines": 56
-    },
-    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AnimationUtil.kt",
       "area_id": "android_shell",
       "kind": "source",
@@ -25009,11 +25004,11 @@
       "indexed_lines": 19
     },
     {
-      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentExtraction.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "598540855b12ed9db2ebad3dea7c56a73b149ee31b2440e2ddd6673febdfa8df",
-      "indexed_lines": 260
+      "sha256": "8dc0d27acbf101124e92ad5db58b8fa5698fa2188bf56b39bd9a69a46b216611",
+      "indexed_lines": 164
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/FileUtils.kt",
@@ -25049,20 +25044,6 @@
       "kind": "source",
       "sha256": "b46139b111c2c16ba196f0fb2de59f3ab593ab00cef5caedfb1739e92daa9f0c",
       "indexed_lines": 228
-    },
-    {
-      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfFontFallbackPolicy.kt",
-      "area_id": "android_shell",
-      "kind": "source",
-      "sha256": "69cd2ed99446d35a6ebad60c774ecb9383bde09ff81a874120f3bbd0e116177e",
-      "indexed_lines": 53
-    },
-    {
-      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
-      "area_id": "android_shell",
-      "kind": "source",
-      "sha256": "ae6f0d6eacebe06a340b85be7657b25a4bfc9f6944fa03a68ed07172c1a1da49",
-      "indexed_lines": 78
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PinnedExitUntilCollapsedScrollBehavior.kt",
@@ -26701,6 +26682,48 @@
       "kind": "source",
       "sha256": "20cff43909f334fe0c73a5690e38423b507a161407b2bb45756e7e09da7b9b2b",
       "indexed_lines": 43
+    },
+    {
+      "path": "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AndroidPdfFonts.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "894f34a2103b0b608794865ba56185bafc23b2a35eca7d41e282951e310bd290",
+      "indexed_lines": 56
+    },
+    {
+      "path": "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "31ece14575ead5e324b79858082e0165ceaffca02baca179d2ab2cf29ad5cb27",
+      "indexed_lines": 264
+    },
+    {
+      "path": "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfFontFallbackPolicy.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "69cd2ed99446d35a6ebad60c774ecb9383bde09ff81a874120f3bbd0e116177e",
+      "indexed_lines": 53
+    },
+    {
+      "path": "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "ae6f0d6eacebe06a340b85be7657b25a4bfc9f6944fa03a68ed07172c1a1da49",
+      "indexed_lines": 78
+    },
+    {
+      "path": "document-plugin/src/main/AndroidManifest.xml",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "7ec0b8e6f328e98374ba7a126a6c5c500458f4577c5ba0592dccfb868780e4db",
+      "indexed_lines": 13
+    },
+    {
+      "path": "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin/DocumentPluginService.kt",
+      "area_id": "marketplace_plugins",
+      "kind": "source",
+      "sha256": "6c550f8eb29868acdaed748c38e45b16e58a9f0192642816647e575e849e33fc",
+      "indexed_lines": 115
     },
     {
       "path": "gateway/benchmark_selected_model.py",
@@ -30227,8 +30250,8 @@
       "path": "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "fe67dc867250913209e26036ed2cd8f0d6b1a49eb77b2a01cd00a950428717fe",
-      "indexed_lines": 20
+      "sha256": "0f4cd079d9883543d9ed158a05eb14144c02a38f060da0ab68a01c88289306af",
+      "indexed_lines": 26
     }
   ]
 }

@@ -1587,6 +1587,8 @@
     },
     "modular_plugins": {
       "roots": [
+        "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util",
         "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin",
         "image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio"
@@ -1598,6 +1600,11 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageStudioClient.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageStudioModels.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageStudioService.kt",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AndroidPdfFonts.kt",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfFontFallbackPolicy.kt",
+        "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
+        "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin/DocumentPluginService.kt",
         "image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin/ImagePluginService.kt",
         "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt"
       ]
@@ -1620,6 +1627,7 @@
         ".github/workflows/dependency-audit.yml",
         ".github/workflows/development-environments.yml",
         ".github/workflows/device-validation.yml",
+        ".github/workflows/document-companion.yml",
         ".github/workflows/gateway-20-windows-restart.yml",
         ".github/workflows/gateway-ci-attempt-qualification.yml",
         ".github/workflows/gateway-release-freshness-qualification.yml",

@@ -210,6 +210,7 @@ tasks.withType<Test>().configureEach {
 
 extensions.configure<ApplicationExtension> {
     namespace = "dev.chungjungsoo.gptmobile"
+    sourceSets.getByName("main").kotlin.directories.add("../document-engine/src/main/kotlin")
     sourceSets.getByName("main").kotlin.directories.add("../plugin-api/src/main/kotlin")
     compileSdk = 37
     ndkVersion = "29.0.14206865"

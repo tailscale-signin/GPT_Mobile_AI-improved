@@ -20,8 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tom_roush.pdfbox.io.MemoryUsageSetting
-import com.tom_roush.pdfbox.pdmodel.PDDocument
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.util.FileUtils
 import java.io.File
@@ -103,7 +101,6 @@ internal fun rememberScanPagePicker(chatRoom: StateFlow<ChatRoomV2>, attach: (St
 private class ScanPageException(message: String) : Exception(message)
 
 internal fun renderScanPage(context: Context, uri: Uri, number: Int): File {
-    dev.chungjungsoo.gptmobile.RuntimePlugin.DOCUMENTS.requireInstalled()
     val local = File.createTempFile("scan-", ".pdf", context.cacheDir)
     try {
         context.contentResolver.openInputStream(uri)?.use { input ->
@@ -119,9 +116,7 @@ internal fun renderScanPage(context: Context, uri: Uri, number: Int): File {
                 }
             }
         } ?: throw ScanPageException("The selected file is unavailable.")
-        PDDocument.load(local, MemoryUsageSetting.setupMixed(8L * 1024 * 1024)).use {
-            if (!it.currentAccessPermission.canExtractContent()) throw ScanPageException("This PDF restricts extraction.")
-        }
+        dev.chungjungsoo.gptmobile.util.DocumentExtraction.requirePdfExtractionPermission(context, local)
         ParcelFileDescriptor.open(local, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
                 if (number !in 1..renderer.pageCount) throw ScanPageException("Choose a page from 1 to " + renderer.pageCount + ".")

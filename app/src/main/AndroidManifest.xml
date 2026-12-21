@@ -39,7 +39,10 @@
 
     <uses-permission android:name="dev.melo.gptmobile.imageplugin.BIND" />
 
+    <uses-permission android:name="dev.melo.gptmobile.documentplugin.BIND" />
+
     <queries>
+        <package android:name="dev.melo.gptmobile.documentplugin" />
         <package android:name="dev.melo.gptmobile.imageplugin" />
         <package android:name="com.google.android.apps.healthdata" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>

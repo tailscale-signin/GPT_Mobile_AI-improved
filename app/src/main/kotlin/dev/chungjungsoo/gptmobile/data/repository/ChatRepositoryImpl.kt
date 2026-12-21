@@ -134,6 +134,7 @@ import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
 import dev.chungjungsoo.gptmobile.data.telemetry.tool.forStatisticsProfile
+import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import dev.chungjungsoo.gptmobile.util.DocumentTextExtractor
 import dev.chungjungsoo.gptmobile.util.FileUtils
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
@@ -10834,7 +10835,7 @@ class ChatRepositoryImpl(
             documents.mapNotNull { document ->
                 val extracted = document.extractedText?.let { DocumentTextExtractor.Result(it, document.extractionNote) }
                     ?: try {
-                        DocumentTextExtractor.forChatAttachment(context, java.io.File(document.filePathForDisplay), document.mimeType, nativePdf)
+                        DocumentExtraction.forChatAttachment(context, java.io.File(document.filePathForDisplay), document.mimeType, nativePdf)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (interrupted: InterruptedException) {

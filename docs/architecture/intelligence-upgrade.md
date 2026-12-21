@@ -4382,7 +4382,7 @@ Parse documents, tables, archives, and logs into typed records with locators.
 
 Acceptance: The system distinguishes record counts from chunks and repeated projections.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt`
+Production: `document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt`
 
 Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceToolTest.kt`
 
@@ -4404,7 +4404,7 @@ Verify archive parts, record hashes, omissions, and document coverage before ana
 
 Acceptance: A partial diagnostic export cannot be described as complete application history.
 
-Production: `app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt`
+Production: `document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilder.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationTurn.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConversationContextCoverage.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlanner.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContext.kt`, `app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt`
 
 Behavior tests: `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceToolTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBuilderTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/LocalContextPlannerTest.kt`, `app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterContextProvenanceTest.kt`
 

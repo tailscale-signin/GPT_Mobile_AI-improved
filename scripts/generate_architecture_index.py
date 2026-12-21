@@ -14,7 +14,7 @@ GROUPS = {
     'gateway': ('gateway', 'authentication'),
     'local_inference': ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime',),
     'benchmark_and_app_audit': ('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark', 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit', 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/audit'),
-    'modular_plugins': ('plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin', 'image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin', 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio'),
+    'modular_plugins': ('document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin', 'document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util', 'plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin', 'image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin', 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio'),
     'workflows': ('.github/workflows',),
 }
 

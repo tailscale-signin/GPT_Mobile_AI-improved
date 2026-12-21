@@ -417,7 +417,7 @@ class ReadUrlTool(
                             if (expectedDocumentSha256 != null && expectedDocumentSha256 != documentSha256) throw ReadUrlException("SOURCE_CHANGED: the document changed since the previous excerpt; restart reading instead of combining different versions", dispatched = true)
                             try {
                                 kotlinx.coroutines.runInterruptible {
-                                    dev.chungjungsoo.gptmobile.util.DocumentTextExtractor.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
+                                    dev.chungjungsoo.gptmobile.util.DocumentExtraction.extract(documentContext, file, contentType.substringBefore(';'), documentPageStart, documentPageLimit)
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled

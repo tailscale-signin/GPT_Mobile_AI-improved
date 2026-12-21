@@ -31,6 +31,8 @@ import dev.chungjungsoo.gptmobile.PluginStorageReport
 import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.studio.Artwork
 import dev.chungjungsoo.gptmobile.studio.ImageCompanion
+import dev.chungjungsoo.gptmobile.util.DocumentExtraction
+import dev.melo.gptmobile.plugin.PluginProtocol
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,11 +87,12 @@ internal fun RuntimeMarketplace() {
             }
         }
     }
+    var companionPackage by rememberSaveable { mutableStateOf(PluginProtocol.IMAGE_PACKAGE) }
     val installCompanion = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             active = scope.launch {
                 try {
-                    withContext(Dispatchers.IO) { CompanionInstaller.installImage(context, uri) }
+                    withContext(Dispatchers.IO) { CompanionInstaller.install(context, uri, companionPackage) }
                     status = "Confirm the companion installation on Android"
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -239,15 +242,22 @@ internal fun RuntimeMarketplace() {
         Text(status)
         if (RuntimePlugin.modular) {
             val companion = runCatching { ImageCompanion.endpoint(context) }.getOrNull()
-            Text(companion?.let { "Image companion · ${it.version}" } ?: "Image companion not installed or incompatible")
-            TextButton(enabled = !busy, onClick = {
-                if (context.packageManager.canRequestPackageInstalls()) {
-                    installCompanion.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
-                } else {
-                    context.startActivity(PluginInstaller.permissionIntent(context))
-                    status = "Allow installation for this app, then try again."
-                }
-            }) { Text("Install or update image companion from file") }
+            val documents = remember(refresh) { DocumentExtraction.companionVersion(context) }
+            listOf(
+                Triple("Image", PluginProtocol.IMAGE_PACKAGE, companion?.version),
+                Triple("Document", PluginProtocol.DOCUMENT_PACKAGE, documents)
+            ).forEach { (name, packageName, version) ->
+                Text(version?.let { "$name companion · $it" } ?: "$name companion unavailable")
+                TextButton(enabled = !busy, onClick = {
+                    if (context.packageManager.canRequestPackageInstalls()) {
+                        companionPackage = packageName
+                        installCompanion.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                    } else {
+                        context.startActivity(PluginInstaller.permissionIntent(context))
+                        status = "Allow installation for this app, then try again."
+                    }
+                }) { Text("Install or update ${name.lowercase()} companion from file") }
+            }
             if (companion != null || RuntimePlugin.IMAGES.available) ImageStudioPanel()
         }
         if (RuntimePlugin.IMAGES.available) {

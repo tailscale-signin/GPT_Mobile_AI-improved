@@ -9,6 +9,7 @@ on:
       - 'scripts/modular/**'
       - 'app/**'
       - 'plugin-api/**'
+      - 'document-engine/**'
       - 'image-plugin/**'
       - '.github/workflows/modular-lite.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'app/modular.pro'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/**'
       - 'plugin-api/**'
+      - 'document-engine/**'
       - 'image-plugin/**'
       - 'app/build.gradle.kts'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/RuntimePlugin.kt'

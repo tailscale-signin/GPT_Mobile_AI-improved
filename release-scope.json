@@ -658,7 +658,8 @@
     "Reserve evidence before optional history, share bounded acquisition deadlines, isolate private helper contracts, bind OpenRouter affinity to the selected objective, retain exact serialized source and reported-charge receipts, and measure input-to-answer and failure duration separately. Preserve existing permissions, model selection, all release gates and explicit live qualification limits.",
     "Instant–Pro private helper evidence deduplication, explicit request-ledger source handoff, observed source completeness, automatic compatible-parameter routing, exact-model reasoning/visible-output budgets, and source-bound regression evidence.",
     "Add Modular Lite resumable plugin downloads, local CPU Image Studio, storage reporting, regenerated profiles and exact-payload device smoke and signed release workflows.",
-    "Add an independently versioned Image Studio companion with signature-checked IPC and scoped qualification."
+    "Add an independently versioned Image Studio companion with signature-checked IPC and scoped qualification.",
+    "Add an independently versioned Document Studio companion for local PDF and legacy Office extraction."
   ],
   "limitations": [
     "The December 20 interrupted-reply and tool ownership paths are scoped candidate changes only. Full integrated Android tests, current architecture replay, physical-device recovery and signed publication remain unqualified.",
@@ -763,7 +764,7 @@
     "Execution-intelligence implementation and scoped host replays do not qualify the complete Android application, matched live-provider answer quality, physical handset/Gateway behavior or the seven outstanding Gateway 20 end-to-end scenarios. Exact-candidate hosted checks, independent merged-main checks and all mandatory publication gates remain required.",
     "The December 14 chat and recovery changes have scoped host coverage. Android assembly, device interaction, live provider behavior and end-to-end recovery remain unverified for this patch.",
     "Private Gateway chat requires matching Android and Gateway builds. Live provider settings, physical Android behavior and Windows inference still need hands-on verification. Previously shared diagnostic archives cannot be recalled.",
-    "Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio has an independent companion package; other plugins require matching-version splits."
+    "Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio and Document Studio have independent companion packages; other plugins require matching-version splits."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -9561,7 +9562,20 @@
     "plugin-api/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageDiffusion.kt",
     "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt",
     "scripts/check_ci_policy.py",
-    "scripts/tests/test_ci_model_provisioning.py"
+    "scripts/tests/test_ci_model_provisioning.py",
+    ".github/workflows/document-companion.yml",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AndroidPdfFonts.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentExtraction.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfFontFallbackPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
+    "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AndroidPdfFonts.kt",
+    "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
+    "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfFontFallbackPolicy.kt",
+    "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfPageTextWriter.kt",
+    "document-plugin/build.gradle.kts",
+    "document-plugin/src/main/AndroidManifest.xml",
+    "document-plugin/src/main/kotlin/dev/melo/gptmobile/documentplugin/DocumentPluginService.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

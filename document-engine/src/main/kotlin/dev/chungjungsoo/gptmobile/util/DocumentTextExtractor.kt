@@ -20,6 +20,7 @@ import org.xmlpull.v1.XmlPullParserFactory
 /** Bounded text extraction; Office macros, formulas and embedded objects are never executed. */
 object DocumentTextExtractor {
     const val MAX_TEXT_CHARS = 80_000
+    const val MAX_DOCUMENT_BYTES = 50L * 1024 * 1024
     private const val MAX_XML_BYTES = 8 * 1024 * 1024
     private const val MAX_LEGACY_BYTES = 8 * 1024 * 1024
 
@@ -35,11 +36,8 @@ object DocumentTextExtractor {
 
     fun extract(context: Context?, file: File, mimeType: String, pageStart: Int = 1, pageLimit: Int = 100): Result {
         require(file.isFile) { "The document is no longer available. Attach it again." }
-        require(file.length() <= FileUtils.MAX_UPLOAD_SIZE_BYTES) { "Documents cannot exceed 50 MB." }
+        require(file.length() <= MAX_DOCUMENT_BYTES) { "Documents cannot exceed 50 MB." }
         val extension = file.extension.lowercase()
-        if (mimeType == "application/pdf" || extension in setOf("pdf", "doc", "xls", "ppt")) {
-            dev.chungjungsoo.gptmobile.RuntimePlugin.DOCUMENTS.requireInstalled()
-        }
         val raw = when {
             mimeType == "application/pdf" || extension == "pdf" -> {
                 requireNotNull(context) { "PDF extraction needs the Android document reader." }
@@ -81,6 +79,12 @@ object DocumentTextExtractor {
             else -> throw IllegalArgumentException("Convert this document to PDF, DOCX, XLSX, PPTX or text before attaching it.")
         }
         return finish(raw, raw.length > MAX_TEXT_CHARS)
+    }
+
+    internal fun requirePdfExtractionPermission(file: File) {
+        PDDocument.load(file, MemoryUsageSetting.setupMixed(8L * 1024 * 1024)).use {
+            require(it.currentAccessPermission.canExtractContent()) { "This PDF restricts extraction." }
+        }
     }
 
     internal class PdfWithoutText : IllegalArgumentException("This PDF has no readable text layer. Use a PDF-capable profile or attach a scanned page to a vision model.")

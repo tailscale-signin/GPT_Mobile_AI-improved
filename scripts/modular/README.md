@@ -115,3 +115,14 @@ APK. A manual run on main can sign with the approved host identity and optionall
 publish a new `image-plugin-vVERSION` release. Increment the companion version
 code and name before publishing. Android installation and real inference still
 require device qualification.
+
+## Document Studio companion
+
+Marketplace accepts a separately versioned Document Studio APK signed with
+the host identity. When present on a Modular Lite install, the companion
+extracts PDF and legacy Office text and checks PDF extraction permissions for
+scanned pages. It receives only the selected document through a read-only file
+descriptor. Chat, attachments, knowledge ingestion and web document reading
+use the same parser as the split. The host uses the existing document split
+when the compatible companion is absent. The companion qualification workflow
+builds an APK and supports a signed release from main.

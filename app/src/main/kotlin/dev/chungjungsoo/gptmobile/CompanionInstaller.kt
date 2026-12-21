@@ -11,8 +11,9 @@ import java.security.MessageDigest
 /** Installs a separately versioned companion only when signed by the host's identity. */
 internal object CompanionInstaller {
     @Suppress("DEPRECATION")
-    fun installImage(context: Context, uri: Uri) {
-        val file = File.createTempFile("image-companion-", ".apk", context.cacheDir)
+    fun install(context: Context, uri: Uri, packageName: String) {
+        require(packageName in setOf(PluginProtocol.IMAGE_PACKAGE, PluginProtocol.DOCUMENT_PACKAGE))
+        val file = File.createTempFile("runtime-companion-", ".apk", context.cacheDir)
         try {
             checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
                 file.outputStream().use { output ->
@@ -34,17 +35,17 @@ internal object CompanionInstaller {
             fun signers(info: android.content.pm.PackageInfo) = info.signingInfo?.apkContentsSigners.orEmpty().map {
                 MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).toList()
             }.toSet()
-            require(candidate.packageName == PluginProtocol.IMAGE_PACKAGE)
+            require(candidate.packageName == packageName)
             require(signers(host).isNotEmpty() && signers(candidate) == signers(host)) { "Companion signature does not match" }
             val installed = try {
-                pm.getPackageInfo(PluginProtocol.IMAGE_PACKAGE, flags)
+                pm.getPackageInfo(packageName, flags)
             } catch (_: PackageManager.NameNotFoundException) {
                 null
             }
             require(installed == null || candidate.longVersionCode >= installed.longVersionCode) { "A newer companion is installed" }
             val installer = pm.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            params.setAppPackageName(PluginProtocol.IMAGE_PACKAGE)
+            params.setAppPackageName(packageName)
             val id = installer.createSession(params)
             try {
                 installer.openSession(id).use { session ->

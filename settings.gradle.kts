@@ -66,3 +66,5 @@ include(":core-domain")
 include(":caption-core")
 
 include(":image-plugin")
+
+include(":document-plugin")

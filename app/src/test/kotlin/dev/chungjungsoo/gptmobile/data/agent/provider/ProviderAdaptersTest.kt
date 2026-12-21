@@ -1004,7 +1004,7 @@ class ProviderAdaptersTest {
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "low".takeIf { model == known }
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
-                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "high".takeIf { model in setOf(known, highOnly) }
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> "high".takeIf { model in setOf(known, highOnly) }
                         }
                         assertEquals("$effort / $model", expectedEffort, request.reasoning?.effort)
                         assertFalse(receipt.transmitsDisable)
@@ -3589,7 +3589,7 @@ class ProviderAdaptersTest {
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "LOW"
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> "MEDIUM"
                                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
-                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "HIGH"
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> "HIGH"
                             }
                         } else {
                             null

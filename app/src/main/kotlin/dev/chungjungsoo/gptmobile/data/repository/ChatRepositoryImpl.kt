@@ -8467,6 +8467,7 @@ class ChatRepositoryImpl(
         val checkpoint = recovery.checkpoint
         val restoredDraft = recovery.restoredDraft
         var ultraFactory: ((AgentProviderSession) -> AgentProviderSession)? = null
+        var continueUltra: (suspend (String) -> AgentProviderSession)? = null
         val ultraAdvice = java.util.concurrent.atomic.AtomicReference("")
         if (ordinaryIntelligenceAccounting &&
             chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
@@ -8540,7 +8541,7 @@ class ChatRepositoryImpl(
                             },
                             continueWith = { brief ->
                                 dispatchAuthority.validate()
-                                prepareContinuedSession(openPrimarySession(currentRequestTurns, "primary", extraInstruction = brief))
+                                checkNotNull(continueUltra).invoke(brief)
                             },
                             report = { role, outcome, input, output, elapsed ->
                                 AppLogRecorder.record("ULTRA", "run=$runId role=$role outcome=$outcome elapsedMs=$elapsed reportedInput=$input reportedOutput=$output")
@@ -8722,6 +8723,9 @@ class ChatRepositoryImpl(
             chatToolConfig?.intelligenceEffort?.budget?.advisoryCalls ?: 4
         } else {
             0
+        }
+        continueUltra = { brief ->
+            prepareContinuedSession(openPrimarySession(currentRequestTurns, "primary", extraInstruction = brief))
         }
         val bufferIntelligenceAnswer = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.shouldBufferAnswer(
             acceptanceRequest,

@@ -103,6 +103,7 @@ internal fun rememberScanPagePicker(chatRoom: StateFlow<ChatRoomV2>, attach: (St
 private class ScanPageException(message: String) : Exception(message)
 
 internal fun renderScanPage(context: Context, uri: Uri, number: Int): File {
+    dev.chungjungsoo.gptmobile.RuntimePlugin.DOCUMENTS.requireInstalled()
     val local = File.createTempFile("scan-", ".pdf", context.cacheDir)
     try {
         context.contentResolver.openInputStream(uri)?.use { input ->

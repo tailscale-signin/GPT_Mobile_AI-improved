@@ -95,11 +95,12 @@ fun UniversalMarketplaceScreen(onBack: () -> Unit, initialRequest: MarketplaceSe
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Search", "Saved", "Settings").forEach { name -> FilterChip(tab == name, { tab = name }, label = { Text(name) }) }
+                    listOf("Search", "Saved", "Plugins", "Settings").forEach { name -> FilterChip(tab == name, { tab = name }, label = { Text(name) }) }
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
             when (tab) {
+                "Plugins" -> item { RuntimeMarketplace() }
                 "Search" -> {
                     item {
                         OutlinedTextField(query, { query = it }, label = { Text("Search marketplaces") }, modifier = Modifier.fillMaxWidth(), singleLine = true)

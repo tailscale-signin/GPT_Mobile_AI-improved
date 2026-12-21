@@ -321,6 +321,7 @@ extensions.configure<ApplicationExtension> {
         }
         release {
             isMinifyEnabled = true
+            if (providers.gradleProperty("modularStaging").orNull == "true") proguardFiles("modular.pro")
             isShrinkResources = true
             vcsInfo.include = false
             proguardFiles(

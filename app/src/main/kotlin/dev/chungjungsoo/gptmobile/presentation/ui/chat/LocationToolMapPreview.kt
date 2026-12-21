@@ -160,6 +160,10 @@ internal fun EmbeddedLocationMap(
     viewModel: LocationMapViewModel? = null,
     onOpenPlace: ((NearbyPlace) -> Unit)? = null
 ) {
+    if (!dev.chungjungsoo.gptmobile.RuntimePlugin.MAPS.available) {
+        Text(data.title + "\n" + data.places.joinToString("\n") { it.name } + "\n" + dev.chungjungsoo.gptmobile.RuntimePlugin.MAPS.guidance, modifier)
+        return
+    }
     val mapViewModel = viewModel ?: hiltViewModel<LocationMapViewModel>()
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current

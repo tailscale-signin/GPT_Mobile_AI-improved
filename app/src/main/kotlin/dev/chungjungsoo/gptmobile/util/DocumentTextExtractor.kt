@@ -37,6 +37,9 @@ object DocumentTextExtractor {
         require(file.isFile) { "The document is no longer available. Attach it again." }
         require(file.length() <= FileUtils.MAX_UPLOAD_SIZE_BYTES) { "Documents cannot exceed 50 MB." }
         val extension = file.extension.lowercase()
+        if (mimeType == "application/pdf" || extension in setOf("pdf", "doc", "xls", "ppt")) {
+            dev.chungjungsoo.gptmobile.RuntimePlugin.DOCUMENTS.requireInstalled()
+        }
         val raw = when {
             mimeType == "application/pdf" || extension == "pdf" -> {
                 requireNotNull(context) { "PDF extraction needs the Android document reader." }

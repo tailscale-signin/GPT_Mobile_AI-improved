@@ -82,6 +82,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
 
     override fun isReady(): Boolean = if (regionalVoice) modelStore.portugal.isInstalled() else modelStore.isReady(engine) || (canUseStandardPack && modelStore.isReady(MediaPipeSpeechEngine.KOKORO))
     override fun preloadRuntime() {
+        if (!dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.available) return
         if (regionalVoice) System.loadLibrary("timed_kokoro") else super.preloadRuntime()
     }
     override fun prefetchAssets(current: () -> Boolean) {
@@ -140,6 +141,7 @@ internal class MediaPipeVoicePhraseEngineFactory(
     }
 
     override fun create(directory: File, lexicon: String, threads: Int): VoicePhraseEngine {
+        dev.chungjungsoo.gptmobile.RuntimePlugin.VOICE.requireInstalled()
         check(!nativeCleanupPending) { "Native speech cleanup is unconfirmed; restart the app before another preparation." }
         // directory/lexicon/threads belong to the legacy engine contract. The SDK exposes no
         // thread-count control, and its model/voice frontend is wholly inside the verified bundle.

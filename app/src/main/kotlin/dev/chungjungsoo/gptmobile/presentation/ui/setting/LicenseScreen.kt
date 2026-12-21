@@ -84,8 +84,10 @@ fun LicenseScreen(
             modifier = Modifier.fillMaxSize().padding(innerPadding)
         ) {
             Text("GPT Mobile software license", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
-            Text("GPT Mobile application code is proprietary. All rights reserved by its respective owners. Third-party components retain their respective licenses.",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Text(
+                "GPT Mobile application code is proprietary. All rights reserved by its respective owners. Third-party components retain their respective licenses.",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
 
             TextButton(onClick = { showSourceNotices = true }) { Text("Additional source licenses") }
             LibrariesContainer(libraries.value, modifier = Modifier.weight(1f))

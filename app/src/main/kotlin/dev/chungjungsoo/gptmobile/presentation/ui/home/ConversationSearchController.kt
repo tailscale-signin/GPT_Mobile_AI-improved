@@ -97,12 +97,12 @@ internal class ConversationSearchController(
         val old = selection.value
         val shown = state.value
         val next = shown.page.next ?: return
-        if (!shown.loading && shown.request == old.request && shown.pageNumber == old.cursors.size) selection.compareAndSet(old, old.copy(cursors = old.cursors + next, previous = shown.page.messages))
+        if (!shown.loading && shown.request == old.request && shown.pageNumber == old.cursors.size) selection.compareAndSet(old, old.copy(cursors = old.cursors + next))
     }
 
     fun previous() {
         val old = selection.value
-        if (old.cursors.size > 1) selection.compareAndSet(old, old.copy(cursors = old.cursors.dropLast(1), previous = emptyList()))
+        if (old.cursors.size > 1) selection.compareAndSet(old, old.copy(cursors = old.cursors.dropLast(1)))
     }
 
     fun retry() = scope.launch {

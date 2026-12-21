@@ -30,6 +30,7 @@ import dev.chungjungsoo.gptmobile.data.model.ReadingTextSize
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.theme.palette
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReadingComfortDialog(
     settings: ReadingComfortSettings,

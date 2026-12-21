@@ -278,7 +278,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             return if (kind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.FACT_LOOKUP) &&
                 (
                     SafetyCriticalIntent.needsEvidence(task) ||
-                        effort.isProOrUltra &&
+                        effort?.isProOrUltra == true &&
                         clinicalTopic.containsMatchIn(task) &&
                         clinicalQuestion.containsMatchIn(task)
                     )

@@ -54,8 +54,9 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
-import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
 import dev.chungjungsoo.gptmobile.data.conversation.editSelection
+import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
+import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
@@ -154,7 +155,6 @@ internal fun ResponseActionHost(
                 }
                 highlights.marks = next
                 highlights.error = null
-
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

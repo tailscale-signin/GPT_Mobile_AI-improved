@@ -70,9 +70,13 @@ internal class ResponseHighlightStore(private val root: File, private val chatId
             val count = if (colored) -header else header
             require(count in 1..MAX_MARKS)
             List(count) {
-                val mark = ResponseMark(input.readUTF(), input.readInt(), input.readInt(),
+                val mark = ResponseMark(
+                    input.readUTF(),
+                    input.readInt(),
+                    input.readInt(),
                     if (colored) input.readInt() else 0xFFFFD600.toInt(),
-                    if (colored) input.readUTF() else "Yellow")
+                    if (colored) input.readUTF() else "Yellow"
+                )
                 require(mark.page.length == 43 && mark.start >= 0 && mark.end > mark.start)
                 mark
             }.also { require(input.read() == -1) }

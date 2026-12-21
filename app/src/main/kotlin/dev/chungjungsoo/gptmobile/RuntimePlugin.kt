@@ -19,6 +19,8 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
         // A null inventory denotes the original all-in-one distribution.
         @Volatile private var splitNames: Set<String>? = null
 
+        val modular: Boolean get() = splitNames != null
+
         fun initialize(context: Context) {
             try {
                 context.assets.open("modular-core").use { check(it.read() == '1'.code) }

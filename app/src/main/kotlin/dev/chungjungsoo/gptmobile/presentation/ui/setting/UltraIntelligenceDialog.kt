@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun UltraIntelligenceDialog(enabled: Boolean, onChange: (Boolean) -> Unit, onClose: () -> Unit, onAdvanced: () -> Unit) {
     FadingModalBottomSheet(onDismissRequest = onClose) {

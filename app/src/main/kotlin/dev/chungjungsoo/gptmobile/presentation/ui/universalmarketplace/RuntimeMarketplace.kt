@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import dev.chungjungsoo.gptmobile.PluginInstaller
 import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.studio.Artwork
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,20 @@ internal fun RuntimeMarketplace() {
     val scope = rememberCoroutineScope()
     var seed by rememberSaveable { mutableStateOf("Sunset") }
     var status by rememberSaveable { mutableStateOf("") }
+    val install = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) {
+            scope.launch {
+                status = try {
+                    withContext(Dispatchers.IO) { PluginInstaller.install(context, files) }
+                    "Confirm the installation on Android"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    "Installation failed. Check the release version and signing key."
+                }
+            }
+        }
+    }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         if (uri != null) {
             val name = seed
@@ -56,9 +71,29 @@ internal fun RuntimeMarketplace() {
         RuntimePlugin.entries.forEach { plugin ->
             Text(plugin.title + if (plugin.available) " · Installed" else " · Optional (${plugin.id})")
         }
-        if (RuntimePlugin.entries.any { !it.available }) {
-            Text("Use the split installer with this release. Existing profiles and model files stay on this device.")
+        Button(onClick = {
+            if (context.packageManager.canRequestPackageInstalls()) {
+                install.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+            } else {
+                context.startActivity(PluginInstaller.permissionIntent(context))
+            }
+        }) { Text("Install or update plugin APKs") }
+        Text("Select the matching plugin APKs and any required compute or speech APKs from the same release.")
+        RuntimePlugin.entries.filter { RuntimePlugin.modular && it.available }.forEach { plugin ->
+            androidx.compose.material3.TextButton(onClick = {
+                scope.launch {
+                    status = try {
+                        withContext(Dispatchers.IO) { PluginInstaller.remove(context, plugin.id) }
+                        "Confirm removal on Android"
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        "Unable to remove plugin"
+                    }
+                }
+            }) { Text("Remove ${plugin.title}") }
         }
+        Text(status)
         if (RuntimePlugin.IMAGES.available) {
             OutlinedTextField(seed, { seed = it.take(128) }, label = { Text("Landscape seed") })
             Button(onClick = { save.launch("landscape.png") }) { Text("Save offline landscape") }

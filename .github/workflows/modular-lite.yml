@@ -1,0 +1,51 @@
+name: Modular Lite qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/modular/**'
+      - 'app/modular.pro'
+      - 'app/build.gradle.kts'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/RuntimePlugin.kt'
+      - '.github/workflows/modular-lite.yml'
+permissions:
+  contents: read
+concurrency:
+  group: modular-lite-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OBX_DISABLE_ANALYTICS: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0'
+      - name: Provision model
+        run: python3 scripts/provision_memory_model.py
+      - name: Install native build tools
+        run: sudo apt-get update && sudo apt-get install -y glslc libvulkan-dev spirv-headers
+      - name: Test packaging logic
+        run: python3 -m unittest discover -s scripts/modular
+      - name: Build staging release and partitioner
+        run: |
+          bash gradlew :app:assembleRelease -PmodularStaging=true -PenableAbiSplits=false
+          bash gradlew -p scripts/modular/gradle-tools writePartitionerClasspath
+      - name: Package splits
+        run: |
+          export DEXLIB_CLASSPATH="$(cat scripts/modular/gradle-tools/build/partitioner-classpath.txt)"
+          python3 scripts/modular/build.py "$(find app/build/outputs/apk/release -name '*.apk' | head -1)" build/modular
+      - name: Check packaged payloads
+        run: python3 scripts/modular/audit.py build/modular
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unsigned-modular-splits
+          path: build/modular/

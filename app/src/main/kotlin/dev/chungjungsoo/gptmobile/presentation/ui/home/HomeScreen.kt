@@ -10,13 +10,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,15 +41,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -1462,19 +1457,28 @@ fun FavoritesList(
     Column(modifier = Modifier.fillMaxSize()) {
         var searchOpen by rememberSaveable { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) onQuery("") }) {
+            IconButton(onClick = {
+                searchOpen = !searchOpen
+                if (!searchOpen) onQuery("")
+            }) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search favourites")
             }
         }
         if (searchOpen) {
-            OutlinedTextField(query, onQuery, label = { Text("Search starred replies") },
-                shape = RoundedCornerShape(24.dp), singleLine = true,
+            OutlinedTextField(
+                query,
+                onQuery,
+                label = { Text("Search starred replies") },
+                shape = RoundedCornerShape(24.dp),
+                singleLine = true,
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .5f),
                     unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .5f),
                     focusedTextColor = MaterialTheme.colorScheme.primary,
-                    unfocusedTextColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                    unfocusedTextColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            )
         }
         if (favorites.isEmpty()) {
             Box(

@@ -25,7 +25,19 @@
     "physicalDevice": "UNVERIFIED",
     "migration": "UNVERIFIED",
     "performanceTargets": "UNVERIFIED",
-    "independentPackageVersioning": "Image companion implemented; remaining plugins use matching-version splits",
+    "independentPackageVersioning": "Image and Document Studio have separate companions; the other four plugins use matching-version splits.",
     "gpuImageInference": "UNVERIFIED and disabled"
+  },
+  "followUp": {
+    "companionUpdates": "Image and Document Studio releases are discovered independently in Marketplace. Automatic preparation is opt-in. Android confirms installation.",
+    "launchSmoke": "The signed split smoke now requires a stable app process after a cold launch in base, all-plugin and post-removal configurations. The versioned receipt is required by the signed publisher.",
+    "resourceIsolation": "Idle and trim handling checks split availability before resolving optional local AI and semantic memory providers.",
+    "remainingCompanions": [
+      "Local AI Engine",
+      "Voice Engine",
+      "Offline Memory",
+      "Maps Engine"
+    ],
+    "productionPromotion": "PENDING exact-revision Android CI, physical inference and migration, GPU qualification, comparative storage/startup/RAM/battery results, merge and signed publication."
   }
 }

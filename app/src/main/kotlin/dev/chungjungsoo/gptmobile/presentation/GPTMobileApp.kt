@@ -17,6 +17,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.backup.SanitizedChatBackup
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
@@ -91,7 +92,7 @@ class GPTMobileApp :
 
         // Provider fields keep the child process from eagerly opening Room or starting app services.
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.initialize(this)
-        dev.chungjungsoo.gptmobile.RuntimePlugin.initialize(this)
+        RuntimePlugin.initialize(this)
         super.onCreate()
         dev.chungjungsoo.gptmobile.data.localmodel.LinkedModelSources.initialize(this)
         if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio")) return
@@ -155,8 +156,10 @@ class GPTMobileApp :
                                 StartupRecoveryGate.awaitReady()
                                 val startup = startupDependencies()
                                 if (AppForegroundTracker.isBackgrounded && startup.agentRunCoordinator().activeRuns.value.isEmpty() && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy) {
-                                    semanticMemory.get().releaseWhenIdle(0L)
-                                    if (startup.settingRepository().getFeatureSettings().localIdleMinutes > 0) startup.localRuntime().unloadIfIdle(0L)
+                                    if (RuntimePlugin.MEMORY.available) semanticMemory.get().releaseWhenIdle(0L)
+                                    if (RuntimePlugin.LOCAL.available && startup.settingRepository().getFeatureSettings().localIdleMinutes > 0) {
+                                        startup.localRuntime().unloadIfIdle(0L)
+                                    }
                                 }
                             }
                         }
@@ -257,11 +260,14 @@ class GPTMobileApp :
             StartupRecoveryGate.awaitReady()
             while (isActive) {
                 delay(60_000L)
+                if (!RuntimePlugin.MEMORY.available && !RuntimePlugin.LOCAL.available) continue
                 val startup = startupDependencies()
                 val backgroundIdle = AppForegroundTracker.isBackgrounded && startup.agentRunCoordinator().activeRuns.value.isEmpty() && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy
-                semanticMemory.get().releaseWhenIdle(if (backgroundIdle) 0L else 180_000L)
-                val idleMinutes = startup.settingRepository().getFeatureSettings().localIdleMinutes.coerceIn(0, 60)
-                if (idleMinutes > 0) startup.localRuntime().unloadIfIdle(if (backgroundIdle) 0L else idleMinutes * 60_000L)
+                if (RuntimePlugin.MEMORY.available) semanticMemory.get().releaseWhenIdle(if (backgroundIdle) 0L else 180_000L)
+                if (RuntimePlugin.LOCAL.available) {
+                    val idleMinutes = startup.settingRepository().getFeatureSettings().localIdleMinutes.coerceIn(0, 60)
+                    if (idleMinutes > 0) startup.localRuntime().unloadIfIdle(if (backgroundIdle) 0L else idleMinutes * 60_000L)
+                }
             }
         }
 
@@ -273,13 +279,16 @@ class GPTMobileApp :
         dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("android_trim", force = true)
         dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolMemoryPressure.trim()
         if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio") || !StartupRecoveryGate.ready) return
-        applicationScope.launch {
-            val memoryPressure = dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseImmediately(level)
-            semanticMemory.get().releaseWhenIdle(if (memoryPressure) 0L else 180_000L, memoryPressure = memoryPressure, trimSignal = level)
+        if (RuntimePlugin.MEMORY.available) {
+            applicationScope.launch {
+                val memoryPressure = dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseImmediately(level)
+                semanticMemory.get().releaseWhenIdle(if (memoryPressure) 0L else 180_000L, memoryPressure = memoryPressure, trimSignal = level)
+            }
         }
         applicationScope.launch { readiness.get().trim(trimSignal = level) }
         dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.releaseOptionalMemory()
         dev.chungjungsoo.gptmobile.presentation.ui.chat.clearChatRenderingCaches()
+        if (!RuntimePlugin.LOCAL.available) return
         val hasActiveRuns = runCatching {
             startupDependencies().agentRunCoordinator().activeRuns.value.isNotEmpty()
         }.getOrDefault(false)

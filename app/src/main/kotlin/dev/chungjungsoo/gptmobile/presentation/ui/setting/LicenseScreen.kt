@@ -85,7 +85,7 @@ fun LicenseScreen(
         ) {
             Text("GPT Mobile software license", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
             Text(
-                "GPT Mobile application code is proprietary. All rights reserved by its respective owners. Third-party components retain their respective licenses.",
+                "GPT Mobile includes code distributed under GNU GPL v3. Third-party components retain their respective licenses.",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
 

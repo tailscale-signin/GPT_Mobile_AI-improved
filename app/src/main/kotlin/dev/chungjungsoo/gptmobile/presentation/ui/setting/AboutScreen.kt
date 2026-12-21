@@ -90,7 +90,7 @@ fun AboutScreen(
             SettingItem(
                 modifier = Modifier.height(64.dp),
                 title = "Software license",
-                description = "Proprietary software · All rights reserved",
+                description = "GNU GPL v3 · Third-party notices",
                 onItemClick = onNavigationToLicense,
                 showTrailingIcon = true,
                 showLeadingIcon = true,

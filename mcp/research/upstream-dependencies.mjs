@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,24 +82,20 @@ export function installUpstreamDependencies(name, folder, revision) {
 }
 
 
-/** Adapt only the publisher-verified 2.1.0 entry points to the locked css-select 7 API. */
+/** Verify the locked, compatible selector API without modifying installed packages. */
 export function prepareSelectorCompatibility(folder) {
-  const entries = [
-    ['lib/index.js', '88acf4d77972751507b6d8f5467eb5b55c1302e8d391ab485e610fcedfddc66c', source =>
-      source.replaceAll('_compileToken', '_compileUnsafe')
-        .replace('exports.aliases = exports.pseudos = exports.filters = ', '')
-        .replace(/^Object\.defineProperty\(exports, "(?:filters|pseudos|aliases)", .*\);\n/gm, '')],
-    ['lib/esm/index.js', '26aa259e3f839f113fae7123201205bc56727bcf0f840fcb459c4e9b2862f0e5', source =>
-      source.replace('_compileToken as compileToken', '_compileUnsafe as compileToken')
-        .replace('export { filters, pseudos, aliases } from "css-select";\n', '')],
-  ];
-  const prepared = entries.map(([entry, publisherSha256, adapt]) => {
-    const path = resolve(folder, 'node_modules', 'cheerio-select', entry);
-    const original = readRegularFile(path);
-    if (digest(original) !== publisherSha256) {
-      throw new Error('Unexpected installed cheerio-select source. Verify the locked package before preparing either entry point.');
+  const entry = resolve(folder, 'node_modules', 'cheerio-select', 'lib', 'index.js');
+  const esm = resolve(folder, 'node_modules', 'cheerio-select', 'lib', 'esm', 'index.js');
+  for (const [path, expected] of [
+    [entry, '88acf4d77972751507b6d8f5467eb5b55c1302e8d391ab485e610fcedfddc66c'],
+    [esm, '26aa259e3f839f113fae7123201205bc56727bcf0f840fcb459c4e9b2862f0e5'],
+  ]) {
+    if (digest(readRegularFile(path)) !== expected) {
+      throw new Error('Unexpected installed cheerio-select source. Verify the locked package before preparing dependencies.');
     }
-    return [path, adapt(original.toString('utf8'))];
-  });
-  for (const [path, content] of prepared) writeFileSync(path, content);
+  }
+  const selectors = createRequire(entry)('css-select');
+  if (typeof selectors._compileToken !== 'function' || !selectors.filters || !selectors.pseudos || !selectors.aliases) {
+    throw new Error('Locked css-select does not provide the API required by cheerio-select.');
+  }
 }

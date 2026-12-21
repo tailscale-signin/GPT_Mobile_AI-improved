@@ -201,6 +201,16 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             with self.subTest(wait=wait), self.assertRaises(ValueError):
                 compile_memory.admit(wait, observer=Mock(side_effect=AssertionError('No observation before valid admission bounds')))
 
+    def test_codeql_requires_its_own_headroom_without_counting_swap(self):
+        required = 11008 * compile_memory.MIB
+        self.assertEqual(required, compile_memory.CODEQL_REQUIRED_BYTES)
+        receipt = compile_memory.observe(self.files(required - 1024).get, codeql_production=True)
+        self.assertEqual('INSUFFICIENT', receipt['status'])
+        self.assertEqual(8192, receipt['heapMiB'])
+        self.assertFalse(receipt['swapCountsAsHeadroom'])
+        self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(required).get, codeql_production=True)['status'])
+        self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(15_371_534_336).get, codeql_production=True)['status'])
+
     def test_compiler_handoff_workflows_dispatch_once_only_after_the_guard_reports_ready(self):
         root = Path(__file__).resolve().parents[2]
         candidates = (
@@ -228,6 +238,9 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             step, = [row for row in steps if re.search(r'(?m)^\s*name: ' + re.escape(title) + r'$', row)]
             command = textwrap.dedent(re.split(r'(?m)^\s+run: \|\n', step, maxsplit=1)[1])
             self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
+            codeql = filename == 'codeql.yml'
+            required_bytes = compile_memory.CODEQL_REQUIRED_BYTES if codeql else compile_memory.REQUIRED_BYTES
+            self.assertEqual(codeql, '--codeql-production' in command)
             for generation in (row for row in steps if re.search(r':app:kapt\w+Kotlin\b', row)):
                 self.assertNotIn('check_android_compile_memory.py --wait-seconds', generation)
             for outcome, expected_count, compiler_exit in (('recovered', 2, 0), ('insufficient', 31, 0), ('finite_insufficient', 31, 0), ('unknown', 1, 0), ('recovered', 2, 7)):
@@ -240,7 +253,7 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                         import check_android_compile_memory as memory
                         clock = [0]
                         insufficient = {self.files(captured_available)!r}
-                        sufficient = {self.files(compile_memory.REQUIRED_BYTES)!r}
+                        sufficient = {self.files(required_bytes)!r}
                         def observe():
                             files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
                             if {outcome!r} == 'finite_insufficient':
@@ -249,7 +262,7 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                                 files['/sys/fs/cgroup/actions/job/memory.current'] = '0'
                             if {outcome!r} == 'unknown':
                                 files.pop('/proc/meminfo')
-                            return memory.observe(files.get)
+                            return memory.observe(files.get, codeql_production={codeql!r})
                         def sleep(seconds):
                             clock[0] += seconds
                         raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
@@ -271,7 +284,7 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                     self.assertEqual(expected_count, len(receipts))
                     self.assertEqual('READY' if outcome == 'recovered' else 'UNKNOWN' if outcome == 'unknown' else 'EXPIRED', receipts[-1]['admission']['state'])
                     for receipt in receipts:
-                        self.assertEqual(8960 * compile_memory.MIB, receipt['requiredBytes'])
+                        self.assertEqual(required_bytes, receipt['requiredBytes'])
                         self.assertFalse(receipt['swapCountsAsHeadroom'])
                         self.assertEqual(30_000, receipt['admission']['waitLimitMs'])
                     if outcome == 'recovered':
@@ -582,8 +595,11 @@ class PipelineTest(unittest.TestCase):
         self.assertNotIn(':app:ksp', kapt)
         self.assertNotIn('--rerun-tasks', kapt)
         self.assertIn(':app:kaptDebugKotlin --rerun', kapt)
+        self.assertIn('-Xmx6144m', kapt)
+        self.assertIn('-Xmx8192m', compiler)
+        self.assertNotIn('--codeql-production', kapt)
+        self.assertIn('--codeql-production', compiler)
         for step in (kapt, compiler):
-            self.assertIn('-Xmx6144m', step)
             self.assertLess(step.index('check_android_compile_memory.py'), step.index('gradle_retry.py'))
             self.assertIn('--no-build-cache', step)
             self.assertIn('--max-workers=1', step)

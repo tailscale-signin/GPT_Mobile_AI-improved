@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the fixed production-compiler budget on the hosted Linux cgroup-v2 VM.
+"""Verify a bounded production-compiler budget on the hosted Linux cgroup-v2 VM.
 
 Only numeric resource observations leave this check. Swap is recorded, never
 counted as RAM. An explicit handoff wait may reobserve known insufficient RAM;
@@ -15,6 +15,8 @@ import time
 MIB = 1024 * 1024
 HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 6144, 768, 2048
 REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
+CODEQL_HEAP_MIB = 8192
+CODEQL_REQUIRED_BYTES = (CODEQL_HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
 MAX_READ_BYTES = 64 * 1024
 MAX_CGROUP_DEPTH = 32
 MAX_ADMISSION_WAIT_SECONDS = 30
@@ -99,9 +101,12 @@ def cgroup_fields(reader):
         current = current.parent
 
 
-def observe(reader=read_text):
-    receipt = {'schemaVersion': 1, 'heapMiB': HEAP_MIB, 'metaspaceMiB': METASPACE_MIB, 'reserveMiB': RESERVE_MIB,
-               'requiredBytes': REQUIRED_BYTES, 'swapCountsAsHeadroom': False, 'ram': None, 'cgroups': None,
+def observe(reader=read_text, *, codeql_production=False):
+    heap_mib, required_bytes = (
+        (CODEQL_HEAP_MIB, CODEQL_REQUIRED_BYTES) if codeql_production else (HEAP_MIB, REQUIRED_BYTES)
+    )
+    receipt = {'schemaVersion': 1, 'heapMiB': heap_mib, 'metaspaceMiB': METASPACE_MIB, 'reserveMiB': RESERVE_MIB,
+               'requiredBytes': required_bytes, 'swapCountsAsHeadroom': False, 'ram': None, 'cgroups': None,
                'availableBytes': None, 'status': 'UNKNOWN'}
     try:
         receipt['ram'] = memory_fields(reader)
@@ -109,7 +114,7 @@ def observe(reader=read_text):
         finite = [row['headroomBytes'] for row in receipt['cgroups'] if row['headroomBytes'] is not None]
         available = min([receipt['ram']['MemAvailable']] + finite)
         receipt['availableBytes'] = available
-        receipt['status'] = 'SUFFICIENT' if available >= REQUIRED_BYTES else 'INSUFFICIENT'
+        receipt['status'] = 'SUFFICIENT' if available >= required_bytes else 'INSUFFICIENT'
     except (OSError, ValueError, IndexError, TypeError):
         # Do not print raw proc contents, cgroup names or exception text.
         receipt['status'] = 'UNKNOWN'
@@ -149,15 +154,20 @@ def admit(wait_seconds=0, observer=observe, now=time.monotonic, sleep=time.sleep
     return False
 
 
-def main(argv=None, observer=observe, now=time.monotonic, sleep=time.sleep):
+def main(argv=None, observer=None, now=time.monotonic, sleep=time.sleep):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wait-seconds', type=int, default=0, metavar='0..30',
                         help='Bounded admission wait after a successful isolated compiler phase; default is one observation.')
+    parser.add_argument('--codeql-production', action='store_true',
+                        help='Check the larger fixed heap for the isolated CodeQL production compile.')
     args = parser.parse_args(argv)
     if not 0 <= args.wait_seconds <= MAX_ADMISSION_WAIT_SECONDS:
         parser.error('--wait-seconds must be between 0 and 30')
+    if observer is None:
+        observer = lambda: observe(codeql_production=args.codeql_production)
     if not admit(args.wait_seconds, observer=observer, now=now, sleep=sleep):
-        print('Production compilation requires 8960 MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
+        required = CODEQL_REQUIRED_BYTES if args.codeql_production else REQUIRED_BYTES
+        print(f'Production compilation requires {required // MIB} MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
         return 1
     return 0
 

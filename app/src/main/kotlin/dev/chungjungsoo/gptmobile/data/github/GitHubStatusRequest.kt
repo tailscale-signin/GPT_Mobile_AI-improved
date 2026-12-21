@@ -444,15 +444,14 @@ internal object GitHubStatusRequest {
      */
     private fun incompleteObservation(operation: String, action: String, receipt: JsonObject, head: String?, branch: String?, needsReviews: Boolean): Boolean {
         val data = GitHubStatusEvidence.data(receipt) ?: return action in setOf("commits", "list", "branch", "runs")
-        if (operation to action in setOf("github_context" to "commits", "github_context" to "branch", "github_pr" to "list", "github_ci" to "runs")) {
-            val envelope = receipt["result"] as? JsonObject
-            if (listOfNotNull(data, envelope).any {
-                    it["complete"] == JsonPrimitive(false) ||
-                        it["pagination_inconsistent"] == JsonPrimitive(true) ||
-                        it["observationTruncated"] == JsonPrimitive(true)
-                }
-            ) return true
+        val inventoryRead = (operation to action) in setOf("github_context" to "commits", "github_context" to "branch", "github_pr" to "list", "github_ci" to "runs")
+        val envelope = receipt["result"] as? JsonObject
+        val incomplete = listOfNotNull(data, envelope).any {
+            it["complete"] == JsonPrimitive(false) ||
+                it["pagination_inconsistent"] == JsonPrimitive(true) ||
+                it["observationTruncated"] == JsonPrimitive(true)
         }
+        if (inventoryRead && incomplete) return true
         fun intact(rows: JsonArray?): Boolean = rows != null &&
             (data["returned"] as? JsonPrimitive)?.intOrNull?.let { it == rows.size } != false &&
             rows.all { it is JsonObject }
@@ -469,12 +468,16 @@ internal object GitHubStatusRequest {
             }
             "github_pr" to "list" -> {
                 val rows = (data["items"] ?: data["pull_requests"]) as? JsonArray
-                !intact(rows) || needsReviews && rows.orEmpty().filterIsInstance<JsonObject>().any { row ->
-                    val number = (row["number"] as? JsonPrimitive)?.intOrNull
-                    val headSha = ((row["head"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
-                    val baseSha = ((row["base"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
-                    number == null || number <= 0 || headSha?.matches(Regex("[a-fA-F0-9]{40}")) != true ||
-                        baseSha?.matches(Regex("[a-fA-F0-9]{40}")) != true
+                if (!intact(rows)) {
+                    true
+                } else {
+                    needsReviews && rows.orEmpty().filterIsInstance<JsonObject>().any { row ->
+                        val number = (row["number"] as? JsonPrimitive)?.intOrNull
+                        val headSha = ((row["head"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
+                        val baseSha = ((row["base"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
+                        number == null || number <= 0 || headSha?.matches(Regex("[a-fA-F0-9]{40}")) != true ||
+                            baseSha?.matches(Regex("[a-fA-F0-9]{40}")) != true
+                    }
                 }
             }
             "github_ci" to "runs" -> !intact(data["workflow_runs"] as? JsonArray)

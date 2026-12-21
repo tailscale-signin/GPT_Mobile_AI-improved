@@ -282,10 +282,12 @@ class GitHubStatusPlanningBudgetTest {
             row["tool"] == JsonPrimitive("github_context") &&
                 row.getValue("arguments").jsonObject["action"] == JsonPrimitive("commits")
         }
-        rows[entry.key] = JsonObject(entry.value + mapOf(
-            "result" to JsonObject(entry.value.getValue("result").jsonObject - "items"),
-            "requires_reconciliation" to JsonPrimitive(true)
-        ))
+        rows[entry.key] = JsonObject(
+            entry.value + mapOf(
+                "result" to JsonObject(entry.value.getValue("result").jsonObject - "items"),
+                "requires_reconciliation" to JsonPrimitive(true)
+            )
+        )
         val candidate = next(rows, 20)
         assertFalse(candidate?.name == "github_context" && candidate.arguments["action"] == JsonPrimitive("commits"))
     }

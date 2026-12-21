@@ -54,7 +54,8 @@ internal object GitHubPrQualification {
                     val cooldown = http?.let { GitHubReadRetry.retryAfterMillis(it.retryAfter) } ?: 0L
                     if (
                         failure.isLocalPrivacyPolicyRejection() ||
-                        http == null && networkFailureKind(failure) == NetworkFailureKind.UNKNOWN ||
+                        http == null &&
+                        networkFailureKind(failure) == NetworkFailureKind.UNKNOWN ||
                         networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) ||
                         http != null &&
                         http.status != 408 &&

@@ -60,7 +60,10 @@ class IntelligenceWorkflowSessionTest {
     fun failedEvidenceRecoveryDoesNotRepeatTheSameReview() = runBlocking {
         val fixture = Fixture(task = "Research medical treatment risks")
         var attempts = 0
-        fixture.recover = { attempts++; false }
+        fixture.recover = {
+            attempts++
+            false
+        }
         fixture.response = { role, instruction ->
             when (role) {
                 IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)

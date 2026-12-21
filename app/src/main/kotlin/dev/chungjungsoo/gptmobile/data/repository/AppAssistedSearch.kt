@@ -527,7 +527,13 @@ internal object AppAssistedSearch {
         }
         val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
         val arguments = buildJsonObject {
-            val focus = if (!recovery) "" else if (medicalEvidenceNeeded(task)) " authoritative clinical guidance systematic review" else " primary sources evidence"
+            val focus = if (!recovery) {
+                ""
+            } else if (medicalEvidenceNeeded(task)) {
+                " authoritative clinical guidance systematic review"
+            } else {
+                " primary sources evidence"
+            }
             put("query", task.take(1400) + focus)
             put("maxResults", if (policy?.instant == true) 8 else minOf(policy?.sources ?: 5, 10))
             put("totalResults", policy?.sources ?: 5)

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3ef76a22681ab497a2867dbd800bfc7a3f9eb915b70d71c9a069635e9173e045",
+  "source_digest": "ceb7d6868e8fafcad820585dcaa973fb8c191b31422400d6f7d0f7f10200ffcf",
   "file_count": 4264,
-  "indexed_line_count": 767223,
+  "indexed_line_count": 767264,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 370,
-      "indexed_line_count": 74184
+      "indexed_line_count": 74216
     },
     {
       "id": "agent_tools",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 518,
-      "indexed_line_count": 100579
+      "indexed_line_count": 100582
     },
     {
       "id": "research",
@@ -127,7 +127,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 118,
-      "indexed_line_count": 18148
+      "indexed_line_count": 18154
     },
     {
       "id": "diagnostics_and_export",
@@ -2099,8 +2099,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "dcc4bd4740816c9459e923f0f0b8dcebd0446a86386f2fdef40928fd8e3864ee",
-      "indexed_lines": 462
+      "sha256": "d1eb8368f6559238bc084a139fbd475fbc930a3e54b7e23a1397deef461da5a4",
+      "indexed_lines": 468
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceHelperMessages.kt",
@@ -2162,8 +2162,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "2bbe7eb8e53a5b73b6e6d964f9f7abc8ada9f55f336b6a8f9ee79f3d27267e4c",
-      "indexed_lines": 1128
+      "sha256": "9a55e591792074f70c22bc19111a2234b517dd54f0a6240140f698fbcdcc0d9f",
+      "indexed_lines": 1134
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -2680,8 +2680,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SafetyCriticalIntent.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "4a4e98cdfbc2c9041eb7a686a2c7d26d353d280bd2012a714edbb543528c785d",
-      "indexed_lines": 18
+      "sha256": "8d3c9752e63f8e3099d6149672d4b4409ddc65b658af358eae9ad320d0065200",
+      "indexed_lines": 20
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageDeliveryRound.kt",
@@ -11633,8 +11633,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0e57d7a7f6246fbd8bb3a9826a2ec68803eb01b6abb42f885c5f499a8bbdacb5",
-      "indexed_lines": 697
+      "sha256": "38fc361be549645572f080c45cffe65d1b5a70b7c8b20049d073c669be249cfc",
+      "indexed_lines": 700
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSummaryWorkbook.kt",
@@ -15980,8 +15980,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "dc80890ef5f1f9913e69cc0a8d74525decc65bda631a590f78f71113f8207f18",
-      "indexed_lines": 1850
+      "sha256": "acc5fbd83933a6b8a40a5e024eba03314312fda336ea3f75ff69be7b5c61088b",
+      "indexed_lines": 1856
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -16022,8 +16022,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "4050c5118f9adca3554e6727f5879a541a683522acac9222ac2e5c36f3ec6900",
-      "indexed_lines": 12096
+      "sha256": "f24e23976db507768061cdb3b2902bfea2791e0e934bf245d126da88355e4fe3",
+      "indexed_lines": 12114
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

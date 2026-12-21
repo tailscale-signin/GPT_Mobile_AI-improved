@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Disclose the five exact PRO evidence recovery and benchmark paths added on the current branch. Hosted and device qualification remain required.",
     "Record exact historical secret-scan false positives for synthetic test data and source digests.",
     "Align the platform default regression test with unlimited tool calls while retaining explicit user limits.",
     "Include 102 previously omitted exact paths already changed in the inherited PR relative to the recorded release base.",
@@ -771,6 +772,11 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SafetyCriticalIntent.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SafetyCriticalIntentTest.kt",
+    "docs/repairs/instant-pro-evidence-recovery.md",
+    "scripts/benchmark_intelligence_delivery.py",
+    "scripts/tests/test_intelligence_delivery_benchmark.py",
     ".gitleaksignore",
     "docs/architecture/research-diagnostic-review.md",
     "docs/repairs/open-issues-review-2026-12-21.md",

@@ -471,13 +471,16 @@ internal object GitHubStatusRequest {
                 if (!intact(rows)) {
                     true
                 } else {
-                    needsReviews && rows.orEmpty().filterIsInstance<JsonObject>().any { row ->
-                        val number = (row["number"] as? JsonPrimitive)?.intOrNull
-                        val headSha = ((row["head"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
-                        val baseSha = ((row["base"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
-                        number == null || number <= 0 || headSha?.matches(Regex("[a-fA-F0-9]{40}")) != true ||
-                            baseSha?.matches(Regex("[a-fA-F0-9]{40}")) != true
-                    }
+                    needsReviews &&
+                        rows.orEmpty().filterIsInstance<JsonObject>().any { row ->
+                            val number = (row["number"] as? JsonPrimitive)?.intOrNull
+                            val headSha = ((row["head"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
+                            val baseSha = ((row["base"] as? JsonObject)?.get("sha") as? JsonPrimitive)?.contentOrNull
+                            number == null ||
+                                number <= 0 ||
+                                headSha?.matches(Regex("[a-fA-F0-9]{40}")) != true ||
+                                baseSha?.matches(Regex("[a-fA-F0-9]{40}")) != true
+                        }
                 }
             }
             "github_ci" to "runs" -> !intact(data["workflow_runs"] as? JsonArray)

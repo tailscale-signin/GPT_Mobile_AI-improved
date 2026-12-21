@@ -276,8 +276,12 @@ internal class IntelligenceExecutionPolicy private constructor(
         private fun classifyForEffort(task: String, effort: IntelligenceEffort?): IntelligenceTaskKind {
             val kind = classify(task)
             return if (kind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.FACT_LOOKUP) &&
-                (SafetyCriticalIntent.needsEvidence(task) ||
-                    effort == IntelligenceEffort.PRO && clinicalTopic.containsMatchIn(task) && clinicalQuestion.containsMatchIn(task))
+                (
+                    SafetyCriticalIntent.needsEvidence(task) ||
+                        effort == IntelligenceEffort.PRO &&
+                        clinicalTopic.containsMatchIn(task) &&
+                        clinicalQuestion.containsMatchIn(task)
+                    )
             ) {
                 IntelligenceTaskKind.RESEARCH
             } else {
@@ -394,8 +398,10 @@ internal class IntelligenceExecutionPolicy private constructor(
                 taskKind in setOf(IntelligenceTaskKind.FACT_LOOKUP, IntelligenceTaskKind.RESEARCH) &&
                 !material.containsMatchIn(task) &&
                 !atomicLookup
-            val safetyDirect = effort == IntelligenceEffort.PRO && task.trimEnd().endsWith("?") &&
-                SafetyCriticalIntent.needsEvidence(task) && !additionalQuestion.containsMatchIn(task)
+            val safetyDirect = effort == IntelligenceEffort.PRO &&
+                task.trimEnd().endsWith("?") &&
+                SafetyCriticalIntent.needsEvidence(task) &&
+                !additionalQuestion.containsMatchIn(task)
             val planning = planningRequested && !atomicLookup && !researchPlanSkipped && !boundedFact && !safetyDirect
             if (safetyDirect) reasons += "SAFETY_CRITICAL_DIRECT"
             if (planningRequested && atomicLookup) {

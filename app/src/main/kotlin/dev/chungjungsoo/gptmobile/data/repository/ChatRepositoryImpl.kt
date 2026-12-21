@@ -3268,8 +3268,14 @@ class ChatRepositoryImpl(
                         val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty())
                         val safetyQuestion = dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(latestUser?.content.orEmpty())
                         val toolsDisabled = chatToolConfig?.allToolsDisabled == true || platform.disableAllTools || platform.disableRemoteTools
-                        val appSearchRequested = !offlineEvidence && !verificationOnlyRequested && !explicitResearch && !synthesisRun && !resumeWriterOnly && taskRecovery?.primaryOnly != true &&
-                            !(safetyQuestion && (toolsDisabled || privateConversation)) && AppAssistedSearch.requested(effectiveUserMessages)
+                        val appSearchRequested = !offlineEvidence &&
+                            !verificationOnlyRequested &&
+                            !explicitResearch &&
+                            !synthesisRun &&
+                            !resumeWriterOnly &&
+                            taskRecovery?.primaryOnly != true &&
+                            !(safetyQuestion && (toolsDisabled || privateConversation)) &&
+                            AppAssistedSearch.requested(effectiveUserMessages)
                         val ordinaryTurn = chatToolConfig?.github == null &&
                             chatToolConfig?.combined == null &&
                             !repositoryTask &&
@@ -3573,8 +3579,12 @@ class ChatRepositoryImpl(
                             appendPreparedEvidence(evidence, helperPacketOwnsEvidence = true)
                         }
                         val recoverySearchState = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
-                        if (ordinaryTurn && !privateConversation && !verificationOnlyRequested &&
-                            adaptiveSearch?.searchAllowed == true && !toolsDisabled && recoverySearchState != null &&
+                        if (ordinaryTurn &&
+                            !privateConversation &&
+                            !verificationOnlyRequested &&
+                            adaptiveSearch?.searchAllowed == true &&
+                            !toolsDisabled &&
+                            recoverySearchState != null &&
                             (appSearchRequested || dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.classify(latestUser?.content.orEmpty()) == dev.chungjungsoo.gptmobile.data.agent.IntelligenceTaskKind.RESEARCH) &&
                             !dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(latestUser?.content.orEmpty()).diagnostics
                         ) {
@@ -3610,11 +3620,15 @@ class ChatRepositoryImpl(
                                         AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
                                     }
                                     val newReceipt = searchState.evidenceReceipt
-                                    improved = result != null && newReceipt != null &&
+                                    improved = result != null &&
+                                        newReceipt != null &&
                                         searchState.preparedSources.isNotEmpty() &&
-                                        (oldReceipt == null || newReceipt.pagesRead > oldReceipt.pagesRead ||
-                                            newReceipt.pagesRead >= oldReceipt.pagesRead &&
-                                            newReceipt.unresolvedReasons.size < oldReceipt.unresolvedReasons.size)
+                                        (
+                                            oldReceipt == null ||
+                                                newReceipt.pagesRead > oldReceipt.pagesRead ||
+                                                newReceipt.pagesRead >= oldReceipt.pagesRead &&
+                                                newReceipt.unresolvedReasons.size < oldReceipt.unresolvedReasons.size
+                                            )
                                     improved
                                 } finally {
                                     if (!improved) {
@@ -8733,7 +8747,11 @@ class ChatRepositoryImpl(
                 searchContext?.evidenceReceipt?.unresolvedReasons.orEmpty() +
                     if (dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(acceptanceRequest) &&
                         (searchContext?.sourceCount ?: 0) == 0
-                    ) listOf("MEDICAL_SOURCE_EVIDENCE_UNAVAILABLE") else emptyList()
+                    ) {
+                        listOf("MEDICAL_SOURCE_EVIDENCE_UNAVAILABLE")
+                    } else {
+                        emptyList()
+                    }
             },
             recoverEvidence = { searchContext?.recoverEvidence?.invoke() == true }
         )

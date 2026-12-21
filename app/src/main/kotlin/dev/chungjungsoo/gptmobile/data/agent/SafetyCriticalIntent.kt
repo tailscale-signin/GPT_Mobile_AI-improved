@@ -8,7 +8,9 @@ internal object SafetyCriticalIntent {
     private val urgent = Regex("""(?i)\b(?:I (?:have|am having)|I['’]m having|my (?:mother|father|partner|child) (?:has|is having))\s+(?:severe\s+|sudden\s+)?(?:chest pain|signs of a stroke|trouble breathing|difficulty breathing)\b""")
 
     fun needsEvidence(task: String): Boolean = task.length <= 1400 &&
-        !nonClinicalTask.containsMatchIn(task) && subject.containsMatchIn(task) && decision.containsMatchIn(task)
+        !nonClinicalTask.containsMatchIn(task) &&
+        subject.containsMatchIn(task) &&
+        decision.containsMatchIn(task)
 
     fun urgentGuidance(task: String): String? = if (urgent.containsMatchIn(task)) {
         "If this is happening now, call emergency services immediately. Do not drive yourself."

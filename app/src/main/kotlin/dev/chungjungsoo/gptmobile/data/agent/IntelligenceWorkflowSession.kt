@@ -187,9 +187,11 @@ internal class IntelligenceWorkflowSession(
             var primaryUsageInvocationId: String? = null
             var primaryUsageConflict = false
             suspend fun flush() {
-                if (!streamResearch) chunks.forEach {
-                    if (it.text.isNotBlank()) markAnswer()
-                    emit(it)
+                if (!streamResearch) {
+                    chunks.forEach {
+                        if (it.text.isNotBlank()) markAnswer()
+                        emit(it)
+                    }
                 }
                 chunks.clear()
             }
@@ -360,8 +362,10 @@ internal class IntelligenceWorkflowSession(
                 reviewed++
                 completedChecks += reviewKey
                 reviewStatus = verdict.text("verdict")
-                val nativeGapOverride = reviewStatus == "CONSISTENT" && retainedGaps.isNotEmpty() &&
-                    "EVIDENCE_RECOVERY" in policy.limitReasons && !recoveryAttempted
+                val nativeGapOverride = reviewStatus == "CONSISTENT" &&
+                    retainedGaps.isNotEmpty() &&
+                    "EVIDENCE_RECOVERY" in policy.limitReasons &&
+                    !recoveryAttempted
                 if (nativeGapOverride) {
                     reviewStatus = "INSUFFICIENT_EVIDENCE"
                 }
@@ -386,7 +390,8 @@ internal class IntelligenceWorkflowSession(
                 reasons += if (reviewStatus == "INSUFFICIENT_EVIDENCE") "EVIDENCE_GAPS_REMAIN" else "ANSWER_CORRECTION_REQUESTED"
                 // A reviewer can request new evidence through the application owner.
                 // Reserve the attempt before dispatch so restart cannot repeat it.
-                if ("EVIDENCE_RECOVERY" in policy.limitReasons && !recoveryAttempted &&
+                if ("EVIDENCE_RECOVERY" in policy.limitReasons &&
+                    !recoveryAttempted &&
                     (reviewStatus == "INSUFFICIENT_EVIDENCE" || retainedGaps.isNotEmpty())
                 ) {
                     recoveryAttempted = true
@@ -499,7 +504,8 @@ internal class IntelligenceWorkflowSession(
                 correctionsApplied += repairKey
                 reviewStatus = "CORRECTED_NOT_RECHECKED"
                 stopReason = "CORRECTED_NOT_RECHECKED"
-                if ("EVIDENCE_RECOVERY" in policy.limitReasons && reviewStatusBeforeCorrection == "INSUFFICIENT_EVIDENCE" &&
+                if ("EVIDENCE_RECOVERY" in policy.limitReasons &&
+                    reviewStatusBeforeCorrection == "INSUFFICIENT_EVIDENCE" &&
                     !acquiredEvidenceForCorrection
                 ) {
                     reviewStatus = "INSUFFICIENT_EVIDENCE"

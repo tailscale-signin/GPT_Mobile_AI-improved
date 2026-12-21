@@ -28,7 +28,8 @@ internal object ToolReconciliationEvidence {
         if (!isError || code != "RECONCILIATION_REQUIRED" || receipt == null) return false
         val observed = (receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)?.let(ObservedExecutionOutcome::fromJson) ?: return false
         val original = observed.originalCode ?: return false
-        return observed.supported && observed.effect == ToolOperationEffect.READ_ONLY &&
+        return observed.supported &&
+            observed.effect == ToolOperationEffect.READ_ONLY &&
             observed.unresolvedOperations == 0 &&
             ObservedExecutionOutcome.provesReadTransportFailure(original, receipt)
     }
@@ -60,11 +61,11 @@ internal object ToolReconciliationEvidence {
         result.isError && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)
 
     /** The durable journal checks the same facts without parsing or resurrecting an evicted body. */
-    fun requiresRetainedReconciliation(code: String?, receipt: JsonObject?, isError: Boolean): Boolean =
-        !settledReadProjection(code, receipt, isError) && (
-            requiresReconciliation(code, receipt, isError && ObservedExecutionOutcome.provesReadTransportFailure(code, receipt)) ||
-                GatewayOutcomeRecovery.requiresReconciliation("", code)
-            )
+    fun requiresRetainedReconciliation(code: String?, receipt: JsonObject?, isError: Boolean): Boolean {
+        if (settledReadProjection(code, receipt, isError)) return false
+        return requiresReconciliation(code, receipt, isError && ObservedExecutionOutcome.provesReadTransportFailure(code, receipt)) ||
+            GatewayOutcomeRecovery.requiresReconciliation("", code)
+    }
 
     fun requiresRetainedReconciliation(result: AgentToolResult): Boolean =
         requiresRetainedReconciliation(result.errorCode, result.executionReceipt, result.isError)

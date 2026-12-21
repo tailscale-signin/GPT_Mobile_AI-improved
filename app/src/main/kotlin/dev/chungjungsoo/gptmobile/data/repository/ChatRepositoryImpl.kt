@@ -8492,25 +8492,36 @@ class ChatRepositoryImpl(
                     currentRequestTurns
                 }
                 val packet = dev.chungjungsoo.gptmobile.data.agent.IntelligenceResearchPacket.reviewContext(
-                    acceptanceRequest, shared, "", if (focused) 3200 else 6000, focused
+                    acceptanceRequest,
+                    shared,
+                    "",
+                    if (focused) 3200 else 6000,
+                    focused
                 )
                 val source = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.capture(
-                    selected, packet.takeIf { it.isNotBlank() }, packet.length < shared.length
+                    selected,
+                    packet.takeIf { it.isNotBlank() },
+                    packet.length < shared.length
                 )
                 val advisorPrompt = requestPlatform.systemPrompt.orEmpty()
                 val helperContext = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(
-                    source.turns, advisorPrompt, emptyList()
+                    source.turns,
+                    advisorPrompt,
+                    emptyList()
                 ).total.toLong()
                 val advisorCap = team.outputTokens(acceptanceRequest.length).coerceAtMost(resolvedOutputCap)
                 val reserve = contextPlan.promptTokens.toLong() + resolvedOutputCap + 1500
                 val advisoryCost = 2L * (helperContext + advisorCap + 256)
                 val remaining = budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey)
-                if (advisorCap >= 256 && helperContext + advisorCap + 256 < limits.contextTokens &&
+                if (
+                    advisorCap >= 256 &&
+                    helperContext + advisorCap + 256 < limits.contextTokens &&
                     (budgetSettings.totalRunTokens == Int.MAX_VALUE || remaining >= reserve + advisoryCost)
                 ) {
                     ultraFactory = { primary ->
                         dev.chungjungsoo.gptmobile.data.agent.UltraConcurrentSession(
-                            primary, acceptanceRequest,
+                            primary,
+                            acceptanceRequest,
                             openAdvisor = { role, cap ->
                                 dispatchAuthority.validate()
                                 check(validateSavedEvidence())

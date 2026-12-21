@@ -28,7 +28,10 @@ internal class UltraConcurrentSession(
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = channelFlow {
         mutex.withLock {
             val session = if (brief.isNotBlank()) {
-                continued ?: continueWith(brief).also { continued = it; onBriefUsed(brief.length) }
+                continued ?: continueWith(brief).also {
+                    continued = it
+                    onBriefUsed(brief.length)
+                }
             } else {
                 primary
             }
@@ -67,7 +70,10 @@ internal class UltraConcurrentSession(
                     terminal = ProviderEvent.Failed("The primary response stream was interrupted. Available text is retained.", errorCode = "STREAM_INTERRUPTED")
                 }
                 // A slow advisor never holds the completed primary response for its full deadline.
-                val settled = withTimeoutOrNull(1_500L) { advisors.forEach { it.await() }; true } ?: false
+                val settled = withTimeoutOrNull(1_500L) {
+                    advisors.forEach { it.await() }
+                    true
+                } ?: false
                 if (!settled) advisors.forEach { it.cancel() }
                 brief = UltraAdvisoryTeam.synthesis(UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } })
                 onBriefReady(brief)

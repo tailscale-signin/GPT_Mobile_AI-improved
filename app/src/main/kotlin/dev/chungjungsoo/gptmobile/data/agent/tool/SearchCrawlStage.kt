@@ -73,12 +73,22 @@ internal class SearchCrawlStage(
         val pending = AtomicInteger()
         val captured = arrayOfNulls<JsonObject>(urls.size)
         val sufficient = AtomicBoolean(false)
-        val contract = if (effort != null && effort.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
-            query.isNotBlank() && AuthoritativeSearchEvidence.focusedLookup(query)
-        ) SearchEvidenceContract.resolve(query, effort, sources) else null
+        val contract = if (
+            effort != null &&
+            effort.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
+            query.isNotBlank() &&
+            AuthoritativeSearchEvidence.focusedLookup(query)
+        ) {
+            SearchEvidenceContract.resolve(query, effort, sources)
+        } else {
+            null
+        }
         fun record(index: Int, page: JsonObject?) = synchronized(captured) {
             captured[index] = page
-            if (contract != null && page != null && page["status"] == JsonPrimitive("completed") &&
+            if (
+                contract != null &&
+                page != null &&
+                page["status"] == JsonPrimitive("completed") &&
                 page["truncated"] != JsonPrimitive(true)
             ) {
                 val bodies = captured.filterNotNull().filter {

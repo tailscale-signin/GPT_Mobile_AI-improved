@@ -52,12 +52,17 @@ internal object GitHubPrQualification {
                     // Permission failures and long server cooldowns remain terminal.
                     val http = failure as? GitHubReadRetry.HttpFailure
                     val cooldown = http?.let { GitHubReadRetry.retryAfterMillis(it.retryAfter) } ?: 0L
-                    if (failure.isLocalPrivacyPolicyRejection() ||
+                    if (
+                        failure.isLocalPrivacyPolicyRejection() ||
                         http == null && networkFailureKind(failure) == NetworkFailureKind.UNKNOWN ||
                         networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) ||
-                        http != null && http.status != 408 && !GitHubReadRetry.transientStatus(http.status) ||
+                        http != null &&
+                        http.status != 408 &&
+                        !GitHubReadRetry.transientStatus(http.status) ||
                         cooldown > GitHubTransportRecovery.MAX_WAIT_MILLIS
-                    ) throw failure
+                    ) {
+                        throw failure
+                    }
                     delay(maxOf(1_000L, cooldown))
                     fetch(page)
                 }

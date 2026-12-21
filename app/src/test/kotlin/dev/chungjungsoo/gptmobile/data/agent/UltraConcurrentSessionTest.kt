@@ -25,14 +25,26 @@ class UltraConcurrentSessionTest {
             started.await()
             emit(ProviderEvent.Completed)
         }
-        val wrapped = UltraConcurrentSession(primary, "question", { _, cap ->
-            assertEquals(2_048, cap)
-            if (++advisors == 2) started.complete(Unit)
-            session { emit(ProviderEvent.TextDelta("check")); emit(ProviderEvent.Completed) }
-        }, { instruction ->
-            brief = instruction
-            session { emit(ProviderEvent.TextDelta("next")); emit(ProviderEvent.Completed) }
-        }, onBriefReady = { readyBrief = it })
+        val wrapped = UltraConcurrentSession(
+            primary,
+            "question",
+            { _, cap ->
+                assertEquals(2_048, cap)
+                if (++advisors == 2) started.complete(Unit)
+                session {
+                    emit(ProviderEvent.TextDelta("check"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            { instruction ->
+                brief = instruction
+                session {
+                    emit(ProviderEvent.TextDelta("next"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            onBriefReady = { readyBrief = it }
+        )
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals(ProviderEvent.Completed, events.last())
         assertTrue(events.first() is ProviderEvent.TextDelta)
@@ -45,7 +57,8 @@ class UltraConcurrentSessionTest {
 
     @Test fun missingTerminalFailsAndSlowAdvisorsDoNotBlock() = runTest {
         val wrapped = UltraConcurrentSession(
-            session { emit(ProviderEvent.TextDelta("retained")) }, "question",
+            session { emit(ProviderEvent.TextDelta("retained")) },
+            "question",
             { _, _ -> session { awaitCancellation() } },
             { error("No brief should be used") }
         )
@@ -62,16 +75,29 @@ class UltraConcurrentSessionTest {
 
     @Test fun parallelPolicyDoesNotScheduleSequentialPlanningOrReviews() {
         val policy = IntelligenceExecutionPolicy.accept(
-            "Compare the research sources and explain the tradeoffs", IntelligenceEffort.ULTRA,
-            IntelligenceExecutionOwner.ORDINARY, "route", 20, 4096, 4, 1000, parallelUltra = true
+            "Compare the research sources and explain the tradeoffs",
+            IntelligenceEffort.ULTRA,
+            IntelligenceExecutionOwner.ORDINARY,
+            "route",
+            20,
+            4096,
+            4,
+            1000,
+            parallelUltra = true
         )
         assertFalse(policy.planningEnabled)
         assertEquals(0, policy.reviewPasses)
         assertTrue("ULTRA_PARALLEL" in IntelligenceExecutionPolicy.restore(policy.receipt()).limitReasons)
-        assertFalse(IntelligenceExecutionPolicy.shouldBufferAnswer(
-            "Compare the research sources", IntelligenceEffort.ULTRA,
-            IntelligenceExecutionOwner.ORDINARY, 4096, 4, parallelUltra = true
-        ))
+        assertFalse(
+            IntelligenceExecutionPolicy.shouldBufferAnswer(
+                "Compare the research sources",
+                IntelligenceEffort.ULTRA,
+                IntelligenceExecutionOwner.ORDINARY,
+                4096,
+                4,
+                parallelUltra = true
+            )
+        )
     }
 
     @Test fun provenReadCanSettleGenericLabelWhileMutationDebtRemains() {

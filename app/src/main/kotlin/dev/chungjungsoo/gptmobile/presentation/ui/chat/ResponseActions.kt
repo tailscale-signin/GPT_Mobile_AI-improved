@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
 import dev.chungjungsoo.gptmobile.data.conversation.editSelection
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
@@ -65,6 +66,8 @@ import kotlinx.coroutines.withContext
 
 private class ResponseHighlights {
     var marks by mutableStateOf(emptyList<ResponseMark>())
+    var color by mutableStateOf(0xFFFFD600.toInt())
+    var label by mutableStateOf("Yellow")
     var editing by mutableStateOf(false)
     var saving by mutableStateOf(false)
     var error by mutableStateOf<Int?>(null)
@@ -111,8 +114,17 @@ internal fun ResponseActionHost(
         }
         try {
             val (store, marks) = withContext(Dispatchers.IO) {
-                val store = ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, identity.toString())
-                store to store.load()
+                val store = ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, highlightOwner(identity.toString()))
+                var marks = store.load()
+                if (marks.isEmpty()) {
+                    val legacy = ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, identity.toString()).load()
+                    if (legacy.isNotEmpty()) {
+                        store.save(emptyList(), legacy)
+                        ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, identity.toString()).save(legacy, emptyList())
+                        marks = legacy
+                    }
+                }
+                store to marks
             }
             highlights.store = store
             highlights.marks = marks
@@ -142,7 +154,7 @@ internal fun ResponseActionHost(
                 }
                 highlights.marks = next
                 highlights.error = null
-                highlights.editing = false
+
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -278,15 +290,18 @@ internal fun ResponsePage(
         render(text)
         return
     }
-    val key = remember(document, page, text.text) { responsePageKey(document, page, text.text) }
-    val marks = remember(highlights.marks, key) { highlights.marks.filter { it.matches(key, text.text) } }
-    val marker = MaterialTheme.colorScheme.primary.copy(alpha = .25f)
+    val key = remember(page, text.text) { responsePageKey("shared-response-v2", page, text.text) }
+    val legacyKey = remember(document, page, text.text) { responsePageKey(document, page, text.text) }
+    val marks = remember(highlights.marks, key, legacyKey) {
+        highlights.marks.filter { it.matches(key, text.text) || it.matches(legacyKey, text.text) }
+    }
+    val marker = androidx.compose.ui.graphics.Color(0xFFFFD600)
     val marked = remember(text, marks, marker) {
         if (marks.isEmpty()) {
             text
         } else {
             AnnotatedString.Builder(text).apply {
-                marks.forEach { addStyle(SpanStyle(background = marker), it.start, it.end) }
+                marks.forEach { addStyle(SpanStyle(background = androidx.compose.ui.graphics.Color(it.color).copy(alpha = .48f)), it.start, it.end) }
             }.toAnnotatedString()
         }
     }
@@ -298,6 +313,10 @@ internal fun ResponsePage(
     var focused by remember(key) { mutableStateOf(false) }
     val foreground = if (style.color == androidx.compose.ui.graphics.Color.Unspecified) androidx.compose.material3.LocalContentColor.current else style.color
     Column {
+        HighlightPalette(highlights.color, highlights.label) { color, label ->
+            highlights.color = color
+            highlights.label = label
+        }
         BasicTextField(
             value = TextFieldValue(marked, selection),
             onValueChange = { if (it.text == text.text) selection = it.selection },
@@ -309,12 +328,12 @@ internal fun ResponsePage(
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton(
                     enabled = !highlights.saving,
-                    onClick = { highlights.save(highlights.marks.editSelection(key, text.text, selection.start, selection.end, false)) }
+                    onClick = { highlights.save(highlights.marks.map { if (it.page == legacyKey) it.copy(page = key) else it }.paintSelection(key, text.text, selection.start, selection.end, highlights.color, highlights.label)) }
                 ) { Text(stringResource(R.string.response_highlight)) }
                 if (marks.any { it.start < selection.max && it.end > selection.min }) {
                     TextButton(
                         enabled = !highlights.saving,
-                        onClick = { highlights.save(highlights.marks.editSelection(key, text.text, selection.start, selection.end, true)) }
+                        onClick = { highlights.save(highlights.marks.map { if (it.page == legacyKey) it.copy(page = key) else it }.editSelection(key, text.text, selection.start, selection.end, true)) }
                     ) { Text(stringResource(R.string.response_erase_highlight)) }
                 }
                 TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.cancel)) }

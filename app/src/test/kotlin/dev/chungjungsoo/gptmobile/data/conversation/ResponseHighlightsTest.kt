@@ -13,6 +13,17 @@ class ResponseHighlightsTest {
     private val text = "Two words, two words 👍"
     private val page = responsePageKey("render 0", "page 1", text)
 
+    @Test fun sharedOwnerSeparatesRevisionsAndPaintPreservesOtherColours() {
+        assertEquals(highlightOwner("42:profile:run:1:"), highlightOwner("42:profile:run:1:source"))
+        assertNotEquals(highlightOwner("42:profile:run:1:"), highlightOwner("42:profile:run:2:"))
+        val yellow = listOf(ResponseMark(page, 0, 8))
+        val painted = yellow.paintSelection(page, text, 2, 5, 0xFF00FF00.toInt(), "Notes")
+        assertEquals(3, painted.size)
+        val store = ResponseHighlightStore(directory.root, 2, "shared")
+        store.save(emptyList(), painted)
+        assertEquals(painted, store.load())
+    }
+
     @Test fun reversedSelectionAndOverlapsOnlyAffectTheChosenOccurrence() {
         val marks = emptyList<ResponseMark>().editSelection(page, text, 20, 11, false)
         assertEquals(listOf(ResponseMark(page, 11, 20)), marks)

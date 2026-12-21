@@ -723,6 +723,7 @@ fun HomeScreen(
                             selectedGroup = selectedFavoriteGroup,
                             messageGroups = messageGroups,
                             platformState = platformState,
+                            onAssignGroup = homeViewModel::assignFavoriteMessageGroup,
                             onSelectGroup = homeViewModel::selectFavoriteGroup,
                             onAddGroupClick = { showAddGroupDialog = true },
                             onRenameGroup = homeViewModel::renameFavoriteGroup,
@@ -1441,6 +1442,7 @@ fun FavoritesList(
     onAddGroupClick: () -> Unit,
     onRenameGroup: (String, String) -> Unit,
     onDeleteGroup: (String) -> Unit,
+    onAssignGroup: (Int, String?) -> Unit = { _, _ -> },
     onFavoriteClick: (MessageV2) -> Unit,
     onToggleFavorite: (MessageV2) -> Unit,
     onTools: (MessageV2) -> Unit = onFavoriteClick,
@@ -1458,81 +1460,22 @@ fun FavoritesList(
     var editingText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(query, onQuery, label = { Text("Search starred replies") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = previousPage, enabled = pageNumber > 1) { Text("Previous") }
-            Text("Page $pageNumber", style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = nextPage, enabled = hasNextPage) { Text("Next") }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            favoriteGroups.forEach { group ->
-                Box {
-                    val selected = selectedGroup == group
-                    Surface(
-                        modifier = Modifier.combinedClickable(
-                            onClick = { onSelectGroup(group) },
-                            onLongClick = { groupMenu = group }
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                        )
-                    ) {
-                        Text(
-                            group,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                            },
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = groupMenu == group,
-                        onDismissRequest = { groupMenu = null }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit label") },
-                            onClick = {
-                                editingGroup = group
-                                editingText = group
-                                groupMenu = null
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete label", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                onDeleteGroup(group)
-                                groupMenu = null
-                            }
-                        )
-                    }
-                }
-            }
-            IconButton(onClick = onAddGroupClick) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.add_group),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+        var searchOpen by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) onQuery("") }) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search favourites")
             }
         }
-
+        if (searchOpen) {
+            OutlinedTextField(query, onQuery, label = { Text("Search starred replies") },
+                shape = RoundedCornerShape(24.dp), singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .5f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = .5f),
+                    focusedTextColor = MaterialTheme.colorScheme.primary,
+                    unfocusedTextColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        }
         if (favorites.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -1553,8 +1496,12 @@ fun FavoritesList(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(favorites, key = { it.id }) { message ->
+                    if (message.id == favorites.lastOrNull()?.id && hasNextPage) {
+                        androidx.compose.runtime.LaunchedEffect(message.id, pageNumber, query, selectedGroup) { nextPage() }
+                    }
                     val platformName = message.platformType?.let { platformState.getPlatformName(it) }
                         ?: stringResource(R.string.unknown)
+                    var folderOpen by remember(message.id) { mutableStateOf(false) }
                     val assignedGroup = messageGroups[message.id]
                     Card(
                         modifier = Modifier
@@ -1595,24 +1542,30 @@ fun FavoritesList(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = message.content,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            FavoriteHighlightedPreview(message)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { onToggleFavorite(message) }) {
                                     Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = MaterialTheme.colorScheme.primary)
                                 }
                                 Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { onHighlight(message) }) {
-                                    Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
-                                }
-                                IconButton(onClick = { onTools(message) }) {
-                                    Icon(Icons.Rounded.Build, "Highlight tools", tint = MaterialTheme.colorScheme.tertiary)
-                                }
                                 if (onCopy != null) FavoriteCopyButton { markdown -> onCopy(message, markdown) }
+                                Box {
+                                    IconButton(onClick = { folderOpen = true }) {
+                                        Icon(Icons.Rounded.Folder, "Assign to folder", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    DropdownMenu(expanded = folderOpen, onDismissRequest = { folderOpen = false }) {
+                                        (listOf<String?>(null) + favoriteGroups.filter { it != HomeViewModel.GROUP_ALL }).forEach { group ->
+                                            DropdownMenuItem(text = { Text(group ?: "No folder") }, onClick = {
+                                                onAssignGroup(message.id, group)
+                                                folderOpen = false
+                                            })
+                                        }
+                                        DropdownMenuItem(text = { Text("New folder") }, onClick = {
+                                            folderOpen = false
+                                            onAddGroupClick()
+                                        })
+                                    }
+                                }
                             }
                         }
                     }

@@ -11,7 +11,7 @@ import java.util.Base64
 import java.util.WeakHashMap
 
 /** UTF-16 offsets into exactly one rendered page. No excerpts or model output are persisted. */
-internal data class ResponseMark(val page: String, val start: Int, val end: Int) {
+internal data class ResponseMark(val page: String, val start: Int, val end: Int, val color: Int = 0xFFFFD600.toInt(), val label: String = "Yellow") {
     fun matches(key: String, text: String): Boolean =
         page == key && start < end && text.isBoundary(start) && text.isBoundary(end)
 
@@ -65,10 +65,14 @@ internal class ResponseHighlightStore(private val root: File, private val chatId
         check(!revoked)
         if (!file.exists()) return emptyList()
         DataInputStream(file.inputStream().buffered()).use { input ->
-            val count = input.readInt()
+            val header = input.readInt()
+            val colored = header < 0
+            val count = if (colored) -header else header
             require(count in 1..MAX_MARKS)
             List(count) {
-                val mark = ResponseMark(input.readUTF(), input.readInt(), input.readInt())
+                val mark = ResponseMark(input.readUTF(), input.readInt(), input.readInt(),
+                    if (colored) input.readInt() else 0xFFFFD600.toInt(),
+                    if (colored) input.readUTF() else "Yellow")
                 require(mark.page.length == 43 && mark.start >= 0 && mark.end > mark.start)
                 mark
             }.also { require(input.read() == -1) }
@@ -89,11 +93,13 @@ internal class ResponseHighlightStore(private val root: File, private val chatId
             try {
                 FileOutputStream(pending).use { stream ->
                     val output = DataOutputStream(stream.buffered())
-                    output.writeInt(next.size)
+                    output.writeInt(-next.size)
                     next.forEach {
                         output.writeUTF(it.page)
                         output.writeInt(it.start)
                         output.writeInt(it.end)
+                        output.writeInt(it.color)
+                        output.writeUTF(it.label)
                     }
                     output.flush()
                     stream.fd.sync()
@@ -117,4 +123,16 @@ internal class ResponseHighlightStore(private val root: File, private val chatId
             !dir.exists() || dir.deleteRecursively()
         }
     }
+}
+
+/** Message IDs are stable across chat and favourites. Keep revisions separate. */
+internal fun highlightOwner(identity: String): String {
+    val parts = identity.split(':')
+    return if (parts.size >= 4 && parts[0].toIntOrNull() != null) "message:" + parts[0] + ":revision:" + parts[3] else identity
+}
+
+internal fun List<ResponseMark>.paintSelection(page: String, text: String, start: Int, end: Int, color: Int, label: String): List<ResponseMark> {
+    val mark = ResponseMark(page, minOf(start, end), maxOf(start, end), color, label.take(80))
+    if (!mark.matches(page, text)) return this
+    return editSelection(page, text, start, end, true) + mark
 }

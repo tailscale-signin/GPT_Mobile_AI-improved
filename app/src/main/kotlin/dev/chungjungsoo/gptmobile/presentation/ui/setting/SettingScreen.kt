@@ -238,14 +238,9 @@ fun SettingScreen(
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
                                 SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), { showUltra = true })
                                 SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
-                                SettingsDestination(Icons.Rounded.Storage, "Windows Gateways", { showGateway = true })
+                                SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
                                 GatewayExclusiveModeSettings()
                                 if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
-                            }
-                        }
-                        item {
-                            SettingsCategory("Privacy", "Privacy Mode and sensitive-information protection") {
-                                PrivacyModePanel()
                             }
                         }
                         item {
@@ -266,8 +261,6 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Advanced", "Limits, performance and diagnostics") {
                                 SettingsDestination(Icons.Rounded.Tune, "Advanced Settings", onNavigateToAdvancedSettings)
-                                SettingsDestination(Icons.Rounded.Storage, "Usage Statistics", { onSearchDestination(SettingsSearchDestination.STATISTICS.name, "") })
-                                SettingsDestination(Icons.Rounded.Tune, "Benchmarks", { onSearchDestination(SettingsSearchDestination.BENCHMARKS.name, "") })
                                 SettingsDestination(Icons.Rounded.BugReport, if (debugMode) "Debug & Diagnostics" else "Activity", onNavigateToDebugDiagnostics)
                             }
                         }
@@ -285,7 +278,7 @@ fun SettingScreen(
     }
 
     if (showResearch) ResearchFeatureScreen(onClose = { showResearch = false })
-    if (showGateway) GatewayControlSettingsDialog(onDismiss = { showGateway = false })
+    if (showGateway) GatewayWelcome(onDismiss = { showGateway = false })
 
     if (showReading) ReadingComfortDialog(featureSettings.readingComfort, settingViewModel::updateReadingComfort) { showReading = false }
 

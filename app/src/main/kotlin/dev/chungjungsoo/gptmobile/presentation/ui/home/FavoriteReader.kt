@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -137,6 +139,28 @@ internal fun FavoriteReader(message: MessageV2, persistent: Boolean, tools: List
                 debugMode = false,
                 showReasoning = false,
                 expanded = false,
+                onExpandedChange = {}
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FavoriteHighlightedPreview(message: MessageV2) {
+    val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
+    val identity = "${message.id}:${message.platformType.orEmpty()}:${message.effectiveRunId().orEmpty()}:${message.activeRevisionIndex}:"
+    ResponseActionHost(
+        identity = identity,
+        actions = emptyList(),
+        persistentChatId = message.chatId.takeIf { it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
+        allowHighlight = true
+    ) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 140.dp).clipToBounds()) {
+            AssistantChronologicalContent(
+                timeline = remember(message) { message.effectiveTimeline() },
+                toolEvents = emptyList(), fallbackText = message.effectiveContent(), fallbackThoughts = "",
+                contentIdentity = identity, isLoading = false, privacyProtectedValues = protectedValues,
+                animateResponse = false, debugMode = false, showReasoning = false, expanded = false,
                 onExpandedChange = {}
             )
         }

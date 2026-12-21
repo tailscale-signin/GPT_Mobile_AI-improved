@@ -41,7 +41,7 @@ jobs:
         with:
           packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865 cmake;3.22.1'
       - name: Test protocol and caller admission
-        run: bash gradlew :image-plugin:testReleaseUnitTest
+        run: bash gradlew :image-plugin:testDebugUnitTest
       - name: Build independent companion
         run: bash gradlew :image-plugin:assembleRelease
       - name: Inspect companion payload

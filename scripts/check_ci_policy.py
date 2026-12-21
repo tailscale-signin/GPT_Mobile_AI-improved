@@ -55,7 +55,7 @@ def check_text(text, path):
                 # The standalone image companion does not consume the app's memory model.
                 gradle_lines = [line.strip() for line in job.splitlines() if 'gradlew' in line]
                 companion_only = bool(gradle_lines) and all(
-                    re.fullmatch(r'-?\s*run:\s*bash gradlew :image-plugin:(?:testReleaseUnitTest|assembleRelease)', line)
+                    re.fullmatch(r'-?\s*run:\s*bash gradlew :image-plugin:(?:testDebugUnitTest|assembleRelease)', line)
                     for line in gradle_lines
                 )
                 if build and not companion_only and (provision < 0 or provision > build.start()):

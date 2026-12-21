@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,7 +24,7 @@ internal fun ConversationPrivacyBadge(modifier: Modifier = Modifier, locked: Boo
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            Icons.Rounded.Lock,
+            Icons.Rounded.Security,
             if (locked) "Permanently private conversation" else "Privacy Mode used previously",
             Modifier.size(12.dp),
             tint = MaterialTheme.colorScheme.primary

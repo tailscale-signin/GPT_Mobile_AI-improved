@@ -11,7 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,26 +44,30 @@ internal fun NewChatPrivacyControl(
     tag: String,
     modifier: Modifier = Modifier,
     locked: Boolean = false,
+    compact: Boolean = false,
     onSettings: (() -> Unit)? = null
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (onSettings != null) {
             IconButton(onClick = onSettings, modifier = Modifier.size(48.dp).testTag("${tag}_options")) {
-                ThemeIcon(Icons.Rounded.Settings, "Privacy options", modifier = Modifier.size(16.dp))
+                ThemeIcon(Icons.Rounded.Security, "Privacy options", modifier = Modifier.size(16.dp))
             }
         }
         Row(
             Modifier.heightIn(min = 48.dp).testTag(tag)
+                .semantics { contentDescription = "Privacy Mode" }
                 .toggleable(value = selected, enabled = enabled && !locked, role = Role.Switch, onValueChange = onChanged),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (locked) ThemeIcon(Icons.Rounded.Lock, null, modifier = Modifier.size(14.dp))
-            Text(
-                if (locked) "Privacy locked" else "Privacy Mode",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.testTag("${tag}_scope")
-            )
+            if (!compact) {
+                Text(
+                    if (locked) "Privacy locked" else "Privacy Mode",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.testTag("${tag}_scope")
+                )
+            }
             Switch(
                 checked = selected,
                 enabled = enabled && !locked,

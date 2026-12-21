@@ -71,6 +71,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportManualCapture
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportOutbox
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportRoute
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmission
+import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,6 +88,8 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
         viewModel.setPromptsVisible(showPrompts)
         onDispose { viewModel.setPromptsVisible(false) }
     }
+    val debugEnabled by LocalDiagnosticsPolicy.state.collectAsStateWithLifecycle()
+    val autoRoute by viewModel.autoRoute.collectAsStateWithLifecycle()
     val manual by viewModel.manual.collectAsStateWithLifecycle()
     val manualPreview by viewModel.manualPreview.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
@@ -122,23 +125,35 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
             }
         }
     }
+    var attemptedReport by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(incident, autoRoute, routes, showPrompts, debugEnabled, saving) {
+        val snapshot = incident
+        val destination = autoRoute
+        if (debugEnabled && showPrompts && !saving && snapshot != null && destination != null &&
+            destination in routes && attemptedReport != snapshot.report.reportId
+        ) {
+            attemptedReport = snapshot.report.reportId
+            viewModel.submitAutomatically(snapshot, destination)
+        }
+    }
     val openGitHub = {
         viewModel.closeForSetup()
         onOpenGitHubSettings()
     }
     Box(Modifier.fillMaxSize()) {
-        content(viewModel::openManual)
+        content { if (debugEnabled) viewModel.openManual() }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     when {
+        !debugEnabled -> Unit
         presentation?.showSuccess == true -> presentation?.report?.let { receipt -> IssueReportSuccess(receipt.reportId, viewModel::finishSuccess) }
-        manual -> ManualIssueDialog(saving, error, manualPreview, reports, routes, route, draft, viewModel::updateDraft, viewModel::selectManualAttachment, viewModel::selectRoute, openGitHub, viewModel::closeManual, viewModel::submitManual, viewModel::previewManualDiagnostics, viewModel::selectReport)
+        manual -> ManualIssueDialog(saving, error, manualPreview, reports, routes, route, draft, autoRoute, viewModel::setAutomaticReports, viewModel::updateDraft, viewModel::selectManualAttachment, viewModel::selectRoute, openGitHub, viewModel::closeManual, viewModel::submitManual, viewModel::previewManualDiagnostics, viewModel::selectReport)
         presentation != null -> presentation?.report?.let { report ->
             IssueSubmissionDialog(report, saving, error, routes, route, viewModel::selectRoute, openGitHub, viewModel::closeSubmission, { approvedRoute -> viewModel.retrySubmission(report.reportId, approvedRoute) }, { viewModel.removeFailed(report.reportId) }, { viewModel.followUpReport(report) }) {
                 report.issueNumber?.let { number -> runCatching { uriHandler.openUri("$ISSUE_TRACKER/$number") } }
             }
         }
-        showPrompts -> incident?.let { snapshot ->
+        showPrompts -> incident?.takeUnless { saving && attemptedReport == it.report.reportId }?.let { snapshot ->
             Dialog(
                 onDismissRequest = { if (!saving) viewModel.dismissIncident(snapshot) },
                 properties = DialogProperties(dismissOnBackPress = !saving, dismissOnClickOutside = !saving)
@@ -149,6 +164,10 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(R.string.issue_report_debug_public))
                             ReportDestination(routes, route, saving, viewModel::selectRoute, openGitHub)
+                            AutomaticReportOption(autoRoute, route, saving) {
+                                attemptedReport = snapshot.report.reportId
+                                viewModel.setAutomaticReports(it, route)
+                            }
                             ReportPreview(snapshot.report)
                             TextButton(onClick = {
                                 exportReportId = snapshot.report.reportId
@@ -212,6 +231,8 @@ private fun ManualIssueDialog(
     routes: List<IssueReportRoute>,
     route: IssueReportRoute?,
     draft: IssueReportViewModel.ManualDraft,
+    autoRoute: IssueReportRoute?,
+    onAutomatic: (Boolean, IssueReportRoute?) -> Unit,
     onDraft: (IssueReportViewModel.ManualDraft) -> Unit,
     onAttachment: (android.net.Uri?) -> Unit,
     onRoute: (IssueReportRoute) -> Unit,
@@ -249,6 +270,9 @@ private fun ManualIssueDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReportDestination(routes, route, saving, onRoute, onSetup)
+                if (!reviewing) {
+                    AutomaticReportOption(autoRoute, route, saving) { onAutomatic(it, route) }
+                }
                 draft.relatedIssueNumber?.let { Text(stringResource(R.string.issue_report_follow_up_to, it), style = MaterialTheme.typography.bodySmall) }
                 if (review != null) {
                     Text(review.title.orEmpty(), style = MaterialTheme.typography.titleMedium)
@@ -395,6 +419,22 @@ private fun AdaptiveIssueReportSurface(
     confirmButton: @Composable () -> Unit
 ) {
     AlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, dismissButton = dismissButton, confirmButton = confirmButton)
+}
+
+@Composable
+private fun AutomaticReportOption(approved: IssueReportRoute?, selected: IssueReportRoute?, saving: Boolean, onChange: (Boolean) -> Unit) {
+    val enabled = !saving && (approved != null || selected != null)
+    Row(
+        Modifier.fillMaxWidth().toggleable(approved != null, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Checkbox(checked = approved != null, onCheckedChange = null, enabled = enabled)
+        Column {
+            Text("Automatically send future reports", style = MaterialTheme.typography.bodySmall)
+            (approved ?: selected)?.let { Text(routeLabel(it), style = MaterialTheme.typography.labelSmall) }
+        }
+    }
 }
 
 @Composable

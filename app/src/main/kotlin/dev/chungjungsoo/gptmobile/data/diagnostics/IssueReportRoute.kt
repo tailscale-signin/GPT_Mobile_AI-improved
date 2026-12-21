@@ -19,3 +19,9 @@ internal data class IssueReportRoute(
         Kind.GITHUB -> origin == null && !connectionUid.isNullOrBlank() && accountId?.matches(Regex("[1-9][0-9]{0,19}")) == true && accountLogin?.matches(Regex("[A-Za-z0-9-]{1,39}")) == true
     }
 }
+
+/** Automatic delivery is bound to the destination explicitly approved by the user. */
+internal object IssueReportAutomaticPolicy {
+    fun allowed(debugEnabled: Boolean, privateSession: Boolean, approved: IssueReportRoute?, available: List<IssueReportRoute>): Boolean =
+        debugEnabled && !privateSession && approved != null && approved.valid() && approved in available
+}

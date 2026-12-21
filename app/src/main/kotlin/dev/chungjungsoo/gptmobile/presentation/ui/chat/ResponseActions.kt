@@ -2,21 +2,21 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -24,14 +24,12 @@ import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val RESPONSE_ACTION_DURATION_MS = 750
+private const val RESPONSE_ACTION_DURATION_MS = 350
 
 private class ResponseHighlights {
     var marks by mutableStateOf(emptyList<ResponseMark>())
@@ -85,9 +83,13 @@ internal fun ResponseActionHost(
     allowHighlight: Boolean,
     startHighlight: Boolean = false,
     pinnedTools: (@Composable () -> Unit)? = null,
+    timestamp: String = "",
+    showHeader: Boolean = false,
+    header: (@Composable () -> Unit)? = null,
+    sources: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val enabled = actions.any { it.enabled }
+    val enabled = actions.any { it.enabled } || sources != null || header != null
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var revealed by remember(identity, enabled, persistentChatId, allowHighlight) { mutableStateOf(false) }
@@ -164,61 +166,77 @@ internal fun ResponseActionHost(
     }
 
     Column {
+        if (header != null) {
+            AnimatedVisibility(
+                visible = revealed || showHeader,
+                enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)),
+                exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS))
+            ) {
+                Box(Modifier.padding(start = 16.dp, top = 8.dp)) { header() }
+            }
+        }
         Box(if (pinnedTools != null) Modifier.weight(1f) else tap) {
             CompositionLocalProvider(LocalResponseHighlights provides highlights) {
                 content()
             }
         }
-        key(highlights) {
-            AnimatedVisibility(
-                visible = pinnedTools != null || revealed,
-                enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)) + expandVertically(tween(RESPONSE_ACTION_DURATION_MS)),
-                exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS)) + shrinkVertically(tween(RESPONSE_ACTION_DURATION_MS))
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    Surface(
-                        modifier = Modifier.testTag("response_actions"),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (timestamp.isNotBlank()) {
+                Text(
+                    timestamp,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                AnimatedVisibility(
+                    visible = pinnedTools != null || revealed,
+                    enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)) + slideInVertically(tween(RESPONSE_ACTION_DURATION_MS)) { -it / 4 },
+                    exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS)) + slideOutVertically(tween(RESPONSE_ACTION_DURATION_MS)) { -it / 4 }
+                ) {
+                    Row(
+                        Modifier.testTag("response_actions").horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (highlights.editing) {
-                                TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
-                                if (highlights.marks.isNotEmpty()) {
-                                    TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
-                                        Text(stringResource(R.string.response_clear_highlights))
-                                    }
-                                }
-                            } else {
-                                if (allowHighlight) {
-                                    IconButton(onClick = { highlights.editing = true }, enabled = (pinnedTools != null || revealed) && (persistentChatId == null || highlights.store != null)) {
-                                        Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                                pinnedTools?.invoke()
-                                actions.filter { it.enabled }.forEach { action ->
-                                    IconButton(enabled = revealed, onClick = {
-                                        revealed = false
-                                        action.invoke()
-                                    }) { Icon(action.icon, action.label) }
+                        if (highlights.editing) {
+                            TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
+                            if (highlights.marks.isNotEmpty()) {
+                                TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
+                                    Text(stringResource(R.string.response_clear_highlights))
                                 }
                             }
+                        } else {
+                            if (allowHighlight) {
+                                IconButton(onClick = { highlights.editing = true }, enabled = (pinnedTools != null || revealed) && (persistentChatId == null || highlights.store != null)) {
+                                    Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            pinnedTools?.invoke()
+                            actions.filter { it.enabled }.forEach { action ->
+                                IconButton(enabled = pinnedTools != null || revealed, onClick = {
+                                    revealed = false
+                                    action.invoke()
+                                }) { Icon(action.icon, action.label, tint = MaterialTheme.colorScheme.primary) }
+                            }
+                            sources?.invoke()
                         }
                     }
-                    if (highlights.editing) {
-                        Text(
-                            stringResource(if (persistentChatId != null) R.string.response_highlight_help else R.string.response_highlight_temporary),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                    highlights.error?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
+        if (highlights.editing) {
+            Text(
+                stringResource(if (persistentChatId != null) R.string.response_highlight_help else R.string.response_highlight_temporary),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(8.dp)
+            )
+        }
+        highlights.error?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
 }
 

@@ -24,6 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.presentation.common.FeatureMaturityBadge
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl
+import dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyOptions
 import dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
@@ -44,6 +50,7 @@ internal fun NewChatTypeScreen(
     onBack: () -> Unit,
     onChoose: (NewChatType) -> Unit
 ) {
+    var privacyOptionsOpen by rememberSaveable { mutableStateOf(false) }
     PrivateConversationScreenProtection(privacySelected)
     NewChatRevealPanel(revealOrigin) {
         Scaffold(
@@ -55,6 +62,16 @@ internal fun NewChatTypeScreen(
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
                         }
+                    },
+                    actions = {
+                        NewChatPrivacyControl(
+                            selected = privacySelected,
+                            enabled = true,
+                            onChanged = onPrivacyChanged,
+                            tag = "new_chat_privacy",
+                            compact = true,
+                            onSettings = { privacyOptionsOpen = true }
+                        )
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, titleContentColor = MaterialTheme.colorScheme.primary, navigationIconContentColor = MaterialTheme.colorScheme.primary)
                 )
@@ -130,4 +147,5 @@ internal fun NewChatTypeScreen(
             }
         }
     }
+    if (privacyOptionsOpen) NewChatPrivacyOptions { privacyOptionsOpen = false }
 }

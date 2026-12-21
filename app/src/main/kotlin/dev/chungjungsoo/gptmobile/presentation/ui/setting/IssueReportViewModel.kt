@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportAttachment
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportAttachmentCapture
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportAutomaticPolicy
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBatch
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBatchSnapshot
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBurstWindow
@@ -55,6 +56,29 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     private val selectedReport = MutableStateFlow<ReportSelection?>(null)
     private val announced = MutableStateFlow<Set<String>>(emptySet())
     private val preferences by lazy { context.getSharedPreferences("issue_report_receipts", Context.MODE_PRIVATE) }
+    private val mutableAutoRoute = MutableStateFlow(
+        preferences.getString("automatic_report_route", null)?.let { saved ->
+            runCatching { IssueReport.json.decodeFromString(IssueReportRoute.serializer(), saved) }.getOrNull()?.takeIf { it.valid() }
+        }
+    )
+    internal val autoRoute = mutableAutoRoute.asStateFlow()
+
+    internal fun setAutomaticReports(enabled: Boolean, destination: IssueReportRoute?) {
+        val approved = destination?.takeIf {
+            enabled && IssueReportAutomaticPolicy.allowed(LocalDiagnosticsPolicy.enabled, IssueReportIncidents.privateSession.value, it, mutableRoutes.value)
+        }
+        mutableAutoRoute.value = approved
+        preferences.edit().apply {
+            if (approved == null) remove("automatic_report_route")
+            else putString("automatic_report_route", IssueReport.json.encodeToString(IssueReportRoute.serializer(), approved))
+        }.apply()
+    }
+
+    internal fun submitAutomatically(snapshot: IssueReportBatchSnapshot, destination: IssueReportRoute) {
+        if (!IssueReportAutomaticPolicy.allowed(LocalDiagnosticsPolicy.enabled, IssueReportIncidents.privateSession.value, destination, mutableRoutes.value)) return
+        if (reviewedIncident.value != snapshot || mutableAutoRoute.value != destination) return
+        enqueue(destination, incident = snapshot, background = true) { snapshot.report }
+    }
     internal val saving = mutableSaving.asStateFlow()
     internal val manual = mutableManual.asStateFlow()
     internal val manualPreview = mutableManualPreview.asStateFlow()
@@ -409,7 +433,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
         }
     }
 
-    private fun enqueue(approvedRoute: IssueReportRoute?, incident: IssueReportBatchSnapshot? = null, buildReport: () -> IssueReport) {
+    private fun enqueue(approvedRoute: IssueReportRoute?, incident: IssueReportBatchSnapshot? = null, background: Boolean = false, buildReport: () -> IssueReport) {
         if (!mutableSaving.compareAndSet(expect = false, update = true)) return
         val owner = modalGeneration
         viewModelScope.launch {
@@ -426,7 +450,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
                 // Publish the saved entry before changing modal ownership so the
                 // submission dialog never waits for the next WorkManager refresh.
                 mutableReports.update { reports -> if (reports.any { it.reportId == saved.reportId }) reports else listOf(saved) + reports }
-                if (owner == modalGeneration) {
+                if (owner == modalGeneration && !background) {
                     if (incident == null) {
                         mutableManual.value = false
                         mutableManualPreview.value = null

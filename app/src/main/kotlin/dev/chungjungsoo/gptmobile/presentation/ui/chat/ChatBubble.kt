@@ -461,7 +461,22 @@ fun OpponentChatBubble(
         identity = contentIdentity,
         actions = actions,
         persistentChatId = conversationId?.takeIf { it > 0 && persistResponseHighlights && privacyProtectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
-        allowHighlight = !isLoading && !isError && !statusOnly && !holdGitHubAnswer && hasVisibleText
+        allowHighlight = !isLoading && !isError && !statusOnly && !holdGitHubAnswer && hasVisibleText,
+        timestamp = formattedTime.takeUnless { isLoading || statusOnly }.orEmpty(),
+        showHeader = effectiveExecutionTrace && activityExpanded,
+        header = generationTiming?.takeUnless { statusOnly }?.let { timing ->
+            @Composable {
+                val now = dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberLiveClock(timing.completedAt == null)
+                Text(
+                    workedTimeText((timing.completedAt ?: now / 1000) - timing.startedAt),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        },
+        sources = if (!isLoading && showSourceBar && !statusOnly) {
+            @Composable { ChatResponseSources(answer = text, events = sourceToolEvents, contentIdentity = contentIdentity, isLoading = false) }
+        } else null
     ) {
         Column(modifier = modifier.semantics { stateDescription = senderLabel }) {
             AnimatedVisibility(
@@ -478,21 +493,6 @@ fun OpponentChatBubble(
                         }
                     )
                 ) {
-                    AnimatedVisibility(
-                        visible = effectiveExecutionTrace && activityExpanded && generationTiming != null,
-                        enter = fadeIn(tween(1000)),
-                        exit = fadeOut(tween(500))
-                    ) {
-                        val now = dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberLiveClock(activityExpanded && generationTiming?.completedAt == null)
-                        generationTiming?.let { timing ->
-                            Text(
-                                workedTimeText((timing.completedAt ?: now / 1000) - timing.startedAt),
-                                modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
                     val hasUnavailableOrder = remember(contentTimeline, text, visibleThoughts, processToolEvents) {
                         hasUnavailableAssistantOrder(contentTimeline, text, visibleThoughts, processToolEvents.isNotEmpty())
                     }
@@ -750,19 +750,6 @@ fun OpponentChatBubble(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AnimatedVisibility(
-                            visible = debugMode && activityExpanded && formattedTime.isNotBlank(),
-                            enter = fadeIn(tween(1000)),
-                            exit = fadeOut(tween(1000))
-                        ) {
-                            Text(
-                                text = formattedTime,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Light),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
-                        }
-
                         Spacer(modifier = Modifier.weight(1f))
 
                         AnimatedVisibility(
@@ -849,22 +836,6 @@ fun OpponentChatBubble(
                             }
                         }
                     }
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
-            ) {
-                if (!isLoading && showSourceBar) {
-                    ChatResponseSources(
-                        answer = text,
-                        events = sourceToolEvents,
-                        contentIdentity = contentIdentity,
-                        isLoading = isLoading
-                    )
                 }
             }
         }

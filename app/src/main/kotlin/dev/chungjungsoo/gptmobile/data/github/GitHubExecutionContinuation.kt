@@ -461,14 +461,15 @@ internal object GitHubExecutionContinuation {
 
     fun staleReceiptIds(report: JsonObject?): List<String> {
         val all = buildSet<String> {
-            fun include(observation: JsonObject) {
+            fun include(observation: JsonObject, depth: Int) {
+                if (depth > 8) return
                 if (observation["status"] == JsonPrimitive("STALE")) {
                     (observation["receipt_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::add)
                 }
+                (observation["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { include(it, depth + 1) }
             }
             (report?.get("unresolved_claims") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { claim ->
-                include(claim)
-                (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach(::include)
+                include(claim, 0)
             }
         }
         if (report?.get("refresh_scope") != JsonPrimitive("COMPLETE_REQUIRED_CLAIM_MAPPING")) return all.toList()

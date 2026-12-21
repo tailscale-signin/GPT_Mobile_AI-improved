@@ -58,10 +58,19 @@ class GitHubReportFreshnessTest {
         assertNull(GitHubReportFreshness.requiredRefresh(listOf(stale), emptyList(), json("""{}""")))
     }
 
-    @Test fun explicitlyUnmappedOptionalObservationsNeedNoCurrentRefreshButRemainStale() {
-        val scope = GitHubReportFreshness.requiredRefresh(listOf(stale), listOf("a"), json("""{"a":[]}"""))!!
-        assertEquals(JsonArray(emptyList()), scope["refresh_required_receipt_ids"])
+    @Test fun emptyRequiredMappingCannotSuppressCurrentRefresh() {
+        assertNull(GitHubReportFreshness.requiredRefresh(listOf(stale), listOf("a"), json("""{"a":[]}""")))
         assertEquals(JsonPrimitive("STALE"), stale["status"])
+    }
+
+    @Test fun nestedSourcesAreIncludedAndMalformedSourcesUseConservativeFallback() {
+        val nested = json("""{"status":"INFERRED","sources":[{"status":"INFERRED","sources":[{"status":"STALE","receipt_id":"deep"}]}]}""")
+        val mapping = json("""{"a":[0]}""")
+        val scope = GitHubReportFreshness.requiredRefresh(listOf(nested), listOf("a"), mapping)!!
+        assertEquals(JsonArray(listOf(JsonPrimitive("deep"))), scope["refresh_required_receipt_ids"])
+        for (malformed in listOf("""{"sources":[null]}""", """{"sources":"bad"}""", """{"status":"STALE"}""")) {
+            assertNull(GitHubReportFreshness.requiredRefresh(listOf(json(malformed)), listOf("a"), mapping))
+        }
         assertTrue("completion_verified" !in scope)
     }
 }

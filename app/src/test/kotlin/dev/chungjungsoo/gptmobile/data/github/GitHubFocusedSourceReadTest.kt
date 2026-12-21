@@ -179,4 +179,9 @@ class GitHubFocusedSourceReadTest {
             assertEquals(listOf("a", "b"), GitHubExecutionContinuation.staleReceiptIds(marked(value)))
         }
     }
+
+    @Test fun refreshSelectionIncludesNestedStaleSources() {
+        val report = json("""{"unresolved_claims":[{"sources":[{"sources":[{"status":"STALE","receipt_id":"deep"}]}]}],"refresh_scope":"COMPLETE_REQUIRED_CLAIM_MAPPING","refresh_required_receipt_ids":["deep"]}""")
+        assertEquals(listOf("deep"), GitHubExecutionContinuation.staleReceiptIds(report))
+    }
 }

@@ -31,6 +31,9 @@ internal object GitHubReportFreshness {
         val indexes = linkedSetOf<Int>()
         for (id in required) {
             val rows = mapping[id] as? JsonArray ?: return null
+            // An empty mapping does not establish which observations support a
+            // required criterion. Keep the conservative refresh-all fallback.
+            if (rows.isEmpty()) return null
             for (entry in rows) {
                 val index = (entry as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
                 if (index !in checked.indices) return null
@@ -38,16 +41,17 @@ internal object GitHubReportFreshness {
             }
         }
         val ids = linkedSetOf<String>()
-        fun include(claim: JsonObject) {
+        fun include(claim: JsonObject, depth: Int): Boolean {
+            if (depth > 8) return false
             if (claim["status"] == JsonPrimitive("STALE")) {
-                (claim["receipt_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content?.let(ids::add)
+                val id = (claim["receipt_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return false
+                ids += id
             }
+            val sources = claim["sources"] ?: return true
+            if (sources !is JsonArray) return false
+            return sources.all { source -> (source as? JsonObject)?.let { include(it, depth + 1) } == true }
         }
-        indexes.forEach { index ->
-            val claim = checked[index]
-            include(claim)
-            (claim["sources"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach(::include)
-        }
+        if (indexes.any { !include(checked[it], 0) }) return null
         return buildJsonObject {
             put("refresh_scope", "COMPLETE_REQUIRED_CLAIM_MAPPING")
             put("refresh_required_receipt_ids", JsonArray(ids.map(::JsonPrimitive)))

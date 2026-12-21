@@ -458,6 +458,7 @@ for test in ('openingExistingChat_overridesOldPositionAndShowsTrueBottomOfLongRe
 for test in ('shortHoldDoesNotOpenMenuAndOneSecondHoldPreservesAction', 'movingToScrollCancelsTheHold'):
     check_instrumentation(folder / 'bubble-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.BubbleActionMenuInstrumentedTest', test)
 for test in (
+    'favoritePreviewRendersTheOriginalResponseInsteadOfTheSearchSnippet',
     'shortTapRevealsActionButChildTapAndLongPressDoNot',
     'markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark',
 ):

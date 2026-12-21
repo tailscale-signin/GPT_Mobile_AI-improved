@@ -26,6 +26,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceSearchReplayTest {
+    @Test fun recoveryDispatchesFreshQueryInsteadOfReplayingCachedEvidence() = runBlocking {
+        val queries = mutableListOf<String>()
+        val engine = object : AgentTool {
+            override val coordinatesChildWork = true
+            override val definition = AgentToolDefinition("web_search", "Fixture", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                queries += arguments.getValue("query").toString()
+                val host = if (queries.size == 1) "first.example" else "third.example"
+                val sources = Json.parseToJsonElement(
+                    """{"results":[{"title":"Ceramic turbine manufacturing","url":"https://$host/one","snippet":"Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."},{"title":"Ceramic turbine manufacturing methods","url":"https://second.example/two","snippet":"Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production."}]}"""
+                )
+                return AgentToolResult(callId, ToolResultContent.Json(sources), false)
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        coEvery { trace.start(any()) } returns mockk<ToolEvent>(relaxed = true)
+        coEvery { trace.finish(any(), any()) } returns null
+        val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString()) { true }
+        val tool = ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")
+        val messages = listOf(MessageV2(content = "ceramic turbine manufacturing", platformType = null))
+        suspend fun search(recovery: Boolean): String? {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            return withContext(policy + AppSearchContext()) {
+                AppAssistedSearch.prepare(messages, listOf(tool), trace, "recovery-$recovery", 8_000, {}, policy, access, recovery = recovery)
+            }
+        }
+        assertTrue(requireNotNull(search(false)).contains("first.example"))
+        assertTrue(requireNotNull(search(false)).contains("first.example"))
+        assertEquals(1, queries.size)
+        assertTrue(requireNotNull(search(true)).contains("third.example"))
+        assertEquals(2, queries.size)
+        assertTrue(queries.last().contains("primary sources evidence"))
+    }
+
     @Test fun durableEvidenceLookupDoesNotConsumePhysicalSearchDeadline() = runBlocking {
         val vault = object : SecretVault {
             private val values = mutableMapOf<String, ByteArray>()

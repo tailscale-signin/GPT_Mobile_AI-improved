@@ -549,7 +549,9 @@ internal object AppAssistedSearch {
                 withContext(AppOwnsPageEnrichment() + settledReadEvidence) { search.tool.execute(call.callId, arguments) }
             } else {
                 withContext(policy + AppOwnsPageEnrichment() + settledReadEvidence) {
-                    executeWithEvidenceCache(cacheAccess, task, call.callId) {
+                    // Recovery requests a different, deeper query. Replaying the
+                    // original task's cached previews cannot close its evidence gap.
+                    executeWithEvidenceCache(if (recovery) null else cacheAccess, task, call.callId) {
                         // Cache lookup has a separate bound. Only physical acquisition
                         // consumes the provider deadline and dispatch admission.
                         val remaining = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)

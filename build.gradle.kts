@@ -22,6 +22,7 @@ plugins {
     alias(libs.plugins.kotlin.kapt) apply false
     alias(libs.plugins.objectbox) apply false
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.dynamic.feature) apply false
     alias(libs.plugins.android.hilt) apply false
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.kotlin.ksp) apply false

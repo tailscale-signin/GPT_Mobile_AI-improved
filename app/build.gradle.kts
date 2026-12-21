@@ -74,11 +74,19 @@ val packagingRequested = gradle.startParameter.taskNames.any { task ->
 val releasePackagingRequested = gradle.startParameter.taskNames.any { it.substringAfterLast(':') in productionReleaseTasks }
 if (packagingRequested && !reportingAvailable && (!allowUnconfiguredIssueReporting || releasePackagingRequested)) throw GradleException(missingReportingRoute)
 
+val playFeatureDelivery = providers.gradleProperty("playFeatureDelivery").orNull == "true"
+require(!playFeatureDelivery || providers.gradleProperty("modularStaging").orNull != "true") {
+    "Play delivery cannot use the custom GitHub APK partitioner."
+}
+
 // Separate preview APK: the two QAIRT distributions must never be merged with pickFirst.
 val geniexRuntime = providers.gradleProperty("geniexRuntime").orNull == "true"
+require(!playFeatureDelivery || !geniexRuntime) { "Play delivery is unavailable for GenieX previews." }
 // Standard and GenieX releases ship different native runtimes.
 dependencyLocking {
-    lockFile.set(layout.projectDirectory.file(if (geniexRuntime) "geniex-release.lockfile" else "release.lockfile"))
+    lockFile.set(layout.projectDirectory.file(
+        if (geniexRuntime) "geniex-release.lockfile" else if (playFeatureDelivery) "play-release.lockfile" else "release.lockfile"
+    ))
 }
 configurations.matching { it.name in setOf("releaseRuntimeClasspath", "kspReleaseKotlinProcessorClasspath") }.configureEach {
     resolutionStrategy.activateDependencyLocking()
@@ -160,6 +168,7 @@ configurations.configureEach {
 }
 
 dependencies {
+    if (playFeatureDelivery) implementation("com.google.android.play:feature-delivery:2.1.0")
     implementation(project(":local-gguf-runtime"))
     implementation(project(":core-domain"))
     implementation(project(":caption-core"))
@@ -212,6 +221,14 @@ extensions.configure<ApplicationExtension> {
     namespace = "dev.chungjungsoo.gptmobile"
     sourceSets.getByName("main").kotlin.directories.add("../document-engine/src/main/kotlin")
     sourceSets.getByName("main").kotlin.directories.add("../plugin-api/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.directories.add(
+        if (playFeatureDelivery) "src/playDelivery/kotlin" else "src/noPlayDelivery/kotlin"
+    )
+    if (playFeatureDelivery) {
+        dynamicFeatures += setOf(":images")
+        sourceSets.getByName("release").manifest.srcFile("src/playDelivery/AndroidManifest.xml")
+        sourceSets.getByName("debug").manifest.srcFile("src/playDelivery/AndroidManifest.xml")
+    }
     compileSdk = 37
     ndkVersion = "29.0.14206865"
     buildToolsVersion = "37.0.0"
@@ -241,6 +258,7 @@ extensions.configure<ApplicationExtension> {
         require(proofCohort in 0..100) { "githubReadProofCohortPercent must be between 0 and 100." }
         buildConfigField("int", "GITHUB_READ_PROOF_COHORT_PERCENT", proofCohort.toString())
         buildConfigField("boolean", "LOCAL_INFERENCE_PROCESS", (providers.gradleProperty("localInferenceProcess").orNull != "false").toString())
+        buildConfigField("boolean", "PLAY_FEATURE_DELIVERY", playFeatureDelivery.toString())
         applicationId = if (geniexRuntime) "dev.melo.gptmobile.improved.geniex" else "dev.melo.gptmobile.improved"
         buildConfigField("boolean", "GENIEX_ENABLED", geniexRuntime.toString())
         buildConfigField("boolean", "GGUF_ENABLED", (providers.gradleProperty("ggufRuntime").orNull != "false").toString())
@@ -314,7 +332,7 @@ extensions.configure<ApplicationExtension> {
 
     splits {
         abi {
-            isEnable = providers.gradleProperty("enableAbiSplits").orNull != "false"
+            isEnable = !playFeatureDelivery && providers.gradleProperty("enableAbiSplits").orNull != "false"
             reset()
             include(*(if (geniexRuntime) arrayOf("arm64-v8a") else arrayOf("arm64-v8a", "x86_64")))
             isUniversalApk = true
@@ -341,6 +359,7 @@ extensions.configure<ApplicationExtension> {
         release {
             isMinifyEnabled = true
             if (providers.gradleProperty("modularStaging").orNull == "true") proguardFiles("modular.pro")
+            if (playFeatureDelivery) proguardFiles("play-delivery.pro")
             isShrinkResources = true
             vcsInfo.include = false
             proguardFiles(

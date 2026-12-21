@@ -62,7 +62,7 @@ internal object ImageStudioClient {
                     image.recycle()
                 }
             }
-            val endpoint = ImageCompanion.endpoint(context)
+            val endpoint = if (dev.chungjungsoo.gptmobile.BuildConfig.PLAY_FEATURE_DELIVERY) null else ImageCompanion.endpoint(context)
             withTimeout(20 * 60 * 1000L) {
                 runWorker(context.applicationContext, id, directory, checkNotNull(ImageStudioModels.model(context)), prompt, negative, steps, seed, strength, endpoint)
             }

@@ -87,6 +87,11 @@ class GPTMobileApp :
 
     @javax.inject.Inject lateinit var conversationDeletion: javax.inject.Provider<dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletion>
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        dev.chungjungsoo.gptmobile.PlayPluginDelivery.attach(this)
+    }
+
     override fun onCreate() {
         val startupStartTime = SystemClock.elapsedRealtime()
 

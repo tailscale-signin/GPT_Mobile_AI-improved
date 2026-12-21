@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.chungjungsoo.gptmobile.BuildConfig
+import dev.chungjungsoo.gptmobile.PlayImageInstaller
 import dev.chungjungsoo.gptmobile.CompanionInstaller
 import dev.chungjungsoo.gptmobile.CompanionUpdates
 import dev.chungjungsoo.gptmobile.PluginDownloads
@@ -46,6 +48,14 @@ private fun sizeLabel(bytes: Long): String = "%.1f MB".format(java.util.Locale.R
 
 @Composable
 internal fun RuntimeMarketplace() {
+    if (BuildConfig.PLAY_FEATURE_DELIVERY) {
+        Column {
+            Text("Plugin Marketplace", style = MaterialTheme.typography.titleLarge)
+            PlayImageInstaller()
+            Text("Local AI, Voice, Offline Memory, Documents and Maps are included in this build.")
+        }
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var seed by rememberSaveable { mutableStateOf("Sunset") }

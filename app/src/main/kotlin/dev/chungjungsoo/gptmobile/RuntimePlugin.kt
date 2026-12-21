@@ -10,7 +10,12 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
     DOCUMENTS("documents", "Document Studio"),
     MAPS("maps", "Maps Engine");
 
-    val available: Boolean get() = splitNames?.let { id in it && dependencies.all(it::contains) } ?: true
+    val available: Boolean
+        get() = if (dev.chungjungsoo.gptmobile.BuildConfig.PLAY_FEATURE_DELIVERY && this == IMAGES) {
+            PlayPluginDelivery.imageInstalled()
+        } else {
+            splitNames?.let { id in it && dependencies.all(it::contains) } ?: true
+        }
     val guidance: String get() = "Install $title from the matching GPT Mobile split release."
 
     fun requireInstalled() = check(available) { guidance }
@@ -22,6 +27,10 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
         val modular: Boolean get() = splitNames != null
 
         fun initialize(context: Context) {
+            if (dev.chungjungsoo.gptmobile.BuildConfig.PLAY_FEATURE_DELIVERY) {
+                PlayPluginDelivery.initialize(context)
+                return
+            }
             try {
                 context.assets.open("modular-core").use { check(it.read() == '1'.code) }
             } catch (_: java.io.FileNotFoundException) {

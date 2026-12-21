@@ -71,7 +71,7 @@ class ImageStudioService : Service() {
         } else {
             null
         }
-        ImageDiffusion.load()
+        dev.chungjungsoo.gptmobile.PlayPluginDelivery.loadImageLibrary(this)
         val result = ImageDiffusion.generate(
             model.absolutePath.toByteArray(), prompt.toByteArray(), negative.toByteArray(),
             pixels, 512, 512, steps, request.getLong("seed"), strength

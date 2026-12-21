@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="play_feature_images">Image Studio</string>
     <string name="preparing_message">Preparing message…</string>
     <string name="app_name" translatable="false">Nexus AI</string>
     <string name="quick_settings_tile_name" translatable="false">@string/app_name</string>

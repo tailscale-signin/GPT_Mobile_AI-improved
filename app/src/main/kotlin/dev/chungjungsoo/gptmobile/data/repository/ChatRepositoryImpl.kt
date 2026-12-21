@@ -6620,13 +6620,16 @@ class ChatRepositoryImpl(
             }
             emit(ApiState.Notice("ULTRA paused. $problem Continuing with the main profile.", persistent = true))
         }
-        if (simpleInstant && !translationOnly && contextTurns.any { it.isCurrentTurn } &&
+        if (simpleInstant &&
+            !translationOnly &&
+            contextTurns.any { it.isCurrentTurn } &&
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(effectiveUserMessages.lastOrNull()?.content.orEmpty())
         ) {
             // Drop only repeated question/answer pairs. Preserve unrelated instructions and attachments.
             val question = effectiveUserMessages.last().content.trim()
             contextTurns = contextTurns.filterNot { turn ->
-                !turn.isCurrentTurn && turn.userMessage.attachments.isEmpty() &&
+                !turn.isCurrentTurn &&
+                    turn.userMessage.attachments.isEmpty() &&
                     turn.assistantMessage?.attachments.orEmpty().isEmpty() &&
                     turn.userMessage.content.trim().equals(question, ignoreCase = true)
             }
@@ -7037,8 +7040,12 @@ class ChatRepositoryImpl(
         val turnContextInstruction = latestUser?.let {
             dev.chungjungsoo.gptmobile.data.agent.CombinedTurnContext.capture(it.createdAt).instruction()
         }.orEmpty()
-        val directFact = !githubMode && !researchReport && !synthesisRun && combined == null &&
-            taskRecovery == null && latestUser?.attachments.orEmpty().isEmpty() &&
+        val directFact = !githubMode &&
+            !researchReport &&
+            !synthesisRun &&
+            combined == null &&
+            taskRecovery == null &&
+            latestUser?.attachments.orEmpty().isEmpty() &&
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(latestUser?.content.orEmpty())
         val concise = if (directFact) "Answer the requested fact first in 1–3 sentences. Cite available evidence, flag uncertainty and omit background.\n" else ""
         return concise + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).instruction() + "\n" + turnContextInstruction + datasetInstruction + liveToolSystemPrompt(
@@ -8484,10 +8491,16 @@ class ChatRepositoryImpl(
                     currentRequestTurns
                 }
                 val packet = dev.chungjungsoo.gptmobile.data.agent.IntelligenceResearchPacket.reviewContext(
-                    acceptanceRequest, shared, "", if (focused) 3200 else 6000, focused
+                    acceptanceRequest,
+                    shared,
+                    "",
+                    if (focused) 3200 else 6000,
+                    focused
                 )
                 val source = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.capture(
-                    selected, packet.takeIf { it.isNotBlank() }, packet.length < shared.length
+                    selected,
+                    packet.takeIf { it.isNotBlank() },
+                    packet.length < shared.length
                 )
                 val advisorPrompt = if (focused) platform.systemPrompt.orEmpty() else requestPlatform.systemPrompt.orEmpty()
                 val helperContext = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(

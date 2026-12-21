@@ -857,8 +857,12 @@ internal object AppAssistedSearch {
         val readingBlocked = reconciliation != null || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
         val ready = contract.acquisitionReady(usable)
         val retainedPages = usable.filter { it.hasPageText() }
-        val reusePages = result.sharedResult && contract.focusedFact && ready && reconciliation == null &&
-            contract.acquisitionReady(retainedPages) && AuthoritativeSearchEvidence.provisionalStatus(task, retainedPages) != null &&
+        val reusePages = result.sharedResult &&
+            contract.focusedFact &&
+            ready &&
+            reconciliation == null &&
+            contract.acquisitionReady(retainedPages) &&
+            AuthoritativeSearchEvidence.provisionalStatus(task, retainedPages) != null &&
             ClaimEvidenceGraph(task).apply { add(usable) }.conflicts == 0
         val readLimit = if (reader == null || readingBlocked || reusePages || ready && policy?.effort?.isProOrUltra != true) {
             0
@@ -995,7 +999,13 @@ internal object AppAssistedSearch {
         val plan = ResearchAcquisitionPlan(task)
         val request = AdaptiveIntelligenceController.classify(task)
         val initial = AdaptiveIntelligenceController.allocate(request, policy.effort.name)
-        val limit = if (contract.focusedFact) 2 else if (policy.effort.isProOrUltra) 4 else 3
+        val limit = if (contract.focusedFact) {
+            2
+        } else if (policy.effort.isProOrUltra) {
+            4
+        } else {
+            3
+        }
         val width = minOf(initial.concurrency, limit, policy.effort.budget.parallelism).coerceAtLeast(1)
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
@@ -1082,7 +1092,9 @@ internal object AppAssistedSearch {
             val distinct = SearchEvidenceContract.distinctEvidence(task, acquired)
             val publishersRead = distinct.mapNotNullTo(hashSetOf(), SearchEvidenceContract::publisher)
             val complete = contract.acquisitionReady(acquired)
-            if (contract.focusedFact && complete && graph.conflicts == 0 &&
+            if (contract.focusedFact &&
+                complete &&
+                graph.conflicts == 0 &&
                 AuthoritativeSearchEvidence.provisionalStatus(task, acquired) != null
             ) {
                 reason = "EVIDENCE_READY_FOR_REVIEW"

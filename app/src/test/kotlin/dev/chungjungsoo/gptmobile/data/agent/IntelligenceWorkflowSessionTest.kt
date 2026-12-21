@@ -276,7 +276,7 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
-    fun pairedFiveLevelExecutionCanFinishWithoutUnnecessaryExtraReviews() = runBlocking {
+    fun pairedSixLevelExecutionCanFinishWithoutUnnecessaryExtraReviews() = runBlocking {
         val calls = mutableListOf<Int>()
         for (effort in IntelligenceEffort.entries) {
             val fixture = Fixture(effort)
@@ -284,7 +284,7 @@ class IntelligenceWorkflowSessionTest {
             calls += fixture.trace.count { it != "primary" }
             assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
         }
-        assertEquals(listOf(0, 0, 1, 2, 2), calls)
+        assertEquals(listOf(0, 0, 1, 2, 2, 2), calls)
     }
 
     @Test

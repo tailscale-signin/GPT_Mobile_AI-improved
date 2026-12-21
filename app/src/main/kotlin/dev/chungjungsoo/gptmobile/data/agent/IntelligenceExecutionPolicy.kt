@@ -266,8 +266,11 @@ internal class IntelligenceExecutionPolicy private constructor(
         internal fun briefLookup(task: String): Boolean {
             if (atomicLookup(task)) return true
             val demand = AdaptiveIntelligenceController.classify(task)
-            return demand.simple && !demand.highRisk && !material.containsMatchIn(task) &&
-                !SafetyCriticalIntent.needsEvidence(task) && classify(task) == IntelligenceTaskKind.FACT_LOOKUP
+            return demand.simple &&
+                !demand.highRisk &&
+                !material.containsMatchIn(task) &&
+                !SafetyCriticalIntent.needsEvidence(task) &&
+                classify(task) == IntelligenceTaskKind.FACT_LOOKUP
         }
 
         internal fun atomicLookup(task: String): Boolean =

@@ -113,17 +113,17 @@ internal class IntelligenceWorkflowSession(
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         mutex.withLock {
-            startedNanos = System.nanoTime()
-            firstAnswerMillis = null
-            generationCompleted = false
-            fun markAnswer() {
-                if (firstAnswerMillis == null) firstAnswerMillis = (System.nanoTime() - startedNanos) / 1_000_000
-            }
             if (currentCoroutineContext()[IntelligenceRunRequestScope] != null || currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
                 // An explicit active control owns one metered, no-tools request. Reuse
                 // its original session without reopening optional work or checkpoints.
                 emitAll(delegate.streamRound(tools, exchanges))
                 return@withLock
+            }
+            startedNanos = System.nanoTime()
+            firstAnswerMillis = null
+            generationCompleted = false
+            fun markAnswer() {
+                if (firstAnswerMillis == null) firstAnswerMillis = (System.nanoTime() - startedNanos) / 1_000_000
             }
             restoreOnce()
             if (!policy.active || !stateUsable || delegate.isSourceTranslation || delegate.handlesToolsInternally || delegate.allowsControlJsonText) {

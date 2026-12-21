@@ -14,7 +14,6 @@ internal object UltraAdvisoryTeam {
     fun deadlineMillis(inputTokens: Long, focused: Boolean): Long =
         (if (focused) 8_000L else 16_000L) + inputTokens.coerceIn(0L, if (focused) 6_000L else 24_000L)
 
-
     enum class Role(val instruction: String) {
         APPROACH("Find a direct approach to the latest request. Summarize the strongest reasoning and essential assumptions in a short brief."),
         CHALLENGE("Independently identify pitfalls, contradictions and missing evidence in the latest request. Summarize concrete checks and likely failure points.")
@@ -59,8 +58,11 @@ internal object UltraAdvisoryTeam {
         session.streamRound(emptyList(), emptyList()).collect { event ->
             when (event) {
                 is ProviderEvent.TextDelta -> {
-                    if (event.text.length > MAXIMUM_REPLY_CHARS - reply.length) invalid = true
-                    else reply.append(event.text)
+                    if (event.text.length > MAXIMUM_REPLY_CHARS - reply.length) {
+                        invalid = true
+                    } else {
+                        reply.append(event.text)
+                    }
                 }
                 is ProviderEvent.Usage -> {
                     observe(event)

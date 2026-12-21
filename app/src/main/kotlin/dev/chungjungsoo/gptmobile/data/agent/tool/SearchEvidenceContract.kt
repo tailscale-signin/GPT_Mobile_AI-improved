@@ -53,11 +53,15 @@ internal data class SearchEvidenceContract(
                 effort,
                 minOf(policy?.pages ?: 2, usefulLimit),
                 policy?.sources ?: 5,
-                if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) && !explicit && !conflict) 2400 else when (effort) {
-                    IntelligenceEffort.BALANCED -> 2400
-                    IntelligenceEffort.DEEP -> 6000
-                    IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
-                    else -> 1600
+                if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) && !explicit && !conflict) {
+                    2400
+                } else {
+                    when (effort) {
+                        IntelligenceEffort.BALANCED -> 2400
+                        IntelligenceEffort.DEEP -> 6000
+                        IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
+                        else -> 1600
+                    }
                 },
                 maxOf(target, requestedCount(task, pageCount)),
                 pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
@@ -138,12 +142,18 @@ internal data class SearchEvidenceContract(
     val requestedSources = requestedCount(task, sourceCount)
     val requestedPublishers = requestedCount(task, independentCount)
     val focusedFact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) &&
-        !AuthoritativeSearchEvidence.verificationRequested(task) && requestedSources == 0 && requestedPublishers == 0
-    val discoveryDirections: List<String> = if (focusedFact) emptyList() else when (effort) {
-        IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
-        IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
-        IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
-        else -> emptyList()
+        !AuthoritativeSearchEvidence.verificationRequested(task) &&
+        requestedSources == 0 &&
+        requestedPublishers == 0
+    val discoveryDirections: List<String> = if (focusedFact) {
+        emptyList()
+    } else {
+        when (effort) {
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
+            IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
+            IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
+            else -> emptyList()
+        }
     }
 
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =

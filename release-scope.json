@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Include the eleven ULTRA and reading comfort source and test paths in scoped validation. Device qualification remains pending.",
     "Include the privacy badge, issue report route and automatic reporting policy regression in the scoped review.",
     "Disclose the five exact PRO evidence recovery and benchmark paths added on the current branch. Hosted and device qualification remain required.",
     "Record exact historical secret-scan false positives for synthetic test data and source digests.",
@@ -773,6 +774,17 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UltraAdvisoryTeam.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ReadingComfortSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/AppBottomGradient.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/theme/ReadingComfortTheme.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveAnswerTypography.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResponseReader.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UltraSlider.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/AppPresentationSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ReadingComfortDialog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraIntelligenceDialog.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/UltraAdvisoryTeamTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportRoute.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationPrivacyBadge.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportAutomaticPolicyTest.kt",

@@ -123,7 +123,8 @@ internal object AdaptiveIntelligenceController {
         "FAST" -> Allocation(1, 2, 2, 512, 512, 7_000)
         "BALANCED" -> Allocation(2, 3, 3, 640, 768, 13_000)
         "DEEP" -> Allocation(2, 4, 4, 768, 1_024, 25_000)
-        "PRO", "ULTRA" -> Allocation(3, 5, 4, 1_024, 1_536, 45_000)
+        "PRO" -> Allocation(3, 5, 4, 1_024, 1_536, 40_000)
+        "ULTRA" -> Allocation(3, 5, 4, 1_024, 1_536, 35_000)
         else -> error("Unknown intelligence level")
     }
 

@@ -169,14 +169,8 @@ internal class IntelligenceWorkflowSession(
             }
             // Free-form research can stream before the optional check.
             // Structured outputs remain atomic.
-            val progressive = "PRO_PROGRESSIVE_ANSWER" in policy.limitReasons
-            val streamResearch = (progressive || policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" }) &&
-                tools.isEmpty() &&
-                finalOutputContract.kind == "FREE_FORM" &&
-                !scalarCodeOnly &&
-                !numericOnly &&
-                !graphRequired &&
-                (progressive || evidence().isNotBlank() && evidenceGaps().isEmpty())
+            // Reviewed text is mutable until the last accepted patch. Acquisition
+            // publishes corroborated leads as transient notices independently.
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
@@ -187,11 +181,9 @@ internal class IntelligenceWorkflowSession(
             var primaryUsageInvocationId: String? = null
             var primaryUsageConflict = false
             suspend fun flush() {
-                if (!streamResearch) {
-                    chunks.forEach {
-                        if (it.text.isNotBlank()) markAnswer()
-                        emit(it)
-                    }
+                chunks.forEach {
+                    if (it.text.isNotBlank()) markAnswer()
+                    emit(it)
                 }
                 chunks.clear()
             }
@@ -220,10 +212,6 @@ internal class IntelligenceWorkflowSession(
                         } else {
                             chunks += event
                             characters += event.text.length
-                            if (streamResearch) {
-                                if (event.text.isNotBlank()) markAnswer()
-                                emit(event)
-                            }
                         }
                     }
                     is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
@@ -277,7 +265,6 @@ internal class IntelligenceWorkflowSession(
                 return@withLock
             }
             var candidate = chunks.joinToString("") { it.text }
-            val streamedCandidate = candidate
             var candidateLineage = chunks.first().lineage
             var reportedGaps = evidenceGaps()
             var includedGaps = reportedGaps.take(12)
@@ -286,7 +273,6 @@ internal class IntelligenceWorkflowSession(
             if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
             var reviewed = 0
             var repaired = false
-            var correctionNotice: String? = null
             while (reviewed < policy.reviewPasses) {
                 // Corrections can introduce different claims. Refit the retained
                 // evidence to the actual candidate without acquiring new sources.
@@ -496,7 +482,6 @@ internal class IntelligenceWorkflowSession(
                     stopReason = "CORRECTION_OUTPUT_CONTRACT_FAILED"
                     break
                 }
-                if (targeted) correctionNotice = ResearchAnswerPatch.describe(correction.text, candidateDigest)
                 val reviewStatusBeforeCorrection = reviewStatus
                 candidate = correctedText
                 candidateLineage = correction.lineage
@@ -517,21 +502,13 @@ internal class IntelligenceWorkflowSession(
                 reasons.remove("ANSWER_CORRECTION_REQUESTED")
                 // A model verdict cannot erase native or retained source-acquisition gaps.
             }
-            if (!streamResearch && candidate.isNotBlank()) markAnswer()
+            if (candidate.isNotBlank()) markAnswer()
             persistStatus()
             observe(receipt())
             if (retainedGaps.isNotEmpty() || reviewStatus in setOf("NOT_COMPLETED", "REVISE", "INSUFFICIENT_EVIDENCE", "CORRECTED_NOT_RECHECKED", "CORRECTION_REJECTED")) {
                 emit(ProviderEvent.Notice(if (reviewStatus == "CORRECTED_NOT_RECHECKED") "The answer was corrected from a model check; the correction has not been independently verified." else "The answer check did not establish complete support; remaining limitations are retained.", true))
             }
-            if (streamResearch) {
-                if (candidate != streamedCandidate) {
-                    // The original text has already been delivered. Label the
-                    // replacement explicitly so a correction is never silent.
-                    emit(ProviderEvent.TextDelta("\n\n**Correction to the preceding answer**\n\n${correctionNotice ?: candidate}", candidateLineage))
-                }
-            } else {
-                emit(ProviderEvent.TextDelta(candidate, candidateLineage))
-            }
+            emit(ProviderEvent.TextDelta(candidate, candidateLineage))
             emit(ProviderEvent.Completed)
         }
     }

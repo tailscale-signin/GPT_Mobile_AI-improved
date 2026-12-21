@@ -9,9 +9,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Same-profile, text-only advisory work. The primary run owns the answer and evidence. */
 internal object UltraAdvisoryTeam {
-    const val OUTPUT_TOKENS = 384
-    const val MAXIMUM_REPLY_CHARS = 1200
-    private const val TIMEOUT_MILLIS = 12_000L
+    const val OUTPUT_TOKENS = 1024
+    const val MAXIMUM_REPLY_CHARS = 1800
+    fun deadlineMillis(inputTokens: Long, focused: Boolean): Long =
+        (if (focused) 8_000L else 16_000L) + inputTokens.coerceIn(0L, if (focused) 6_000L else 24_000L)
+
 
     enum class Role(val instruction: String) {
         APPROACH("Find a direct approach to the latest request. Summarize the strongest reasoning and essential assumptions in a short brief."),
@@ -20,28 +22,50 @@ internal object UltraAdvisoryTeam {
 
     suspend fun collect(
         roles: List<Role>,
+        timeoutMillis: Long = deadlineMillis(0, false),
+        report: (Role, String, Int?, Int?) -> Unit = { _, _, _, _ -> },
         open: suspend (Role) -> AgentProviderSession
     ): List<Pair<Role, String>> = coroutineScope {
         roles.map { role ->
             async {
+                var input: Int? = null
+                var output: Int? = null
+                var outcome = "cancelled"
                 try {
-                    withTimeoutOrNull(TIMEOUT_MILLIS) { read(open(role)) }?.let { role to it }
+                    withTimeoutOrNull(timeoutMillis) {
+                        val note = read(open(role)) { usage ->
+                            input = usage.inputTokens ?: input
+                            output = usage.outputTokens ?: output
+                        }
+                        outcome = if (note == null) "incomplete" else "completed"
+                        note?.let { role to it }
+                    }.also { if (outcome == "cancelled") outcome = "timeout" }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
+                    outcome = "failed"
                     null
+                } finally {
+                    report(role, outcome, input, output)
                 }
             }
         }.awaitAll().filterNotNull()
     }
 
-    private suspend fun read(session: AgentProviderSession): String? {
+    private suspend fun read(session: AgentProviderSession, observe: (ProviderEvent.Usage) -> Unit): String? {
         val reply = StringBuilder()
         var completed = false
         var invalid = false
         session.streamRound(emptyList(), emptyList()).collect { event ->
             when (event) {
-                is ProviderEvent.TextDelta -> reply.append(event.text.take((MAXIMUM_REPLY_CHARS - reply.length).coerceAtLeast(0)))
+                is ProviderEvent.TextDelta -> {
+                    if (event.text.length > MAXIMUM_REPLY_CHARS - reply.length) invalid = true
+                    else reply.append(event.text)
+                }
+                is ProviderEvent.Usage -> {
+                    observe(event)
+                    if (event.finishReason?.lowercase() in setOf("length", "max_tokens", "output_limit", "content_filter")) invalid = true
+                }
                 ProviderEvent.Completed -> completed = true
                 is ProviderEvent.Failed, is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> invalid = true
                 else -> Unit

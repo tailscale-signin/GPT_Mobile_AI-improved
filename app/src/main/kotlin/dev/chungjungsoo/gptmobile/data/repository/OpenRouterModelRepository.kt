@@ -39,8 +39,8 @@ class OpenRouterModelRepository internal constructor(
                 }
             }
         }
-        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.let { return it }
-        if (allowRefresh) fetchModels()
+        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.takeIf { it.context != null }?.let { return it }
+        if (allowRefresh) fetchModels(forceRefresh = true)
         return OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)
     }
 

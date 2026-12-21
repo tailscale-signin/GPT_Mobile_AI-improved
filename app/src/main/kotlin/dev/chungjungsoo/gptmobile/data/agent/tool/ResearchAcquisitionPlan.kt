@@ -67,9 +67,15 @@ internal class ResearchAcquisitionPlan(
                     transientFailures.remove(origin)
                     deprioritized.remove(origin)
                 }
+                reason in setOf("DNS_FAILED", "DNS_FAILURE", "UNKNOWN_HOST", "DNS_UNAVAILABLE", "DNS_RESOLUTION_FAILED", "DNS_RECOVERY") -> {
+                    // Avoid spending another wave on a different path of the same unresolved host.
+                    val host = URI(origin).host
+                    if (host != null) origins.filterNotNull().filterTo(unavailable) { URI(it).host == host }
+                    unavailable.add(origin)
+                }
                 reason in setOf("SOURCE_ACCESS_BLOCKED", "RATE_LIMITED", "HOST_COOLDOWN") -> unavailable.add(origin)
                 reason in setOf("SOURCE_PAYMENT_REQUIRED", "SOURCE_UNAVAILABLE", "PAGE_ACCESS_CHALLENGE", "APP_ERROR", "READER_FAILED", "TOOL_FAILURE", "PAGE_READ_FAILED") -> deprioritized.add(origin)
-                reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "READ_DEADLINE", "DNS_FAILED", "CONNECTION_FAILED", "SOURCE_SERVER_ERROR") -> {
+                reason in setOf("TIMEOUT", "NETWORK_TIMEOUT", "READ_DEADLINE", "CONNECTION_FAILED", "SOURCE_SERVER_ERROR") -> {
                     val failures = (transientFailures[origin] ?: 0) + 1
                     transientFailures[origin] = failures
                     if (failures >= 2) unavailable.add(origin)

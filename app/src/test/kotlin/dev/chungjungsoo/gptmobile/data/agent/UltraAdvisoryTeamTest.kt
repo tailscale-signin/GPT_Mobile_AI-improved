@@ -78,6 +78,25 @@ class UltraAdvisoryTeamTest {
         }
     }
 
+    @Test
+    fun truncatedAdvisorsAreExcludedAndUsageIsRetained() = runTest {
+        val role = UltraAdvisoryTeam.Role.APPROACH
+        val reports = mutableListOf<String>()
+        val notes = UltraAdvisoryTeam.collect(listOf(role), report = { _, status, input, output ->
+            reports += "$status/$input/$output"
+        }) {
+            session(
+                ProviderEvent.TextDelta("incomplete"),
+                ProviderEvent.Usage(inputTokens = 70, outputTokens = 25, finishReason = "length"),
+                ProviderEvent.Completed
+            )
+        }
+        assertTrue(notes.isEmpty())
+        assertEquals(listOf("incomplete/70/25"), reports)
+        assertTrue(UltraAdvisoryTeam.deadlineMillis(500, true) < UltraAdvisoryTeam.deadlineMillis(8000, false))
+        assertEquals(40_000L, UltraAdvisoryTeam.deadlineMillis(Long.MAX_VALUE, false))
+    }
+
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
             assertTrue(tools.isEmpty() && exchanges.isEmpty())

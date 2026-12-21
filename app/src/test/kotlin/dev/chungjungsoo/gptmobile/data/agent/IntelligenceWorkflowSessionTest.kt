@@ -136,7 +136,7 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
-    fun supportedResearchStreamsAcrossReviewLevelsAndWaitsWhenEvidenceIsMissing() = runBlocking {
+    fun reviewableResearchWaitsForTheFinalCandidate() = runBlocking {
         for (effort in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
             for (hasGap in listOf(false, true)) {
                 val fixture = Fixture(effort, "Research the published findings and explain the sources")
@@ -150,13 +150,13 @@ class IntelligenceWorkflowSessionTest {
                     }
                 }
                 assertTrue(sawText)
-                assertEquals(!hasGap || effort.isProOrUltra, firstTextBeforeReview)
+                assertFalse(firstTextBeforeReview)
             }
         }
     }
 
     @Test
-    fun freeFormProResearchStreamsBeforeReviewAndLabelsCorrections() = runBlocking {
+    fun freeFormProResearchPublishesOnlyThePatchedAnswer() = runBlocking {
         val fixture = Fixture(task = "Research the published findings and explain the sources")
         fixture.response = { role, instruction ->
             when (role) {
@@ -171,13 +171,11 @@ class IntelligenceWorkflowSessionTest {
         val visible = mutableListOf<String>()
         fixture.session().streamRound(emptyList(), emptyList()).collect { event ->
             if (event is ProviderEvent.TextDelta) {
-                if (visible.isEmpty()) assertFalse(fixture.trace.contains(IntelligenceWorkflowSession.REVIEW_ROLE))
+                if (visible.isEmpty()) assertTrue(fixture.trace.contains(IntelligenceWorkflowSession.REVIEW_ROLE))
                 visible += event.text
             }
         }
-        assertEquals("draft answer", visible.first())
-        assertTrue(visible.last().contains("Correction to the preceding answer"))
-        assertTrue(visible.last().contains("corrected answer"))
+        assertEquals(listOf("corrected answer"), visible)
     }
 
     @Test

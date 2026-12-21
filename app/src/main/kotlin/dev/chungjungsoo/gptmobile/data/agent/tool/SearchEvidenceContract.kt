@@ -53,7 +53,7 @@ internal data class SearchEvidenceContract(
                 effort,
                 minOf(policy?.pages ?: 2, usefulLimit),
                 policy?.sources ?: 5,
-                when (effort) {
+                if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) && !explicit && !conflict) 2400 else when (effort) {
                     IntelligenceEffort.BALANCED -> 2400
                     IntelligenceEffort.DEEP -> 6000
                     IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
@@ -137,7 +137,9 @@ internal data class SearchEvidenceContract(
 
     val requestedSources = requestedCount(task, sourceCount)
     val requestedPublishers = requestedCount(task, independentCount)
-    val discoveryDirections: List<String> = when (effort) {
+    val focusedFact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) &&
+        !AuthoritativeSearchEvidence.verificationRequested(task) && requestedSources == 0 && requestedPublishers == 0
+    val discoveryDirections: List<String> = if (focusedFact) emptyList() else when (effort) {
         IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
         IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
         IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
@@ -219,7 +221,7 @@ internal data class SearchEvidenceContract(
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
-        if (effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
+        if (!focusedFact && effort?.isProOrUltra == true) append(ProResearchPresentation.guidance(task))
         if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }

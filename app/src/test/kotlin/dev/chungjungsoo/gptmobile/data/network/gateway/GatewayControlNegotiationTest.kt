@@ -27,6 +27,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayControlNegotiationTest {
+    @Test fun transientCapabilityFailureRechecksTheSameRoute() = kotlinx.coroutines.test.runTest {
+        val calls = mutableListOf<Pair<ProviderRequestConfig, Boolean>>()
+        val api = object : GatewayAPI by Fake() {
+            override suspend fun getCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean): GatewayCapabilities {
+                calls += config to forceRefresh
+                if (calls.size == 1) {
+                    throw GatewayCapabilityDiscoveryException(
+                        "Capability timeout",
+                        java.net.SocketTimeoutException("timeout")
+                    )
+                }
+                return GatewayCapabilities(gatewayVersion = "20.0.0")
+            }
+        }
+        val config = ProviderRequestConfig("https://retry-capability.example/v1", "selected-account", providerType = "LLAMA")
+        GatewayControlNegotiation(api).prepare(config)
+        assertEquals(2, calls.size)
+        assertEquals(calls[0].first, calls[1].first)
+        assertTrue(calls[1].second)
+    }
+
     @Test
     fun privateAddressBindsInferenceAndControlToTheSamePc() {
         val fragment = "endpoint=https%3A%2F%2F192.168.1.20%3A8091&installation_id=pc-one&fingerprint=${"a".repeat(64)}&code=${"b".repeat(43)}&expires=1200&gateway_port=8090"

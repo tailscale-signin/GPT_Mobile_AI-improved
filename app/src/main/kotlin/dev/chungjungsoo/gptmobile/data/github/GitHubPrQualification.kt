@@ -1,6 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
+import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
+import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -40,7 +45,22 @@ internal object GitHubPrQualification {
         for (page in 1..MAX_PAGES) {
             val body = try {
                 checkpoint(page)
-                fetch(page)
+                try {
+                    fetch(page)
+                } catch (failure: IOException) {
+                    // Keep the validated rows and retry only the missing page.
+                    // Permission failures and long server cooldowns remain terminal.
+                    val http = failure as? GitHubReadRetry.HttpFailure
+                    val cooldown = http?.let { GitHubReadRetry.retryAfterMillis(it.retryAfter) } ?: 0L
+                    if (failure.isLocalPrivacyPolicyRejection() ||
+                        http == null && networkFailureKind(failure) == NetworkFailureKind.UNKNOWN ||
+                        networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) ||
+                        http != null && http.status != 408 && !GitHubReadRetry.transientStatus(http.status) ||
+                        cooldown > GitHubTransportRecovery.MAX_WAIT_MILLIS
+                    ) throw failure
+                    delay(maxOf(1_000L, cooldown))
+                    fetch(page)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

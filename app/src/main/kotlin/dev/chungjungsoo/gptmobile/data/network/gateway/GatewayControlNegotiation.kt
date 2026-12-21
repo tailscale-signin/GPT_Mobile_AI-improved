@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -67,7 +68,7 @@ internal class GatewayControlNegotiation(
         val capability = try {
             val attempt = cache.getOrLoad(identity, forceRefresh = resume != null || pinned) {
                 try {
-                    api.getCapabilities(permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), forceRefresh = pinned)?.also {
+                    readCapabilitiesWithRecovery(permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), pinned)?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
                     }?.let { CapabilityAttempt(capabilities = it) }
                 } catch (failure: GatewayCapabilityDiscoveryException) {
@@ -122,6 +123,17 @@ internal class GatewayControlNegotiation(
             gatewayQueuedModelLifecycle = capability?.supportsFeature("queued_model_lifecycle_v1") == true &&
                 capability?.supportsFeature("conversation_sync_v1") == true
         ).withExclusiveOwner(selection)
+    }
+
+    private suspend fun readCapabilitiesWithRecovery(config: ProviderRequestConfig, pinned: Boolean): GatewayCapabilities? {
+        // Only the metadata GET is retried here. No inference has been dispatched.
+        return try {
+            api.getCapabilities(config, forceRefresh = pinned)
+        } catch (failure: GatewayCapabilityDiscoveryException) {
+            if (!GatewayCapabilityFailureEvidence.eligibleForWait(failure)) throw failure
+            delay(1_000L)
+            api.getCapabilities(config, forceRefresh = true)
+        }
     }
 
     private fun profileDisplayHeaders(config: ProviderRequestConfig, accepted: Set<String>): Map<String, String> = buildMap {

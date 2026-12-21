@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +14,31 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class GitHubPrQualificationTest {
+    @Test fun largeInventoryDoesNotRestartAfterTransientFailure() = runTest {
+        val reads = mutableListOf<Int>()
+        val result = GitHubPrQualification.collect("check_runs", { _, _, _ -> null }, { index ->
+            reads += index
+            if (index == 8 && reads.count { it == 8 } == 1) throw java.net.SocketTimeoutException("timeout")
+            val first = (index - 1) * 100 + 1
+            page(999, *(first..minOf(first + 99, 999)).toList().toIntArray())
+        })
+        assertEquals((1..8).toList() + (8..10).toList(), reads)
+        assertEquals("complete", result.state)
+        assertEquals(999, result.rows.size)
+    }
+
+    @Test fun transientFailureRetriesOnlyTheMissingPage() = runTest {
+        val reads = mutableListOf<Int>()
+        val result = GitHubPrQualification.collect("check_runs", { _, _, _ -> null }, { index ->
+            reads += index
+            if (index == 2 && reads.count { it == 2 } == 1) throw java.net.SocketTimeoutException("timeout")
+            page(3, index)
+        })
+        assertEquals(listOf(1, 2, 2, 3), reads)
+        assertEquals("complete", result.state)
+        assertEquals(3, result.rows.size)
+    }
+
     private fun page(total: Int, vararg ids: Int) = buildJsonObject {
         put("total_count", total)
         put("check_runs", JsonArray(ids.map { id -> buildJsonObject { put("id", id) } }))

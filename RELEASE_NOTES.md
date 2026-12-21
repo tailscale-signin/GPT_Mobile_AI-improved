@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 20 · Combined diagnostic recovery
+
+- Allow append-enabled contributors to fit a useful response within the available context when the user has no explicit output cap. Bound repeated reasoning-only output and keep continuation tool-free.
+- Classify a current provider HTTP 410 as a retired endpoint, retain the route block until explicit recheck, and permit an eligible accepted writer to be considered.
+
+Regression source is included. Live-provider behavior and full exact-head Android and release qualification remain subject to the existing gates.
+
 ## December 20 · Interrupted delivery and tool ownership
 
 Disclose the five exact Android source and regression paths for bounded interrupted reply delivery, local-owner startup restoration and cross-exchange tool result ownership.

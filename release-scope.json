@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Disclose the exact Combined contributor context, provider retirement and regression paths for the December 20 diagnostic repair. Preserve explicit output limits, provider authority and existing release gates.",
     "Disclose the five exact Android source and regression paths for bounded interrupted reply delivery, local-owner startup restoration and cross-exchange tool result ownership.",
     "Add chat queue management with selection, deletion, clearing, pause and safe adjacent reordering of locally pending messages.",
     "Include the integrated Windows guided setup, themes, pairing and local backend discovery, and queued model admission and health recovery paths.",
@@ -766,6 +767,9 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContributorAllowance.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetServiceTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/InterruptedConversationReport.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolPairOwnership.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerDeliveryRecoveryTest.kt",

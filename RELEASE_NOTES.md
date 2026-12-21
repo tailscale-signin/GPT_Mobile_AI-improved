@@ -1176,3 +1176,5 @@ CI health now retains independent check/status feeds, exact page identity and cu
 Release inventory includes the exact shared search/crawler and diagnostic-intelligence paths already committed by other workers. The existing authority, memory, secret-scanning, Android, device and release gates are unchanged.
 
 Execution-intelligence implementation and scoped host replays do not qualify the complete Android application, matched live-provider answer quality, physical handset/Gateway behavior or the seven outstanding Gateway 20 end-to-end scenarios. Exact-candidate hosted checks, independent merged-main checks and all mandatory publication gates remain required.
+
+Modular Lite staging and streaming DEX repair remain subject to exact-head Android and device qualification. No lightweight signed release is certified.

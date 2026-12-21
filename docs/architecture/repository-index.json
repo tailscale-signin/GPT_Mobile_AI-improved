@@ -1614,6 +1614,7 @@
         ".github/workflows/integration-test.yml",
         ".github/workflows/ktlint.yml",
         ".github/workflows/marketplace-contracts.yml",
+        ".github/workflows/modular-lite.yml",
         ".github/workflows/native-memory-smoke.yml",
         ".github/workflows/post-merge-validation.yml",
         ".github/workflows/pr-validation.yml",

@@ -49,7 +49,10 @@ class CompilerCalls {
     }
 
     public static void main(String[] roots) throws IOException {
-        var out = new BufferedWriter(new OutputStreamWriter(new BoundedOutput(System.out, outputLimit()), StandardCharsets.UTF_8));
+        OutputStream bounded = new BoundedOutput(System.out, outputLimit());
+        OutputStream transport = Boolean.getBoolean("compiler.calls.gzip")
+            ? new java.util.zip.GZIPOutputStream(bounded) : bounded;
+        var out = new BufferedWriter(new OutputStreamWriter(transport, StandardCharsets.UTF_8));
         for (String root : roots) {
             try (Stream<Path> files = Files.walk(Path.of(root))) {
                 for (Path path : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
@@ -118,7 +121,7 @@ class CompilerCalls {
                 }
             }
         }
-        out.flush();
+        out.close();
         if (System.out.checkError()) throw new IOException("Compiled call output write failed");
     }
 }

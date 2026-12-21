@@ -317,3 +317,18 @@ fun packageTest() = check(p.PackageCaller.relay(q.PackageChild()) == 3)
         impact = after.impact({after.by_key['example/AlternateBase.inherited()I']}, 4, 100)
         self.assertEqual(['example/HierarchyTestKt.inheritedTest()V', caller, 'example/AlternateBase.inherited()I'],
                          impact['tests'][0]['chain'])
+
+
+class CompiledTransportBoundsTest(unittest.TestCase):
+    def test_decoded_transport_is_lossless_and_bounded(self):
+        import gzip
+        import io
+        from build_jvm_call_index import bounded_call_lines
+        payload = b'T\towner\tFile.kt\nM\tmethod\n'
+        self.assertEqual(payload, b''.join(bounded_call_lines(gzip.GzipFile(fileobj=io.BytesIO(gzip.compress(payload))))))
+        with patch('build_jvm_call_index.MAX_DECODED_CALL_BYTES', 4):
+            with self.assertRaises(ValueError):
+                list(bounded_call_lines(io.BytesIO(payload)))
+        with patch('build_jvm_call_index.MAX_CALL_LINE_BYTES', 4):
+            with self.assertRaises(ValueError):
+                list(bounded_call_lines(io.BytesIO(payload)))

@@ -3,6 +3,7 @@
 import argparse
 import collections
 from datetime import datetime
+import gzip
 import hashlib
 import json
 import os
@@ -16,6 +17,23 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
 from v14.code_graph.jvm_index_limits import JSON_LIMIT
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
+
+
+MAX_DECODED_CALL_BYTES = 2 * 1024 * 1024 * 1024
+MAX_CALL_LINE_BYTES = 65536
+
+
+def bounded_call_lines(stream):
+    """Bound decompressed transport independently of its compressed staging size."""
+    total = 0
+    while True:
+        line = stream.readline(MAX_CALL_LINE_BYTES + 1)
+        if not line:
+            return
+        total += len(line)
+        if len(line) > MAX_CALL_LINE_BYTES or total > MAX_DECODED_CALL_BYTES:
+            raise ValueError('Decoded compiled calls exceed the extraction budget')
+        yield line
 
 
 def git(repo, *args):
@@ -180,13 +198,13 @@ def create(repo, class_dirs, asm, requested=None, generation_manifest=None):
     excluded_classes = set()
     with tempfile.TemporaryFile() as stream:
         # JVM source-file mode runs only the trusted reader; application classes are data.
-        subprocess.run(['java', '-Xmx512m', '--class-path', str(asm.resolve()), str(Path(__file__).parent / 'jvm/CompilerCalls.java'), *paths],
+        subprocess.run(['java', '-Xmx512m', '-Dcompiler.calls.gzip=true', '--class-path', str(asm.resolve()), str(Path(__file__).parent / 'jvm/CompilerCalls.java'), *paths],
                        stdout=stream, timeout=180, check=True)
         if stream.tell() > 512 * 1024 * 1024:
             raise ValueError('Compiled call list exceeds the extraction budget')
         stream.seek(0)
         current = None
-        for line in stream:
+        for line in bounded_call_lines(gzip.GzipFile(fileobj=stream)):
             row = line.decode().rstrip('\r\n').split('\t')
             if row[0] == 'T':
                 _, owner, filename, flags, parent, *interfaces = row

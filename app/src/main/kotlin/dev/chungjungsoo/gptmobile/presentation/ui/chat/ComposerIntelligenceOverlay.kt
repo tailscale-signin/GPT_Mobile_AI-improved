@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -199,6 +200,9 @@ internal fun ComposerIntelligenceOverlay(
                 Box(
                     Modifier
                         .absoluteOffset { IntOffset((bounds.left - popupOrigin.x).roundToInt(), (bounds.top - popupOrigin.y).roundToInt()) }
+                        // The IME may temporarily make the popup smaller than the
+                        // composer. Preserve the anchor's measured dimensions.
+                        .wrapContentSize(align = androidx.compose.ui.AbsoluteAlignment.TopLeft, unbounded = true)
                         .width(with(density) { bounds.width.toDp() })
                         .height(with(density) { bounds.height.toDp() })
                         .graphicsLayer { alpha = opacity.value }

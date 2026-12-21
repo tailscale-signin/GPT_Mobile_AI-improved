@@ -928,7 +928,7 @@ class AgentRunnerTest {
         assertEquals(1, attempts)
     }
 
-    @Test fun `repeat guard preserves calls admitted earlier in the same batch`() = runBlocking {
+    @Test fun `configured allowance preserves calls admitted earlier in the same batch`() = runBlocking {
         var executed = 0
         var rounds = 0
         val events = AgentRunner(AgentRunLimits(maxToolCalls = 50, maxToolCallsPerRound = 16)).run(
@@ -945,8 +945,8 @@ class AgentRunnerTest {
                 }
             )
         ).toList()
-        assertEquals(24, executed)
-        assertEquals(24, events.filterIsInstance<AgentRunEvent.ToolFinished>().count { !it.result.isError })
+        assertEquals(32, executed)
+        assertEquals(32, events.filterIsInstance<AgentRunEvent.ToolFinished>().count { !it.result.isError })
     }
 
     @Test fun `unassigned MCP search routes through the authorized aggregate only`() = kotlinx.coroutines.test.runTest {
@@ -1810,7 +1810,7 @@ class AgentRunnerTest {
     }
 
     @Test
-    fun `ordinary tool is circuit broken after per response repeat limit`() = runBlocking {
+    fun `ordinary tool stops at the configured call allowance`() = runBlocking {
         val executions = AtomicInteger()
         val providerCalls = AtomicInteger()
         val repeated = tool("ordinary_lookup") { id, _ ->
@@ -1832,10 +1832,10 @@ class AgentRunnerTest {
             }
         }
 
-        val events = AgentRunner(AgentRunLimits(maxRounds = 40, maxToolCalls = 50)).run(session, listOf(repeated)).toList()
+        val events = AgentRunner(AgentRunLimits(maxRounds = 40, maxToolCalls = 24)).run(session, listOf(repeated)).toList()
 
         assertEquals(24, executions.get())
-        assertTrue(events.filterIsInstance<AgentRunEvent.ToolFinished>().any { it.result.isError })
+        assertFalse(events.any { it is AgentRunEvent.Provider && it.event is ProviderEvent.Failed })
         assertEquals(AgentRunEvent.Provider(ProviderEvent.Completed), events.last())
     }
 

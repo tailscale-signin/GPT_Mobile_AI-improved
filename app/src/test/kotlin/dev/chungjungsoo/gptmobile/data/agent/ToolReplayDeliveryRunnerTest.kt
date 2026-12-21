@@ -36,10 +36,21 @@ class ToolReplayDeliveryRunnerTest {
                     val call = ProviderEvent.ToolCall("historical", "lookup", buildJsonObject { put("selector", "x".repeat(padding)) })
                     return AgentToolExchange(listOf(call), listOf(AgentToolResult(call.callId, ToolResultContent.Text("Exact earlier observation"), false)))
                 }
-                val estimate = 1 + (allowance + overage - SavedPageReading.projectionTokens(listOf(history(1), pending), cache)) * 3
-                val original = (estimate - 6..estimate + 6).asSequence().filter { it > 0 }.map { listOf(history(it), pending) }.first {
-                    SavedPageReading.projectionTokens(it, cache) == allowance + overage && ToolExchangeCompactor.estimateTokens(it, cache) <= allowance
+                // Search the actual projection. Escaping and envelope metadata can
+                // change its cost independently of the padding's UTF-8 length.
+                var low = 1
+                var high = (allowance + overage) * 6
+                while (low < high) {
+                    val middle = low + (high - low) / 2
+                    if (SavedPageReading.projectionTokens(listOf(history(middle), pending), cache) < allowance + overage) {
+                        low = middle + 1
+                    } else {
+                        high = middle
+                    }
                 }
+                val original = listOf(history(low), pending)
+                assertTrue(SavedPageReading.projectionTokens(original, cache) > allowance)
+                assertTrue(ToolExchangeCompactor.estimateTokens(original, cache) <= allowance)
                 val checkpoint = ToolBatchCheckpoint.forTurn(directory, 1, "task", persistent = true)
                 var executed = 0
                 val reader = object : AgentTool {

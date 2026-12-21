@@ -771,6 +771,9 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    ".gitleaksignore",
+    "docs/architecture/research-diagnostic-review.md",
+    "docs/repairs/open-issues-review-2026-12-21.md",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/ExampleInstrumentedTest.kt",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubQuestionCardInstrumentedTest.kt",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PromptDeliveryInstrumentedTest.kt",

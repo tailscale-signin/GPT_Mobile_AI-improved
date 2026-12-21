@@ -50,3 +50,11 @@ c57d11eae769a112f5112c2b8de10be264f10fe9:docs/repairs/evidence/ultra-2026-12-19/
 c57d11eae769a112f5112c2b8de10be264f10fe9:docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
 c789d72128322d60c21287f3c7b2351dba159107:docs/architecture/feature-map.json:generic-api-key:397
 c789d72128322d60c21287f3c7b2351dba159107:docs/repairs/evidence/ultra-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
+
+# Historical copies of reviewed synthetic fixtures and verified Git blob IDs.
+90694a596cb283d5e91a009654ad8b7f172a8e07:app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest.kt:stripe-access-token:112
+90694a596cb283d5e91a009654ad8b7f172a8e07:docs/architecture/feature-map.json:generic-api-key:397
+90694a596cb283d5e91a009654ad8b7f172a8e07:docs/architecture/feature-map.json:generic-api-key:408
+90694a596cb283d5e91a009654ad8b7f172a8e07:docs/repairs/evidence/instant-pro-evidence-budget-deadline-2026-12-20/bound-dispatch/receipt.json:generic-api-key:599
+90694a596cb283d5e91a009654ad8b7f172a8e07:docs/repairs/evidence/ultra-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
+90694a596cb283d5e91a009654ad8b7f172a8e07:docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json:generic-api-key:23

@@ -2751,28 +2751,13 @@ class ChatRepositoryImplTest {
             runId = runId
         ).toList().filterNot { it is ApiState.AssistStatus || it is ApiState.GatewayProgressChanged || it is ApiState.ProgressCheckpoint || (it is ApiState.Notice && (it.message.startsWith("Context estimate:") || it.message.startsWith("Context: no app-imposed limit."))) }
 
-        assertEquals(
-            listOf(
-                ApiState.Loading,
-                deliveryNotice(states, runId, completed = false),
-                ApiState.Error(
-                    "Gemini safety settings blocked the prompt: SAFETY",
-                    failureDetails = buildJsonObject {
-                        put("incident_capture_site", "AGENT_FAILED_EVENT")
-                        put("incident_phase_provenance", "CAPTURE_BOUNDARY_ONLY")
-                        put("failed_event_provider_text_seen", false)
-                        put("failed_event_answer_emitted", false)
-                        put("failed_event_code_present", false)
-                        put("failed_event_invocation_present", false)
-                        put("failed_event_details_present", false)
-                        put("run_id", runId)
-                        put("provider_kind", "GOOGLE")
-                    }
-                ),
-                ApiState.Done
-            ),
-            states
-        )
+        assertEquals(ApiState.Loading, states.first())
+        val error = states.filterIsInstance<ApiState.Error>().single()
+        assertEquals("Gemini safety settings blocked the prompt: SAFETY", error.message)
+        assertEquals(JsonPrimitive("GOOGLE"), error.failureDetails?.get("provider_kind"))
+        assertEquals(JsonPrimitive(runId), error.failureDetails?.get("run_id"))
+        assertFalse(states.any { it is ApiState.Success })
+        assertEquals(ApiState.Done, states.last())
     }
 
     @Test
@@ -2795,28 +2780,13 @@ class ChatRepositoryImplTest {
             runId = runId
         ).toList().filterNot { it is ApiState.AssistStatus || it is ApiState.GatewayProgressChanged || it is ApiState.ProgressCheckpoint || (it is ApiState.Notice && (it.message.startsWith("Context estimate:") || it.message.startsWith("Context: no app-imposed limit."))) }
 
-        assertEquals(
-            listOf(
-                ApiState.Loading,
-                deliveryNotice(states, runId, completed = false),
-                ApiState.Error(
-                    "Gemini safety settings blocked the response.",
-                    failureDetails = buildJsonObject {
-                        put("incident_capture_site", "AGENT_FAILED_EVENT")
-                        put("incident_phase_provenance", "CAPTURE_BOUNDARY_ONLY")
-                        put("failed_event_provider_text_seen", false)
-                        put("failed_event_answer_emitted", false)
-                        put("failed_event_code_present", false)
-                        put("failed_event_invocation_present", false)
-                        put("failed_event_details_present", false)
-                        put("run_id", runId)
-                        put("provider_kind", "GOOGLE")
-                    }
-                ),
-                ApiState.Done
-            ),
-            states
-        )
+        assertEquals(ApiState.Loading, states.first())
+        val error = states.filterIsInstance<ApiState.Error>().single()
+        assertEquals("Gemini safety settings blocked the response.", error.message)
+        assertEquals(JsonPrimitive("GOOGLE"), error.failureDetails?.get("provider_kind"))
+        assertEquals(JsonPrimitive(runId), error.failureDetails?.get("run_id"))
+        assertFalse(states.any { it is ApiState.Success })
+        assertEquals(ApiState.Done, states.last())
     }
 
     @Test

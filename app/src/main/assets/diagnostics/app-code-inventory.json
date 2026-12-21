@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "be66c52eebc7e3465c57c6f92a850c194878ff3a256c746f9f5113a4fa2015fc",
+  "source_digest": "7bda1add90abcff474924a63786026658977fd946d293117ca1774a8df090be6",
   "file_count": 4263,
-  "indexed_line_count": 766965,
+  "indexed_line_count": 767019,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 793,
-      "indexed_line_count": 141104
+      "indexed_line_count": 141108
     },
     {
       "id": "accessibility_and_localization",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 518,
-      "indexed_line_count": 100529
+      "indexed_line_count": 100579
     },
     {
       "id": "research",
@@ -11626,8 +11626,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0c0a204afebc6650e7ca1b16c6f07e72de776675cee87ae76bbf6e1006e5cbbb",
-      "indexed_lines": 647
+      "sha256": "0e57d7a7f6246fbd8bb3a9826a2ec68803eb01b6abb42f885c5f499a8bbdacb5",
+      "indexed_lines": 697
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSummaryWorkbook.kt",
@@ -20747,8 +20747,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerIntelligenceOverlay.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9cc4f92fb828bf8fe49bf3483ac3b2bc5c77fe04091ea4133021e1fddf06a6ca",
-      "indexed_lines": 354
+      "sha256": "30261fd6c922a0a7f66b45ddbef9002a65e5d95c2c4c597c737e076f52a51b21",
+      "indexed_lines": 358
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConflatedRenderPreparation.kt",

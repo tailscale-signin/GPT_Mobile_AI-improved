@@ -60,6 +60,7 @@ jobs:
           python3 - "$RUNNER_TEMP/device-receipt/modular-device-receipt.json" "$GITHUB_SHA" "$RUNNER_TEMP/payload-identity.json" <<'PYTHON'
           import json, sys
           receipt = json.load(open(sys.argv[1]))
+          assert receipt["schema"] == 2
           assert receipt["commit"] == sys.argv[2] and receipt["physicalDevice"] is True
           assert receipt["payloadIdentity"] == json.load(open(sys.argv[3]))
           assert set(receipt["checks"]) == {"base-install", "all-plugin-installs", "cold-launch", "all-plugin-removals"}
@@ -95,5 +96,6 @@ jobs:
             --notes "Modular Lite base and optional signed plugins. Install base.apk for remote-first use."
           mkdir "$RUNNER_TEMP/verify-modular"
           gh release download "$tag" --dir "$RUNNER_TEMP/verify-modular"
+          cmp build/modular/SHA256SUMS.txt "$RUNNER_TEMP/verify-modular/SHA256SUMS.txt"
           (cd "$RUNNER_TEMP/verify-modular" && sha256sum --check --strict SHA256SUMS.txt)
-          gh release edit "$tag" --draft=false
+          gh release edit "$tag" --draft=false --latest=false

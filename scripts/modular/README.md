@@ -126,3 +126,12 @@ descriptor. Chat, attachments, knowledge ingestion and web document reading
 use the same parser as the split. The host uses the existing document split
 when the compatible companion is absent. The companion qualification workflow
 builds an APK and supports a signed release from main.
+
+
+## Companion updates
+
+Marketplace checks stable, published Image Studio and Document Studio releases.
+Each companion keeps its own version. Downloads use the release asset's size
+and SHA-256 digest. The installer checks the APK package, version, signer and
+IPC service before asking Android to confirm. Automatic preparation is optional
+and runs when Marketplace is open. A manual download or APK file can also be used.

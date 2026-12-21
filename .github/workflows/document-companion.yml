@@ -114,5 +114,6 @@ jobs:
           gh release create "$tag" build/document-plugin.apk build/document-plugin.sha256 --target "$GITHUB_SHA" --title "Document companion $version" --draft
           mkdir "$RUNNER_TEMP/verify-document"
           gh release download "$tag" --dir "$RUNNER_TEMP/verify-document"
+          cmp build/document-plugin.sha256 "$RUNNER_TEMP/verify-document/document-plugin.sha256"
           (cd "$RUNNER_TEMP/verify-document" && sha256sum --check --strict document-plugin.sha256)
-          gh release edit "$tag" --draft=false
+          gh release edit "$tag" --draft=false --latest=false

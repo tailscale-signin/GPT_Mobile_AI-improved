@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4af60dfac7ead4558ad37ecb090bd302082bb271e77aab6094ba135f30d0f69d",
-  "file_count": 4294,
-  "indexed_line_count": 770276,
+  "source_digest": "ca5b030e6e9bff6ba59031877d056f552a88b959b10a5e740d5ab7e353a15bbc",
+  "file_count": 4295,
+  "indexed_line_count": 770495,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -47,7 +47,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 802,
-      "indexed_line_count": 142332
+      "indexed_line_count": 142418
     },
     {
       "id": "accessibility_and_localization",
@@ -190,8 +190,8 @@
     {
       "id": "other_production",
       "label": "Additional production source",
-      "file_count": 74,
-      "indexed_line_count": 3861
+      "file_count": 75,
+      "indexed_line_count": 3994
     }
   ],
   "files": [
@@ -696,14 +696,21 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/CompanionInstaller.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "5715f67d3c9a20eb935c9376e45b3066030776222861eac1cea97c2f18ce03ff",
-      "indexed_lines": 66
+      "sha256": "3fceed43efaea930315d54f59a5d43a31e049430ebdbbf1cbc96f63864e45ac1",
+      "indexed_lines": 80
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/CompanionUpdates.kt",
+      "area_id": "other_production",
+      "kind": "source",
+      "sha256": "5e89c5e750904c198a9150d4f672c0a393b3fa801267864e902485a67e2e0aec",
+      "indexed_lines": 119
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/PluginDownloads.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "4409a03a79ed67ca5503b766a7ee53e7ce0ffe954a14b19b0e30a1a924568e4d",
+      "sha256": "8af6f879eddf6d7011b937970de484e62e0c1ec8e261309f8b6be77c55901628",
       "indexed_lines": 157
     },
     {
@@ -24097,8 +24104,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/RuntimeMarketplace.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "340d587ea19ea8b44c3bcdf15890f2bdc22e88a7dafa1cec99635f7f1921062d",
-      "indexed_lines": 268
+      "sha256": "9d5991f771cd2f38402696c65f88123629174e560e9df66b840322422eb8b234",
+      "indexed_lines": 354
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace/UniversalMarketplaceScreen.kt",

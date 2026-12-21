@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from benchmark import measure
 from build import PLUGINS
@@ -15,6 +16,21 @@ from payload_identity import identity
 
 def adb(*args):
     return subprocess.check_output(["adb", *args], text=True).strip()
+
+
+def require_stable_launch(package):
+    resolved = adb("shell", "cmd", "package", "resolve-activity", "--brief", "-a",
+                   "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", package).splitlines()
+    if not resolved or not resolved[-1].startswith(package + "/"):
+        raise ValueError("Launcher unavailable")
+    launch = adb("shell", "am", "start", "-S", "-W", "-n", resolved[-1])
+    if "Status: ok" not in launch or "LaunchState: COLD" not in launch:
+        raise ValueError("Cold launch failed")
+    started = adb("shell", "pidof", "-s", package)
+    time.sleep(3)
+    surviving = adb("shell", "pidof", "-s", package)
+    if not started.isdecimal() or started != surviving:
+        raise ValueError("App process did not survive cold launch")
 
 
 def main(directory, receipt, commit):
@@ -37,21 +53,17 @@ def main(directory, receipt, commit):
     try:
         subprocess.run([sys.executable, "scripts/modular/install.py", str(directory)], check=True)
         created = True
+        require_stable_launch(package)
         base_measurement = measure(package, 3)
         for arguments in (["--add", plugin] for plugin in PLUGINS):
             subprocess.run([sys.executable, "scripts/modular/install.py", str(directory), *arguments], check=True)
-        component = adb("shell", "cmd", "package", "resolve-activity", "--brief", "-a",
-                        "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", package).splitlines()[-1]
-        if not component.startswith(package + "/"):
-            raise ValueError("Launcher unavailable")
-        launch = adb("shell", "am", "start", "-S", "-W", "-n", component)
-        if "Status: ok" not in launch:
-            raise ValueError("Launch failed")
+        require_stable_launch(package)
         full_measurement = measure(package, 3)
         for plugin in PLUGINS:
             subprocess.run([sys.executable, "scripts/modular/install.py", str(directory), "--remove", plugin], check=True)
+        require_stable_launch(package)
         receipt.write_text(json.dumps({
-            "schema": 1, "commit": commit, "package": package, "versionCode": catalog["version"],
+            "schema": 2, "commit": commit, "package": package, "versionCode": catalog["version"],
             "deviceFingerprintSha256": hashlib.sha256(fingerprint.encode()).hexdigest(),
             "payloadIdentity": identity(directory), "physicalDevice": True, "checks": ["base-install", "all-plugin-installs", "cold-launch", "all-plugin-removals"],
             "measurements": {"base": base_measurement, "allPlugins": full_measurement},

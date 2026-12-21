@@ -117,5 +117,6 @@ jobs:
           gh release create "$tag" build/image-plugin.apk build/image-plugin.sha256 --target "$GITHUB_SHA" --title "Image companion $version" --draft
           mkdir "$RUNNER_TEMP/verify-image"
           gh release download "$tag" --dir "$RUNNER_TEMP/verify-image"
+          cmp build/image-plugin.sha256 "$RUNNER_TEMP/verify-image/image-plugin.sha256"
           (cd "$RUNNER_TEMP/verify-image" && sha256sum --check --strict image-plugin.sha256)
-          gh release edit "$tag" --draft=false
+          gh release edit "$tag" --draft=false --latest=false

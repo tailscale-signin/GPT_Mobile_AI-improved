@@ -7,6 +7,7 @@ from zipfile import ZipFile
 
 import benchmark
 import build
+import device_smoke
 import release_catalog
 
 
@@ -70,6 +71,17 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(benchmark.storage_report(path, "one")["privateBytes"], 1)
             with self.assertRaises(ValueError):
                 benchmark.storage_report(path, "two")
+
+
+    def test_stable_cold_launch_requires_the_same_process_after_startup(self):
+        replies = ["app/.Main", "Status: ok\nLaunchState: COLD", "123", "123"]
+        with patch.object(device_smoke, "adb", side_effect=replies) as adb, patch.object(device_smoke.time, "sleep"):
+            device_smoke.require_stable_launch("app")
+            self.assertEqual(adb.call_count, 4)
+        replies[-1] = "456"
+        with patch.object(device_smoke, "adb", side_effect=replies), patch.object(device_smoke.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "did not survive"):
+                device_smoke.require_stable_launch("app")
 
 
 if __name__ == "__main__":

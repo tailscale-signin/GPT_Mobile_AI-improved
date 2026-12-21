@@ -9,6 +9,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.chungjungsoo.gptmobile.CompanionInstaller
+import dev.chungjungsoo.gptmobile.CompanionUpdates
 import dev.chungjungsoo.gptmobile.PluginDownloads
 import dev.chungjungsoo.gptmobile.PluginInstaller
 import dev.chungjungsoo.gptmobile.PluginStorageReport
@@ -32,7 +34,6 @@ import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.studio.Artwork
 import dev.chungjungsoo.gptmobile.studio.ImageCompanion
 import dev.chungjungsoo.gptmobile.util.DocumentExtraction
-import dev.melo.gptmobile.plugin.PluginProtocol
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ internal fun RuntimeMarketplace() {
     var status by rememberSaveable { mutableStateOf("") }
     var active by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var companionDownload by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -70,6 +72,27 @@ internal fun RuntimeMarketplace() {
                 .associateWith { PluginDownloads.cachedBytes(context, it) }
         }
     }
+    val isModular = RuntimePlugin.modular
+    val companion = remember(refresh, isModular) {
+        if (isModular) runCatching { ImageCompanion.endpoint(context) }.getOrNull() else null
+    }
+    val documentVersion = remember(refresh, isModular) {
+        if (isModular) DocumentExtraction.companionVersion(context) else null
+    }
+    val installedVersions = mapOf(CompanionUpdates.Kind.IMAGE to companion?.version, CompanionUpdates.Kind.DOCUMENT to documentVersion)
+    var companionReleases by remember { mutableStateOf<Map<CompanionUpdates.Kind, CompanionUpdates.Release>>(emptyMap()) }
+    LaunchedEffect(refresh, isModular, installedVersions) {
+        companionReleases = emptyMap()
+        if (isModular) {
+            companionReleases = try {
+                withContext(Dispatchers.IO) { CompanionUpdates.latest(installedVersions) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
+    }
     val busy = active != null
     val install = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
         if (files.isNotEmpty()) {
@@ -87,12 +110,13 @@ internal fun RuntimeMarketplace() {
             }
         }
     }
-    var companionPackage by rememberSaveable { mutableStateOf(PluginProtocol.IMAGE_PACKAGE) }
+    var companionKind by rememberSaveable { mutableStateOf(CompanionUpdates.Kind.IMAGE) }
     val installCompanion = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             active = scope.launch {
                 try {
-                    withContext(Dispatchers.IO) { CompanionInstaller.install(context, uri, companionPackage) }
+                    val kind = companionKind
+                    withContext(Dispatchers.IO) { CompanionInstaller.install(context, uri, kind) }
                     status = "Confirm the companion installation on Android"
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -185,6 +209,53 @@ internal fun RuntimeMarketplace() {
         }
     }
 
+    fun updateCompanion(release: CompanionUpdates.Release) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            context.startActivity(PluginInstaller.permissionIntent(context))
+            status = "Allow installation for this app, then try again."
+        } else {
+            active = scope.launch {
+                try {
+                    companionDownload = true
+                    status = "Downloading ${release.kind.title.lowercase()} companion"
+                    val proposed = withContext(Dispatchers.IO) {
+                        CompanionUpdates.install(context, release) { received, total ->
+                            progress = received to total
+                        }
+                    }
+                    status = if (proposed) "Confirm the companion installation on Android" else "Companion is up to date"
+                } catch (cancelled: CancellationException) {
+                    status = "Companion download cancelled"
+                    throw cancelled
+                } catch (failure: Exception) {
+                    status = failure.message ?: "Companion download failed"
+                } finally {
+                    companionDownload = false
+                    progress = null
+                    active = null
+                }
+            }
+        }
+    }
+
+    val companionPreferences = remember(context) { context.getSharedPreferences("runtime-companion-updates", 0) }
+    var automaticCompanionUpdates by remember(companionPreferences) {
+        mutableStateOf(companionPreferences.getBoolean("automatic", false))
+    }
+    var automaticOfferStarted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(automaticCompanionUpdates, companionReleases, installedVersions, busy) {
+        if (automaticCompanionUpdates && !automaticOfferStarted && !busy && context.packageManager.canRequestPackageInstalls()) {
+            val release = companionReleases.values.firstOrNull {
+                installedVersions[it.kind] != null && companionPreferences.getString(it.kind.slug, null) != it.version
+            }
+            if (release != null) {
+                automaticOfferStarted = true
+                companionPreferences.edit().putString(release.kind.slug, release.version).apply()
+                updateCompanion(release)
+            }
+        }
+    }
+
     Column {
         Text("Runtime plugins", style = MaterialTheme.typography.titleLarge)
         Text("Install optional components for this app version. Downloads are verified before Android installs them.")
@@ -228,7 +299,7 @@ internal fun RuntimeMarketplace() {
         progress?.let { (received, total) ->
             LinearProgressIndicator(progress = { (received.toDouble() / total).toFloat().coerceIn(0f, 1f) })
             Text("${sizeLabel(received)} / ${sizeLabel(total)}")
-            TextButton(onClick = { active?.cancel() }) { Text("Pause download") }
+            TextButton(onClick = { active?.cancel() }) { Text(if (companionDownload) "Cancel download" else "Pause download") }
         }
         Button(enabled = RuntimePlugin.modular && !busy, onClick = {
             if (context.packageManager.canRequestPackageInstalls()) {
@@ -241,22 +312,37 @@ internal fun RuntimeMarketplace() {
         TextButton(enabled = !busy, onClick = { exportStorage.launch("modular-storage.json") }) { Text("Export storage report") }
         Text(status)
         if (RuntimePlugin.modular) {
-            val companion = runCatching { ImageCompanion.endpoint(context) }.getOrNull()
-            val documents = remember(refresh) { DocumentExtraction.companionVersion(context) }
-            listOf(
-                Triple("Image", PluginProtocol.IMAGE_PACKAGE, companion?.version),
-                Triple("Document", PluginProtocol.DOCUMENT_PACKAGE, documents)
-            ).forEach { (name, packageName, version) ->
-                Text(version?.let { "$name companion · $it" } ?: "$name companion unavailable")
+            if (installedVersions.values.any { it != null }) {
+                Row {
+                    Switch(
+                        checked = automaticCompanionUpdates,
+                        onCheckedChange = { enabled ->
+                            companionPreferences.edit().putBoolean("automatic", enabled)
+                                .remove(CompanionUpdates.Kind.IMAGE.slug).remove(CompanionUpdates.Kind.DOCUMENT.slug).apply()
+                            automaticOfferStarted = false
+                            automaticCompanionUpdates = enabled
+                        },
+                        enabled = !busy
+                    )
+                    Text("Prepare updates automatically in Marketplace")
+                }
+            }
+            installedVersions.forEach { (kind, version) ->
+                Text(version?.let { "${kind.title} companion · $it" } ?: "${kind.title} companion unavailable")
+                companionReleases[kind]?.let { release ->
+                    TextButton(enabled = !busy, onClick = { updateCompanion(release) }) {
+                        Text(if (version == null) "Download ${kind.title.lowercase()} companion ${release.version}" else "Update to ${release.version}")
+                    }
+                }
                 TextButton(enabled = !busy, onClick = {
                     if (context.packageManager.canRequestPackageInstalls()) {
-                        companionPackage = packageName
+                        companionKind = kind
                         installCompanion.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
                     } else {
                         context.startActivity(PluginInstaller.permissionIntent(context))
                         status = "Allow installation for this app, then try again."
                     }
-                }) { Text("Install or update ${name.lowercase()} companion from file") }
+                }) { Text("Install or update ${kind.title.lowercase()} companion from file") }
             }
             if (companion != null || RuntimePlugin.IMAGES.available) ImageStudioPanel()
         }

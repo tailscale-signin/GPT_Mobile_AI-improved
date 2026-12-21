@@ -11,9 +11,9 @@ import org.json.JSONObject
 
 /** Downloads only release assets for the installed app version. APK signatures are checked at install. */
 internal object PluginDownloads {
-    private const val MAX_BYTES = 2L * 1024 * 1024 * 1024
+    internal const val MAX_BYTES = 2L * 1024 * 1024 * 1024
     private val modules = setOf("compute", "speech", "local", "images", "voice", "memory", "documents", "maps")
-    private val hosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+    private val hosts = setOf("github.com", "api.github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
 
     data class Asset(val module: String, val bytes: Long, val sha256: String)
 
@@ -22,7 +22,7 @@ internal object PluginDownloads {
         return File(context.noBackupFilesDir, "plugin-downloads/$module")
     }
 
-    private fun connection(url: URL, offset: Long = 0): HttpURLConnection {
+    internal fun connection(url: URL, offset: Long = 0): HttpURLConnection {
         var next = url
         repeat(6) {
             require(next.protocol == "https" && next.host in hosts && next.userInfo == null && next.port in setOf(-1, 443))
@@ -85,7 +85,7 @@ internal object PluginDownloads {
         }
     }
 
-    private fun digest(file: File): String {
+    internal fun digest(file: File): String {
         val hash = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(65536)

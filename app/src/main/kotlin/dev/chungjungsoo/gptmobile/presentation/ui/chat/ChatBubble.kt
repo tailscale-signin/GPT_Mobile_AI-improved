@@ -476,7 +476,9 @@ fun OpponentChatBubble(
         },
         sources = if (!isLoading && showSourceBar && !statusOnly) {
             @Composable { ChatResponseSources(answer = text, events = sourceToolEvents, contentIdentity = contentIdentity, isLoading = false) }
-        } else null
+        } else {
+            null
+        }
     ) {
         Column(modifier = modifier.semantics { stateDescription = senderLabel }) {
             AnimatedVisibility(

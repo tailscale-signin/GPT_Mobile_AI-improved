@@ -129,8 +129,13 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
     LaunchedEffect(incident, autoRoute, routes, showPrompts, debugEnabled, saving) {
         val snapshot = incident
         val destination = autoRoute
-        if (debugEnabled && showPrompts && !saving && snapshot != null && destination != null &&
-            destination in routes && attemptedReport != snapshot.report.reportId
+        if (debugEnabled &&
+            showPrompts &&
+            !saving &&
+            snapshot != null &&
+            destination != null &&
+            destination in routes &&
+            attemptedReport != snapshot.report.reportId
         ) {
             attemptedReport = snapshot.report.reportId
             viewModel.submitAutomatically(snapshot, destination)

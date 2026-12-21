@@ -69,8 +69,11 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
         }
         mutableAutoRoute.value = approved
         preferences.edit().apply {
-            if (approved == null) remove("automatic_report_route")
-            else putString("automatic_report_route", IssueReport.json.encodeToString(IssueReportRoute.serializer(), approved))
+            if (approved == null) {
+                remove("automatic_report_route")
+            } else {
+                putString("automatic_report_route", IssueReport.json.encodeToString(IssueReportRoute.serializer(), approved))
+            }
         }.apply()
     }
 

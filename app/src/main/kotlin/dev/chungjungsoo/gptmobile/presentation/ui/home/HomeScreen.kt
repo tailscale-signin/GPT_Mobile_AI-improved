@@ -714,6 +714,7 @@ fun HomeScreen(
                     HomeTab.FAVORITES -> {
                         FavoritesList(
                             favorites = favoriteMessages,
+                            loadPreview = homeViewModel::loadFavoritePreview,
                             favoriteGroups = favoriteGroups,
                             selectedGroup = selectedFavoriteGroup,
                             messageGroups = messageGroups,
@@ -1427,8 +1428,9 @@ private fun ConversationModeSymbol(
 }
 
 @Composable
-fun FavoritesList(
+internal fun FavoritesList(
     favorites: List<MessageV2>,
+    loadPreview: suspend (MessageV2) -> FavoritePreview?,
     favoriteGroups: List<String>,
     selectedGroup: String,
     messageGroups: Map<Int, String>,
@@ -1546,7 +1548,7 @@ fun FavoritesList(
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            FavoriteHighlightedPreview(message)
+                            FavoriteCardPreview(message, loadPreview)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { onToggleFavorite(message) }) {
                                     Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = MaterialTheme.colorScheme.primary)

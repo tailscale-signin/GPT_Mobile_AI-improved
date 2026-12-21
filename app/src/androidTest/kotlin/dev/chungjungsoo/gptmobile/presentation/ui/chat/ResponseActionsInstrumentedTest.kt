@@ -22,6 +22,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteCardPreview
+import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoritePreview
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +35,19 @@ class ResponseActionsInstrumentedTest {
     private val identity = mutableStateOf("revision 1")
     private var nestedClicks = 0
     private var actionClicks = 0
+
+    @Test fun favoritePreviewRendersTheOriginalResponseInsteadOfTheSearchSnippet() {
+        val original = "Full response " + "word ".repeat(60) + "highlighted ending"
+        val snippet = MessageV2(id = 42, chatId = 7, platformType = "profile", content = original.take(240))
+        compose.setContent {
+            MaterialTheme {
+                FavoriteCardPreview(snippet) {
+                    FavoritePreview(snippet.copy(content = original), persistHighlights = false)
+                }
+            }
+        }
+        compose.onNodeWithText(original, substring = true).assertIsDisplayed()
+    }
 
     private fun showReply() {
         compose.setContent {

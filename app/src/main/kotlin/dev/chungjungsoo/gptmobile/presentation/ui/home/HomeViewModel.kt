@@ -35,11 +35,14 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class HomeTab {
     CHATS,
     FAVORITES
 }
+
+internal data class FavoritePreview(val message: MessageV2, val persistHighlights: Boolean)
 
 internal fun automaticArchiveTargets(
     chats: List<ChatRoomV2>,
@@ -78,6 +81,23 @@ class HomeViewModel @Inject constructor(
     private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null,
     gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue? = null
 ) : ViewModel() {
+    private val favoritePreviewDispatcher = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(2)
+
+    /** The search index returns snippets. Highlight offsets require the original response. */
+    internal suspend fun loadFavoritePreview(message: MessageV2): FavoritePreview? = withContext(favoritePreviewDispatcher) {
+        try {
+            chatRepository.completionMessage(message.chatId, message.id)
+                ?.takeIf { it.id == message.id && it.chatId == message.chatId }
+                ?.let { full ->
+                    FavoritePreview(full, chatRepository.conversationPrivacyLocked(full.chatId) == false)
+                }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private val gatewayModelSelection = GatewayModelSelectionController(gatewayPreparation, viewModelScope)
     val gatewayModelPreparation = gatewayModelSelection.states
 

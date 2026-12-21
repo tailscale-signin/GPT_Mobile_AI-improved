@@ -86,6 +86,7 @@ internal fun ResponseActionHost(
     actions: List<BubbleAction>,
     persistentChatId: Int?,
     allowHighlight: Boolean,
+    readOnlyHighlights: Boolean = false,
     startHighlight: Boolean = false,
     pinnedTools: (@Composable () -> Unit)? = null,
     timestamp: String = "",
@@ -166,6 +167,7 @@ internal fun ResponseActionHost(
     }
     val visible = revealed || reading.alwaysShowActions || pinnedTools != null
     val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
+    val highlightAction = allowHighlight && !readOnlyHighlights
     val tap = if (pinnedTools != null || reading.alwaysShowActions || !enabled || highlights.editing) {
         Modifier
     } else {
@@ -203,7 +205,7 @@ internal fun ResponseActionHost(
             }
         }
         androidx.compose.animation.AnimatedVisibility(
-            visible = visible && (timestamp.isNotBlank() || enabled || allowHighlight || pinnedTools != null),
+            visible = visible && (timestamp.isNotBlank() || enabled || highlightAction || pinnedTools != null),
             enter = fadeIn(tween(motion)) + slideInVertically(tween(motion)) { -it / 4 },
             exit = fadeOut(tween(motion)) + slideOutVertically(tween(motion)) { -it / 4 }
         ) {
@@ -241,7 +243,7 @@ internal fun ResponseActionHost(
                                         action.invoke()
                                     }) { Icon(action.icon, action.label, tint = actionTint) }
                                 }
-                                if (allowHighlight) {
+                                if (highlightAction) {
                                     IconButton(onClick = { highlights.editing = true }, enabled = visible && (persistentChatId == null || highlights.store != null)) {
                                         Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = actionTint)
                                     }

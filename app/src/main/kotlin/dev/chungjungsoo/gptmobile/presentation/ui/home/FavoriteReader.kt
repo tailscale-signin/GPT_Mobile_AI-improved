@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,14 +147,29 @@ internal fun FavoriteReader(message: MessageV2, persistent: Boolean, tools: List
 }
 
 @Composable
-internal fun FavoriteHighlightedPreview(message: MessageV2) {
+internal fun FavoriteCardPreview(message: MessageV2, load: suspend (MessageV2) -> FavoritePreview?) {
+    var preview by remember(message.chatId, message.id, message.content) { mutableStateOf<FavoritePreview?>(null) }
+    LaunchedEffect(message.chatId, message.id, message.content) {
+        preview = load(message)
+    }
+    val full = preview
+    if (full == null) {
+        Text(favoritePlainText(message.content), style = MaterialTheme.typography.bodyMedium)
+    } else {
+        FavoriteHighlightedPreview(full.message, full.persistHighlights)
+    }
+}
+
+@Composable
+private fun FavoriteHighlightedPreview(message: MessageV2, persistHighlights: Boolean) {
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
     val identity = "${message.id}:${message.platformType.orEmpty()}:${message.effectiveRunId().orEmpty()}:${message.activeRevisionIndex}:"
     ResponseActionHost(
         identity = identity,
         actions = emptyList(),
-        persistentChatId = message.chatId.takeIf { it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
-        allowHighlight = true
+        persistentChatId = message.chatId.takeIf { persistHighlights && it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
+        allowHighlight = true,
+        readOnlyHighlights = true
     ) {
         Column(Modifier.fillMaxWidth().heightIn(max = 140.dp).clipToBounds()) {
             AssistantChronologicalContent(

@@ -71,7 +71,7 @@ internal fun RuntimeMarketplace() {
         RuntimePlugin.entries.forEach { plugin ->
             Text(plugin.title + if (plugin.available) " · Installed" else " · Optional (${plugin.id})")
         }
-        Button(onClick = {
+        Button(enabled = RuntimePlugin.modular, onClick = {
             if (context.packageManager.canRequestPackageInstalls()) {
                 install.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
             } else {

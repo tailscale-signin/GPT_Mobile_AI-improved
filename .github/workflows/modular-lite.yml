@@ -1,6 +1,13 @@
 name: Modular Lite qualification
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/windows-native-benchmark-kit
+    paths:
+      - 'scripts/modular/**'
+      - 'app/**'
+      - '.github/workflows/modular-lite.yml'
   pull_request:
     paths:
       - 'scripts/modular/**'

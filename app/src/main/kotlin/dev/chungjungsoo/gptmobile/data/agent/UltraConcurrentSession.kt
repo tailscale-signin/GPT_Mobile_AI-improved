@@ -17,6 +17,7 @@ internal class UltraConcurrentSession(
     private val openAdvisor: suspend (UltraAdvisoryTeam.Role, Int) -> AgentProviderSession,
     private val continueWith: suspend (String) -> AgentProviderSession,
     private val report: (UltraAdvisoryTeam.Role, String, Int?, Int?, Long) -> Unit = { _, _, _, _, _ -> },
+    private val onBriefReady: (String) -> Unit = {},
     private val onBriefUsed: (Int) -> Unit = {}
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
@@ -69,6 +70,7 @@ internal class UltraConcurrentSession(
                 val settled = withTimeoutOrNull(1_500L) { advisors.forEach { it.await() }; true } ?: false
                 if (!settled) advisors.forEach { it.cancel() }
                 brief = UltraAdvisoryTeam.synthesis(UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } })
+                onBriefReady(brief)
                 send(terminal ?: ProviderEvent.Failed("The primary response stream ended without a terminal receipt. Available text is retained.", errorCode = "STREAM_INTERRUPTED"))
             }
         }

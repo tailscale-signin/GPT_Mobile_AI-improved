@@ -19,6 +19,7 @@ class UltraConcurrentSessionTest {
         val started = CompletableDeferred<Unit>()
         var advisors = 0
         var brief = ""
+        var readyBrief = ""
         val primary = session {
             emit(ProviderEvent.TextDelta("first"))
             started.await()
@@ -31,13 +32,14 @@ class UltraConcurrentSessionTest {
         }, { instruction ->
             brief = instruction
             session { emit(ProviderEvent.TextDelta("next")); emit(ProviderEvent.Completed) }
-        })
+        }, onBriefReady = { readyBrief = it })
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals(ProviderEvent.Completed, events.last())
         assertTrue(events.first() is ProviderEvent.TextDelta)
         wrapped.streamRound(emptyList(), emptyList()).collect {}
         assertTrue(brief.contains("APPROACH"))
         assertTrue(brief.contains("CHALLENGE"))
+        assertEquals(brief, readyBrief)
         assertEquals(2, advisors)
     }
 

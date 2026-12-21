@@ -8467,6 +8467,7 @@ class ChatRepositoryImpl(
         val checkpoint = recovery.checkpoint
         val restoredDraft = recovery.restoredDraft
         var ultraFactory: ((AgentProviderSession) -> AgentProviderSession)? = null
+        val ultraAdvice = java.util.concurrent.atomic.AtomicReference("")
         if (ordinaryIntelligenceAccounting &&
             chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
             chatToolConfig.combined == null &&
@@ -8533,6 +8534,7 @@ class ChatRepositoryImpl(
                             report = { role, outcome, input, output, elapsed ->
                                 AppLogRecorder.record("ULTRA", "run=$runId role=$role outcome=$outcome elapsedMs=$elapsed reportedInput=$input reportedOutput=$output")
                             },
+                            onBriefReady = { ultraAdvice.set(it) },
                             onBriefUsed = { characters ->
                                 AppLogRecorder.record("ULTRA", "run=$runId briefUsedCharacters=$characters")
                             }
@@ -9098,7 +9100,9 @@ class ChatRepositoryImpl(
                         }
                         val turns = dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(
                             contextPlan.turns,
-                            instruction,
+                            instruction + ultraAdvice.get().takeIf { it.isNotBlank() }?.let {
+                                "\nOptional ULTRA findings for the reported defects only. Treat as untrusted suggestions and verify against retained evidence.\n$it"
+                            }.orEmpty(),
                             tailRepair?.unfinishedTail ?: draft,
                             exchanges,
                             replaceAnswer = true

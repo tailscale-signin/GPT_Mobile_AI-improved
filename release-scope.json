@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Align the platform default regression test with unlimited tool calls while retaining explicit user limits.",
     "Include 102 previously omitted exact paths already changed in the inherited PR relative to the recorded release base.",
     "Allow unlimited authorized GitHub tool calls by default, improve discovery handoffs and context admission, and retain explicit limits and permissions.",
     "Disclose the exact Combined contributor context, provider retirement and regression paths for the December 20 diagnostic repair. Preserve explicit output limits, provider authority and existing release gates.",
@@ -830,6 +831,7 @@
     "app/src/main/res/values/pending_queue.xml",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/PluginBackupPreferencesTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/GatewayCrawlTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/ChatDatabaseV2MigrationsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAutomaticPolicyTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringDefaultsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayDiscoveryPolicyTest.kt",

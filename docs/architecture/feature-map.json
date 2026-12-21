@@ -570,7 +570,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRecords.kt":"d321192b8a1709cf77ebb4f10f6a3eea1f8554e5",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt":"a66062b9861950cac5bcb85eabacb705b3791328",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/FeaturePreparation.kt":"d10915cfa3d7cceaa8c6ea41142c740dd6693992",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileApp.kt":"8c6deb78d1fe10d74dd34292784b940d60197528",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileApp.kt":"a2ce5f96b14c0af255ce28a187d35116650aad48",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/StartupRecoveryGate.kt":"793e7e965805e6570a4d1a1e01147b02d725515c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GlassBackdrop.kt":"da0202432a866b9fbb2a0cbfb13e1eda4ddc1b88",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt":"93152d672b1ad34f8bdac332e480f283bebd8de2",

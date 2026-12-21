@@ -8,11 +8,16 @@ on:
     paths:
       - 'scripts/modular/**'
       - 'app/**'
+      - 'plugin-api/**'
+      - 'image-plugin/**'
       - '.github/workflows/modular-lite.yml'
   pull_request:
     paths:
       - 'scripts/modular/**'
       - 'app/modular.pro'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/**'
+      - 'plugin-api/**'
+      - 'image-plugin/**'
       - 'app/build.gradle.kts'
       - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/RuntimePlugin.kt'
       - '.github/workflows/modular-lite.yml'

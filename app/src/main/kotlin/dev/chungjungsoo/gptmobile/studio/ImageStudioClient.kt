@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import dev.melo.gptmobile.plugin.PluginProtocol
 import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.resume
@@ -61,14 +62,28 @@ internal object ImageStudioClient {
                     image.recycle()
                 }
             }
-            withTimeout(20 * 60 * 1000L) { runWorker(context.applicationContext, id) }
+            val endpoint = ImageCompanion.endpoint(context)
+            withTimeout(20 * 60 * 1000L) {
+                runWorker(context.applicationContext, id, directory, checkNotNull(ImageStudioModels.model(context)), prompt, negative, steps, seed, strength, endpoint)
+            }
             checkNotNull(BitmapFactory.decodeFile(java.io.File(directory, "output.png").absolutePath)) { "No image returned" }
         } finally {
             directory.deleteRecursively()
         }
     }
 
-    private suspend fun runWorker(context: Context, id: String) = withContext(Dispatchers.Main.immediate) {
+    private suspend fun runWorker(
+        context: Context,
+        id: String,
+        directory: java.io.File,
+        model: java.io.File,
+        prompt: String,
+        negative: String,
+        steps: Int,
+        seed: Long,
+        strength: Float,
+        endpoint: ImageCompanion.Endpoint?
+    ) = withContext(Dispatchers.Main.immediate) {
         var connection: ServiceConnection? = null
         var bound = false
         try {
@@ -76,7 +91,7 @@ internal object ImageStudioClient {
                 var remote: Messenger? = null
                 val replies = Messenger(object : Handler(Looper.getMainLooper()) {
                     override fun handleMessage(message: Message) {
-                        if (!continuation.isActive) return
+                        if (!continuation.isActive || message.sendingUid != (endpoint?.uid ?: android.os.Process.myUid())) return
                         if (message.what == ImageStudioService.DONE) {
                             continuation.resume(Unit)
                         } else {
@@ -88,15 +103,29 @@ internal object ImageStudioClient {
                     override fun onServiceConnected(name: ComponentName, service: IBinder) {
                         if (!continuation.isActive) return
                         remote = Messenger(service)
-                        val request = Message.obtain(null, ImageStudioService.RUN).apply {
-                            data = Bundle().apply {
-                                putString("id", id)
-                                putInt("protocol", ImageStudioService.PROTOCOL)
-                            }
-                            replyTo = replies
-                        }
                         try {
-                            remote?.send(request)
+                            val request = if (endpoint != null) {
+                                ImageCompanion.request(id, directory, model, prompt, negative, steps, seed, strength, replies)
+                            } else {
+                                Message.obtain(null, ImageStudioService.RUN).apply {
+                                    data = Bundle().apply {
+                                        putString("id", id)
+                                        putInt("protocol", ImageStudioService.PROTOCOL)
+                                    }
+                                    replyTo = replies
+                                }
+                            }
+                            try {
+                                remote.send(request)
+                            } finally {
+                                if (endpoint != null) {
+                                    // Binder has duplicated the sender's descriptors.
+                                    listOf("model", "input", "output").forEach { key ->
+                                        @Suppress("DEPRECATION")
+                                        runCatching { request.data.getParcelable<android.os.ParcelFileDescriptor>(key)?.close() }
+                                    }
+                                }
+                            }
                         } catch (failure: Exception) {
                             if (continuation.isActive) continuation.resumeWithException(failure)
                         }
@@ -111,10 +140,14 @@ internal object ImageStudioClient {
                     override fun onNullBinding(name: ComponentName) = onServiceDisconnected(name)
                 }
                 connection = listener
-                bound = context.bindService(Intent(context, ImageStudioService::class.java), listener, Context.BIND_AUTO_CREATE)
+                bound = context.bindService(
+                    endpoint?.let { Intent().setComponent(it.component) } ?: Intent(context, ImageStudioService::class.java),
+                    listener,
+                    Context.BIND_AUTO_CREATE
+                )
                 if (!bound && continuation.isActive) continuation.resumeWithException(IOException("Unable to start image worker"))
                 continuation.invokeOnCancellation {
-                    val cancel = Message.obtain(null, ImageStudioService.CANCEL).apply {
+                    val cancel = Message.obtain(null, if (endpoint != null) PluginProtocol.CANCEL else ImageStudioService.CANCEL).apply {
                         data = Bundle().apply {
                             putString("id", id)
                             putInt("protocol", ImageStudioService.PROTOCOL)

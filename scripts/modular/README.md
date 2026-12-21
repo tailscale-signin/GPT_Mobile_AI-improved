@@ -97,3 +97,21 @@ The catalog is generated after signing. Existing releases are never overwritten.
 Production promotion requires full Android and migration qualification and
 measured device performance. The standard monolithic and Play release paths
 remain available until those results support promotion.
+
+## Independently versioned Image Studio companion
+
+The optional `:image-plugin` application has its own package and version code.
+Install or update its signed APK from Marketplace using the file picker.
+The host checks the signing identity, service permission and protocol before
+binding. The companion checks the caller identity and signature. Model and
+image data are passed as file descriptors, and native inference runs in the
+companion's private process. The companion copies the model into its private
+temporary directory for each request, which requires additional free storage.
+The existing image split remains available as a fallback when no companion is
+installed. Other plugins currently use matching-version splits.
+
+The Image companion qualification workflow builds and tests the independent
+APK. A manual run on main can sign with the approved host identity and optionally
+publish a new `image-plugin-vVERSION` release. Increment the companion version
+code and name before publishing. Android installation and real inference still
+require device qualification.

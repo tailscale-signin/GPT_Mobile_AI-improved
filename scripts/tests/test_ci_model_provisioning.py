@@ -44,3 +44,11 @@ jobs:
       - run: ./gradlew :app:testDebugUnitTest
 '''
         self.assertTrue(check_text(workflow, '.github/workflows/test.yml'))
+
+    def test_standalone_companion_build_does_not_need_app_model(self):
+        setup = '      - uses: android-actions/setup-android@' + 'a' * 40 + '\n'
+        companion = '      - run: bash gradlew :image-plugin:assembleRelease\n'
+        app = '      - run: bash gradlew :app:assembleRelease\n'
+        self.assertEqual([], self.check(setup + companion))
+        self.assertTrue(self.check(setup + companion + app))
+        self.assertEqual([], self.check(setup))

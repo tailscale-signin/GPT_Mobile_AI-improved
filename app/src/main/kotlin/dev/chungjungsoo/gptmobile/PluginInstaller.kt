@@ -115,7 +115,7 @@ internal object PluginInstaller {
         }
     }
 
-    private fun commit(context: Context, session: PackageInstaller.Session, id: Int) {
+    internal fun commit(context: Context, session: PackageInstaller.Session, id: Int) {
         val intent = Intent(context, PluginInstallResultActivity::class.java)
         val callback = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
         session.commit(callback.intentSender)

@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,11 +21,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.chungjungsoo.gptmobile.CompanionInstaller
 import dev.chungjungsoo.gptmobile.PluginDownloads
 import dev.chungjungsoo.gptmobile.PluginInstaller
 import dev.chungjungsoo.gptmobile.PluginStorageReport
 import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.studio.Artwork
+import dev.chungjungsoo.gptmobile.studio.ImageCompanion
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +49,14 @@ internal fun RuntimeMarketplace() {
     var active by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val installedSizes = remember(refresh) {
         val info = context.applicationInfo
         info.splitNames.orEmpty().zip(info.splitSourceDirs.orEmpty()).associate { (name, path) -> name to File(path).length() }
@@ -67,6 +81,23 @@ internal fun RuntimeMarketplace() {
                     status = "Installation failed. Check the release version and signing key."
                 } finally {
                     active = null
+                }
+            }
+        }
+    }
+    val installCompanion = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            active = scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { CompanionInstaller.installImage(context, uri) }
+                    status = "Confirm the companion installation on Android"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    status = failure.message ?: "Companion installation failed"
+                } finally {
+                    active = null
+                    refresh++
                 }
             }
         }
@@ -206,8 +237,18 @@ internal fun RuntimeMarketplace() {
         }) { Text("Install from files") }
         TextButton(enabled = !busy, onClick = { exportStorage.launch("modular-storage.json") }) { Text("Export storage report") }
         Text(status)
-        if (RuntimePlugin.modular && RuntimePlugin.IMAGES.available) {
-            ImageStudioPanel()
+        if (RuntimePlugin.modular) {
+            val companion = runCatching { ImageCompanion.endpoint(context) }.getOrNull()
+            Text(companion?.let { "Image companion · ${it.version}" } ?: "Image companion not installed or incompatible")
+            TextButton(enabled = !busy, onClick = {
+                if (context.packageManager.canRequestPackageInstalls()) {
+                    installCompanion.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+                } else {
+                    context.startActivity(PluginInstaller.permissionIntent(context))
+                    status = "Allow installation for this app, then try again."
+                }
+            }) { Text("Install or update image companion from file") }
+            if (companion != null || RuntimePlugin.IMAGES.available) ImageStudioPanel()
         }
         if (RuntimePlugin.IMAGES.available) {
             OutlinedTextField(seed, { seed = it.take(128) }, label = { Text("Landscape seed") })

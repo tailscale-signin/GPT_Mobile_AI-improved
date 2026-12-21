@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.studio
 
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -14,11 +13,6 @@ import android.os.Process
 import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONObject
-
-internal fun imageJobDirectory(context: Context, id: String): File {
-    require(id.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
-    return File(context.noBackupFilesDir, "image-studio/jobs/$id")
-}
 
 /** Native failures are confined to this non-exported process. */
 class ImageStudioService : Service() {

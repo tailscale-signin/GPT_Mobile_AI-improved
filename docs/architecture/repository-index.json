@@ -1585,6 +1585,23 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/audit/GitHubPrivacyAuditTransportTest.kt"
       ]
     },
+    "modular_plugins": {
+      "roots": [
+        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin",
+        "image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio"
+      ],
+      "entry_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/Artwork.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageCompanion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageJobs.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageStudioClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageStudioModels.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageStudioService.kt",
+        "image-plugin/src/main/kotlin/dev/melo/gptmobile/imageplugin/ImagePluginService.kt",
+        "plugin-api/src/main/kotlin/dev/melo/gptmobile/plugin/PluginProtocol.kt"
+      ]
+    },
     "workflows": {
       "roots": [
         ".github/workflows"
@@ -1611,6 +1628,7 @@
         ".github/workflows/geniex-preview.yml",
         ".github/workflows/gguf-native-smoke.yml",
         ".github/workflows/github-build-downloads.yml",
+        ".github/workflows/image-companion.yml",
         ".github/workflows/integration-test.yml",
         ".github/workflows/ktlint.yml",
         ".github/workflows/marketplace-contracts.yml",

@@ -2,7 +2,7 @@
 
 ## December 21 · Modular Lite candidate
 
-Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Android splits require a matching base version and signer; independent package versioning is unavailable. The signed modular workflow requires a matching physical smoke receipt.
+Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio has an independent companion package; other plugins require matching-version splits. The signed modular workflow requires a matching physical smoke receipt.
 
 ## December 20 · Historical scan findings
 

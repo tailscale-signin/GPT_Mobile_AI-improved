@@ -51,8 +51,14 @@ def check_text(text, path):
             manual_android = 'uses: android-actions/setup-android@' in job or 'android-device]' in job
             if manual_android:
                 provision = job.find('python3 scripts/provision_memory_model.py')
-                build = re.search(r'(?m)^\s*(?:-\s*)?(?:run:\s*)?(?:\./gradlew\b|bash scripts/(?:run_gradle|validate)|python3 scripts/build_metrics)', job)
-                if provision < 0 or (build and provision > build.start()):
+                build = re.search(r'(?m)^\s*(?:-\s*)?(?:run:\s*)?(?:\./gradlew\b|bash gradlew\b|bash scripts/(?:run_gradle|validate)|python3 scripts/build_metrics)', job)
+                # The standalone image companion does not consume the app's memory model.
+                gradle_lines = [line.strip() for line in job.splitlines() if 'gradlew' in line]
+                companion_only = bool(gradle_lines) and all(
+                    re.fullmatch(r'-?\s*run:\s*bash gradlew :image-plugin:(?:testReleaseUnitTest|assembleRelease)', line)
+                    for line in gradle_lines
+                )
+                if build and not companion_only and (provision < 0 or provision > build.start()):
                     errors.append(f'{path}: Android jobs must provision the verified memory model before Gradle')
     return errors
 

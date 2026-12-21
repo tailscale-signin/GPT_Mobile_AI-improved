@@ -37,7 +37,10 @@
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <uses-permission android:name="dev.melo.gptmobile.imageplugin.BIND" />
+
     <queries>
+        <package android:name="dev.melo.gptmobile.imageplugin" />
         <package android:name="com.google.android.apps.healthdata" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>

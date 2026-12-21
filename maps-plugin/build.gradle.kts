@@ -21,15 +21,18 @@ android {
 }
 
 dependencies {
-    implementation(libs.maplibre)
+    implementation(libs.maplibre) {
+        // MapView is used directly. The SDK's optional Fragment wrappers are unused.
+        exclude(group = "androidx.fragment", module = "fragment")
+    }
+    implementation(libs.androidx.core.ktx)
     constraints {
         implementation(libs.androidx.annotation)
-        implementation(libs.androidx.activity.base)
-        implementation(libs.androidx.core.ktx)
-        implementation(libs.androidx.lifecycle.runtime.ktx)
         implementation(libs.gson)
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.okhttp)
+        implementation(libs.okio)
+        implementation(libs.kotlinx.serialization.core)
     }
     testImplementation(libs.junit)
 }

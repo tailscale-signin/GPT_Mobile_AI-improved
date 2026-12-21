@@ -83,8 +83,9 @@ mediapipe-text = { group = "com.google.mediapipe", name = "tasks-text", version.
 mediapipe-audio = { group = "com.google.mediapipe", name = "tasks-audio", version.ref = "mediapipeAudio" }
 material-views = { group = "com.google.android.material", name = "material", version.ref = "materialViews" }
 androidx-annotation = { module = "androidx.annotation:annotation", version = "1.10.0" }
-androidx-activity-base = { module = "androidx.activity:activity", version.ref = "activityCompose" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version = "5.5.0" }
+okio = { module = "com.squareup.okio:okio", version = "3.18.2" }
+kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 maplibre = { group = "org.maplibre.gl", name = "android-sdk-opengl", version.ref = "maplibre" }
 pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }

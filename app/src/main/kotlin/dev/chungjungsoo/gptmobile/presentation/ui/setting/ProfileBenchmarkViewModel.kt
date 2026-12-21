@@ -926,7 +926,7 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 cases,
                 System.currentTimeMillis(),
                 id = comparisonId,
-                startAt = previous % dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.size,
+                startAt = previous % dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.standardLevels.size,
                 reasoningSelection = selection,
                 repeatCorpora = corpora
             )

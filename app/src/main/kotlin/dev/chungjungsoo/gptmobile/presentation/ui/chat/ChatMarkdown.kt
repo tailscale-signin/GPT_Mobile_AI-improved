@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikepenz.markdown.annotator.annotatorSettings
 import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
@@ -83,6 +86,7 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
 import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.ui.component.SandboxedArtifactView
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.BoldHighlight
@@ -199,8 +203,13 @@ fun ChatMarkdown(
     val visible = content
     ResponseDocument(contentIdentity) {
         GitHubLineDocument(contentIdentity, visible) {
-            AdaptiveAnswerTypography(visible, adaptiveAnswerLength) {
-                ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = modifier, minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
+            val reading = LocalReadingComfort.current
+            val readingWidth = if (reading.limitLineWidth) Modifier.widthIn(max = 720.dp) else Modifier
+            val wasComplete = remember(contentIdentity) { !streaming }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                AdaptiveAnswerTypography(visible, adaptiveAnswerLength.takeIf { wasComplete && !streaming }) {
+                    ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
+                }
             }
         }
     }
@@ -1199,8 +1208,13 @@ private fun createDisplayMathPlaceholder(
 @Composable
 private fun answerBodyStyle(): TextStyle {
     val base = MaterialTheme.typography.bodyMedium
+    val reading = LocalReadingComfort.current
     val scale = LocalAnswerTextScale.current
-    return remember(base, scale) { base.copy(fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale) }
+    return base.copy(
+        fontSize = reading.size.bodySp.sp * scale,
+        lineHeight = (reading.size.lineSp + reading.lineHeightAdjustment.coerceIn(-2, 8)).sp * scale,
+        fontWeight = FontWeight.Normal
+    )
 }
 
 @Composable
@@ -1222,9 +1236,9 @@ private fun chatMarkdownTypography(proseColor: Color? = null, linkColor: Color? 
         )
     }
     val resolved = markdownTypography(
-        h1 = typography.headlineMedium.copy(color = proseColor ?: Color.Unspecified),
-        h2 = typography.headlineSmall.copy(color = proseColor ?: Color.Unspecified),
-        h3 = typography.titleLarge.copy(color = proseColor ?: Color.Unspecified),
+        h1 = typography.headlineMedium.copy(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, color = proseColor ?: Color.Unspecified),
+        h2 = typography.headlineSmall.copy(fontSize = 21.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, color = proseColor ?: Color.Unspecified),
+        h3 = typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = proseColor ?: Color.Unspecified),
         h4 = typography.titleMedium.copy(color = proseColor ?: Color.Unspecified),
         h5 = typography.titleSmall.copy(color = proseColor ?: Color.Unspecified),
         h6 = typography.labelLarge.copy(color = proseColor ?: Color.Unspecified),
@@ -1303,7 +1317,8 @@ private fun DefaultParagraph(
         if (containsImage) listOf(0 until protectedAnnotated.length) else paragraphPageRanges(protectedAnnotated)
     }
     var visiblePages by remember(node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) pages.size else 1) }
-    Column {
+    val paragraphGap = LocalReadingComfort.current.paragraphGapDp.coerceIn(0, 16).dp
+    Column(Modifier.padding(bottom = paragraphGap)) {
         pages.take(if (completeContent) pages.size else visiblePages).forEachIndexed { index, range ->
             key(index) {
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }

@@ -31,7 +31,7 @@ internal fun benchmarkEffortRepeatSeeds(comparisonId: String, repeats: Int, rota
 /** Randomized, reproducible blocks for qualification. Retain the original
  * cyclic schedule for short experiments and saved v2 batches. */
 private fun effortAt(id: String, start: Int, repeats: Int, repeat: Int, position: Int): IntelligenceEffort {
-    val levels = IntelligenceEffort.entries
+    val levels = IntelligenceEffort.standardLevels
     if (repeats <= 3) return levels[(start + repeat + position) % levels.size]
     val block = repeat / levels.size
     val shuffled = levels.sortedBy { benchmarkHash("$id:$block:${it.name}") }
@@ -88,18 +88,18 @@ internal fun benchmarkEffortFactorIdentity(trial: BenchmarkEffortTrial): String 
 /** A persisted choice cannot acquire a different permission, corpus or queue membership on resume. */
 internal fun benchmarkEffortComparisonIssue(batch: BenchmarkBatch): String? {
     val plan = batch.effortComparisonPlan ?: return if (batch.items.any { it.effortTrial?.policy == BENCHMARK_PAIRED_EFFORT_POLICY }) "Accepted effort comparison plan is missing." else null
-    if (plan.policy != BENCHMARK_PAIRED_EFFORT_POLICY || plan.corpora.size !in 1..BENCHMARK_EFFORT_MAX_REPEATS || plan.orderStart !in IntelligenceEffort.entries.indices) return "Effort comparison plan is unsupported."
+    if (plan.policy != BENCHMARK_PAIRED_EFFORT_POLICY || plan.corpora.size !in 1..BENCHMARK_EFFORT_MAX_REPEATS || plan.orderStart !in IntelligenceEffort.standardLevels.indices) return "Effort comparison plan is unsupported."
     if (plan.acceptedPreference != benchmarkEffortAcceptedPreference(plan.savedPreference, plan.reasoningSelection) || plan.acceptanceIdentity != benchmarkEffortAcceptanceIdentity(plan.savedPreference, plan.acceptedPreference, plan.reasoningSelection)) return "Effort comparison reasoning consent changed."
-    if (batch.mode != BenchmarkMode.STANDARD || batch.executionPolicy != BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 || batch.items.size != plan.corpora.size * IntelligenceEffort.entries.size) return "Effort comparison membership changed."
+    if (batch.mode != BenchmarkMode.STANDARD || batch.executionPolicy != BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1 || batch.items.size != plan.corpora.size * IntelligenceEffort.standardLevels.size) return "Effort comparison membership changed."
     if (plan.corpora.map { it.fixtureRotationSeed }.distinct().size != plan.corpora.size || plan.corpora.any { it.cases.isEmpty() || it.cases.map { test -> test.id }.distinct().size != it.cases.size } || plan.corpora.map { it.cases.size }.distinct().size != 1) return "Effort comparison repeat corpus is invalid."
     if (batch.caseManifest != plan.corpora.first().cases || batch.fixtureRotationSeed != plan.corpora.first().fixtureRotationSeed || batch.items.map { it.profile }.distinct().size != 1 || batch.items.map { it.runId }.distinct().size != batch.items.size || batch.items.any { it.runId.isBlank() }) return "Effort comparison accepted identity changed."
     val profileKeys = batch.items.map { it.effortTrial?.profileKey }.distinct()
     if (profileKeys.size != 1 || profileKeys.single().isNullOrBlank()) return "Effort comparison profile identity changed."
     val corpusDigests = plan.corpora.map { it.digest }
     batch.items.forEachIndexed { ordinal, item ->
-        val repeat = ordinal / IntelligenceEffort.entries.size
+        val repeat = ordinal / IntelligenceEffort.standardLevels.size
         val corpus = plan.corpora[repeat]
-        val effort = effortAt(batch.id, plan.orderStart, plan.corpora.size, repeat, ordinal % IntelligenceEffort.entries.size)
+        val effort = effortAt(batch.id, plan.orderStart, plan.corpora.size, repeat, ordinal % IntelligenceEffort.standardLevels.size)
         val trial = item.effortTrial ?: return "Effort comparison trial is missing."
         if (item.ordinal != ordinal || trial.comparisonId != batch.id || trial.effort != effort || trial.policy != plan.policy || trial.repeatIndex != repeat || trial.plannedRepeats != plan.corpora.size || trial.fixtureRotationSeed != corpus.fixtureRotationSeed || trial.fixtureDigest != corpusDigests[repeat] || trial.reasoningSelection != plan.reasoningSelection || trial.savedReasoningPreference != plan.savedPreference || trial.profileReasoningPreference != plan.acceptedPreference || trial.acceptanceIdentity != plan.acceptanceIdentity) return "Effort comparison trial does not match the accepted plan."
     }
@@ -127,7 +127,7 @@ internal fun benchmarkEffortComparisonBatch(
     repeatCorpora: List<BenchmarkEffortCorpus> = listOf(BenchmarkEffortCorpus(0L, cases)),
     newRunId: () -> String = { UUID.randomUUID().toString() }
 ): BenchmarkBatch {
-    require(cases.isNotEmpty() && id.isNotBlank() && startAt in IntelligenceEffort.entries.indices)
+    require(cases.isNotEmpty() && id.isNotBlank() && startAt in IntelligenceEffort.standardLevels.indices)
     val frozen = profile.benchmarkSnapshot()
     val policy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
     val accepted = benchmarkEffortAcceptedPreference(preference, reasoningSelection)
@@ -141,8 +141,8 @@ internal fun benchmarkEffortComparisonBatch(
         mode = BenchmarkMode.STANDARD,
         createdAt = createdAt,
         items = corpora.flatMapIndexed { repeat, corpus ->
-            IntelligenceEffort.entries.indices.map { position ->
-                val ordinal = repeat * IntelligenceEffort.entries.size + position
+            IntelligenceEffort.standardLevels.indices.map { position ->
+                val ordinal = repeat * IntelligenceEffort.standardLevels.size + position
                 val effort = effortAt(id, startAt, corpora.size, repeat, position)
                 BenchmarkQueueItem(
                     ordinal,
@@ -423,7 +423,7 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
             emptySet()
         } else {
             repeats.filterValues { group ->
-                group.map { it.trial.effort }.toSet() == IntelligenceEffort.entries.toSet() &&
+                group.map { it.trial.effort }.toSet() == IntelligenceEffort.standardLevels.toSet() &&
                     group.all {
                         it.physicalOwners.isNotEmpty() && it.observation.hasCompleteExecution()
                     }

@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,7 +85,9 @@ internal fun ResearchRunOptions(
 ) {
     var picker by rememberSaveable { mutableStateOf<ResearchPicker?>(null) }
     val settings = selection.intelligence ?: defaults ?: ResearchIntelligenceSettings()
-    val effort = selection.effortPreset ?: researchPresetForDepth(selection.depth)
+    val ultraEnabled = LocalUltraEnabled.current
+    val levels = IntelligenceEffort.availableLevels(ultraEnabled)
+    val effort = (selection.effortPreset ?: researchPresetForDepth(selection.depth)).availableWhen(ultraEnabled)
     val current = selection.withEffortPreset(effort)
     val count = current.presetSourceTarget
     val minutes = settings.wallDeadlineSeconds / 60
@@ -112,25 +113,26 @@ internal fun ResearchRunOptions(
         HorizontalDivider(color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Research depth", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            Text(effort.composerTitle(), style = MaterialTheme.typography.labelLarge, color = colors.primary, fontWeight = FontWeight.Bold)
+            Text(effort.composerTitle(), style = MaterialTheme.typography.labelLarge, color = ultraSliderColor(effort, colors.primary, colors.surface), fontWeight = FontWeight.Bold)
         }
         Column {
-            Slider(
+            UltraDecoratedSlider(
+                effort = effort,
                 value = effort.ordinal.toFloat(),
                 onValueChange = { position ->
-                    val next = IntelligenceEffort.fromSlider(position.roundToInt())
+                    val next = IntelligenceEffort.fromSlider(position.roundToInt(), ultraEnabled)
                     if (next != effort) onChange(current.withEffortPreset(next))
                 },
                 enabled = editable,
-                valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
-                steps = IntelligenceEffort.entries.size - 2,
+                valueRange = 0f..levels.lastIndex.toFloat(),
+                steps = levels.size - 2,
                 modifier = Modifier.fillMaxWidth().testTag("research_depth").semantics {
                     contentDescription = "Research depth"
                     stateDescription = "${effort.composerTitle()}, $count sources total"
                 }
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IntelligenceEffort.entries.forEach { stop ->
+                levels.forEach { stop ->
                     Text(
                         stop.composerTitle(),
                         style = MaterialTheme.typography.labelSmall,
@@ -182,7 +184,7 @@ internal fun ResearchRunOptions(
                 }
                 ResearchPicker.DEPTH -> {
                     Text("One total across all agents and source types. Duplicate pages, failed reads and abstracts alone don’t count.", style = MaterialTheme.typography.bodyMedium)
-                    IntelligenceEffort.entries.forEach { preset ->
+                    levels.forEach { preset ->
                         val target = current.withEffortPreset(preset).presetSourceTarget
                         ResearchPickerRow("${preset.composerTitle()}  ·  $target sources", preset == effort, "research_preset_${preset.name}", editable) {
                             onChange(current.withEffortPreset(preset))

@@ -116,7 +116,7 @@ internal object AppAssistedSearch {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 28_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 80_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 80_000
             null -> 6000
         }
         return minOf(target, availableBytes.coerceAtLeast(0) / 3)
@@ -579,7 +579,7 @@ internal object AppAssistedSearch {
         policy?.observedSources(searchProviderPayload(searchPayload(result)))
         val settledReads = settledReadEvidence.sourcesFor(result)
         val discovered = settledReads ?: searchSources(result)
-        val discoveredSources = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+        val discoveredSources = if (policy?.effort?.isProOrUltra == true) {
             discovered.distinctBy { it["url"] }
         } else {
             SearchEvidenceContract.distinctEvidence(task, discovered)
@@ -676,7 +676,7 @@ internal object AppAssistedSearch {
                             prior.copy(
                                 sources = previews,
                                 citedAnswer = AuthoritativeSearchEvidence.corroboratedStatus(task, previews),
-                                explored = policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+                                explored = policy?.effort?.isProOrUltra == true &&
                                     discovery &&
                                     contract.acquisitionReady(sources) &&
                                     !contract.shouldSeekCorroboration(previews)
@@ -685,7 +685,7 @@ internal object AppAssistedSearch {
                     }
                 }
             }
-            val graph = if (discovery || policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) ClaimEvidenceGraph(task).apply { add(sources) } else null
+            val graph = if (discovery || policy?.effort?.isProOrUltra == true) ClaimEvidenceGraph(task).apply { add(sources) } else null
             // Unresolved conflicts in acquired pages must not accelerate a later turn.
             if (graph != null && graph.conflicts > 0 && cacheAccess != null) {
                 val key = cacheAccess.key(task)
@@ -748,7 +748,7 @@ internal object AppAssistedSearch {
             state?.evidenceReceipt = receipt
             // This provisional lead is a progress notice, never a durable model
             // answer. Require two acquired pages and a corroborated status.
-            if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+            if (policy?.effort?.isProOrUltra == true &&
                 !leadShown &&
                 receipt.unresolvedReasons.isEmpty() &&
                 graph?.conflicts == 0 &&
@@ -779,7 +779,7 @@ internal object AppAssistedSearch {
                 }
             }
             val capacity = maxCharacters.coerceAtLeast(0)
-            val deliveryGuidance = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+            val deliveryGuidance = if (policy?.effort?.isProOrUltra == true) {
                 "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. Distinguish reported history from established causes. Cite each distinct finding and respect explicit requests for brevity. Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful.\n"
             } else if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP) {
                 "Include relevant background, chronology and disagreements supported by the collected passages. Cite distinct findings.\n"
@@ -846,14 +846,14 @@ internal object AppAssistedSearch {
                 }
             }.distinctBy { it["url"] }
         }
-        val usable = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+        val usable = if (policy?.effort?.isProOrUltra == true) {
             ResearchAcquisitionPlan(task).distinctLinks(combinedSources).take(contract.sourceLimit)
         } else {
             SearchEvidenceContract.distinctEvidence(task, combinedSources).take(contract.sourceLimit)
         }
         val reader = pageReaders.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }
         val readingBlocked = reconciliation != null || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
-        val readLimit = if (reader == null || readingBlocked || contract.acquisitionReady(usable) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+        val readLimit = if (reader == null || readingBlocked || contract.acquisitionReady(usable) && policy?.effort?.isProOrUltra != true) {
             0
         } else {
             minOf(usable.size, contract.pageLimit, remainingCalls() ?: Int.MAX_VALUE, (policy?.let { it.pages - it.usedPages } ?: contract.pageLimit).coerceAtLeast(0))
@@ -927,7 +927,7 @@ internal object AppAssistedSearch {
         // PRO still reads primary evidence even when the previews appear sufficient.
         // Title-only results caused the local writer to ask the user to read the pages.
         // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
-        if (contract.acquisitionReady(usable) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+        if (contract.acquisitionReady(usable) && policy?.effort?.isProOrUltra != true) {
             return completedEvidence(usable, "SUFFICIENT_EVIDENCE_PREVIEW")
         }
         // The acquisition owner receives an authorized/budget-bound reader separately.
@@ -941,7 +941,7 @@ internal object AppAssistedSearch {
         val pages = outcome.sources.filter { it.hasPageText() }
         // A contradiction discovered on the pages was invisible to preview-only review.
         // Keep both original passages. A correction search is a lead, never a verdict.
-        if (policy?.effort == IntelligenceEffort.PRO &&
+        if (policy?.effort?.isProOrUltra == true &&
             !outcome.terminal &&
             !review.checkedConflict &&
             pages.size >= 2 &&
@@ -987,7 +987,7 @@ internal object AppAssistedSearch {
         val plan = ResearchAcquisitionPlan(task)
         val request = AdaptiveIntelligenceController.classify(task)
         val initial = AdaptiveIntelligenceController.allocate(request, policy.effort.name)
-        val limit = if (policy.effort == IntelligenceEffort.PRO) 4 else 3
+        val limit = if (policy.effort.isProOrUltra) 4 else 3
         val width = minOf(initial.concurrency, limit, policy.effort.budget.parallelism).coerceAtLeast(1)
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
@@ -1139,7 +1139,7 @@ internal object AppAssistedSearch {
         parallel: Boolean = true,
         timeoutMillis: Long? = null
     ): Enrichment {
-        if (parallel && policy != null && policy.effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) && reader != null && readLimit > 1) {
+        if (parallel && policy != null && policy.effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA) && reader != null && readLimit > 1) {
             return acquirePageWaves(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls)
         }
         val enriched = usable.toMutableList()
@@ -1153,7 +1153,7 @@ internal object AppAssistedSearch {
             var previousCoverage = 0
             var extraReads = 0
             val explore = contract.discoveryDirections.isNotEmpty() &&
-                policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+                policy?.effort?.isProOrUltra == true
             // Keep reserve leads available when a higher-ranked URL is suppressed
             // before dispatch. Only actual attempts consume the selected read limit.
             val pendingReads = ordered.toMutableList()
@@ -1314,7 +1314,7 @@ internal object AppAssistedSearch {
                     }
                 }
                 history.observe(index, stopReason, enriched[index].hasPageText())
-                if (!page.isError && contract.acquisitionReady(enriched) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+                if (!page.isError && contract.acquisitionReady(enriched) && policy?.effort?.isProOrUltra != true) {
                     // Spend at most two more reads on leads that are still adding
                     // useful evidence. Never publish raw scraped text as a finding.
                     if (explore && pendingReads.isNotEmpty() && extraReads < 2) {
@@ -1596,7 +1596,7 @@ internal object AppAssistedSearch {
                 return ProReview(additional, budgetExhausted = true, attempts = attempts)
             }
             if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED") ||
-                policy.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+                policy.effort.isProOrUltra &&
                 result.errorCode == "SEARCH_EFFORT_EXHAUSTED"
             ) {
                 break
@@ -1606,7 +1606,7 @@ internal object AppAssistedSearch {
             // PRO can move to page reading after a low-gain follow-up once
             // multiple publisher groups and useful distinct claims are present.
             // Conflicting evidence still gets its targeted correction search.
-            if (policy.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+            if (policy.effort.isProOrUltra &&
                 dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicy.readyForReading(
                     round,
                     gain,

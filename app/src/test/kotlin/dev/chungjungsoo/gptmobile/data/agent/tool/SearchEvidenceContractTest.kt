@@ -33,10 +33,10 @@ class SearchEvidenceContractTest {
         )
         for (effort in IntelligenceEffort.entries) {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
-            val discover = effort == IntelligenceEffort.PRO
+            val discover = effort.isProOrUltra
             val expectedPages = when (effort) {
                 IntelligenceEffort.BALANCED -> 1
-                IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> 2
+                IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 2
                 else -> 0
             }
             assertEquals(expectedPages, resolved.minimumPageReads)
@@ -129,7 +129,7 @@ class SearchEvidenceContractTest {
         for (effort in IntelligenceEffort.entries) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
             assertEquals(effort.title, effort in setOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST), contract.acquisitionReady(sources))
-            assertEquals(effort.title, effort == IntelligenceEffort.PRO, contract.shouldSeekCorroboration(sources))
+            assertEquals(effort.title, effort.isProOrUltra, contract.shouldSeekCorroboration(sources))
         }
     }
 

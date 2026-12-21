@@ -23,8 +23,8 @@ import org.junit.Test
 
 class AdaptiveWebSearchTest {
     @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
-        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L)
-        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L)
+        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 120_000L)
+        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 12_000L)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             assertEquals(totals[index], effort.budget.acquisitionMillis)
@@ -214,9 +214,9 @@ class AdaptiveWebSearchTest {
         assertNull(SearchRoutingPolicy.recent(history, now + 300_001))
     }
 
-    @Test fun simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings() = runBlocking {
+    @Test fun simultaneousAttemptsAcrossAllLevelsObeyTheRunCeilings() = runBlocking {
         // Physical ceilings include the bounded fallback after an unreadable source.
-        val limits = listOf(2 to 2, 3 to 4, 6 to 5, 12 to 12, 32 to 100)
+        val limits = listOf(2 to 2, 3 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
         assertEquals(limits.size, IntelligenceEffort.entries.size)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))

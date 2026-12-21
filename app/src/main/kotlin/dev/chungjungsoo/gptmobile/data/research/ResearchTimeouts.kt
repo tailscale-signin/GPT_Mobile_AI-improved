@@ -118,7 +118,7 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 6_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 10_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 15_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 20_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> 20_000
             null -> 25_000
         }
     }

@@ -15,7 +15,7 @@ internal fun IntelligenceEffort?.gatewayExclusiveLevel(): String = when (this) {
     IntelligenceEffort.INSTANT -> "instant"
     IntelligenceEffort.FAST -> "medium"
     IntelligenceEffort.DEEP -> "extra_high"
-    IntelligenceEffort.PRO -> "pro"
+    IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "pro"
     IntelligenceEffort.BALANCED, null -> "high"
 }
 

@@ -1101,7 +1101,7 @@ class AgentRunner(
         // Only progressively smaller, safe requests may spend this allowance.
         val replanLimit = when (kotlinx.coroutines.currentCoroutineContext()[AcceptedIntelligenceEffortScope]?.effort) {
             IntelligenceEffort.DEEP -> 3
-            IntelligenceEffort.PRO -> 4
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 4
             else -> 2
         }
         val payloadRetry = if (capacityReplans < replanLimit && !session.handlesToolsInternally) {

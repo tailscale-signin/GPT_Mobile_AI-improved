@@ -23,10 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
@@ -99,6 +101,8 @@ fun SettingScreen(
     val debugMode by settingViewModel.debugMode.collectAsStateWithLifecycle()
     val featureSettings by settingViewModel.featureSettings.collectAsStateWithLifecycle()
     var showResearch by rememberSaveable { mutableStateOf(false) }
+    var showReading by rememberSaveable { mutableStateOf(false) }
+    var showUltra by rememberSaveable { mutableStateOf(false) }
     var showDelegation by rememberSaveable { mutableStateOf(false) }
     var showGateway by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -212,12 +216,14 @@ fun SettingScreen(
                                 requestFocus = true,
                                 entries = searchEntries,
                                 onSelect = { entry ->
-                                    if (entry.key == "research") {
+                                    if (entry.key == "appearance.reading") {
+                                        showReading = true
+                                    } else if (entry.key == "research") {
                                         showResearch = true
                                     } else {
                                         when (entry.destination) {
                                             SettingsSearchDestination.BACKUP -> settingViewModel.openBackupRestoreDialog()
-                                            SettingsSearchDestination.DELEGATION -> showDelegation = true
+                                            SettingsSearchDestination.DELEGATION -> showUltra = true
                                             else -> onSearchDestination(entry.destination.name, entry.focus)
                                         }
                                     }
@@ -230,6 +236,7 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
+                                SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), { showUltra = true })
                                 SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Windows Gateways", { showGateway = true })
                                 GatewayExclusiveModeSettings()
@@ -244,7 +251,6 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Behavior", "Tools, memory and recommended service options") {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
-                                SettingsDestination(Icons.Rounded.Psychology, "ULTRA 1.0", { showDelegation = true })
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
                                 if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
                                     SettingsDestination(Icons.Rounded.Psychology, "Research", { showResearch = true })
@@ -252,8 +258,9 @@ fun SettingScreen(
                             }
                         }
                         item {
-                            SettingsCategory("Chat & appearance", "Themes, colors and text") {
+                            SettingsCategory("Appearance", "Themes, colors and text") {
                                 SettingsDestination(Icons.Rounded.Palette, "Themes", onNavigateToAppearance)
+                                SettingsDestination(Icons.Rounded.Description, "Reading Comfort", { showReading = true })
                             }
                         }
                         item {
@@ -279,6 +286,15 @@ fun SettingScreen(
 
     if (showResearch) ResearchFeatureScreen(onClose = { showResearch = false })
     if (showGateway) GatewayControlSettingsDialog(onDismiss = { showGateway = false })
+
+    if (showReading) ReadingComfortDialog(featureSettings.readingComfort, settingViewModel::updateReadingComfort) { showReading = false }
+
+    if (showUltra) {
+        UltraIntelligenceDialog(featureSettings.ultraIntelligenceEnabled, settingViewModel::setUltraIntelligenceEnabled, { showUltra = false }) {
+            showUltra = false
+            showDelegation = true
+        }
+    }
 
     if (showDelegation) {
         LocalToolConfigurationDialog(section = "delegation", onDismiss = { showDelegation = false })

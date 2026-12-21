@@ -18,7 +18,7 @@ data class ResearchIntelligenceScope(
         get() = when (effort) {
             IntelligenceEffort.BALANCED -> 2
             IntelligenceEffort.DEEP -> 3
-            IntelligenceEffort.PRO -> 4
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 4
             else -> 1
         }
 
@@ -27,7 +27,7 @@ data class ResearchIntelligenceScope(
             IntelligenceEffort.INSTANT -> 1
             IntelligenceEffort.FAST -> 2
             IntelligenceEffort.DEEP -> 4
-            IntelligenceEffort.PRO -> 6
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 6
             else -> 3
         }
 

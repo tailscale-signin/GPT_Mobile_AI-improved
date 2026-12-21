@@ -28,7 +28,7 @@ class BenchmarkEffortComparisonTest {
         val batch = batch(cases = originalCases)
         originalCases.clear()
         assertEquals(5, batch.items.size)
-        assertEquals(IntelligenceEffort.entries, batch.items.map { it.effortTrial?.effort })
+        assertEquals(IntelligenceEffort.standardLevels, batch.items.map { it.effortTrial?.effort })
         assertEquals(5, batch.items.map { it.runId }.distinct().size)
         assertEquals(5, batch.items.map { it.configKey }.distinct().size)
         assertEquals(1, batch.items.map { it.effortTrial?.profileKey }.distinct().size)
@@ -227,7 +227,7 @@ class BenchmarkEffortComparisonTest {
         assertEquals(listOf(IntelligenceEffort.PRO, IntelligenceEffort.INSTANT, IntelligenceEffort.FAST), batch.items.chunked(5).map { it.first().effortTrial!!.effort })
         assertEquals(3, batch.effortComparisonPlan!!.corpora.map { it.digest }.distinct().size)
         batch.items.chunked(5).forEachIndexed { repeat, pair ->
-            assertEquals(IntelligenceEffort.entries.toSet(), pair.map { it.effortTrial!!.effort }.toSet())
+            assertEquals(IntelligenceEffort.standardLevels.toSet(), pair.map { it.effortTrial!!.effort }.toSet())
             assertEquals(setOf(900L + repeat), pair.map { it.effortTrial!!.fixtureRotationSeed }.toSet())
             assertEquals(1, pair.map { benchmarkEffortCaseManifest(batch, it) }.distinct().size)
             assertEquals(repeat.toString(), benchmarkEffortCaseManifest(batch, pair.first())!!.single().expected)
@@ -257,7 +257,7 @@ class BenchmarkEffortComparisonTest {
         assertEquals(order, campaign("one").items.map { it.effortTrial!!.effort })
         assertNotEquals(order, campaign("two").items.map { it.effortTrial!!.effort })
         val blocks = order.chunked(5)
-        assertTrue(blocks.all { it.toSet() == IntelligenceEffort.entries.toSet() })
+        assertTrue(blocks.all { it.toSet() == IntelligenceEffort.standardLevels.toSet() })
         for (position in 0..4) assertEquals(setOf(6), blocks.groupingBy { it[position] }.eachCount().values.toSet())
     }
 

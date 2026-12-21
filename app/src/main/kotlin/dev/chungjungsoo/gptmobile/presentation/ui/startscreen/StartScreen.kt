@@ -40,7 +40,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +69,9 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemedAppIcon
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.UltraDecoratedSlider
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.composerTitle
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.BackupRestoreHost
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayControlSettingsDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingViewModelV2
@@ -355,30 +357,34 @@ private fun TourTile(icon: ImageVector, title: String, description: String) {
 @Composable
 private fun IntelligencePractice(enabled: Boolean) {
     var selected by rememberSaveable { mutableIntStateOf(IntelligenceEffort.INSTANT.ordinal) }
-    val effort = IntelligenceEffort.fromSlider(selected)
+    val ultraEnabled = LocalUltraEnabled.current
+    val levels = IntelligenceEffort.availableLevels(ultraEnabled)
+    val effort = IntelligenceEffort.fromSlider(selected, ultraEnabled)
     val description = when (effort) {
         IntelligenceEffort.INSTANT -> R.string.onboarding_effort_instant
         IntelligenceEffort.FAST -> R.string.onboarding_effort_fast
         IntelligenceEffort.BALANCED -> R.string.onboarding_effort_high
         IntelligenceEffort.DEEP -> R.string.onboarding_effort_extra_high
         IntelligenceEffort.PRO -> R.string.onboarding_effort_pro
+        IntelligenceEffort.ULTRA -> R.string.ultra_slider_summary
     }
     val sliderDescription = stringResource(R.string.onboarding_effort_practice)
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(effort.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(
-                value = selected.toFloat(),
+            UltraDecoratedSlider(
+                effort = effort,
+                value = effort.ordinal.toFloat(),
                 onValueChange = { selected = it.roundToInt() },
-                valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
-                steps = IntelligenceEffort.entries.size - 2,
+                valueRange = 0f..levels.lastIndex.toFloat(),
+                steps = levels.size - 2,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().testTag("introduction_effort_slider").semantics { contentDescription = sliderDescription }
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(IntelligenceEffort.INSTANT.title, style = MaterialTheme.typography.labelMedium)
-                Text(IntelligenceEffort.PRO.title, style = MaterialTheme.typography.labelMedium)
+                Text(levels.last().composerTitle(), style = MaterialTheme.typography.labelMedium)
             }
             Text(stringResource(R.string.onboarding_effort_demo_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

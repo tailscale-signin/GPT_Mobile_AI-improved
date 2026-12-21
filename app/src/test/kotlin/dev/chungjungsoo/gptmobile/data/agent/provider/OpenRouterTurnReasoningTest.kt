@@ -31,7 +31,7 @@ class OpenRouterTurnReasoningTest {
                     )
                     OpenRouterTurnReasoning.request(legacy, constraints, advertised, false)?.effort
                 }
-                assertEquals(listOf("minimal", "low", "medium", "high", "xhigh"), controls)
+                assertEquals(listOf("minimal", "low", "medium", "high", "xhigh", "xhigh"), controls)
             }
         }
     }
@@ -69,7 +69,7 @@ class OpenRouterTurnReasoningTest {
                 profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER)
             )
             val review = constraints.forRole("intelligence-review")
-            val expected = if (effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) OpenRouterReasoning(enabled = true) else null
+            val expected = if (effort == IntelligenceEffort.DEEP || effort.isProOrUltra) OpenRouterReasoning(enabled = true) else null
             assertEquals(expected, OpenRouterTurnReasoning.request(false, review, binary, false))
             assertNull(OpenRouterTurnReasoning.request(false, review, binary, true))
             assertNull(OpenRouterTurnReasoning.request(false, constraints.forRole("intelligence-plan"), binary, false))

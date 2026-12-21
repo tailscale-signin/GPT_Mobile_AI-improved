@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 /**
  * User-facing permission to spend optional effort, not a latency guarantee,
  * model selection, authorization, or reason to omit a required task criterion.
- * Stable enum names are persisted; ordinal is only used for the five-stop UI.
+ * Stable enum names are persisted; ordinal is only used for the effort picker.
  */
 @Serializable
 enum class IntelligenceEffort(
@@ -21,7 +21,12 @@ enum class IntelligenceEffort(
     FAST("Fast", 5L..15L, 5, 0, 1),
     BALANCED("High", 15L..45L, 16, 1, 1),
     DEEP("Extra High", 45L..180L, 64, 3, 2),
-    PRO("Pro", 180L..900L, 256, 5, 3);
+    PRO("Pro", 180L..900L, 256, 5, 3),
+    ULTRA("ULTRA", 180L..900L, 256, 5, 3);
+
+    val isProOrUltra: Boolean get() = this == PRO || this == ULTRA
+
+    fun availableWhen(ultraEnabled: Boolean): IntelligenceEffort = if (this == ULTRA && !ultraEnabled) PRO else this
 
     internal val budget: EffortBudget
         get() = when (this) {
@@ -29,7 +34,7 @@ enum class IntelligenceEffort(
             FAST -> EffortBudget(3, 12, 4, 8_192, 1_536, 6_000L, 2, 1, acquisitionMillis = 6_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
-            PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
+            PRO, ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
         }
 
     /** Stable Combined policy stops, independent of enum ordering. */
@@ -38,7 +43,7 @@ enum class IntelligenceEffort(
         FAST -> 25
         BALANCED -> 50
         DEEP -> 75
-        PRO -> 100
+        PRO, ULTRA -> 100
     }
 
     // Preserve persisted nominal limits for accepted plans. Fresh ordinary chats
@@ -48,7 +53,7 @@ enum class IntelligenceEffort(
         FAST -> 5
         BALANCED -> 16
         DEEP -> 32
-        PRO -> 256
+        PRO, ULTRA -> 256
     }
 
     val targetLabel: String
@@ -57,7 +62,7 @@ enum class IntelligenceEffort(
             FAST -> "5–15 sec"
             BALANCED -> "15–45 sec"
             DEEP -> "45 sec–3 min"
-            PRO -> "10–30 sec initial answer target"
+            PRO, ULTRA -> "10–30 sec initial answer target"
         }
 
     val description: String
@@ -66,11 +71,19 @@ enum class IntelligenceEffort(
             FAST -> "Use lightweight reasoning and targeted checks."
             BALANCED -> "Balance response time with source coverage and review."
             DEEP -> "Explore multiple perspectives and check competing evidence."
+            ULTRA -> "Use PRO with additional agents on the selected model to compare approaches and check the answer."
             PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
         }
 
     companion object {
-        fun fromSlider(value: Int): IntelligenceEffort = entries[value.coerceIn(0, entries.lastIndex)]
+        val standardLevels = entries.takeWhile { it != ULTRA }
+
+        fun availableLevels(ultraEnabled: Boolean): List<IntelligenceEffort> = if (ultraEnabled) entries else standardLevels
+
+        fun fromSlider(value: Int, ultraEnabled: Boolean = false): IntelligenceEffort {
+            val levels = availableLevels(ultraEnabled)
+            return levels[value.coerceIn(0, levels.lastIndex)]
+        }
     }
 }
 

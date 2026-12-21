@@ -482,7 +482,7 @@ internal class RetrievalIntelligenceTool(
         ranked.forEach { trial?.source(it.canonicalUrl, JsonPrimitive(it.candidate.content.ifBlank { it.candidate.snippet })) }
         val retainedSources = acquired?.let { RetrievalEvidenceRanker.rank(it, System.currentTimeMillis(), 200) } ?: ranked
         val deep = runtime.settings.strategy == RetrievalStrategy.DEEP ||
-            currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+            currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort?.isProOrUltra == true
         val projectedClaims = RetrievalClaimSelection.select(userQuery, claims, ranked, if (deep) 32 else 12)
         // Keep the source passages for selected findings even when their search rank is low.
         val claimSources = projectedClaims.map { it.string("sourceId") }.distinct()

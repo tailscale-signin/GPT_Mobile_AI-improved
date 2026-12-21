@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "9634e1f57cabef7ec5bf09c5334ffe945b745db1",
+  "sourceCommit": "d2c29926689bf7ef7bedfea4a6cc2924a6ac76b9",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -238,7 +238,7 @@
     "desktop/native/MainWindow.Chat.cs": "1d847d042eed1c65659438ea2d50a5a5dfdcbe0a5b668e22ec1fbd0ad3038401",
     "desktop/native/MainWindow.Control.cs": "36a968345aed195ff1577187beddaa52b9bc9be81017a6ba512b18e70333fc7d",
     "desktop/native/MainWindow.Conversation.cs": "f376b1865f5c5f3516e830b23b72b42e7807024eb83459f943b42c7295164326",
-    "desktop/native/MainWindow.Diagnostics.cs": "f3cc3e6739a78444402079f6104fdab9fa8ea750cab965ebaebec4d1dd41182e",
+    "desktop/native/MainWindow.Diagnostics.cs": "c9be1b4ee34141dab5a98deddf117e7cba294f037570abf9149e45518312350c",
     "desktop/native/MainWindow.Engineering.cs": "701885da20b8a7dde539b614ffddd030b7335b9e6ea89b002b63e5f37c8b0a6f",
     "desktop/native/MainWindow.GatewayExperience.cs": "f53e6fb9c9639b398e70e7c80d7ba106dbc6fc561c104c85d575b1e6c3784d2b",
     "desktop/native/MainWindow.Jobs.cs": "2f939a4a220c920c7dbd62bdf068ba94c3d716bfb6297429a33a77a5cfb7bcbe",

@@ -156,7 +156,7 @@ internal class IntelligenceExecutionPolicy private constructor(
     val active: Boolean get() = owner == IntelligenceExecutionOwner.ORDINARY && (planningEnabled || reviewPasses > 0)
     val candidateCharacterLimit: Int get() = (outputTokens.toLong() * 6L).coerceIn(4_096L, 65_536L).toInt()
     private val simpleLookup: Boolean get() = "BOUNDED_FACT_REVIEW" in limitReasons
-    val evidenceCharacterLimit: Int get() = if (effort == IntelligenceEffort.PRO) 32_000 else 8_000
+    val evidenceCharacterLimit: Int get() = if (effort.isProOrUltra) 32_000 else 8_000
 
     init {
         require(taskDigest.matches(HASH) && routeDigest.matches(HASH))
@@ -174,8 +174,8 @@ internal class IntelligenceExecutionPolicy private constructor(
         IntelligenceWorkflowSession.PLAN_ROLE -> minOf(
             outputTokens,
             when {
-                "ADAPTIVE_PLAN_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 768 else 512
-                effort == IntelligenceEffort.PRO -> 2_048
+                "ADAPTIVE_PLAN_OUTPUT" !in limitReasons -> if (effort.isProOrUltra) 768 else 512
+                effort.isProOrUltra -> 2_048
                 effort == IntelligenceEffort.DEEP -> 1_536
                 else -> 1_024
             }
@@ -185,12 +185,12 @@ internal class IntelligenceExecutionPolicy private constructor(
             when {
                 "SAFETY_CRITICAL_DIRECT" in limitReasons -> 768
                 simpleLookup -> AdaptiveIntelligenceController.simpleAllocation(effort.name).reviewTokens.coerceAtLeast(256)
-                "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
+                "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort.isProOrUltra) 1_024 else 768
                 "CONCISE_REVIEW_ENVELOPE" in limitReasons -> when {
                     "ATOMIC_REVIEW_COMPACT" in limitReasons -> 1_536
                     "PRO_RESEARCH_COMPACT_REVIEW" in limitReasons -> 2_048
                     "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> 4_096
-                    effort == IntelligenceEffort.PRO -> 4_096
+                    effort.isProOrUltra -> 4_096
                     else -> 2_048
                 }
                 "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> when {
@@ -198,8 +198,8 @@ internal class IntelligenceExecutionPolicy private constructor(
                     "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> 1_536
                     else -> 2_048
                 }
-                "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_536 else 1_024
-                effort == IntelligenceEffort.PRO -> 4_096
+                "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> if (effort.isProOrUltra) 1_536 else 1_024
+                effort.isProOrUltra -> 4_096
                 effort == IntelligenceEffort.DEEP -> 2_048
                 else -> 1_024
             }
@@ -278,7 +278,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             return if (kind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.FACT_LOOKUP) &&
                 (
                     SafetyCriticalIntent.needsEvidence(task) ||
-                        effort == IntelligenceEffort.PRO &&
+                        effort.isProOrUltra &&
                         clinicalTopic.containsMatchIn(task) &&
                         clinicalQuestion.containsMatchIn(task)
                     )
@@ -339,7 +339,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         }
 
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
-            effort == IntelligenceEffort.PRO -> 2
+            effort.isProOrUltra -> 2
             effort == IntelligenceEffort.DEEP -> 1
             effort == IntelligenceEffort.BALANCED && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT, IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
             effort == IntelligenceEffort.FAST && taskKind in setOf(IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
@@ -372,7 +372,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             val complex = complex(task, taskKind)
             val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
-            val deepEffort = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
+            val deepEffort = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
             val balancedResearch = effort == IntelligenceEffort.BALANCED && taskKind == IntelligenceTaskKind.RESEARCH
             val balancedReasoning = effort == IntelligenceEffort.BALANCED &&
                 taskKind == IntelligenceTaskKind.REASONING &&
@@ -382,7 +382,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             val demand = AdaptiveIntelligenceController.classify(task)
             // PRO research already builds a bounded discovery plan from the task.
             // Simple single-question research can start acquisition immediately.
-            val researchPlanSkipped = effort == IntelligenceEffort.PRO &&
+            val researchPlanSkipped = effort.isProOrUltra &&
                 taskKind == IntelligenceTaskKind.RESEARCH &&
                 task.length <= 300 &&
                 task.none { it == '\n' || it == '\r' } &&
@@ -398,7 +398,7 @@ internal class IntelligenceExecutionPolicy private constructor(
                 taskKind in setOf(IntelligenceTaskKind.FACT_LOOKUP, IntelligenceTaskKind.RESEARCH) &&
                 !material.containsMatchIn(task) &&
                 !atomicLookup
-            val safetyDirect = effort == IntelligenceEffort.PRO &&
+            val safetyDirect = effort.isProOrUltra &&
                 task.trimEnd().endsWith("?") &&
                 SafetyCriticalIntent.needsEvidence(task) &&
                 !additionalQuestion.containsMatchIn(task)
@@ -421,17 +421,17 @@ internal class IntelligenceExecutionPolicy private constructor(
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0) reasons += "CONCISE_REVIEW_ENVELOPE"
-            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) {
+            if (reviews > 0 && effort.isProOrUltra && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += "FOCUSED_EVIDENCE_REVIEW"
                 reasons += "PRO_RESEARCH_COMPACT_REVIEW"
             }
             if (reviews > 0 && taskKind == IntelligenceTaskKind.RESEARCH) {
-                reasons += if (effort == IntelligenceEffort.PRO) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
-                if (effort == IntelligenceEffort.PRO) reasons += "TARGETED_RESEARCH_REPAIR"
+                reasons += if (effort.isProOrUltra) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
+                if (effort.isProOrUltra) reasons += "TARGETED_RESEARCH_REPAIR"
             }
-            if (reviews > 0 && effort == IntelligenceEffort.PRO && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
+            if (reviews > 0 && effort.isProOrUltra && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
-            if (eligible && effort == IntelligenceEffort.PRO && reviews > 0) {
+            if (eligible && effort.isProOrUltra && reviews > 0) {
                 if (taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_PROGRESSIVE_ANSWER"
                 reasons += "EVIDENCE_RECOVERY"
             }

@@ -22,7 +22,7 @@ class GeminiAdaptiveEffortTest {
         val expected = listOf(512, 1024, null, 4096, 8192)
         assertEquals(
             expected,
-            IntelligenceEffort.entries.map { GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(intelligenceEffort = it)) }
+            IntelligenceEffort.standardLevels.map { GeminiAdaptiveEffort.target(endpoint, model, true, pro.copy(intelligenceEffort = it)) }
         )
         assertNull(GeminiAdaptiveEffort.target("https://proxy.example", model, true, pro))
         assertNull(GeminiAdaptiveEffort.target(endpoint, "gemini-3-flash-preview", true, pro))
@@ -181,7 +181,7 @@ class GeminiAdaptiveEffortTest {
     }
 
     @Test fun nativeLevelsRespectModelCapabilitiesAndExistingPolicies() {
-        fun levels(id: String) = IntelligenceEffort.entries.map { GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it)) }
+        fun levels(id: String) = IntelligenceEffort.standardLevels.map { GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it)) }
         assertEquals(listOf("MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3-flash-preview"))
         assertEquals(listOf("LOW", "LOW", null, "HIGH", "HIGH"), levels("gemini-3-pro-preview"))
         assertEquals(listOf("LOW", "LOW", "MEDIUM", "HIGH", "HIGH"), levels("gemini-3.8-flash"))
@@ -205,7 +205,7 @@ class GeminiAdaptiveEffortTest {
         for (role in listOf("primary", "synthesis", "benchmark", "benchmark-readiness")) {
             assertEquals(
                 expected,
-                IntelligenceEffort.entries.map {
+                IntelligenceEffort.standardLevels.map {
                     GeminiAdaptiveEffort.level(endpoint, id, true, pro.copy(intelligenceEffort = it, requestRole = role))
                 }
             )

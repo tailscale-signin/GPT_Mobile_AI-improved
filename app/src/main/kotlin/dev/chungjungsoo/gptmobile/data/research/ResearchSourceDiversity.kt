@@ -103,7 +103,7 @@ internal object ResearchSourceDiversity {
             IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 0
             IntelligenceEffort.BALANCED -> 20
             IntelligenceEffort.DEEP -> 45
-            IntelligenceEffort.PRO -> 100
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 100
         }
         val analyzed = readable.takeLast(captureLimit)
         val knownTerms = if (captureLimit == 0) {
@@ -111,7 +111,7 @@ internal object ResearchSourceDiversity {
         } else {
             analyzed.flatMap { researchTerms(it.passage.take(6000)) }.toHashSet()
         }
-        val comparePhrases = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
+        val comparePhrases = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
         val knownPhrases = if (comparePhrases) analyzed.flatMap { phraseKeys(it.passage) }.toHashSet() else emptySet()
         val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
         // A repeated report can contain a changed number or negation. Keep

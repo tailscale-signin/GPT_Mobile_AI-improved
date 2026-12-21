@@ -36,7 +36,7 @@ enum class ResponseDetail {
         fun forEffort(effort: IntelligenceEffort?): ResponseDetail? = when (effort) {
             IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> CONCISE
             IntelligenceEffort.BALANCED -> NORMAL
-            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> DETAILED
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> DETAILED
             null -> null
         }
 

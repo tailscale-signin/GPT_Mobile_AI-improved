@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -54,12 +56,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ReportBlock
 import dev.chungjungsoo.gptmobile.data.research.ReportCheck
 import dev.chungjungsoo.gptmobile.data.research.ReportReference
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportDocument
+import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.checkSummary
 import dev.chungjungsoo.gptmobile.data.research.comparison
@@ -67,6 +71,7 @@ import dev.chungjungsoo.gptmobile.data.research.document
 import dev.chungjungsoo.gptmobile.data.research.writePdf
 import dev.chungjungsoo.gptmobile.data.research.writeWord
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +112,7 @@ internal fun ResearchReportDialog(
                 when {
                     failed -> Text("This report could not be verified. Reopen it from the original conversation.")
                     current == null -> CircularProgressIndicator()
-                    else -> ReportBody(current, allowDownloads && !PrivacyModeStore.active(), onContinue)
+                    else -> ReportBody(current, report.snapshot, allowDownloads && !PrivacyModeStore.active(), onContinue)
                 }
             }
         }
@@ -116,36 +121,63 @@ internal fun ResearchReportDialog(
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ReportBody(document: ResearchReportDocument, allowDownloads: Boolean, onContinue: (() -> Unit)?) {
+private fun ReportBody(document: ResearchReportDocument, snapshot: ResearchSnapshot, allowDownloads: Boolean, onContinue: (() -> Unit)?) {
     var tab by rememberSaveable { mutableStateOf("Report") }
     var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
     val references = remember(document) { document.sources.groupBy { it.id }.mapNotNull { it.value.singleOrNull() }.associateBy { it.id } }
     val source = references[sourceId]
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    val reading = LocalReadingComfort.current
+    val reportScroll = rememberLazyListState()
+    val sourcesScroll = rememberLazyListState()
+    val activityScroll = rememberLazyListState()
+    val checksBySource = remember(document) { document.checks.groupBy { it.sourceId } }
+    val recentTools = remember(snapshot) { snapshot.toolEvents.takeLast(40).asReversed() }
+    val width = if (reading.limitLineWidth) Modifier.widthIn(max = 760.dp) else Modifier
+    Column(width.fillMaxSize().padding(horizontal = 16.dp)) {
         Text(document.status, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Report", "Sources", "Fact-checks").forEach { label ->
+            listOf("Report", "Sources", "Activity").forEach { label ->
                 FilterChip(selected = label == tab, onClick = { tab = label }, label = { Text(label) })
             }
         }
         key(tab) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
+                state = when (tab) {
+                    "Sources" -> sourcesScroll
+                    "Activity" -> activityScroll
+                    else -> reportScroll
+                },
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when (tab) {
                     "Sources" -> {
                         if (document.sources.isEmpty()) item { Text("No saved sources for this revision.") }
+                        document.checkSummary()?.let { tally -> item { ComparisonCard(tally, emptySet()) {} } }
                         items(document.sources) { reference ->
-                            ReferenceCard(reference, compact = false)
+                            Column {
+                                ReferenceCard(reference, compact = false)
+                                val checks = checksBySource[reference.id].orEmpty()
+                                if (checks.isNotEmpty()) {
+                                    TextButton(onClick = { sourceId = reference.id }) {
+                                        Text("${checks.size} claims · ${checks.count { it.result == "Contradicted" }} contradicted")
+                                    }
+                                }
+                            }
                         }
                     }
-                    "Fact-checks" -> {
-                        if (document.checks.isEmpty()) item { Text("No claim checks were retained for this revision.") }
-                        document.checkSummary()?.let { table -> item { ComparisonCard(table, emptySet()) {} } }
-                        items(document.checks) { check ->
-                            CheckCard(check, references[check.sourceId]?.let { { sourceId = it.id } })
+                    "Activity" -> {
+                        item {
+                            Text(snapshot.phase, style = MaterialTheme.typography.titleLarge)
+                            Text("${snapshot.searches} searches · ${snapshot.engineResponses} responses · ${snapshot.engineFailures} failures")
+                            Text("${document.checks.count { it.result != "Unchecked" }} claim checks · ${document.checks.count { it.independent }} independently reviewed")
+                        }
+                        items(document.limitations) { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (recentTools.isEmpty()) item { Text("No tool outcomes were retained for this revision.") }
+                        items(recentTools) { event ->
+                            val service = event.reader.ifBlank { event.engine }.ifBlank { "Research tool" }
+                            Text("$service · ${event.outcome}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     else -> {
@@ -210,6 +242,7 @@ private fun ReferenceCard(reference: ReportReference, compact: Boolean) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("[${reference.id}] ${reference.title}", style = MaterialTheme.typography.titleMedium)
             Text(reference.description, style = MaterialTheme.typography.labelMedium)
+            reference.published.takeIf { it.isNotBlank() }?.let { Text("Published $it", style = MaterialTheme.typography.bodySmall) }
             if (reference.passage.isNotBlank()) {
                 Text("Capture · ${reference.version.take(16)}", style = MaterialTheme.typography.bodySmall)
                 if (expanded || compact) {
@@ -244,7 +277,16 @@ private fun ReportText(block: ReportBlock.Paragraph, references: Set<String>, on
         }
         append(block.value.substring(start))
     }
-    Text(content, style = if (block.heading) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge)
+    val reading = LocalReadingComfort.current
+    val style = if (block.heading) {
+        MaterialTheme.typography.titleLarge
+    } else {
+        MaterialTheme.typography.bodyLarge.copy(
+            fontSize = reading.size.bodySp.sp,
+            lineHeight = (reading.size.lineSp + reading.lineHeightAdjustment.coerceIn(-2, 8)).sp
+        )
+    }
+    Text(content, style = style)
 }
 
 @Composable

@@ -2400,6 +2400,20 @@ class ChatRepositoryImpl(
         // Gateway conversation owns execution. Ordinary chat still uses the selected endpoint.
         val exclusiveKey = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(platform.uid, platform.apiUrl)
         val gatewaySettings = settingRepository.getFeatureSettings()
+        val acceptedTools = chatToolConfig?.let { config ->
+            val effort = config.intelligenceEffort?.availableWhen(gatewaySettings.ultraIntelligenceEnabled)
+            if (effort == config.intelligenceEffort) {
+                config
+            } else {
+                config.copy(
+                    intelligenceEffort = effort,
+                    research = config.research?.let { research ->
+                        val preset = research.effortPreset?.availableWhen(gatewaySettings.ultraIntelligenceEnabled)
+                        if (preset == research.effortPreset || preset == null) research else research.withEffortPreset(preset)
+                    }
+                )
+            }
+        }
         val originalExclusive = chatId?.let(gatewaySettings.gatewayExclusiveChats::get)
         val exclusive = room?.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY || originalExclusive != null || exclusiveKey in gatewaySettings.gatewayExclusiveConnections
         if (originalExclusive != null && originalExclusive != exclusiveKey) {
@@ -2412,10 +2426,10 @@ class ChatRepositoryImpl(
                 dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
                 room?.isTemporary == false &&
                 stage == null &&
-                chatToolConfig?.github == null &&
-                chatToolConfig?.combined == null &&
-                chatToolConfig?.research?.researchToggle != true &&
-                chatToolConfig?.voiceResponsePolicy == null &&
+                acceptedTools?.github == null &&
+                acceptedTools?.combined == null &&
+                acceptedTools?.research?.researchToggle != true &&
+                acceptedTools?.voiceResponsePolicy == null &&
                 userMessages.none { it.attachments.isNotEmpty() }
             if (!supported) {
                 emit(ApiState.Error("Exclusive execution requires a saved Gateway chat without attachments or additional workflows. Start a new Gateway chat for this connection.", errorCode = "GATEWAY_EXCLUSIVE_WORKFLOW_UNSUPPORTED", taskOutcome = "BLOCKED"))
@@ -2450,21 +2464,21 @@ class ChatRepositoryImpl(
             val parent = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]
             owner + ConversationDispatchPolicy(room).guard(parent, agentPersistenceDao::getChatRoom)
         }
-        val policy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(userMessages, chatToolConfig?.voiceResponsePolicy)
+        val policy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(userMessages, acceptedTools?.voiceResponsePolicy)
         val tools = if (exclusive) {
             ChatMcpToolConfig(
                 allowAllByDefault = false,
                 allToolsDisabled = true,
                 maxTools = 0,
                 maxToolCalls = 0,
-                reasoning = chatToolConfig?.reasoning,
+                reasoning = acceptedTools?.reasoning,
                 delegation = dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings(enabled = false),
                 research = dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(),
-                intelligenceEffort = chatToolConfig?.intelligenceEffort,
-                profileReasoningPreferences = chatToolConfig?.profileReasoningPreferences
+                intelligenceEffort = acceptedTools?.intelligenceEffort,
+                profileReasoningPreferences = acceptedTools?.profileReasoningPreferences
             )
         } else {
-            policy?.let { (chatToolConfig ?: ChatMcpToolConfig()).withVoicePolicy(it) } ?: chatToolConfig
+            policy?.let { (acceptedTools ?: ChatMcpToolConfig()).withVoicePolicy(it) } ?: acceptedTools
         }
         if (exclusive) {
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
@@ -6891,7 +6905,7 @@ class ChatRepositoryImpl(
             config?.combined == null &&
             config?.research?.researchToggle != true
         val datasetInstruction = if (config?.voiceResponsePolicy == null) {
-            dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens, config?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+            dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens, config?.intelligenceEffort?.isProOrUltra == true)
         } else {
             ""
         }
@@ -8143,10 +8157,12 @@ class ChatRepositoryImpl(
             }
         }
         val observedRequestContext = java.util.concurrent.atomic.AtomicReference<Int?>(null)
+        var ultraSynthesis = ""
         var currentGitHubPromptContract: JsonObject? = null
         var continuationContracts = emptyMap<String, JsonObject>()
         fun invocationProfile(kind: String, textOnly: Boolean, extraInstruction: String): PlatformV2 {
             val stageInstruction = listOfNotNull(
+                ultraSynthesis.takeIf { kind == "primary" && it.isNotBlank() },
                 requestConstraints.githubSampling?.let { dev.chungjungsoo.gptmobile.data.github.GitHubSamplingPolicy.instruction(dev.chungjungsoo.gptmobile.data.github.GitHubSamplingPolicy.stage(kind)) },
                 requestConstraints.gitHubIntelligenceLevel?.takeIf { kind == "primary" }?.description
             ).joinToString("\n")
@@ -8287,6 +8303,7 @@ class ChatRepositoryImpl(
                     structuredOutputCompatibilityKey = requestConstraints.structuredOutputCompatibilityKey.takeUnless { privateJson },
                     structuredOutputCompatibilityResolver = requestConstraints.structuredOutputCompatibilityResolver.takeUnless { privateJson },
                     structuredOutputProbe = requestConstraints.structuredOutputProbe && !privateJson,
+                    lockSelectedRoute = requestConstraints.lockSelectedRoute || kind.startsWith("ultra-advisor-"),
                     restoredGatewayJob = if (gatewayHandoff != null) gatewayHandoff.waiting else requestConstraints.restoredGatewayJob,
                     gatewayNewStageAfterTerminal = gatewayHandoff?.verifiedTerminal ?: requestConstraints.gatewayNewStageAfterTerminal
                 )
@@ -8354,7 +8371,7 @@ class ChatRepositoryImpl(
                             }
                         }
                         if (event is ProviderEvent.Failed) {
-                            runCatching { writerFailures.observe(platform, event) }
+                            if (!kind.startsWith("ultra-advisor-")) runCatching { writerFailures.observe(platform, event) }
                             if (researchSessions?.sessions?.value?.get(runId)?.snapshot?.sources?.any { it.readable } == true) {
                                 event.copy(message = "Evidence saved; report delivery incomplete or rejected. ${event.message} Independent review and delivery have separate outcomes.")
                             } else {
@@ -8368,6 +8385,7 @@ class ChatRepositoryImpl(
             val sourceRevision = dev.chungjungsoo.gptmobile.data.research.researchHash(recalled.references.toString() + effectiveTools.map { it.selectionId() }.sorted().joinToString("|"))
             val authorized = observed.withRequestAuthorization("${dispatchAuthority.revision}:retained-sources:$sourceRevision", dispatchAuthority.authority) {
                 dispatchAuthority.validate()
+                if (kind.startsWith("ultra-advisor-")) check(settingRepository.getFeatureSettings().ultraIntelligenceEnabled)
                 if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
                 factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
                 // Saved recovery and recall are validated above; individual tool grants are checked only when that tool runs.
@@ -8380,7 +8398,7 @@ class ChatRepositoryImpl(
                 preparedPromptTokens,
                 constraints.outputLimit(platform.maxTokens) ?: 0, budgetSettings.totalRunTokens,
                 profileUid = platform.uid,
-                forceAccounting = retainGithubAccounting || ordinaryIntelligenceAccounting,
+                forceAccounting = retainGithubAccounting || ordinaryIntelligenceAccounting || kind.startsWith("ultra-advisor-"),
                 preparedAssistEvidence = preparedAssistEvidence,
                 combined = passCombined,
                 taskObjective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted(turnKey, acceptanceRequest, runId, kind),
@@ -8427,6 +8445,54 @@ class ChatRepositoryImpl(
         val continuationLimit = recovery.continuationLimit
         val checkpoint = recovery.checkpoint
         val restoredDraft = recovery.restoredDraft
+        if (chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA &&
+            chatToolConfig.combined == null &&
+            !requestConstraints.requireGatewayConversation &&
+            !restoreGatewayHandoffRequested &&
+            !resumeToolBudget &&
+            !verificationOnlyRequested &&
+            frozenResume == null &&
+            restoredDraft.isBlank() &&
+            contextPlan.multipass == null &&
+            acceptanceRequest.isNotBlank() &&
+            latestUser?.attachments.orEmpty().isEmpty()
+        ) {
+            val ledger = invocationLedger
+            if (ledger != null && validateSavedEvidence()) {
+                val team = dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeam
+                val roles = dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeam.Role.entries
+                val helperContext = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(
+                    currentRequestTurns,
+                    requestPlatform.systemPrompt.orEmpty(),
+                    emptyList()
+                ).total.toLong()
+                val reserve = contextPlan.promptTokens.toLong() + resolvedOutputCap + 1_500
+                val advisoryCost = roles.size * (helperContext + team.OUTPUT_TOKENS + 256)
+                val remaining = budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey)
+                if (helperContext + team.OUTPUT_TOKENS + 256 < limits.contextTokens &&
+                    (budgetSettings.totalRunTokens == Int.MAX_VALUE || remaining >= reserve + advisoryCost)
+                ) {
+                    send(ApiState.Notice("ULTRA · Running two same-model advisors"))
+                    val notes = team.collect(roles) { role ->
+                        check(settingRepository.getFeatureSettings().ultraIntelligenceEnabled)
+                        openPrimarySession(
+                            currentRequestTurns,
+                            "ultra-advisor-${role.name.lowercase(java.util.Locale.ROOT)}",
+                            textOnly = true,
+                            passOutputTokens = team.OUTPUT_TOKENS,
+                            extraInstruction = role.instruction + " Do not invoke tools or claim that sources were inspected."
+                        )
+                    }
+                    val brief = team.synthesis(notes)
+                    val briefTokens = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(brief)
+                    val finalTokens = contextPlan.promptTokens.toLong() + resolvedOutputCap + briefTokens + 256
+                    if (finalTokens <= limits.contextTokens && settingRepository.getFeatureSettings().ultraIntelligenceEnabled) {
+                        ultraSynthesis = brief
+                    }
+                    send(ApiState.Notice("ULTRA · ${notes.size} of ${roles.size} advisor briefs completed"))
+                }
+            }
+        }
         val multipassFinalTurns = AtomicReference<List<ConversationTurn>?>(null)
         val conversational = frozenResume?.let(dev.chungjungsoo.gptmobile.data.agent.CombinedConversationSession::prepare)
         val firstSession = conversational?.session ?: contextPlan.multipass?.let { plan ->

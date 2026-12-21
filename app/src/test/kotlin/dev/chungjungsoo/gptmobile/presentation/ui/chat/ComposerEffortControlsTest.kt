@@ -288,7 +288,7 @@ class ComposerEffortControlsTest {
             }
         }
         val tags = listOf("chat_effort_default", "chat_answer_detail_auto") +
-            IntelligenceEffort.entries.map { "chat_effort_setting_${it.name.lowercase()}" } +
+            IntelligenceEffort.standardLevels.map { "chat_effort_setting_${it.name.lowercase()}" } +
             ResponseDetail.entries.map { "chat_answer_detail_${it.name.lowercase()}" }
         tags.forEach { compose.onNodeWithTag(it).performScrollTo().assertIsNotEnabled() }
     }

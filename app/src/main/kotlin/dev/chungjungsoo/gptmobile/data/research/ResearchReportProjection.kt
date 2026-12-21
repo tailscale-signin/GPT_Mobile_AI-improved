@@ -58,7 +58,8 @@ internal fun SavedResearchReport.document(): ResearchReportDocument {
             url = source.url.takeIf { ResearchArchiveIngestor.publicUrl(it) },
             description = if (source.id in registered) state else "$state · Outside the report packet",
             passage = source.passage.takeIf { source.readable }.orEmpty(),
-            version = capturedResearchVersion(source)
+            version = capturedResearchVersion(source),
+            published = source.publishedAt.ifBlank { source.publicationYear?.toString().orEmpty() }
         )
     }
     return ResearchReportDocument(

@@ -17,7 +17,7 @@ enum class GitHubIntelligenceLevel(val title: String, val description: String) {
         dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
         dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> INTELLIGENT
         dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> DEEP_ENGINEERING
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> MAXIMUM_INTELLIGENCE
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> MAXIMUM_INTELLIGENCE
         null -> this
     }
 
@@ -33,7 +33,7 @@ enum class GitHubIntelligenceLevel(val title: String, val description: String) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> INTELLIGENT
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> DEEP_ENGINEERING
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> MAXIMUM_INTELLIGENCE
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> MAXIMUM_INTELLIGENCE
         }
     }
 }
@@ -54,7 +54,7 @@ internal data class GitHubEngineeringStrategy(
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> GitHubReasoningEffort.MEDIUM
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> GitHubReasoningEffort.MAXIMUM
+                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
             }
         } else {
             when (level) {

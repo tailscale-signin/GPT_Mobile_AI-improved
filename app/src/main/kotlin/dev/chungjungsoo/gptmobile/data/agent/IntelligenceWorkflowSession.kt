@@ -139,7 +139,7 @@ internal class IntelligenceWorkflowSession(
             if (prepared == null) {
                 prepared = delegate
                 if (policy.planningEnabled && exchanges.isEmpty()) {
-                    val researchFocus = if (policy.effort == IntelligenceEffort.PRO && policy.taskKind == IntelligenceTaskKind.RESEARCH) {
+                    val researchFocus = if (policy.effort.isProOrUltra && policy.taskKind == IntelligenceTaskKind.RESEARCH) {
                         " Map distinct subquestions, seek direct sources, trace repeated reports to their origin, and identify disagreements that could change the conclusion."
                     } else {
                         ""
@@ -565,7 +565,7 @@ internal class IntelligenceWorkflowSession(
                     }
                 )
                 if (role in setOf(PLAN_ROLE, REVIEW_ROLE) && key.endsWith(":format")) {
-                    require(policy.effort == IntelligenceEffort.PRO)
+                    require(policy.effort.isProOrUltra)
                     require(
                         restoredStages.none {
                             it.text("role") in setOf(PLAN_ROLE, REVIEW_ROLE) && it.text("key").endsWith(":format")
@@ -717,7 +717,7 @@ internal class IntelligenceWorkflowSession(
                 listOf("receipt", result.callId, result)
             }
         }
-        val latest = if (policy.effort == IntelligenceEffort.PRO && policy.taskKind == IntelligenceTaskKind.RESEARCH) {
+        val latest = if (policy.effort.isProOrUltra && policy.taskKind == IntelligenceTaskKind.RESEARCH) {
             val candidates = distinct.take(96)
             val packet = candidates.map { (_, result) ->
                 val text = when (val value = result.content) {
@@ -765,7 +765,7 @@ internal class IntelligenceWorkflowSession(
                 fieldLimit /= 2
                 encoded = row()
             }
-            if (policy.effort == IntelligenceEffort.PRO &&
+            if (policy.effort.isProOrUltra &&
                 policy.taskKind == IntelligenceTaskKind.RESEARCH &&
                 result.dispatched &&
                 !result.isError &&
@@ -1010,7 +1010,7 @@ internal class IntelligenceWorkflowSession(
     // digest mismatches remain ineligible. One format repair per accepted turn.
     private fun formatRepairAllowed(key: String, role: String): Boolean =
         stateUsable &&
-            policy.effort == IntelligenceEffort.PRO &&
+            policy.effort.isProOrUltra &&
             stages.any {
                 it.text("role") == role &&
                     it.text("key") == key &&

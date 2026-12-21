@@ -47,6 +47,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>, invocations: List<Mode
     var dashboard by remember(ids) { mutableStateOf<IntelligenceHealth?>(null) }
     var selected by remember(ids) { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<IntelligenceEffort?>(null) }
+    val ultraEnabled = dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled.current
     var previewLevel by remember { mutableStateOf(IntelligenceEffort.PRO) }
     var previewProvider by remember { mutableStateOf(true) }
     var previewAlternative by remember { mutableStateOf(true) }
@@ -121,7 +122,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>, invocations: List<Mode
                 },
                 label = { Text("All") }
             )
-            IntelligenceEffort.entries.forEach { effort ->
+            IntelligenceEffort.availableLevels(ultraEnabled).forEach { effort ->
                 FilterChip(
                     selected = filter == effort,
                     onClick = {
@@ -134,7 +135,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>, invocations: List<Mode
         }
         Text("Policy preview · simulated", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            IntelligenceEffort.entries.forEach { level ->
+            IntelligenceEffort.availableLevels(ultraEnabled).forEach { level ->
                 FilterChip(selected = previewLevel == level, onClick = { previewLevel = level }, label = { Text(level.title) })
             }
         }

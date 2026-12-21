@@ -51,7 +51,7 @@ internal fun composerContrastRatio(first: Color, second: Color): Float {
     return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
 }
 
-private fun composerContrast(candidate: Color, surface: Color, minimum: Float): Color {
+internal fun composerContrast(candidate: Color, surface: Color, minimum: Float): Color {
     if (composerContrastRatio(candidate, surface) >= minimum) return candidate
     val end = if (composerContrastRatio(Color.White, surface) >= composerContrastRatio(Color.Black, surface)) Color.White else Color.Black
     var low = 0f

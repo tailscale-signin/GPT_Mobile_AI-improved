@@ -72,8 +72,8 @@ internal fun BenchmarkEffortComparisonCard(
                 enabled = enabled,
                 label = { Text("30 randomized repeats per level") }
             )
-            Text("${repeats * IntelligenceEffort.entries.size} full profile runs, including setup for each run. Normal provider charges apply; unknown prices cannot predict the total cost. Repeated forms remain correlated task families.", style = MaterialTheme.typography.bodySmall)
-            FilledTonalButton(onClick = { onRun(selection, repeats) }, enabled = enabled) { Text("Start ${repeats * IntelligenceEffort.entries.size} runs") }
+            Text("${repeats * IntelligenceEffort.standardLevels.size} full profile runs, including setup for each run. Normal provider charges apply; unknown prices cannot predict the total cost. Repeated forms remain correlated task families.", style = MaterialTheme.typography.bodySmall)
+            FilledTonalButton(onClick = { onRun(selection, repeats) }, enabled = enabled) { Text("Start ${repeats * IntelligenceEffort.standardLevels.size} runs") }
             comparison?.let { result ->
                 Text("${result.completePairedRepeats}/${result.plannedRepeats} paired repeats complete · ${result.observations.size} recorded runs", style = MaterialTheme.typography.titleSmall)
                 Text("Accepted reasoning: ${result.reasoningSelection?.title ?: "Historical saved preference"} · ${result.acceptedReasoningPreference?.title ?: "unknown"}", style = MaterialTheme.typography.bodySmall)
@@ -131,7 +131,7 @@ private fun List<BenchmarkEffortObservation>.qualityTotal(select: (BenchmarkEffo
 
 @Composable
 private fun BenchmarkEffortResultGrid(result: BenchmarkEffortComparison) {
-    val efforts = IntelligenceEffort.entries
+    val efforts = IntelligenceEffort.standardLevels
     val levels = efforts.map { effort -> result.levels.singleOrNull { it.effort == effort } }
     val observations = efforts.map { effort -> result.observations.filter { it.effort == effort } }
     fun count(value: Int?) = value?.toString() ?: "?"

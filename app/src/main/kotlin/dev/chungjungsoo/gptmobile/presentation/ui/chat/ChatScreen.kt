@@ -757,7 +757,7 @@ private fun ChatScreenContent(
         if (!hasNewerHistory && lastUserId != previousLastUserId && currentCount > previousMessageCount && entryPositioned && chatToolConfig.github == null) {
             isHoldingEntryCenter = false
             isModelTabPositionLocked = false
-            isFollowingBottom = true
+            isFollowingBottom = featureSettings.readingComfort.followWhileGenerating
         }
         previousLastUserId = lastUserId
         previousMessageCount = currentCount
@@ -2757,6 +2757,11 @@ internal fun ChatMessagePair(
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val approvalCardOrReceipt = LocalGitHubTurnApproval.current?.appliesTo(message) == true || nativeDecisions.any { it.chatId == message.chatId && it.sourceMessageId == message.id }
     val awaitingGitHubDelivery = awaitingGitHubTurn || githubTask != null && gitHubApprovalRetryBlock(savedFailure, approvalCardOrReceipt) != null
+    val readerAllowed = selectedAssistantMessage?.effectivePrivacyProtectedValues().orEmpty().isEmpty() &&
+        message.effectivePrivacyProtectedValues().isEmpty()
+    var readerText by remember(selectedAssistantMessage?.id, selectedRunId, readerAllowed) { mutableStateOf<String?>(null) }
+    var readerPage by rememberSaveable(selectedAssistantMessage?.id) { mutableIntStateOf(0) }
+    readerText?.let { ResponseReader(it, readerPage, { readerPage = it }) { readerText = null } }
     val readAssistantActionText: suspend () -> String = {
         val original = when {
             selectedSourceReader != null -> selectedSourceReader.readAll()
@@ -2907,10 +2912,9 @@ internal fun ChatMessagePair(
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
                         files = message.attachments.map { it.filePathForDisplay },
-                        canEdit = canUseChat && isIdle,
+                        canGenerate = canUseChat && isIdle && selectedAssistantMessage != null,
                         onCopyClick = { onCopyText(visiblePrompt) },
-                        onSelectClick = { onSelectText(visiblePrompt) },
-                        onEditClick = { onEditQuestion(message) }
+                        onGenerateClick = { onRetry(messageIndex, displayPlatformIndex) }
                     )
                 }
             }
@@ -3204,8 +3208,10 @@ internal fun ChatMessagePair(
                         onCopyClick = {
                             documentScope.launch { onCopyResponse(readAssistantActionText(), selectedAssistantMessage) }
                         },
-                        onSelectClick = {
-                            documentScope.launch { onSelectText(readAssistantActionText()) }
+                        onReaderClick = if (isResponseLoading) {
+                            null
+                        } else {
+                            { documentScope.launch { readerText = readAssistantActionText().takeIf(String::isNotBlank) } }
                         },
                         onRetryClick = {
                             if (needsAnswerCorrection) revisionTarget?.let { onReviseCombinedAnswer(messageIndex, it) } else onRetry(messageIndex, displayPlatformIndex)

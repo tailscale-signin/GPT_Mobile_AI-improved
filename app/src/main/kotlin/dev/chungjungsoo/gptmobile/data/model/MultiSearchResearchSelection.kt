@@ -56,7 +56,7 @@ data class MultiSearchResearchSelection(
             IntelligenceEffort.FAST -> 5
             IntelligenceEffort.BALANCED -> 10
             IntelligenceEffort.DEEP -> 30
-            IntelligenceEffort.PRO -> 100
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 100
             null -> null
         }
 

@@ -71,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -411,7 +412,7 @@ fun PlatformSettingScreen(
                         )
                         SettingItem(
                             title = stringResource(R.string.ultra_profile_title),
-                            description = stringResource(if (behavior.ultra.enabled) R.string.ultra_team_summary else R.string.ultra_profile_summary),
+                            description = stringResource(R.string.ultra_slider_summary),
                             enabled = platformData.enabled && !isFreePlatform,
                             onItemClick = { profileTab = 4 },
                             showTrailingIcon = true,
@@ -420,8 +421,17 @@ fun PlatformSettingScreen(
                         )
                     }
                     if (profileTab == 4) {
-                        val profiles by settingViewModel.ultraProfiles.collectAsStateWithLifecycle()
-                        UltraProfilePanel(platformData, profiles, features, behavior, settingViewModel::updateProfileBehavior)
+                        var advanced by rememberSaveable(platformData.uid) { mutableStateOf(false) }
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            UltraIntelligencePreference(features.ultraIntelligenceEnabled, settingViewModel::setUltraIntelligenceEnabled)
+                            TextButton(onClick = { advanced = !advanced }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.ultra_slider_advanced))
+                            }
+                        }
+                        if (advanced) {
+                            val profiles by settingViewModel.ultraProfiles.collectAsStateWithLifecycle()
+                            UltraProfilePanel(platformData, profiles, features, behavior, settingViewModel::updateProfileBehavior)
+                        }
                     }
                     if (profileTab == 2) {
                         ProfileSectionTitle(title = stringResource(R.string.advanced_settings))

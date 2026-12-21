@@ -22,7 +22,7 @@ internal object LocalAssistToolBinder {
             IntelligenceEffort.FAST -> 1
             IntelligenceEffort.BALANCED -> 2
             IntelligenceEffort.DEEP -> 4
-            IntelligenceEffort.PRO -> 8
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 8
         }
         return minOf(configured, optionalLimit, if (powerConstrained) 1 else configured)
     }

@@ -38,14 +38,16 @@ internal object OpenRouterTurnReasoning {
                         constraints.intelligenceEffort in setOf(
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
-                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO,
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
                         ) &&
                         constraints.requestRole != "intelligence-plan" &&
                         (
                             constraints.requestRole != "intelligence-review" ||
                                 constraints.intelligenceEffort in setOf(
                                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
-                                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+                                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO,
+                                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA
                                 )
                             )
                     )

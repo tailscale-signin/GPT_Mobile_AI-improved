@@ -47,6 +47,8 @@ class MainViewModel @Inject constructor(
     fun enqueueNavigation(route: String, identity: String = java.util.UUID.randomUUID().toString()) = navigation.enqueue(route, identity)
     fun consumeNavigation(event: String) = navigation.consume(event)
 
+    internal fun observePresentationSettings() = settingRepositoryProvider.get().observeFeatureSettings()
+
     init {
         retryStartup()
     }

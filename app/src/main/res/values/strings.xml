@@ -1293,4 +1293,10 @@
     <string name="issue_report_github_confirmation_queued">Your report is saved. Confirmation will be checked when a connection is available. This check will not create another issue.</string>
     <string name="issue_report_build_unavailable">This development build has no reporting destination enabled. Save the report here, then install a build with native GitHub reporting or a configured reporting service.</string>
     <string name="privacy_managed_approvals">Verified provider account approvals</string>
+    <string name="ultra_slider_title">ULTRA</string>
+    <string name="ultra_slider_summary">PRO with extra agents using your selected model.</string>
+    <string name="ultra_slider_enable">Enable ULTRA</string>
+    <string name="ultra_slider_enable_hint">Adds ULTRA after PRO on intelligence sliders.</string>
+    <string name="ultra_slider_cost">Additional agents may use more tokens and take longer.</string>
+    <string name="ultra_slider_advanced">Advanced delegation settings</string>
 </resources>

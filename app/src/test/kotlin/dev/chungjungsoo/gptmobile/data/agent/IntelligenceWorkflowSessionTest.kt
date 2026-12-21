@@ -150,7 +150,7 @@ class IntelligenceWorkflowSessionTest {
                     }
                 }
                 assertTrue(sawText)
-                assertEquals(!hasGap || effort == IntelligenceEffort.PRO, firstTextBeforeReview)
+                assertEquals(!hasGap || effort.isProOrUltra, firstTextBeforeReview)
             }
         }
     }

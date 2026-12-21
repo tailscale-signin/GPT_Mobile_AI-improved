@@ -123,7 +123,7 @@ internal fun IntelligenceEffort.composerIcon() = when (this) {
     IntelligenceEffort.FAST -> Icons.Rounded.Speed
     IntelligenceEffort.BALANCED -> Icons.Rounded.Psychology
     IntelligenceEffort.DEEP -> Icons.Rounded.TravelExplore
-    IntelligenceEffort.PRO -> Icons.Rounded.AutoAwesome
+    IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> Icons.Rounded.AutoAwesome
 }
 
 /** A separate non-focusable touch window leaves the editor's IME session intact. */
@@ -134,7 +134,8 @@ internal fun ComposerIntelligenceOverlay(
     onSelect: (IntelligenceEffort) -> Unit,
     onClosed: () -> Unit
 ) {
-    var pending by remember { mutableStateOf(initial) }
+    val ultraEnabled = LocalUltraEnabled.current
+    var pending by remember(initial, ultraEnabled) { mutableStateOf(initial.availableWhen(ultraEnabled)) }
     var adjusted by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val opacity = remember { Animatable(0f) }
@@ -238,6 +239,9 @@ private fun VisualIntelligenceSlider(
     keyboardInput: Boolean,
     onChange: (IntelligenceEffort) -> Unit
 ) {
+    val ultraEnabled = LocalUltraEnabled.current
+    val levels = IntelligenceEffort.availableLevels(ultraEnabled)
+    val activeColor = ultraSliderColor(effort, colors.accent, colors.surface)
     val haptic = rememberAppHaptic()
     val select: (IntelligenceEffort) -> Unit = {
         if (it != effort) haptic(AppHaptic.NAVIGATION)
@@ -254,7 +258,7 @@ private fun VisualIntelligenceSlider(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             androidx.compose.animation.Crossfade(targetState = effort, animationSpec = tween(150), label = "intelligenceLevel") { selected ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Icon(selected.composerIcon(), null, Modifier.size(20.dp), colors.accent)
+                    Icon(selected.composerIcon(), null, Modifier.size(20.dp), activeColor)
                     Text(
                         selected.composerTitle(),
                         Modifier.padding(start = 6.dp),
@@ -276,6 +280,7 @@ private fun VisualIntelligenceSlider(
                                 IntelligenceEffort.BALANCED -> R.string.composer_effort_high_summary
                                 IntelligenceEffort.DEEP -> R.string.composer_effort_extra_high_summary
                                 IntelligenceEffort.PRO -> R.string.composer_effort_pro_summary
+                                IntelligenceEffort.ULTRA -> R.string.ultra_slider_summary
                             }
                         ),
                         Modifier.fillMaxWidth(),
@@ -289,11 +294,11 @@ private fun VisualIntelligenceSlider(
             }
             Slider(
                 value = effort.ordinal.toFloat(),
-                onValueChange = { select(IntelligenceEffort.fromSlider(it.roundToInt())) },
-                valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
-                steps = IntelligenceEffort.entries.size - 2,
+                onValueChange = { select(IntelligenceEffort.fromSlider(it.roundToInt(), ultraEnabled)) },
+                valueRange = 0f..levels.lastIndex.toFloat(),
+                steps = levels.size - 2,
                 enabled = enabled,
-                colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.outline),
+                colors = SliderDefaults.colors(thumbColor = activeColor, activeTrackColor = activeColor, inactiveTrackColor = colors.outline),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
                     .focusRequester(sliderFocus)
                     .focusProperties { canFocus = keyboardInput }
@@ -305,18 +310,18 @@ private fun VisualIntelligenceSlider(
                 thumb = {
                     Box(
                         Modifier.size(24.dp).shadow(6.dp, CircleShape)
-                            .background(colors.accent, CircleShape).border(2.dp, colors.text, CircleShape)
+                            .background(activeColor, CircleShape).border(2.dp, colors.text, CircleShape)
                     )
                 },
                 track = {
-                    Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-                        val fraction = effort.ordinal.toFloat() / IntelligenceEffort.entries.lastIndex
+                    Canvas(Modifier.fillMaxWidth().height(20.dp).ultraStars(effort, activeColor)) {
+                        val fraction = effort.ordinal.toFloat() / levels.lastIndex
                         val rtl = layoutDirection == LayoutDirection.Rtl
                         fun x(f: Float) = size.width * if (rtl) 1f - f else f
                         val y = size.height * 0.65f
                         drawLine(colors.outline, Offset(0f, y), Offset(size.width, y), 6.dp.toPx(), StrokeCap.Round)
                         drawLine(
-                            Brush.horizontalGradient(if (rtl) listOf(colors.accent, colors.placeholder) else listOf(colors.placeholder, colors.accent)),
+                            Brush.horizontalGradient(if (rtl) listOf(activeColor, colors.placeholder) else listOf(colors.placeholder, activeColor)),
                             Offset(x(0f), y),
                             Offset(x(fraction), y),
                             6.dp.toPx(),
@@ -325,7 +330,7 @@ private fun VisualIntelligenceSlider(
                         repeat(33) { index ->
                             val f = index / 32f
                             drawLine(
-                                if (f <= fraction) colors.accent else colors.outline,
+                                if (f <= fraction) activeColor else colors.outline,
                                 Offset(x(f), 1.dp.toPx()),
                                 Offset(x(f), (2f + f * 4f).dp.toPx()),
                                 2.dp.toPx(),
@@ -337,7 +342,7 @@ private fun VisualIntelligenceSlider(
             )
             if (stopsVisible) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    IntelligenceEffort.entries.forEach { level ->
+                    levels.forEach { level ->
                         Text(
                             level.composerTitle(),
                             Modifier.weight(1f).clip(RoundedCornerShape(6.dp))

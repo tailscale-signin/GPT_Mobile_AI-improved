@@ -47,7 +47,7 @@ internal object AnthropicAdaptiveEffort {
                 IntelligenceEffort.INSTANT -> "low"
                 IntelligenceEffort.FAST -> "medium"
                 IntelligenceEffort.DEEP -> "high"
-                IntelligenceEffort.PRO -> {
+                IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> {
                     if (model in extendedModels && outputTokens >= 65_536) "xhigh" else "high"
                 }
                 else -> return existing

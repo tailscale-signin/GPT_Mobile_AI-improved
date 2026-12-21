@@ -24,6 +24,7 @@ internal fun appBaseBackground(): Color = LocalAppBaseBackground.current.takeIf 
 /** Root viewport only. This layer never intercepts input or darkens foreground text. */
 @Composable
 internal fun AppBottomGradient() {
+    if (dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort.current.reduceDecorativeEffects) return
     val scrim = MaterialTheme.colorScheme.scrim
     Canvas(Modifier.fillMaxSize()) {
         val start = size.height * (1f - APP_BOTTOM_GRADIENT_COVERAGE)

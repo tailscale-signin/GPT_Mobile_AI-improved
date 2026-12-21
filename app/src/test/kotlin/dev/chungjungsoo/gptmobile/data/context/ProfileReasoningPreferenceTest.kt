@@ -25,7 +25,7 @@ class ProfileReasoningPreferenceTest {
 
     @Test fun llamaSliderScalesWithinTheSelectedTemplateAndExplicitOffWins() {
         val slider = LlamaReasoningOptions(effort = "slider", preserve = true)
-        val ramp = IntelligenceEffort.entries.map { slider.resolve(ReasoningMode.AUTO, it) }
+        val ramp = IntelligenceEffort.standardLevels.map { slider.resolve(ReasoningMode.AUTO, it) }
         assertEquals(listOf(null, "low", "medium", "high", "xhigh"), ramp.map { it.effort })
         assertEquals(listOf(0, 256, 1024, 3072, 8192), ramp.map { it.budgetTokens })
         assertEquals(128, slider.resolve(ReasoningMode.ON, IntelligenceEffort.INSTANT).budgetTokens)

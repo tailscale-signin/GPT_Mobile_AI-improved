@@ -60,7 +60,7 @@ internal object GeminiAdaptiveEffort {
             IntelligenceEffort.INSTANT -> 512
             IntelligenceEffort.FAST -> 1024
             IntelligenceEffort.DEEP -> 4096
-            IntelligenceEffort.PRO -> 8192
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 8192
             else -> null
         }
     }
@@ -84,7 +84,7 @@ internal object GeminiAdaptiveEffort {
             IntelligenceEffort.INSTANT -> if (model in minimalModels) "MINIMAL" else "LOW"
             IntelligenceEffort.FAST -> "LOW"
             IntelligenceEffort.BALANCED -> if (model in mediumModels) "MEDIUM" else null
-            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> "HIGH"
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "HIGH"
             else -> null
         }
     }

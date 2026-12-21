@@ -149,6 +149,14 @@ class SettingViewModelV2 @Inject constructor(
         viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(githubDefaultProfileUid = uid) } }
     }
 
+    fun updateReadingComfort(transform: (dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings) -> dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(readingComfort = transform(it.readingComfort)) } }
+    }
+
+    fun setUltraIntelligenceEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) } }
+    }
+
     fun updateFeature(feature: AppFeature, enabled: Boolean) {
         viewModelScope.launch {
             settingRepository.mutateFeatureSettings { it.withFeature(feature, enabled) }

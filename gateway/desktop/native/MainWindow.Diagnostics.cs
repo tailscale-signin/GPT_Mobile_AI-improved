@@ -135,15 +135,17 @@ public partial class MainWindow
                 Ui.Text("Model preparation runs in the background.", 14, "MutedBrush"),
                 Ui.Button("Open AI", () => Navigate("AI center"))));
         var observed = snapshot.Flag("fresh");
-        var metrics = snapshot.Array("measurements").OfType<JsonObject>().TakeLast(24).ToArray();
+        var metrics = observed
+            ? snapshot.Array("measurements").OfType<JsonObject>().TakeLast(24).ToArray()
+            : Array.Empty<JsonObject>();
         var cpu = metrics.Select(m => m.Number("cpuPercent")).ToArray();
         var memory = metrics.Select(m => m.Number("memoryGiB")).ToArray();
         var adapters = metrics.LastOrDefault()?.Array("adapters").OfType<JsonObject>().ToArray() ?? [];
         var resources = Ui.Column(Ui.Text("Your computer", 20, bold: true));
         resources.Children.Add(Ui.Text(observed ? "Live observations from this PC" : "Waiting for a fresh observation", 13, "MutedBrush"));
-        resources.Children.Add(Ui.Text("CPU · " + (cpu.LastOrDefault()?.ToString("0.#") ?? "—") + "%", 16, "PrimaryBrush", true));
+        resources.Children.Add(Ui.Text("CPU · " + (cpu.LastOrDefault() is double cpuValue ? $"{cpuValue:0.#}%" : "Unavailable"), 16, "PrimaryBrush", true));
         resources.Children.Add(Trend(cpu, "CPU utilization history"));
-        resources.Children.Add(Ui.Text("Memory · " + (memory.LastOrDefault()?.ToString("0.##") ?? "—") + " GiB", 16, "SecondaryBrush", true));
+        resources.Children.Add(Ui.Text("Memory · " + (memory.LastOrDefault() is double memoryValue ? $"{memoryValue:0.##} GiB" : "Unavailable"), 16, "SecondaryBrush", true));
         resources.Children.Add(Trend(memory, "Memory usage history"));
         if (adapters.Length > 0)
         {
@@ -154,14 +156,24 @@ public partial class MainWindow
             resources.Children.Add(Trend(gpu, adapter + " utilization history"));
         }
         page.Children.Add(Ui.Card(resources));
-        var work = new StackPanel();
-        foreach (var row in jobs.Where(j => j.Kind != "host receipt" && j.State is "running" or "queued").Take(3))
-            work.Children.Add(Ui.Button(row.Title + " · " + (catalogOffline ? "Last known " + row.State :
-                row.QueueStage.Length > 0 ? row.QueueStage : row.State), () => OpenJobs(row.State, row.Id)));
-        if (work.Children.Count == 0)
-            work.Children.Add(Ui.Text(catalogObserved == default ? "Job status has not been loaded." : "No active tasks in the loaded catalog.", 14, "MutedBrush"));
+        var work = Ui.Column(Ui.Text("Execution queue", 18, bold: true));
+        if (catalogOffline || catalogObserved == default)
+            work.Children.Add(Ui.Text(catalogOffline ? "Showing the last observed queue." : "Waiting for job status.", 14, "MutedBrush"));
+        foreach (var (stateKey, label) in new[] { ("running", "Running"), ("queued", "Pending") })
+        {
+            var rows = jobs.Where(job => job.Kind != "host receipt" && job.State == stateKey).Take(3).ToArray();
+            if (rows.Length == 0) continue;
+            work.Children.Add(Ui.Text(label, 15, "MutedBrush", true));
+            foreach (var row in rows)
+            {
+                string stage = !catalogOffline && row.QueueStage.Length > 0 ? " · " + row.QueueStage : "";
+                work.Children.Add(Ui.Button(row.Title + stage, () => OpenJobs(stateKey, row.Id)));
+            }
+        }
+        if (work.Children.Count == 1)
+            work.Children.Add(Ui.Text("No running or pending jobs in the loaded catalog.", 14, "MutedBrush"));
         work.Children.Add(Ui.Button("View all jobs", () => Navigate("Jobs")));
-        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Current work", 18, bold: true), work)));
+        page.Children.Add(Ui.Card(work));
         page.Children.Add(Ui.Actions(Ui.Button("Devices", () => Navigate("Devices")),
             Ui.Button("Diagnostics", () => Navigate("Diagnostics"))));
     }

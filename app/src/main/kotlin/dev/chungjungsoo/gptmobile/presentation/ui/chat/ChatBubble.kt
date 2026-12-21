@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
@@ -153,10 +152,9 @@ fun UserChatBubble(
     hasDetails: Boolean = false,
     areDetailsVisible: Boolean = false,
     onToggleDetails: () -> Unit = {},
-    canEdit: Boolean = false,
+    canGenerate: Boolean = false,
     onCopyClick: () -> Unit = {},
-    onSelectClick: () -> Unit = {},
-    onEditClick: () -> Unit = {}
+    onGenerateClick: () -> Unit = {}
 ) {
     val cardColor = CardColors(
         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -173,12 +171,11 @@ fun UserChatBubble(
     )
 
     val actions = listOf(
-        BubbleAction(stringResource(R.string.select_text), ImageVector.vectorResource(R.drawable.ic_select), invoke = onSelectClick),
-        BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), invoke = onCopyClick),
-        BubbleAction(stringResource(R.string.edit), Icons.Rounded.Edit, canEdit, onEditClick)
+        BubbleAction(stringResource(R.string.regenerate), Icons.Rounded.Refresh, canGenerate, onGenerateClick),
+        BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), invoke = onCopyClick)
     )
     val senderLabel = stringResource(R.string.user_message)
-    BubbleActionHost(identity = timestamp ?: "user", actions = actions) {
+    ResponseActionHost(identity = timestamp ?: "user", actions = actions, persistentChatId = null, allowHighlight = false) {
         Column(horizontalAlignment = Alignment.End) {
             Card(
                 modifier = modifier.semantics { stateDescription = senderLabel },
@@ -186,14 +183,18 @@ fun UserChatBubble(
                 colors = cardColor
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text(
-                        text = protectedText,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            text = protectedText,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 16.sp,
+                                lineHeight = 24.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+                            )
                         )
-                    )
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +272,7 @@ fun OpponentChatBubble(
     isUserTyping: Boolean = false,
     isLastMessage: Boolean = false,
     onCopyClick: () -> Unit = {},
-    onSelectClick: () -> Unit = {},
+    onReaderClick: (() -> Unit)? = null,
     onRetryClick: () -> Unit = {},
     onInspectContext: (() -> Unit)? = null,
     onEditClick: () -> Unit = {},
@@ -448,10 +449,9 @@ fun OpponentChatBubble(
 
     val actions = buildList {
         if (!isError && !holdGitHubAnswer && !statusOnly && !noAnswer) {
-            add(BubbleAction(stringResource(R.string.select_text), ImageVector.vectorResource(R.drawable.ic_select), !isLoading, onSelectClick))
             add(BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), !isLoading, onCopyClick))
             add(BubbleAction(stringResource(if (isFavorite) R.string.unfavorite else R.string.favorite), if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, !isLoading, onFavoriteClick))
-            add(BubbleAction(stringResource(R.string.edit), Icons.Rounded.Edit, canEdit && !isLoading, onEditClick))
+            onReaderClick?.let { add(BubbleAction("Open reader", Icons.Rounded.Description, !isLoading, it)) }
         }
         onInspectContext?.takeIf { debugMode }?.let { add(BubbleAction(stringResource(R.string.bubble_context), Icons.Rounded.Description, !isLoading, it)) }
         add(BubbleAction(retryLabel ?: stringResource(R.string.retry), Icons.Rounded.Refresh, canRetry && !isLoading && !holdGitHubAnswer, onRetryClick))

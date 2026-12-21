@@ -32,7 +32,7 @@ internal data class OpenRouterTurnRouting(
             val requestedSort = when {
                 constraints.voiceLatencyRouting -> "latency"
                 constraints.intelligenceEffort == IntelligenceEffort.INSTANT -> "latency"
-                constraints.intelligenceEffort == IntelligenceEffort.PRO -> "price"
+                constraints.intelligenceEffort?.isProOrUltra == true -> "price"
                 else -> null
             }
             val selectedModelOnly = constraints.lockSelectedRoute || requestedSort != null

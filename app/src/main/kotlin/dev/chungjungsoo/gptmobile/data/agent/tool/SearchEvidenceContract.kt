@@ -21,8 +21,8 @@ internal data class SearchEvidenceContract(
     companion object {
         fun resolve(task: String, policy: AdaptiveWebSearch?, initial: List<JsonObject>): SearchEvidenceContract {
             val effort = policy?.effort
-            val deep = effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)
-            val pro = effort == IntelligenceEffort.PRO
+            val deep = effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)
+            val pro = effort.isProOrUltra
             val material = pro && materialClaim.containsMatchIn(task)
             val focused = AuthoritativeSearchEvidence.focusedLookup(task)
             val explicit = AuthoritativeSearchEvidence.verificationRequested(task)
@@ -33,7 +33,7 @@ internal data class SearchEvidenceContract(
                 !conflict &&
                 AuthoritativeSearchEvidence.corroboratedStatus(task, initial) != null
             val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
-            val discover = effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO) &&
+            val discover = effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA) &&
                 ClaimEvidenceGraph.directions(task).isNotEmpty()
             val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
             val target = when {
@@ -56,7 +56,7 @@ internal data class SearchEvidenceContract(
                 when (effort) {
                     IntelligenceEffort.BALANCED -> 2400
                     IntelligenceEffort.DEEP -> 6000
-                    IntelligenceEffort.PRO -> 20000
+                    IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 20000
                     else -> 1600
                 },
                 maxOf(target, requestedCount(task, pageCount)),
@@ -138,7 +138,7 @@ internal data class SearchEvidenceContract(
     val requestedSources = requestedCount(task, sourceCount)
     val requestedPublishers = requestedCount(task, independentCount)
     val discoveryDirections: List<String> = when (effort) {
-        IntelligenceEffort.PRO -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
+        IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
         IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
         IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
         else -> emptyList()
@@ -219,7 +219,7 @@ internal data class SearchEvidenceContract(
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
-        if (effort == IntelligenceEffort.PRO) append(ProResearchPresentation.guidance(task))
+        if (effort.isProOrUltra) append(ProResearchPresentation.guidance(task))
         if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }

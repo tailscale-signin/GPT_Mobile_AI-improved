@@ -241,9 +241,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             val result = withContext(policy) {
                 MultiEngineSearchTool(engines).execute("fallback-$effort", buildJsonObject { put("query", "Is Orion Example dead?") })
             }
-            assertEquals(if (effort == IntelligenceEffort.PRO) listOf(1, 2, 3) else listOf(1, 2), attempts)
+            assertEquals(if (effort.isProOrUltra) listOf(1, 2, 3) else listOf(1, 2), attempts)
             assertEquals(attempts.size, policy.usedSearches)
-            if (effort == IntelligenceEffort.PRO) assertFalse(result.isError)
+            if (effort.isProOrUltra) assertFalse(result.isError)
             assertEquals(minOf(4, policy.dispatches), policy.receipt().effectiveEngineLimit)
         }
     }
@@ -290,7 +290,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             }
             assertNotNull(evidence)
             assertEquals(effort.title, 1, attempts)
-            val expectedReads = if (effort == IntelligenceEffort.PRO) 1 else 0
+            val expectedReads = if (effort.isProOrUltra) 1 else 0
             assertEquals(effort.title, expectedReads, unusedCalls)
             assertEquals(effort.title, expectedReads, state.evidenceReceipt?.pagesRead)
             if (expectedReads == 0) assertEquals(effort.title, "SUFFICIENT_EVIDENCE_PREVIEW", state.evidenceReceipt?.completionReason)
@@ -1181,7 +1181,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
-        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000)
+        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000, 80_000)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
             assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 240_000))
             assertEquals(minOf(expected[index], 33_333), AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))

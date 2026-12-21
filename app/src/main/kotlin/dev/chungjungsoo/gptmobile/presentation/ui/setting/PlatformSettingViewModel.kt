@@ -92,6 +92,10 @@ class PlatformSettingViewModel @Inject constructor(
         }
     }
 
+    fun setUltraIntelligenceEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) } }
+    }
+
     private val behaviorMutex = kotlinx.coroutines.sync.Mutex()
 
     fun updateProfileBehavior(transform: (dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings) -> dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings) {

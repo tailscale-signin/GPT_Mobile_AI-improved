@@ -38,6 +38,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,12 +56,12 @@ import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import dev.chungjungsoo.gptmobile.data.conversation.editSelection
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private const val RESPONSE_ACTION_DURATION_MS = 350
 
 private class ResponseHighlights {
     var marks by mutableStateOf(emptyList<ResponseMark>())
@@ -89,6 +90,14 @@ internal fun ResponseActionHost(
     sources: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val reading = LocalReadingComfort.current
+    val motion = if (LocalReadingMotionEnabled.current) reading.motion.toolbarMillis else 0
+    val palette = MaterialTheme.colorScheme
+    val actionTint = remember(palette) {
+        val surface = palette.surface
+        val tint = palette.primary.copy(alpha = 0.5f).compositeOver(surface)
+        composerContrast(tint, surface, 4.5f)
+    }
     val enabled = actions.any { it.enabled } || sources != null || header != null
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -143,8 +152,9 @@ internal fun ResponseActionHost(
             }
         }
     }
-    val label = stringResource(if (revealed) R.string.response_hide_actions else R.string.message_actions)
-    val tap = if (pinnedTools != null || !enabled || highlights.editing) {
+    val visible = revealed || reading.alwaysShowActions || pinnedTools != null
+    val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
+    val tap = if (pinnedTools != null || reading.alwaysShowActions || !enabled || highlights.editing) {
         Modifier
     } else {
         Modifier
@@ -168,9 +178,9 @@ internal fun ResponseActionHost(
     Column {
         if (header != null) {
             AnimatedVisibility(
-                visible = revealed || showHeader,
-                enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)),
-                exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS))
+                visible = visible || showHeader,
+                enter = fadeIn(tween(motion)),
+                exit = fadeOut(tween(motion))
             ) {
                 Box(Modifier.padding(start = 16.dp, top = 8.dp)) { header() }
             }
@@ -180,51 +190,53 @@ internal fun ResponseActionHost(
                 content()
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible && (timestamp.isNotBlank() || enabled || allowHighlight || pinnedTools != null),
+            enter = fadeIn(tween(motion)) + slideInVertically(tween(motion)) { -it / 4 },
+            exit = fadeOut(tween(motion)) + slideOutVertically(tween(motion)) { -it / 4 }
         ) {
-            if (timestamp.isNotBlank()) {
-                Text(
-                    timestamp,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-            }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = pinnedTools != null || revealed,
-                    enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)) + slideInVertically(tween(RESPONSE_ACTION_DURATION_MS)) { -it / 4 },
-                    exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS)) + slideOutVertically(tween(RESPONSE_ACTION_DURATION_MS)) { -it / 4 }
-                ) {
-                    Row(
-                        Modifier.testTag("response_actions").horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (highlights.editing) {
-                            TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
-                            if (highlights.marks.isNotEmpty()) {
-                                TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
-                                    Text(stringResource(R.string.response_clear_highlights))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (timestamp.isNotBlank()) {
+                    Text(
+                        timestamp,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f, fill = false).testTag("response_actions").horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (highlights.editing) {
+                                TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
+                                if (highlights.marks.isNotEmpty()) {
+                                    TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
+                                        Text(stringResource(R.string.response_clear_highlights))
+                                    }
+                                }
+                            } else {
+                                pinnedTools?.invoke()
+                                actions.filter { it.enabled }.forEach { action ->
+                                    IconButton(enabled = visible, onClick = {
+                                        revealed = false
+                                        action.invoke()
+                                    }) { Icon(action.icon, action.label, tint = actionTint) }
+                                }
+                                if (allowHighlight) {
+                                    IconButton(onClick = { highlights.editing = true }, enabled = visible && (persistentChatId == null || highlights.store != null)) {
+                                        Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = actionTint)
+                                    }
                                 }
                             }
-                        } else {
-                            if (allowHighlight) {
-                                IconButton(onClick = { highlights.editing = true }, enabled = (pinnedTools != null || revealed) && (persistentChatId == null || highlights.store != null)) {
-                                    Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                            pinnedTools?.invoke()
-                            actions.filter { it.enabled }.forEach { action ->
-                                IconButton(enabled = pinnedTools != null || revealed, onClick = {
-                                    revealed = false
-                                    action.invoke()
-                                }) { Icon(action.icon, action.label, tint = MaterialTheme.colorScheme.primary) }
-                            }
-                            sources?.invoke()
                         }
+                        if (!highlights.editing) sources?.invoke()
                     }
                 }
             }

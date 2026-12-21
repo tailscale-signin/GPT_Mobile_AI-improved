@@ -143,7 +143,7 @@ data class RequestConstraints(
         if (intelligenceEffort != null && requestRole == "intelligence-plan") return GitHubReasoningEffort.LOW
         if (intelligenceEffort != null && requestRole == "intelligence-review") {
             return when (intelligenceEffort) {
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> GitHubReasoningEffort.MAXIMUM
+                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
                 else -> GitHubReasoningEffort.LOW
             }
@@ -153,7 +153,7 @@ data class RequestConstraints(
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> GitHubReasoningEffort.MAXIMUM
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
             null -> null
         }
     }

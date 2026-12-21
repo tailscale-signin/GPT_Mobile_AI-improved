@@ -87,10 +87,12 @@ internal fun IntelligenceEffortControls(
     val editing = LocalComposerEditing.current
     val anchor = LocalComposerOverlayAnchor.current
     val visible = editing.showEffort
-    val effective = effort ?: IntelligenceEffort.BALANCED
-    val label = effort?.composerTitle() ?: stringResource(R.string.composer_profile_default)
+    val selected = effort?.availableWhen(LocalUltraEnabled.current)
+    val effective = selected ?: IntelligenceEffort.BALANCED
+    val label = selected?.composerTitle() ?: stringResource(R.string.composer_profile_default)
     val keyboardInput = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
     val colors = rememberComposerColors()
+    val activeColor = ultraSliderColor(effective, colors.accent, colors.surface)
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, editing.foreground, anchor?.open) {
         if (!enabled || !editing.foreground || anchor?.open == false) {
@@ -122,17 +124,17 @@ internal fun IntelligenceEffortControls(
                         .then(if (visible) Modifier.semantics { contentDescription = "Intelligence level, $label" } else Modifier.clearAndSetSemantics { }),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
-                    Icon(effective.composerIcon(), null, Modifier.size(16.dp), tint = colors.accent)
+                    Icon(effective.composerIcon(), null, Modifier.size(16.dp), tint = activeColor)
                     Text(
                         label,
                         Modifier.padding(start = 4.dp).weight(1f, fill = false),
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.accent,
+                        color = activeColor,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = colors.accent)
+                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = activeColor)
                 }
             }
         }
@@ -156,6 +158,8 @@ internal fun ConversationResponseSettings(
     enabled: Boolean = true,
     profilePreview: (@Composable (IntelligenceEffort?) -> Unit)? = null
 ) {
+    val ultraEnabled = LocalUltraEnabled.current
+    val selectedEffort = effort?.availableWhen(ultraEnabled)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Intelligence level", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -166,9 +170,9 @@ internal fun ConversationResponseSettings(
                 label = { Text(stringResource(R.string.composer_profile_default)) },
                 modifier = Modifier.testTag("chat_effort_default")
             )
-            IntelligenceEffort.entries.forEach { level ->
+            IntelligenceEffort.availableLevels(ultraEnabled).forEach { level ->
                 FilterChip(
-                    selected = effort == level,
+                    selected = selectedEffort == level,
                     onClick = { onSelectEffort(level) },
                     enabled = enabled,
                     label = { Text(level.composerTitle(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
@@ -176,7 +180,7 @@ internal fun ConversationResponseSettings(
                 )
             }
         }
-        effort?.let { selected ->
+        selectedEffort?.let { selected ->
             Text(selected.description, style = MaterialTheme.typography.bodySmall)
         }
         Text(stringResource(R.string.composer_answer_length), style = MaterialTheme.typography.labelLarge)

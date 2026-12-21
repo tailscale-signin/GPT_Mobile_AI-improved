@@ -19,7 +19,8 @@ class ResearchPresetPolicyTest {
         IntelligenceEffort.FAST to 5,
         IntelligenceEffort.BALANCED to 10,
         IntelligenceEffort.DEEP to 30,
-        IntelligenceEffort.PRO to 100
+        IntelligenceEffort.PRO to 100,
+        IntelligenceEffort.ULTRA to 100
     )
 
     @Test

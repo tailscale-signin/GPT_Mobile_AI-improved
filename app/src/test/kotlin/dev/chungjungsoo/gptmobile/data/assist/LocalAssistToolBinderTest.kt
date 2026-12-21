@@ -19,11 +19,11 @@ class LocalAssistToolBinderTest {
         val policy = LocalAssistPolicy(maxAttempts = 8)
         assertEquals(
             listOf(0, 1, 2, 4, 8),
-            IntelligenceEffort.entries.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, false) }
+            IntelligenceEffort.standardLevels.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, false) }
         )
         assertEquals(
             listOf(0, 1, 1, 1, 1),
-            IntelligenceEffort.entries.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, true) }
+            IntelligenceEffort.standardLevels.map { LocalAssistToolBinder.automaticAttemptLimit(policy, it, true) }
         )
         assertEquals(3, LocalAssistToolBinder.automaticAttemptLimit(policy.copy(maxAttempts = 3), IntelligenceEffort.PRO, false))
         assertEquals(8, LocalAssistToolBinder.automaticAttemptLimit(policy, null, true))

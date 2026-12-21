@@ -74,7 +74,7 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun pairedFiveLevelPolicyKeepsTaskAndAnswerLengthFixed() {
-        val policies = IntelligenceEffort.entries.map { accept(it) }
+        val policies = IntelligenceEffort.standardLevels.map { accept(it) }
         assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })
         assertEquals(listOf(0, 0, 1, 1, 2), policies.map { it.reviewPasses })
         assertEquals(listOf(2, 5, 16, 64, 256), policies.map { it.effectiveToolCalls })
@@ -161,7 +161,7 @@ class IntelligenceExecutionPolicyTest {
                 val policy = accept(effort, task)
                 assertEquals(IntelligenceTaskKind.RESEARCH, policy.taskKind)
                 assertFalse(task, policy.planningEnabled)
-                assertEquals(if (effort == IntelligenceEffort.PRO) 2 else 1, policy.reviewPasses)
+                assertEquals(if (effort.isProOrUltra) 2 else 1, policy.reviewPasses)
                 assertTrue("ATOMIC_FACT_PLAN_SKIPPED" in policy.limitReasons)
                 assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, effort, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
                 assertEquals(policy.receipt(), IntelligenceExecutionPolicy.restore(policy.receipt()).receipt())
@@ -339,11 +339,11 @@ class IntelligenceExecutionPolicyTest {
     }
 
     private fun assertShortTaskStages(task: String, kind: IntelligenceTaskKind) {
-        val policies = IntelligenceEffort.entries.map { accept(it, task) }
+        val policies = IntelligenceEffort.standardLevels.map { accept(it, task) }
         assertTrue(policies.all { it.taskKind == kind && it.reasoningPreference == "OFF" })
         assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })
         assertEquals(listOf(0, 0, 0, 1, 2), policies.map { it.reviewPasses })
-        assertEquals(policies.map { it.active }, IntelligenceEffort.entries.map { IntelligenceExecutionPolicy.shouldBufferAnswer(task, it, IntelligenceExecutionOwner.ORDINARY, 1_024, 4) })
+        assertEquals(policies.map { it.active }, IntelligenceEffort.standardLevels.map { IntelligenceExecutionPolicy.shouldBufferAnswer(task, it, IntelligenceExecutionOwner.ORDINARY, 1_024, 4) })
         assertTrue(policies.all { "DIRECT_TASK_SUFFICIENT" !in it.limitReasons })
     }
 

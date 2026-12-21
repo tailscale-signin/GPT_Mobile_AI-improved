@@ -24,6 +24,10 @@ data class AppFeatureSettings(
     /** Root chat id to ordered, independently persisted child chat ids. */
     val multiChatWorkspaces: Map<Int, List<Int>> = emptyMap(),
     val smoothStreaming: Boolean = true,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val ultraIntelligenceEnabled: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val readingComfort: ReadingComfortSettings = ReadingComfortSettings(),
     val centerUnread: Boolean = true,
     val responseAnimation: Boolean = true,
     val edgeFades: Boolean = true,

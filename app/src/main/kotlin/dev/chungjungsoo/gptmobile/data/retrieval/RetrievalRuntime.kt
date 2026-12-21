@@ -33,7 +33,7 @@ internal data class RetrievalLimits(val queries: Int, val pages: Int, val worker
                     IntelligenceEffort.FAST -> 2
                     IntelligenceEffort.BALANCED -> 3
                     IntelligenceEffort.DEEP -> 5
-                    IntelligenceEffort.PRO -> 8
+                    IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 8
                 },
                 if (budget.parallelism <= 2) 1 else 2,
                 budget.results

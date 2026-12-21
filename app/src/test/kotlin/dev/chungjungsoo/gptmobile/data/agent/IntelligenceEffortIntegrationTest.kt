@@ -59,7 +59,7 @@ class IntelligenceEffortIntegrationTest {
             reasoningControlAdvertised = true,
             reasoningEfforts = setOf("low", "high", "xhigh")
         )
-        val expected = listOf("low", "low", null, "high", "xhigh")
+        val expected = listOf("low", "low", null, "high", "xhigh", "xhigh")
         for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
             val constraints = RequestConstraints(intelligenceEffort = effort, maxOutputTokens = 4096, allowTools = false)
             fun selected(limits: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?, fallback: Boolean = false) =
@@ -69,7 +69,7 @@ class IntelligenceEffortIntegrationTest {
             assertNull(selected(advertised, fallback = true))
             assertNull(selected(advertised.copy(reasoningControlAdvertised = false)))
             assertNull(selected(advertised.copy(reasoningEfforts = setOf("medium"))))
-            if (effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO) {
+            if (effort == IntelligenceEffort.DEEP || effort.isProOrUltra) {
                 assertNull(selected(advertised.copy(reasoningEfforts = setOf("low", "minimal"))))
             }
             assertEquals(4096, constraints.outputLimit(8192))
@@ -110,9 +110,9 @@ class IntelligenceEffortIntegrationTest {
     @Test
     fun sharedLevelsResolveCombinedGatewayAndGitHubControls() {
         val legacy = GitHubIntelligenceLevel.DEEP_ENGINEERING
-        assertEquals(listOf(0, 25, 50, 75, 100), IntelligenceEffort.entries.map { it.combinedStop })
+        assertEquals(listOf(0, 25, 50, 75, 100, 100), IntelligenceEffort.entries.map { it.combinedStop })
         assertEquals(
-            listOf("instant", "medium", "high", "extra_high", "pro"),
+            listOf("instant", "medium", "high", "extra_high", "pro", "pro"),
             IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() }
         )
         assertEquals(legacy, legacy.forControls(null))
@@ -122,6 +122,7 @@ class IntelligenceEffortIntegrationTest {
                 GitHubIntelligenceLevel.INTELLIGENT,
                 GitHubIntelligenceLevel.INTELLIGENT,
                 GitHubIntelligenceLevel.DEEP_ENGINEERING,
+                GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE,
                 GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
             ),
             IntelligenceEffort.entries.map { legacy.forControls(it) }
@@ -135,6 +136,7 @@ class IntelligenceEffortIntegrationTest {
             GitHubReasoningEffort.LOW,
             GitHubReasoningEffort.MEDIUM,
             GitHubReasoningEffort.HIGH,
+            GitHubReasoningEffort.MAXIMUM,
             GitHubReasoningEffort.MAXIMUM
         )
         val investigation = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringStrategy(

@@ -67,7 +67,7 @@ data class LlamaReasoningOptions(
                 IntelligenceEffort.FAST -> "low" to 256
                 IntelligenceEffort.BALANCED -> "medium" to 1024
                 IntelligenceEffort.DEEP -> "high" to 3072
-                IntelligenceEffort.PRO -> "xhigh" to 8192
+                IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> "xhigh" to 8192
                 null -> null
             }
         } else {

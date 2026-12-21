@@ -21,7 +21,7 @@ import org.junit.Test
 class IntelligenceAnswerPreferenceTest {
     @Test fun automaticLengthFollowsTheFiveLevelsAndTheirActualGenerationBudgets() {
         val expected = listOf(ResponseDetail.CONCISE, ResponseDetail.CONCISE, ResponseDetail.NORMAL, ResponseDetail.DETAILED, ResponseDetail.DETAILED)
-        val budgets = IntelligenceEffort.entries.mapIndexed { index, effort ->
+        val budgets = IntelligenceEffort.standardLevels.mapIndexed { index, effort ->
             val detail = ResponseDetail.forEffort(effort)
             assertEquals(expected[index], detail)
             assertEquals(detail, ResponseDetail.forRequest("Explain how a compiler works.", effort, null))

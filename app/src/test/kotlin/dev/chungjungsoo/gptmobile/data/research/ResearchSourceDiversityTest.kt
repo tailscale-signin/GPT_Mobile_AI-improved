@@ -100,7 +100,7 @@ class ResearchSourceDiversityTest {
                 effort,
                 2026
             )
-            val deep = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
+            val deep = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
             assertEquals(if (deep) listOf(first, gap, similar, retracted) else listOf(first, similar, gap, retracted), order)
             assertEquals(0, order.readableWorkCount())
         }

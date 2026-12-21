@@ -19,7 +19,7 @@ class ResearchIntelligenceScopeTest {
     )
 
     @Test fun automaticLevelsScaleWithoutChangingExplicitGoals() {
-        val scopes = IntelligenceEffort.entries.map { ResearchIntelligenceScope.resolve(it, null, 90) }
+        val scopes = IntelligenceEffort.standardLevels.map { ResearchIntelligenceScope.resolve(it, null, 90) }
         assertEquals(listOf(3, 8, 20, 45, 100), scopes.map { it.sourceGoal })
         assertEquals(listOf(1, 1, 2, 3, 4), scopes.map { it.desiredWorksPerQuestion })
         assertEquals(listOf(1, 2, 3, 4, 6), scopes.map { it.queryBatchSize })

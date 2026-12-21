@@ -31,7 +31,7 @@ class IntelligenceEffortTest {
         assertEquals(IntelligenceEffort.INSTANT, IntelligenceEffort.fromSlider(-1))
         assertEquals(IntelligenceEffort.BALANCED, IntelligenceEffort.fromSlider(2))
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(100))
-        IntelligenceEffort.entries.zipWithNext().forEach { (left, right) ->
+        IntelligenceEffort.standardLevels.zipWithNext().forEach { (left, right) ->
             assertTrue(left.targetSeconds.last < right.targetSeconds.last)
             assertTrue(left.optionalToolCalls < right.optionalToolCalls)
             assertTrue(left.optionalSpecialists <= right.optionalSpecialists)

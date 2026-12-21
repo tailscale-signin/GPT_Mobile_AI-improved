@@ -3235,8 +3235,10 @@ class AgentRunner(
         // Selecting another schema is useful only if the model subsequently
         // executes an operation. A sequence of distinct selections can
         // otherwise consume the entire task without reading any evidence.
-        val repeatedSchemaHandoff = limits.githubTask && hasActionableGitHubTools &&
-            discoveryOnly && calls.zip(allResults).all { (call, result) ->
+        val repeatedSchemaHandoff = limits.githubTask &&
+            hasActionableGitHubTools &&
+            discoveryOnly &&
+            calls.zip(allResults).all { (call, result) ->
                 DiscoveryArgumentProgress.schemaHandoff(call, result)
             }
         val noNewTools = discoveryOnly && (repeatedSchemaHandoff || allResults.all(DiscoveryArgumentProgress::stalled))
@@ -3417,11 +3419,14 @@ class AgentRunner(
             allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "This exact read produced no new evidence and remains suppressed. Follow its issued remote continuation, or use a different required action or unread range. Other authorized tools remain available within the current task budget. Workflow definitions do not establish executed checks or repository health.")
             emit(AgentRunEvent.Notice("Repeated reads were skipped. Continuing with remaining checks and unread pages.", persistent = false))
         } else if (suppressDiscovery && allResults.isNotEmpty()) {
-            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), if (repeatedSchemaHandoff) {
-                "A schema has been selected. Use an advertised GitHub operation next with its required arguments. Discovery is paused for this round so you can collect evidence."
-            } else {
-                "Discovery made no progress. Use an independently admitted GitHub operation next with its required arguments."
-            })
+            allResults[allResults.lastIndex] = appendInstruction(
+                allResults.last(),
+                if (repeatedSchemaHandoff) {
+                    "A schema has been selected. Use an advertised GitHub operation next with its required arguments. Discovery is paused for this round so you can collect evidence."
+                } else {
+                    "Discovery made no progress. Use an independently admitted GitHub operation next with its required arguments."
+                }
+            )
             emit(AgentRunEvent.Notice("Repeated discovery is paused when a GitHub operation fits. Continuing with the available tools.", persistent = false))
         } else if (shouldInjectWrapUp && allResults.isNotEmpty()) {
             val wrapUpPrompt = ToolBudgetPolicy.buildWrapUpPrompt(remainingAllowance, combined = limits.combined != null)

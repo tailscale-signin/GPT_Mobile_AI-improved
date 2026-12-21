@@ -255,13 +255,23 @@ class ToolArgumentRepairBudgetTest {
     }
 
     @Test fun schemaSelectionRequiresAnOperationBeforeMoreDiscovery() {
-        val call = ProviderEvent.ToolCall("model-1", ProgressiveToolCatalog.NAME, buildJsonObject {
-            put("action", "list")
-            put("names", JsonArray(listOf(JsonPrimitive("github_issue"))))
-        })
-        val result = AgentToolResult("model-1", ToolResultContent.Json(buildJsonObject {
-            put("selected_actions", buildJsonObject { put("github_issue", "list") })
-        }), isError = false)
+        val call = ProviderEvent.ToolCall(
+            "model-1",
+            ProgressiveToolCatalog.NAME,
+            buildJsonObject {
+                put("action", "list")
+                put("names", JsonArray(listOf(JsonPrimitive("github_issue"))))
+            }
+        )
+        val result = AgentToolResult(
+            "model-1",
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("selected_actions", buildJsonObject { put("github_issue", "list") })
+                }
+            ),
+            isError = false
+        )
         assertTrue(DiscoveryArgumentProgress.schemaHandoff(call, result))
         assertFalse(DiscoveryArgumentProgress.schemaHandoff(call.copy(callId = "checklist-1"), result))
         assertFalse(DiscoveryArgumentProgress.schemaHandoff(call, result.copy(isError = true)))

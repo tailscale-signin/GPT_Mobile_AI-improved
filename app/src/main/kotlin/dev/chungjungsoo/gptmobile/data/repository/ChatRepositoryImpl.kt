@@ -5416,8 +5416,12 @@ class ChatRepositoryImpl(
         // Ordinary requests may use the remaining context headroom below the
         // configured output ceiling. Frozen Combined writers retain their
         // separately accepted output contract.
-        val allowAdaptiveOutput = frozenOutput == null && (combined == null ||
-            features.tokenBudget.outputTokens <= 0 && dev.chungjungsoo.gptmobile.data.agent.CombinedContributorAllowance.canReduceForContext(combined))
+        val allowAdaptiveOutput = frozenOutput == null &&
+            (
+                combined == null ||
+                    features.tokenBudget.outputTokens <= 0 &&
+                    dev.chungjungsoo.gptmobile.data.agent.CombinedContributorAllowance.canReduceForContext(combined)
+                )
         val plan = dev.chungjungsoo.gptmobile.data.agent.withGitHubSchemaAdmissionEvidence(platform.uid, platform.model, platform.maxTokens, capacityDecision, admittedSettings.contextTokens) {
             if (synthesisRun) {
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.planFullInputOrMultipass(turns, prompt, admittedSettings, combined)

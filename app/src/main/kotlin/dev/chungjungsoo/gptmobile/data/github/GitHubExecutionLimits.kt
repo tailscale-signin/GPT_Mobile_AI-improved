@@ -236,7 +236,9 @@ internal object GitHubExecutionLimits {
         // authored limits in the same request authoritative.
         val limitText = if (GitHubWorkflowPreset.fromRequest(task) != null) {
             task.lineSequence().filterNot { it.trim() == "Budget: at most ${selected.toolCalls} tool calls and ${selected.minutes} minutes. Preserve a checkpoint and identify remaining work if the budget ends." }.joinToString("\n")
-        } else task
+        } else {
+            task
+        }
         val labelledLimits = limitText.lineSequence().flatMap { budgetClause.findAll(it) }.flatMap { toolCallCount.findAll(it.groupValues[1]) }
         val explicitLimit = (requestLimit.findAll(limitText) + labelledLimits).mapNotNull { it.groupValues[1].toLongOrNull() }
             .minOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: Int.MAX_VALUE

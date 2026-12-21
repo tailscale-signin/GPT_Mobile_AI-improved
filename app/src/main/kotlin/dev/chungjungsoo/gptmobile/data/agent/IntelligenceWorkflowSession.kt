@@ -30,7 +30,10 @@ internal data class IntelligenceWorkflowReceipt(
     val completedChecks: Int,
     val correctionsApplied: Int,
     val stopReason: String,
-    val unresolvedReasons: List<String>
+    val unresolvedReasons: List<String>,
+    val generationCompleted: Boolean = false,
+    val firstAnswerMillis: Long? = null,
+    val stageWallMillis: Map<String, Long> = emptyMap()
 ) {
     fun json(): JsonObject = buildJsonObject {
         put("schemaVersion", 1)
@@ -39,6 +42,10 @@ internal data class IntelligenceWorkflowReceipt(
         put("reviewStatus", reviewStatus)
         put("reviewKind", "SELECTED_MODEL_CHECK")
         put("independentVerification", false)
+        put("generationCompleted", generationCompleted)
+        firstAnswerMillis?.let { put("firstAnswerMillis", it) }
+        put("stageWallMillis", buildJsonObject { stageWallMillis.forEach { (role, millis) -> put(role, millis) } })
+        put("verificationStatus", if (reviewStatus == "CONSISTENT" && unresolvedReasons.isEmpty()) "MODEL_CHECK_ONLY" else "UNRESOLVED")
         put("advisoryReservations", advisoryReservations)
         put("completedChecks", completedChecks)
         put("correctionsApplied", correctionsApplied)
@@ -65,7 +72,8 @@ internal class IntelligenceWorkflowSession(
     private val evidence: () -> String = { "" },
     private val observe: suspend (IntelligenceWorkflowReceipt) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
-    private val evidenceGaps: () -> List<String> = { emptyList() }
+    private val evidenceGaps: () -> List<String> = { emptyList() },
+    private val recoverEvidence: suspend () -> Boolean = { false }
 ) : AgentProviderSession by delegate {
     private val mutex = Mutex()
     private val stages = mutableListOf<JsonObject>()
@@ -76,6 +84,11 @@ internal class IntelligenceWorkflowSession(
     private var planningStatus = if (policy.planningEnabled) "PENDING" else "NOT_REQUIRED"
     private var reviewStatus = if (policy.reviewPasses > 0) "PENDING" else "NOT_REQUIRED"
     private var stopReason = "IN_PROGRESS"
+    private var generationCompleted = false
+    private var firstAnswerMillis: Long? = null
+    private var startedNanos = 0L
+    private val stageWallMillis = linkedMapOf<String, Long>()
+    private var recoveryAttempted = false
     private val completedChecks = linkedSetOf<String>()
     private val correctionsApplied = linkedSetOf<String>()
     private val finalOutputContract = RequestedFinalOutput.fromRequest(task)
@@ -96,10 +109,16 @@ internal class IntelligenceWorkflowSession(
         require(policy.taskDigest == IntelligenceExecutionPolicy.digest(task)) { "The accepted intelligence task changed." }
     }
 
-    fun receipt(): IntelligenceWorkflowReceipt = IntelligenceWorkflowReceipt(policy.id, planningStatus, reviewStatus, stages.size, completedChecks.size, correctionsApplied.size, stopReason, reasons.toList())
+    fun receipt(): IntelligenceWorkflowReceipt = IntelligenceWorkflowReceipt(policy.id, planningStatus, reviewStatus, stages.size, completedChecks.size, correctionsApplied.size, stopReason, reasons.toList(), generationCompleted, firstAnswerMillis, stageWallMillis.toMap())
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         mutex.withLock {
+            startedNanos = System.nanoTime()
+            firstAnswerMillis = null
+            generationCompleted = false
+            fun markAnswer() {
+                if (firstAnswerMillis == null) firstAnswerMillis = (System.nanoTime() - startedNanos) / 1_000_000
+            }
             if (currentCoroutineContext()[IntelligenceRunRequestScope] != null || currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
                 // An explicit active control owns one metered, no-tools request. Reuse
                 // its original session without reopening optional work or checkpoints.
@@ -148,16 +167,16 @@ internal class IntelligenceWorkflowSession(
                 }
                 observe(receipt())
             }
-            // Only free-form, tool-free research with retained context can stream
-            // before the optional review. Structured outputs remain atomic.
-            val streamResearch = policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
+            // Free-form research can stream before the optional check.
+            // Structured outputs remain atomic.
+            val progressive = "PRO_PROGRESSIVE_ANSWER" in policy.limitReasons
+            val streamResearch = (progressive || policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" }) &&
                 tools.isEmpty() &&
                 finalOutputContract.kind == "FREE_FORM" &&
                 !scalarCodeOnly &&
                 !numericOnly &&
                 !graphRequired &&
-                evidence().isNotBlank() &&
-                evidenceGaps().isEmpty()
+                (progressive || evidence().isNotBlank() && evidenceGaps().isEmpty())
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
@@ -168,9 +187,13 @@ internal class IntelligenceWorkflowSession(
             var primaryUsageInvocationId: String? = null
             var primaryUsageConflict = false
             suspend fun flush() {
-                if (!streamResearch) chunks.forEach { emit(it) }
+                if (!streamResearch) chunks.forEach {
+                    if (it.text.isNotBlank()) markAnswer()
+                    emit(it)
+                }
                 chunks.clear()
             }
+            val primaryStarted = System.nanoTime()
             requireNotNull(prepared).streamRound(tools, exchanges).collect { event ->
                 when (event) {
                     is ProviderEvent.TextDelta -> {
@@ -190,11 +213,15 @@ internal class IntelligenceWorkflowSession(
                             flush()
                         }
                         if (passthrough) {
+                            if (event.text.isNotBlank()) markAnswer()
                             emit(event)
                         } else {
                             chunks += event
                             characters += event.text.length
-                            if (streamResearch) emit(event)
+                            if (streamResearch) {
+                                if (event.text.isNotBlank()) markAnswer()
+                                emit(event)
+                            }
                         }
                     }
                     is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
@@ -220,6 +247,8 @@ internal class IntelligenceWorkflowSession(
                     else -> emit(event)
                 }
             }
+            stageWallMillis["primary"] = (stageWallMillis["primary"] ?: 0L) + (System.nanoTime() - primaryStarted) / 1_000_000
+            generationCompleted = completed && failed == null && !outputLimited
             val textInvocationId = chunks.firstOrNull()?.lineage?.invocationId
             val conflictingPrimaryIdentity = primaryUsageConflict ||
                 (textInvocationId != null && primaryUsageInvocationId != null && textInvocationId != primaryUsageInvocationId)
@@ -248,10 +277,10 @@ internal class IntelligenceWorkflowSession(
             var candidate = chunks.joinToString("") { it.text }
             val streamedCandidate = candidate
             var candidateLineage = chunks.first().lineage
-            val reportedGaps = evidenceGaps()
-            val includedGaps = reportedGaps.take(12)
-            val retainedGaps = includedGaps.map { it.take(400) }
-            val gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
+            var reportedGaps = evidenceGaps()
+            var includedGaps = reportedGaps.take(12)
+            var retainedGaps = includedGaps.map { it.take(400) }
+            var gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
             if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
             var reviewed = 0
             var repaired = false
@@ -260,7 +289,7 @@ internal class IntelligenceWorkflowSession(
                 // Corrections can introduce different claims. Refit the retained
                 // evidence to the actual candidate without acquiring new sources.
                 val destinations = mutableSetOf<String>()
-                val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
+                var evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
                 val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
                 val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
                 val candidateFailures = outputFailures(candidate)
@@ -331,6 +360,11 @@ internal class IntelligenceWorkflowSession(
                 reviewed++
                 completedChecks += reviewKey
                 reviewStatus = verdict.text("verdict")
+                val nativeGapOverride = reviewStatus == "CONSISTENT" && retainedGaps.isNotEmpty() &&
+                    "EVIDENCE_RECOVERY" in policy.limitReasons && !recoveryAttempted
+                if (nativeGapOverride) {
+                    reviewStatus = "INSUFFICIENT_EVIDENCE"
+                }
                 if (reviewStatus == "CONSISTENT") {
                     // A model check cannot overrule an explicit, locally checked output
                     // contract. Preserve the candidate and let the final owner decide.
@@ -348,7 +382,51 @@ internal class IntelligenceWorkflowSession(
                     }
                     break
                 }
+                var acquiredEvidenceForCorrection = false
                 reasons += if (reviewStatus == "INSUFFICIENT_EVIDENCE") "EVIDENCE_GAPS_REMAIN" else "ANSWER_CORRECTION_REQUESTED"
+                // A reviewer can request new evidence through the application owner.
+                // Reserve the attempt before dispatch so restart cannot repeat it.
+                if ("EVIDENCE_RECOVERY" in policy.limitReasons && !recoveryAttempted &&
+                    (reviewStatus == "INSUFFICIENT_EVIDENCE" || retainedGaps.isNotEmpty())
+                ) {
+                    recoveryAttempted = true
+                    persistStatus()
+                    val remaining = policy.optionalDeadlineMillis - clock()
+                    val acquired = if (stateUsable && remaining > 0) {
+                        try {
+                            withTimeoutOrNull(remaining) { recoverEvidence() } == true
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                    if (acquired) {
+                        acquiredEvidenceForCorrection = true
+                        reasons.remove("SOURCE_ACQUISITION_GAPS")
+                        reasons.remove("EVIDENCE_GAPS_REMAIN")
+                        reportedGaps = evidenceGaps()
+                        includedGaps = reportedGaps.take(12)
+                        retainedGaps = includedGaps.map { it.take(400) }
+                        gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
+                        if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
+                        // Recheck the original candidate against the newly observed
+                        // sources when a review slot remains.
+                        if (reviewed < policy.reviewPasses && stages.size < policy.maxAdvisoryCalls) continue
+                        destinations.clear()
+                        evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
+                    } else {
+                        reasons += "EVIDENCE_RECOVERY_UNAVAILABLE"
+                    }
+                }
+                if (nativeGapOverride) {
+                    // The model found no correction to make. Native gaps remain
+                    // unresolved if acquisition could not establish more support.
+                    stopReason = "EVIDENCE_GAPS_REMAIN"
+                    break
+                }
                 if (repaired) {
                     stopReason = "UNRESOLVED_AFTER_CORRECTION"
                     break
@@ -414,17 +492,26 @@ internal class IntelligenceWorkflowSession(
                     break
                 }
                 if (targeted) correctionNotice = ResearchAnswerPatch.describe(correction.text, candidateDigest)
+                val reviewStatusBeforeCorrection = reviewStatus
                 candidate = correctedText
                 candidateLineage = correction.lineage
                 repaired = true
                 correctionsApplied += repairKey
                 reviewStatus = "CORRECTED_NOT_RECHECKED"
                 stopReason = "CORRECTED_NOT_RECHECKED"
+                if ("EVIDENCE_RECOVERY" in policy.limitReasons && reviewStatusBeforeCorrection == "INSUFFICIENT_EVIDENCE" &&
+                    !acquiredEvidenceForCorrection
+                ) {
+                    reviewStatus = "INSUFFICIENT_EVIDENCE"
+                    stopReason = "EVIDENCE_GAPS_REMAIN"
+                    break
+                }
             }
             if (reviewStatus == "CONSISTENT") {
                 reasons.remove("ANSWER_CORRECTION_REQUESTED")
                 // A model verdict cannot erase native or retained source-acquisition gaps.
             }
+            if (!streamResearch && candidate.isNotBlank()) markAnswer()
             persistStatus()
             observe(receipt())
             if (retainedGaps.isNotEmpty() || reviewStatus in setOf("NOT_COMPLETED", "REVISE", "INSUFFICIENT_EVIDENCE", "CORRECTED_NOT_RECHECKED", "CORRECTION_REJECTED")) {
@@ -536,6 +623,7 @@ internal class IntelligenceWorkflowSession(
             // Applied corrections and their completed reviews are persisted together.
             // Stage-only recovery may omit both lists, but cannot claim an applied correction alone.
             require(restoredCorrections.all { it.replaceFirst("repair:", "review:") in restoredChecks })
+            recoveryAttempted = (saved["recoveryAttempted"] as? JsonPrimitive)?.contentOrNull == "true"
             stages.addAll(restoredStages)
             completedChecks.addAll(restoredChecks)
             correctionsApplied.addAll(restoredCorrections)
@@ -553,6 +641,7 @@ internal class IntelligenceWorkflowSession(
         buildJsonObject {
             put("schemaVersion", 1)
             put("policyId", policy.id)
+            put("recoveryAttempted", recoveryAttempted)
             put("stages", JsonArray(stages.toList()))
             put("completedChecks", JsonArray(completedChecks.map(::JsonPrimitive)))
             put("correctionsApplied", JsonArray(correctionsApplied.map(::JsonPrimitive)))
@@ -801,6 +890,7 @@ internal class IntelligenceWorkflowSession(
         var contentFiltered = false
         var lineage = OutputLineage(OutputOrigin.UNKNOWN)
         var invocationId: String? = null
+        val stageStarted = System.nanoTime()
         try {
             if (policy.optionalDeadlineMillis > clock()) {
                 // Only announce work after a fresh admission and durable reservation.
@@ -864,6 +954,8 @@ internal class IntelligenceWorkflowSession(
             throw cancelled
         } catch (_: Exception) {
             failed = true
+        } finally {
+            stageWallMillis[role] = (stageWallMillis[role] ?: 0L) + (System.nanoTime() - stageStarted) / 1_000_000
         }
         if (lineage.invocationId != null && invocationId != null && lineage.invocationId != invocationId) {
             failed = true

@@ -50,7 +50,8 @@ internal object IntelligenceTurnExecution {
         unavailable: suspend () -> Unit,
         now: Long = System.currentTimeMillis(),
         clock: () -> Long = System::currentTimeMillis,
-        evidenceGaps: () -> List<String> = { emptyList() }
+        evidenceGaps: () -> List<String> = { emptyList() },
+        recoverEvidence: suspend () -> Boolean = { false }
     ): AgentProviderSession {
         if (effort == null) return delegate
         val binding = IntelligenceExecutionPolicy.digest(turnKey)
@@ -91,7 +92,8 @@ internal object IntelligenceTurnExecution {
             evidence = evidence,
             observe = observeWork,
             clock = clock,
-            evidenceGaps = evidenceGaps
+            evidenceGaps = evidenceGaps,
+            recoverEvidence = recoverEvidence
         )
     }
 }

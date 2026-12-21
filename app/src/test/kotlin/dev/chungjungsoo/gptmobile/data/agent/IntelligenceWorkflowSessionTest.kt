@@ -26,6 +26,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceWorkflowSessionTest {
+
+    @Test
+    fun evidenceRejectionAcquiresBeforeRepairAndRechecksNewEvidence() = runBlocking {
+        val fixture = Fixture(task = "Research medical treatment risks")
+        fixture.gaps = listOf("NO_READABLE_SOURCE")
+        var attempts = 0
+        fixture.recover = {
+            attempts++
+            fixture.context = "newly acquired source"
+            fixture.gaps = emptyList()
+            true
+        }
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REVIEW_ROLE -> {
+                    val packet = reviewPacket(instruction)
+                    answer(verdict(instruction, if (packet.toString().contains("newly acquired source")) "CONSISTENT" else "INSUFFICIENT_EVIDENCE"))
+                }
+                else -> error("A second review should use the new evidence before rewriting")
+            }
+        }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, attempts)
+        assertEquals(2, session.receipt().completedChecks)
+        assertEquals("MODEL_CHECK_ONLY", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
+        assertTrue(session.receipt().generationCompleted)
+    }
+
+    @Test
+    fun failedEvidenceRecoveryDoesNotRepeatTheSameReview() = runBlocking {
+        val fixture = Fixture(task = "Research medical treatment risks")
+        var attempts = 0
+        fixture.recover = { attempts++; false }
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    answer(replacement(packet, "draft answer", "Evidence is unavailable."))
+                }
+                else -> answer(verdict(instruction, "INSUFFICIENT_EVIDENCE"))
+            }
+        }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(1, attempts)
+        assertEquals(1, session.receipt().completedChecks)
+        assertEquals("UNRESOLVED", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
+    }
+
     @Test
     fun reviewPacketDoesNotAuthorizeCutOrUnseenLinks() {
         val source = "See https://example.org/a?q=One and https://example.org/b"
@@ -95,7 +147,7 @@ class IntelligenceWorkflowSessionTest {
                     }
                 }
                 assertTrue(sawText)
-                assertEquals(!hasGap, firstTextBeforeReview)
+                assertEquals(!hasGap || effort == IntelligenceEffort.PRO, firstTextBeforeReview)
             }
         }
     }
@@ -1493,6 +1545,7 @@ class IntelligenceWorkflowSessionTest {
         var loadCalls = 0
         var context = "available source excerpts"
         var gaps = emptyList<String>()
+        var recover: suspend () -> Boolean = { false }
         val trace = mutableListOf<String>()
         val receipts = mutableListOf<IntelligenceWorkflowReceipt>()
         val savedBeforeOpen = mutableListOf<Boolean>()
@@ -1566,7 +1619,8 @@ class IntelligenceWorkflowSessionTest {
             evidence = { context },
             observe = { receipts += it },
             clock = { now },
-            evidenceGaps = { gaps }
+            evidenceGaps = { gaps },
+            recoverEvidence = { recover() }
         )
     }
 

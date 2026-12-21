@@ -66,6 +66,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var cachedStatus: String? = null
     var evidenceReceipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt? = null
     var preparedEvidence: String = ""
+    var recoverEvidence: (suspend () -> Boolean)? = null
     var preparedSources: List<SearchEvidenceSource> = emptyList()
     var settledReadOnlyAnswer: Boolean = false
     var searchFailureFallback: Boolean = false
@@ -359,11 +360,15 @@ internal object AppAssistedSearch {
         val current = messages.lastOrNull()?.content.orEmpty().trim()
         return !offline(current) && !offline(question(messages)) && (requested(current) || followUp.matches(current) && requested(question(messages)))
     }
+    internal fun medicalEvidenceNeeded(text: String): Boolean =
+        dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(text) &&
+            !SourceAcquisitionIntent.from(text).diagnostics
+
     fun requested(text: String): Boolean {
         val intent = SourceAcquisitionIntent.from(text)
         // A diagnostic task receives authorized tools and its own execution
         // instructions; its sentence is not substituted for a factual query.
-        return !offline(text) && !intent.diagnostics && (intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
+        return !offline(text) && !intent.diagnostics && (medicalEvidenceNeeded(text) || intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
     }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {
@@ -437,7 +442,7 @@ internal object AppAssistedSearch {
         }
     )
 
-    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, remainingCalls: () -> Int? = { null }, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
+    suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, recovery: Boolean = false, remainingCalls: () -> Int? = { null }, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         state?.attempted = true
         cacheAccess?.inherited = null
@@ -522,11 +527,12 @@ internal object AppAssistedSearch {
         }
         val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
         val arguments = buildJsonObject {
-            put("query", task.take(1400))
+            val focus = if (!recovery) "" else if (medicalEvidenceNeeded(task)) " authoritative clinical guidance systematic review" else " primary sources evidence"
+            put("query", task.take(1400) + focus)
             put("maxResults", if (policy?.instant == true) 8 else minOf(policy?.sources ?: 5, 10))
             put("totalResults", policy?.sources ?: 5)
         }
-        val call = ProviderEvent.ToolCall("$runId:app-search", search.modelToolName, arguments)
+        val call = ProviderEvent.ToolCall("$runId:app-search${if (recovery) ":recovery" else ""}", search.modelToolName, arguments)
         val settledReadEvidence = SettledSearchReadEvidence(call.callId)
         val started = trace.start(call)
         emit(ApiState.ToolCall(started.sequence))

@@ -176,7 +176,11 @@ class IntelligenceExecutionPolicyTest {
             assertEquals(IntelligenceTaskKind.RESEARCH, pro.taskKind)
             assertTrue(pro.reviewPasses > 0)
             assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
-            assertFalse(accept(IntelligenceEffort.FAST, task).taskKind == IntelligenceTaskKind.RESEARCH)
+            if (SafetyCriticalIntent.needsEvidence(task)) {
+                assertEquals(IntelligenceTaskKind.RESEARCH, accept(IntelligenceEffort.FAST, task).taskKind)
+            } else {
+                assertFalse(accept(IntelligenceEffort.FAST, task).taskKind == IntelligenceTaskKind.RESEARCH)
+            }
         }
     }
 

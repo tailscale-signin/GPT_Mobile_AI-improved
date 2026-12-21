@@ -3266,7 +3266,10 @@ class ChatRepositoryImpl(
                         }
                     ) preparedDispatch@{
                         val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty())
-                        val appSearchRequested = !offlineEvidence && !verificationOnlyRequested && !explicitResearch && !synthesisRun && !resumeWriterOnly && taskRecovery?.primaryOnly != true && AppAssistedSearch.requested(effectiveUserMessages)
+                        val safetyQuestion = dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(latestUser?.content.orEmpty())
+                        val toolsDisabled = chatToolConfig?.allToolsDisabled == true || platform.disableAllTools || platform.disableRemoteTools
+                        val appSearchRequested = !offlineEvidence && !verificationOnlyRequested && !explicitResearch && !synthesisRun && !resumeWriterOnly && taskRecovery?.primaryOnly != true &&
+                            !(safetyQuestion && (toolsDisabled || privateConversation)) && AppAssistedSearch.requested(effectiveUserMessages)
                         val ordinaryTurn = chatToolConfig?.github == null &&
                             chatToolConfig?.combined == null &&
                             !repositoryTask &&
@@ -3308,6 +3311,17 @@ class ChatRepositoryImpl(
                                 (answer.targetWords ?: 0) <= 230 &&
                                 (answer.requestedItems ?: 0) <= 8
                         } == true
+                        if (ordinaryTurn && safetyQuestion) {
+                            requestPlatform = requestPlatform.withSystemPrompt(
+                                requestPlatform.systemPrompt.orEmpty() +
+                                    "\nFor medical decisions, lead with practical safety guidance and relevant red flags. Explain uncertainty and individual factors. Cite only sources actually provided. If evidence is unavailable, state that limitation and recommend appropriate professional care. Avoid definitive diagnoses or personalized treatment instructions."
+                            )
+                        }
+                        if (ordinaryTurn) {
+                            dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.urgentGuidance(latestUser?.content.orEmpty())?.let {
+                                emit(ApiState.Notice(it, persistent = true))
+                            }
+                        }
                         if (appSearchRequested) {
                             AppAssistedSearch.configurationBlock(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools)?.let {
                                 emit(ApiState.Success(it.message, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
@@ -3557,6 +3571,63 @@ class ChatRepositoryImpl(
                                 return@preparedDispatch
                             }
                             appendPreparedEvidence(evidence, helperPacketOwnsEvidence = true)
+                        }
+                        val recoverySearchState = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+                        if (ordinaryTurn && !privateConversation && !verificationOnlyRequested &&
+                            adaptiveSearch?.searchAllowed == true && !toolsDisabled && recoverySearchState != null &&
+                            (appSearchRequested || dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.classify(latestUser?.content.orEmpty()) == dev.chungjungsoo.gptmobile.data.agent.IntelligenceTaskKind.RESEARCH) &&
+                            !dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(latestUser?.content.orEmpty()).diagnostics
+                        ) {
+                            val searchState = recoverySearchState
+                            // Recovery uses the same authorized tools and physical budgets.
+                            // No model-generated query or new permission is accepted here.
+                            searchState.recoverEvidence = {
+                                val oldCount = searchState.sourceCount
+                                val oldReceipt = searchState.evidenceReceipt
+                                val oldEvidence = searchState.preparedEvidence
+                                val oldSources = searchState.preparedSources
+                                val oldFallback = searchState.searchFailureFallback
+                                val oldFailure = searchState.searchFailureCode
+                                val oldDecision = searchState.recoveryDecision
+                                var improved = false
+                                try {
+                                    val result = AppAssistedSearch.prepare(
+                                        effectiveUserMessages, aggregatedTools, trace, runId,
+                                        AppAssistedSearch.evidenceCharacterBudget(
+                                            chatToolConfig?.intelligenceEffort,
+                                            if (acquisitionBudget.snapshot().resultBytesLimit == 0) dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation.bytes(contextPlan, limits, appAcquisition = true) else contextPlan.toolResultBytes
+                                        ),
+                                        { state -> if (state is ApiState.ToolCall) emit(state) },
+                                        adaptiveSearch, null,
+                                        beforeSearchDispatch = {
+                                            dispatchAuthority.validate()
+                                            contextPlan = admitAppSearchResultReservation(contextPlan, limits, acquisitionBudget, runId)
+                                        },
+                                        pageReaders = boundedTools.filter { it.realToolName == "read_url" && it.connectionUid == null },
+                                        recovery = true,
+                                        remainingCalls = acquisitionBudget::remainingCalls
+                                    ) {
+                                        AppAssistedSearch.readiness(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools, platform.disableRemoteTools, resolvedTools, taskRoutedTools, boundedTools)
+                                    }
+                                    val newReceipt = searchState.evidenceReceipt
+                                    improved = result != null && newReceipt != null &&
+                                        searchState.preparedSources.isNotEmpty() &&
+                                        (oldReceipt == null || newReceipt.pagesRead > oldReceipt.pagesRead ||
+                                            newReceipt.pagesRead >= oldReceipt.pagesRead &&
+                                            newReceipt.unresolvedReasons.size < oldReceipt.unresolvedReasons.size)
+                                    improved
+                                } finally {
+                                    if (!improved) {
+                                        searchState.sourceCount = oldCount
+                                        searchState.evidenceReceipt = oldReceipt
+                                        searchState.preparedEvidence = oldEvidence
+                                        searchState.preparedSources = oldSources
+                                        searchState.searchFailureFallback = oldFallback
+                                        searchState.searchFailureCode = oldFailure
+                                        searchState.recoveryDecision = oldDecision
+                                    }
+                                }
+                            }
                         }
                         val timing = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
                         val settledReadOnlyAnswer = timing?.settledReadOnlyAnswer == true
@@ -4897,7 +4968,9 @@ class ChatRepositoryImpl(
                 val demand = dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceController.classify(requestedTask)
                 if (demand.simple) {
                     val allocation = dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceController.allocate(demand, effort.name)
-                    val cap = if (chatToolConfig?.answerDetail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED) {
+                    val cap = if (dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(requestedTask)) {
+                        maxOf(1_024, allocation.answerTokens)
+                    } else if (chatToolConfig?.answerDetail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED) {
                         maxOf(1_536, allocation.answerTokens)
                     } else {
                         allocation.answerTokens
@@ -8519,9 +8592,9 @@ class ChatRepositoryImpl(
         // Apply the same per-turn view to actual serialization and to ledger admission.
         // This never changes primary history or a resumed policy from an older schema.
         var helperTurns = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.conversation(currentRequestTurns, helperConversationTurns)
-        val helperEvidenceContext = documentContext + "\n" + searchContext?.preparedEvidence.orEmpty()
+        fun helperEvidenceContext() = documentContext + "\n" + searchContext?.preparedEvidence.orEmpty()
         var helperEvidenceCharacterLimit = 0
-        fun helperSourceTurns(role: String) = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.forRole(helperTurns, role, acceptanceRequest, helperEvidenceContext, helperEvidenceCharacterLimit)
+        fun helperSourceTurns(role: String) = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.forRole(helperTurns, role, acceptanceRequest, helperEvidenceContext(), helperEvidenceCharacterLimit)
         fun focusReviewHistory(policy: dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy) {
             val candidates = helperTurns
             if ("BOUNDED_FACT_REVIEW" !in policy.limitReasons ||
@@ -8639,7 +8712,7 @@ class ChatRepositoryImpl(
                             budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey) >= estimate + finalReserve
                         )
             },
-            evidence = { helperEvidenceContext },
+            evidence = { helperEvidenceContext() },
             observePolicy = { policy ->
                 helperEvidenceCharacterLimit = policy.evidenceCharacterLimit
                 focusReviewHistory(policy)
@@ -8656,7 +8729,13 @@ class ChatRepositoryImpl(
                 )
             },
             unavailable = { send(ApiState.Notice("Optional intelligence checks are unavailable for this accepted turn. The original response will continue without claiming those checks ran.")) },
-            evidenceGaps = { searchContext?.evidenceReceipt?.unresolvedReasons.orEmpty() }
+            evidenceGaps = {
+                searchContext?.evidenceReceipt?.unresolvedReasons.orEmpty() +
+                    if (dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(acceptanceRequest) &&
+                        (searchContext?.sourceCount ?: 0) == 0
+                    ) listOf("MEDICAL_SOURCE_EVIDENCE_UNAVAILABLE") else emptyList()
+            },
+            recoverEvidence = { searchContext?.recoverEvidence?.invoke() == true }
         )
         // The runner supplies its actual allowance before this deferred factory is collected.
         // Deterministic answer validation and every delivery/grounding owner remain outside it.

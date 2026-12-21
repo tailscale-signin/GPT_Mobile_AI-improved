@@ -183,6 +183,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         IntelligenceWorkflowSession.REVIEW_ROLE -> minOf(
             outputTokens,
             when {
+                "SAFETY_CRITICAL_DIRECT" in limitReasons -> 768
                 simpleLookup -> AdaptiveIntelligenceController.simpleAllocation(effort.name).reviewTokens.coerceAtLeast(256)
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
                 "CONCISE_REVIEW_ENVELOPE" in limitReasons -> when {
@@ -274,10 +275,9 @@ internal class IntelligenceExecutionPolicy private constructor(
 
         private fun classifyForEffort(task: String, effort: IntelligenceEffort?): IntelligenceTaskKind {
             val kind = classify(task)
-            return if (effort == IntelligenceEffort.PRO &&
-                kind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.FACT_LOOKUP) &&
-                clinicalTopic.containsMatchIn(task) &&
-                clinicalQuestion.containsMatchIn(task)
+            return if (kind in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.FACT_LOOKUP) &&
+                (SafetyCriticalIntent.needsEvidence(task) ||
+                    effort == IntelligenceEffort.PRO && clinicalTopic.containsMatchIn(task) && clinicalQuestion.containsMatchIn(task))
             ) {
                 IntelligenceTaskKind.RESEARCH
             } else {
@@ -394,7 +394,10 @@ internal class IntelligenceExecutionPolicy private constructor(
                 taskKind in setOf(IntelligenceTaskKind.FACT_LOOKUP, IntelligenceTaskKind.RESEARCH) &&
                 !material.containsMatchIn(task) &&
                 !atomicLookup
-            val planning = planningRequested && !atomicLookup && !researchPlanSkipped && !boundedFact
+            val safetyDirect = effort == IntelligenceEffort.PRO && task.trimEnd().endsWith("?") &&
+                SafetyCriticalIntent.needsEvidence(task) && !additionalQuestion.containsMatchIn(task)
+            val planning = planningRequested && !atomicLookup && !researchPlanSkipped && !boundedFact && !safetyDirect
+            if (safetyDirect) reasons += "SAFETY_CRITICAL_DIRECT"
             if (planningRequested && atomicLookup) {
                 reasons += "ATOMIC_FACT_PLAN_SKIPPED"
             } else if (planningRequested && researchPlanSkipped) {
@@ -422,6 +425,10 @@ internal class IntelligenceExecutionPolicy private constructor(
             }
             if (reviews > 0 && effort == IntelligenceEffort.PRO && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
+            if (eligible && effort == IntelligenceEffort.PRO && reviews > 0) {
+                if (taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_PROGRESSIVE_ANSWER"
+                reasons += "EVIDENCE_RECOVERY"
+            }
             val optionalMillis = if (boundedFact) {
                 reasons += "BOUNDED_FACT_REVIEW"
                 AdaptiveIntelligenceController.allocate(demand, effort.name).targetMillis.toLong()

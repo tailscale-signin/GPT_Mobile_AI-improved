@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6b76db2d851cc0892cd9d475f07d5e3d74a9715bab9165002e0d0f69ed594a28",
+  "source_digest": "1dc9a4088fe9382525b3667acc3adca2256b0a3940ae7c3cb4cc50c6d545532e",
   "file_count": 4291,
   "indexed_line_count": 769859,
   "line_coverage_available": false,
@@ -29597,7 +29597,7 @@
       "path": "image-plugin/src/main/AndroidManifest.xml",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "07b0edbafdc91c5b8447c62b63a6f25c8899fdd3bf0def425328ed928fed9be9",
+      "sha256": "d411e238c900390318cc6a41bcd9c1f95e353e89a47abb519c52dc772ffb425d",
       "indexed_lines": 13
     },
     {

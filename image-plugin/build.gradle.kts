@@ -23,6 +23,9 @@ android {
         }
     }
     ndkVersion = "29.0.14206865"
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

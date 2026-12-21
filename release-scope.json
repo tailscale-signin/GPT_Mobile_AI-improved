@@ -775,6 +775,8 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "scripts/changed_behavior_coverage.py",
+    "scripts/tests/test_changed_behavior_coverage.py",
     ".github/workflows/modular-lite.yml",
     "app/modular.pro",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/PluginInstaller.kt",

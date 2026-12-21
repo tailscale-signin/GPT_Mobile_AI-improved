@@ -15,7 +15,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    sourceSets.getByName("main").java.srcDir("../plugin-api/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.directories.add("../plugin-api/src/main/kotlin")
     externalNativeBuild {
         cmake {
             path = file("../app/src/modular/cpp/CMakeLists.txt")

@@ -4,6 +4,38 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# Exact generated blob IDs and verified Gradle checksums repeated in PR merge diffs.
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"264d482a2dfc4dd3fa00c928e9833db950896e04",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":"f7c7ed573f314dc1ab59fdbad8b48eaa62ef2e7f",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/instant\-pro\-evidence\-budget\-deadline\-2026\-12\-20/bound\-dispatch/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*    "mockk\-agent\-api\-jvm\-1\.14\.11\.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/ultra\-engine16\-2026\-12\-19/delegation\-contract/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*    "kotlin\-build\-tools\-api\-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/ultra\-2026\-12\-19/delegation\-contract/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*    "kotlin\-build\-tools\-api\-2\.4\.20\.jar": "47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",$''']
+
 # Reviewed public source blob IDs and dependency receipt SHA-256.
 [[rules.allowlists]]
 condition = "AND"
@@ -1427,3 +1459,13 @@ regexes = [
     '''^mcp_brand_sentry\.xml":\s*"a242fdfec20d1fac623ee31d0ed6bcb17bc3a7e7d6183eb5638053fc39990b51"$''',
 ]
 # END VERIFIED RECOVERY PUBLIC DECLARATIONS
+
+# Literal mock token used by the temporary read redaction test only.
+[[rules]]
+id = "stripe-access-token"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest\.kt$''']
+regexTarget = "line"
+regexes = ['''^\s*            """"description":"sk[_]live_example0000"""",$''']

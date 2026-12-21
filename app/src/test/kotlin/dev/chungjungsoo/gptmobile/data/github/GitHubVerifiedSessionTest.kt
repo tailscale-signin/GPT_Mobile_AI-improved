@@ -1453,6 +1453,10 @@ class GitHubVerifiedSessionTest {
                 if (index == 1 || index == 3) assertEquals(JsonPrimitive("a".repeat(40)), call.arguments["commit_sha"])
                 val result = buildJsonObject {
                     put("commit_sha", "a".repeat(40))
+                    if (call.arguments["action"] in listOf(JsonPrimitive("list"), JsonPrimitive("commits"))) {
+                        put("items", JsonArray(emptyList()))
+                        put("has_more", false)
+                    }
                     if (call.arguments["action"] == JsonPrimitive("checks")) {
                         put("checks", 0)
                         put("statuses", 0)

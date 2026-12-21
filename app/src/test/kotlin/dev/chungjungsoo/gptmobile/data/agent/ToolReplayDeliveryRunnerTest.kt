@@ -60,17 +60,15 @@ class ToolReplayDeliveryRunnerTest {
                         return original.flatMap { it.results }.single { it.callId == callId }
                     }
                 }
+                val projections = mutableListOf<List<AgentToolExchange>>()
                 var rounds = 0
                 val provider = object : AgentProviderSession {
                     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
-                        assertTrue(SavedPageReading.projectionTokens(exchanges, cache) <= allowance)
+                        projections += exchanges.toList()
                         when (rounds++) {
                             0 -> emit(original.first().calls.single())
                             1 -> emit(pendingCall)
                             else -> {
-                                // Preserve the full stamped envelope, including its identity proof.
-                                assertEquals(listOf(pendingCall.captureProviderInvocation()), exchanges.flatMap { it.calls })
-                                assertEquals(pendingResult.content, exchanges.single().results.single().content)
                                 emit(ProviderEvent.TextDelta("The observed lookup needs a corrected selector."))
                                 emit(ProviderEvent.Completed)
                             }
@@ -81,6 +79,12 @@ class ToolReplayDeliveryRunnerTest {
                     AgentRunLimits(maxRounds = 4, maxToolCalls = 4, maxReplayTokens = allowance, maxReplayResultTokens = allowance),
                     checkpoint = checkpoint
                 ).run(provider, listOf(reader)).toList()
+                // Run assertions outside the provider so the runner cannot translate
+                // a failed assertion into an opaque provider failure.
+                projections.forEach { assertTrue(SavedPageReading.projectionTokens(it, cache) <= allowance) }
+                val replay = projections.last()
+                assertEquals(listOf(pendingCall.captureProviderInvocation()), replay.flatMap { it.calls })
+                assertEquals(pendingResult.content, replay.single().results.single().content)
                 assertFalse(events.filterIsInstance<AgentRunEvent.Provider>().any { it.event is ProviderEvent.Failed })
                 assertEquals(2, executed)
                 assertEquals(3, rounds)

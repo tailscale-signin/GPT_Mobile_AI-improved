@@ -193,7 +193,7 @@ internal fun ResponseActionHost(
                 )
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = pinnedTools != null || revealed,
                     enter = fadeIn(tween(RESPONSE_ACTION_DURATION_MS)) + slideInVertically(tween(RESPONSE_ACTION_DURATION_MS)) { -it / 4 },
                     exit = fadeOut(tween(RESPONSE_ACTION_DURATION_MS)) + slideOutVertically(tween(RESPONSE_ACTION_DURATION_MS)) { -it / 4 }

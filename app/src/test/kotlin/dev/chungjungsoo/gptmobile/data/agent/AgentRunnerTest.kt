@@ -1824,7 +1824,7 @@ class AgentRunnerTest {
                     emit(toolCall("call-$round", "ordinary_lookup"))
                 } else {
                     val finalResult = exchanges.last().results.last().content.toString()
-                    assertTrue(finalResult.contains("does not establish that GitHub read or write tools are disabled"))
+                    assertTrue(finalResult.contains(AgentRunner.FINAL_RESPONSE_INSTRUCTION))
                     assertFalse(finalResult.contains("These tools are disabled or unavailable"))
                     emit(ProviderEvent.TextDelta("finished"))
                 }

@@ -3,3 +3,5 @@
 -keep,allowshrinking class com.tom_roush.** { *; }
 -keep,allowshrinking class org.maplibre.** { *; }
 -keep class dev.chungjungsoo.gptmobile.studio.** { *; }
+
+-keep class dev.chungjungsoo.gptmobile.studio.ImageDiffusion { *; }

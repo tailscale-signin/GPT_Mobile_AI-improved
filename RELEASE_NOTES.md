@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 21 · Modular Lite candidate
+
+Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Android splits require a matching base version and signer; independent package versioning is unavailable. The signed modular workflow requires a matching physical smoke receipt.
+
 ## December 20 · Historical scan findings
 
 Record exact commit, path, rule and line exceptions for the reviewed synthetic Stripe fixture and Git/SHA-256 digests. Other findings remain subject to the full-history scan.

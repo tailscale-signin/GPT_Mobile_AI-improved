@@ -94,7 +94,7 @@ class GPTMobileApp :
         dev.chungjungsoo.gptmobile.RuntimePlugin.initialize(this)
         super.onCreate()
         dev.chungjungsoo.gptmobile.data.localmodel.LinkedModelSources.initialize(this)
-        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess()) return
+        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio")) return
         dev.chungjungsoo.gptmobile.data.security.DevicePrivacySettings.initialize(this)
         IssueReportIncidents.initialize(this)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.initialize(this)
@@ -272,7 +272,7 @@ class GPTMobileApp :
         super.onTrimMemory(level)
         dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.releaseOptional("android_trim", force = true)
         dev.chungjungsoo.gptmobile.data.agent.tool.SharedToolMemoryPressure.trim()
-        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || !StartupRecoveryGate.ready) return
+        if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio") || !StartupRecoveryGate.ready) return
         applicationScope.launch {
             val memoryPressure = dev.chungjungsoo.gptmobile.data.memory.MemoryTrimPolicy.releaseImmediately(level)
             semanticMemory.get().releaseWhenIdle(if (memoryPressure) 0L else 180_000L, memoryPressure = memoryPressure, trimSignal = level)

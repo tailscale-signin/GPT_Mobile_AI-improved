@@ -214,6 +214,23 @@ extensions.configure<ApplicationExtension> {
     ndkVersion = "29.0.14206865"
     buildToolsVersion = "37.0.0"
 
+    if (providers.gradleProperty("modularStaging").orNull == "true") {
+        sourceSets.getByName("main").assets.srcDir("src/modular/assets")
+        externalNativeBuild {
+            cmake {
+                path = file("src/modular/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+        defaultConfig {
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", "-DCMAKE_BUILD_TYPE=Release")
+                }
+            }
+        }
+    }
+
     // AGP's built-in Kotlin compiler does not consume Kotlin files added to Java source roots.
     sourceSets.getByName("main").kotlin.directories += if (geniexRuntime) "src/geniex/kotlin" else "src/litertOnly/kotlin"
     sourceSets.getByName("test").resources.srcDir(rootProject.file("gateway/contracts"))

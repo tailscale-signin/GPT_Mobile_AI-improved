@@ -1,25 +1,99 @@
-# Modular Lite sideload qualification
+# Modular Lite distribution
 
-This experimental distribution uses Android feature split APKs. The usual release remains the staging input. The default fresh installation from this installer is base only. Java runtime wrappers, some resources and ObjectBox remain in base. The code partitioner moves PDFBox, POI, MapLibre and the offline landscape renderer. Native and asset routing is in build.py. Image Studio produces procedural landscapes. Gemini image output stays remote.
+Modular Lite uses a remote-first base APK and six optional Android feature splits.
+Local AI and Voice share the compute split. Voice and Offline Memory share the
+speech split. Android requires all installed splits to share the base package,
+version code and signing certificate. Their lifecycles can be managed separately
+within that release, and upgrading the app requires matching splits.
 
-## Build
+## Build and verify
 
-Use JDK 21, Android SDK 37, build tools 37.0.0 and Python 3.10+. Put build tools and platform-tools on PATH. Set DEXLIB_CLASSPATH to the classpath for org.smali:dexlib2:2.5.2 and its runtime dependencies, including Guava. Run the usual model provisioning and native audit for the staging variant.
+Use JDK 21, Android SDK 37, build tools 37.0.0, NDK 29.0.14206865, CMake 3.22.1,
+SDK command-line tools with profgen, and Python 3.10 or later. The build downloads
+hash-pinned stable-diffusion.cpp and ggml source archives. The image engine uses
+CPU inference with the native CPU backend. GPU execution is unqualified and is
+currently disabled.
 
-    ./gradlew :app:assembleRelease -PmodularStaging=true
+    python3 scripts/provision_memory_model.py
+    ./gradlew :app:assembleRelease -PmodularStaging=true -PenableAbiSplits=false
+    ./gradlew -p scripts/modular/gradle-tools writePartitionerClasspath
+    export DEXLIB_CLASSPATH="$(cat scripts/modular/gradle-tools/build/partitioner-classpath.txt)"
     python3 scripts/modular/build.py path/to/staging.apk out/modular
-    python3 -m unittest discover -s scripts/modular
+    python3 scripts/modular/audit.py out/modular
+    python3 -m unittest discover -s scripts/modular -v
 
-Use a new output directory. Only use an APK built with the staging rules. The partitioner rewrites dex offsets, so it omits the obsolete baseline profiles. Sign every aligned output APK with the same authorized application key using apksigner before installation. Keep catalog.json alongside them. It records unsigned sizes. The installer checks package, version and signing consistency. Only use trusted release artifacts.
+Use a new output directory. The staging APK must contain the exact-source
+baseline profile. The partitioner recompiles the obfuscated profile against the
+rewritten base DEX and verifies the result with profgen. The APKs are aligned
+and unsigned until the authorized signing step. The catalog used by the ADB
+installer records unsigned sizes.
 
-## Test on a disposable device
+## Install and manage
+
+Install the signed base APK for remote-first use. The Marketplace Plugins tab
+can download a matching plugin and its dependencies from the versioned Modular
+Lite release. Android asks for installation permission and confirmation. Downloads
+are stored privately, checked against the catalog and APK signing identity, and
+can resume after interruption. Repair downloads the matching files again.
+Manual installation of matching APKs remains available.
 
     python3 scripts/modular/install.py out/modular --dry-run
     python3 scripts/modular/install.py out/modular
-    python3 scripts/modular/benchmark.py
     python3 scripts/modular/install.py out/modular --add voice --add memory
     python3 scripts/modular/install.py out/modular --remove voice
 
-Updates reselect installed feature splits and recompute shared modules. On first migration from a monolithic APK explicitly add desired plugins with repeated --add arguments. Android replaces the package in place. The installer never uninstalls the app, deletes model files, changes saved profiles or sends local prompts to remote providers. An existing local profile requires its engine to be reinstalled. The Marketplace Plugins tab shows current availability. The modular Marketplace also supports selecting matching signed split APKs through Android’s document picker and confirming installation or removal. Android may require permission to install unknown apps. The ADB installer remains available for qualification.
+An in-place installation retains app data. A monolithic-to-modular migration
+requires the same package and signer and an acceptable version code. Install
+local plugins before using saved local profiles. No local prompt is redirected
+to a remote provider. Removing a plugin retains imported models and chats.
+The Marketplace can clear downloaded APK caches. Image Studio separately imports,
+replaces and deletes its own model copy. Existing model managers retain their
+normal ownership and deletion protections.
 
-Before promotion compare identical signing, ABI, version, device, thermal state and account setup for staging and base. The benchmark force-stops the test app on each run and reports installed APK bytes and cold activity launch times. It excludes extracted native storage, model data and time to first answer. The optional --sample-seconds argument records battery charge counters during an idle interval where the device exposes them. These samples are affected by other device activity. Check remote chat and Gateway after every change. Exercise local model load, landscape export, speech playback and recognition, embedding retrieval, PDF and legacy Office extraction and interactive maps independently, together and after removal. Verify existing chats and profiles after an upgrade. Do not publish until split installation, missing-class handling, shared JNI dependencies, native audits, performance and regression tests pass on device.
+Image Studio accepts compatible Stable Diffusion model files in safetensors or
+GGUF format. The user supplies the model and must follow its license. Generate,
+Edit and Enhance run locally at 512 × 512. Edit and Enhance use an input image
+and a prompt with different denoising strengths. Large models require substantial
+RAM and storage. The private worker contains native failures and can be stopped
+on cancellation. Compatibility and output quality require device qualification.
+
+## Benchmark and migration
+
+On a dedicated device, compare the same source, signer, ABI, account setup,
+thermal conditions and model configuration. Export a storage report from the
+Plugins tab to include private data, model files, external app data and extracted
+native libraries. The report contains aggregate sizes only.
+
+    python3 scripts/modular/benchmark.py --runs 10 --sample-seconds 60 --storage-report modular-storage.json
+    python3 scripts/modular/benchmark.py --answer-receipt delivery-receipt.json
+
+The optional answer receipt must be an engine21 delivery receipt. Its device
+and route provenance must be checked separately. Battery counters are affected
+by other device activity. Without a storage export, private data is measurable
+only for debuggable installations via run-as. Unknown totals remain null.
+
+Verify remote chat and Gateway, local model loading, speech, memory retrieval,
+documents, maps, image generation and removal on the target device. Test
+migration with existing conversations, encrypted profiles and downloaded models.
+Record actual startup, memory, storage, first-answer and battery results.
+The original targets remain unverified until measurements are collected.
+
+## Signing and publication
+
+The Modular Lite qualification workflow builds unsigned packages. The physical
+qualification workflow runs installation and launch smoke tests on a dedicated,
+initially clean self-hosted device labelled `android-modular`. It removes only
+the installation it created. Configure that runner with adb, aapt2, apksigner,
+JDK 21 and a connected physical device. The smoke receipt covers installation,
+launch and removal. It does not establish model inference or migration quality.
+
+The signed release workflow runs on main and uses the existing release keystore
+secrets plus the approved `RELEASE_CERT_SHA256` repository variable. A dry run
+retains a signed artifact. Publishing requires a successful physical smoke run
+for the exact same main commit. The workflow creates a new versioned
+`vVERSION-modular` release, verifies downloaded asset checksums, then publishes.
+The catalog is generated after signing. Existing releases are never overwritten.
+
+Production promotion requires full Android and migration qualification and
+measured device performance. The standard monolithic and Play release paths
+remain available until those results support promotion.

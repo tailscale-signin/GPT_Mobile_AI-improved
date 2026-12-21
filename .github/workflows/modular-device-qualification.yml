@@ -1,0 +1,46 @@
+name: Modular Lite physical device qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: modular-physical-device
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/modular-lite.yml
+    permissions:
+      contents: read
+  device:
+    needs: build
+    runs-on: [self-hosted, android-modular]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-modular-splits
+          path: build/modular
+      - name: Sign test packages with an ephemeral key
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/modular-test.jks"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -storepass test-password -keypass test-password -alias test \
+            -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Modular test"
+          for apk in build/modular/*.apk; do
+            apksigner sign --ks "$key" --ks-pass pass:test-password --key-pass pass:test-password \
+              --ks-key-alias test --out "$apk.signed" "$apk"
+            mv "$apk.signed" "$apk"
+          done
+      - name: Exercise dedicated device
+        run: python3 scripts/modular/device_smoke.py build/modular modular-device-receipt.json --commit "$GITHUB_SHA" --dedicated-device
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: modular-device-receipt
+          path: modular-device-receipt.json
+          if-no-files-found: error

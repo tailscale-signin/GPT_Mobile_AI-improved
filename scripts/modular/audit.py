@@ -19,15 +19,22 @@ def audit(directory):
             if "AndroidManifest.xml" not in names:
                 raise ValueError(f"Missing manifest in {module}")
             for name in names:
-                if name.startswith(("lib/", "assets/voice/", "assets/memory/")):
+                if name.startswith(("lib/", "assets/voice/", "assets/memory/", "assets/image-studio/")):
                     if name in seen or owner(name) != module:
                         raise ValueError(f"Unexpected ownership: {module}/{name}")
                     seen.add(name)
-            if module == "base" and "assets/modular-core" not in names:
-                raise ValueError("Missing modular marker")
+            if module == "base":
+                if "assets/modular-core" not in names:
+                    raise ValueError("Missing modular marker")
+                for name, magic in (("assets/dexopt/baseline.prof", b"pro\x00"),
+                                    ("assets/dexopt/baseline.profm", b"prm\x00")):
+                    if name not in names or not apk.read(name).startswith(magic):
+                        raise ValueError("Missing regenerated baseline profile")
             if module in ("base", "documents", "maps", "images") and "classes.dex" not in names:
                 raise ValueError(f"Missing code in {module}")
         sizes[module] = path.stat().st_size
+    if not any(n.endswith("libgptmobile_diffusion.so") for n in seen):
+        raise ValueError("Missing Image Studio native engine")
     if not any(n.endswith("libgptmobile_gguf.so") for n in seen):
         raise ValueError("Missing GGUF payload")
     if not any(n.endswith("universal_sentence_encoder.tflite") for n in seen):

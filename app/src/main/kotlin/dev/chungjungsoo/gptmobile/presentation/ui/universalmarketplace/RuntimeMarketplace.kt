@@ -4,23 +4,35 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import dev.chungjungsoo.gptmobile.PluginDownloads
 import dev.chungjungsoo.gptmobile.PluginInstaller
+import dev.chungjungsoo.gptmobile.PluginStorageReport
 import dev.chungjungsoo.gptmobile.RuntimePlugin
 import dev.chungjungsoo.gptmobile.studio.Artwork
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private fun sizeLabel(bytes: Long): String = "%.1f MB".format(java.util.Locale.ROOT, bytes / 1_000_000.0)
 
 @Composable
 internal fun RuntimeMarketplace() {
@@ -28,16 +40,52 @@ internal fun RuntimeMarketplace() {
     val scope = rememberCoroutineScope()
     var seed by rememberSaveable { mutableStateOf("Sunset") }
     var status by rememberSaveable { mutableStateOf("") }
+    var active by remember { mutableStateOf<Job?>(null) }
+    var progress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    val installedSizes = remember(refresh) {
+        val info = context.applicationInfo
+        info.splitNames.orEmpty().zip(info.splitSourceDirs.orEmpty()).associate { (name, path) -> name to File(path).length() }
+    }
+    var cacheSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    LaunchedEffect(refresh) {
+        cacheSizes = withContext(Dispatchers.IO) {
+            RuntimePlugin.entries.flatMap { PluginDownloads.required(it) }.distinct()
+                .associateWith { PluginDownloads.cachedBytes(context, it) }
+        }
+    }
+    val busy = active != null
     val install = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
         if (files.isNotEmpty()) {
-            scope.launch {
-                status = try {
+            active = scope.launch {
+                try {
                     withContext(Dispatchers.IO) { PluginInstaller.install(context, files) }
-                    "Confirm the installation on Android"
+                    status = "Confirm the installation on Android"
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    "Installation failed. Check the release version and signing key."
+                    status = "Installation failed. Check the release version and signing key."
+                } finally {
+                    active = null
+                }
+            }
+        }
+    }
+    val exportStorage = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            active = scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val report = PluginStorageReport.report(context)
+                        checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(report.toByteArray()) }
+                    }
+                    status = "Storage report saved"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    status = "Unable to export storage report"
+                } finally {
+                    active = null
                 }
             }
         }
@@ -45,8 +93,8 @@ internal fun RuntimeMarketplace() {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         if (uri != null) {
             val name = seed
-            scope.launch {
-                status = try {
+            active = scope.launch {
+                try {
                     withContext(Dispatchers.IO) {
                         RuntimePlugin.IMAGES.requireInstalled()
                         val image = Artwork.landscape(name)
@@ -58,46 +106,112 @@ internal fun RuntimeMarketplace() {
                             image.recycle()
                         }
                     }
-                    "Landscape saved"
+                    status = "Landscape saved"
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    "Unable to save the landscape"
+                    status = "Unable to save the landscape"
+                } finally {
+                    active = null
                 }
             }
         }
     }
-    Column {
-        RuntimePlugin.entries.forEach { plugin ->
-            Text(plugin.title + if (plugin.available) " · Installed" else " · Optional (${plugin.id})")
+
+    fun download(plugin: RuntimePlugin) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            context.startActivity(PluginInstaller.permissionIntent(context))
+            status = "Allow installation for this app, then try again."
+            return
         }
-        Button(enabled = RuntimePlugin.modular, onClick = {
+        active = scope.launch {
+            try {
+                status = "Checking the matching release"
+                val files = withContext(Dispatchers.IO) {
+                    val catalog = PluginDownloads.catalog(context)
+                    PluginDownloads.required(plugin).associateWith { module ->
+                        PluginDownloads.download(context, catalog.getValue(module)) { received, total ->
+                            progress = received to total
+                        }
+                    }
+                }
+                progress = null
+                withContext(Dispatchers.IO) { PluginInstaller.installFiles(context, files) }
+                status = "Confirm the installation on Android"
+            } catch (cancelled: CancellationException) {
+                status = "Download paused. Select the plugin again to resume."
+                throw cancelled
+            } catch (failure: Exception) {
+                status = failure.message ?: "Download failed. Try again."
+            } finally {
+                progress = null
+                active = null
+                refresh++
+            }
+        }
+    }
+
+    Column {
+        Text("Runtime plugins", style = MaterialTheme.typography.titleLarge)
+        Text("Install optional components for this app version. Downloads are verified before Android installs them.")
+        RuntimePlugin.entries.forEach { plugin ->
+            val bytes = PluginDownloads.required(plugin).sumOf { installedSizes[it] ?: 0L }
+            val cached = PluginDownloads.required(plugin).sumOf { cacheSizes[it] ?: 0L }
+            Text(plugin.title, style = MaterialTheme.typography.titleMedium)
+            Text(if (plugin.available) "Installed · ${sizeLabel(bytes)} including shared components" else "Optional")
+            if (cached > 0) Text("Download cache · ${sizeLabel(cached)} including shared components")
+            if (RuntimePlugin.modular) {
+                Row {
+                    TextButton(enabled = !busy, onClick = { download(plugin) }) {
+                        Text(if (plugin.available) "Repair" else "Download and install")
+                    }
+                    if (plugin.available) {
+                        TextButton(enabled = !busy, onClick = {
+                            active = scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { PluginInstaller.remove(context, plugin) }
+                                    status = "Confirm removal on Android"
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    status = "Unable to remove plugin"
+                                } finally {
+                                    active = null
+                                }
+                            }
+                        }) { Text("Remove") }
+                    }
+                }
+                if (cached > 0) {
+                    TextButton(enabled = !busy, onClick = {
+                        PluginDownloads.required(plugin).forEach { PluginDownloads.clear(context, it) }
+                        refresh++
+                        status = "Download cache cleared"
+                    }) { Text("Clear download cache") }
+                }
+            }
+        }
+        progress?.let { (received, total) ->
+            LinearProgressIndicator(progress = { (received.toDouble() / total).toFloat().coerceIn(0f, 1f) })
+            Text("${sizeLabel(received)} / ${sizeLabel(total)}")
+            TextButton(onClick = { active?.cancel() }) { Text("Pause download") }
+        }
+        Button(enabled = RuntimePlugin.modular && !busy, onClick = {
             if (context.packageManager.canRequestPackageInstalls()) {
                 install.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
             } else {
                 context.startActivity(PluginInstaller.permissionIntent(context))
+                status = "Allow installation for this app, then try again."
             }
-        }) { Text("Install or update plugin APKs") }
-        Text("Select the matching plugin APKs and any required compute or speech APKs from the same release.")
-        RuntimePlugin.entries.filter { RuntimePlugin.modular && it.available }.forEach { plugin ->
-            androidx.compose.material3.TextButton(onClick = {
-                scope.launch {
-                    status = try {
-                        withContext(Dispatchers.IO) { PluginInstaller.remove(context, plugin.id) }
-                        "Confirm removal on Android"
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        "Unable to remove plugin"
-                    }
-                }
-            }) { Text("Remove ${plugin.title}") }
-        }
+        }) { Text("Install from files") }
+        TextButton(enabled = !busy, onClick = { exportStorage.launch("modular-storage.json") }) { Text("Export storage report") }
         Text(status)
+        if (RuntimePlugin.modular && RuntimePlugin.IMAGES.available) {
+            ImageStudioPanel()
+        }
         if (RuntimePlugin.IMAGES.available) {
             OutlinedTextField(seed, { seed = it.take(128) }, label = { Text("Landscape seed") })
-            Button(onClick = { save.launch("landscape.png") }) { Text("Save offline landscape") }
-            Text(status)
+            Button(enabled = !busy, onClick = { save.launch("landscape.png") }) { Text("Save offline landscape") }
         }
     }
 }

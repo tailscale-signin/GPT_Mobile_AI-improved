@@ -150,6 +150,11 @@
         </activity>
 
         <service
+            android:name=".studio.ImageStudioService"
+            android:process=":image_studio"
+            android:exported="false" />
+
+        <service
             android:name=".data.localruntime.LocalInferenceService"
             android:process=":local_inference"
             android:exported="false"

@@ -16,6 +16,8 @@ MODULES = ["base", "compute", "speech", *PLUGINS]
 def owner(path):
     if path.startswith("assets/voice/") or path.startswith("assets/pocket-compiled"):
         return "voice"
+    if path.startswith("assets/image-studio/"):
+        return "images"
     if path.startswith("assets/memory/"):
         return "memory"
     if path.startswith(("assets/com/tom_roush/", "assets/org/apache/poi/")):
@@ -23,6 +25,7 @@ def owner(path):
     if path.startswith("lib/"):
         name = Path(path).name.lower()
         for module, prefixes in {
+            "images": ("libgptmobile_diffusion",),
             "maps": ("libmaplibre", "libmapbox"),
             "speech": ("libmediapipe_tasks_jni",),
             "voice": ("libtimed_kokoro", "libkokoro", "libmoonshine", "libmediapipe_tasks_audio", "libonnxruntime"),
@@ -44,7 +47,31 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-def build(apk, out, sdk, tools, work):
+def restore_profile(apk, raw, work, profgen):
+    """Recompile the staging profile against the rewritten base DEX offsets."""
+    with ZipFile(apk) as source:
+        profile = work / "staging.prof"
+        profile.write_bytes(source.read("assets/dexopt/baseline.prof"))
+    rules = work / "baseline-obfuscated.txt"
+    binary = work / "baseline.prof"
+    metadata = work / "baseline.profm"
+    run(profgen, "dumpProfile", "--profile", profile, "--apk", apk, "--output", rules)
+    if not rules.stat().st_size:
+        raise ValueError("Staging profile has no rules")
+    run(profgen, "bin", rules, "--apk", raw, "--profile-format", "v0_1_0_p",
+        "--output", binary, "--output-meta", metadata)
+    for path, magic in ((binary, b"pro\x00"), (metadata, b"prm\x00")):
+        if not path.is_file() or path.stat().st_size < 17 or not path.read_bytes().startswith(magic):
+            raise ValueError("Invalid regenerated profile: " + path.name)
+    # Verify the new profile against the exact DEX files it describes.
+    run(profgen, "dumpProfile", "--profile", binary, "--apk", raw,
+        "--output", work / "verified-profile.txt")
+    with ZipFile(raw, "a") as target:
+        target.write(binary, "assets/dexopt/baseline.prof")
+        target.write(metadata, "assets/dexopt/baseline.profm")
+
+
+def build(apk, out, sdk, tools, work, profgen):
     info = subprocess.check_output([tools / "aapt2", "dump", "badging", apk], text=True)
     package, version = re.search(r"package: name='([\w.]+)' versionCode='(\d+)'", info).groups()
     if not package.startswith("dev.melo.gptmobile.improved"):
@@ -83,6 +110,8 @@ def build(apk, out, sdk, tools, work):
                     payload += 1
                 if not payload:
                     raise ValueError("No payload for " + module)
+            if module == "base":
+                restore_profile(apk, raw, work, profgen)
             dest = out / raw.name
             run(tools / "zipalign", "-P", "16", "4", raw, dest)
             sizes[module] = dest.stat().st_size
@@ -96,8 +125,12 @@ if __name__ == "__main__":
     parser.add_argument("apk", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--tools", default="37.0.0")
+    parser.add_argument("--profgen", type=Path, help="Android SDK profgen executable")
     args = parser.parse_args()
     sdk = Path(os.environ["ANDROID_HOME"])
     args.output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp:
-        build(args.apk, args.output, sdk, sdk / "build-tools" / args.tools, Path(tmp))
+        profgen = args.profgen or sdk / "cmdline-tools/latest/bin/profgen"
+        if not profgen.is_file():
+            parser.error("Install Android SDK command-line tools or supply --profgen")
+        build(args.apk, args.output, sdk, sdk / "build-tools" / args.tools, Path(tmp), profgen)

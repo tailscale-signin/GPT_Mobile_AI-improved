@@ -146,6 +146,9 @@ class ReadUrlTool(
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
+                if (missing.status == 402) {
+                    return sourceUnavailable(callId, "This exact source recently required payment. Use an independent public source or the retained evidence.", "NEGATIVE_CACHE", missing.status)
+                }
                 if (missing.status == 429) {
                     return sourceUnavailable(callId, "This host is rate-limited. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
                 }
@@ -268,10 +271,10 @@ class ReadUrlTool(
             }
             val status = exception.httpStatus
             if (status == 402) unavailableStatuses[start.toASCIIString()] = status
-            if (status in setOf(401, 403, 407, 404, 405, 410) || status in setOf(429, 503) && exception.retryAfterAtMillis != null) {
+            if (status in setOf(401, 402, 403, 407, 404, 405, 410) || status in setOf(429, 503) && exception.retryAfterAtMillis != null) {
                 val now = System.currentTimeMillis()
                 val duration = when (status) {
-                    401, 403, 407 -> 60_000L
+                    401, 402, 403, 407 -> 60_000L
                     429, 503 -> ((exception.retryAfterAtMillis ?: now) - now).coerceIn(0, 300_000L)
                     else -> 300_000L
                 }

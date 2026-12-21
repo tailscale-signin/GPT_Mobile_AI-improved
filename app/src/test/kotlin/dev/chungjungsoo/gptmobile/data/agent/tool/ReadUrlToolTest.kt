@@ -98,6 +98,39 @@ class ReadUrlToolTest {
         }
     }
 
+    @Test fun paymentCooldownIsSharedAcrossReadersWithoutBlockingOtherPages() = runBlocking {
+        val requests = AtomicInteger()
+        val page = server { exchange ->
+            requests.incrementAndGet()
+            if (exchange.requestURI.path == "/paid") {
+                exchange.respond(402, "text/plain", "private payment challenge")
+            } else {
+                exchange.respond(200, "text/plain", "Independent public evidence.")
+            }
+        }
+        val arguments = args(page.url("fixture.test", "/paid"))
+        val first = tool(allowTestLoopback = true).execute("paid-first", arguments)
+        assertEquals("SOURCE_PAYMENT_REQUIRED", first.errorCode)
+        assertTrue(first.dispatched)
+
+        val nextReader = tool(allowTestLoopback = true)
+        val cached = nextReader.execute("paid-cached", arguments)
+        assertEquals("SOURCE_PAYMENT_REQUIRED", cached.errorCode)
+        assertFalse(cached.dispatched)
+        val receipt = requireNotNull(cached.executionReceipt)
+        assertEquals(JsonPrimitive(false), receipt["requestSent"])
+        assertEquals(JsonPrimitive(false), receipt["retryable"])
+        assertEquals(JsonPrimitive(402), receipt["sourceHttpStatus"])
+        assertEquals(JsonPrimitive("NEGATIVE_CACHE"), receipt["source_availability_observation"])
+        assertFalse(receipt.containsKey("httpStatus"))
+        assertFalse(cached.text().contains("private payment challenge"))
+        assertEquals(1, requests.get())
+
+        val publicPage = nextReader.execute("public-page", args(page.url("fixture.test", "/public")))
+        assertFalse(publicPage.isError)
+        assertEquals(2, requests.get())
+    }
+
     @Test fun missingSourceCacheRetainsTypedFailureWithoutInventingAnotherRequest() = runBlocking {
         for (status in listOf(404, 405, 410)) {
             val requests = AtomicInteger()

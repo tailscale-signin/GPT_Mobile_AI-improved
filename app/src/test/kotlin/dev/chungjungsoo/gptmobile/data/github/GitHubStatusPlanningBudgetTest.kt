@@ -772,7 +772,11 @@ class GitHubStatusPlanningBudgetTest {
         }
         val coverage = GitHubStatusEvidence.coverage(rows, now, 0, task, GitHubStatusEvidence.checks(rows, head, now, 0))
         assertFalse(coverage.single { it.item == "Outstanding review decisions" }.available)
-        assertEquals(null, next(rows, 26))
+        val refresh = requireNotNull(next(rows, 26))
+        assertEquals(JsonPrimitive("list"), refresh.arguments["action"])
+        assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+        rows["failed-live-refresh"] = JsonObject(pull.value + mapOf("arguments" to refresh.arguments, "result" to JsonObject(source + ("items" to JsonArray(invalid)))))
+        assertEquals(null, next(rows, 25))
     }
 
     @Test fun aRefreshedMiddlePullPageCannotBorrowAnEarlierTerminalPage() {

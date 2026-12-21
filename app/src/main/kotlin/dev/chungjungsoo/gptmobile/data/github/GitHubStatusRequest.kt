@@ -444,6 +444,15 @@ internal object GitHubStatusRequest {
      */
     private fun incompleteObservation(operation: String, action: String, receipt: JsonObject, head: String?, branch: String?, needsReviews: Boolean): Boolean {
         val data = GitHubStatusEvidence.data(receipt) ?: return action in setOf("commits", "list", "branch", "runs")
+        if (operation to action in setOf("github_context" to "commits", "github_context" to "branch", "github_pr" to "list", "github_ci" to "runs")) {
+            val envelope = receipt["result"] as? JsonObject
+            if (listOfNotNull(data, envelope).any {
+                    it["complete"] == JsonPrimitive(false) ||
+                        it["pagination_inconsistent"] == JsonPrimitive(true) ||
+                        it["observationTruncated"] == JsonPrimitive(true)
+                }
+            ) return true
+        }
         fun intact(rows: JsonArray?): Boolean = rows != null &&
             (data["returned"] as? JsonPrimitive)?.intOrNull?.let { it == rows.size } != false &&
             rows.all { it is JsonObject }

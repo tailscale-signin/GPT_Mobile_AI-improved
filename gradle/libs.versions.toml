@@ -60,6 +60,7 @@ macrobenchmark = "1.5.0"
 [libraries]
 secure-jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version = "2.22.3" }
 secure-jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version = "2.22.3" }
+error-prone-annotations = { module = "com.google.errorprone:error_prone_annotations", version = "2.50.0" }
 secure-guava = { module = "com.google.guava:guava", version = "33.7.2-jre" }
 secure-protobuf-lite = { module = "com.google.protobuf:protobuf-javalite", version = "4.28.2" }
 secure-commons-lang = { module = "org.apache.commons:commons-lang3", version = "3.22.0" }

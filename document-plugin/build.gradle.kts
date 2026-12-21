@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.poi)
     implementation(libs.poi.scratchpad)
     constraints {
+        implementation(libs.error.prone.annotations)
         implementation(libs.commons.codec)
         implementation(libs.commons.io)
         implementation(libs.secure.commons.lang)

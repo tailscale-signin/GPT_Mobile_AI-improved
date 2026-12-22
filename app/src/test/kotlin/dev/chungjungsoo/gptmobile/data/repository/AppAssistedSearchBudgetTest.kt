@@ -364,7 +364,7 @@ class AppAssistedSearchBudgetTest {
             // packet so it cannot silently answer a current question from memory.
             val packet = requireNotNull(evidence)
             assertTrue(case.name, packet.contains("no usable source evidence was obtained"))
-            assertTrue(case.name, packet.contains("Failure code: TOOL_BUDGET_EXHAUSTED"))
+            assertFalse(case.name, packet.contains("TOOL_BUDGET_EXHAUSTED"))
             assertTrue(case.name, packet.contains(SearchTaskRecovery.noSourceInstruction(false)))
             assertFalse(case.name, packet.contains("https://"))
             assertTrue(case.name, events.any { it is ApiState.Notice })
@@ -515,8 +515,8 @@ class AppAssistedSearchBudgetTest {
         data class Case(val dispatched: Boolean, val isError: Boolean, val code: String?, val expected: String, val message: String)
         val cases = listOf(
             Case(false, true, "BUDGET_EXHAUSTED", "TOOL_BUDGET_EXHAUSTED", "No search was sent"),
-            Case(true, false, null, "TOOL_BUDGET_EXHAUSTED", "prevented delivery"),
-            Case(true, true, "SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "recorded engine error")
+            Case(true, false, null, "TOOL_BUDGET_EXHAUSTED", "results could not be delivered"),
+            Case(true, true, "SOURCE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "could not provide usable sources")
         )
         for (case in cases) {
             val search = object : AgentTool {
@@ -539,14 +539,19 @@ class AppAssistedSearchBudgetTest {
             coEvery { trace.start(any()) } returns started
             coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
             val events = mutableListOf<ApiState>()
-            val evidence = AppAssistedSearch.prepare(
-                listOf(MessageV2(content = "Search online for updates", platformType = null)),
-                listOf(ResolvedAgentTool(search, null, "Search", "web_search", "web_search")),
-                trace,
-                "budget-run",
-                2200,
-                events::add
-            )
+            val state = AppSearchContext()
+            val evidence = withContext(state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search online for updates", platformType = null)),
+                    listOf(ResolvedAgentTool(search, null, "Search", "web_search", "web_search")),
+                    trace,
+                    "budget-run",
+                    2200,
+                    events::add
+                )
+            }
+            assertEquals(case.expected, state.searchFailureCode)
+            assertFalse(evidence.orEmpty().contains(case.expected))
             assertTrue(evidence.orEmpty().contains(case.message))
             assertTrue(events.none { it is ApiState.Error })
         }

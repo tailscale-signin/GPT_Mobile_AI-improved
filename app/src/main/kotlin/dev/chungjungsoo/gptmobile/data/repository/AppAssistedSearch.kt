@@ -700,7 +700,11 @@ internal object AppAssistedSearch {
                     }
                 }
             }
-            val graph = if (discovery || policy?.effort?.isProOrUltra == true) ClaimEvidenceGraph(task).apply { add(sources) } else null
+            val graph = if (discovery || policy?.effort?.isProOrUltra == true || contract.focusedFact && attemptedReads > 0) {
+                ClaimEvidenceGraph(task).apply { add(sources) }
+            } else {
+                null
+            }
             // Unresolved conflicts in acquired pages must not accelerate a later turn.
             if (graph != null && graph.conflicts > 0 && cacheAccess != null) {
                 val key = cacheAccess.key(task)
@@ -1311,7 +1315,7 @@ internal object AppAssistedSearch {
                 }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
                     stopReason = "JAVA_HEAP_PRESSURE"
-                    emit(ApiState.Notice("Full-page enrichment was skipped because the app's Java heap is temporarily constrained. Search snippets are retained.", true))
+                    emit(ApiState.Notice("There isn’t enough memory to open more pages. I can still use the search previews.", true))
                     break
                 }
                 if (!page.isError) {
@@ -1479,9 +1483,10 @@ internal object AppAssistedSearch {
         // Unknown mutation outcomes retain their separate reconciliation fence.
         val decision = SearchTaskRecovery.decide(result)
         // Public incident grouping folds effort into TOOL_BUDGET_EXHAUSTED.
-        // The writer and the recovery receipt need the more specific cause.
+        // Keep the specific cause in diagnostics, outside the writer packet.
         val failureCode = when {
             searchAllowance -> "SEARCH_EFFORT_EXHAUSTED"
+            budgetOnly -> "TOOL_BUDGET_EXHAUSTED"
             else -> code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
         }
         kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.observedRecovery(
@@ -1495,7 +1500,12 @@ internal object AppAssistedSearch {
         val fallbackAllowed = decision == TaskRecoveryDecision.QUALIFIED_ANSWER
         state?.recoveryDecision = decision
         if (fallbackAllowed) {
-            val fallback = limitationEvidence(task, state?.historicalStatusFallbackAllowed == true)
+            val outcome = when {
+                !result.dispatched -> "No search was sent."
+                budgetOnly -> "The search ran, but its results could not be delivered."
+                else -> "The search could not provide usable sources."
+            }
+            val fallback = outcome + "\n" + limitationEvidence(task, state?.historicalStatusFallbackAllowed == true)
             state?.cachedStatus = null
             state?.searchFailureFallback = true
             state?.searchFailureCode = failureCode

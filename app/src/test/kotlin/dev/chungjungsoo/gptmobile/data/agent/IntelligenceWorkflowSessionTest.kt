@@ -1527,6 +1527,32 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
+    @Test
+    fun fastLateReviewStreamsSupportedDraftOnceWithoutChargingAnotherCall() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.FAST, "Is Orion Example dead?")
+        fixture.context = "Page excerpt: Orion Example died on Tuesday."
+        fixture.now = fixture.policy.optionalDeadlineMillis - 500L
+        var visible = false
+        fixture.primary = {
+            flow {
+                emit(ProviderEvent.TextDelta("Yes."))
+                assertTrue(visible)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = fixture.session()
+        val output = mutableListOf<String>()
+        session.streamRound(emptyList(), emptyList()).collect {
+            if (it is ProviderEvent.TextDelta) {
+                output += it.text
+                visible = true
+            }
+        }
+        assertEquals(listOf("Yes."), output)
+        assertTrue(fixture.admissionAttempts.isEmpty())
+        assertTrue("INSUFFICIENT_REVIEW_TIME" in session.receipt().unresolvedReasons)
+    }
+
     private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling") {
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
         var now = 1_000L

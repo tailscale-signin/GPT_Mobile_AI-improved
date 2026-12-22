@@ -5007,7 +5007,14 @@ class ChatRepositoryImpl(
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(requestedTask.trim())
             ) {
                 val detail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(requestedTask, effort, chatToolConfig.answerDetail, voiceResponse = false)
-                limits = limits.copy(outputTokens = requireNotNull(effort).budget.lookupOutput(limits.outputTokens, detail))
+                // Reasoning can share the visible completion allowance. Preserve
+                // configured headroom for those profiles, just as for other lookups.
+                if (!platform.reasoning && chatToolConfig.reasoning == null && chatToolConfig.profileReasoningPreferences?.get(platform.uid) == null) {
+                    val budget = requireNotNull(effort).budget
+                    val answer = budget.lookupOutput(limits.outputTokens, detail)
+                    val citationReserve = if (detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE) 256 else 512
+                    limits = limits.copy(outputTokens = minOf(limits.outputTokens.takeIf { it > 0 } ?: budget.output, budget.output, answer + citationReserve))
+                }
             } else if (effort != null &&
                 platform.systemPrompt.isNullOrBlank() &&
                 projectInstructions.isBlank() &&

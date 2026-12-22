@@ -251,9 +251,9 @@ internal fun AssistantChronologicalContent(
                                     val preparedTrace = preparedDisplay.traceOwner(outputTrace)
                                     if (response.isNotBlank()) {
                                         val origin = item.authorshipOrigin()
-                                        if (debugMode && (origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR ||
-                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE)
-                                        ) {
+                                        val diagnosticOrigin = origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR ||
+                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE
+                                        if (debugMode && diagnosticOrigin) {
                                             val status = remember(citationText) { ResponseStatusPolicy.failureDetail(citationText, "") }
                                             if (status != null) {
                                                 val progress = origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE

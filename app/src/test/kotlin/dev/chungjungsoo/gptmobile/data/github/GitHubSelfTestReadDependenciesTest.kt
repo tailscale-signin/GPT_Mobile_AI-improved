@@ -62,9 +62,8 @@ class GitHubSelfTestReadDependenciesTest {
         val watchArgs = calls.single { it.name == watch.name }.arguments
         assertEquals(JsonPrimitive(oldHead), watchArgs["commit_sha"])
         assertEquals(JsonPrimitive(true), watchArgs["all_checks"])
-        assertTrue(calls.filter { it.name == ci.name }.all {
-            (it.arguments["commit_sha"] ?: it.arguments["expected_head_sha"]) == JsonPrimitive(oldHead)
-        })
+        val ciCalls = calls.filter { it.name == ci.name }
+        assertTrue(ciCalls.all { (it.arguments["commit_sha"] ?: it.arguments["expected_head_sha"]) == JsonPrimitive(oldHead) })
         assertTrue(calls.filter { it.name == issues.name }.all { it.arguments["issue_number"] == JsonPrimitive(7) })
         assertTrue(calls.none { it.arguments["action"] == JsonPrimitive("logs") })
     }

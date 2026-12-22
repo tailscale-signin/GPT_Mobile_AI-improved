@@ -213,11 +213,14 @@ internal object GitHubSelfTestReads {
                 val expected = head?.takeIf { it.content.matches(Regex("[a-fA-F0-9]{40}")) }
                 val supportsHead = tools.any { it.name.githubOperationFamily() == "github_pr" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("expected_head_sha") == true }
                 listOf("headers", "context", "comments", "reviews", "threads", "agent_merge_status").forEach { action ->
-                    val qualify = action == "context" && active != null && tools.any {
+                    val supportsHealth = tools.any {
                         it.name.githubOperationFamily() == "github_pr" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("include_health") == true
                     }
+                    val qualify = action == "context" && active != null && supportsHealth
                     recipe(
-                        "github_pr", action, "pull_number" to id,
+                        "github_pr",
+                        action,
+                        "pull_number" to id,
                         "expected_head_sha" to expected.takeIf { supportsHead && action != "agent_merge_status" },
                         "include_health" to JsonPrimitive(true).takeIf { qualify }
                     )
@@ -255,13 +258,15 @@ internal object GitHubSelfTestReads {
             }
             val prior = observations.filter {
                 val previous = it["arguments"] as? JsonObject
+                val matchesActiveRead = active == null || args.text("action") !in setOf("checks", "changes", "runs") ||
+                    (previous?.get("commit_sha") == active && previous["base_sha"] == args["base_sha"])
+                val matchesHead = active == null || name !in setOf("github_ci", "github_watch_checks") ||
+                    ("expected_head_sha" !in args && name != "github_watch_checks") ||
+                    (previous?.get("expected_head_sha") ?: previous?.get("commit_sha")) == active
                 tool.name.githubReadFacadeMatches(it.text("tool")) &&
                     previous?.text("action") == args.text("action") &&
-                    (active == null || args.text("action") !in setOf("checks", "changes", "runs") ||
-                        previous["commit_sha"] == active && previous["base_sha"] == args["base_sha"]) &&
-                    (active == null || name !in setOf("github_ci", "github_watch_checks") ||
-                        "expected_head_sha" !in args && name != "github_watch_checks" ||
-                        (previous["expected_head_sha"] ?: previous["commit_sha"]) == active) &&
+                    matchesActiveRead &&
+                    matchesHead &&
                     (
                         !pullRead ||
                             previous["pull_number"] == args["pull_number"] &&

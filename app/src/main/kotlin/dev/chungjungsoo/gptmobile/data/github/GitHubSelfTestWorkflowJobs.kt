@@ -62,8 +62,8 @@ internal object GitHubSelfTestWorkflowJobs {
         // An old A -> B -> A epoch must not supply a job or suppress a new attempt.
         val observations = selected?.receipts ?: trusted
         val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).filterNot {
-            selected != null && commitSha != selected.head && it.text("conclusion") == "skipped" &&
-                dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it)
+            val skippedOldRun = selected != null && commitSha != selected.head && it.text("conclusion") == "skipped"
+            skippedOldRun && dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it)
         }.sortedWith(
             compareBy<JsonObject> { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.thenBy {
                 when {

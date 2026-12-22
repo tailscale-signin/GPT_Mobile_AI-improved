@@ -40,9 +40,10 @@ internal fun assistantTextForDisplay(item: AssistantTimelineItem, debugMode: Boo
     if (debugMode) return item.content
     val origin = item.authorshipOrigin()
     if (origin == OutputOrigin.SYSTEM_ERROR) return friendlyFailureMessage(item.content)
-    if (origin == OutputOrigin.PROGRESS_NOTICE &&
-        (item.content.contains("blocked", ignoreCase = true) || item.content.contains("workload", ignoreCase = true))
-    ) return ""
+    val workNotice = item.content.contains("blocked", ignoreCase = true) || item.content.contains("workload", ignoreCase = true)
+    if (origin == OutputOrigin.PROGRESS_NOTICE && workNotice) {
+        return ""
+    }
     if (item.type != AssistantTimelineItemType.TEXT) return item.content
     // Explicit model output may legitimately begin with "Error:" or discuss failures.
     if (origin == OutputOrigin.MODEL_TEXT || origin == OutputOrigin.APPLICATION_REPORT) {

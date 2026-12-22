@@ -23,17 +23,23 @@ internal object GitHubMergeReadback {
                 val pull = read("pulls/$number")
                 val base = read("branches/${GitHubWorkspaceClient.segment(branch)}")
                 val tip = GitHubInventoryQuery.commitSha((base["commit"] as? JsonObject)?.get("sha"))?.content
+                val baseContainsMerge = if (tip == null || tip.length != 40) {
+                    false
+                } else if (tip == merged) {
+                    true
+                } else {
+                    val comparison = read("compare/$merged...$tip?per_page=1")
+                    comparison["status"] == JsonPrimitive("ahead") &&
+                        (comparison["merge_base_commit"] as? JsonObject)?.get("sha") == JsonPrimitive(merged)
+                }
                 pull["number"] == JsonPrimitive(number) &&
-                    pull["state"] == JsonPrimitive("closed") && pull["merged"] == JsonPrimitive(true) &&
+                    pull["state"] == JsonPrimitive("closed") &&
+                    pull["merged"] == JsonPrimitive(true) &&
                     pull["merge_commit_sha"] == JsonPrimitive(merged) &&
                     (pull["head"] as? JsonObject)?.get("sha") == JsonPrimitive(head) &&
                     (pull["base"] as? JsonObject)?.get("ref") == JsonPrimitive(branch) &&
                     base["name"] == JsonPrimitive(branch) &&
-                    tip != null && tip.length == 40 &&
-                    (tip == merged || read("compare/$merged...$tip?per_page=1").let { comparison ->
-                        comparison["status"] == JsonPrimitive("ahead") &&
-                            (comparison["merge_base_commit"] as? JsonObject)?.get("sha") == JsonPrimitive(merged)
-                    })
+                    baseContainsMerge
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

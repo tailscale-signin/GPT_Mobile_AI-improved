@@ -502,7 +502,8 @@ internal class GitHubInspection(
             put("active_rule_types", JsonArray(activeRules.mapNotNull { it["type"] }.distinct()))
             put(
                 "strict_update_observed",
-                classic?.get("strict") == JsonPrimitive(true) || activeRules.any {
+                classic?.get("strict") == JsonPrimitive(true) ||
+                    activeRules.any {
                     it.s("type") == "required_status_checks" &&
                         (it["parameters"] as? JsonObject)?.get("strict_required_status_checks_policy") == JsonPrimitive(true)
                 }

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "967f238963531a9a4e5b6c500e32249cf71fdc8de0ec8d2f73cc063d23ebc951",
+  "source_digest": "4f2bd073c8444cdd834d983e8cf9f180661025cbee0dacf12603743643a9a242",
   "file_count": 4325,
-  "indexed_line_count": 772589,
+  "indexed_line_count": 772603,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -58,7 +58,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 804,
-      "indexed_line_count": 142770
+      "indexed_line_count": 142771
     },
     {
       "id": "accessibility_and_localization",
@@ -124,7 +124,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 520,
-      "indexed_line_count": 100804
+      "indexed_line_count": 100817
     },
     {
       "id": "research",
@@ -8925,8 +8925,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/EffectiveBranchPolicy.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "c9802fe7ecfc4a077eae99196ad65aaf51d594292f98026e9de1e699d383205d",
-      "indexed_lines": 31
+      "sha256": "51e6f783f7bb3097a44b47480ba105bfdcc211c9ebc9034a6a7c46c9ca855e8b",
+      "indexed_lines": 32
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/EngineeringGatewayConnection.kt",
@@ -10542,8 +10542,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "52bdb2850151b2bc5b8a7a55af3554945012a18756ed0a87fc2b56668c629533",
-      "indexed_lines": 527
+      "sha256": "0af326cf5a2b009b72b32f98356765af3d65f634c2a326d4910e542b334b22cf",
+      "indexed_lines": 528
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptance.kt",
@@ -10773,8 +10773,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMergeReadback.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "f8f415c82d9d1286b02c96418b7bec6dbc9fa42e64882e17424aaf4a7fed817b",
-      "indexed_lines": 57
+      "sha256": "4cf1a77678b9260af519380f3f9486dc1f818238d15ce2873e3cc51a6f99e7d3",
+      "indexed_lines": 63
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeApprovalProgress.kt",
@@ -11648,14 +11648,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReads.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "29637996a6b089c19ced2392cba081b0842cf5a37c77efdb08918f476fb3dd0d",
-      "indexed_lines": 390
+      "sha256": "8e27aa6972215a3bdd4afa947f4bd633dcf5c1791d85cd1ffb51f5bd37afb1e1",
+      "indexed_lines": 395
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestWorkflowJobs.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "72f5439d83a55893457cb93a17e362fc0918798444ef82c2968fdcc4f2633f1c",
+      "sha256": "031683c809db0b551569a90381eb8a90becd4ced1b89d41e3fb0bf80b8564777",
       "indexed_lines": 218
     },
     {
@@ -20321,7 +20321,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantChronologicalContent.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2ad7d950a6370d2aa8b73b14f4e910b23271d87b4b980be65455ee2b04a6015c",
+      "sha256": "f05690b25050d38ed6c38b7b948eb5f12483a5417a149816ac1d6278f95e47c2",
       "indexed_lines": 333
     },
     {
@@ -21035,8 +21035,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FriendlyFailurePresentation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e51918f6783c12a31d34b51ef6bff66f33ab636d5baa709e493bccfa76ffc494",
-      "indexed_lines": 53
+      "sha256": "42a8d67e93b646da4351a0d3b3df3d8c8700c2c2dec2ef9345a2ffcf250876c9",
+      "indexed_lines": 54
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAdmissionPresentation.kt",

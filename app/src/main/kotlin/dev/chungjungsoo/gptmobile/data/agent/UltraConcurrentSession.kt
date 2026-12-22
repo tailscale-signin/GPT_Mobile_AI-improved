@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,7 +20,8 @@ internal class UltraConcurrentSession(
     private val continueWith: suspend (String) -> AgentProviderSession,
     private val report: (UltraAdvisoryTeam.Role, String, Int?, Int?, Long) -> Unit = { _, _, _, _, _ -> },
     private val onBriefReady: (String) -> Unit = {},
-    private val onBriefUsed: (Int) -> Unit = {}
+    private val onBriefUsed: (Int) -> Unit = {},
+    private val onContributors: (Map<UltraAdvisoryTeam.Role, String>) -> Unit = {}
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
     private var selected: AgentProviderSession? = null
@@ -30,6 +32,7 @@ internal class UltraConcurrentSession(
                 primary
             } else {
                 val notes = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
+                val identities = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
                 coroutineScope {
                     val advisors = UltraAdvisoryTeam.rolesFor(task).map { role ->
                         async {
@@ -40,7 +43,19 @@ internal class UltraConcurrentSession(
                                 { observedRole, outcome, input, output ->
                                     report(observedRole, outcome, input, output, (System.nanoTime() - start) / 1_000_000)
                                 }
-                            ) { openAdvisor(role, UltraAdvisoryTeam.outputTokens(task.length)) }
+                            ) {
+                                val advisor = openAdvisor(role, UltraAdvisoryTeam.outputTokens(task.length))
+                                object : AgentProviderSession by advisor {
+                                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) =
+                                        advisor.streamRound(tools, exchanges).onEach { event ->
+                                            if (event is ProviderEvent.Usage) {
+                                                event.invocationId?.takeIf { it.isNotBlank() }?.let { id ->
+                                                    identities.merge(role, id) { old, next -> if (old == next) old else "" }
+                                                }
+                                            }
+                                        }
+                                }
+                            }
                                 .firstOrNull()?.let { notes[it.first] = it.second }
                         }
                     }
@@ -58,7 +73,10 @@ internal class UltraConcurrentSession(
                 if (brief.isBlank()) {
                     primary
                 } else {
-                    continueWith(brief).also { onBriefUsed(brief.length) }
+                    continueWith(brief).also {
+                        onBriefUsed(brief.length)
+                        onContributors(identities.filter { (role, id) -> id.isNotBlank() && role in notes.keys })
+                    }
                 }
             }.also { selected = it }
             var terminal: ProviderEvent? = null

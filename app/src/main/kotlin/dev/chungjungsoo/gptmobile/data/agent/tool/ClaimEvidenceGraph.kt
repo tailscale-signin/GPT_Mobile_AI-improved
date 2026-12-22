@@ -55,6 +55,38 @@ internal class ClaimEvidenceGraph(task: String) {
         }
     val pageFindings get() = findings.count { finding -> finding.support.any { it.page } }
 
+    // Classify only passages that survived compaction. A second domain
+    // repeating the same text cannot promote a claim to corroborated.
+    data class DeliveredPassage(val citation: String, val text: String, val page: Boolean)
+
+    fun citationNotes(delivered: Map<String, DeliveredPassage>, capacity: Int): String {
+        val limit = capacity.coerceIn(0, 900)
+        if (limit < 120 || delivered.isEmpty()) return ""
+        val notes = StringBuilder()
+        for (finding in findings.sortedByDescending { if (it.disputed) 2.0 else it.score }) {
+            val visible = finding.support.filter { source ->
+                val record = delivered[source.url] ?: return@filter false
+                source.page == record.page && source.passage.isNotBlank() && source.passage in record.text
+            }
+            if (visible.isEmpty()) continue
+            val pages = visible.filter { it.page }.distinctBy { it.concepts }.distinctBy { it.publisher }
+            val selected = pages.ifEmpty { visible.take(1) }
+            val status = when {
+                finding.disputed -> "check for disagreement"
+                pages.size >= 2 -> "multiple page sources"
+                pages.size == 1 -> "one page source"
+                else -> "preview only"
+            }
+            val ids = selected.take(3).joinToString(", ") { delivered.getValue(it.url).citation }
+            val passage = selected.first().passage
+            if (passage.length > 280) continue
+            val line = "\n$ids ($status) " + JsonPrimitive(passage).toString()
+            if (notes.length + line.length <= limit) notes.append(line)
+            if (limit - notes.length < 40) break
+        }
+        return notes.toString()
+    }
+
     fun coverageReceipt() = dev.chungjungsoo.gptmobile.data.diagnostics.SearchClaimCoverage(
         candidateClusters = findings.size,
         clustersWithPage = pageFindings,

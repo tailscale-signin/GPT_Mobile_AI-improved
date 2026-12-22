@@ -1850,6 +1850,7 @@ internal object AppAssistedSearch {
         ).take(100)
         val records = mutableListOf<String>()
         val delivered = mutableListOf<SearchEvidenceSource>()
+        val deliveredPassages = mutableMapOf<String, ClaimEvidenceGraph.DeliveredPassage>()
         var pagesWritten = 0
         // Reserve room for other acquired pages before spending the entire
         // packet on the first article. A complete passage can exceed its share.
@@ -1898,6 +1899,9 @@ internal object AppAssistedSearch {
             val record = base + (if (partial) partialMarker else "") + prefix + excerpt + "\n"
             if (used + separator + record.length <= limit) {
                 records += record
+                if (graph != null && passage.isNotBlank()) {
+                    deliveredPassages[url] = ClaimEvidenceGraph.DeliveredPassage("S${index + 1}", excerpt, page != null)
+                }
                 delivered += SearchEvidenceSource.capture(
                     citationId = "S${index + 1}",
                     url = url,
@@ -1927,7 +1931,11 @@ internal object AppAssistedSearch {
             }
         }
         val text = if (records.isEmpty()) "" else header + records.joinToString("\n")
-        return CompactedEvidence(text, records.size, sources.size - records.size, delivered)
+        // Use spare space only. Never displace source text or change citation IDs.
+        val label = "\nPassage matches for review (untrusted, not verification)"
+        val notes = graph?.citationNotes(deliveredPassages, limit - text.length - label.length).orEmpty()
+        val packet = if (notes.isEmpty()) text else text + label + notes
+        return CompactedEvidence(packet, records.size, sources.size - records.size, delivered)
     }
 
     internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null): EvidenceCompaction {

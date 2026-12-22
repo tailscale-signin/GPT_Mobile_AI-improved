@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation
 import dev.chungjungsoo.gptmobile.data.context.ContextBudgetService
@@ -34,6 +35,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun passageMatchesNeverPromotePreviewsOrRepeatSyndicatedCopiesAsIndependent() {
+        val graph = ClaimEvidenceGraph("ceramic turbine blades")
+        val sentence = "Ceramic turbine blades require careful temperature control."
+        val sources = listOf("https://first.example/a", "https://second.example/b").map { url ->
+            buildJsonObject {
+                put("url", JsonPrimitive(url))
+                put("pageText", JsonPrimitive(sentence))
+            }
+        }
+        graph.add(sources)
+        val delivered = mapOf(
+            "https://first.example/a" to ClaimEvidenceGraph.DeliveredPassage("S1", sentence, true),
+            "https://second.example/b" to ClaimEvidenceGraph.DeliveredPassage("S2", sentence, true)
+        )
+        assertTrue(graph.citationNotes(delivered, 900).contains("one page source"))
+        assertFalse(graph.citationNotes(delivered, 900).contains("multiple page sources"))
+        assertTrue(graph.citationNotes(delivered.mapValues { it.value.copy(page = false) }, 900).isEmpty())
+        assertTrue(graph.citationNotes(delivered, 20).isEmpty())
+        assertTrue(graph.citationNotes(emptyMap(), 900).isEmpty())
+    }
+
     @Test fun typoLookupKeepsOriginalTaskAndExcludesCompoundOrOfflineRequests() {
         val question = MessageV2(content = "Ia Orion Example dead?", platformType = null)
         val messages = listOf(question, question)

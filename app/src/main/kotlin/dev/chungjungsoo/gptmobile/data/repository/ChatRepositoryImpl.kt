@@ -8580,6 +8580,11 @@ class ChatRepositoryImpl(
                             onBriefReady = { ultraAdvice.set(it) },
                             onBriefUsed = { characters ->
                                 AppLogRecorder.record("ULTRA", "run=$runId briefUsedCharacters=$characters")
+                            },
+                            onContributors = { contributors ->
+                                contributors.forEach { (role, invocation) ->
+                                    AppLogRecorder.record("ULTRA", "run=$runId role=$role briefInvocationId=$invocation")
+                                }
                             }
                         )
                     }

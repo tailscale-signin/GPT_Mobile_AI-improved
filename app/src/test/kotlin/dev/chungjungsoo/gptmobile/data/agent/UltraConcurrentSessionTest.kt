@@ -22,18 +22,20 @@ class UltraConcurrentSessionTest {
         var brief = ""
         var readyBrief = ""
         var usedCharacters = 0
+        var contributors = emptyMap<UltraAdvisoryTeam.Role, String>()
         val primary = session {
             error("The original primary should not dispatch when a brief is available")
         }
         val wrapped = UltraConcurrentSession(
             primary,
             "Is Orion Example dead?",
-            { _, cap ->
+            { role, cap ->
                 assertEquals(2_048, cap)
                 if (++advisors == 2) started.complete(Unit)
                 started.await()
                 session {
                     emit(ProviderEvent.TextDelta("check"))
+                    emit(ProviderEvent.Usage(inputTokens = 32, outputTokens = 2, invocationId = role.name))
                     emit(ProviderEvent.Completed)
                 }
             },
@@ -46,7 +48,8 @@ class UltraConcurrentSessionTest {
                 }
             },
             onBriefReady = { readyBrief = it },
-            onBriefUsed = { usedCharacters = it }
+            onBriefUsed = { usedCharacters = it },
+            onContributors = { contributors = it }
         )
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals(ProviderEvent.Completed, events.last())
@@ -55,6 +58,7 @@ class UltraConcurrentSessionTest {
         assertTrue(brief.contains("CHALLENGE"))
         assertEquals(brief, readyBrief)
         assertEquals(brief.length, usedCharacters)
+        assertEquals(UltraAdvisoryTeam.Role.entries.associateWith { it.name }, contributors)
         wrapped.streamRound(emptyList(), emptyList()).collect {}
         assertEquals(2, advisors)
         assertEquals(2, primaryCalls)

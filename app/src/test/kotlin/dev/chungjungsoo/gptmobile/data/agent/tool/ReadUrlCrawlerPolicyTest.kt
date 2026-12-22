@@ -114,6 +114,24 @@ class ReadUrlCrawlerPolicyTest {
         }
     }
 
+    @Test fun authenticationRequiredDoesNotBlockPublicPagesOnTheSameOrigin() = runBlocking {
+        val requests = AtomicInteger()
+        val page = server { exchange ->
+            requests.incrementAndGet()
+            if (exchange.requestURI.path == "/private") exchange.respond(401, "Authentication required") else exchange.respond(200, "Public report")
+        }
+        val reader = reader()
+        val privatePage = args(url(page, "/private"))
+        val first = reader.execute("private", privatePage)
+        assertEquals("SOURCE_ACCESS_BLOCKED", first.errorCode)
+        val repeated = reader.withOutputLimit(2048).execute("repeat", privatePage)
+        assertFalse(repeated.dispatched)
+        assertEquals("SOURCE_ACCESS_BLOCKED", repeated.errorCode)
+        assertEquals(JsonPrimitive(401), repeated.executionReceipt?.get("sourceHttpStatus"))
+        assertFalse(reader.execute("public", args(url(page, "/public"))).isError)
+        assertEquals(2, requests.get())
+    }
+
     @Test fun paymentRequiredIsRememberedOnlyForThisPageInTheCurrentReader() = runBlocking {
         val requests = AtomicInteger()
         val page = server { exchange ->

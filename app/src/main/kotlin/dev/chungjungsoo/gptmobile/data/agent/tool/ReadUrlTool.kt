@@ -287,7 +287,8 @@ class ReadUrlTool(
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
             val message = when (status) {
-                401, 403 -> "Read URL failed: HTTP $status. This origin denied access. Use another authorized source or the retained evidence."
+                401 -> "Read URL failed: HTTP 401. This page requires authentication. Use another authorized source or the retained evidence."
+                403 -> "Read URL failed: HTTP 403. This origin denied access. Use another authorized source or the retained evidence."
                 402 -> "Read URL failed: HTTP 402. This page requires payment. Use an independent public source or the retained evidence."
                 else -> "Read URL failed: ${exception.message}."
             }
@@ -370,7 +371,10 @@ class ReadUrlTool(
                     redirects += 1
                     return@request null
                 }
-                if (status == 401 || status == 403) deniedHosts += authority
+                // Authentication can be required for a single resource while
+                // other pages on the same origin remain public. Cache 401s
+                // by URL through missingUntil; retain the origin guard for 403.
+                if (status == 403) deniedHosts += authority
                 val retryAfterAt = if (status == 429 || status == 503 && response.headers[HttpHeaders.RetryAfter] != null) CrawlerOriginCooldown.defer(current.toString(), response.headers[HttpHeaders.RetryAfter]) else null
                 if (!response.status.isSuccess()) throw ReadUrlException("HTTP $status", dispatched = true, httpStatus = status, retryAfterAtMillis = retryAfterAt)
                 if (robotsRequest != null) {

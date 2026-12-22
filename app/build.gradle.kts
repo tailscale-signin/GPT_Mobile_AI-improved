@@ -219,13 +219,14 @@ tasks.withType<Test>().configureEach {
 
 extensions.configure<ApplicationExtension> {
     namespace = "dev.chungjungsoo.gptmobile"
-    sourceSets.getByName("main").kotlin.directories.add("../document-engine/src/main/kotlin")
+    if (!playFeatureDelivery) sourceSets.getByName("main").kotlin.directories.add("../document-engine/src/main/kotlin")
     sourceSets.getByName("main").kotlin.directories.add("../plugin-api/src/main/kotlin")
     sourceSets.getByName("main").kotlin.directories.add(
         if (playFeatureDelivery) "src/playDelivery/kotlin" else "src/noPlayDelivery/kotlin"
     )
     if (playFeatureDelivery) {
-        dynamicFeatures += setOf(":images")
+        dynamicFeatures += setOf(":images", ":local", ":compute", ":voice", ":speech", ":memory", ":documents", ":maps")
+        sourceSets.getByName("main").assets.setSrcDirs(listOf(layout.buildDirectory.dir("generated/playBaseAssets")))
         sourceSets.getByName("release").manifest.srcFile("src/playDelivery/AndroidManifest.xml")
         sourceSets.getByName("debug").manifest.srcFile("src/playDelivery/AndroidManifest.xml")
     }
@@ -494,6 +495,14 @@ extensions.configure<ApplicationExtension> {
             // do not mix it with checked-in HTP stubs/skeletons via pickFirsts.
             // libQnnHtpPrepare is part of Qualcomm's documented LiteRT dispatch
             // runtime, including for precompiled contexts, and must be packaged.
+            if (playFeatureDelivery) {
+                val ownership = groovy.json.JsonSlurper().parseText(
+                    rootProject.file("gradle/play-native-ownership.json").readText()
+                ) as Map<*, *>
+                ownership.values.forEach { patterns ->
+                    excludes += (patterns as List<*>).map { "**/$it" }
+                }
+            }
             excludes += "**/libQnnDsp*.so"
             // TextEmbedder loads mediapipe_tasks_jni. Only the unused TextProofreader
             // and TextSummarizer APIs load the separate text-generation binary.
@@ -574,7 +583,7 @@ val prepareMemoryModel = tasks.register<PrepareMemoryModel>("prepareMemoryModel"
 
 extensions.configure<ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(prepareMemoryModel, PrepareMemoryModel::outputDirectory)
+        if (!playFeatureDelivery) variant.sources.assets?.addGeneratedSourceDirectory(prepareMemoryModel, PrepareMemoryModel::outputDirectory)
         variant.androidTest?.sources?.assets?.addStaticSourceDirectory("$projectDir/schemas")
         if (variant.buildType in setOf("debug", "release", "benchmark", "benchmarkOptimized", "nativeSmoke")) {
             // Compress DEX in directly distributed APKs to keep the existing download
@@ -928,6 +937,18 @@ val preparePocketCompiledNpu = tasks.register<PreparePocketCompiledNpu>("prepare
 }
 extensions.configure<ApplicationAndroidComponentsExtension> {
     onVariants { variant ->
-        if (!geniexRuntime) variant.sources.assets?.addGeneratedSourceDirectory(preparePocketCompiledNpu, PreparePocketCompiledNpu::outputDirectory)
+        if (!geniexRuntime && !playFeatureDelivery) variant.sources.assets?.addGeneratedSourceDirectory(preparePocketCompiledNpu, PreparePocketCompiledNpu::outputDirectory)
     }
+}
+
+// Keep the original assets for GitHub builds. Play copies the optional payloads
+// into their feature modules and retains the remaining assets in the base.
+if (playFeatureDelivery) {
+    val baseAssets = tasks.register<Sync>("preparePlayBaseAssets") {
+        from("src/main/assets") {
+            exclude("voice/**", "voice-benchmark/**", "memory/**")
+        }
+        into(layout.buildDirectory.dir("generated/playBaseAssets"))
+    }
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(baseAssets) }
 }

@@ -6,7 +6,6 @@ import com.google.android.play.core.splitinstall.SplitInstallHelper
 import com.google.android.play.core.splitinstall.SplitInstallManagerFactory
 
 internal object PlayPluginDelivery {
-    const val IMAGE_MODULE = "images"
     private lateinit var application: Context
 
     fun attach(context: Context) {
@@ -17,11 +16,22 @@ internal object PlayPluginDelivery {
         application = context.applicationContext
     }
 
-    fun imageInstalled(): Boolean =
-        ::application.isInitialized && IMAGE_MODULE in SplitInstallManagerFactory.create(application).installedModules
+    fun modules(plugin: RuntimePlugin): Set<String> = when (plugin) {
+        RuntimePlugin.LOCAL -> setOf("local", "compute")
+        RuntimePlugin.IMAGES -> setOf("images")
+        RuntimePlugin.VOICE -> setOf("voice", "compute", "speech")
+        RuntimePlugin.MEMORY -> setOf("memory", "speech")
+        RuntimePlugin.DOCUMENTS -> setOf("documents")
+        RuntimePlugin.MAPS -> setOf("maps")
+    }
+
+    fun installedModules(): Set<String> =
+        if (::application.isInitialized) SplitInstallManagerFactory.create(application).installedModules else emptySet()
+
+    fun available(plugin: RuntimePlugin): Boolean = installedModules().containsAll(modules(plugin))
 
     fun loadImageLibrary(context: Context) {
-        check(imageInstalled()) { "Install Image Studio from Plugin Marketplace first." }
+        check(available(RuntimePlugin.IMAGES)) { "Install Image Studio from Plugin Marketplace first." }
         SplitInstallHelper.loadLibrary(context, "gptmobile_diffusion")
     }
 }

@@ -6,6 +6,6 @@ import android.content.Context
 internal object PlayPluginDelivery {
     fun attach(context: Context) = Unit
     fun initialize(context: Context) = Unit
-    fun imageInstalled(): Boolean = false
+    fun available(plugin: RuntimePlugin): Boolean = false
     fun loadImageLibrary(context: Context) = System.loadLibrary("gptmobile_diffusion")
 }

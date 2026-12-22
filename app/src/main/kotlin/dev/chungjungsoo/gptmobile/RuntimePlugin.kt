@@ -11,12 +11,16 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
     MAPS("maps", "Maps Engine");
 
     val available: Boolean
-        get() = if (dev.chungjungsoo.gptmobile.BuildConfig.PLAY_FEATURE_DELIVERY && this == IMAGES) {
-            PlayPluginDelivery.imageInstalled()
+        get() = if (BuildConfig.PLAY_FEATURE_DELIVERY) {
+            PlayPluginDelivery.available(this)
         } else {
             splitNames?.let { id in it && dependencies.all(it::contains) } ?: true
         }
-    val guidance: String get() = "Install $title from the matching GPT Mobile split release."
+    val guidance: String get() = if (BuildConfig.PLAY_FEATURE_DELIVERY) {
+        "Install $title from Plugin Marketplace."
+    } else {
+        "Install $title from the matching GPT Mobile split release."
+    }
 
     fun requireInstalled() = check(available) { guidance }
 

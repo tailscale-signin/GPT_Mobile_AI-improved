@@ -72,5 +72,5 @@ include(":maps-plugin")
 
 // Play builds opt in with -PplayFeatureDelivery=true. GitHub APK builds stay unchanged.
 if (providers.gradleProperty("playFeatureDelivery").orNull == "true") {
-    include(":images")
+    include(":images", ":local", ":compute", ":voice", ":speech", ":memory", ":documents", ":maps")
 }

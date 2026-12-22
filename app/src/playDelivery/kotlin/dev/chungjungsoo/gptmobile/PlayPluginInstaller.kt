@@ -12,8 +12,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.google.android.play.core.splitinstall.SplitInstallHelper
 import com.google.android.play.core.splitinstall.SplitInstallManagerFactory
 import com.google.android.play.core.splitinstall.SplitInstallRequest
 import com.google.android.play.core.splitinstall.SplitInstallSessionState
@@ -27,45 +29,56 @@ private tailrec fun activityFrom(context: Context): Activity? = when (context) {
     else -> null
 }
 
-/** Play owns installation and updates. The app only requests the module and observes its session. */
+/** Play manages code installation and updates. Request shared dependencies in the same session. */
 @Composable
-internal fun PlayImageInstaller() {
+internal fun PlayPluginInstaller() {
     val context = LocalContext.current
     val manager = remember(context) { SplitInstallManagerFactory.create(context.applicationContext) }
-    var installed by remember { mutableStateOf(PlayPluginDelivery.IMAGE_MODULE in manager.installedModules) }
-    var sessionId by remember { mutableStateOf<Int?>(null) }
+    var modules by remember { mutableStateOf(manager.installedModules) }
+    var sessionId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var activeModules by remember { mutableStateOf<Set<String>>(emptySet()) }
     var progress by remember { mutableStateOf<Float?>(null) }
     var message by remember { mutableStateOf("") }
 
     DisposableEffect(manager, context) {
         fun update(state: SplitInstallSessionState) {
-            if (PlayPluginDelivery.IMAGE_MODULE !in state.moduleNames()) return
+            val requested = state.moduleNames().toSet()
+            if (sessionId != null && sessionId != -1 && sessionId != state.sessionId()) return
+            if (requested.none { name -> RuntimePlugin.entries.any { name in PlayPluginDelivery.modules(it) } }) return
             sessionId = state.sessionId()
+            activeModules = requested
             when (state.status()) {
                 SplitInstallSessionStatus.REQUIRES_USER_CONFIRMATION -> {
                     val activity = activityFrom(context)
-                    if (activity == null || !manager.startConfirmationDialogForResult(state, activity, 8142)) {
+                    val shown = activity != null && runCatching {
+                        manager.startConfirmationDialogForResult(state, activity, 8142)
+                    }.getOrDefault(false)
+                    if (!shown) {
                         message = "Open Plugin Marketplace to confirm the download."
                         sessionId = null
+                        activeModules = emptySet()
                     }
                 }
                 SplitInstallSessionStatus.DOWNLOADING -> {
                     val total = state.totalBytesToDownload()
                     progress = if (total > 0) (state.bytesDownloaded().toFloat() / total).coerceIn(0f, 1f) else 0f
-                    message = "Downloading Image Studio"
+                    message = "Downloading plugins"
                 }
                 SplitInstallSessionStatus.INSTALLING, SplitInstallSessionStatus.DOWNLOADED -> {
                     progress = 1f
-                    message = "Installing Image Studio"
+                    message = "Installing plugins"
                 }
                 SplitInstallSessionStatus.INSTALLED -> {
-                    installed = true
+                    SplitInstallHelper.updateAppInfo(context.applicationContext)
+                    modules = manager.installedModules
                     sessionId = null
+                    activeModules = emptySet()
                     progress = null
-                    message = "Image Studio is ready"
+                    message = "Plugin is ready"
                 }
                 SplitInstallSessionStatus.FAILED, SplitInstallSessionStatus.CANCELED -> {
                     sessionId = null
+                    activeModules = emptySet()
                     progress = null
                     message = if (state.status() == SplitInstallSessionStatus.CANCELED) "Download canceled" else "Download failed (${state.errorCode()})"
                 }
@@ -73,31 +86,43 @@ internal fun PlayImageInstaller() {
         }
         val listener = SplitInstallStateUpdatedListener(::update)
         manager.registerListener(listener)
-        // Reattach to a download started before the screen was recreated.
         manager.sessionStates.addOnSuccessListener { states ->
-            states.filter { PlayPluginDelivery.IMAGE_MODULE in it.moduleNames() }.forEach(::update)
+            states.firstOrNull { it.moduleNames().isNotEmpty() }?.let(::update)
         }
         onDispose { manager.unregisterListener(listener) }
     }
 
     Column {
-        Text("Image Studio")
-        TextButton(enabled = !installed && sessionId == null, onClick = {
-            message = "Requesting Image Studio"
-            sessionId = -1
-            val request = SplitInstallRequest.newBuilder().addModule(PlayPluginDelivery.IMAGE_MODULE).build()
-            manager.startInstall(request)
-                .addOnSuccessListener { id -> if (sessionId == -1) sessionId = id }
-                .addOnFailureListener { failure ->
-                    sessionId = null
-                    message = failure.message ?: "Google Play could not start the download."
+        RuntimePlugin.entries.forEach { plugin ->
+            val required = PlayPluginDelivery.modules(plugin)
+            val installed = modules.containsAll(required)
+            Text(plugin.title)
+            Text(if (installed) "Installed" else "Optional")
+            TextButton(enabled = !installed && sessionId == null, onClick = {
+                val missing = required - manager.installedModules
+                if (missing.isEmpty()) {
+                    modules = manager.installedModules
+                } else {
+                    val builder = SplitInstallRequest.newBuilder()
+                    missing.forEach { builder.addModule(it) }
+                    sessionId = -1
+                    activeModules = missing
+                    message = "Requesting ${plugin.title}"
+                    manager.startInstall(builder.build())
+                        .addOnSuccessListener { id -> if (sessionId == -1) sessionId = id }
+                        .addOnFailureListener { failure ->
+                            sessionId = null
+                            activeModules = emptySet()
+                            message = failure.message ?: "Google Play could not start the download."
+                        }
                 }
-        }) { Text(if (installed) "Installed" else "Install") }
+            }) { Text(if (installed) "Installed" else "Install") }
+        }
         progress?.let { value -> LinearProgressIndicator(progress = { value }) }
-        sessionId?.takeIf { it > 0 }?.let { id ->
+        sessionId?.takeIf { it > 0 && activeModules.isNotEmpty() }?.let { id ->
             TextButton(onClick = { manager.cancelInstall(id) }) { Text("Cancel download") }
         }
         if (message.isNotEmpty()) Text(message)
-        if (installed) ImageStudioPanel()
+        if (modules.containsAll(PlayPluginDelivery.modules(RuntimePlugin.IMAGES))) ImageStudioPanel()
     }
 }

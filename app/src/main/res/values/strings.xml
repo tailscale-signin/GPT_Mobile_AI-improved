@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="play_feature_images">Image Studio</string>
+    <string name="play_feature_local">Local AI Engine</string>
+    <string name="play_feature_compute">Shared AI runtime</string>
+    <string name="play_feature_voice">Voice Engine</string>
+    <string name="play_feature_speech">Shared speech runtime</string>
+    <string name="play_feature_memory">Offline Memory</string>
+    <string name="play_feature_documents">Document Studio</string>
+    <string name="play_feature_maps">Maps Engine</string>
     <string name="preparing_message">Preparing message…</string>
     <string name="app_name" translatable="false">Nexus AI</string>
     <string name="quick_settings_tile_name" translatable="false">@string/app_name</string>

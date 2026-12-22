@@ -6,6 +6,15 @@ on:
     branches: [feature/windows-native-benchmark-kit]
     paths:
       - 'images/**'
+      - 'local/**'
+      - 'compute/**'
+      - 'voice/**'
+      - 'speech/**'
+      - 'memory/**'
+      - 'documents/**'
+      - 'maps/**'
+      - 'document-engine/**'
+      - 'gradle/play-*'
       - 'app/src/playDelivery/**'
       - 'app/src/noPlayDelivery/**'
       - 'app/play-*'
@@ -16,6 +25,15 @@ on:
   pull_request:
     paths:
       - 'images/**'
+      - 'local/**'
+      - 'compute/**'
+      - 'voice/**'
+      - 'speech/**'
+      - 'memory/**'
+      - 'documents/**'
+      - 'maps/**'
+      - 'document-engine/**'
+      - 'gradle/play-*'
       - 'app/src/playDelivery/**'
       - 'app/src/noPlayDelivery/**'
       - 'app/play-*'
@@ -64,3 +82,10 @@ jobs:
           bundle=$(find app/build/outputs/bundle/release -name '*.aab' -print -quit)
           test -n "$bundle"
           python3 scripts/play_delivery/check_bundle.py "$bundle"
+
+      - name: Upload qualified Play bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae3dc275d47d4b6fd83c3
+        with:
+          name: play-delivery-bundle-${{ github.sha }}
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error

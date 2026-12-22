@@ -32,6 +32,9 @@ internal val LocalUltraEnabled = staticCompositionLocalOf { false }
 internal val ProNavy = Color(0xFF173B70)
 internal val ProTint = Color(0xFFDCE8FF)
 
+internal fun proSliderColor(surface: Color): Color =
+    if (surface.luminance() < 0.35f) Color(0xFF91B9FF) else ProNavy
+
 internal fun ultraPurple(surface: Color): Color =
     if (surface.luminance() < 0.35f) Color(0xFFD8B4FE) else Color(0xFF6D28B0)
 
@@ -39,7 +42,7 @@ internal fun ultraPurple(surface: Color): Color =
 internal fun ultraSliderColor(effort: IntelligenceEffort, normal: Color, surface: Color): Color {
     val target = when (effort) {
         IntelligenceEffort.ULTRA -> ultraPurple(surface)
-        IntelligenceEffort.PRO -> ProNavy
+        IntelligenceEffort.PRO -> proSliderColor(surface)
         else -> normal
     }
     return animateColorAsState(target, tween(if (voiceMotionEnabled()) 240 else 0), label = "intelligence slider color").value
@@ -59,12 +62,12 @@ internal fun Modifier.ultraStars(effort: IntelligenceEffort, color: Color, enabl
     }
     drawWithContent {
         drawContent()
-        val count = if (selected) 6 else 2
+        val count = if (selected) 8 else 3
         repeat(count) { index ->
-            val progress = ((phase.value - index * 0.085f) / 0.52f).coerceIn(0f, 1f)
+            val progress = ((phase.value - index * 0.075f) / 0.42f).coerceIn(0f, 1f)
             val alpha = sin(PI * progress).toFloat().coerceAtLeast(0f) * if (selected) 0.95f else 0.55f
             if (alpha > 0.01f) {
-                val fraction = if (selected) 0.12f + index * 0.15f else 0.87f + index * 0.09f
+                val fraction = if (selected) 0.12f + index * 0.15f else 0.76f + index * 0.10f
                 val x = size.width * if (layoutDirection == LayoutDirection.Rtl) 1f - fraction else fraction
                 val y = size.height * (0.5f + if (index % 2 == 0) -0.27f else 0.27f)
                 val center = Offset(x, y)

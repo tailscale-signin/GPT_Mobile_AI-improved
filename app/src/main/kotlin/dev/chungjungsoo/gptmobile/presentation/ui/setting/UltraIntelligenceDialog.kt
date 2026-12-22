@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -131,7 +132,11 @@ private fun UltraModePreview(enabled: Boolean) {
 @Composable
 internal fun UltraIntelligencePreference(enabled: Boolean, onChange: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh) {
+    val purple = ultraPurple(scheme.surface)
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = if (enabled) purple.copy(alpha = 0.12f) else scheme.surfaceContainerHigh
+    ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange)
@@ -139,11 +144,21 @@ internal fun UltraIntelligencePreference(enabled: Boolean, onChange: (Boolean) -
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                Modifier.size(40.dp).background(purple.copy(alpha = 0.15f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(22.dp), tint = purple)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.ultra_slider_enable), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.ultra_slider_cost), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
-            Switch(checked = enabled, onCheckedChange = null)
+            Switch(
+                checked = enabled,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(checkedTrackColor = purple, checkedThumbColor = scheme.surface)
+            )
         }
     }
 }

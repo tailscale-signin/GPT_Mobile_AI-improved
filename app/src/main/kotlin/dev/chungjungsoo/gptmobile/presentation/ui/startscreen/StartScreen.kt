@@ -371,7 +371,17 @@ private fun IntelligencePractice(enabled: Boolean) {
     val sliderDescription = stringResource(R.string.onboarding_effort_practice)
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(effort.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(
+                effort.composerTitle(),
+                modifier = if (effort == IntelligenceEffort.PRO) Modifier.background(dev.chungjungsoo.gptmobile.presentation.ui.chat.ProTint, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp) else Modifier,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = when (effort) {
+                    IntelligenceEffort.PRO -> dev.chungjungsoo.gptmobile.presentation.ui.chat.ProNavy
+                    IntelligenceEffort.ULTRA -> dev.chungjungsoo.gptmobile.presentation.ui.chat.ultraPurple(MaterialTheme.colorScheme.surface)
+                    else -> MaterialTheme.colorScheme.primary
+                }
+            )
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             UltraDecoratedSlider(
                 effort = effort,

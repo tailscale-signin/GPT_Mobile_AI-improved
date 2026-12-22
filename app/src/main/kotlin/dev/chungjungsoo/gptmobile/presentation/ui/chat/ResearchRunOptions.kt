@@ -136,7 +136,11 @@ internal fun ResearchRunOptions(
                     Text(
                         stop.composerTitle(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (stop == effort) colors.primary else colors.onSurfaceVariant,
+                        color = when (stop) {
+                            IntelligenceEffort.PRO -> ProNavy
+                            IntelligenceEffort.ULTRA -> ultraPurple(colors.surface)
+                            else -> if (stop == effort) colors.primary else colors.onSurfaceVariant
+                        },
                         fontWeight = if (stop == effort) FontWeight.Bold else FontWeight.Normal
                     )
                 }

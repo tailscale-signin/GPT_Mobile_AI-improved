@@ -641,7 +641,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt":"fd990fb8306f6ad56267782d80935f69979d94f1",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgress.kt":"fdc92fc400be29f4864ca28295391508d3f99c03",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingStore.kt":"0a2dadb652083cf1192d87f3bd99fd4fd2d30678",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/StartScreen.kt":"5eb5cb535ffe870da4d08025402b2564220819ca",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/StartScreen.kt":"8641df01016b9f54228ac56a520d72b20867dc6b",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/PocketForcedAlignmentModelCard.kt":"c0b75f93609bd1c71577252c5dbd07898f310ca5",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendPreferenceStore.kt":"835a5005da8f1133b0e1896ccea0ebd2da5e651c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceButtonFeedback.kt":"4d2873e4253b894e7e7153b2abe4260e9460225d",

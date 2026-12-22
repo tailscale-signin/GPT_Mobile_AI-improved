@@ -62,7 +62,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("local.runtime", "Runtime Settings", "AI › Local Models › Settings", SettingsSearchDestination.LOCAL_MODELS, "runtime", "threads cache cpu gpu npu fallback speculative idle"),
         SettingsSearchEntry("profiles", "AI Profile Settings", "AI › Profiles", SettingsSearchDestination.PROFILES, keywords = "AI Profiles ULTRA agents platform providers connections remote free models labels"),
         SettingsSearchEntry("tools", "Plugins & Tools", "Plugins & Tools", SettingsSearchDestination.TOOLS, keywords = "tool connections marketplace mcp endpoint permissions revoke data access"),
-        SettingsSearchEntry("delegation", "ULTRA", "Connection & workspace › ULTRA", SettingsSearchDestination.DELEGATION, keywords = "delegation agents profile team planner critic analyst reviewer local assist worker budget research cloud recall"),
+        SettingsSearchEntry("delegation", "Ultra mode", "Connection & workspace › Ultra mode", SettingsSearchDestination.DELEGATION, keywords = "delegation agents profile team planner critic analyst reviewer local assist worker budget research cloud recall"),
         SettingsSearchEntry("privacy", "Privacy & Storage", "Advanced Settings › Privacy & Storage", SettingsSearchDestination.ADVANCED, "privacy", "biometric device unlock screenshots cleanup storage"),
         SettingsSearchEntry("health", "Connection & Runtime Health", "Diagnostics › Health", SettingsSearchDestination.DEBUG, "health", "connection online offline provider local backend accelerator fallback"),
         SettingsSearchEntry("debug.live", "Live Diagnostics", "Debug › Live", SettingsSearchDestination.DEBUG, "live", "health runtime connectivity hardware logs tools"),

@@ -44,7 +44,7 @@ internal fun ConversationDelegationCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("Use ULTRA", style = MaterialTheme.typography.titleSmall)
+                    Text("Use Ultra mode", style = MaterialTheme.typography.titleSmall)
                 }
                 Switch(
                     checked = settings.enabled,
@@ -79,7 +79,7 @@ internal fun ConversationDelegationCard(
                 })
             }
             Text(if (usesDefaults) "Inherit settings" else "Custom for this chat", style = MaterialTheme.typography.labelMedium)
-            Text("Global and profile settings must allow ULTRA. Choosing a helper here overrides the profile team for the next response.", style = MaterialTheme.typography.bodySmall)
+            Text("Global and profile settings must allow Ultra mode. Choosing a helper here overrides the profile team for the next response.", style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Allow cloud helpers for this chat", Modifier.weight(1f))
                 Switch(checked = settings.remoteWorkersAllowed(), onCheckedChange = { allowed ->

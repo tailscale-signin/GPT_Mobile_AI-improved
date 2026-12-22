@@ -29,7 +29,7 @@ internal object GitHubSelfTestWorkflowJobs {
         }
     }
 
-    private fun target(selected: GitHubSelfTestPrerequisites.Selected): JsonPrimitive? {
+    fun target(selected: GitHubSelfTestPrerequisites.Selected): JsonPrimitive? {
         val pull = GitHubSelfTestPullReads.select(selected.receipts)
         if (GitHubSelfTestPullReads.rejectedHead(pull, selected.receipts)) return null
         return GitHubSelfTestPullReads.activeHead(pull, selected.receipts) ?: selected.head

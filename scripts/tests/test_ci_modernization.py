@@ -519,6 +519,18 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.research.ResearchArtifactIndexTest',
             'dev.chungjungsoo.gptmobile.presentation.ui.workspace.TaskArtifactWorkspaceViewModelTest',
         })
+        expected.update({
+            'dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceControllerTest',
+            'dev.chungjungsoo.gptmobile.data.agent.AgentCapacityReplanTest',
+            'dev.chungjungsoo.gptmobile.data.agent.DirectFactRouteTest',
+            'dev.chungjungsoo.gptmobile.data.agent.SettledReadRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeamTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchToolTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.SearchAttemptWindowTest',
+            'dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest.temperatureSurvivesGeneralSearchCooldownAtEveryEffort',
+            'dev.chungjungsoo.gptmobile.data.delegation.UltraToolSessionTest',
+            'dev.chungjungsoo.gptmobile.data.delegation.UltraWorkspaceTest',
+        })
         for exit_code in (0, 1):
             with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

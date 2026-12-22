@@ -21,10 +21,10 @@ internal object GitHubTestChecklist {
         Capability("github_context", "status", "Repository status", true),
         Capability("repository_graph", "status", "Engineering gateway graph status", true),
         Capability("repository_workspace", "catalog", "Host-approved offline workspace checks", true),
+        Capability("github_pr", "list", "Pull request inventory", true),
         Capability("github_context", "checks", "Checks for selected SHA", true),
         Capability("github_context", "branches", "Branch inventory", true),
         Capability("github_context", "commits", "Recent commits", true),
-        Capability("github_pr", "list", "Pull request inventory", true),
         Capability("github_issue", "list", "Issue inventory", true),
         Capability("github_release", "list", "Release inventory", true),
         Capability("github_release", "tags", "Tag inventory", true),
@@ -874,11 +874,9 @@ internal object GitHubTestChecklist {
         if (cleanup != null) return cleanup
         if (acquisitionAllowed) continuationCandidates(task, tools, receipts, localOnly = true).firstOrNull(::eligible)?.let { return it }
         val watch = tools.firstOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_watch_checks" }
-        val selectedHead = observations.asReversed().firstNotNullOfOrNull { receipt ->
-            if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) null else data(receipt)?.get("commit_sha")
-        }
+        val selectedHead = GitHubSelfTestPrerequisites.selected(observations)?.let(GitHubSelfTestWorkflowJobs::target)
         if (acquisitionAllowed && watch != null && selectedHead != null) {
-            for (run in GitHubObservedWorkflowRuns.current(observations, selectedHead as? JsonPrimitive)) {
+            for (run in GitHubObservedWorkflowRuns.current(observations, selectedHead)) {
                 if (run.text("status") !in setOf("queued", "in_progress", "waiting", "pending", "requested")) continue
                 val id = run["id"] ?: continue
                 val args = buildJsonObject {
@@ -936,6 +934,18 @@ internal object GitHubTestChecklist {
             if (!matches(receipt, capabilities.first()) || receipt["success"] != JsonPrimitive(true)) null else data(receipt)?.get("commit_sha")
         }
         if (head == null && (capability.tool != "github_context" || capability.action != "status")) return null
+        val exhaustive = GitHubChecklistScope.exhaustive(task)
+        val revisionRead = capability.action == "checks" || capability.action == "runs" && !exhaustive
+        val revision = if (revisionRead) {
+            // A batch can otherwise schedule workspace checks before PR discovery finishes.
+            if (tools.any { it.modelVisible && it.name.githubOperationFamily() == "github_pr" && GitHubSelfTestReads.valid(it, buildJsonObject { put("action", "list") }) } &&
+                observations.none { it.text("tool").githubOperationFamily() == "github_pr" && (it["arguments"] as? JsonObject)?.text("action") == "list" }
+            ) return null
+            val scope = GitHubSelfTestPrerequisites.selected(observations) ?: return null
+            GitHubSelfTestWorkflowJobs.target(scope) ?: return null
+        } else {
+            head
+        }
         for (tool in githubFamilyTools(tools, capability.tool)) {
             val arguments = buildJsonObject {
                 put("action", capability.action)
@@ -952,7 +962,7 @@ internal object GitHubTestChecklist {
                         }
                     )
                 }
-                if ((capability.action in setOf("checks", "commits") || capability.action == "runs" && !GitHubChecklistScope.exhaustive(task)) && head != null) put("commit_sha", head)
+                if ((revisionRead || capability.action == "commits") && revision != null) put("commit_sha", revision)
                 if (capability.action == "list" && capability.tool in setOf("github_pr", "github_issue")) put("state", "all")
             }
             if (tool.modelVisible && GitHubSelfTestReads.valid(tool, arguments)) return call(tool.name, arguments)
@@ -1792,7 +1802,7 @@ internal object GitHubTestChecklist {
             put("cleanup_reserve", GitHubChecklistBudget.cleanupReserve(receipts))
             GitHubSelfTestWorkflowJobs.dependencyObservation(tools, observations)?.let { observed ->
                 val current = GitHubSelfTestPrerequisites.selected(observations)
-                val runPage = next?.name?.githubOperationFamily() == "github_ci" && next.arguments.text("action") == "runs" && current != null && next.arguments["commit_sha"] == current.head
+                val runPage = next?.name?.githubOperationFamily() == "github_ci" && next.arguments.text("action") == "runs" && current != null && next.arguments["commit_sha"] != null && next.arguments["commit_sha"] == GitHubSelfTestWorkflowJobs.target(current)
                 put("workflow_dependency_observation", if (observed == "MISSING_EXECUTED_JOB" && runPage) "RUN_PAGE_AVAILABLE" else observed)
             }
             next?.let {

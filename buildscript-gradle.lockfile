@@ -5,6 +5,7 @@ androidx.databinding:databinding-common:9.4.1=classpath
 androidx.databinding:databinding-compiler-common:9.4.1=classpath
 com.android.application:com.android.application.gradle.plugin:9.4.1=classpath
 com.android.databinding:baseLibrary:9.4.1=classpath
+com.android.dynamic-feature:com.android.dynamic-feature.gradle.plugin:9.4.1=classpath
 com.android.legacy-kapt:com.android.legacy-kapt.gradle.plugin:9.4.1=classpath
 com.android.tools.analytics-library:crash:32.4.1=classpath
 com.android.tools.analytics-library:protos:32.4.1=classpath

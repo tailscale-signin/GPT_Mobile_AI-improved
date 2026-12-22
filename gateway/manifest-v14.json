@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "68af4577cd55598d5faa4c327c7a8bb9e07f210e",
+  "sourceCommit": "175e2c14ee926ab0aafadbaf909694ce7850cb24",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -119,7 +119,7 @@
     "crawler_worker/documents.lock": "7c7877a837c438a4e5c9a5dd8f83ec834fd0f96bf4503a65e2c7a52336cce18c",
     "crawler_worker/package-lock.json": "7175e50e1f21bd7601c6af59ee302f767ef4253f5bfd084a8ff42bea44b8ddde",
     "crawler_worker/package.json": "fac698395a36834d1e8dc0fd861ac70d6dcd99fb4be40e8c399ad50ddcd8c5f0",
-    "crawler_worker/pillow-build.lock": "bb46db2f10b2e0ce3bbbab32bc6de46edbad09ae92f3ee125fae01c0eaddf608",
+    "crawler_worker/pillow-build.lock": "171dd562b341366362af1cd3c06f5fe1a2c3db48a806452c5a361d190ae4ba7e",
     "crawler_worker/worker.py": "1d0020cb112dfa71fbad99a41eab38984fe2b8dcc0367b8e9fa2b9bbb1c65b89",
     "desktop/Firewall.ps1": "5ef2e18253ae2371596dc6c7edfccaa4168b2c7116f1665e034037a7759bc3a1",
     "desktop/Inspect-Connection.ps1": "53aea1bef72611a0128e1ddc5dd1e42ea358cb02ccd53b3f17986524602a5af0",

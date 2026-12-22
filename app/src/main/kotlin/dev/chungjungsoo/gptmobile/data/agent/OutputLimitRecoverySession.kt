@@ -48,7 +48,8 @@ internal class OutputLimitRecoverySession(
         require(initialDraft.length <= retainedCharacterLimit) { "Saved answer exceeds the configured retention allowance; it was not truncated." }
     }
 
-    private var resumePending = initialDraft.isNotBlank()
+    private val restoredDraft = initialDraft.isNotBlank()
+    private var resumePending = restoredDraft
     override val handlesToolsInternally: Boolean get() = active.handlesToolsInternally
     override val supportsIntelligenceRunControl: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsIntelligenceRunControl && !handlesToolsInternally
     override val supportsAnswerOnlySynthesis: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsAnswerOnlySynthesis && !handlesToolsInternally
@@ -230,6 +231,13 @@ internal class OutputLimitRecoverySession(
             if (limitFailure && answer.isBlank() && !continueEmptyOutput) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "FAILED")
                 emit(failure ?: ProviderEvent.Failed("The model reached its output limit without a visible answer. Check reasoning and output settings before retrying."))
+                return@flow
+            }
+            // A restored draft has already spent its first continuation request.
+            // Stop if it produced no visible text instead of retrying the same draft.
+            if (restoredDraft && continuations == 1 && novel.isBlank() && limitFailure) {
+                saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
+                retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_PROGRESS: The saved answer received no new text.", errorCode = "OUTPUT_CONTINUATION_NO_PROGRESS"))
                 return@flow
             }
             // Providers can omit usage on length-limited responses. The known request

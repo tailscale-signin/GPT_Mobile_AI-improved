@@ -228,6 +228,18 @@ internal class OutputLimitRecoverySession(
                 val retained = if (earlierComplete) original.copy(transportComplete = true, errorCode = original.errorCode ?: "CONTINUATION_REQUIREMENT_UNMET") else original
                 emit(if (recovering) OutputContinuationFailure.annotate(retained, answer.length, continuations + transientRetries, effectiveOutputCap) else retained)
             }
+            // A length signal cannot override an explicit transport or authorization veto.
+            val denied = failure?.takeIf {
+                it.taskOutcome in setOf("BLOCKED", "WAITING_FOR_APPROVAL", "CONFIGURATION_INVALIDATED") ||
+                    it.failureDetails?.get("requires_reconciliation") == JsonPrimitive(true) ||
+                    it.failureDetails?.get("logical_continuation_allowed") == JsonPrimitive(false) ||
+                    it.failureDetails?.get("request_replay_allowed") == JsonPrimitive(false)
+            }
+            if (limitFailure && denied != null) {
+                saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")
+                retainedFailure(denied)
+                return@flow
+            }
             if (limitFailure && answer.isBlank() && !continueEmptyOutput) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "FAILED")
                 emit(failure ?: ProviderEvent.Failed("The model reached its output limit without a visible answer. Check reasoning and output settings before retrying."))

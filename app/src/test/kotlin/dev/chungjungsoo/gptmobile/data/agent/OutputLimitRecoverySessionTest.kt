@@ -14,6 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OutputLimitRecoverySessionTest {
+    @Test fun providerVetoSurvivesSimultaneousLengthSignal() = runTest {
+        for (flag in listOf("requires_reconciliation", "logical_continuation_allowed", "request_replay_allowed")) {
+            val veto = ProviderEvent.Failed(
+                "The response reached its output limit.",
+                failureDetails = buildJsonObject { put(flag, flag == "requires_reconciliation") }
+            )
+            val initial = session {
+                emit(ProviderEvent.TextDelta("Saved. "))
+                emit(ProviderEvent.Usage(finishReason = "length"))
+                emit(veto)
+            }
+            val wrapper = OutputLimitRecoverySession(initial, recoverTransientFailures = true) { _, _ ->
+                error("Unexpected continuation for $flag")
+            }
+            val events = wrapper.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(flag, veto, events.filterIsInstance<ProviderEvent.Failed>().single())
+            assertFalse(flag, events.contains(ProviderEvent.Completed))
+        }
+    }
+
     @Test fun missingTerminalContinuesOnceFromVisibleTextAndNeverPublishesAFalseSuccess() = runTest {
         for (complete in listOf(true, false)) {
             var repairs = 0

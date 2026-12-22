@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 internal val LocalUltraEnabled = staticCompositionLocalOf { false }
 internal val ProNavy = Color(0xFF173B70)

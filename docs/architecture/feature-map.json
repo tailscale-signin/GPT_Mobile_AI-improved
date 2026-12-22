@@ -596,7 +596,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspacePanel.kt":"61f04867ad3ea25d95761cc3ff0e5aca922aab48",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChatStarters.kt":"d984e6769282856c9726dbedff7c0c91dfeb00d1",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt":"5b44ef3197df75f2b19f6b1cdf419611af561f7e",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt":"7c87532f1a4e5607d3d45c0dfc474190a603a397",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt":"58e42c6b665116c1ba525c7b25dc684d1f75b8c3",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RepositoryGraphOverview.kt":"19b404de965de0e539d719d5e8dc06e18c4865b7",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRenderer.kt":"6e85712fe0a177e09818757faafb0309ee20bf0f",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StagedChatDebugExport.kt":"08cd75724a41fbabd336ba91d1818a4f66c7857a",

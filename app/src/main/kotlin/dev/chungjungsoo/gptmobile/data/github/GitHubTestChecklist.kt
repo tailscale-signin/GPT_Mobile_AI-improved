@@ -938,9 +938,16 @@ internal object GitHubTestChecklist {
         val revisionRead = capability.action == "checks" || capability.action == "runs" && !exhaustive
         val revision = if (revisionRead) {
             // A batch can otherwise schedule workspace checks before PR discovery finishes.
-            if (tools.any { it.modelVisible && it.name.githubOperationFamily() == "github_pr" && GitHubSelfTestReads.valid(it, buildJsonObject { put("action", "list") }) } &&
-                observations.none { it.text("tool").githubOperationFamily() == "github_pr" && (it["arguments"] as? JsonObject)?.text("action") == "list" }
-            ) return null
+            val hasPrListTool = tools.any {
+                it.modelVisible && it.name.githubOperationFamily() == "github_pr" &&
+                    GitHubSelfTestReads.valid(it, buildJsonObject { put("action", "list") })
+            }
+            val hasPrListObservation = observations.any {
+                it.text("tool").githubOperationFamily() == "github_pr" && (it["arguments"] as? JsonObject)?.text("action") == "list"
+            }
+            if (hasPrListTool && !hasPrListObservation) {
+                return null
+            }
             val scope = GitHubSelfTestPrerequisites.selected(observations) ?: return null
             GitHubSelfTestWorkflowJobs.target(scope) ?: return null
         } else {

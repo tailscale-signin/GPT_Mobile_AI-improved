@@ -258,11 +258,13 @@ internal object GitHubSelfTestReads {
             }
             val prior = observations.filter {
                 val previous = it["arguments"] as? JsonObject
-                val matchesActiveRead = active == null || args.text("action") !in setOf("checks", "changes", "runs") ||
-                    (previous?.get("commit_sha") == active && previous?.get("base_sha") == args["base_sha"])
-                val matchesHead = active == null || name !in setOf("github_ci", "github_watch_checks") ||
-                    ("expected_head_sha" !in args && name != "github_watch_checks") ||
-                    (previous?.get("expected_head_sha") ?: previous?.get("commit_sha")) == active
+                val revisionScoped = args.text("action") in setOf("checks", "changes", "runs")
+                val sameRevision = previous?.get("commit_sha") == active && previous?.get("base_sha") == args["base_sha"]
+                val matchesActiveRead = active == null || !revisionScoped || sameRevision
+                val headScoped = name in setOf("github_ci", "github_watch_checks") &&
+                    ("expected_head_sha" in args || name == "github_watch_checks")
+                val sameHead = (previous?.get("expected_head_sha") ?: previous?.get("commit_sha")) == active
+                val matchesHead = active == null || !headScoped || sameHead
                 tool.name.githubReadFacadeMatches(it.text("tool")) &&
                     previous?.text("action") == args.text("action") &&
                     matchesActiveRead &&

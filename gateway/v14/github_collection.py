@@ -2,8 +2,11 @@
 import hashlib
 import json
 import re
+import time
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import requests
 from requests.utils import parse_header_links
 
 
@@ -101,7 +104,7 @@ class Inventory:
             raise ValueError('Incomplete GitHub collection count')
 
     def receipt(self, reason):
-        complete = reason in {'TERMINAL_LINK', 'SHORT_ADAPTER_PAGE'}
+        complete = reason in {'TERMINAL_LINK', 'SHORT_ADAPTER_PAGE', 'WINDOWS_COMPLETE'}
         receipt = dict(schema='gateway.rest-inventory.v1', scope_sha256=self.binding, chain_sha256=self.chain,
                        pages=self.pages, observed_count=len(self.rows), expected_count=self.total,
                        maximum=self.maximum, page_size=self.size, complete=complete, terminal_reason=reason,
@@ -112,6 +115,106 @@ class Inventory:
             history = [r for r in data.get('collection_receipts', []) if r['scope_sha256'] != self.binding]
             data['collection_receipts'] = (history + [receipt])[-32:]
         return receipt
+
+
+def _read_page(api, path, job, observation):
+    """Retry the same GET only. Defer rate limits and authentication to the governor."""
+    for attempt in range(3):
+        observation.clear()
+        try:
+            return api(path, job=job, page_info=observation)
+        except requests.exceptions.SSLError:
+            raise
+        except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as failure:
+            response = failure.response
+            if (attempt == 2 or isinstance(failure, requests.HTTPError) and
+                    getattr(response, 'status_code', None) not in (500, 502, 503, 504)
+                    or response is not None and 'Retry-After' in response.headers):
+                raise
+            time.sleep(0.5 * 2 ** attempt)
+
+
+def _utc(second):
+    return datetime.fromtimestamp(second, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _created_second(row):
+    try:
+        return int(datetime.strptime(row['created_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc).timestamp())
+    except (KeyError, ValueError, TypeError, OverflowError):
+        raise ValueError('Invalid workflow creation timestamp') from None
+
+
+def _workflow_windows(api, original, query, job, inventory, expected):
+    """Disjoint inclusive UTC windows avoid the 1,000-result filtered Actions cap.
+
+    Retain only split points in job state. Re-read mutable run attempts after
+    interruption, even at a pinned SHA. Never combine cached conclusions with live CI.
+    """
+    if expected > inventory.maximum:
+        raise ValueError('GitHub collection incomplete at pagination bound')
+    head = dict(query)['head_sha']
+    upper = int(time.time()) + 300
+    state = job['data'] if job is not None else {}
+    saved = state.get('workflow_windows', {})
+    cuts = saved.get('cuts', []) if isinstance(saved, dict) and saved.get('scope') == inventory.binding else []
+    if not isinstance(cuts, list) or len(cuts) > 96 or not all(type(v) is int and 0 < v <= upper for v in cuts):
+        cuts = []
+    cuts = sorted(set(cuts))
+    state['workflow_windows'] = {'scope': inventory.binding, 'cuts': cuts}
+    boundaries = [0, *cuts, upper + 1]
+    pending = [(a, b - 1) for a, b in zip(boundaries, boundaries[1:])]
+    inventory.total = expected
+    inventory.receipt('IN_PROGRESS')
+    while pending:
+        start, end = pending.pop()
+        filters = query + [('created', _utc(start) + '..' + _utc(end))]
+        cursor = ('page', '1')
+        page = 0
+        count = None
+        before = len(inventory.rows)
+        while cursor:
+            page += 1
+            if page > 10:
+                raise ValueError('GitHub workflow window exceeded the result cap')
+            inventory.begin((start, end, cursor))
+            path = original.path + '?' + urlencode(filters + [('per_page', 100), cursor])
+            meta = {}
+            body = _read_page(api, path, job, meta)
+            total = body.get('total_count') if isinstance(body, dict) else None
+            if type(total) is not int or total < 0 or count is not None and total != count:
+                raise ValueError('GitHub workflow window count changed')
+            count = total
+            rows = body.get('workflow_runs')
+            if (not isinstance(rows, list) or len(rows) > min(100, count)
+                    or any(not isinstance(row, dict) or row.get('head_sha') != head
+                           or type(row.get('id')) is not int or not start <= _created_second(row) <= end
+                           for row in rows)):
+                raise ValueError('Invalid workflow run at pinned revision')
+            if count > 1000:
+                if start == end or len(cuts) >= 96:
+                    raise ValueError('GitHub workflow window cannot be partitioned further')
+                split = (start + end + 1) // 2
+                cuts.append(split)
+                pending.extend([(start, split - 1), (split, end)])
+                break
+            if 'link' in meta:
+                cursor = next_query(meta['link'], original, filters, 100, page,
+                                    api_origin=meta.get('api_origin', 'https://api.github.com'))
+            else:
+                cursor = ('page', str(page + 1)) if before + count > len(inventory.rows) + len(rows) else None
+            if len(inventory.rows) + len(rows) - before > count or (
+                    cursor is None and len(inventory.rows) + len(rows) - before != count):
+                raise ValueError('Incomplete GitHub workflow window')
+            # A terminal window is not a terminal collection. Empty windows
+            # contribute no identities and cannot satisfy a nonempty total.
+            if rows or cursor:
+                following = (start, end, cursor) if cursor else ('window', start) if pending else None
+                inventory.observe(rows, expected, following, require_id=True)
+                inventory.receipt('IN_PROGRESS')
+    if len(inventory.rows) != expected:
+        raise ValueError('Incomplete GitHub workflow inventory')
+    return inventory.rows
 
 
 def collect(api, path, key, job, maximum):
@@ -131,7 +234,7 @@ def collect(api, path, key, job, maximum):
             inventory.begin(position)
             page_path = original.path + '?' + urlencode(query + [('per_page', size), position])
             observation = {}
-            document = api(page_path, job=job, page_info=observation)
+            document = _read_page(api, page_path, job, observation)
             rows = document.get(key) if key and isinstance(document, dict) else document if key is None else None
             if not isinstance(rows, list):
                 raise ValueError('Invalid GitHub collection envelope')
@@ -140,6 +243,22 @@ def collect(api, path, key, job, maximum):
                 count = document['total_count']
                 if type(count) is not int:
                     raise ValueError('Invalid GitHub collection total')
+            if (inventory.pages == 0 and key == 'workflow_runs' and original.path.endswith('/actions/runs')
+                    and count is not None and count > 1000 and maximum > 1000
+                    and len(query) == 1 and query[0][0] == 'head_sha' and re.fullmatch('[a-f0-9]{40}', query[0][1])):
+                result = _workflow_windows(api, original, query, job, inventory, count)
+                # Recheck the top of the inventory for new runs or reruns during traversal.
+                latest = _read_page(api, page_path, job, {})
+                def signature(values):
+                    return [(row['id'], row.get('run_attempt'), row.get('status'), row.get('conclusion'))
+                            for row in values]
+                if (not isinstance(latest, dict) or latest.get('total_count') != count
+                        or not isinstance(latest.get(key), list) or len(rows) != size
+                        or signature(latest[key]) != signature(rows)
+                        or signature(result[:size]) != signature(rows)):
+                    raise ValueError('GitHub workflow inventory changed during traversal')
+                reason = 'WINDOWS_COMPLETE'
+                return result
             if 'link' in observation:
                 position = next_query(observation['link'], original, query, size, inventory.pages + 1,
                                       api_origin=observation.get('api_origin', 'https://api.github.com'))
@@ -147,6 +266,8 @@ def collect(api, path, key, job, maximum):
                 # An adapter without HTTP metadata must demonstrate a short last page.
                 position = ('page', str(inventory.pages + 2)) if len(rows) == size else None
             inventory.observe(rows, count, position)
+            if position is not None:
+                inventory.receipt("IN_PROGRESS")
             if position is None:
                 reason = 'TERMINAL_LINK' if 'link' in observation else 'SHORT_ADAPTER_PAGE'
                 return inventory.rows

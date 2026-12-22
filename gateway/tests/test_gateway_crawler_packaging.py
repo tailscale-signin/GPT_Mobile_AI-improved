@@ -14,13 +14,14 @@ from v14.crawler_worker import FILES, RECIPES
 class CrawlerPackagingTests(unittest.TestCase):
     def test_profiles_lock_all_downloaded_python_and_node_packages(self):
         recipe = (RECIPES / 'Dockerfile').read_text()
-        self.assertEqual(recipe.count('pip install --require-hashes'), 3)
+        self.assertEqual(recipe.count('pip install --require-hashes'), 4)
         self.assertIn('npm ci --ignore-scripts', recipe)
         self.assertNotIn('npm install ', recipe)
-        for profile in ('core', 'browser', 'documents'):
+        for profile in ('core', 'browser', 'documents', 'pillow-build'):
             self.assertIn(profile + '.lock', FILES)
             self.assertIn('-r ' + profile + '.lock', recipe)
-            direct = (RECIPES / (profile + '.in')).read_text().splitlines()
+            direct = (['setuptools==84.2.1', 'pybind11==3.0.1'] if profile == 'pillow-build'
+                      else (RECIPES / (profile + '.in')).read_text().splitlines())
             lines = (RECIPES / (profile + '.lock')).read_text().replace('\\\n', ' ').splitlines()
             packages = {}
             for line in lines:

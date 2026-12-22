@@ -100,6 +100,94 @@ class RestCollectionTests(unittest.TestCase):
                 self.collect(pages)
 
 
+class WorkflowWindowTests(unittest.TestCase):
+    head = 'a' * 40
+    path = '/repos/owner/repo/actions/runs?head_sha=' + head
+
+    def setUp(self):
+        self.job = dict(data={'head_sha': self.head}, request={'repository': 'owner/repo'})
+        self.calls = []
+        self.fail = False
+        self.rows = [{'head_sha': self.head, 'id': i + 1, 'created_at': github_collection._utc(1000000000 + i)}
+                     for i in reversed(range(1001))]
+
+    def read(self, path, job, page_info):
+        from urllib.parse import parse_qs, urlsplit
+        self.calls.append(path)
+        params = parse_qs(urlsplit(path).query)
+        self.assertEqual([self.head], params['head_sha'])
+        rows = self.rows
+        if 'created' in params:
+            left, right = params['created'][0].split('..')
+            rows = [row for row in rows if left <= row['created_at'] <= right]
+        offset = (int(params['page'][0]) - 1) * 100
+        if self.fail and offset == 100:
+            raise requests.Timeout()
+        return dict(workflow_runs=rows[offset:offset + 100], total_count=len(rows))
+
+    def collect(self):
+        return github_collection.collect(self.read, self.path, 'workflow_runs', self.job, 10000)
+
+    @patch('v14.github_collection.time.sleep')
+    def test_interrupted_partition_reuses_boundaries_but_refreshes_attempts(self, sleep):
+        self.fail = True
+        with self.assertRaises(requests.Timeout):
+            self.collect()
+        self.assertEqual([0.5, 1.0], [c.args[0] for c in sleep.call_args_list])
+        self.assertEqual(1, len(set(self.calls[-3:])))
+        partial = self.job['data']['collection_receipts'][-1]
+        self.assertFalse(partial['complete'])
+        self.assertEqual(100, partial['observed_count'])
+        self.assertNotIn('created_at', json.dumps(self.job))
+        self.job = json.loads(json.dumps(self.job))
+        self.rows = [dict(row, run_attempt=2) for row in self.rows]
+        self.fail = False
+        self.calls.clear()
+        result = self.collect()
+        self.assertEqual(set(range(1, 1002)), {row['id'] for row in result})
+        self.assertTrue(all(row['run_attempt'] == 2 for row in result))
+        receipt, = self.job['data']['collection_receipts']
+        self.assertTrue(receipt['complete'])
+        self.assertFalse(receipt['completion_authority'])
+        self.assertEqual(1001, receipt['observed_count'])
+
+    def test_duplicate_and_off_revision_runs_never_qualify(self):
+        for field, value in [('id', 1000), ('head_sha', 'b' * 40)]:
+            with self.subTest(field=field):
+                previous = self.rows[0]
+                self.rows[0] = dict(previous, **{field: value})
+                with self.assertRaises(ValueError):
+                    self.collect()
+                self.assertFalse(self.job['data']['collection_receipts'][-1]['complete'])
+                self.rows[0] = previous
+
+    def test_new_attempt_during_traversal_invalidates_complete_pages(self):
+        def changed(path, job, page_info):
+            response = self.read(path, job, page_info)
+            if 'created=' not in path and len(self.calls) > 1:
+                response['workflow_runs'][0] = dict(response['workflow_runs'][0], run_attempt=2)
+            return response
+        with self.assertRaisesRegex(ValueError, 'changed during traversal'):
+            github_collection.collect(changed, self.path, 'workflow_runs', self.job, 10000)
+        self.assertFalse(self.job['data']['collection_receipts'][-1]['complete'])
+
+    def test_single_second_overflow_and_explicit_bound_fail_closed(self):
+        for row in self.rows:
+            row['created_at'] = self.rows[0]['created_at']
+        with self.assertRaisesRegex(ValueError, 'partitioned further'):
+            self.collect()
+        self.assertLess(len(self.calls), 80)
+        with self.assertRaisesRegex(ValueError, 'pagination bound'):
+            github_collection.collect(self.read, self.path, 'workflow_runs', self.job, 1000)
+
+    def test_no_retry_for_tls_or_rate_limit(self):
+        for error in (requests.exceptions.SSLError(), requests.HTTPError(response=SimpleNamespace(status_code=429))):
+            read = Mock(side_effect=error)
+            with self.assertRaises(type(error)):
+                github_collection.collect(read, self.path, 'workflow_runs', self.job, 10000)
+            read.assert_called_once()
+
+
 class FailureLogTests(unittest.TestCase):
     def setUp(self):
         self.backend = GitHubEngineeringBackend(SimpleNamespace())

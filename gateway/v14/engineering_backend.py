@@ -870,7 +870,9 @@ class GitHubEngineeringBackend:
                 return None
             raise
 
-    def paged(self, path, key=None, job=None, maximum=1000):
+    def paged(self, path, key=None, job=None, maximum=None):
+        if maximum is None:
+            maximum = 10000 if key == 'workflow_runs' and '/actions/runs?head_sha=' in path else 1000
         return github_collection.collect(self.api, path, key, job, maximum)
 
     def model(self, job, role, evidence):

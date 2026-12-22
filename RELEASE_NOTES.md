@@ -1,5 +1,11 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 22 · GitHub verification
+
+GitHub audits now follow the open PR revision and show when merge rules have been retrieved. The Gateway splits large workflow histories into date ranges and retries interrupted pages. A merge needs independent confirmation from the pull request and target branch.
+
+This candidate also includes search recovery, simpler error messages and Ultra workspace tests. Live verification of large workflow histories, merge readback and Windows Gateway restart remains pending.
+
 ## December 21 · Modular Lite candidate
 
 Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio and Document Studio have independent companion packages; other plugins require matching-version splits. The signed modular workflow requires a matching physical smoke receipt.

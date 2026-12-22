@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7103ed7d1552554972bc8aff5e28135b5171a2069451894c3a07ed61357969d4",
+  "source_digest": "3fd4f786af570594d8d20b2d5f4839903e3f92cdd8463c0bb446ba5f7d791a31",
   "file_count": 4317,
-  "indexed_line_count": 771644,
+  "indexed_line_count": 771702,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -88,7 +88,7 @@
       "id": "marketplace_plugins",
       "label": "Plugin marketplace",
       "file_count": 37,
-      "indexed_line_count": 3042
+      "indexed_line_count": 3100
     },
     {
       "id": "model_providers",
@@ -26579,15 +26579,15 @@
       "path": "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginDelivery.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "7724fcd687c79fe1685d5478f473d477d96cfaa976a93fbd8abcb694fe13dde6",
-      "indexed_lines": 30
+      "sha256": "56f0c43896ff07e5f4ada18472d7ee5f3607fa580ea4cad90bc5878137a3ce88",
+      "indexed_lines": 31
     },
     {
       "path": "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginInstaller.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "36ce9380fe76936b0cb53d24f103e5f7eb2a0cd950dec907f3a845bc7fea22d4",
-      "indexed_lines": 187
+      "sha256": "14ab2bf2c3c7fd6bef587807eae954c5ff2c062189d184ae99405438467d742b",
+      "indexed_lines": 244
     },
     {
       "path": "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",

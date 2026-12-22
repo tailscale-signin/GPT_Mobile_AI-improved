@@ -14,6 +14,7 @@ internal object PlayPluginDelivery {
 
     fun initialize(context: Context) {
         application = context.applicationContext
+        PlayInstallSessions.initialize(application)
     }
 
     fun modules(plugin: RuntimePlugin): Set<String> = plugin.dependencies.toSet() + plugin.id

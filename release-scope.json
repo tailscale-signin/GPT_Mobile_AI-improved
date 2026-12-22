@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Track Play plugin installation sessions across marketplace navigation and process restarts, and add a protected main-branch workflow for signing the exact qualified Play bundle. Play device qualification and publication remain pending.",
     "Refresh Ultra mode settings and intelligence sliders with purple animated stars and navy PRO labels. Physical UI qualification remains required.",
     "Disclose the exact Play delivery and intelligence changes integrated after the previous scope review. Device and hosted qualification remain required.",
     "Add Play-managed deferred plugin removal with shared dependency retention and transient Gateway and GitHub page recovery. Android and device qualification remain pending.",
@@ -9629,7 +9630,9 @@
     "speech/build.gradle.kts",
     "speech/src/main/AndroidManifest.xml",
     "voice/build.gradle.kts",
-    "voice/src/main/AndroidManifest.xml"
+    "voice/src/main/AndroidManifest.xml",
+    ".github/workflows/play-delivery-release.yml",
+    "scripts/play_delivery/sign_bundle.sh"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

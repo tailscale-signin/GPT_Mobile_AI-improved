@@ -43,3 +43,23 @@ checks remain required before production publication.
 
 Google Play may ask for download consent, especially for large modules.
 Imported models and user data remain in private app storage.
+
+## Signed Play bundle
+
+Run **Signed Play delivery bundle** on main to qualify the exact source and
+produce a signed AAB artifact. The workflow uses the protected
+`google-play-upload` environment. Configure its Play upload keystore secrets
+`PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_KEYSTORE_PASSWORD`,
+`PLAY_UPLOAD_KEY_ALIAS` and `PLAY_UPLOAD_KEY_PASSWORD`, and the lowercase
+SHA-256 certificate fingerprint variable `PLAY_UPLOAD_CERT_SHA256`.
+The upload key can differ from the GitHub APK signing key.
+
+The workflow creates a signed artifact for Play Console. It does not upload
+or publish to a Play track. Use an internal testing track to verify the
+one-tap flow on a Play-enabled device before promoting to production.
+Google Play may require its own download consent. There is no separate APK
+installer or unknown-sources permission in the Play build.
+
+Play install sessions are tracked for the lifetime of the application and
+reconnected after process restart. Returning to Marketplace shows progress
+or any confirmation required by Google Play.

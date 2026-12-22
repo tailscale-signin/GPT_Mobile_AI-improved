@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4f2bd073c8444cdd834d983e8cf9f180661025cbee0dacf12603743643a9a242",
+  "source_digest": "e3e67d232026c6f7379d32d59db94da9772efb58a2ed48dd0ce65fb270ad851e",
   "file_count": 4325,
   "indexed_line_count": 772603,
   "line_coverage_available": false,
@@ -10542,7 +10542,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "0af326cf5a2b009b72b32f98356765af3d65f634c2a326d4910e542b334b22cf",
+      "sha256": "e4da9db58aa84343ebb3ceaa53233f86e28cae50f1ca0cea73ff77d14def89c8",
       "indexed_lines": 528
     },
     {
@@ -11648,7 +11648,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReads.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "8e27aa6972215a3bdd4afa947f4bd633dcf5c1791d85cd1ffb51f5bd37afb1e1",
+      "sha256": "d32577a7a293f02ff2c6bdfa55e23dc019bbda07542526b6a3b45a9a5c40d713",
       "indexed_lines": 395
     },
     {

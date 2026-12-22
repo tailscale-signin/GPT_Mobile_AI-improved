@@ -504,9 +504,9 @@ internal class GitHubInspection(
                 "strict_update_observed",
                 classic?.get("strict") == JsonPrimitive(true) ||
                     activeRules.any {
-                    it.s("type") == "required_status_checks" &&
-                        (it["parameters"] as? JsonObject)?.get("strict_required_status_checks_policy") == JsonPrimitive(true)
-                }
+                        it.s("type") == "required_status_checks" &&
+                            (it["parameters"] as? JsonObject)?.get("strict_required_status_checks_policy") == JsonPrimitive(true)
+                    }
             )
             put("required_checks_complete", complete)
             put("interpretation", if (complete) "Classic protection and applicable rules were verified. Observed check results are independent of this requirement policy." else "One or more policy endpoints were unavailable. Branch metadata protected=false or an empty available rules list cannot establish that no checks are required.")

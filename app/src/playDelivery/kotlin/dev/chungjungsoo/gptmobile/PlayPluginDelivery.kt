@@ -16,14 +16,7 @@ internal object PlayPluginDelivery {
         application = context.applicationContext
     }
 
-    fun modules(plugin: RuntimePlugin): Set<String> = when (plugin) {
-        RuntimePlugin.LOCAL -> setOf("local", "compute")
-        RuntimePlugin.IMAGES -> setOf("images")
-        RuntimePlugin.VOICE -> setOf("voice", "compute", "speech")
-        RuntimePlugin.MEMORY -> setOf("memory", "speech")
-        RuntimePlugin.DOCUMENTS -> setOf("documents")
-        RuntimePlugin.MAPS -> setOf("maps")
-    }
+    fun modules(plugin: RuntimePlugin): Set<String> = plugin.dependencies.toSet() + plugin.id
 
     fun installedModules(): Set<String> =
         if (::application.isInitialized) SplitInstallManagerFactory.create(application).installedModules else emptySet()

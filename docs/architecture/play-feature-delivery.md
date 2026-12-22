@@ -15,6 +15,11 @@ versions and updates with the app bundle.
 Marketplace requests six user-facing plugins. Local AI and Voice share the
 `compute` module. Voice and Offline Memory share the `speech` native runtime.
 Each request includes missing dependencies in one Play installation session.
+Marketplace requests removal through Play as well. Shared dependencies remain
+installed while another installed plugin requires them. Play schedules removal
+in the background, and Marketplace checks the installed module inventory when
+the app resumes and while a removal is pending. Imported models and user data
+remain in private storage.
 
 Image Studio delivers the diffusion native library. Local AI delivers the GGUF
 native runtime, with shared compute libraries in `compute`. Voice delivers its

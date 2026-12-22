@@ -25,6 +25,15 @@ internal enum class RuntimePlugin(val id: String, val title: String, vararg val 
     fun requireInstalled() = check(available) { guidance }
 
     companion object {
+        internal fun removableModules(plugin: RuntimePlugin, installed: Set<String>): Set<String> {
+            val remainingDependencies = entries
+                .filter { it != plugin && it.id in installed }
+                .flatMap { it.dependencies.toList() }
+                .toSet()
+            return (plugin.dependencies.toSet() + plugin.id)
+                .intersect(installed) - remainingDependencies
+        }
+
         // A null inventory denotes the original all-in-one distribution.
         @Volatile private var splitNames: Set<String>? = null
 

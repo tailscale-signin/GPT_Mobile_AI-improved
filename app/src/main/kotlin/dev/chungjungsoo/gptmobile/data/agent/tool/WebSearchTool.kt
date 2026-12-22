@@ -67,7 +67,8 @@ class WebSearchTool(
     private val clock: Clock = Clock.systemUTC(),
     modelToolName: String = "web_search",
     private val autoSearchEndpointTemplates: List<String> = DEFAULT_AUTO_SEARCH_ENDPOINTS,
-    private val autoSearchBlockedUntilMs: AtomicLong = DEFAULT_AUTO_SEARCH_BLOCKED_UNTIL_MS
+    private val autoSearchBlockedUntilMs: AtomicLong = DEFAULT_AUTO_SEARCH_BLOCKED_UNTIL_MS,
+    private val weatherTransportUrl: ((String) -> String)? = null
 ) : AgentTool,
     dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
     override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
@@ -359,11 +360,12 @@ class WebSearchTool(
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(request.query)
         if (city != null && request.includeDomains.isEmpty() && request.excludeDomains.isEmpty() &&
-            autoSearchEndpointTemplates == DEFAULT_AUTO_SEARCH_ENDPOINTS
+            (autoSearchEndpointTemplates == DEFAULT_AUTO_SEARCH_ENDPOINTS || weatherTransportUrl != null)
         ) {
             val source = try {
                 withTimeoutOrNull(2_200L) {
-                    CurrentTemperature.read(city, clock.instant().epochSecond) { url ->
+                    CurrentTemperature.read(city, clock.instant().epochSecond) { endpoint ->
+                        val url = weatherTransportUrl?.invoke(endpoint) ?: endpoint
                         withSearchConnection(url) {
                             chargeResearchRequest()
                             val response = networkClient.searchClient().get(url)
@@ -385,8 +387,19 @@ class WebSearchTool(
                 null
             }
             if (source != null) {
-                val payload = compactSearchResults(listOf(source), request.maxResults)
-                return@coroutineScope AgentToolResult(callId, ToolResultContent.Json(payload), false)
+                val payload = JsonObject(
+                    compactSearchResults(listOf(source), request.maxResults) + mapOf(
+                        "safeSearchStatus" to JsonPrimitive("not_applicable_structured_data"),
+                        "evidenceOutcome" to JsonPrimitive(SearchEvidenceOutcome.SUCCESS.name),
+                        "providerFamilies" to JsonArray(listOf(JsonPrimitive("Open-Meteo")))
+                    )
+                )
+                return@coroutineScope AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(payload),
+                    false,
+                    executionReceipt = searchOperationReceipt(callId, "Open-Meteo", "NORMALIZATION", true, true, status = 200, effect = operationEffect)
+                )
             }
         }
         val localFirst = (effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) &&

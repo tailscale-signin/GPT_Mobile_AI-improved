@@ -29,6 +29,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebSearchToolTest {
+    @Test fun temperatureSurvivesGeneralSearchCooldownAtEveryEffort() = runBlocking {
+        val geo = server("/place", """{"results":[{"name":"Toronto","country":"Canada","latitude":43.65,"longitude":-79.38}]}""")
+        val forecast = server("/forecast", """{"current_units":{"temperature_2m":"°C"},"current":{"time":${clock.instant().epochSecond},"temperature_2m":20.5}}""")
+        val web = server("/web", "challenge", 202)
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(web.url("/web?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(clock.millis() + 300_000L),
+            weatherTransportUrl = { endpoint ->
+                if (URI(endpoint).host == "geocoding-api.open-meteo.com") geo.url("/place") else forecast.url("/forecast")
+            }
+        ).owned()
+        val query = "What is the temp in Toronto today"
+        val args = buildJsonObject { put("query", query) }
+        for (level in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val result = kotlinx.coroutines.withContext(policy) { search.execute(level.name, args) }
+            assertTrue(!result.isError)
+            assertEquals(2, policy.usedSearches)
+            val sources = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+            assertTrue(AuthoritativeSearchEvidence.sufficient(query, sources.map { it.jsonObject }))
+            assertTrue(sources.single().toString().contains("20.5 °C"))
+            assertEquals(JsonPrimitive(true), result.executionReceipt?.get("bodyReceived"))
+        }
+        assertEquals(0, web.requestCount)
+    }
+
     @Test fun automaticSearchAppliesSavedFilteringWithoutAdvertisingUnsupportedDates() = runBlocking {
         for ((mode, expected) in listOf(
             dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.OFF to "-2",

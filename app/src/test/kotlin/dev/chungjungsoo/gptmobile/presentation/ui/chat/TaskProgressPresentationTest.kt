@@ -76,13 +76,13 @@ class TaskProgressPresentationTest {
         val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = forecast.initialEstimate, intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.PRO, intelligenceForecast = forecast)
         val statuses = mapOf("run" to AgentRunStatus.RUNNING)
         val progress = requireNotNull(intelligenceRunProgress(listOf(run), statuses, emptySet()))
-        assertEquals("Pro · Running · Recent comparable runs: 2–2s (5) · Elapsed: 0s · Indicative remaining: 2–2s", intelligenceRunEstimateText(progress, 0L))
+        assertEquals("PRO · Running · Recent comparable runs: 2–2s (5) · Elapsed: 0s · Indicative remaining: 2–2s", intelligenceRunEstimateText(progress, 0L))
         history.discard(history.begin("cohort"))
-        assertEquals("Pro · Running", intelligenceRunEstimateText(progress, 1000L))
+        assertEquals("PRO · Running", intelligenceRunEstimateText(progress, 1000L))
         repeat(5) { history.record("cohort", 2000L) }
-        assertEquals("Pro · Running", intelligenceRunEstimateText(progress, 1000L))
+        assertEquals("PRO · Running", intelligenceRunEstimateText(progress, 1000L))
         val snapshotOnly = run.copy(intelligenceForecast = null)
-        assertEquals("Pro · Running", intelligenceRunProgress(listOf(snapshotOnly), statuses, emptySet())?.headline)
+        assertEquals("PRO · Running", intelligenceRunProgress(listOf(snapshotOnly), statuses, emptySet())?.headline)
     }
 
     @Test fun taskProgressKeepsObservedStateWithoutUnknownEstimatePlaceholder() {
@@ -106,18 +106,18 @@ class TaskProgressPresentationTest {
         )
         for ((status, expected) in waits) {
             val progress = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to status), setOf("run")))
-            assertEquals("Pro · $expected", progress.headline)
+            assertEquals("PRO · $expected", progress.headline)
             assertNull(progress.estimateRun)
         }
         for (status in AgentRunStatus.terminal - AgentRunStatus.WAITING_FOR_APPROVAL) {
             assertNull(intelligenceRunProgress(listOf(run), mapOf("run" to status), emptySet()))
         }
         val running = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to AgentRunStatus.RUNNING), emptySet()))
-        assertEquals("Pro · Running", running.headline)
+        assertEquals("PRO · Running", running.headline)
         assertEquals(run, running.estimateRun)
         val unknown = requireNotNull(intelligenceRunProgress(listOf(run), emptyMap(), emptySet()))
         assertNull(unknown.estimateRun)
-        assertEquals("Pro · Awaiting run status", unknown.headline)
+        assertEquals("PRO · Awaiting run status", unknown.headline)
     }
 
     @Test fun liveNativeAndCombinedStagesAndConcurrentRunsNeverInventAGroupEta() {

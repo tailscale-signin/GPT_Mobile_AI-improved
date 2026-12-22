@@ -929,12 +929,15 @@ internal object AppAssistedSearch {
         }
         if (usable.isEmpty()) {
             val malformed = !result.isError &&
+                !result.outputBudgetExhausted &&
                 searchProviderPayload(searchPayload(result))?.let { payload ->
                     ((payload["sources"] ?: payload["results"]) as? JsonArray)?.isNotEmpty() != false
                 } != false
             observed(
                 usable,
-                if (result.isError) {
+                if (result.outputBudgetExhausted && !result.isError) {
+                    "TOOL_BUDGET_EXHAUSTED"
+                } else if (result.isError) {
                     "SEARCH_FAILED"
                 } else if (malformed) {
                     "RESULT_CONTRACT_INVALID"

@@ -635,6 +635,7 @@ class ProviderAdaptersTest {
             openRouterRouting = """{"provider":{"only":["a","b"],"data_collection":"deny"},"fallback_models":["test/other"]}"""
         )
         val chat = listOf(ConversationTurn(MessageV2(chatId = 12, content = "hello", platformType = null), null, isCurrentTurn = true))
+        val objectiveSessions = mutableSetOf<String>()
         for ((level, strategy) in listOf(
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT to "latency",
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO to "price"
@@ -647,7 +648,9 @@ class ProviderAdaptersTest {
             val config = api.configs.single()
             assertEquals(model, request.model)
             assertNull(request.models)
-            assertNull(request.sessionId)
+            val objective = requireNotNull(request.sessionId)
+            assertTrue(objective.matches(Regex("gptmobile-objective-v1-[0-9a-f]{64}")))
+            assertTrue("Different effort objectives must not reuse the same provider session", objectiveSessions.add(objective))
             assertEquals(strategy, request.provider?.sort)
             assertEquals(true, request.provider?.allowFallbacks)
             assertEquals(listOf("a", "b"), request.provider?.only)
@@ -2350,7 +2353,11 @@ class ProviderAdaptersTest {
         val events = adapter.openSession(turns(), profile).streamRound(emptyList(), emptyList()).toList()
 
         assertEquals(
-            listOf(ProviderEvent.TextDelta("hello", OutputLineage(OutputOrigin.MODEL_TEXT)), ProviderEvent.Completed),
+            listOf(
+                ProviderEvent.TextDelta("hello", OutputLineage(OutputOrigin.MODEL_TEXT)),
+                ProviderEvent.Usage(finishReason = "response.completed"),
+                ProviderEvent.Completed
+            ),
             events
         )
         assertNull(api.responseRequests.single().tools)

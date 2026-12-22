@@ -428,7 +428,7 @@ class ProviderEventAssemblerTest {
     fun `Responses completion forwards provider token usage`() {
         val fixture = """{"type":"response.completed","response":{"id":"r1","status":"completed","usage":{"input_tokens":100,"output_tokens":42,"total_tokens":142}}}"""
         val events = OpenAIResponsesEventAssembler().accept(NetworkClient.openAIJson.decodeFromString<ResponsesStreamEvent>(fixture))
-        assertEquals(ProviderEvent.Usage(100, 42, 142), events.filterIsInstance<ProviderEvent.Usage>().single())
+        assertEquals(ProviderEvent.Usage(100, 42, 142, finishReason = "response.completed"), events.filterIsInstance<ProviderEvent.Usage>().single())
         assertEquals(ProviderEvent.Completed, events.last())
     }
 

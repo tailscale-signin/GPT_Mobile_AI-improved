@@ -489,12 +489,20 @@ private class StreamingMessageBuffer(
     fun finishGitHubProgress() {
         if (!githubProgress) return
         flushTimelineText()
+        // Only the successful final answer supersedes intermediate chat rows.
+        // Tool receipts and the separate execution history remain intact.
+        timeline.removeAll { it.progressCheckpoint || it.statusSummary }
         timelineVersion++
     }
 
     fun retireGitHubActivity() {
         if (!githubProgress) return
         flushTimelineText()
+        timeline.removeAll {
+            it.progressCheckpoint &&
+                !it.modelAuthored &&
+                dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.isTransientActivity(it.content)
+        }
         timelineVersion++
     }
 

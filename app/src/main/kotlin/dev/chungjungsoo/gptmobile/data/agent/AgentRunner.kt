@@ -1228,7 +1228,11 @@ class AgentRunner(
         ) {
             return@with false
         }
-        if (exchanges.isEmpty() && session.hasPreparedSearchEvidence && !resumeToolBudget) return@with reserveAnswerSynthesis(session)
+        if (exchanges.isEmpty() && session.hasPreparedSearchEvidence && !resumeToolBudget) {
+            // App-assisted reads precede the tool loop. Reserve against the
+            // empty journal and share the same single-use owner as direct replies.
+            return@with reserveAnswerSynthesis(session, directReply = true)
+        }
         val reads = (initialTools + executableToolByName).values.map { it.definition }.filter {
             AgentToolCapability.WEB_SEARCH in it.capabilities || AgentToolCapability.PAGE_READER in it.capabilities
         }.mapTo(hashSetOf()) { it.name }
@@ -2274,7 +2278,7 @@ class AgentRunner(
                 !emptyAnswerRecoveryAttempted &&
                 !finalResponseRequested &&
                 (directReply || preparedReply || exchanges.any { it.results.isNotEmpty() }) &&
-                reserveAnswerSynthesis(session, directReply)
+                reserveAnswerSynthesis(session, directReply || preparedReply)
             ) {
                 val notice = if (directReply) {
                     "The model finished without an answer. Requesting a direct reply once with tools disabled."
@@ -4181,7 +4185,7 @@ class AgentRunner(
                     event.decodeTokensPerSecond?.let { roundDecodeSpeed = it }
                     event.finishReason?.let {
                         roundFinishReason = it
-                        if (it.lowercase() !in setOf("stop", "end_turn", "completed")) nonAnswerStop = true
+                        if (it.lowercase() !in setOf("stop", "end_turn", "completed", "response.completed")) nonAnswerStop = true
                     }
                     roundSettingsConfirmed = roundSettingsConfirmed || event.effectiveSettingsConfirmed
                     roundRuntime = event.actualRuntime ?: roundRuntime

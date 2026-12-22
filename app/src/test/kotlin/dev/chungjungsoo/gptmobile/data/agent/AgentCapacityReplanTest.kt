@@ -49,6 +49,34 @@ class AgentCapacityReplanTest {
         }
     }
 
+    @Test fun preloadedResponsesCompletionRepairsEmptyOutputOnlyOnceAcrossRestarts() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val owner = "empty-preloaded-${effort.name}"
+            val checkpoint = ToolBatchCheckpoint(null, owner)
+            var repairs = 0
+            val session = object : AgentProviderSession {
+                override val supportsAnswerOnlySynthesis = true
+                override val hasPreparedSearchEvidence = true
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertTrue(tools.isEmpty() && exchanges.isEmpty())
+                    if (kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
+                        repairs++
+                        emit(ProviderEvent.TextDelta("Toronto is 8 °C."))
+                    }
+                    emit(ProviderEvent.Usage(finishReason = "response.completed"))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            repeat(2) { index ->
+                val events = kotlinx.coroutines.withContext(AcceptedIntelligenceEffortScope(effort)) {
+                    AgentRunner(limits, checkpoint, loopAllowanceOwner = owner).run(session, emptyList()).toList()
+                }
+                assertEquals(1, repairs)
+                assertEquals(index == 0, events.providerEvents().last() == ProviderEvent.Completed)
+            }
+        }
+    }
+
     @Test fun everyEffortResumesOneUnsentAnswerWithoutRepeatingTheRead() = runBlocking {
         for (effort in IntelligenceEffort.entries) {
             for (scenario in listOf("success", "offline", "secondFailure", "unknownAcceptance", "alreadySpent")) {

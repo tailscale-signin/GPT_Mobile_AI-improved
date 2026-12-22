@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4454bd55fad090b0c455d8dbc677f053971d1bb67f12ceec807a356603f0ddc1",
+  "source_digest": "0e1f38c6aaff1b1275fcf7430df283d6314f73325541b460ba17dc82e598cf7d",
   "file_count": 4325,
-  "indexed_line_count": 772984,
+  "indexed_line_count": 772999,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -52,7 +52,7 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 77,
-      "indexed_line_count": 9489
+      "indexed_line_count": 9497
     },
     {
       "id": "chat_ui",
@@ -70,7 +70,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 375,
-      "indexed_line_count": 75008
+      "indexed_line_count": 75012
     },
     {
       "id": "agent_tools",
@@ -142,7 +142,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 118,
-      "indexed_line_count": 18268
+      "indexed_line_count": 18271
     },
     {
       "id": "diagnostics_and_export",
@@ -945,8 +945,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "75396373c843d81147e3a0257b2313cb922e84f085ccb4fedeac849df8efe22e",
-      "indexed_lines": 4785
+      "sha256": "888291def73036afa9ddb4cebea3b7da8d96de526beb6b5de5919bb21e9ba136",
+      "indexed_lines": 4789
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerCheckpointFence.kt",
@@ -16107,8 +16107,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "4ebd0f0f3bc634db98c594866177b33eef120b4c16aa87bc57d3a54b5116ca23",
-      "indexed_lines": 1964
+      "sha256": "b1db7fda0533fec13faafd0ff5137ce5a408eb6c5ba59307b19c5f8cd733b6b6",
+      "indexed_lines": 1967
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -25046,8 +25046,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/ApiStateFlowExtensions.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "b195bc807c023897c427a253234d69a33718f50cd5340d1c7e77cf343f7b679d",
-      "indexed_lines": 953
+      "sha256": "429fa776ae18bdd4c0626fc18091067710bf2c0d9ffede720845cc017f476aaf",
+      "indexed_lines": 961
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AssistantMessageUtils.kt",

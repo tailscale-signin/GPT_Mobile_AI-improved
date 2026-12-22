@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -119,6 +122,7 @@ internal fun IntelligenceEffortControls(
                     },
                     enabled = enabled && visible,
                     modifier = controlModifier.heightIn(min = 48.dp)
+                        .then(if (effective == IntelligenceEffort.PRO) Modifier.background(ProTint, CircleShape) else Modifier)
                         .focusProperties { canFocus = keyboardInput }
                         .testTag("chat_intelligence_effort")
                         .then(if (visible) Modifier.semantics { contentDescription = "Intelligence level, $label" } else Modifier.clearAndSetSemantics { }),
@@ -176,6 +180,16 @@ internal fun ConversationResponseSettings(
                     onClick = { onSelectEffort(level) },
                     enabled = enabled,
                     label = { Text(level.composerTitle(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                    colors = if (level == IntelligenceEffort.PRO) {
+                        FilterChipDefaults.filterChipColors(
+                            containerColor = ProTint,
+                            labelColor = ProNavy,
+                            selectedContainerColor = ProTint,
+                            selectedLabelColor = ProNavy
+                        )
+                    } else {
+                        FilterChipDefaults.filterChipColors()
+                    },
                     modifier = Modifier.testTag("chat_effort_setting_${level.name.lowercase()}")
                 )
             }

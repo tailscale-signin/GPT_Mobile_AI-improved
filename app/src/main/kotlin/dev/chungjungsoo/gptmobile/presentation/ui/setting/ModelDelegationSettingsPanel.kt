@@ -142,7 +142,7 @@ internal fun ModelDelegationSettingsContent(
                             checked = config.enabled,
                             onCheckedChange = { value -> onChange { it.copy(enabled = value) } },
                             enabled = !busy,
-                            modifier = Modifier.semantics { contentDescription = "Enable ULTRA" }
+                            modifier = Modifier.semantics { contentDescription = "Enable Ultra mode" }
                         )
                     }
                 }
@@ -173,7 +173,7 @@ internal fun ModelDelegationSettingsContent(
             Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_global_defaults_ordinary_changes_apply_to_the_389ee), style = MaterialTheme.typography.bodySmall)
             Text("Preview for primary profile", style = MaterialTheme.typography.labelLarge)
             DelegateModelDropdown(profiles = profiles, selectedProfileUid = previewPrimaryUid, enabled = !busy, onSelected = { previewPrimaryUid = it?.uid.orEmpty() }, scores = modelScores)
-            LocalToolToggle("Run ULTRA agents", config.orchestrationEnabled, !busy, "Turning this off stops new delegated dispatch. Saved evidence stays available; use primary-only recovery explicitly.") { value -> onChange { it.copy(orchestrationEnabled = value) } }
+            LocalToolToggle("Run Ultra mode agents", config.orchestrationEnabled, !busy, "Turning this off stops new delegated dispatch. Saved evidence stays available; use primary-only recovery explicitly.") { value -> onChange { it.copy(orchestrationEnabled = value) } }
             TextButton(onClick = { previewPlan = true }) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_preview_plan_11340)) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Primary-led" to 25, "Shared" to 50, "Delegate-led" to 100).forEach { (label, amount) ->
@@ -183,7 +183,7 @@ internal fun ModelDelegationSettingsContent(
             Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_preparation_preference_is_not_a_measured_perc_c2449), style = MaterialTheme.typography.bodySmall)
         }
         if (settingsTab == 2) {
-            dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.MODEL_DELEGATION, "ULTRA 1.0", config.enabled)
+            dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.MODEL_DELEGATION, "Ultra mode", config.enabled)
             DelegationActivityPanel()
         }
 

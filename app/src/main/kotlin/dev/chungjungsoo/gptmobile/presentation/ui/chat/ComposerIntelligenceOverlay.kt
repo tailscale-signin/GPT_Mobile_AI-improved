@@ -258,12 +258,25 @@ private fun VisualIntelligenceSlider(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             androidx.compose.animation.Crossfade(targetState = effort, animationSpec = tween(150), label = "intelligenceLevel") { selected ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Icon(selected.composerIcon(), null, Modifier.size(20.dp), activeColor)
+                    Icon(
+                        selected.composerIcon(),
+                        null,
+                        Modifier.size(20.dp)
+                            .then(if (selected == IntelligenceEffort.PRO) Modifier.background(ProTint, CircleShape) else Modifier),
+                        activeColor
+                    )
                     Text(
                         selected.composerTitle(),
-                        Modifier.padding(start = 6.dp),
+                        Modifier.padding(start = 6.dp)
+                            .then(
+                                if (selected == IntelligenceEffort.PRO) {
+                                    Modifier.background(ProTint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.text,
+                        color = if (selected == IntelligenceEffort.PRO) ProNavy else colors.text,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -300,6 +313,7 @@ private fun VisualIntelligenceSlider(
                 enabled = enabled,
                 colors = SliderDefaults.colors(thumbColor = activeColor, activeTrackColor = activeColor, inactiveTrackColor = colors.outline),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .ultraStars(effort, ultraPurple(colors.surface), ultraEnabled && enabled)
                     .focusRequester(sliderFocus)
                     .focusProperties { canFocus = keyboardInput }
                     .testTag("chat_intelligence_slider")
@@ -314,12 +328,15 @@ private fun VisualIntelligenceSlider(
                     )
                 },
                 track = {
-                    Canvas(Modifier.fillMaxWidth().height(20.dp).ultraStars(effort, activeColor)) {
+                    Canvas(Modifier.fillMaxWidth().height(20.dp)) {
                         val fraction = effort.ordinal.toFloat() / levels.lastIndex
                         val rtl = layoutDirection == LayoutDirection.Rtl
                         fun x(f: Float) = size.width * if (rtl) 1f - f else f
                         val y = size.height * 0.65f
                         drawLine(colors.outline, Offset(0f, y), Offset(size.width, y), 6.dp.toPx(), StrokeCap.Round)
+                        if (effort == IntelligenceEffort.PRO) {
+                            drawLine(ProTint, Offset(x(0f), y), Offset(x(fraction), y), 9.dp.toPx(), StrokeCap.Round)
+                        }
                         drawLine(
                             Brush.horizontalGradient(if (rtl) listOf(activeColor, colors.placeholder) else listOf(colors.placeholder, activeColor)),
                             Offset(x(0f), y),
@@ -346,13 +363,19 @@ private fun VisualIntelligenceSlider(
                         Text(
                             level.composerTitle(),
                             Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
+                                .then(if (level == IntelligenceEffort.PRO) Modifier.background(ProTint) else Modifier)
                                 .clickable(enabled = enabled) { select(level) }
                                 .testTag("chat_effort_setting_${level.name.lowercase()}"),
-                            color = if (level == effort) colors.text else colors.placeholder,
+                            color = when {
+                                level == IntelligenceEffort.PRO -> ProNavy
+                                level == IntelligenceEffort.ULTRA -> ultraPurple(colors.surface)
+                                level == effort -> colors.text
+                                else -> colors.placeholder
+                            },
                             fontWeight = if (level == effort) FontWeight.Bold else FontWeight.Normal,
                             style = MaterialTheme.typography.labelSmall,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

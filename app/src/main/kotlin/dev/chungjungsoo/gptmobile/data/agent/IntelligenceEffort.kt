@@ -21,8 +21,8 @@ enum class IntelligenceEffort(
     FAST("Fast", 5L..15L, 5, 0, 1),
     BALANCED("High", 15L..45L, 16, 1, 1),
     DEEP("Extra High", 45L..180L, 64, 3, 2),
-    PRO("Pro", 180L..900L, 256, 5, 3),
-    ULTRA("ULTRA", 180L..900L, 256, 5, 3);
+    PRO("PRO", 180L..900L, 256, 5, 3),
+    ULTRA("Ultra mode", 180L..900L, 256, 5, 3);
 
     val isProOrUltra: Boolean get() = this == PRO || this == ULTRA
 

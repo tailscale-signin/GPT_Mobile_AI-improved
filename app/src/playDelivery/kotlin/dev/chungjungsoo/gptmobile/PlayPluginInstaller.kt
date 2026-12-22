@@ -131,7 +131,13 @@ internal fun PlayPluginInstaller() {
             val installed = modules.containsAll(required)
             Text(plugin.title)
             val removing = plugin.id in pendingRemoval
-            Text(if (removing) "Removal requested" else if (installed) "Installed" else "Optional")
+            Text(
+                when {
+                    removing -> "Removal requested"
+                    installed -> "Installed"
+                    else -> "Optional"
+                }
+            )
             TextButton(enabled = !installed && !removalInFlight && sessionId == null, onClick = {
                 val missing = required - manager.installedModules
                 if (missing.isEmpty()) {

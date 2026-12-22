@@ -90,7 +90,7 @@ jobs:
           python3 scripts/play_delivery/check_bundle.py "$bundle"
 
       - name: Upload qualified Play bundle
-        uses: actions/upload-artifact@043fb46d1a93c77aae3dc275d47d4b6fd83c3
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: play-delivery-bundle-${{ github.sha }}
           path: app/build/outputs/bundle/release/*.aab

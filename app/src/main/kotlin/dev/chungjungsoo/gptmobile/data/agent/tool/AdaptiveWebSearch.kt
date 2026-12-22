@@ -425,10 +425,23 @@ internal object AuthoritativeSearchEvidence {
     fun sufficient(query: String, sources: List<JsonObject>): Boolean {
         val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(query)
         if (city != null) {
+            val cityName = Regex("""(?i)(?<![\p{L}\p{N}])${Regex.escape(city)}(?![\p{L}\p{N}])""")
+            val current = Regex("""(?i)\b(?:current(?:ly)?|now|observed)\b""")
+            val outdated = Regex("""(?i)\b(?:forecast|yesterday|tomorrow|historical|record high|record low)\b""")
+            val degrees = Regex("""(?i)(?<!\d)[+−-]?\d{1,3}(?:[.,]\d+)?\s*°\s*[cf]\b""")
             return sources.any { source ->
-                host(source) == "api.open-meteo.com" &&
-                    CurrentTemperature.matchesTitle(city, text(source, "title")) &&
-                    !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.missingTemperature(query, text(source, "snippet"))
+                val snippet = text(source, "snippet")
+                if (host(source) == "api.open-meteo.com") {
+                    CurrentTemperature.matchesTitle(city, text(source, "title")) && degrees.containsMatchIn(snippet)
+                } else {
+                    // A public weather bulletin can end discovery but never manufactures
+                    // a direct structured observation from a search snippet.
+                    matches(host(source), preferredDomains(query)) &&
+                        cityName.containsMatchIn(snippet) &&
+                        current.containsMatchIn(snippet) &&
+                        degrees.containsMatchIn(snippet) &&
+                        !outdated.containsMatchIn(snippet)
+                }
             }
         }
         val normalized = query.lowercase(Locale.ROOT)

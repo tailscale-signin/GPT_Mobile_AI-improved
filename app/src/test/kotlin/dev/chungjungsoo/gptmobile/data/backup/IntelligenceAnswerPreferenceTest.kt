@@ -28,7 +28,8 @@ class IntelligenceAnswerPreferenceTest {
             effort.budget.generation(131_072, 65_536, 512, concise = detail == ResponseDetail.CONCISE, detailed = detail == ResponseDetail.DETAILED)
         }
         budgets.zipWithNext().forEach { (left, right) ->
-            assertTrue("Context should grow with effort", left.first < right.first)
+            assertEquals(131_072, left.first)
+            assertEquals(131_072, right.first)
             assertTrue("Visible answer capacity should grow with effort", left.second < right.second)
         }
         assertEquals(null, ResponseDetail.forEffort(null))

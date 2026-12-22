@@ -216,7 +216,7 @@ class AdaptiveWebSearchTest {
 
     @Test fun simultaneousAttemptsAcrossAllLevelsObeyTheRunCeilings() = runBlocking {
         // Physical ceilings include the bounded fallback after an unreadable source.
-        val limits = listOf(2 to 2, 3 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
+        val limits = listOf(3 to 2, 3 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
         assertEquals(limits.size, IntelligenceEffort.entries.size)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
@@ -287,7 +287,11 @@ class AdaptiveWebSearchTest {
             assertTrue(lower.context <= higher.context)
             assertTrue(lower.parallelism <= higher.parallelism)
         }
-        val task = "Is Orion Example dead?"
+        val task = "Compare scientific evidence about ceramic turbine manufacturing and explain the history"
+        for (effort in IntelligenceEffort.entries) {
+            val focused = SearchEvidenceContract.resolve("Is Orion Example dead?", AdaptiveWebSearch.forEffort(effort), emptyList())
+            assertTrue(focused.discoveryDirections.isEmpty())
+        }
         fun directions(effort: IntelligenceEffort) =
             SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList()).discoveryDirections.size
         assertEquals(0, directions(IntelligenceEffort.FAST))
@@ -298,10 +302,11 @@ class AdaptiveWebSearchTest {
 
     @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
         val levels = IntelligenceEffort.entries
-        assertEquals(listOf(8, 12, 20, 40, 100), levels.map { it.budget.results })
-        assertEquals(listOf(3, 5, 16, 32, 256), levels.map { it.ordinaryToolCalls })
-        assertEquals(listOf(4096, 8192, 16384, 32768, 65536), levels.map { it.budget.generation(1048576, 0, 64).first })
-        assertEquals(listOf(768, 1536, 4096, 8192, 16384), levels.map { it.budget.generation(1048576, 0, 64).second })
+        assertEquals(listOf(8, 12, 20, 40, 100, 100), levels.map { it.budget.results })
+        assertEquals(listOf(3, 5, 16, 32, 256, 256), levels.map { it.ordinaryToolCalls })
+        assertEquals(listOf(4096, 8192, 16384, 32768, 65536, 65536), levels.map { it.budget.context })
+        assertTrue(levels.all { it.budget.generation(1048576, 0, 64).first == 1048576 })
+        assertEquals(listOf(1024, 2048, 4096, 8192, 16384, 16384), levels.map { it.budget.generation(1048576, 0, 64).second })
         for (level in levels) {
             val budget = level.budget
             assertEquals(2048 to 500, budget.generation(2048, 500, 100, detailed = true))
@@ -380,6 +385,9 @@ class AdaptiveWebSearchTest {
         fun sufficient(query: String, domain: String, snippet: String) = AuthoritativeSearchEvidence.sufficient(query, listOf(source(domain, query, snippet)))
         assertFalse(sufficient("Current weather in Toronto", "weather.gc.ca", "Visit this page for the current weather in Toronto and local alerts."))
         assertTrue(sufficient("Current weather in Toronto", "weather.gc.ca", "The current weather in Toronto is cloudy with a temperature of 4°C."))
+        assertFalse(sufficient("Current weather in Toronto", "weather.gc.ca", "Current weather in Toronto. Tomorrow's forecast is 4°C."))
+        assertFalse(sufficient("Current weather in Toronto", "weather.gc.ca", "The current weather in Ottawa is 4°C."))
+        assertFalse(sufficient("Current weather in Toronto", "example.com", "The current weather in Toronto is 4°C."))
         assertFalse(sufficient("Latest NHL score", "nhl.com", "Explore the latest NHL score and game coverage here."))
         assertTrue(sufficient("Latest NHL score", "nhl.com", "The latest NHL score is 3–2 in the third period of today's game."))
         assertFalse(sufficient("Current iPhone price", "apple.com", "View the current iPhone price and the available storage options."))

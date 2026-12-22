@@ -129,7 +129,7 @@ class SearchEvidenceContractTest {
         val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
         for (effort in IntelligenceEffort.entries) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
-            assertEquals(effort.title, effort in setOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST), contract.acquisitionReady(sources))
+            assertEquals(effort.title, effort == IntelligenceEffort.INSTANT, contract.acquisitionReady(sources))
             assertEquals(effort.title, effort.isProOrUltra, contract.shouldSeekCorroboration(sources))
         }
     }

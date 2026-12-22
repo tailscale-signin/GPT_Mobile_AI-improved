@@ -304,7 +304,8 @@ class AppAssistedSearchTest {
                 AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for Orion", platformType = null)), listOf(resolved), trace, "run", 2200, events::add)
             }
             assertTrue(requireNotNull(packet).contains("no usable source evidence was obtained"))
-            assertTrue(packet.contains("Failure code: DNS_RESOLUTION_FAILED"))
+            assertFalse(packet.contains("DNS_RESOLUTION_FAILED"))
+            assertTrue(packet.contains("could not be reached"))
             assertEquals("DNS_RESOLUTION_FAILED", state.searchFailureCode)
             assertTrue(state.searchFailureFallback)
             assertTrue(events.any { it is ApiState.Notice })

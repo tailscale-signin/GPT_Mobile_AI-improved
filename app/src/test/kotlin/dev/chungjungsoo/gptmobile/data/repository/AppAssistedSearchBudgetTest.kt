@@ -471,7 +471,8 @@ class AppAssistedSearchBudgetTest {
             assertEquals(requireNotNull(state.evidenceReceipt).verificationSearches, verificationCalls.size - before)
             assertEquals(2, calls)
         }
-        assertTrue(verificationCalls.isNotEmpty())
+        // Two retained independent previews need no repeated discovery.
+        assertTrue(verificationCalls.isEmpty())
     }
 
     @Test fun insufficientConcurrentEvidenceDoesNotSatisfyAnotherTurn() = runBlocking {

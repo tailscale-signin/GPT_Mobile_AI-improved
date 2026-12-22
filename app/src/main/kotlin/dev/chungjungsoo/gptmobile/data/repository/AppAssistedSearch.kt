@@ -945,7 +945,7 @@ internal object AppAssistedSearch {
             val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
             return unavailableSearch(result, code, malformed, task, state, call, emit)
         }
-        if (direct.city(task) != null && AuthoritativeSearchEvidence.sufficient(task, usable)) {
+        if (directAnswer != null && direct.city(task) != null && AuthoritativeSearchEvidence.sufficient(task, usable)) {
             return completedEvidence(usable, "CURRENT_TEMPERATURE")?.also {
                 if (state?.preparedSources?.isNotEmpty() == true) state.directAnswer = directAnswer
             }
@@ -1505,7 +1505,12 @@ internal object AppAssistedSearch {
         state?.recoveryDecision = decision
         if (fallbackAllowed) {
             val outcome = when {
+                searchAllowance -> "The search allowance was reached before more sources could be checked."
+                dns -> "The search service could not be reached."
+                timeout -> "The search reached its time limit."
+                malformed -> "The search results could not be read."
                 !result.dispatched -> "No search was sent."
+                !result.isError && !resultBudget -> "The search completed without matching usable sources."
                 budgetOnly -> "The search ran, but its results could not be delivered."
                 else -> "The search could not provide usable sources."
             }

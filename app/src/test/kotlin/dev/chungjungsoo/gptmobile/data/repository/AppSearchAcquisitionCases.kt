@@ -241,9 +241,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             val result = withContext(policy) {
                 MultiEngineSearchTool(engines).execute("fallback-$effort", buildJsonObject { put("query", "Is Orion Example dead?") })
             }
-            assertEquals(if (effort.isProOrUltra) listOf(1, 2, 3) else listOf(1, 2), attempts)
+            assertEquals(listOf(1, 2, 3), attempts)
             assertEquals(attempts.size, policy.usedSearches)
-            if (effort.isProOrUltra) assertFalse(result.isError)
+            assertFalse(result.isError)
             assertEquals(minOf(4, policy.dispatches), policy.receipt().effectiveEngineLimit)
         }
     }
@@ -1279,8 +1279,10 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
         packets.forEach { assertTrue(it.contains("Search the web for project evidence")) }
         assertTrue(packets[0].contains("time limit"))
-        assertTrue(packets[1].contains("Failure code: NO_RESULTS"))
-        assertTrue(packets[2].contains("Failure code: OUTPUT_PROTOCOL_INVALID"))
+        assertTrue(packets[1].contains("without matching usable sources"))
+        assertFalse(packets[1].contains("NO_RESULTS"))
+        assertTrue(packets[2].contains("results could not be read"))
+        assertFalse(packets[2].contains("OUTPUT_PROTOCOL_INVALID"))
     }
 
     suspend fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() {
@@ -1323,7 +1325,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             8_000,
             { events += it }
         )
-        assertTrue(evidence.orEmpty().contains("SEARCH_EFFORT_EXHAUSTED"))
+        assertFalse(evidence.orEmpty().contains("SEARCH_EFFORT_EXHAUSTED"))
         assertTrue(evidence.orEmpty().contains("search allowance"))
         assertTrue(events.none { it is ApiState.Error })
     }
@@ -1361,7 +1363,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 assertEquals(JsonPrimitive(true), failure.failureDetails?.get("requires_reconciliation"))
                 assertEquals(JsonPrimitive(false), failure.failureDetails?.get("automatic_retry"))
             } else {
-                assertTrue(evidence.orEmpty().contains("TIMEOUT"))
+                assertTrue(evidence.orEmpty().contains("time limit"))
+                assertFalse(evidence.orEmpty().contains("TIMEOUT"))
                 assertTrue(events.none { it is ApiState.Error })
             }
         }
@@ -1461,7 +1464,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             { events += it }
         )
         assertTrue(evidence.orEmpty().contains("completed without matching usable sources"))
-        assertTrue(evidence.orEmpty().contains("Failure code: NO_RESULTS"))
+        assertFalse(evidence.orEmpty().contains("NO_RESULTS"))
         assertTrue(events.none { it is ApiState.Error })
         assertEquals(1, events.filterIsInstance<ApiState.Notice>().size)
     }
@@ -1621,8 +1624,13 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(null, evidence)
             assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
-            if (duringVerification) assertEquals(1, verificationSearches) else assertTrue(verificationSearches >= 1)
-            assertEquals(if (duringVerification) 0 else 1, reads)
+            assertEquals(if (duringVerification) 1 else 0, verificationSearches)
+            if (duringVerification) {
+                assertEquals(0, reads)
+            } else {
+                // The two independent readers may already have entered the same wave.
+                assertTrue(reads in 1..2)
+            }
             assertTrue(state.preparedEvidence.contains("https://apnews.com/retained"))
             val nextPolicy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
             val nextState = AppSearchContext()
@@ -1651,7 +1659,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             buildJsonObject {
                 put("url", "https://$host/orion")
                 put("title", "Orion Example has died")
-                put("passage", "Orion Example has died at age 71, according to his family.")
+                put("passage", if (host == "apnews.com") "Orion Example has died at age 71, according to his family." else "Orion Example died yesterday, his publicist confirmed independently.")
                 put("publishedDate", "2026-12-14T12:00:00Z")
                 put("date_source", "publisher_metadata")
             }
@@ -1691,8 +1699,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
             }
         }
-        // One cold fetch, then two low-gain PRO directions. Instant reused the evidence.
-        assertEquals(3, dispatches)
+        // Retain the two existing reports. PRO still records missing page evidence.
+        assertEquals(1, dispatches)
     }
 
     suspend fun parallelSearchUsesUnspentSlotsForOtherApprovedEnginesBeforeRetry() {
@@ -1913,7 +1921,10 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 cache
             )
         }
-        assertTrue(seen.size >= 3)
+        // The second query secured an independent publisher. No background
+        // discovery is needed for this single status question.
+        assertEquals(2, seen.size)
+        assertTrue(seen.last()["query"].toString().contains("independent report"))
         assertEquals(seen.size, seen.distinct().size)
         assertEquals(2, reads.size)
         assertEquals(seen.size - 1, state.evidenceReceipt?.verificationSearches)

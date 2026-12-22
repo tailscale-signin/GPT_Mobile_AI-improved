@@ -147,7 +147,7 @@ class IntelligenceSearchReplayTest {
         assertEquals(0, rejected.cacheHits)
     }
 
-    @Test fun retainedEvidenceSurvivesCooldownAcrossAllFiveLevels() = runBlocking {
+    @Test fun retainedEvidenceSurvivesCooldownAcrossEveryLevel() = runBlocking {
         var dispatches = 0
         val engine = object : AgentTool {
             override val coordinatesChildWork = true
@@ -174,6 +174,7 @@ class IntelligenceSearchReplayTest {
             IntelligenceEffort.BALANCED,
             IntelligenceEffort.DEEP,
             IntelligenceEffort.PRO,
+            IntelligenceEffort.ULTRA,
             IntelligenceEffort.INSTANT,
             IntelligenceEffort.DEEP,
             IntelligenceEffort.PRO
@@ -198,7 +199,9 @@ class IntelligenceSearchReplayTest {
             assertTrue(events.none { it is ApiState.Error })
             if (index > 0) assertEquals(1, policy.cacheHits)
         }
-        assertEquals(1 + levels.count { it == IntelligenceEffort.PRO }, dispatches)
+        // Independent previews already exist. Missing page access stays a gap,
+        // and another identical search cannot turn previews into page reads.
+        assertEquals(1, dispatches)
     }
 
     @Test fun generalEvidenceIsReusedButRevokedAuthorityCannotReuseIt() = runBlocking {

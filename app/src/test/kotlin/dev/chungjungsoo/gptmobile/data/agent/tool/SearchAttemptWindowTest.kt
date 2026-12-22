@@ -10,8 +10,9 @@ class SearchAttemptWindowTest {
         assertEquals(6000L, SearchAttemptWindow.millis(6000, 8000, false, false, null))
     }
 
-    @Test fun coldInstantLeavesHalfForFailoverWithoutPenalizingTheLastRoute() {
-        assertEquals(1400L, SearchAttemptWindow.millis(2800, 8000, true, true, null))
+    @Test fun coldInstantAccommodatesHandshakeAndPreservesFailover() {
+        assertEquals(2000L, SearchAttemptWindow.millis(2800, 8000, true, true, null))
+        assertEquals(700L, SearchAttemptWindow.millis(1400, 8000, true, true, null))
         assertEquals(1400L, SearchAttemptWindow.millis(1400, 8000, false, true, null))
     }
 

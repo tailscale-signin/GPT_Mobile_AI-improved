@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "86de6331f3eba40aaea454549e13df410afaf2dfd9ef4df66e7d60e26ed3ec1e",
+  "source_digest": "137f319a348e1d9b1e78568235f48e4ddf3bff5a90ec8156dd7209eb5164b352",
   "file_count": 4325,
-  "indexed_line_count": 772958,
+  "indexed_line_count": 772980,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -76,7 +76,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 138,
-      "indexed_line_count": 33771
+      "indexed_line_count": 33788
     },
     {
       "id": "mcp_plugins",
@@ -142,7 +142,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 118,
-      "indexed_line_count": 18263
+      "indexed_line_count": 18268
     },
     {
       "id": "diagnostics_and_export",
@@ -3507,8 +3507,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "d0073153cb9324bb449ac86609aa8e0be128d114fe1a0e47d28372aa13b90c31",
-      "indexed_lines": 601
+      "sha256": "37b4463b0ce4e72297d6d240676c3c21e345bf18a42708170d842e2e9cdc153e",
+      "indexed_lines": 614
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
@@ -4431,8 +4431,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchAttemptWindow.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "86b73594a0ce72eae6011fdd10fa8e5f8da7f19916d4b43388676a4f97a0f6ec",
-      "indexed_lines": 19
+      "sha256": "21de7e4032913d1c5c84b2cc712b7c7039294f98cd045ed05d92ade601c3aa5c",
+      "indexed_lines": 23
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCandidate.kt",
@@ -4452,7 +4452,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "f2161b08b92942f643ed5856490f60a275842d987454c93f95e7060046034427",
+      "sha256": "eeba88af56fc45f55f96562a580918abb1f40f83a8beac92eb20976c19de6376",
       "indexed_lines": 304
     },
     {
@@ -16107,8 +16107,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "bc4468cb167e4ca76f6ac624c43bd9ecbf79ffe7c1109b2250935683e0a1bec6",
-      "indexed_lines": 1959
+      "sha256": "4ebd0f0f3bc634db98c594866177b33eef120b4c16aa87bc57d3a54b5116ca23",
+      "indexed_lines": 1964
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",

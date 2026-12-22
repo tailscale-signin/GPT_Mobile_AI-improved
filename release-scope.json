@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Add Play-managed deferred plugin removal with shared dependency retention and transient Gateway and GitHub page recovery. Android and device qualification remain pending.",
     "Include the exact Modular Lite staging, installer and streaming coroutine repair paths, plus lossless bounded JVM index transport. Modular device qualification and publication remain pending.",
     "Include the eleven ULTRA and reading comfort source and test paths in scoped validation. Device qualification remains pending.",
     "Include the privacy badge, issue report route and automatic reporting policy regression in the scoped review.",
@@ -779,6 +780,10 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginDelivery.kt",
+    "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginInstaller.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/RuntimePluginRemovalTest.kt",
+    "docs/architecture/play-feature-delivery.md",
     "scripts/changed_behavior_coverage.py",
     "scripts/tests/test_changed_behavior_coverage.py",
     ".github/workflows/modular-lite.yml",

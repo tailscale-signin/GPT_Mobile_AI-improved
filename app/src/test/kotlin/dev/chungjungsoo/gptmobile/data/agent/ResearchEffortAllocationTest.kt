@@ -84,6 +84,6 @@ class ResearchEffortAllocationTest {
             assertEquals(configured, legacy.readerConcurrency)
             assertNull(legacy.gapAnalysisCalls)
         }
-        assertEquals(listOf(0, 1, 2, 4, 8), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
+        assertEquals(listOf(0, 1, 2, 4, 8, 8), IntelligenceEffort.entries.map { ResearchEffortAllocation.forEffort(it, 6).gapAnalysisCalls })
     }
 }

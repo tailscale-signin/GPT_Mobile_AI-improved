@@ -15,15 +15,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UltraConcurrentSessionTest {
-    @Test fun primaryStreamsWhileAdvisorsRunAndUsesBriefOnNextRound() = runTest {
+    @Test fun completedAdvisorsReachTheFirstPrimaryRoundAndAreReused() = runTest {
         val started = CompletableDeferred<Unit>()
         var advisors = 0
+        var primaryCalls = 0
         var brief = ""
         var readyBrief = ""
+        var usedCharacters = 0
         val primary = session {
-            emit(ProviderEvent.TextDelta("first"))
-            started.await()
-            emit(ProviderEvent.Completed)
+            error("The original primary should not dispatch when a brief is available")
         }
         val wrapped = UltraConcurrentSession(
             primary,
@@ -31,6 +31,7 @@ class UltraConcurrentSessionTest {
             { _, cap ->
                 assertEquals(2_048, cap)
                 if (++advisors == 2) started.complete(Unit)
+                started.await()
                 session {
                     emit(ProviderEvent.TextDelta("check"))
                     emit(ProviderEvent.Completed)
@@ -39,20 +40,49 @@ class UltraConcurrentSessionTest {
             { instruction ->
                 brief = instruction
                 session {
-                    emit(ProviderEvent.TextDelta("next"))
+                    primaryCalls++
+                    emit(ProviderEvent.TextDelta("answer"))
                     emit(ProviderEvent.Completed)
                 }
             },
-            onBriefReady = { readyBrief = it }
+            onBriefReady = { readyBrief = it },
+            onBriefUsed = { usedCharacters = it }
         )
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals(ProviderEvent.Completed, events.last())
         assertTrue(events.first() is ProviderEvent.TextDelta)
-        wrapped.streamRound(emptyList(), emptyList()).collect {}
         assertTrue(brief.contains("APPROACH"))
         assertTrue(brief.contains("CHALLENGE"))
         assertEquals(brief, readyBrief)
+        assertEquals(brief.length, usedCharacters)
+        wrapped.streamRound(emptyList(), emptyList()).collect {}
         assertEquals(2, advisors)
+        assertEquals(2, primaryCalls)
+    }
+
+    @Test fun slowAdvisorsDoNotPreventPrimaryAndCompletedSiblingIsRetained() = runTest {
+        var brief = ""
+        val wrapped = UltraConcurrentSession(
+            session { error("A completed sibling should supply a brief") },
+            "question",
+            { role, _ ->
+                if (role == UltraAdvisoryTeam.Role.CHALLENGE) awaitCancellation()
+                session {
+                    emit(ProviderEvent.TextDelta("useful approach"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            { instruction ->
+                brief = instruction
+                session {
+                    emit(ProviderEvent.TextDelta("answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertTrue(brief.contains("APPROACH"))
+        assertFalse(brief.contains("CHALLENGE"))
     }
 
     @Test fun missingTerminalFailsAndSlowAdvisorsDoNotBlock() = runTest {
@@ -65,6 +95,7 @@ class UltraConcurrentSessionTest {
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertTrue(events.last() is ProviderEvent.Failed)
         assertFalse(events.any { it == ProviderEvent.Completed })
+        assertTrue(events.first() is ProviderEvent.TextDelta)
     }
 
     @Test fun urgentMaternityGuidanceIsImmediateAndScoped() {

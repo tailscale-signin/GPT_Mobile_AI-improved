@@ -51,6 +51,19 @@ class GitHubAcceptanceWorkTest {
         }
     }
 
+    @Test fun graphAndReleasePrerequisitesSelectBoundedReadFamilies() {
+        fun blocked(code: String) = JsonObject(row("criterion", producer = "REVISION_AND_TESTS") + ("blocker_code" to JsonPrimitive(code)))
+        for (code in listOf("GRAPH_INDEX_REQUIRED", "GRAPH_INDEX_UNCONFIRMED")) {
+            val step = requireNotNull(GitHubAcceptanceWork.step(blocked(code)))
+            assertEquals(listOf("repository_graph"), step.tools)
+            assertTrue(step.action.contains("status"))
+        }
+        assertEquals(listOf("repository_graph", "github_read"), GitHubAcceptanceWork.step(blocked("GRAPH_INPUT_REQUIRED"))?.tools)
+        assertEquals(listOf("github_release"), GitHubAcceptanceWork.step(blocked("RELEASE_OR_TAG_REQUIRED"))?.tools)
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(blocked("CHECK_SUBSCRIPTION_REQUIRED"))?.tools)
+        assertTrue(GitHubAcceptanceWork.step(blocked("APPROVAL_REQUIRED"))?.tools?.isEmpty() == true)
+    }
+
     private fun row(id: String, state: String = "BLOCKED", producer: String = "VALIDATION_JOBS") = buildJsonObject {
         put("id", id)
         put("state", state)

@@ -38,3 +38,22 @@ was being regenerated and on a shallow clone, producing one inventory race
 failure and four missing historical-object errors. Full history was subsequently
 fetched. Android device, live provider and installed-build qualification remain
 separate from host tests. The draft stays open for exact-head CI.
+
+## Follow-up review of the next open cohort
+
+Reviewed PR #2651 at `1f93f69f1cd1ee1cb2a850567d06f36047fc6510`. These reports describe older installed revisions. Closure records the action taken on the draft and the remaining qualification limits. It does not establish that the original run or an external service succeeded.
+
+| Issues | Action and remaining evidence |
+| --- | --- |
+| #4155, #4144, #4133, #4148 | Review the retained acceptance ledger and exact-revision reads in [GitHub recovery](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt), [status recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/bc12fbda) and [contract binding](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/317bbe33). Add explicit graph, release and check prerequisite planning and regression cases. Missing fixture authorization, selectors and untested capabilities remain blocked until observed. |
+| #4154 | Review [reconciliation evidence](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt) and [execution recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/6e831e0c). Preserve unknown outcomes and reconcile before repeating a write. |
+| #4153, #4131 | Review [answer validation](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt) and [bounded correction](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/1a3ed726). Preserve the owned draft when replacement is rejected and report unmet checks. The historical owner transition needs a device trace to reproduce. |
+| #4150, #4141, #4146, #4143, #4142 | Review [URL failure receipts](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt) and [reader recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/6dd14732). Separate access/payment denial, DNS and timeout failures, retain evidence and use independent authorized sources. The generic APP_ERROR lacks an unredacted cause. |
+| #4147 | Review [Gateway capability recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/50c2bfc3) and the [wait checkpoint](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityWait.kt). Resume only a bound, never-dispatched request after fresh capability verification. Gateway availability requires a live check. |
+| #4138, #4130, #4129 | Review [context and provider recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/70a5510f), [request budgeting](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/a3f7bd23) and [output-limit continuation](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/3780bd31). Retain partial output and actual route limits. Provider HTTP errors without detail remain unclassified. |
+| #4137, #4135, #4136 | Review [fresh evidence recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/21ce982a) and [GitHub contract binding](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/317bbe33). Require matching current observations and preserve the original task scope. |
+| #4134 | Review [argument validation](../../app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt) and [bounded argument repair](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/6e831e0c). Reject invalid arguments before dispatch and retain the schema reason. |
+| #4132 | Review [PR qualification recovery](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/commit/50c2bfc3). Refresh moved heads within the read budget and keep pinned evidence immutable. |
+| #4152, #4151, #4149, #4145, #4140, #4139, #4136 | Review the constituent reported families using the paths above. Batch evidence may omit causal details, so no individual root cause or successful external recovery is inferred. |
+
+Focused regression coverage for the new planner cases is in `GitHubAcceptanceWorkTest`. Hosted Android and device qualification remain required.

@@ -231,6 +231,14 @@ internal object GitHubAcceptanceWork {
                 return Step("Read the pull request inventory and select the matching observed PR.", listOf("github_pr"))
             GitHubCriterionBlocker.ISSUE_ID_REQUIRED ->
                 return Step("Read the issue inventory and select the matching observed issue.", listOf("github_issue"))
+            GitHubCriterionBlocker.GRAPH_INDEX_REQUIRED, GitHubCriterionBlocker.GRAPH_INDEX_UNCONFIRMED ->
+                return Step("Read graph status at the selected revision before using indexed selectors. Prepare an index only if the scoped operation is authorized.", listOf("repository_graph"))
+            GitHubCriterionBlocker.GRAPH_INPUT_REQUIRED ->
+                return Step("Observe the exact indexed selector or source path at the selected revision before querying graph relationships.", listOf("repository_graph", "github_read"))
+            GitHubCriterionBlocker.RELEASE_OR_TAG_REQUIRED ->
+                return Step("Read the release or tag inventory and select the observed target.", listOf("github_release"))
+            GitHubCriterionBlocker.CHECK_SUBSCRIPTION_REQUIRED ->
+                return Step("Read checks at the verified target before requesting any subscription.", listOf("github_ci"))
             GitHubCriterionBlocker.OPERATION_IDENTITY_REQUIRED ->
                 return Step("Resolve the exact operation from the authorized catalog before dispatch.")
             GitHubCriterionBlocker.CONTINUATION_REQUIRED ->

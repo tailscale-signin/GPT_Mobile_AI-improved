@@ -11319,15 +11319,18 @@ class ChatRepositoryImpl(
                             put("estimatedInputSubtotal", estimates.sumOf { it.inputTokens.toLong() })
                             put("estimatedOutputSubtotal", estimates.sumOf { it.outputTokens.toLong() })
                             put("estimatedUsageIncludedInMeasuredTotal", false)
-                            put("advisors", kotlinx.serialization.json.JsonArray(
-                                records.distinctBy { it.id }.filter { it.kind.startsWith("ultra-advisor-") }.map { advisor ->
-                                    buildJsonObject {
-                                        put("id", advisor.id)
-                                        put("role", advisor.kind)
-                                        put("outcome", advisor.status.toString())
+                            put(
+                                "advisors",
+                                kotlinx.serialization.json.JsonArray(
+                                    records.distinctBy { it.id }.filter { it.kind.startsWith("ultra-advisor-") }.map { advisor ->
+                                        buildJsonObject {
+                                            put("id", advisor.id)
+                                            put("role", advisor.kind)
+                                            put("outcome", advisor.status.toString())
+                                        }
                                     }
-                                }
-                            ))
+                                )
+                            )
                             put("invocationCount", records.map { it.id }.distinct().size)
                             put("source", "observed invocation ledger; estimated/reserved tokens excluded")
                             put("rawRunTotalsMayBeLegacy", true)

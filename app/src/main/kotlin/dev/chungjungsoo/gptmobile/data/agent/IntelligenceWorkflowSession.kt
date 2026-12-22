@@ -174,8 +174,10 @@ internal class IntelligenceWorkflowSession(
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
-            val focusedReview = !passthrough && stages.isEmpty() &&
-                IntelligenceExecutionPolicy.atomicLookup(task) && evidenceGaps().isEmpty() &&
+            val focusedReview = !passthrough &&
+                stages.isEmpty() &&
+                IntelligenceExecutionPolicy.atomicLookup(task) &&
+                evidenceGaps().isEmpty() &&
                 evidence().contains("Page excerpt: ")
             var toolRound = false
             var completed = false
@@ -838,8 +840,10 @@ internal class IntelligenceWorkflowSession(
             return null
         }
         val remaining = policy.optionalDeadlineMillis - clock()
-        if (role == REVIEW_ROLE && policy.effort == IntelligenceEffort.FAST &&
-            remaining in 1L..1_500L && IntelligenceExecutionPolicy.atomicLookup(task)
+        if (role == REVIEW_ROLE &&
+            policy.effort == IntelligenceEffort.FAST &&
+            remaining in 1L..1_500L &&
+            IntelligenceExecutionPolicy.atomicLookup(task)
         ) {
             reasons += "INSUFFICIENT_REVIEW_TIME"
             return null

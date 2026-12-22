@@ -1123,9 +1123,12 @@ internal object AppAssistedSearch {
             val complete = contract.acquisitionReady(acquired)
             // A focused question need not exhaust the entire search result list.
             // Only stop on distinct extracted evidence, never on previews alone.
-            if (contract.focusedFact && !explicit && complete &&
-                attempts >= initial.reads && publishersRead.size >= 2 &&
-                graph.pageFindings > 0 && graph.conflicts == 0 &&
+            if (contract.focusedFact &&
+                !explicit && complete &&
+                attempts >= initial.reads &&
+                publishersRead.size >= 2 &&
+                graph.pageFindings > 0 &&
+                graph.conflicts == 0 &&
                 !plan.allDatedPagesStale(acquired) &&
                 !AuthoritativeSearchEvidence.conflicts(task, updated) &&
                 pending.none { plan.correction(usable[it]) }

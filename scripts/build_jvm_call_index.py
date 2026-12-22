@@ -246,7 +246,7 @@ def create(repo, class_dirs, asm, requested=None, generation_manifest=None):
         stream.seek(0)
         caller = None
         targets = set()
-        for line in stream:
+        for line in bounded_call_lines(gzip.GzipFile(fileobj=stream)):
             row = line.decode().rstrip('\r\n').split('\t')
             if row[0] == 'M':
                 caller = ids.get(row[1])

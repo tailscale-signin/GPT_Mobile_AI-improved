@@ -26,9 +26,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.chungjungsoo.gptmobile.BuildConfig
-import dev.chungjungsoo.gptmobile.PlayPluginInstaller
 import dev.chungjungsoo.gptmobile.CompanionInstaller
 import dev.chungjungsoo.gptmobile.CompanionUpdates
+import dev.chungjungsoo.gptmobile.PlayPluginInstaller
 import dev.chungjungsoo.gptmobile.PluginDownloads
 import dev.chungjungsoo.gptmobile.PluginInstaller
 import dev.chungjungsoo.gptmobile.PluginStorageReport

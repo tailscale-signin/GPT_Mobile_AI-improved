@@ -50,9 +50,10 @@ internal fun PlayPluginInstaller() {
             when (state.status()) {
                 SplitInstallSessionStatus.REQUIRES_USER_CONFIRMATION -> {
                     val activity = activityFrom(context)
-                    val shown = activity != null && runCatching {
-                        manager.startConfirmationDialogForResult(state, activity, 8142)
-                    }.getOrDefault(false)
+                    val shown = activity != null &&
+                        runCatching {
+                            manager.startConfirmationDialogForResult(state, activity, 8142)
+                        }.getOrDefault(false)
                     if (!shown) {
                         message = "Open Plugin Marketplace to confirm the download."
                         sessionId = null

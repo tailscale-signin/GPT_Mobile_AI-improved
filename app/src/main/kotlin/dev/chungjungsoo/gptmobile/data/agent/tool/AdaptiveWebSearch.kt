@@ -427,7 +427,7 @@ internal object AuthoritativeSearchEvidence {
         if (city != null) {
             return sources.any { source ->
                 host(source) == "api.open-meteo.com" &&
-                    text(source, "title").startsWith("Current temperature in $city,", ignoreCase = true) &&
+                    CurrentTemperature.matchesTitle(city, text(source, "title")) &&
                     !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.missingTemperature(query, text(source, "snippet"))
             }
         }

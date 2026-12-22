@@ -22,6 +22,20 @@ internal object CurrentTemperature {
         }
     }
 
+    fun matchesTitle(city: String, title: String): Boolean {
+        val prefix = "Current temperature in "
+        if (!title.startsWith(prefix, ignoreCase = true)) return false
+        val actual = title.drop(prefix.length).split(',').map { it.trim() }
+        val requested = city.split(',').map { it.trim() }
+        if (actual.size !in 1..3 || !requested.first().equals(actual.first(), true)) return false
+        return when (requested.size) {
+            1 -> true
+            2 -> actual.drop(1).any { it.equals(requested[1], true) }
+            3 -> actual.size == 3 && requested.indices.all { requested[it].equals(actual[it], true) }
+            else -> false
+        }
+    }
+
     suspend fun read(city: String, nowSeconds: Long, fetch: suspend (String) -> JsonObject?): JsonObject? {
         val parts = city.split(',').map { it.trim() }
         val name = parts.first()

@@ -68,6 +68,17 @@ class DirectFactRouteTest {
     }
 
     @Test
+    fun evidenceTitleMatchesWholeLocationComponents() {
+        val title = "Current temperature in London, Ontario, Canada"
+        for (place in listOf("London", "London,Ontario", "London, Canada", "London, Ontario, Canada")) {
+            assertTrue(place, CurrentTemperature.matchesTitle(place, title))
+        }
+        for (place in listOf("Lon", "London, UK", "London, Canada, Ontario", "London, Ontario, France")) {
+            assertFalse(place, CurrentTemperature.matchesTitle(place, title))
+        }
+    }
+
+    @Test
     fun qualifiedCityRequiresMatchingRegionBeforeForecast() = runBlocking {
         val city = requireNotNull(DirectFactRoute.city("Temperature in London, Ontario, Canada today?"))
         assertEquals("London, Ontario, Canada", city)

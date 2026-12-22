@@ -6,6 +6,12 @@
    </configuration>
    <components>
 
+      <component group="com.android.dynamic-feature" name="com.android.dynamic-feature.gradle.plugin" version="9.4.1">
+         <artifact name="com.android.dynamic-feature.gradle.plugin-9.4.1.pom">
+            <sha256 value="1160026b3fc4b8f5a865cc0a14be5709b93172ea56706c0b99fae0fc302a6f2b" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+
       <component group="org.bitbucket.b_c" name="jose4j" version="0.9.6">
          <artifact name="jose4j-0.9.6.jar">
             <sha256 value="7314af50cde9c99e8eaf43eee617a23edcc6bb43036221064355094999d837ef" origin="Matching Maven Central and Google Central mirror bytes"/>

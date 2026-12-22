@@ -20,6 +20,99 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentCapacityReplanTest {
+    @Test fun preloadedSearchRequiresNoToolReplayToResumeAnUnsentAnswer() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            val owner = "preloaded-${effort.name}"
+            val checkpoint = ToolBatchCheckpoint(null, owner)
+            var rounds = 0
+            val session = object : AgentProviderSession {
+                override val supportsAnswerOnlySynthesis = true
+                override val hasPreparedSearchEvidence = true
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertTrue(tools.isEmpty() && exchanges.isEmpty())
+                    when (++rounds) {
+                        1 -> emit(ProviderEvent.Failed("Network unavailable", errorCode = "NETWORK_DISCONNECTED", failureDetails = SettledReadRecoveryTest.receipt))
+                        2 -> {
+                            assertTrue(kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null)
+                            emit(ProviderEvent.TextDelta("Toronto is 8 °C."))
+                            emit(ProviderEvent.Completed)
+                        }
+                        else -> error("The preloaded answer must not restart")
+                    }
+                }
+            }
+            val events = kotlinx.coroutines.withContext(AcceptedIntelligenceEffortScope(effort)) {
+                AgentRunner(limits, checkpoint, loopAllowanceOwner = owner).run(session, emptyList()).toList()
+            }
+            assertEquals(2, rounds)
+            assertEquals(ProviderEvent.Completed, events.providerEvents().last())
+        }
+    }
+
+    @Test fun everyEffortResumesOneUnsentAnswerWithoutRepeatingTheRead() = runBlocking {
+        for (effort in IntelligenceEffort.entries) {
+            for (scenario in listOf("success", "offline", "secondFailure", "unknownAcceptance", "alreadySpent")) {
+                val owner = "ordinary-${effort.name}-$scenario"
+                val checkpoint = ToolBatchCheckpoint(null, owner)
+                var calls = 0
+                var rounds = 0
+                var waits = 0
+                val source = object : AgentTool {
+                    override val definition = AgentToolDefinition("lookup", "Read a source", buildJsonObject {}, setOf(AgentToolCapability.WEB_SEARCH))
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        calls++
+                        return AgentToolResult(callId, ToolResultContent.Text("Toronto is 8 °C."), false)
+                    }
+                }
+                val details = SettledReadRecoveryTest.receipt
+                val interrupted = ProviderEvent.Failed(
+                    "Connection unavailable",
+                    errorCode = "NETWORK_DISCONNECTED",
+                    failureDetails = if (scenario == "unknownAcceptance") JsonObject(details + ("remote_acceptance" to JsonPrimitive("UNKNOWN"))) else details
+                )
+                val provider = object : AgentProviderSession {
+                    override val supportsAnswerOnlySynthesis = true
+                    override suspend fun awaitRecoveryReady(maxWaitMillis: Long): Boolean {
+                        assertTrue(maxWaitMillis in 1..5000L)
+                        waits++
+                        return scenario != "offline"
+                    }
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        when (++rounds) {
+                            1 -> {
+                                emit(ProviderEvent.ToolCall("temperature", "lookup", buildJsonObject {}))
+                                emit(ProviderEvent.Completed)
+                            }
+                            2 -> {
+                                if (scenario == "alreadySpent") assertTrue(checkpoint.tryReserveAnswerSynthesis(owner))
+                                emit(interrupted)
+                            }
+                            3 -> {
+                                assertTrue(tools.isEmpty())
+                                assertTrue(kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null)
+                                assertEquals("Toronto is 8 °C.", (exchanges.single().results.single().content as ToolResultContent.Text).text)
+                                if (scenario == "secondFailure") {
+                                    emit(interrupted)
+                                } else {
+                                    emit(ProviderEvent.TextDelta("Toronto is 8 °C."))
+                                    emit(ProviderEvent.Completed)
+                                }
+                            }
+                            else -> error("Unbounded recovery")
+                        }
+                    }
+                }
+                val events = kotlinx.coroutines.withContext(AcceptedIntelligenceEffortScope(effort)) {
+                    AgentRunner(limits, checkpoint, loopAllowanceOwner = owner).run(provider, listOf(source)).toList()
+                }
+                assertEquals(owner, 1, calls)
+                assertEquals(owner, if (scenario in setOf("unknownAcceptance", "alreadySpent")) 0 else 1, waits)
+                assertEquals(owner, if (scenario in setOf("success", "secondFailure")) 3 else 2, rounds)
+                assertEquals(owner, scenario == "success", events.providerEvents().last() == ProviderEvent.Completed)
+            }
+        }
+    }
+
     @Test
     fun unsentCapacityCanReplanSettledEvidenceWithoutChangingItsCallOrRepeatingWork() = runBlocking {
         for (code in listOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) {

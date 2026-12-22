@@ -215,6 +215,16 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.provider.ProviderSessionDispatcherTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.SettledReadRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentCapacityReplanTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.DirectFactRouteTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.AdaptiveIntelligenceControllerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeamTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.delegation.UltraWorkspaceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.delegation.UltraToolSessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchAttemptWindowTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest.temperatureSurvivesGeneralSearchCooldownAtEveryEffort' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchToolTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyHistoryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinderTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.assist.AssistCoordinatorTest' \

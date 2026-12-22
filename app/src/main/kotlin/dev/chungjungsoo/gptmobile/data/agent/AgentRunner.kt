@@ -1098,6 +1098,48 @@ class AgentRunner(
         initialTools: Map<String, AgentTool>
     ): FailedLoopRoundRecovery? = with(state) {
         val admission = round.failureDetails
+        // Share the durable synthesis reservation with empty-answer and capacity
+        // recovery. A failed continuation cannot reopen the tool catalog.
+        if (!round.textEmitted &&
+            !round.applicationReportEmitted &&
+            round.calls.isEmpty() &&
+            round.providerLimit == null &&
+            round.progressDeadline == null &&
+            round.taskOutcome in setOf(null, "PARTIAL") &&
+            round.errorCode !in ToolFailureMetadata.authorityInvalidationCodes &&
+            !GatewayOutcomeRecovery.requiresReconciliation(round.failure.orEmpty(), round.errorCode) &&
+            !retainedUnknownOutcome &&
+            unknownOutcomes.isEmpty() &&
+            !recoveryState.roundRecoveryAttempted &&
+            SettledReadRecovery.eligible(admission) &&
+            reserveCapacitySynthesis(session, state, exchanges, initialTools)
+        ) {
+            recoveryState.roundRecoveryAttempted = true
+            val wait = minOf(5_000L, remainingTaskMillis?.invoke() ?: Long.MAX_VALUE)
+            val ready = wait > 0 && kotlinx.coroutines.withTimeoutOrNull(wait) { session.awaitRecoveryReady(wait) } == true
+            if (!ready || (remainingTaskMillis?.invoke() ?: Long.MAX_VALUE) <= 0L) {
+                deliverTerminalFailure(
+                    session,
+                    ProviderEvent.Failed(
+                        round.failure.orEmpty(),
+                        errorCode = round.errorCode,
+                        taskOutcome = "PARTIAL",
+                        failureDetails = JsonObject(requireNotNull(admission) + ("resume_required" to JsonPrimitive(true))),
+                        invocationId = round.invocationId
+                    ),
+                    true,
+                    false
+                )
+                return@with null
+            }
+            exposedDefinitions = emptyList()
+            executableToolByName = emptyMap()
+            answerOnlySynthesis = true
+            emptyAnswerRecoveryAttempted = true
+            finalResponseRequested = true
+            emit(AgentRunEvent.Notice("Finishing from saved sources.", persistent = false))
+            return@with FailedLoopRoundRecovery(admittedReplayLimit, capacityReplans)
+        }
         // Only progressively smaller, safe requests may spend this allowance.
         val replanLimit = when (kotlinx.coroutines.currentCoroutineContext()[AcceptedIntelligenceEffortScope]?.effort) {
             IntelligenceEffort.DEEP -> 3
@@ -1186,6 +1228,7 @@ class AgentRunner(
         ) {
             return@with false
         }
+        if (exchanges.isEmpty() && session.hasPreparedSearchEvidence && !resumeToolBudget) return@with reserveAnswerSynthesis(session)
         val reads = (initialTools + executableToolByName).values.map { it.definition }.filter {
             AgentToolCapability.WEB_SEARCH in it.capabilities || AgentToolCapability.PAGE_READER in it.capabilities
         }.mapTo(hashSetOf()) { it.name }
@@ -2216,10 +2259,21 @@ class AgentRunner(
                 !session.hasPreparedSearchEvidence &&
                 !recoveryState.roundRecoveryAttempted &&
                 !recoveryState.protocolRecoveryAttempted
+            val preparedReply = exchanges.isEmpty() &&
+                session.hasPreparedSearchEvidence &&
+                round.cleanAnswerStop &&
+                round.evidenceCorrectionEligible &&
+                !limits.githubTask &&
+                !limits.githubMode &&
+                !limits.researchAcquisition &&
+                !verificationOnlyRequested &&
+                !resumeToolBudget &&
+                !recoveryState.roundRecoveryAttempted &&
+                !recoveryState.protocolRecoveryAttempted
             if (recoveryEligible &&
                 !emptyAnswerRecoveryAttempted &&
                 !finalResponseRequested &&
-                (directReply || exchanges.any { it.results.isNotEmpty() }) &&
+                (directReply || preparedReply || exchanges.any { it.results.isNotEmpty() }) &&
                 reserveAnswerSynthesis(session, directReply)
             ) {
                 val notice = if (directReply) {
@@ -2484,7 +2538,15 @@ class AgentRunner(
                 return RoundRecovery(exposedDefinitions, limits.githubTask, finalize)
             }
         }
-        if (!limits.githubTask && limits.combined?.requested?.singlePass != true && !state.roundRecoveryAttempted && !round.textEmitted && !session.handlesToolsInternally && recoverableRoundFailure(roundFailure, hasToolWork)) {
+        if (!limits.githubTask &&
+            limits.combined?.requested?.singlePass != true &&
+            !state.roundRecoveryAttempted &&
+            !round.textEmitted &&
+            !session.handlesToolsInternally &&
+            round.failureDetails?.get("failure_kind") == null &&
+            round.failureDetails?.get("request_replay_allowed") != JsonPrimitive(false) &&
+            recoverableRoundFailure(roundFailure, hasToolWork)
+        ) {
             state.roundRecoveryAttempted = true
             exposedDefinitions = emptyList()
             finalize = true

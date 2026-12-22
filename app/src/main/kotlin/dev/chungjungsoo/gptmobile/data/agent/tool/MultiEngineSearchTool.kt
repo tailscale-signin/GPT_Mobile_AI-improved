@@ -220,7 +220,8 @@ class MultiEngineSearchTool(
     private suspend fun search(callId: String, arguments: JsonObject, previousEngines: Map<Int, Response> = emptyMap(), effort: AdaptiveWebSearch? = null, onInitial: (List<Response>) -> Unit = {}): AgentToolResult = supervisorScope {
         val revision = configurationRevision()
         val temperature = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city((arguments["query"] as? JsonPrimitive)?.content.orEmpty()) != null &&
-            (arguments["includeDomains"] as? JsonArray).isNullOrEmpty() && (arguments["excludeDomains"] as? JsonArray).isNullOrEmpty()
+            (arguments["includeDomains"] as? JsonArray).isNullOrEmpty() &&
+            (arguments["excludeDomains"] as? JsonArray).isNullOrEmpty()
         fun weatherRoute(index: Int) = temperature && selected[index].connectionUid == null && selected[index].searchPreflight != null
         fun routeKey(index: Int) = if (weatherRoute(index)) "temperature|" else ""
         fun emptyKey(index: Int) = routeKey(index) + "$revision|${selected[index].selectionId()}"

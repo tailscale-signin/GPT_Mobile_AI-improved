@@ -359,7 +359,9 @@ class WebSearchTool(
     private suspend fun executeAutoSearch(callId: String, request: WebSearchRequest): AgentToolResult = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(request.query)
-        if (city != null && request.includeDomains.isEmpty() && request.excludeDomains.isEmpty() &&
+        if (city != null &&
+            request.includeDomains.isEmpty() &&
+            request.excludeDomains.isEmpty() &&
             (autoSearchEndpointTemplates == DEFAULT_AUTO_SEARCH_ENDPOINTS || weatherTransportUrl != null)
         ) {
             val source = try {

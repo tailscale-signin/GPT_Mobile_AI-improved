@@ -1,8 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 /** Per-run delivery observation, independent of stream termination and persisted task status. */
-internal class SearchDelivery(val runId: String) :
-    kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class SearchDelivery(val runId: String) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<SearchDelivery>
 
     @Volatile private var missing = false
@@ -23,10 +22,12 @@ internal object DirectFactRoute {
     private val clock = Regex("""(?i)^(?:what(?: is|'s) (?:the )?(?:current )?(?:time|date)(?: today| now)?|what time is it|today's date|current time)\??$""")
     private val reading = Regex("""(?i)(?<!\d)[+−-]?\d{1,3}(?:[.,]\d+)?\s*(?:°|degrees?\b|[cf]\b|celsius\b|fahrenheit\b)""")
 
-    fun city(task: String): String? = if (task.length > 160) null else
-        temperature.matchEntire(task.trim())?.groupValues?.get(1)?.takeIf {
+    fun city(task: String): String? {
+        if (task.length > 160) return null
+        return temperature.matchEntire(task.trim())?.groupValues?.get(1)?.takeIf {
             it.length in 2..64 && it.first().isLetter() && !unsafePlace.containsMatchIn(it)
         }
+    }
 
     fun currency(task: String) = exchange.matches(task.trim())
     fun tool(task: String): String? = when {

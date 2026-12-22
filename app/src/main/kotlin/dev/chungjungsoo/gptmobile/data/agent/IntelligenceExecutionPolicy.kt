@@ -325,7 +325,8 @@ internal class IntelligenceExecutionPolicy private constructor(
 
         private fun complex(task: String, taskKind: IntelligenceTaskKind): Boolean = when (taskKind) {
             IntelligenceTaskKind.CONVERSATION -> false
-            IntelligenceTaskKind.FACT_LOOKUP -> DirectFactRoute.tool(task) == null && AdaptiveIntelligenceController.classify(task).let {
+            IntelligenceTaskKind.FACT_LOOKUP -> DirectFactRoute.tool(task) == null &&
+                AdaptiveIntelligenceController.classify(task).let {
                 it.highRisk ||
                     it.ambiguous ||
                     it.analytical ||

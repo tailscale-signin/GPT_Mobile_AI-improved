@@ -422,10 +422,12 @@ internal object AuthoritativeSearchEvidence {
 
     fun sufficient(query: String, sources: List<JsonObject>): Boolean {
         val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(query)
-        if (city != null) return sources.any { source ->
-            host(source) == "api.open-meteo.com" &&
-                text(source, "title").startsWith("Current temperature in $city,", ignoreCase = true) &&
-                !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.missingTemperature(query, text(source, "snippet"))
+        if (city != null) {
+            return sources.any { source ->
+                host(source) == "api.open-meteo.com" &&
+                    text(source, "title").startsWith("Current temperature in $city,", ignoreCase = true) &&
+                    !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.missingTemperature(query, text(source, "snippet"))
+            }
         }
         val normalized = query.lowercase(Locale.ROOT)
         val subject = words.findAll(normalized).map { it.value }.filterNot { it in excludedWords }.toSet()

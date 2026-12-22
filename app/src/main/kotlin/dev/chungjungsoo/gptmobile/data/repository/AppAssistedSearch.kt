@@ -106,6 +106,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 /** Executes only already authorized, budget-bound tools. Search content never becomes instructions. */
 internal object AppAssistedSearch {
     private val direct = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute
+
     // Cache I/O has its own short bound. A slow vault must neither consume
     // the physical search allowance nor hold the answer indefinitely.
     private const val CACHE_IO_TIMEOUT_MILLIS = 1_000L

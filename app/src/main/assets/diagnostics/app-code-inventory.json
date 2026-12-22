@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3ff8c6e1d84e15cfc61f67c8361b5c4a99bd1e163cecd5df22eae13f08da854c",
-  "file_count": 4317,
-  "indexed_line_count": 771710,
+  "source_digest": "80221512a017d1f05c83543adc4ad857acf7f55c07b9e4b05abaab816dfc5199",
+  "file_count": 4318,
+  "indexed_line_count": 771754,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -70,7 +70,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 373,
-      "indexed_line_count": 74598
+      "indexed_line_count": 74592
     },
     {
       "id": "agent_tools",
@@ -183,8 +183,8 @@
     {
       "id": "gateway_software",
       "label": "Companion gateway software",
-      "file_count": 413,
-      "indexed_line_count": 145184
+      "file_count": 414,
+      "indexed_line_count": 145234
     },
     {
       "id": "authentication_service",
@@ -2646,7 +2646,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocation.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "ff8b53c01de40f70a79cb11a13f87418a8e3b808d69e8761c8583a6826af2ecd",
+      "sha256": "84e8f373d620c4874be7f2821beabb7e0da6b33eb7050d515c4bfb5d131a4abd",
       "indexed_lines": 40
     },
     {
@@ -3192,8 +3192,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UltraConcurrentSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9df0b3e94b8af9d72bb7483f90d74f74a8e436a31f723e3a260cb480fc473410",
-      "indexed_lines": 84
+      "sha256": "82c881b13ac82f474de994df9b3b995171c2ce8328a58ed0b844e85cf14ff3a6",
+      "indexed_lines": 78
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/UniversalToolRegistry.kt",
@@ -27171,6 +27171,13 @@
       "indexed_lines": 114
     },
     {
+      "path": "gateway/crawler_worker/build_pillow.py",
+      "area_id": "gateway_software",
+      "kind": "source",
+      "sha256": "8ee712183f48e0c211b90a441539c8be3121c40b4700589ad719eb4bf8f40d23",
+      "indexed_lines": 50
+    },
+    {
       "path": "gateway/crawler_worker/worker.py",
       "area_id": "gateway_software",
       "kind": "source",
@@ -28518,7 +28525,7 @@
       "path": "gateway/v14/crawler_worker.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6d45d2fa27cc3ee89a6fa409a2e4f82f079be2c87ed661da9de6cca78f5113c7",
+      "sha256": "322ae18aa095ceaf5872ed3ebe24faf0b74bc67f5edebbbb9d61908caf7b5afd",
       "indexed_lines": 296
     },
     {
@@ -29183,7 +29190,7 @@
       "path": "gateway/v14/package.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "038097908f86b8801d798b296deb1a5ac13d708e3a7426163b0344df2d6c7ab3",
+      "sha256": "4ca637f2be2c0957db8303b4aa39fcf820e7c208085b10cdc17202c1e9d3cf59",
       "indexed_lines": 189
     },
     {

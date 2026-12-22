@@ -327,13 +327,13 @@ internal class IntelligenceExecutionPolicy private constructor(
             IntelligenceTaskKind.CONVERSATION -> false
             IntelligenceTaskKind.FACT_LOOKUP -> DirectFactRoute.tool(task) == null &&
                 AdaptiveIntelligenceController.classify(task).let {
-                it.highRisk ||
-                    it.ambiguous ||
-                    it.analytical ||
-                    it.explicitDepth ||
-                    it.objectives > 1 &&
-                    !coordinatedFactSubject.matches(task.trim())
-            }
+                    it.highRisk ||
+                        it.ambiguous ||
+                        it.analytical ||
+                        it.explicitDepth ||
+                        it.objectives > 1 &&
+                        !coordinatedFactSubject.matches(task.trim())
+                }
             IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.COMPOSITION -> task.isNotBlank()
             else -> true
         }

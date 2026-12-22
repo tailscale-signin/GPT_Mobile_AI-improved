@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "484727f41ef856fd451a0203d47b99ce6247a08538e44f4eda00808bca25040b",
+  "source_digest": "39744db1cbfcf9d54fcb341d4b43c81c2fe66ec35863d022fa4c2897786f4419",
   "file_count": 4320,
   "indexed_line_count": 771942,
   "line_coverage_available": false,
@@ -2170,7 +2170,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "2ae6a21ccae2f40049eac0d36c2298e8b1cf2f760b81583406a20f9cb3c14770",
+      "sha256": "f29709f0c64e1bf8ab27a4951cb77592e1c8a1369827b446f37dd05ac032373e",
       "indexed_lines": 484
     },
     {

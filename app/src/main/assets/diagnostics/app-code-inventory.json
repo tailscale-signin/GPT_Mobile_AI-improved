@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ccb2a0f461a82555dc6efeb233bf5fb14f99cfc5e447787bd33d4ff775bf5346",
+  "source_digest": "c98e2bd03fa995c5388f1161fe09afa2c427a95edbd045a75f1cad83c7844538",
   "file_count": 4323,
-  "indexed_line_count": 772394,
+  "indexed_line_count": 772406,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -70,7 +70,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 375,
-      "indexed_line_count": 74915
+      "indexed_line_count": 74927
     },
     {
       "id": "agent_tools",
@@ -2345,8 +2345,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "0cf9222a0dcd653fe8ec68ab9fed54a3202e570e1ed092041c0be3f9ac64b851",
-      "indexed_lines": 546
+      "sha256": "00429f066b5a740683e70df55614cb21b46574f9c48c74be26f204810d490282",
+      "indexed_lines": 558
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/PhoneIndexContinuation.kt",

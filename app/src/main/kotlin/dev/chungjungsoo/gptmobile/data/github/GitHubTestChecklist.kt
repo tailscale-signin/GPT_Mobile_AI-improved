@@ -939,7 +939,8 @@ internal object GitHubTestChecklist {
         val revision = if (revisionRead) {
             // A batch can otherwise schedule workspace checks before PR discovery finishes.
             val hasPrListTool = tools.any {
-                it.modelVisible && it.name.githubOperationFamily() == "github_pr" &&
+                it.modelVisible &&
+                    it.name.githubOperationFamily() == "github_pr" &&
                     GitHubSelfTestReads.valid(it, buildJsonObject { put("action", "list") })
             }
             val hasPrListObservation = observations.any {

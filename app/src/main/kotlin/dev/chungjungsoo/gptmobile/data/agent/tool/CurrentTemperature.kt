@@ -23,10 +23,22 @@ internal object CurrentTemperature {
     }
 
     suspend fun read(city: String, nowSeconds: Long, fetch: suspend (String) -> JsonObject?): JsonObject? {
-        val encoded = URLEncoder.encode(city, "UTF-8")
+        val parts = city.split(',').map { it.trim() }
+        val name = parts.first()
+        val encoded = URLEncoder.encode(name, "UTF-8")
         val locations = fetch("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5&language=en")
         val candidates = (locations?.get("results") as? JsonArray)?.filterIsInstance<JsonObject>()
-            ?.filter { it.field("name").equals(city, ignoreCase = true) }.orEmpty()
+            ?.filter { candidate ->
+                val region = candidate.field("admin1")
+                val country = candidate.field("country")
+                candidate.field("name").equals(name, true) &&
+                    when (parts.size) {
+                        1 -> true
+                        2 -> region.equals(parts[1], true) || country.equals(parts[1], true)
+                        3 -> region.equals(parts[1], true) && country.equals(parts[2], true)
+                        else -> false
+                    }
+            }.orEmpty()
         val place = candidates.firstOrNull() ?: return null
         if (candidates.size > 1) {
             val largest = place.field("population")?.toLongOrNull() ?: return null
@@ -41,7 +53,7 @@ internal object CurrentTemperature {
         val time = current.field("time")?.toLongOrNull()?.takeIf { it in (nowSeconds - 3600)..(nowSeconds + 300) } ?: return null
         val degrees = current.field("temperature_2m")?.toDoubleOrNull()?.takeIf { it in -100.0..70.0 } ?: return null
         val label = Regex("""[\p{L}\p{M}.'’ \-]{1,64}""")
-        val location = listOfNotNull(city, place.field("admin1"), place.field("country")).filter { label.matches(it) }.joinToString(", ")
+        val location = listOfNotNull(name, place.field("admin1"), place.field("country")).filter { label.matches(it) }.joinToString(", ")
         return buildJsonObject {
             put("title", "Current temperature in $location")
             put("snippet", "$location · $degrees °C at ${java.time.Instant.ofEpochSecond(time)}. Current model estimate by Open-Meteo.")

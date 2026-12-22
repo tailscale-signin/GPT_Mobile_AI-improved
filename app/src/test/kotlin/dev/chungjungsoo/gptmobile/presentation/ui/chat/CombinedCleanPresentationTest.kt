@@ -62,7 +62,18 @@ class CombinedCleanPresentationTest {
         var excluded: Pair<Int, String>? = null
         var continued = 0
         compose.setContent {
-            MaterialTheme { CombinedFailuresDialog(failures, ProfileColorRegistry.ensure(emptyMap(), listOf("alpha", "beta")), { _, uid -> retry = uid }, { remove = it }, { continued++ }, {}, true, { turn, uid -> excluded = turn to uid }) }
+            MaterialTheme {
+                CombinedFailuresDialog(
+                    failures = failures,
+                    identities = ProfileColorRegistry.ensure(emptyMap(), listOf("alpha", "beta")),
+                    onRetry = { _, uid -> retry = uid },
+                    onRemove = { remove = it },
+                    onContinue = { continued++ },
+                    onDismiss = {},
+                    canContinue = true,
+                    onExclude = { turn, uid -> excluded = turn to uid }
+                )
+            }
         }
         compose.onNodeWithText("2 profiles need attention").assertIsDisplayed()
         compose.onNodeWithContentDescription("Retry Alpha").performClick()
@@ -111,7 +122,7 @@ class CombinedCleanPresentationTest {
         val failure = combinedProfileFailures(1, "Question", listOf(response), mapOf(run.runId to run), mapOf("alpha" to "Alpha"), emptyMap(), mapOf(run.runId to deadline)).single()
         compose.setContent {
             MaterialTheme {
-                CombinedFailuresDialog(listOf(failure), emptyMap(), { _, _ -> error("A pending quota cannot retry yet") }, {}, {}, {}, false)
+                CombinedFailuresDialog(failures = listOf(failure), debugMode = true, identities = emptyMap(), onRetry = { _, _ -> error("A pending quota cannot retry yet") }, onRemove = {}, onContinue = {}, onDismiss = {}, canContinue = false)
             }
         }
         compose.onNodeWithText("Rate limited ·", substring = true).assertIsDisplayed()
@@ -139,7 +150,7 @@ class CombinedCleanPresentationTest {
         assertEquals(true, failure.applicationFailure)
         assertFalse(failure.retryAllowed)
         compose.setContent {
-            MaterialTheme { CombinedFailuresDialog(listOf(failure), emptyMap(), { _, _ -> error("Retry must remain disabled") }, { error("An app data failure cannot remove a profile") }, {}, {}, false) }
+            MaterialTheme { CombinedFailuresDialog(failures = listOf(failure), debugMode = true, identities = emptyMap(), onRetry = { _, _ -> error("Retry must remain disabled") }, onRemove = { error("An app data failure cannot remove a profile") }, onContinue = {}, onDismiss = {}, canContinue = false) }
         }
         compose.onNodeWithText("Saved request unavailable").assertIsDisplayed()
         compose.onNodeWithText("Restore the complete backup or start a new request. Other replies are saved.").assertIsDisplayed()

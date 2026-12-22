@@ -96,6 +96,7 @@ class ResponseActionsInstrumentedTest {
         compose.onNodeWithTag("response_highlight_editor").performClick()
             .performSemanticsAction(SemanticsActions.SetSelection) { it(5, 9, false) }
         compose.onNodeWithText("Highlight").performClick()
+        compose.onNodeWithText("Done").performClick()
         val marked = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
         assertEquals("Word Word", marked.text)
         assertEquals(5, marked.spanStyles.single().start)

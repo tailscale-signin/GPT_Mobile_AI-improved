@@ -40,7 +40,7 @@ internal class SearchDelivery(val runId: String) : kotlin.coroutines.AbstractCor
 
 /** Only self-contained requests can take the shortcut. Never infer a device location. */
 internal object DirectFactRoute {
-    private val temperature = Regex("""(?i)^(?:what(?:['’]s| is) (?:the )?|show (?:me )?(?:the )?)?(?:current |today['’]s )?(?:temp(?:erature)?|weather) (?:in |for )?([\p{L}\p{M}.'’\-]+(?: [\p{L}\p{M}.'’\-]+){0,4}?)(?: today| now| right now)?[?.!]*$""")
+    private val temperature = Regex("""(?i)^(?:what(?:['’]s| is) (?:the )?|show (?:me )?(?:the )?)?(?:current |today['’]s )?(?:temp(?:erature)?|weather) (?:in |for )?([\p{L}\p{M}.'’\-]+(?: [\p{L}\p{M}.'’\-]+){0,4}?(?:, *[\p{L}\p{M}.'’\-]+(?: [\p{L}\p{M}.'’\-]+){0,3}?){0,2})(?: today| now| right now)?[?.!]*$""")
     private val unsafePlace = Regex("""(?i)\b(?:me|my|here|there|home|work|near|location|and|or|with|tomorrow|yesterday|tonight|today|now|forecast|next|last|this|week|weekend|on|at|from|by|for|in|high|low|hourly|daily|celsius|fahrenheit|without|offline|please|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""")
     private val exchange = Regex("""(?i)^(?:convert |how much is )?\d+(?:\.\d+)? ([a-z]{3}) (?:to|in) ([a-z]{3})\??$""")
     private val arithmetic = Regex("""(?i)^(?:what is |calculate )?[\d(). +*/%\-]{1,96}\??$""")
@@ -50,7 +50,7 @@ internal object DirectFactRoute {
     fun city(task: String): String? {
         if (task.length > 160) return null
         return temperature.matchEntire(task.trim())?.groupValues?.get(1)?.takeIf {
-            it.length in 2..64 && it.first().isLetter() && !unsafePlace.containsMatchIn(it)
+            it.length in 2..64 && it.first().isLetter() && it.split(',').all { part -> part.trim().let { name -> name.length >= 2 && name.first().isLetter() && !unsafePlace.containsMatchIn(name) } }
         }
     }
 

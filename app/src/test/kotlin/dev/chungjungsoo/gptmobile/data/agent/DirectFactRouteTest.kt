@@ -68,6 +68,30 @@ class DirectFactRouteTest {
     }
 
     @Test
+    fun qualifiedCityRequiresMatchingRegionBeforeForecast() = runBlocking {
+        val city = requireNotNull(DirectFactRoute.city("Temperature in London, Ontario, Canada today?"))
+        assertEquals("London, Ontario, Canada", city)
+        assertNull(DirectFactRoute.city("temperature in London, near me"))
+        var forecasts = 0
+        suspend fun lookup(input: String) = CurrentTemperature.read(input, 10000) { url ->
+            val body = if ("geocoding-api" in url) {
+                assertTrue("name=London&" in url)
+                """{"results":[{"name":"London","country":"United Kingdom","latitude":51.5,"longitude":0},{"name":"London","admin1":"Ontario","country":"Canada","latitude":42.98,"longitude":-81.25}]}"""
+            } else {
+                forecasts++
+                assertTrue("latitude=42.98&longitude=-81.25" in url)
+                """{"current_units":{"temperature_2m":"°C"},"current":{"temperature_2m":3,"time":9900}}"""
+            }
+            Json.parseToJsonElement(body).jsonObject
+        }
+        assertNull(lookup("London, Quebec, Canada"))
+        assertNull(lookup("London, Ontario, France"))
+        assertTrue(requireNotNull(lookup(city))["title"].toString().contains(city))
+        assertTrue(lookup("London, Canada") != null)
+        assertEquals(2, forecasts)
+    }
+
+    @Test
     fun verifiesFreshnessUnitsAndLocationBeforePublishing() = runBlocking {
         suspend fun sample(timestamp: Long, unit: String, city: String) =
             CurrentTemperature.read("Toronto", 10000) { url ->

@@ -259,10 +259,10 @@ internal object GitHubSemanticSummary {
                         put("source_review_verified", false)
                     }
                 }
-                (data["policy"] as? JsonObject)?.let { policy ->
-                    policy["required_checks_state"]?.let { put("required_checks_state", it) }
+                EffectiveBranchPolicy.from(data)?.let { policy ->
+                    put("required_checks_state", policy.state)
+                    policy.names?.let { put("required_check_count", it.size) }
                 }
-                (data["protection"] as? JsonObject)?.takeIf { it["available"] == JsonPrimitive(false) }?.let { put("required_checks_state", "UNKNOWN") }
                 val prefix = if (data === source) "" else "/data"
                 val family = operation.githubOperationFamily()
                 if (family in setOf("github_issue", "github_pr")) {
@@ -483,7 +483,7 @@ internal object GitHubSemanticSummary {
         if (fits(JsonObject(retained))) return JsonObject(retained)
         // Legacy or malformed summaries cannot consume an unbounded replay. Keep
         // identity and the first useful observation, not an all-or-nothing placeholder.
-        val priority = listOf("schema", "operation", "action", "copilot_task", "copilot_observation", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "hash_scope", "ci_log_observation", "apk_size_failure", "diagnostic_excerpts", "failed_job_step", "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state")
+        val priority = listOf("schema", "operation", "action", "copilot_task", "copilot_observation", "commit_sha", "head_sha", "base_sha", "pr_head_ref", "pr_head_repo", "source_result_sha256", "hash_scope", "ci_log_observation", "apk_size_failure", "diagnostic_excerpts", "failed_job_step", "failure_query_complete", "failed_runs_observed", "workflow_query_status", "search_identity", "search_complete", "path_observations", "paths_observed", "path_preview_complete", "source_read_verified", "source_ranges", "branch_observations", "branch_inventory_complete", "scope", "resource_observations", "source_excerpts", "source_range", "total_deferred_files", "no_progress_attempts", "deferred_files", "search_observations", "check_counts", "required_checks_state", "required_check_count")
         val bounded = linkedMapOf<String, kotlinx.serialization.json.JsonElement>("summary_truncated" to JsonPrimitive(true))
         for (key in priority + retained.keys) {
             if (key in bounded) continue

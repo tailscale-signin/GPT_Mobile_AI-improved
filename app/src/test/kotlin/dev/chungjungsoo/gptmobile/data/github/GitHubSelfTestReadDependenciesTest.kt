@@ -21,7 +21,7 @@ class GitHubSelfTestReadDependenciesTest {
     private val issues = GitHubOperationTool.definition("github_issue").copy(name = "github_issue__selected")
     private val listed = receipt(inspect.name, """{"action":"list"}""", """{"pull_requests":[{"number":2651,"state":"open","head":{"sha":"$oldHead"}}]}""")
 
-    @Test fun restoredMixedInventoriesYieldSixteenIndependentFollowUpsWithoutSkippedLogs() {
+    @Test fun restoredMixedInventoriesRetargetCiWithoutReadingSkippedWorkspaceJobs() {
         val sha = "c".repeat(40)
         val ci = GitHubOperationTool.definition("github_ci").copy(name = "github_ci__selected")
         val releases = GitHubOperationTool.definition("github_release").copy(name = "github_release__selected")
@@ -50,7 +50,7 @@ class GitHubSelfTestReadDependenciesTest {
             "github_issue" to setOf("headers", "context", "comments", "history", "dependencies", "dependents"),
             "github_pr" to setOf("comments", "reviews", "threads", "agent_merge_status", "copilot_tasks"),
             "github_release" to setOf("status", "tag", "detail"),
-            "github_ci" to setOf("job"),
+            "github_ci" to setOf("runs", "failure"),
             "github_watch_checks" to setOf("default")
         )
         assertEquals(
@@ -59,11 +59,24 @@ class GitHubSelfTestReadDependenciesTest {
                 group.map { (it.arguments["action"] as? JsonPrimitive)?.content ?: "default" }.toSet()
             }
         )
-        assertEquals(16, calls.size)
-        assertEquals(JsonPrimitive(11), calls.single { it.name == ci.name }.arguments["job_id"])
-        assertEquals(JsonPrimitive(10), calls.single { it.name == watch.name }.arguments["run_id"])
+        val watchArgs = calls.single { it.name == watch.name }.arguments
+        assertEquals(JsonPrimitive(oldHead), watchArgs["commit_sha"])
+        assertEquals(JsonPrimitive(true), watchArgs["all_checks"])
+        assertTrue(calls.filter { it.name == ci.name }.all {
+            (it.arguments["commit_sha"] ?: it.arguments["expected_head_sha"]) == JsonPrimitive(oldHead)
+        })
         assertTrue(calls.filter { it.name == issues.name }.all { it.arguments["issue_number"] == JsonPrimitive(7) })
         assertTrue(calls.none { it.arguments["action"] == JsonPrimitive("logs") })
+    }
+
+    @Test fun newestOpenPullSuppliesBothRevisionsAndNeverComparesAgainstItself() {
+        val older = receipt(inspect.name, """{"action":"list","page":2}""", """{"items":[{"number":5,"state":"open","head_sha":"$freshHead"}]}""")
+        val selection = requireNotNull(GitHubSelfTestPullReads.select(listOf(selected, listed, older)))
+        assertEquals(JsonPrimitive(2651), selection.row["number"])
+        val head = JsonPrimitive(oldHead)
+        assertEquals(head, GitHubSelfTestPullReads.activeHead(selection, listOf(selected, listed, older)))
+        assertEquals(null, GitHubSelfTestPullReads.comparisonBase(JsonObject(mapOf("base_sha" to head)), head))
+        assertEquals(JsonPrimitive(freshHead), GitHubSelfTestPullReads.comparisonBase(json("""{"base":{"sha":"$freshHead"}}"""), head))
     }
 
     @Test fun retainedInventoriesSkipUnusableRowsAndPreferOpenIssuesAcrossPages() {

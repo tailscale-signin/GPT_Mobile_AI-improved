@@ -69,6 +69,12 @@ class GitHubPolicyResponseObservationTest {
         assertEquals(JsonPrimitive(true), policy["classic_absence_verified_at_branch_head"])
         assertEquals(JsonPrimitive(true), policy["required_checks_complete"])
         assertEquals(jsonArray("android"), policy["observed_required_checks"])
+        val args = buildJsonObject { put("action", "branch") }
+        val summary = GitHubSemanticSummary.from("github_context", args, verified)
+        assertEquals(JsonPrimitive("VERIFIED_PRESENT"), summary["required_checks_state"])
+        assertEquals(JsonPrimitive(1), summary["required_check_count"])
+        val missingProof = JsonObject(verified + ("policy" to JsonObject(policy - "classic_absence_verified_at_branch_head")))
+        assertEquals(JsonPrimitive("UNKNOWN"), GitHubSemanticSummary.from("github_context", args, missingProof)["required_checks_state"])
         assertTrue(coverage(records(verified)).single { it.item == "Required-check policy" }.available)
         for (unverified in listOf(
             proof.replace("ADMIN", "READ"),

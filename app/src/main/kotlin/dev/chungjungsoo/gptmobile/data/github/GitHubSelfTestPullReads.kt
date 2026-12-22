@@ -31,7 +31,9 @@ internal object GitHubSelfTestPullReads {
                 number(row["number"])?.let { Triple(index, receipt, JsonObject(row + ("number" to it))) }
             }
         }
-        val initial = (listed.filter { it.third.text("state") == "open" } + listed).firstOrNull()
+        val initial = listed.filter { it.third.text("state") == "open" }
+            .maxByOrNull { it.third.text("number").toInt() }
+            ?: listed.firstOrNull()
             ?: eligible.firstNotNullOfOrNull { (index, receipt) -> detail(receipt)?.let { Triple(index, receipt, it) } }
             ?: return null
         // Preserve the selected PR and connection. Only a newer observation of that
@@ -43,7 +45,10 @@ internal object GitHubSelfTestPullReads {
             } else {
                 detail(receipt)?.takeIf { it["number"] == initial.third["number"] }
             }
-            row?.takeIf { head(it) != null }?.let { Selection(it, receipt) }
+            row?.takeIf { head(it) != null }?.let {
+                val state = it["state"] ?: initial.third["state"]
+                Selection(if (state == null) it else JsonObject(it + ("state" to state)), receipt)
+            }
         }
         return latest ?: Selection(initial.third, initial.second)
     }
@@ -308,8 +313,18 @@ internal object GitHubSelfTestPullReads {
         val requested = number(args["pull_number"])
         if (returned != null && requested != null && returned != requested) return null
         val id = returned ?: requested ?: return null
-        return JsonObject((pull ?: root).filterKeys { it in setOf("head", "head_sha", "state") } + ("number" to id))
+        return JsonObject((pull ?: root).filterKeys { it in setOf("head", "head_sha", "base", "base_sha", "state") } + ("number" to id))
     }
+
+    /** Never use a rejected revision to plan dependent CI reads. */
+    fun activeHead(selection: Selection?, observations: List<JsonObject>): JsonPrimitive? {
+        if (selection == null || rejectedHead(selection, observations)) return null
+        return head(selection.row.takeIf { it.text("state") == "open" } ?: return null)
+    }
+
+    fun comparisonBase(row: JsonObject, revision: JsonPrimitive): JsonPrimitive? =
+        GitHubInventoryQuery.commitSha((row["base"] as? JsonObject)?.get("sha") ?: row["base_sha"])
+            ?.takeIf { it.content.length == 40 && !it.content.equals(revision.content, true) }
 
     private fun number(value: JsonElement?): JsonPrimitive? = (value as? JsonPrimitive)?.contentOrNull
         ?.takeIf { it.matches(Regex("[1-9][0-9]{0,9}")) }?.toIntOrNull()?.let(::JsonPrimitive)

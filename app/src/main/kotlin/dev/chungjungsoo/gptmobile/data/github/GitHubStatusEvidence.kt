@@ -479,9 +479,7 @@ internal object GitHubStatusEvidence {
             names.isNotEmpty() && names.all { it == JsonPrimitive(branch) } && (details?.get("commit") as? JsonObject)?.text("sha") == head
         }
         val latestPolicy = policy.values.lastOrNull()?.let(::data)
-        val policyKnown = (latestPolicy?.get("policy") as? JsonObject)?.let {
-            it["required_checks_complete"] == JsonPrimitive(true) && it.text("required_checks_state") in setOf("VERIFIED_NONE", "VERIFIED_PRESENT")
-        } == true
+        val policyKnown = EffectiveBranchPolicy.from(latestPolicy)?.verified == true
         val policyEvidence = GitHubStatusPolicyEvidence.snapshot(latestPolicy)
         val protectionState = policyEvidence.text("branch_protection_observation")
         val rulesState = policyEvidence.text("branch_rules_observation")

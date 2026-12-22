@@ -72,7 +72,16 @@ internal object GitHubSelfTestReads {
         val status = roots("github_context", "status").firstOrNull()
         val sha = (status?.get("commit_sha") as? JsonPrimitive)?.takeIf { it.content.matches(Regex("[a-fA-F0-9]{40}")) }
         val branch = status?.get("branch") ?: status?.get("ref")
-        val workflowJobs = GitHubSelfTestWorkflowJobs.select(observations, sha)
+        val pull = GitHubSelfTestPullReads.select(
+            observations.filter {
+                it.text("tool").githubOperationFamily() != "github_pr" || selectorTools["github_pr"]?.githubReadFacadeMatches(it.text("tool")) == true
+            }
+        )
+        val pr = pull?.row
+        val rejectedHead = GitHubSelfTestPullReads.rejectedHead(pull, observations)
+        val active = GitHubSelfTestPullReads.activeHead(pull, observations)
+        val ciHead = if (rejectedHead) null else active ?: sha
+        val workflowJobs = GitHubSelfTestWorkflowJobs.select(observations, ciHead)
         val currentRuns = workflowJobs.runs
         val run = currentRuns.firstOrNull { it.text("status") == "completed" && it.text("conclusion") in setOf("success", "failure", "timed_out", "action_required") }
             ?: currentRuns.firstOrNull { it.text("status") != "completed" }
@@ -83,13 +92,6 @@ internal object GitHubSelfTestReads {
         val job = workflowJobs.job
         val needsJobDependency = GitHubSelfTestWorkflowJobs.needsJobDependency(tools, observations)
         val jobsRun = if (needsJobDependency) workflowJobs.nextRun else run
-        val pull = GitHubSelfTestPullReads.select(
-            observations.filter {
-                it.text("tool").githubOperationFamily() != "github_pr" || selectorTools["github_pr"]?.githubReadFacadeMatches(it.text("tool")) == true
-            }
-        )
-        val pr = pull?.row
-        val rejectedHead = GitHubSelfTestPullReads.rejectedHead(pull, observations)
         ready += GitHubSelfTestPullReads.recover(tools, observations, pull)
         // A malformed first row cannot strand usable authorized selectors later on
         // the page. Prefer an open issue, even when page two contains older rows.
@@ -127,6 +129,13 @@ internal object GitHubSelfTestReads {
                     }
                 )
             }
+            if (active != null && pr != null) {
+                recipe("github_context", "checks", "commit_sha" to active, "per_page" to JsonPrimitive(100))
+                GitHubSelfTestPullReads.comparisonBase(pr, active)?.let { base ->
+                    recipe("github_context", "changes", "base_sha" to base, "commit_sha" to active)
+                }
+                recipe("github_ci", "runs", "commit_sha" to active, "per_page" to JsonPrimitive(100))
+            }
             listOf("resolve", "index", "efficiency", "capabilities", "repository", "recovery").forEach { recipe("github_context", it) }
             listOf("capabilities", "status").forEach { action ->
                 GitHubRepositoryReadiness.read(action, tools, observations)?.arguments?.let { add("github_repository" to it) }
@@ -134,7 +143,6 @@ internal object GitHubSelfTestReads {
             if (sha != null) {
                 recipe("github_context", "commit", "commit_sha" to sha)
                 recipe("github_context", "commit_search", "query" to JsonPrimitive("hash:${sha.content}"))
-                recipe("github_context", "changes", "base_sha" to sha, "commit_sha" to sha)
             }
             if (branch != null) listOf("branch", "branch_dependencies").forEach { recipe("github_context", it, "branch" to branch) }
             // The programmer workspace is pinned to one repository; account-wide discovery is outside its scope.
@@ -149,13 +157,14 @@ internal object GitHubSelfTestReads {
                             buildJsonObject {
                                 put("path", path)
                                 put("start_line", 1)
-                                put("end_line", 40)
+                                put("end_line", 200)
                             }
                         )
                     )
                 )
                 // Exercise aliases explicitly on the observed path, without scanning the repository again.
-                listOf("search_repository", "search_code").forEach { recipe("github_search", it, "query" to path, "mode" to JsonPrimitive("paths"), "path_suffix" to path, "commit_sha" to sha) }
+                recipe("github_search", "search_repository", "query" to path, "mode" to JsonPrimitive("paths"), "path_suffix" to path, "commit_sha" to sha)
+                recipe("github_search", "search_code", "query" to JsonPrimitive("the"), "mode" to JsonPrimitive("literal"), "path_suffix" to path, "commit_sha" to sha)
             }
             recipe("github_issue", "list", "state" to JsonPrimitive("all"))
             // Milestone discovery is repository-scoped. Its detail selector must
@@ -175,36 +184,43 @@ internal object GitHubSelfTestReads {
             // from the pinned source tree instead of assuming the first live ID exists there.
             if (sha != null) recipe("github_ci", "definitions", "commit_sha" to sha)
             run?.get("id")?.let { id ->
-                listOf("run", "status", "artifacts").forEach { recipe("github_ci", it, "run_id" to id, "expected_head_sha" to sha) }
+                listOf("run", "status", "artifacts").forEach { recipe("github_ci", it, "run_id" to id, "expected_head_sha" to ciHead) }
             }
-            if (sha != null) {
+            if (ciHead != null) {
                 add(
                     "github_watch_checks" to buildJsonObject {
                         val runId = run?.get("id")
                         if (runId == null) put("all_checks", true) else put("run_id", runId)
-                        put("commit_sha", sha)
+                        put("commit_sha", ciHead)
                         put("wait_timeout_seconds", 1)
                     }
                 )
             }
-            jobsRun?.get("id")?.let { id -> recipe("github_ci", "jobs", "run_id" to id, "run_attempt" to jobsRun["run_attempt"], "expected_head_sha" to sha) }
-            if (sha != null) {
+            jobsRun?.get("id")?.let { id -> recipe("github_ci", "jobs", "run_id" to id, "run_attempt" to jobsRun["run_attempt"], "expected_head_sha" to ciHead) }
+            if (ciHead != null) {
                 // The native failure query supports an exact revision without a run ID.
                 // Its no_failed_run response exercises the query, not failure repair.
-                recipe("github_ci", "failure", "run_id" to failedRun?.get("id"), "expected_head_sha" to sha)
+                recipe("github_ci", "failure", "run_id" to failedRun?.get("id"), "expected_head_sha" to ciHead)
             }
             workflowJobs.metadataJob?.let { metadata ->
-                recipe("github_ci", "job", "job_id" to metadata["id"], "run_id" to metadata["run_id"], "run_attempt" to metadata["run_attempt"], "expected_head_sha" to sha)
+                recipe("github_ci", "job", "job_id" to metadata["id"], "run_id" to metadata["run_id"], "run_attempt" to metadata["run_attempt"], "expected_head_sha" to ciHead)
             }
             job?.get("id")?.let { id ->
-                recipe("github_ci", "logs", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to sha, "start_line" to JsonPrimitive(1), "end_line" to JsonPrimitive(40))
+                recipe("github_ci", "logs", "job_id" to id, "run_id" to job["run_id"], "run_attempt" to job["run_attempt"], "expected_head_sha" to ciHead, "start_line" to JsonPrimitive(1), "end_line" to JsonPrimitive(40))
             }
             pr?.get("number")?.let { id ->
                 val head = ((pr["head"] as? JsonObject)?.get("sha") ?: pr["head_sha"]) as? JsonPrimitive
                 val expected = head?.takeIf { it.content.matches(Regex("[a-fA-F0-9]{40}")) }
                 val supportsHead = tools.any { it.name.githubOperationFamily() == "github_pr" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("expected_head_sha") == true }
                 listOf("headers", "context", "comments", "reviews", "threads", "agent_merge_status").forEach { action ->
-                    recipe("github_pr", action, "pull_number" to id, "expected_head_sha" to expected.takeIf { supportsHead && action != "agent_merge_status" })
+                    val qualify = action == "context" && active != null && tools.any {
+                        it.name.githubOperationFamily() == "github_pr" && (it.inputSchema["properties"] as? JsonObject)?.containsKey("include_health") == true
+                    }
+                    recipe(
+                        "github_pr", action, "pull_number" to id,
+                        "expected_head_sha" to expected.takeIf { supportsHead && action != "agent_merge_status" },
+                        "include_health" to JsonPrimitive(true).takeIf { qualify }
+                    )
                 }
             }
             recipe("github_pr", "copilot_tasks")
@@ -241,6 +257,11 @@ internal object GitHubSelfTestReads {
                 val previous = it["arguments"] as? JsonObject
                 tool.name.githubReadFacadeMatches(it.text("tool")) &&
                     previous?.text("action") == args.text("action") &&
+                    (active == null || args.text("action") !in setOf("checks", "changes", "runs") ||
+                        previous["commit_sha"] == active && previous["base_sha"] == args["base_sha"]) &&
+                    (active == null || name !in setOf("github_ci", "github_watch_checks") ||
+                        "expected_head_sha" !in args && name != "github_watch_checks" ||
+                        (previous["expected_head_sha"] ?: previous["commit_sha"]) == active) &&
                     (
                         !pullRead ||
                             previous["pull_number"] == args["pull_number"] &&
@@ -344,6 +365,7 @@ internal object GitHubSelfTestReads {
     private fun priority(call: ProviderEvent.ToolCall): Int = when {
         call.callId.startsWith("policy-read-") -> 0
         call.callId.startsWith("pr-head-refresh-") || call.callId.startsWith("pr-head-retry-") -> 0
+        call.name.githubOperationFamily() == "github_context" && call.arguments.text("action") == "checks" -> 1
         call.callId.startsWith("inventory-source-") -> 0
         call.callId.startsWith("search-source-") -> 0
         call.callId.startsWith("graph-reconciliation-") -> 0

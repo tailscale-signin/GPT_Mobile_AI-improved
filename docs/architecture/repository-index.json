@@ -44,6 +44,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github"
       ],
       "entry_files": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/EffectiveBranchPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/EngineeringGatewayConnection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/ExecutionRecoveryGuidance.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayAdmissionException.kt",
@@ -307,6 +308,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLookupRoute.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpIntentAdmission.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpRepositoryTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMergeReadback.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeApprovalProgress.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeApprovalRecovery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt",
@@ -828,6 +830,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpRepositoryToolTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMeaningfulProgressTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMechanicalStageBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMergeReadbackTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMergeSafetyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMergedBranchAuditTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuationTest.kt",
@@ -1208,6 +1211,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SavedJsonTextWindow.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SavedQueryMatchWindow.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchAttemptWindow.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCandidate.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStage.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",

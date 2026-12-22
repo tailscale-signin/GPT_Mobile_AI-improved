@@ -495,6 +495,18 @@ internal class GitHubInspection(
             put("required_check_details", JsonArray(checkDetails.filterIsInstance<JsonObject>().distinct()))
             (protection["data"] as? JsonObject)?.get("required_pull_request_reviews")?.let { put("required_pull_request_reviews", it) }
             (protection["data"] as? JsonObject)?.get("required_conversation_resolution")?.let { put("required_conversation_resolution", it) }
+            val activeRules = (rules["data"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            val pullRules = activeRules.filter { it.s("type") == "pull_request" }
+                .mapNotNull { it["parameters"] as? JsonObject }
+            put("pull_request_rules", JsonArray(pullRules.distinct()))
+            put("active_rule_types", JsonArray(activeRules.mapNotNull { it["type"] }.distinct()))
+            put(
+                "strict_update_observed",
+                classic?.get("strict") == JsonPrimitive(true) || activeRules.any {
+                    it.s("type") == "required_status_checks" &&
+                        (it["parameters"] as? JsonObject)?.get("strict_required_status_checks_policy") == JsonPrimitive(true)
+                }
+            )
             put("required_checks_complete", complete)
             put("interpretation", if (complete) "Classic protection and applicable rules were verified. Observed check results are independent of this requirement policy." else "One or more policy endpoints were unavailable. Branch metadata protected=false or an empty available rules list cannot establish that no checks are required.")
         }

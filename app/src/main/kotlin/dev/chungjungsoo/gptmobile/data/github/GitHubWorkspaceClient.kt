@@ -1406,7 +1406,7 @@ class GitHubWorkspaceClient(
         val workflows = feed("workflow_runs", "$root/actions/runs?head_sha=$head", ::matchesHead)
         val skippedWorkflows = workflows.rows.filter { it["conclusion"] == JsonPrimitive("skipped") }
         val diagnosticRuns = mutableListOf<JsonObject>()
-        for (run in skippedWorkflows.take(5)) {
+        for (run in skippedWorkflows.asSequence().filterNot { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.take(5)) {
             val id = (run["id"] as? JsonPrimitive)?.longOrNull ?: continue
             val jobs = feed("jobs", "$root/actions/runs/$id/jobs?filter=latest", ::matchesHead)
             val path = (run["path"] as? JsonPrimitive)?.contentOrNull?.substringBefore('@')
@@ -2053,14 +2053,24 @@ class GitHubWorkspaceClient(
                 ) { "Pull request eligibility changed. Refresh before merging." }
                 val method = args["merge_method"]?.jsonPrimitive?.content ?: "squash"
                 require(method in setOf("squash", "merge", "rebase"))
-                request(
+                val baseRef = latest["base"]?.jsonObject?.get("ref")?.jsonPrimitive?.content.orEmpty()
+                check(baseRef.isNotBlank() && pr["base"]?.jsonObject?.get("ref") == JsonPrimitive(baseRef)) {
+                    "The target branch changed. Refresh before merging."
+                }
+                val response = request(
                     "$root/pulls/$number/merge",
                     HttpMethod.Put,
                     buildJsonObject {
                         put("sha", expected)
                         put("merge_method", method)
                     }
-                )
+                ).jsonObject
+                responseCache.invalidateMutable(root)
+                // Once the mutation has returned, only reads may be retried.
+                val receipt = GitHubMergeReadback.confirm(response, number, expected, baseRef) {
+                    requestUntracked("$root/$it", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                }
+                JsonObject(response + receipt)
             }
         }
         responseCache.invalidateMutable(root)

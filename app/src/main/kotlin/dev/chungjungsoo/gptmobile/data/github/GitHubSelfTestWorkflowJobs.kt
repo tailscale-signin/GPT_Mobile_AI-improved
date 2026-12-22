@@ -29,12 +29,18 @@ internal object GitHubSelfTestWorkflowJobs {
         }
     }
 
+    private fun target(selected: GitHubSelfTestPrerequisites.Selected): JsonPrimitive? {
+        val pull = GitHubSelfTestPullReads.select(selected.receipts)
+        if (GitHubSelfTestPullReads.rejectedHead(pull, selected.receipts)) return null
+        return GitHubSelfTestPullReads.activeHead(pull, selected.receipts) ?: selected.head
+    }
+
     fun dependencyObservation(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): String? {
         val selected = GitHubSelfTestPrerequisites.selected(receipts)
         val observations = selected?.receipts.orEmpty()
         if (!needsJobDependency(tools, observations)) return null
         if (selected == null) return "UNOBSERVED"
-        val selection = select(observations, selected.head)
+        val selection = select(observations, target(selected))
         return when {
             selection.job != null -> "OBSERVED_EXECUTED_JOB"
             selection.nextRun != null -> "RUN_READ_PENDING"
@@ -50,12 +56,15 @@ internal object GitHubSelfTestWorkflowJobs {
                 it["repository_role"] != JsonPrimitive("READ_SOURCE")
         }
         val selected = GitHubSelfTestPrerequisites.selected(trusted)
-        if (selected?.head != commitSha || selected == null && trusted.any { it["binding"] != null || it["repository"] != null }) {
+        if (selected?.let(::target) != commitSha || selected == null && trusted.any { it["binding"] != null || it["repository"] != null }) {
             return Selection(null, null)
         }
         // An old A -> B -> A epoch must not supply a job or suppress a new attempt.
         val observations = selected?.receipts ?: trusted
-        val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).sortedWith(
+        val runs = GitHubObservedWorkflowRuns.current(observations, commitSha).filterNot {
+            selected != null && commitSha != selected.head && it.text("conclusion") == "skipped" &&
+                dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it)
+        }.sortedWith(
             compareBy<JsonObject> { dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress.utility(it) }.thenBy {
                 when {
                     it.text("status") == "completed" && executed(it) -> 0
@@ -139,7 +148,7 @@ internal object GitHubSelfTestWorkflowJobs {
         if (name.githubOperationFamily() != "github_ci" || args.text("action") != "runs" || "view_cursor" in args || ((args["page"] as? JsonPrimitive)?.longOrNull ?: 0L) < 2L) return false
         val selected = GitHubSelfTestPrerequisites.selected(receipts) ?: return false
         val source = selected.source
-        val sha = selected.head
+        val sha = target(selected) ?: return false
         val observations = selected.receipts
         val sourceArgs = issuer["arguments"] as? JsonObject ?: return false
         if (issuer !in observations || issuer["success"] != JsonPrimitive(true) || issuer.text("tool") != name || sourceArgs.text("action") != "runs" || sourceArgs["commit_sha"] != sha) return false

@@ -42,31 +42,35 @@ internal object GitHubPrQualification {
         var total: Int? = null
         var first: JsonElement? = null
         fun incomplete(page: Int, reason: String) = Feed(if (first == null) "request_failed" else "partial", rows.values.toList(), total, page, reason)
+        suspend fun fetchPage(page: Int, attempt: Int = 0): JsonElement {
+            try {
+                return fetch(page)
+            } catch (failure: IOException) {
+                // Keep the validated rows and retry only the missing page.
+                // Permission failures and long server cooldowns remain terminal.
+                val http = failure as? GitHubReadRetry.HttpFailure
+                val cooldown = http?.let { GitHubReadRetry.retryAfterMillis(it.retryAfter) } ?: 0L
+                if (
+                    failure.isLocalPrivacyPolicyRejection() ||
+                    http == null &&
+                    networkFailureKind(failure) == NetworkFailureKind.UNKNOWN ||
+                    networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) ||
+                    http != null &&
+                    http.status != 408 &&
+                    !GitHubReadRetry.transientStatus(http.status) ||
+                    cooldown > GitHubTransportRecovery.MAX_WAIT_MILLIS
+                ) {
+                    throw failure
+                }
+                if (attempt >= 2) throw failure
+                delay(maxOf(1_000L shl attempt, cooldown))
+                return fetchPage(page, attempt + 1)
+            }
+        }
         for (page in 1..MAX_PAGES) {
             val body = try {
                 checkpoint(page)
-                try {
-                    fetch(page)
-                } catch (failure: IOException) {
-                    // Keep the validated rows and retry only the missing page.
-                    // Permission failures and long server cooldowns remain terminal.
-                    val http = failure as? GitHubReadRetry.HttpFailure
-                    val cooldown = http?.let { GitHubReadRetry.retryAfterMillis(it.retryAfter) } ?: 0L
-                    if (
-                        failure.isLocalPrivacyPolicyRejection() ||
-                        http == null &&
-                        networkFailureKind(failure) == NetworkFailureKind.UNKNOWN ||
-                        networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) ||
-                        http != null &&
-                        http.status != 408 &&
-                        !GitHubReadRetry.transientStatus(http.status) ||
-                        cooldown > GitHubTransportRecovery.MAX_WAIT_MILLIS
-                    ) {
-                        throw failure
-                    }
-                    delay(maxOf(1_000L, cooldown))
-                    fetch(page)
-                }
+                fetchPage(page)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -157,7 +161,9 @@ internal object GitHubPrQualification {
             }
         )
         policy?.let { put("branch_policy", it) }
-        val policyKnown = ((policy?.get("policy") as? JsonObject)?.get("required_checks_complete")) == JsonPrimitive(true)
+        val effective = EffectiveBranchPolicy.from(policy)
+        val policyKnown = effective?.verified == true
+        put("required_checks_state", effective?.state ?: "UNKNOWN")
         val complete = (feeds.values + threads).all { it.state in setOf("complete", "empty") }
         put("inventory_complete", complete)
         val reviews = feeds["reviews"]
@@ -195,7 +201,16 @@ internal object GitHubPrQualification {
             else -> "unknown"
         }
         put("merge_readiness", readiness)
-        put("reason", if (!complete || !policyKnown) "One or more inventories or policy sources are incomplete." else "Readiness also requires current GitHub merge health and resolved discussions.")
+        val reason = when {
+            exactHealth?.state == "DRAFT" -> "This pull request is still a draft."
+            exactHealth?.state == "CONFLICTS" -> "Resolve merge conflicts before continuing."
+            !policyKnown -> "Merge rules still need verification."
+            !complete || !validThreadStates -> "Merge rules retrieved. Some checks or review details still need verification."
+            unresolved > 0 -> "Review discussions are still open."
+            readiness == "eligible" -> "Checks and reviews passed for this revision."
+            else -> exactHealth?.detail ?: "Refresh the pull request to verify its current revision."
+        }
+        put("reason", reason)
         put("authority", "OBSERVATIONS_ONLY")
     }
 

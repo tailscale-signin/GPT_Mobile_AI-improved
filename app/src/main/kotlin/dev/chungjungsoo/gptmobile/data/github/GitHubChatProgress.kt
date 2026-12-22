@@ -609,7 +609,7 @@ internal class GitHubChatProgress(
                 JsonObject(resource.filterKeys { it in setOf("resource", "number", "state", "title") }.toSortedMap()).toString()
         }
         val fields = listOf(
-            "failed_job_step", "check_counts", "check_inventory_complete", "required_checks_state", "returned", "scanned_files", "search_complete",
+            "failed_job_step", "check_counts", "check_inventory_complete", "required_checks_state", "required_check_count", "returned", "scanned_files", "search_complete",
             "open_issue_count", "open_pull_request_count", "workflow_definitions_observed", "workflow_inventory_complete", "changed_files_observed", "directories_compared", "changes_found_so_far",
             "open_pull_requests_observed", "open_pull_request_inventory_complete", "open_issue_inventory_empty", "branch", "copilot_task", "copilot_request", "copilot_observation"
         ).filter(facts::containsKey)
@@ -927,6 +927,10 @@ internal class GitHubChatProgress(
                 return observation("Required-check policy is unavailable", "Required-check policy${focusClause(args)} is unavailable; merge readiness cannot be established.", problem = true, unresolvedConditions = setOf("REQUIRED_POLICY"))
             }
             if (facts["required_checks_state"] in setOf(JsonPrimitive("VERIFIED_NONE"), JsonPrimitive("VERIFIED_PRESENT"))) {
+                count(facts, "required_check_count")?.let { total ->
+                    val checks = quantity(total, "required check")
+                    return observation("Merge rules retrieved · $checks", "Merge rules${focusClause(args)} list $checks. Check results are verified separately.", resolvedConditions = setOf("REQUIRED_POLICY"))
+                }
                 return observation("Required-check policy is available", "Required-check policy${focusClause(args)} is available for the next readiness assessment.", resolvedConditions = setOf("REQUIRED_POLICY"))
             }
             if (name.githubOperationFamily() == "github_context" && args["action"] == JsonPrimitive("changes")) {

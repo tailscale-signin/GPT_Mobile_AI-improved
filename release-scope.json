@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Include direct factual routing, current temperature evidence and ULTRA search recovery in the scoped source qualification.",
     "Build Pillow from an immutable, hash-verified upstream revision, pin the patched setuptools build tool, and include both build inputs in the verified Windows crawler bundle.",
     "Track Play plugin installation sessions across marketplace navigation and process restarts, and add a protected main-branch workflow for signing the exact qualified Play bundle. Play device qualification and publication remain pending.",
     "Refresh Ultra mode settings and intelligence sliders with purple animated stars and navy PRO labels. Physical UI qualification remains required.",
@@ -784,6 +785,9 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DirectFactRoute.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CurrentTemperature.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/DirectFactRouteTest.kt",
     "scripts/tests/test_locked_dependency_audit.py",
     "scripts/requirements-voice-mediapipe-smoke.txt",
     "scripts/audit_locked_dependencies.py",

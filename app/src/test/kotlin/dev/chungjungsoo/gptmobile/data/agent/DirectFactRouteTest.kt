@@ -26,6 +26,17 @@ class DirectFactRouteTest {
     }
 
     @Test
+    fun deliveryIsRunScopedAndReplacedAfterRecovery() {
+        val delivery = SearchDelivery("current")
+        delivery.observe("other", true, false)
+        assertFalse(delivery.unresolved("latest news", "reply"))
+        delivery.observe("current", true, false)
+        assertTrue(delivery.unresolved("latest news", "reply"))
+        delivery.observe("current", false, false)
+        assertFalse(delivery.unresolved("latest news", "reply"))
+    }
+
+    @Test
     fun verifiesFreshnessUnitsAndLocationBeforePublishing() = runBlocking {
         suspend fun sample(timestamp: Long, unit: String, city: String) =
             CurrentTemperature.read("Toronto", 10000) { url ->

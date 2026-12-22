@@ -3987,13 +3987,14 @@ class ChatRepositoryImpl(
                                 }
                                 kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.recordDelivery(runId, state)
                                 if (state is ApiState.Done && delegationTerminal == dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus.RETURNED_OUTPUT) delegationDelivered = true
-                                when {
-                                    state is ApiState.Error && dispatchDenial.get() != null -> state.copy(recoveryBlock = dispatchDenial.get())
-                                    state is ApiState.Done && timing?.searchFailureFallback == true &&
-                                        timing.sourceCount == 0 && ordinaryTurn && effectiveTools.isEmpty() ->
-                                        ApiState.Error("Response delivered without the requested evidence.", errorCode = "SEARCH_EVIDENCE_UNAVAILABLE", taskOutcome = "EVIDENCE_UNAVAILABLE")
-                                    else -> state
+                                if (state is ApiState.Done && ordinaryTurn) {
+                                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SearchDelivery]?.observe(
+                                        runId,
+                                        timing?.searchFailureFallback == true && timing.sourceCount == 0,
+                                        effectiveTools.isNotEmpty()
+                                    )
                                 }
+                                if (state is ApiState.Error && dispatchDenial.get() != null) state.copy(recoveryBlock = dispatchDenial.get()) else state
                             }
                         )
                     }
@@ -11555,7 +11556,15 @@ class ChatRepositoryImpl(
                 item.answerDelivery?.takeIf { it.runId == runId }?.sourceDiagnostics?.let(dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation::acceptedReceipt)
             }
             val terminal = dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnostics.from(status, failure, acceptance, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.lastObservedStage(runId)).let { terminal ->
-                if (sourceDiagnostics == null) {
+                if (status == AgentRunStatus.EVIDENCE_MISSING && terminalError?.startsWith("SEARCH_EVIDENCE_UNAVAILABLE:") == true) {
+                    terminal.copy(
+                        reason = "SEARCH_EVIDENCE_UNAVAILABLE",
+                        taskOutcome = "EVIDENCE_UNAVAILABLE",
+                        taskVerification = "UNVERIFIED",
+                        executionState = "RESPONSE_FLOW_COMPLETED",
+                        recoveryAction = "RETRIEVE_MISSING_EVIDENCE"
+                    )
+                } else if (sourceDiagnostics == null) {
                     terminal
                 } else {
                     terminal.copy(

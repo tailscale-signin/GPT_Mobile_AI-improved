@@ -1506,6 +1506,8 @@ class AgentRunCoordinator @Inject constructor(
             return finishResponse(collectResponse())
         }
 
+        private val searchDelivery = SearchDelivery(request.runId)
+
         private suspend fun collectResponse(): ApiStateFlowOutcome {
             val recovered = recoveredCombinedAnswer(request)
             val response = if (recovered != null) {
@@ -1538,7 +1540,7 @@ class AgentRunCoordinator @Inject constructor(
             } else {
                 response
             }
-            return timed.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
+            return timed.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + searchDelivery + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
                 restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,
@@ -1719,9 +1721,9 @@ class AgentRunCoordinator @Inject constructor(
                     request.chatToolConfig?.combined == null &&
                     request.chatToolConfig?.github == null &&
                     request.chatToolConfig?.voiceResponsePolicy?.translationOnly != true &&
-                    DirectFactRoute.missingTemperature(request.userMessages.lastOrNull()?.content.orEmpty(), assistantMessage.content)
+                    searchDelivery.unresolved(request.userMessages.lastOrNull()?.content.orEmpty(), assistantMessage.content)
                 ) {
-                    AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "TEMPERATURE_MISSING: The response did not supply a current temperature.")
+                    AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "SEARCH_EVIDENCE_UNAVAILABLE: The response was delivered but the requested evidence is missing.")
                 } else if (limit?.mayWait == true) {
                     AgentRunTerminalUpdate(AgentRunStatus.BLOCKED, "PROVIDER_WAIT_REVIEW_REQUIRED: Saved work needs review before it can resume.")
                 } else if (update.status == AgentRunStatus.FAILED && assistantMessage.timeline.lastOrNull { it.profileFailure != null }?.profileFailure?.isUnsentSetup == true) {
@@ -2084,7 +2086,7 @@ internal fun ApiStateFlowOutcome.toTerminalUpdate(): AgentRunTerminalUpdate = wh
             errorCode == "QUEUE_JOB_PENDING" -> AgentRunStatus.WAITING_REMOTE_JOB
             errorCode == "WAITING_FOR_APPROVAL" || taskOutcome == "WAITING_FOR_APPROVAL" -> AgentRunStatus.WAITING_FOR_APPROVAL
             taskOutcome == "BLOCKED" || errorCode in setOf("GITHUB_REVIEW_BLOCKED", "REVIEW_INPUT_REQUIRED") -> AgentRunStatus.BLOCKED
-            errorCode in setOf("SEARCH_EVIDENCE_UNAVAILABLE", "GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE") -> AgentRunStatus.EVIDENCE_MISSING
+            errorCode in setOf("GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE") -> AgentRunStatus.EVIDENCE_MISSING
             taskOutcome == "PARTIAL" -> AgentRunStatus.PARTIAL
             else -> AgentRunStatus.FAILED
         },

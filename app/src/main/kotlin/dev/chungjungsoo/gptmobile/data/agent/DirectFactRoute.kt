@@ -1,5 +1,19 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+/** Per-run delivery observation, independent of stream termination and persisted task status. */
+internal class SearchDelivery(val runId: String) :
+    kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<SearchDelivery>
+
+    @Volatile private var missing = false
+
+    fun observe(run: String, noSources: Boolean, alternativesAvailable: Boolean) {
+        if (run == runId) missing = noSources && !alternativesAvailable
+    }
+
+    fun unresolved(task: String, answer: String) = missing || DirectFactRoute.missingTemperature(task, answer)
+}
+
 /** Only self-contained requests can take the shortcut. Never infer a device location. */
 internal object DirectFactRoute {
     private val temperature = Regex("""(?i)^(?:what(?:['’]s| is) (?:the )?|show (?:me )?(?:the )?)?(?:current |today['’]s )?(?:temp(?:erature)?|weather) (?:in |for )?([\p{L}\p{M}.'’\-]+(?: [\p{L}\p{M}.'’\-]+){0,4}?)(?: today| now| right now)?[?.!]*$""")

@@ -1716,14 +1716,19 @@ class AgentRunCoordinator @Inject constructor(
             checkpoints.drain()
             request.providerWaitAuthority?.validate(settingRepository)
             AppLogRecorder.record("Streaming", "CHECKPOINT_WRITER · queueAgeMs=${checkpoints.lastQueueAgeMillis} · writeMs=${checkpoints.lastWriteMillis}")
+            val objective = searchDelivery.outcome(request.userMessages.lastOrNull()?.content.orEmpty(), assistantMessage.content)
             val terminal = outcome.toTerminalUpdate().let { update ->
                 if (update.status == AgentRunStatus.COMPLETED &&
                     request.chatToolConfig?.combined == null &&
                     request.chatToolConfig?.github == null &&
                     request.chatToolConfig?.voiceResponsePolicy?.translationOnly != true &&
-                    searchDelivery.unresolved(request.userMessages.lastOrNull()?.content.orEmpty(), assistantMessage.content)
+                    objective in setOf(SearchDelivery.Outcome.EVIDENCE_UNAVAILABLE, SearchDelivery.Outcome.ANSWER_MISMATCH)
                 ) {
-                    AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "SEARCH_EVIDENCE_UNAVAILABLE: The response was delivered but the requested evidence is missing.")
+                    if (objective == SearchDelivery.Outcome.ANSWER_MISMATCH) {
+                        AgentRunTerminalUpdate(AgentRunStatus.PARTIAL, "SEARCH_ANSWER_MISMATCH: The reported value differs from the retrieved reading.")
+                    } else {
+                        AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "SEARCH_EVIDENCE_UNAVAILABLE: The response was delivered but the requested evidence is missing.")
+                    }
                 } else if (limit?.mayWait == true) {
                     AgentRunTerminalUpdate(AgentRunStatus.BLOCKED, "PROVIDER_WAIT_REVIEW_REQUIRED: Saved work needs review before it can resume.")
                 } else if (update.status == AgentRunStatus.FAILED && assistantMessage.timeline.lastOrNull { it.profileFailure != null }?.profileFailure?.isUnsentSetup == true) {
@@ -1745,7 +1750,7 @@ class AgentRunCoordinator @Inject constructor(
             val completedAt = currentEpochSeconds()
             val waitingRemote = terminal.status == AgentRunStatus.WAITING_REMOTE_JOB
             val terminalMessage = terminalAgentMessage(assistantMessage, terminal.error.takeUnless { waitingRemote }, completedAt).withCombinedOutcome(terminal.status)
-            val committed = withContext(NonCancellable) {
+            val committed = withContext(NonCancellable + searchDelivery) {
                 traceReducedOutput(terminalMessage)
                 if (completedCombinedPublication && terminal.status == AgentRunStatus.COMPLETED) {
                     true

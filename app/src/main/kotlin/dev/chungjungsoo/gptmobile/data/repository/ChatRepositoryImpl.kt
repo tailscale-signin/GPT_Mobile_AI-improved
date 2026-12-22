@@ -3585,7 +3585,16 @@ class ChatRepositoryImpl(
                                 evidenceCache.canReuse()
                             ) {
                                 dispatchAuthority.validate()
-                                if (searchState.directAnswer == null) adaptiveSearch?.answeredFromCache?.set(true)
+                                if (searchState.directAnswer == null) {
+                                    adaptiveSearch?.answeredFromCache?.set(true)
+                                } else {
+                                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SearchDelivery]?.observe(
+                                        runId,
+                                        noSources = false,
+                                        recoveredEvidence = true,
+                                        nativeAnswer = searchState.directAnswer
+                                    )
+                                }
                                 emit(ApiState.Success(cachedAnswer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
                                 searchState.mark(runId, "first_answer_chunk")
                                 delegationDelivered = true
@@ -3994,7 +4003,8 @@ class ChatRepositoryImpl(
                                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SearchDelivery]?.observe(
                                         runId,
                                         timing?.searchFailureFallback == true && timing.sourceCount == 0,
-                                        timing?.preparedSources?.isNotEmpty() == true
+                                        timing?.preparedSources?.isNotEmpty() == true,
+                                        timing?.directAnswer
                                     )
                                 }
                                 if (state is ApiState.Error && dispatchDenial.get() != null) state.copy(recoveryBlock = dispatchDenial.get()) else state
@@ -11562,8 +11572,24 @@ class ChatRepositoryImpl(
             val sourceDiagnostics = message.timeline.asReversed().firstNotNullOfOrNull { item ->
                 item.answerDelivery?.takeIf { it.runId == runId }?.sourceDiagnostics?.let(dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation::acceptedReceipt)
             }
+            val deliveredReading = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SearchDelivery]
+                ?.takeIf { it.runId == runId }?.matchesReading(message.content) == true
             val terminal = dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnostics.from(status, failure, acceptance, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.lastObservedStage(runId)).let { terminal ->
-                if (status == AgentRunStatus.EVIDENCE_MISSING && terminalError?.startsWith("SEARCH_EVIDENCE_UNAVAILABLE:") == true) {
+                if (status == AgentRunStatus.COMPLETED && deliveredReading && acceptance == null && sourceDiagnostics == null) {
+                    terminal.copy(
+                        taskOutcome = "FULFILLED",
+                        taskVerification = "MATCHED_OBSERVED_TEMPERATURE",
+                        executionState = "RESPONSE_FLOW_COMPLETED"
+                    )
+                } else if (status == AgentRunStatus.PARTIAL && terminalError?.startsWith("SEARCH_ANSWER_MISMATCH:") == true) {
+                    terminal.copy(
+                        reason = "SEARCH_ANSWER_MISMATCH",
+                        taskOutcome = "PARTIAL",
+                        taskVerification = "CONTRADICTED_BY_OBSERVATION",
+                        executionState = "RESPONSE_FLOW_COMPLETED",
+                        recoveryAction = "CORRECT_ANSWER_FROM_EVIDENCE"
+                    )
+                } else if (status == AgentRunStatus.EVIDENCE_MISSING && terminalError?.startsWith("SEARCH_EVIDENCE_UNAVAILABLE:") == true) {
                     terminal.copy(
                         reason = "SEARCH_EVIDENCE_UNAVAILABLE",
                         taskOutcome = "EVIDENCE_UNAVAILABLE",

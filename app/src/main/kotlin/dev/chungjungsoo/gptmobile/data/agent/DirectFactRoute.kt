@@ -4,13 +4,38 @@ package dev.chungjungsoo.gptmobile.data.agent
 internal class SearchDelivery(val runId: String) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<SearchDelivery>
 
-    @Volatile private var missing = false
+    enum class Outcome { FULFILLED, EVIDENCE_UNAVAILABLE, ANSWER_MISMATCH, UNASSESSED }
 
-    fun observe(run: String, noSources: Boolean, recoveredEvidence: Boolean) {
-        if (run == runId) missing = noSources && !recoveredEvidence
+    private data class Observation(val missing: Boolean, val reading: Double?)
+
+    @Volatile private var observed = Observation(false, null)
+
+    fun observe(run: String, noSources: Boolean, recoveredEvidence: Boolean, nativeAnswer: String? = null) {
+        if (run != runId) return
+        val reading = nativeAnswer?.takeIf { recoveredEvidence }?.let(DirectFactRoute::firstCelsius)
+        observed = Observation(noSources && !recoveredEvidence, reading)
     }
 
-    fun unresolved(task: String, answer: String) = missing || DirectFactRoute.missingReading(task, answer)
+    private fun matches(expected: Double, actual: Double) = kotlin.math.abs(expected - actual) <= 0.51
+
+    fun matchesReading(answer: String): Boolean {
+        val expected = observed.reading ?: return false
+        val actual = DirectFactRoute.firstCelsius(answer) ?: return false
+        return matches(expected, actual)
+    }
+
+    fun outcome(task: String, answer: String): Outcome {
+        val capture = observed
+        if (capture.missing || DirectFactRoute.missingReading(task, answer)) return Outcome.EVIDENCE_UNAVAILABLE
+        if (capture.reading == null || DirectFactRoute.city(task) == null) return Outcome.UNASSESSED
+        val delivered = DirectFactRoute.firstCelsius(answer) ?: return Outcome.UNASSESSED
+        return if (matches(capture.reading, delivered)) Outcome.FULFILLED else Outcome.ANSWER_MISMATCH
+    }
+
+    fun unresolved(task: String, answer: String) = when (outcome(task, answer)) {
+        Outcome.EVIDENCE_UNAVAILABLE, Outcome.ANSWER_MISMATCH -> true
+        else -> false
+    }
 }
 
 /** Only self-contained requests can take the shortcut. Never infer a device location. */
@@ -43,6 +68,14 @@ internal object DirectFactRoute {
         clock.matches(task.trim()) -> "current_date"
         arithmetic.matches(task.trim()) && task.any(Char::isDigit) && task.any { it in "+-*/%" } -> "calculate_expression"
         else -> null
+    }
+
+    private val temperatureValue = Regex("""(?i)(?<![\d.])([+−-]?\d{1,3}(?:[.,]\d+)?)\s*(?:°\s*|degrees?\s*)?(celsius|fahrenheit|c|f)\b""")
+
+    fun firstCelsius(text: String): Double? {
+        val match = temperatureValue.find(text.take(2048)) ?: return null
+        val number = match.groupValues[1].replace('−', '-').replace(',', '.').toDoubleOrNull() ?: return null
+        return if (match.groupValues[2].startsWith("f", true)) (number - 32.0) / 1.8 else number
     }
 
     private val weatherReading = Regex("""(?i)\b(?:sunny|clear sky|overcast|cloudy|raining|snowing|foggy|drizzle|thunderstorms?)\b""")

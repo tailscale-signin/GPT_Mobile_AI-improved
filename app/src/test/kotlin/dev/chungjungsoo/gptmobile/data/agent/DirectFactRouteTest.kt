@@ -54,6 +54,20 @@ class DirectFactRouteTest {
     }
 
     @Test
+    fun observedValueIsRunScopedAndComparedInCommonUnits() {
+        val delivery = SearchDelivery("active")
+        delivery.observe("other", false, true, "Toronto · 8.0 °C")
+        assertFalse(delivery.matchesReading("8 °C"))
+        delivery.observe("active", false, true, "Toronto · −4.5 °C")
+        assertEquals(SearchDelivery.Outcome.FULFILLED, delivery.outcome(task, "Toronto is 24°F"))
+        assertEquals(SearchDelivery.Outcome.FULFILLED, delivery.outcome(task, "Toronto is -4,5 °C"))
+        assertEquals(SearchDelivery.Outcome.ANSWER_MISMATCH, delivery.outcome(task, "Toronto is 4.5 °C"))
+        assertEquals(SearchDelivery.Outcome.EVIDENCE_UNAVAILABLE, delivery.outcome(task, "I could not retrieve the temperature."))
+        delivery.observe("active", true, false, "Toronto · −4.5 °C")
+        assertFalse(delivery.matchesReading("-4.5 °C"))
+    }
+
+    @Test
     fun verifiesFreshnessUnitsAndLocationBeforePublishing() = runBlocking {
         suspend fun sample(timestamp: Long, unit: String, city: String) =
             CurrentTemperature.read("Toronto", 10000) { url ->

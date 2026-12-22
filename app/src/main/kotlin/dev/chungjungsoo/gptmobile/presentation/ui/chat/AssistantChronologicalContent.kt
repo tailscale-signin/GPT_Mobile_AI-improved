@@ -224,7 +224,8 @@ internal fun AssistantChronologicalContent(
                         }
                         AssistantTimelineItemType.TEXT -> if (combinedManifest == null && originalSource == null) {
                             // Keep text and its protection evidence on the same prepared snapshot.
-                            val latestBody = rememberUpdatedState(Triple(item.content, item.outputLineage, privacyProtectedValues))
+                            val displayBody = assistantTextForDisplay(item, debugMode)
+                            val latestBody = rememberUpdatedState(Triple(displayBody, item.outputLineage, privacyProtectedValues))
                             val preparedDisplay by produceState(PreparedAssistantDisplay(), combinedWording != null) {
                                 snapshotFlow { latestBody.value }.prepareConflatedRender { (body, lineage, protection) ->
                                     withContext(Dispatchers.Default) { prepareAssistantDisplay(body, combinedWording != null, protection).copy(outputLineage = lineage) }
@@ -250,9 +251,8 @@ internal fun AssistantChronologicalContent(
                                     val preparedTrace = preparedDisplay.traceOwner(outputTrace)
                                     if (response.isNotBlank()) {
                                         val origin = item.authorshipOrigin()
-                                        if (isError ||
-                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR ||
-                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE
+                                        if (debugMode && (origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR ||
+                                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE)
                                         ) {
                                             val status = remember(citationText) { ResponseStatusPolicy.failureDetail(citationText, "") }
                                             if (status != null) {

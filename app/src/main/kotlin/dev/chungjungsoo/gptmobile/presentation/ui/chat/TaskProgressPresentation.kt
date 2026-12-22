@@ -27,7 +27,7 @@ internal fun taskProgressPresentation(status: String?, active: Boolean, hasError
     status == AgentRunStatus.INTERRUPTED -> TaskProgressPresentation("Work interrupted", "Review the last saved step before continuing.", needsAttention = true, showCollapsed = true)
     status == AgentRunStatus.PARTIAL -> TaskProgressPresentation("Partially completed", "Review the available findings and check which requirements remain open.", needsAttention = true, showCollapsed = true)
     status == AgentRunStatus.EVIDENCE_MISSING -> TaskProgressPresentation("Verification incomplete", "The recorded work does not yet establish every requested result.", needsAttention = true, showCollapsed = true)
-    status == AgentRunStatus.BLOCKED -> TaskProgressPresentation("Work is blocked", "Resolve the reported requirement before starting another attempt.", needsAttention = true, showCollapsed = true)
+    status == AgentRunStatus.BLOCKED -> TaskProgressPresentation("Unable to complete", "Some steps could not be finished. Review the available results before trying again.", needsAttention = true, showCollapsed = true)
     status == AgentRunStatus.CANCELED -> TaskProgressPresentation("Work stopped", "Earlier results remain available. No continuation is implied.", showCollapsed = true)
     hasError -> TaskProgressPresentation("The response needs attention", "Review the saved activity before continuing.", needsAttention = true, showCollapsed = true)
     status == AgentRunStatus.COMPLETED -> TaskProgressPresentation("Response finished")

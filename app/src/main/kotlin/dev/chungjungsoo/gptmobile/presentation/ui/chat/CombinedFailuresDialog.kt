@@ -46,6 +46,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.freeProviderClock
 @Composable
 internal fun CombinedFailuresDialog(
     failures: List<CombinedProfileFailure>,
+    debugMode: Boolean = false,
     identities: Map<String, ProfileColorIdentity>,
     onRetry: (Int, String) -> Unit,
     onRemove: (String) -> Unit,
@@ -109,7 +110,10 @@ internal fun CombinedFailuresDialog(
                             Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                                 Text(failure.profileName, style = MaterialTheme.typography.titleSmall)
                                 Text(failure.shortStatus(now), style = MaterialTheme.typography.bodySmall)
-                                if (failure.category in setOf("QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "STREAM_DEGRADED", "INCOMPATIBLE_CONFIGURATION", "GITHUB_TOOL_CONTEXT_BUDGET")) Text(failure.reason, style = MaterialTheme.typography.bodySmall)
+                                if (failure.category in setOf("QUEUED_JOB", "CACHED_UNUSABLE_RESPONSE", "STREAM_DEGRADED", "INCOMPATIBLE_CONFIGURATION", "GITHUB_TOOL_CONTEXT_BUDGET")) {
+                                    Text(if (debugMode || failure.category == "QUEUED_JOB") failure.reason else friendlyFailureMessage(failure.details), style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (debugMode) Text(ResponseStatusPolicy.failureDetail(failure.details, "").orEmpty(), style = MaterialTheme.typography.bodySmall)
                             }
                             if (recoveryKind == ProfileRecoveryKind.NONE) {
                                 IconButton(

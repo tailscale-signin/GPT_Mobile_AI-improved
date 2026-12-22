@@ -286,6 +286,7 @@ private fun ChatScreenContent(
     fun submitQuestion() {
         chatViewModel.requestComposerSend(voice = voiceControls != null)
     }
+    val debugMode by observations.research.debugMode
     val chatRoom by observations.conversation.chatRoom
     dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(chatRoom.id, chatRoom.privacyModeLocked)
     val agentRunsById by observations.conversation.agentRunsById
@@ -320,6 +321,7 @@ private fun ChatScreenContent(
         chatViewModel.billingUrlForProfile(uid)?.let { url -> runCatching { billingUriHandler.openUri(url) } }
     }
     ChatPendingDialogs(
+        debugMode = debugMode,
         chatViewModel = chatViewModel,
         chatId = chatRoom.id,
         githubEnabled = chatToolConfig.github != null,
@@ -510,7 +512,6 @@ private fun ChatScreenContent(
             }
         )
     }
-    val debugMode by observations.research.debugMode
     val debugMemorySources by observations.research.debugMemorySources
     val researchSessions by observations.research.researchSessions
     val researchExecutions by observations.research.researchExecutions
@@ -2042,6 +2043,7 @@ private fun ChatResearchReviewDialogs(chatViewModel: ChatViewModel, chatId: Int)
 
 @Composable
 private fun ChatPendingDialogs(
+    debugMode: Boolean,
     chatViewModel: ChatViewModel,
     chatId: Int,
     githubEnabled: Boolean,
@@ -2065,6 +2067,7 @@ private fun ChatPendingDialogs(
     }
     ChatReasoningAdmissionDialog(chatViewModel, gatewayModelPreparation, onProfileSettings)
     ChatCombinedFailuresDialog(
+        debugMode,
         chatViewModel,
         combinedFailures,
         reasoningRecoveries,
@@ -2446,6 +2449,7 @@ private fun ChatReasoningAdmissionDialog(
 
 @Composable
 private fun ChatCombinedFailuresDialog(
+    debugMode: Boolean,
     chatViewModel: ChatViewModel,
     combinedFailures: List<CombinedProfileFailure>,
     reasoningRecoveries: Map<String, ReasoningRecoveryUiState>,
@@ -2456,6 +2460,7 @@ private fun ChatCombinedFailuresDialog(
     val failureTurn = combinedFailures.firstOrNull()?.userMessageId
     if (failureTurn != null) {
         CombinedFailuresDialog(
+            debugMode = debugMode,
             failures = combinedFailures.filter { it.userMessageId == failureTurn },
             identities = ProfileAttributionPalette.forSelection(combinedFailures.map { it.profileUid }, profileAttributionColors),
             onRetry = chatViewModel::retryCombinedProfile,
@@ -3272,15 +3277,19 @@ internal fun ChatMessagePair(
                             } else if (agentRun?.status == AgentRunStatus.EVIDENCE_MISSING) {
                                 "Evidence needed"
                             } else if (agentRun?.status == AgentRunStatus.BLOCKED) {
-                                "Work blocked"
+                                if (debugMode) "Work blocked" else "Unable to complete"
                             } else {
                                 stringResource(R.string.audit_response_interrupted)
                             },
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
-                        val detail = remember(error, displayedAssistantContent) { ResponseStatusPolicy.failureDetail(error, displayedAssistantContent) }
-                        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (debugMode) {
+                            val detail = remember(error, displayedAssistantContent) { ResponseStatusPolicy.failureDetail(error, displayedAssistantContent) }
+                            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        } else {
+                            Text(friendlyFailureMessage(error), style = MaterialTheme.typography.bodySmall)
+                        }
                         gatewayAdmission?.let { admission ->
                             Text(admission.guidance, style = MaterialTheme.typography.bodySmall)
                             repairGatewayProfile?.let { gateway ->
@@ -3296,7 +3305,7 @@ internal fun ChatMessagePair(
                         }
                         if (!queuedForThisTurn && error.contains("QUEUE_") && selectedRunId != null) TextButton(onClick = { onCheckQueuedRun(selectedRunId) }) { Text(stringResource(R.string.audit_check_status)) }
                         if (!hasCombinedTabs) {
-                            reviewRetryBlock?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            if (debugMode) reviewRetryBlock?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             if (dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.isExpiredFailure(error) ||
                                 dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.isExpiredFailure(selectedAssistantMessage?.content)
                             ) {

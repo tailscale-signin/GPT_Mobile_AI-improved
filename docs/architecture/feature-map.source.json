@@ -2221,6 +2221,7 @@
         "Single default"
       ],
       "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FriendlyFailurePresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupContent.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudget.kt",
@@ -2230,19 +2231,17 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedContentIndex.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDialogs.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GlassBackdrop.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDialogs.kt"
       ],
       "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FriendlyFailurePresentationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTurnBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt",

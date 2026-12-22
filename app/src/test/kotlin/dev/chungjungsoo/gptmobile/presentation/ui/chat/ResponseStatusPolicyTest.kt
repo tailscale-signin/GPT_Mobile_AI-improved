@@ -37,7 +37,7 @@ class ResponseStatusPolicyTest {
     @Test
     fun specificTerminalStateSurvivesAGenericErrorFlag() {
         assertEquals("Partially completed", taskProgressPresentation(AgentRunStatus.PARTIAL, false, true).headline)
-        assertEquals("Work is blocked", taskProgressPresentation(AgentRunStatus.BLOCKED, true, true).headline)
+        assertEquals("Unable to complete", taskProgressPresentation(AgentRunStatus.BLOCKED, true, true).headline)
         assertEquals("Work stopped", taskProgressPresentation(AgentRunStatus.CANCELED, false, true).headline)
         assertFalse(taskProgressPresentation(AgentRunStatus.COMPLETED, false).headline.contains("verified", ignoreCase = true))
     }

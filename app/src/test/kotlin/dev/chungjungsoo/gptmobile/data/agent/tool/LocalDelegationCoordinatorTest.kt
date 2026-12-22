@@ -160,6 +160,50 @@ class LocalDelegationCoordinatorTest {
         assertTrue(scores.first() > scores.last())
     }
 
+    @Test fun ultraResumesAnEmptyReadOnceWithoutAdvertisingToolsAgain() = runTest {
+        val reader = target.copy(uid = "resume-reader", model = "reader-model", apiUrl = "http://192.168.1.3:8080")
+        val critic = target.copy(uid = "resume-critic", model = "critic-model")
+        val pool = listOf(target, reader, critic)
+        val team = dev.chungjungsoo.gptmobile.data.model.UltraAgentSettings(
+            enabled = true,
+            analystUid = target.uid,
+            criticUid = critic.uid,
+            crawlerUid = reader.uid,
+            allowReadOnlyTools = true
+        )
+        val policy = dev.chungjungsoo.gptmobile.data.delegation.UltraAgentPolicy.resolve(config.copy(maxLocalModelCalls = 4), team, source, pool).policy
+        var reads = 0
+        val writers = mutableListOf<String>()
+        val passage = "The article reported a sample of 41."
+        val coordinator = LocalDelegationCoordinator(
+            source,
+            { policy },
+            { pool },
+            { _, _, _ -> error("Unexpected fallback") },
+            generateWithProgress = { _, _, _, _, _ ->
+                reads++
+                val scope = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch])
+                scope.retain("read_url", passage)
+                ""
+            },
+            generateTextWithProgress = { profile, prompt, _, _, _ ->
+                writers += profile.uid
+                assertTrue(prompt.contains(passage))
+                "Finding: sample | 41 | $passage"
+            }
+        )
+        val read = tool().copy(
+            connectionUid = null,
+            shareableReadOnly = true,
+            realToolName = "read_url",
+            operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
+        )
+        val result = coordinator.prepare("Inspect the article", listOf(read), "resume", automatic = true)
+        assertEquals(1, reads)
+        assertEquals(listOf(reader.uid, target.uid, critic.uid), writers)
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+    }
+
     @Test fun ultraOnlySchedulesReserveForOpenObjectives() = runTest {
         val reserve = target.copy(uid = "reserve", model = "reconciliation-model")
         val critic = target.copy(uid = "critic", model = "checking-model")

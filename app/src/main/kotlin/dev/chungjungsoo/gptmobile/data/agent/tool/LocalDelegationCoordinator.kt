@@ -29,6 +29,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
@@ -883,7 +884,8 @@ internal class LocalDelegationCoordinator(
         val specialist = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch]
         if (allowTools && !reviewer && specialist?.reads == true) {
             specialist.reserveAnswer = {
-                beforeDispatch() &&
+                specialist.progress.claimAnswer() &&
+                    beforeDispatch() &&
                     profiles().any { it == profile } &&
                     !delegationCanceledByUser.get() &&
                     planReservation() &&
@@ -928,7 +930,10 @@ internal class LocalDelegationCoordinator(
                             if (progress.kind == DelegateProgressKind.OUTPUT && firstOutputAt.compareAndSet(-1L, now)) {
                                 observe(DelegationEvent(DelegationEventKind.OUTPUT_OBSERVED, stepId = stepId, role = role, profileUid = profile.uid, firstOutputMs = (now - startedAt).coerceAtLeast(0)))
                             }
-                            if (progress.kind == DelegateProgressKind.TOOL_ACTIVITY) observe(DelegationEvent(DelegationEventKind.TOOL_STARTED, stepId = stepId, role = role, profileUid = profile.uid))
+                            if (progress.kind == DelegateProgressKind.TOOL_ACTIVITY) {
+                                if (allowTools && !reviewer) specialist?.progress?.markStarted()
+                                observe(DelegationEvent(DelegationEventKind.TOOL_STARTED, stepId = stepId, role = role, profileUid = profile.uid))
+                            }
                             firstProgressAt.compareAndSet(-1L, now)
                             lastProgressAt.set(now)
                         }
@@ -990,7 +995,15 @@ internal class LocalDelegationCoordinator(
                 deferred.await().also { successful = !it.isNullOrBlank() }
             } catch (cancelled: CancellationException) {
                 canceled = true
-                if (delegationCanceledByUser.get()) null else throw cancelled
+                // A provider can cancel its own child while the parent and its peers are still active.
+                if (delegationCanceledByUser.get()) {
+                    null
+                } else if (specialist != null && !reviewer) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    null
+                } else {
+                    throw cancelled
+                }
             } finally {
                 val elapsed = (nowMs() - startedAt).coerceAtLeast(0)
                 observe(
@@ -1287,6 +1300,7 @@ internal class LocalDelegationCoordinator(
         var failoverTarget: PlatformV2? = null
         var recoveryReason: String? = null
         var retrySameTarget = true
+        var finishedEmpty = false
         var dispatchedAtMs: Long? = null
         var requestedOutputCapForFailure = tokens
         val result = worker.withPermit {
@@ -1362,6 +1376,7 @@ internal class LocalDelegationCoordinator(
                 }
                 val chargedInput = observedInputTokens.takeIf { it > 0L } ?: estimatedEffectiveInput
 
+                finishedEmpty = response != null && response.isBlank()
                 val resolution = handleWorkerResponse(
                     profile = profile,
                     response = response,
@@ -1411,6 +1426,33 @@ internal class LocalDelegationCoordinator(
         if (result != null) {
             lastFailure.set(null)
             return result
+        }
+        val specialist = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch]
+        val read = specialist?.progress?.takeIf { it.started }
+        // Never replay an observed operation or route its result to a different profile.
+        if (read != null) {
+            // A successful, empty tool round may still have its original answer slot.
+            // Do not spend another role's reservation on an already attempted answer.
+            if (!finishedEmpty ||
+                !allowTools ||
+                !retrySameTarget ||
+                generateTextWithProgress == null ||
+                !beforeDispatch() ||
+                researchStopped() ||
+                profiles().none { it == target }
+            ) {
+                return null
+            }
+            val continuation = read.continuation(prompt) ?: return null
+            return workerText(
+                target = target,
+                prompt = continuation,
+                tokens = tokens,
+                requirePrivate = requirePrivate,
+                allowTools = false,
+                pinnedConfig = pinnedConfig,
+                attemptedProfiles = attemptedProfiles
+            )
         }
         val retryLimit = config.localRetryLimit.coerceIn(0, 10)
         if (retrySameTarget && recoveryReason != null && sameTargetRetryAttempt < retryLimit && !delegationCanceledByUser.get()) {

@@ -12,8 +12,8 @@ import kotlin.coroutines.CoroutineContext
 /** Child-only restriction inherited by the provider session, never an authorization grant. */
 internal class UltraAgentDispatch(val role: String = "", val reads: Boolean = false) : AbstractCoroutineContextElement(Key) {
     var reserveAnswer: suspend () -> Boolean = { false }
-    var observedExcerpt: String = ""
-        private set
+    val progress = UltraReadProgress()
+    val observedExcerpt: String get() = progress.excerpt
 
     fun permits(name: String): Boolean = reads &&
         when (role) {
@@ -24,7 +24,7 @@ internal class UltraAgentDispatch(val role: String = "", val reads: Boolean = fa
         }
 
     fun retain(name: String, text: String) {
-        if (permits(name) && observedExcerpt.isEmpty()) observedExcerpt = text.take(1200).dropLastWhile { it.isHighSurrogate() }
+        if (permits(name)) progress.capture(text)
     }
 
     companion object Key : CoroutineContext.Key<UltraAgentDispatch>

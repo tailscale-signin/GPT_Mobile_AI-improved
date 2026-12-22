@@ -415,17 +415,24 @@ class MultiEngineSearchTool(
                 0
             )
         }
+        val attemptedFocused = mutableSetOf<Int>()
         suspend fun attempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false, onDispatch: () -> Unit = {}): Response {
             currentCoroutineContext().ensureActive()
             val id = attemptId(index, refill, recovery)
-            // Give a cold engine a realistic first window. A fallback can spend
-            // the entire unexpired balance, including time saved by early failure.
-            val deadline = if (effort?.instant == true && effort.usedSearches == 0 && order.count { blocked(it) == null } > 1) {
-                (recentPerformance(index)?.latencyMillis?.times(2L) ?: 2_000L).coerceIn(900L, 2_000L)
-            } else {
-                engineTimeoutMillis
-            }
-            val allowance = minOf(engineTimeoutMillis, remainingMillis(), deadline)
+            // Only the serial foreground loop may reserve time for a different engine.
+            if (focused) attemptedFocused += index
+            val hasBackup = focused &&
+                !recovery &&
+                effort != null &&
+                effort.dispatches - effort.usedSearches > 1 &&
+                order.any { it !in attemptedFocused && blocked(it) == null && (emptyPausedUntil[emptyKey(it)] ?: 0L) <= clock.millis() }
+            val allowance = SearchAttemptWindow.millis(
+                remainingMillis(),
+                engineTimeoutMillis,
+                hasBackup,
+                effort?.instant == true,
+                recentPerformance(index)?.latencyMillis?.toLong()
+            )
             val attemptStarted = nanoTime()
             if (allowance <= 0) return failure(id, "timeout", "Search phase deadline reached; other sources remain available.")
             val reservation = if (ready.effectiveCount > 0 && effort != null) {
@@ -620,7 +627,9 @@ class MultiEngineSearchTool(
                     record(index, queuedAttempt(index, ready, false))
                     if (handled.any { terminal(responses[it]) } ||
                         effort?.instant == true &&
-                        evidence.isNotEmpty() ||
+                        evidence.isNotEmpty() &&
+                        !temperature &&
+                        !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.currency(query) ||
                         AuthoritativeSearchEvidence.sufficient(query, evidence)
                     ) {
                         break

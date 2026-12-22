@@ -174,7 +174,7 @@ class MultiEngineSearchToolTest {
         }
     }
 
-    @Test fun twoSearchesAreSharedByConcurrentAggregateCallsInOneInstantTurn() = runBlocking {
+    @Test fun concurrentAggregatesShareTheSameInstantDispatchCeiling() = runBlocking {
         val attempts = java.util.concurrent.atomic.AtomicInteger()
         val aggregate = MultiEngineSearchTool(
             (1..4).map { index ->
@@ -186,12 +186,12 @@ class MultiEngineSearchToolTest {
         )
         val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
         withContext(policy) {
-            listOf("first", "second", "third").map { query ->
-                async { aggregate.execute(query, buildJsonObject { put("query", query) }) }
+            (1..(policy.dispatches + 1)).map { query ->
+                async { aggregate.execute("query-$query", buildJsonObject { put("query", "query-$query") }) }
             }.forEach { it.await() }
         }
-        assertEquals(2, attempts.get())
-        assertEquals(2, policy.usedSearches)
+        assertEquals(policy.dispatches, attempts.get())
+        assertEquals(policy.dispatches, policy.usedSearches)
     }
 
     @Test fun instantReleasesConfirmedPreflightRefusalsWithoutSpendingDispatches() = runBlocking {

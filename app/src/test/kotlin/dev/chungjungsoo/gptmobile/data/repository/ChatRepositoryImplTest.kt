@@ -3683,6 +3683,31 @@ class ChatRepositoryImplTest {
         accelerator = "gpu"
     )
 
+    @Test
+    fun exactCalculationFinishesWithoutProviderOrAdvisorsAtEveryEffort() = runBlocking {
+        val settings = mockk<SettingRepository>(relaxed = true)
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(ultraIntelligenceEnabled = true)
+        val api = RecordingOpenAIAPI()
+        val repository = createRepository(openAIAPI = api, settingsOverride = settings)
+        for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries) {
+            val states = repository.completeChat(
+                userMessages = listOf(MessageV2(content = "Calculate 12.5 × 4", platformType = null)),
+                assistantMessages = emptyList(),
+                platform = customPlatform().copy(systemPrompt = ""),
+                runId = "exact-$effort",
+                chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(intelligenceEffort = effort)
+            ).toList()
+            assertEquals("$effort $states", ApiState.Done, states.last())
+            assertEquals(
+                "$effort $states",
+                listOf(ApiState.Success("50", OutputLineage(OutputOrigin.APPLICATION_REPORT))),
+                states.filterIsInstance<ApiState.Success>()
+            )
+            assertTrue("$effort $states", states.none { it is ApiState.Error || it is ApiState.ToolCall })
+            assertTrue("$effort dispatched a provider request", api.requests.isEmpty())
+        }
+    }
+
     private fun customPlatform() = PlatformV2(
         uid = "custom-platform",
         name = "Custom",

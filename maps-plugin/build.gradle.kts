@@ -29,8 +29,8 @@ dependencies {
     constraints {
         implementation(libs.androidx.annotation)
         // Keep MapLibre's transitive lifecycle dependencies aligned with the verified app version.
-        implementation("androidx.lifecycle:lifecycle-common:${libs.versions.lifecycleRuntime.get()}")
-        implementation("androidx.lifecycle:lifecycle-runtime:${libs.versions.lifecycleRuntime.get()}")
+        implementation(libs.androidx.lifecycle.common)
+        implementation(libs.androidx.lifecycle.runtime.base)
         implementation(libs.gson)
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.okhttp)

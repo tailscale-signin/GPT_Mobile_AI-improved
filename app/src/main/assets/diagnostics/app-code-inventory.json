@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "605a8e0a2e0f9e286ae45c88af43acfbdd03074d3ee1e5453f55401bb92421c5",
+  "source_digest": "374f4d54d450c046d676519543813ef559f2f687b5de275b3482b09bd10df054",
   "file_count": 4317,
-  "indexed_line_count": 771552,
+  "indexed_line_count": 771606,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -88,7 +88,7 @@
       "id": "marketplace_plugins",
       "label": "Plugin marketplace",
       "file_count": 37,
-      "indexed_line_count": 2991
+      "indexed_line_count": 3036
     },
     {
       "id": "model_providers",
@@ -202,7 +202,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 75,
-      "indexed_line_count": 4018
+      "indexed_line_count": 4027
     }
   ],
   "files": [
@@ -742,8 +742,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/RuntimePlugin.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "915b0c501af2f766911f61824b6ae14b7e79a2ab55bf6a390d23a60650d7e048",
-      "indexed_lines": 46
+      "sha256": "f8e8bc55871c57a23885f6f9364df18a4b01bc669fd64a4d788a6e4d6beb1ba8",
+      "indexed_lines": 55
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/ModelConstants.kt",
@@ -26579,15 +26579,15 @@
       "path": "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginDelivery.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "e2df6bd8508bd4165fcd559c497fb0bf145ef99f6f48ed99269dcda011814b12",
-      "indexed_lines": 37
+      "sha256": "7724fcd687c79fe1685d5478f473d477d96cfaa976a93fbd8abcb694fe13dde6",
+      "indexed_lines": 30
     },
     {
       "path": "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginInstaller.kt",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "78814f12a301fa0411ada35ae4de4b87f8bed6d60aeb5db134b8ea751e6857e7",
-      "indexed_lines": 129
+      "sha256": "41d5583bafb03e732d528d2ea4fd17d92cff287d706e7b254c5a1dd0903293ca",
+      "indexed_lines": 181
     },
     {
       "path": "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",

@@ -176,7 +176,7 @@ configurations.configureEach {
 }
 
 dependencies {
-    if (playFeatureDelivery) implementation("com.google.android.play:feature-delivery:2.1.0")
+    if (playFeatureDelivery) implementation(libs.play.feature.delivery)
     implementation(project(":local-gguf-runtime"))
     implementation(project(":core-domain"))
     implementation(project(":caption-core"))

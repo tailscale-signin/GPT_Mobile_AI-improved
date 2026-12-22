@@ -1,4 +1,5 @@
 [versions]
+playFeatureDelivery = "2.1.0"
 sqlcipher = "4.17.0" # Compatible with this Room graph's AndroidX SQLite 2.6.2
 leakcanary = "2.14"
 geniex = "0.8.0"
@@ -58,6 +59,9 @@ haze = "1.7.3"
 macrobenchmark = "1.5.0"
 
 [libraries]
+play-feature-delivery = { group = "com.google.android.play", name = "feature-delivery", version.ref = "playFeatureDelivery" }
+androidx-lifecycle-common = { group = "androidx.lifecycle", name = "lifecycle-common", version.ref = "lifecycleRuntime" }
+androidx-lifecycle-runtime-base = { group = "androidx.lifecycle", name = "lifecycle-runtime", version.ref = "lifecycleRuntime" }
 secure-jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version = "2.22.3" }
 secure-jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version = "2.22.3" }
 error-prone-annotations = { module = "com.google.errorprone:error_prone_annotations", version = "2.50.0" }

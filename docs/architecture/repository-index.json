@@ -1648,6 +1648,7 @@
         ".github/workflows/modular-lite.yml",
         ".github/workflows/modular-release.yml",
         ".github/workflows/native-memory-smoke.yml",
+        ".github/workflows/play-delivery-qualification.yml",
         ".github/workflows/post-merge-validation.yml",
         ".github/workflows/pr-validation.yml",
         ".github/workflows/prepare-release.yml",

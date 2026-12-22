@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolSchemaProjection
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -298,6 +300,27 @@ class GitHubCapabilityConformanceTest {
         assertEquals(JsonPrimitive("fixtures"), context["repository_name"])
         assertEquals(JsonPrimitive("LOCKED"), GitHubIntegrationRunContext.snapshot(mapOf("source" to record))["state"])
         assertEquals(original, record.toString())
+    }
+
+    @Test fun actionProjectionsKeepTheExecutorContractButRealChangesInvalidate() {
+        val contract = json("""{"type":"object","properties":{"action":{"enum":["status","branches"]}}}""")
+        fun definition(action: String): AgentToolDefinition {
+            val wire = json("""{"type":"object","properties":{"action":{"enum":["$action"]}}}""")
+            return AgentToolDefinition("github_context", "", wire, schemaProjection = AgentToolSchemaProjection(contract, wire))
+        }
+        val first = GitHubIntegrationRunContext.toolContracts(mapOf("github_context" to definition("status"))).getValue("github_context")
+        val second = GitHubIntegrationRunContext.toolContracts(mapOf("github_context" to definition("branches"))).getValue("github_context")
+        assertEquals(contract, first)
+        assertEquals(first, second)
+        val changed = GitHubIntegrationRunContext.toolContracts(
+            mapOf("github_context" to definition("branches").copy(inputSchema = json("""{"type":"object","required":["new"]}""")))
+        ).getValue("github_context")
+        assertFalse(changed == contract)
+        val initial = JsonObject(source() + ("tool_schema_sha256" to JsonPrimitive(GitHubEvidenceBook.digest(first.toString()))))
+        val compatible = JsonObject(source("next") + ("tool_schema_sha256" to JsonPrimitive(GitHubEvidenceBook.digest(second.toString()))))
+        val incompatible = JsonObject(source("changed") + ("tool_schema_sha256" to JsonPrimitive(GitHubEvidenceBook.digest(changed.toString()))))
+        assertEquals(JsonPrimitive("LOCKED"), GitHubIntegrationRunContext.snapshot(linkedMapOf("first" to initial, "next" to compatible))["state"])
+        assertEquals(JsonPrimitive("INVALIDATED"), GitHubIntegrationRunContext.snapshot(linkedMapOf("first" to initial, "changed" to incompatible))["state"])
     }
 
     @Test fun changedHeadInvalidatesInsteadOfRebindingEvenIfItLaterReturns() {

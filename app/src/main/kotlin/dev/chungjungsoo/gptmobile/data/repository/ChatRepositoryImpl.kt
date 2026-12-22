@@ -7414,7 +7414,9 @@ class ChatRepositoryImpl(
         evidenceTools.filter { it.nativeGitHub }.mapTo(hashSetOf()) { it.modelToolName } + listOfNotNull(catalogName)
 
     private fun prepareGitHubTaskEvidenceToolContracts(evidenceTools: List<ResolvedAgentTool>): Map<String, JsonObject> =
-        evidenceTools.filter { it.nativeGitHub }.associate { it.modelToolName to it.tool.definition.inputSchema }
+        dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationRunContext.toolContracts(
+            evidenceTools.filter { it.nativeGitHub }.associate { it.modelToolName to it.tool.definition }
+        )
 
     private fun prepareGitHubTaskEvidenceToolOrigins(evidenceTools: List<ResolvedAgentTool>): Map<String, String> =
         evidenceTools.filter { it.nativeGitHub }.mapNotNull { tool -> tool.gitHubPlanningContext?.webOrigin?.let { tool.modelToolName to it } }.toMap()

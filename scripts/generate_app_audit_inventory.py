@@ -12,8 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSET = Path('app/src/main/assets/diagnostics/app-code-inventory.json')
 KOTLIN = Path('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt')
 PRODUCTION_ROOTS = (
-    'app/src/main', 'local-gguf-runtime/src/main', 'local-kokoro-runtime/src/main',
+    'app/src/main', 'app/src/playDelivery', 'app/src/noPlayDelivery',
+    'local-gguf-runtime/src/main', 'local-kokoro-runtime/src/main',
     'image-plugin/src/main', 'plugin-api/src/main', 'document-plugin/src/main', 'document-engine/src/main', 'maps-plugin/src/main',
+    'images/src/main', 'local/src/main', 'compute/src/main', 'voice/src/main',
+    'speech/src/main', 'memory/src/main', 'documents/src/main', 'maps/src/main',
     'core-domain/src/commonMain', 'core-domain/src/jvmMain',
     'caption-core/src/commonMain', 'caption-core/src/jvmMain',
     'gateway', 'authentication', 'mcp',
@@ -58,6 +61,10 @@ def source_area(path):
     """Association is a coverage inventory, not evidence a file was exercised."""
     value = path.as_posix()
     for prefix, area in (
+        ('images/', 'marketplace_plugins'), ('local/', 'local_inference'), ('compute/', 'local_inference'),
+        ('voice/', 'voice_and_media'), ('speech/', 'voice_and_media'), ('memory/', 'memory_and_rag'),
+        ('documents/', 'marketplace_plugins'), ('maps/', 'marketplace_plugins'),
+        ('app/src/playDelivery/', 'marketplace_plugins'), ('app/src/noPlayDelivery/', 'marketplace_plugins'),
         ('local-kokoro-runtime/', 'voice_and_media'), ('local-gguf-runtime/', 'native_bridge'), ('core-domain/', 'portable_domain'),
         ('caption-core/', 'voice_and_media'), ('image-plugin/', 'marketplace_plugins'), ('document-plugin/', 'marketplace_plugins'), ('document-engine/', 'marketplace_plugins'), ('maps-plugin/', 'marketplace_plugins'), ('plugin-api/', 'marketplace_plugins'),
         ('gateway/', 'gateway_software'), ('authentication/', 'authentication_service'),
@@ -138,7 +145,8 @@ def production_paths(root):
     if settings.exists():
         modules = {name for group in re.findall(r'\binclude\s*\(([^)]*)\)', settings.read_text())
                    for name in re.findall(r'"(:[A-Za-z0-9_:-]+)"', group)}
-        if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':caption-core', ':macrobenchmark', ':image-plugin', ':document-plugin', ':maps-plugin'}:
+        if modules - {':app', ':local-kokoro-runtime', ':local-gguf-runtime', ':core-domain', ':caption-core', ':macrobenchmark', ':image-plugin', ':document-plugin', ':maps-plugin',
+                      ':images', ':local', ':compute', ':voice', ':speech', ':memory', ':documents', ':maps'}:
             raise ValueError('A new Gradle module requires explicit production inventory roots')
     paths = set()
     for folder in PRODUCTION_ROOTS:

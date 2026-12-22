@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -17,6 +18,10 @@ internal object GitHubIntegrationRunContext {
     const val AUTHORIZATION_IDENTITY = "github_authorization_identity_sha256"
     private const val GITHUB_IDENTITY_SCOPE = "TASK_BOUND_GITHUB_ACCOUNT_CONNECTION"
     private val sha = Regex("[a-fA-F0-9]{40}")
+
+    /** Evidence binds the executor contract, which survives action-specific wire projections. */
+    fun toolContracts(definitions: Map<String, AgentToolDefinition>): Map<String, JsonObject> =
+        definitions.mapValues { (_, definition) -> definition.contractSchema }
 
     fun capture(receipt: JsonObject, apiVersion: String, contract: JsonObject? = null): JsonObject? {
         if (!status(receipt) || receipt["execution_context_error"] != null) return null

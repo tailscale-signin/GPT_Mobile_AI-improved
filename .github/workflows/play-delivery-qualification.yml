@@ -51,6 +51,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: play-delivery-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   profiles:
     uses: ./.github/workflows/baseline-profile-generation.yml

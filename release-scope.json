@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Build Pillow from an immutable, hash-verified upstream revision containing the integer math security fix until a stable patched wheel is available.",
     "Track Play plugin installation sessions across marketplace navigation and process restarts, and add a protected main-branch workflow for signing the exact qualified Play bundle. Play device qualification and publication remain pending.",
     "Refresh Ultra mode settings and intelligence sliders with purple animated stars and navy PRO labels. Physical UI qualification remains required.",
     "Disclose the exact Play delivery and intelligence changes integrated after the previous scope review. Device and hosted qualification remain required.",
@@ -783,6 +784,9 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "scripts/tests/test_locked_dependency_audit.py",
+    "scripts/requirements-voice-mediapipe-smoke.txt",
+    "scripts/audit_locked_dependencies.py",
     "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginDelivery.kt",
     "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile/PlayPluginInstaller.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/RuntimePluginRemovalTest.kt",
@@ -910,6 +914,8 @@
     "gateway/crawler_worker/article.cjs",
     "gateway/crawler_worker/browser.in",
     "gateway/crawler_worker/browser.lock",
+    "gateway/crawler_worker/build_pillow.py",
+    "gateway/crawler_worker/pillow-build.lock",
     "gateway/crawler_worker/core.in",
     "gateway/crawler_worker/core.lock",
     "gateway/crawler_worker/documents.in",

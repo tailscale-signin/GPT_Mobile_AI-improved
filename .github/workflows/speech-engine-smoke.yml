@@ -304,12 +304,14 @@ jobs:
             --ort "$RUNNER_TEMP/kokoro-native-inputs/ort" \
             --jdk "$JAVA_HOME" --output artifacts/pocket-alignment
       - name: Prepare the verified Pocket capture runtime
-        timeout-minutes: 8
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/ci/install_ubuntu_audio_packages.sh libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          bash scripts/ci/install_ubuntu_audio_packages.sh libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2 build-essential libjpeg-dev zlib1g-dev
           python -m venv "$RUNNER_TEMP/pocket-alignment-sdk"
+          "$RUNNER_TEMP/pocket-alignment-sdk/bin/python" -m pip install --require-hashes --only-binary=:all: -r gateway/crawler_worker/pillow-build.lock
+          CC=gcc CXX=g++ "$RUNNER_TEMP/pocket-alignment-sdk/bin/python" gateway/crawler_worker/build_pillow.py --wheel-dir "$RUNNER_TEMP/pocket-pillow-wheels" --install
           "$RUNNER_TEMP/pocket-alignment-sdk/bin/python" -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
       - name: Capture actual Pocket Multilingual output in every supported language
         timeout-minutes: 15
@@ -379,7 +381,9 @@ jobs:
           python-version: '3.12'
       - name: Install published runtime dependencies
         run: |
-          bash scripts/ci/install_ubuntu_audio_packages.sh libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          bash scripts/ci/install_ubuntu_audio_packages.sh libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2 build-essential libjpeg-dev zlib1g-dev
+          python -m pip install --require-hashes --only-binary=:all: -r gateway/crawler_worker/pillow-build.lock
+          CC=gcc CXX=g++ python gateway/crawler_worker/build_pillow.py --wheel-dir "$RUNNER_TEMP/pillow-wheels" --install
           python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
       - name: Verify numerical speech reference controls
         timeout-minutes: 2

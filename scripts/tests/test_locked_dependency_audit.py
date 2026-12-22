@@ -21,7 +21,9 @@ class LockedDependencyAuditTest(unittest.TestCase):
                 if line and line[0].isalnum():
                     name, version = line.split()[0].split('==')
                     expected.add(('PyPI', name, version))
-        self.assertTrue({'mediapipe', 'pillow', 'onnxruntime-gpu'} <= {name for _, name, _ in expected})
+        self.assertTrue({'mediapipe', 'onnxruntime-gpu'} <= {name for _, name, _ in expected})
+        expected.update(package for package in inventory(root) if package[:2] == ('PyPI', 'pillow'))
+        self.assertIn(('PyPI', 'pillow', '13.1.0.dev0'), expected)
         self.assertGreaterEqual(len({version for _, name, version in expected if name == 'numpy'}), 2)
         pillow = next(package for package in expected if package[1] == 'pillow')
         for verified in (False, True):

@@ -31,7 +31,9 @@ jobs:
           python-version: '3.12'
       - name: Install pinned speech runtime and audio encoder
         run: |
-          bash scripts/ci/install_ubuntu_audio_packages.sh ffmpeg libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2
+          bash scripts/ci/install_ubuntu_audio_packages.sh ffmpeg libgles2 libegl1 libgl1 libglib2.0-0t64 libportaudio2 build-essential libjpeg-dev zlib1g-dev
+          python -m pip install --require-hashes --only-binary=:all: -r gateway/crawler_worker/pillow-build.lock
+          CC=gcc CXX=g++ python gateway/crawler_worker/build_pillow.py --wheel-dir "$RUNNER_TEMP/pillow-wheels" --install
           python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-voice-mediapipe-smoke.txt
       - name: Render the bundled voices
         run: python scripts/render_voice_opening_bank.py --model-dir "$RUNNER_TEMP/voice-model" --output "$RUNNER_TEMP/voice-bank/voice-openings.zip"

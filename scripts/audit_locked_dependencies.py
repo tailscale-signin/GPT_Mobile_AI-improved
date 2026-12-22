@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import runpy
 import sys
 import time
 import urllib.error
@@ -42,9 +43,12 @@ def inventory(root, verified_inventory=False):
             if 'node_modules/' in path and not metadata.get('link'):
                 packages.add(('npm', metadata.get('name') or path.rsplit('node_modules/', 1)[1], metadata['version']))
     for lock in ('gateway/requirements.txt', 'gateway/requirements-voice.txt', 'gateway/desktop/requirements-build.txt', 'scripts/requirements-ci.txt',
-                 'scripts/requirements-voice-mediapipe-smoke.txt'):
+                 'scripts/requirements-voice-mediapipe-smoke.txt', 'gateway/crawler_worker/pillow-build.lock'):
         for name, version in re.findall(r'^([\w.-]+)==([^\s;\\]+)', (root / lock).read_text(), re.M):
             packages.add(('PyPI', name, version))
+    # The installed Pillow is built from a hash-verified upstream revision.
+    source = runpy.run_path(str(root / 'gateway/crawler_worker/build_pillow.py'))
+    packages.add(('PyPI', 'pillow', source['VERSION']))
     return sorted(packages)
 
 

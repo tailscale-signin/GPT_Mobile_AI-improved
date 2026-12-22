@@ -84,9 +84,17 @@ val geniexRuntime = providers.gradleProperty("geniexRuntime").orNull == "true"
 require(!playFeatureDelivery || !geniexRuntime) { "Play delivery is unavailable for GenieX previews." }
 // Standard and GenieX releases ship different native runtimes.
 dependencyLocking {
-    lockFile.set(layout.projectDirectory.file(
-        if (geniexRuntime) "geniex-release.lockfile" else if (playFeatureDelivery) "play-release.lockfile" else "release.lockfile"
-    ))
+    lockFile.set(
+        layout.projectDirectory.file(
+            if (geniexRuntime) {
+                "geniex-release.lockfile"
+            } else if (playFeatureDelivery) {
+                "play-release.lockfile"
+            } else {
+                "release.lockfile"
+            }
+        )
+    )
 }
 configurations.matching { it.name in setOf("releaseRuntimeClasspath", "kspReleaseKotlinProcessorClasspath") }.configureEach {
     resolutionStrategy.activateDependencyLocking()

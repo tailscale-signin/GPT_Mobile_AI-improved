@@ -13,7 +13,6 @@ dependencies {
     implementation(project(":app"))
 }
 
-
 val memoryAssets = tasks.register<Sync>("preparePlayMemoryAssets") {
     from(rootProject.file("app/build/generated/memoryAssets"))
     into(layout.buildDirectory.dir("generated/playAssets"))

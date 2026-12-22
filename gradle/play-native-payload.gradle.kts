@@ -4,9 +4,9 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
-import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 
 abstract class ExtractPlayNative : DefaultTask() {
     @get:InputFiles
@@ -33,7 +33,10 @@ abstract class ExtractPlayNative : DefaultTask() {
         output.deleteRecursively()
         output.mkdirs()
         val command = listOf(
-            "python3", extractor.get().asFile.absolutePath, moduleName.get(), output.absolutePath,
+            "python3",
+            extractor.get().asFile.absolutePath,
+            moduleName.get(),
+            output.absolutePath,
             rules.get().asFile.absolutePath
         ) + archives.files.sortedBy { it.absolutePath }.map { it.absolutePath }
         val process = ProcessBuilder(command).inheritIO().start()

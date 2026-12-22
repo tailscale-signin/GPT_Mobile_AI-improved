@@ -174,6 +174,9 @@ internal class IntelligenceWorkflowSession(
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
+            val focusedReview = !passthrough && stages.isEmpty() &&
+                IntelligenceExecutionPolicy.atomicLookup(task) && evidenceGaps().isEmpty() &&
+                evidence().contains("Page excerpt: ")
             var toolRound = false
             var completed = false
             var failed: ProviderEvent.Failed? = null
@@ -194,6 +197,17 @@ internal class IntelligenceWorkflowSession(
                         val limit = event.text.length > policy.candidateCharacterLimit - characters || chunks.size >= 4_096
                         val nonModel = event.lineage.origin !in setOf(OutputOrigin.MODEL_TEXT, OutputOrigin.UNKNOWN)
                         val mixedLineage = chunks.firstOrNull()?.lineage?.let { it != event.lineage } == true
+                        // Never hold a supported lookup for a review that can no
+                        // longer start. Flush once, preserving original delta lineage.
+                        if (!passthrough && focusedReview && !limit && !nonModel && !mixedLineage) {
+                            val window = policy.optionalDeadlineMillis - clock()
+                            if (window <= 0 || policy.effort == IntelligenceEffort.FAST && window <= 1_500L) {
+                                reasons += if (window <= 0) "TASK_DEADLINE" else "INSUFFICIENT_REVIEW_TIME"
+                                reviewStatus = "NOT_PERFORMED"
+                                passthrough = true
+                                flush()
+                            }
+                        }
                         if (!passthrough && (limit || nonModel || mixedLineage)) {
                             reasons += if (limit) {
                                 "CHECK_BUFFER_LIMIT"
@@ -824,6 +838,12 @@ internal class IntelligenceWorkflowSession(
             return null
         }
         val remaining = policy.optionalDeadlineMillis - clock()
+        if (role == REVIEW_ROLE && policy.effort == IntelligenceEffort.FAST &&
+            remaining in 1L..1_500L && IntelligenceExecutionPolicy.atomicLookup(task)
+        ) {
+            reasons += "INSUFFICIENT_REVIEW_TIME"
+            return null
+        }
         if (remaining <= 0) {
             reasons += "TASK_DEADLINE"
             return null

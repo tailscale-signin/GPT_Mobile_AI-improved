@@ -10,6 +10,11 @@ class SearchAttemptWindowTest {
         assertEquals(6000L, SearchAttemptWindow.millis(6000, 8000, false, false, null))
     }
 
+    @Test fun coldInstantLeavesHalfForFailoverWithoutPenalizingTheLastRoute() {
+        assertEquals(1400L, SearchAttemptWindow.millis(2800, 8000, true, true, null))
+        assertEquals(1400L, SearchAttemptWindow.millis(1400, 8000, false, true, null))
+    }
+
     @Test fun historicalEstimatesCannotOverrideCurrentDeadlines() {
         assertEquals(900L, SearchAttemptWindow.millis(2800, 8000, true, true, 120))
         assertEquals(500L, SearchAttemptWindow.millis(500, 8000, true, true, Long.MAX_VALUE))

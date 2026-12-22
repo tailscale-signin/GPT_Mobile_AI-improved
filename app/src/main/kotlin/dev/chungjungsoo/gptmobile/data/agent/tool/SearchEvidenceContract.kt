@@ -40,6 +40,7 @@ internal data class SearchEvidenceContract(
                 effort == IntelligenceEffort.INSTANT -> if (sufficient && !explicit && !conflict && !elevated) 0 else 1
                 discover && !broad -> if (deep) 2 else 1
                 elevated && !deep -> 1
+                effort == IntelligenceEffort.FAST && focused -> 1
                 corroboratedLookup -> 0
                 deep && broad -> if (pro) 3 else 2
                 material || deep && (explicit || conflict) -> if (pro) 2 else 1

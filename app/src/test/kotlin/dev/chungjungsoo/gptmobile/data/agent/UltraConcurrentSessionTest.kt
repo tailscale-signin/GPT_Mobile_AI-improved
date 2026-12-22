@@ -27,7 +27,7 @@ class UltraConcurrentSessionTest {
         }
         val wrapped = UltraConcurrentSession(
             primary,
-            "question",
+            "Is Orion Example dead?",
             { _, cap ->
                 assertEquals(2_048, cap)
                 if (++advisors == 2) started.complete(Unit)

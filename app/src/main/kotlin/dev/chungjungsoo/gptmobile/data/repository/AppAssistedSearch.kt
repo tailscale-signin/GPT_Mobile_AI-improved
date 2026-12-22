@@ -509,7 +509,7 @@ internal object AppAssistedSearch {
                         return evidence
                     }
                 }
-                val evidence = limitationEvidence(task, readiness.guidance, "SEARCH_AGGREGATE_UNAVAILABLE", state?.historicalStatusFallbackAllowed == true)
+                val evidence = limitationEvidence(task, state?.historicalStatusFallbackAllowed == true)
                 state?.searchFailureFallback = true
                 state?.searchFailureCode = "SEARCH_AGGREGATE_UNAVAILABLE"
                 state?.recoveryDecision = TaskRecoveryDecision.QUALIFIED_ANSWER
@@ -795,7 +795,7 @@ internal object AppAssistedSearch {
             }
             val capacity = maxCharacters.coerceAtLeast(0)
             val deliveryGuidance = if (contract.focusedFact) {
-                "Answer directly in one to three sentences. Cite the strongest relevant pages. Omit biography and background. Disclose uncertainty and shared sourcing.\n"
+                "Answer directly in one to three sentences. Link the strongest page excerpts inline. A preview alone is not a read article. Identify preview-only support explicitly if no page supports the claim. Omit unrelated details, technical codes and generic confidence labels. Mention shared sourcing only when material.\n"
             } else if (policy?.effort?.isProOrUltra == true) {
                 "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. Distinguish reported history from established causes. Cite each distinct finding and respect explicit requests for brevity. Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful.\n"
             } else if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP) {
@@ -1073,7 +1073,12 @@ internal object AppAssistedSearch {
                         wave.map { index ->
                             async worker@{
                                 if (stopped.get()) return@worker Enrichment(listOf(usable[index]), 0, "SKIPPED")
-                                val timeout = minOf(plan.timeout(usable[index], policy.timeoutMillis, slow), remainingMillis())
+                                val pageWindow = if (contract.focusedFact && !explicit && graph.conflicts == 0) {
+                                    minOf(policy.timeoutMillis, 3_000L)
+                                } else {
+                                    policy.timeoutMillis
+                                }
+                                val timeout = minOf(plan.timeout(usable[index], pageWindow, slow), remainingMillis())
                                 enrichPages(
                                     listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
                                     { events.send(it) }, remainingCalls, index, lock, false, timeout
@@ -1112,6 +1117,18 @@ internal object AppAssistedSearch {
             val distinct = SearchEvidenceContract.distinctEvidence(task, acquired)
             val publishersRead = distinct.mapNotNullTo(hashSetOf(), SearchEvidenceContract::publisher)
             val complete = contract.acquisitionReady(acquired)
+            // A focused question need not exhaust the entire search result list.
+            // Only stop on distinct extracted evidence, never on previews alone.
+            if (contract.focusedFact && !explicit && complete &&
+                attempts >= initial.reads && publishersRead.size >= 2 &&
+                graph.pageFindings > 0 && graph.conflicts == 0 &&
+                !plan.allDatedPagesStale(acquired) &&
+                !AuthoritativeSearchEvidence.conflicts(task, updated) &&
+                pending.none { plan.correction(usable[it]) }
+            ) {
+                reason = "EVIDENCE_READY_FOR_REVIEW"
+                break
+            }
             if (contract.focusedFact &&
                 complete &&
                 graph.conflicts == 0 &&
@@ -1253,7 +1270,11 @@ internal object AppAssistedSearch {
                 val page = try {
                     if (policy != null) {
                         withContext(policy + PassageSelection(task)) {
-                            val allowance = if (policy.instant) minOf(600L, instantRemaining) else policy.timeoutMillis
+                            val allowance = when {
+                                policy.instant -> minOf(600L, instantRemaining)
+                                contract.focusedFact && policy.effort == IntelligenceEffort.FAST -> minOf(1_200L, policy.timeoutMillis)
+                                else -> policy.timeoutMillis
+                            }
                             readWithin(minOf(allowance, timeLeft))
                         }
                     } else if (deadline != null) {
@@ -1400,18 +1421,25 @@ internal object AppAssistedSearch {
         contract: SearchEvidenceContract,
         priorities: Map<String, Double> = if (contract.discoveryDirections.isEmpty()) emptyMap() else ClaimEvidenceGraph(task).apply { add(sources) }.priorities()
     ): List<Int> {
-        if (contract.effort != null && sources.size > 1) return ResearchAcquisitionPlan(task).order(sources, priorities)
+        if (contract.effort != null && sources.size > 1) {
+            val ranked = ResearchAcquisitionPlan(task).order(sources, priorities)
+            if (!contract.focusedFact || task.contains("video", ignoreCase = true)) return ranked
+            // Keep video pages as fallbacks without displacing a text article.
+            return ranked.sortedBy { index ->
+                val url = (sources[index]["url"] as? JsonPrimitive)?.content.orEmpty().substringBefore('?')
+                if (url.contains("/video/", true) || url.contains("/videos/", true)) 1 else 0
+            }
+        }
         val publishers = HashSet<String>()
         val ranked = sources.indices.sortedByDescending { priorities[(sources[it]["url"] as? JsonPrimitive)?.content] ?: 0.0 }
         val first = ranked.filter { SearchEvidenceContract.publisher(sources[it])?.let(publishers::add) == true }
         return first + ranked.filterNot { it in first }
     }
 
-    private fun limitationEvidence(task: String, message: String, failureCode: String, allowHistoricalStatus: Boolean): String = buildString {
+    private fun limitationEvidence(task: String, allowHistoricalStatus: Boolean): String = buildString {
         appendLine("Research acquisition result: no usable source evidence was obtained.")
         appendLine("Original request: ${task.take(1200)}")
-        appendLine("Observed outcome: $message")
-        appendLine("Failure code: $failureCode")
+        appendLine("Live verification was unavailable. Explain this briefly in everyday language without diagnostic codes or service names.")
         appendLine("Do not claim research completed or cite sources that were not obtained.")
         append(SearchTaskRecovery.noSourceInstruction(allowHistoricalStatus))
     }
@@ -1467,7 +1495,7 @@ internal object AppAssistedSearch {
         val fallbackAllowed = decision == TaskRecoveryDecision.QUALIFIED_ANSWER
         state?.recoveryDecision = decision
         if (fallbackAllowed) {
-            val fallback = limitationEvidence(task, message, failureCode, state?.historicalStatusFallbackAllowed == true)
+            val fallback = limitationEvidence(task, state?.historicalStatusFallbackAllowed == true)
             state?.cachedStatus = null
             state?.searchFailureFallback = true
             state?.searchFailureCode = failureCode
@@ -1831,7 +1859,11 @@ internal object AppAssistedSearch {
             }
             val page = source.text("pageText").takeIf(String::isNotBlank)
             val passage = page ?: source.text("snippet")
-            val prefix = if (page != null) "Page excerpt: " else ""
+            val prefix = when {
+                page != null -> "Page excerpt: "
+                passage.isNotBlank() -> "Search preview (page not read): "
+                else -> ""
+            }
             val partialMarker = if (compactLayout) "[Partial excerpt] " else "Selected or captured text is partial.\n"
             val separator = if (records.isEmpty()) 0 else 1
             val available = limit - used - separator - base.length - prefix.length - partialMarker.length - 1

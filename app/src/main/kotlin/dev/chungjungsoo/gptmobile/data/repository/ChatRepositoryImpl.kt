@@ -8509,7 +8509,7 @@ class ChatRepositoryImpl(
             val ledger = invocationLedger
             if (ledger != null && validateSavedEvidence() && settingRepository.getFeatureSettings().ultraIntelligenceEnabled) {
                 val team = dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeam
-                val focused = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(acceptanceRequest)
+                val focused = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(acceptanceRequest)
                 val shared = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.preparedEvidence.orEmpty()
                 val selected = if (focused && shared.isNotBlank()) {
                     currentRequestTurns.filter { it.isCurrentTurn }.ifEmpty { currentRequestTurns }
@@ -11302,6 +11302,20 @@ class ChatRepositoryImpl(
                             put("measuredOutputSubtotal", usage.outputTokens?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
                             put("totalTokens", usage.totalTokens?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
                             put("unmeasuredInvocations", usage.unmeasuredInvocations)
+                            val estimates = records.distinctBy { it.id }.filter { it.estimated }
+                            put("estimatedInvocationCount", estimates.size)
+                            put("estimatedInputSubtotal", estimates.sumOf { it.inputTokens.toLong() })
+                            put("estimatedOutputSubtotal", estimates.sumOf { it.outputTokens.toLong() })
+                            put("estimatedUsageIncludedInMeasuredTotal", false)
+                            put("advisors", kotlinx.serialization.json.JsonArray(
+                                records.distinctBy { it.id }.filter { it.kind.startsWith("ultra-advisor-") }.map { advisor ->
+                                    buildJsonObject {
+                                        put("id", advisor.id)
+                                        put("role", advisor.kind)
+                                        put("outcome", advisor.status.toString())
+                                    }
+                                }
+                            ))
                             put("invocationCount", records.map { it.id }.distinct().size)
                             put("source", "observed invocation ledger; estimated/reserved tokens excluded")
                             put("rawRunTotalsMayBeLegacy", true)

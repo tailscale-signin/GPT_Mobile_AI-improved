@@ -17,10 +17,12 @@ internal object UltraAdvisoryTeam {
         else -> 4_096
     }
 
-    fun rolesFor(task: String): List<Role> = if (task.length <= 160 && IntelligenceExecutionPolicy.briefLookup(task)) {
-        listOf(Role.CHALLENGE)
-    } else {
-        Role.entries
+    fun rolesFor(task: String): List<Role> = when {
+        // The evidence mapper and the independent challenger share the same
+        // frozen packet. Admission reserves both calls before either starts.
+        IntelligenceExecutionPolicy.atomicLookup(task) -> listOf(Role.APPROACH, Role.CHALLENGE)
+        IntelligenceExecutionPolicy.briefLookup(task) -> listOf(Role.CHALLENGE)
+        else -> Role.entries
     }
     const val MAXIMUM_REPLY_CHARS = 1800
     fun deadlineMillis(inputTokens: Long, focused: Boolean): Long =

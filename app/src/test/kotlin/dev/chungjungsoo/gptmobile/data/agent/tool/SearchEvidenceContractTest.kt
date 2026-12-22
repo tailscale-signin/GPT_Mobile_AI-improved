@@ -35,7 +35,7 @@ class SearchEvidenceContractTest {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
             val requireCorroboration = effort.isProOrUltra
             val expectedPages = when (effort) {
-                IntelligenceEffort.BALANCED -> 1
+                IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> 1
                 IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 2
                 else -> 0
             }

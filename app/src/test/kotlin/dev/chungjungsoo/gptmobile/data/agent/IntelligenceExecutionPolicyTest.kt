@@ -347,6 +347,19 @@ class IntelligenceExecutionPolicyTest {
         assertTrue(policies.all { "DIRECT_TASK_SUFFICIENT" !in it.limitReasons })
     }
 
+    @Test
+    fun focusedStatusBoundsOptionalReviewWithoutRemovingChecks() {
+        for (level in IntelligenceEffort.entries) {
+            val policy = accept(level, "Is Orion Example dead?")
+            assertEquals(1_000L + AdaptiveIntelligenceController.simpleAllocation(level.name).targetMillis, policy.optionalDeadlineMillis)
+            if (level.isProOrUltra) {
+                assertEquals(8_000, policy.evidenceCharacterLimit)
+                assertEquals(2, policy.reviewPasses)
+            }
+        }
+        assertEquals(32_000, accept(task = "Research and compare competing reports about the event").evidenceCharacterLimit)
+    }
+
     private fun accept(effort: IntelligenceEffort = IntelligenceEffort.PRO, task: String = "Implement bounded retry handling", owner: IntelligenceExecutionOwner = IntelligenceExecutionOwner.ORDINARY): IntelligenceExecutionPolicy =
         IntelligenceExecutionPolicy.accept(task, effort, owner, "selected-profile:pinned-model", 300, 1_024, 4, 1_000L, reasoningPreference = "OFF")
 }

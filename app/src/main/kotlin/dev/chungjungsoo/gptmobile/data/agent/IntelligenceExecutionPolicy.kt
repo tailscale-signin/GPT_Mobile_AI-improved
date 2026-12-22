@@ -156,7 +156,11 @@ internal class IntelligenceExecutionPolicy private constructor(
     val active: Boolean get() = owner == IntelligenceExecutionOwner.ORDINARY && (planningEnabled || reviewPasses > 0)
     val candidateCharacterLimit: Int get() = (outputTokens.toLong() * 6L).coerceIn(4_096L, 65_536L).toInt()
     private val simpleLookup: Boolean get() = "BOUNDED_FACT_REVIEW" in limitReasons
-    val evidenceCharacterLimit: Int get() = if (effort.isProOrUltra) 32_000 else 8_000
+    val evidenceCharacterLimit: Int get() = when {
+        "ATOMIC_REVIEW_COMPACT" in limitReasons -> 8_000
+        effort.isProOrUltra -> 32_000
+        else -> 8_000
+    }
 
     init {
         require(taskDigest.matches(HASH) && routeDigest.matches(HASH))
@@ -451,7 +455,11 @@ internal class IntelligenceExecutionPolicy private constructor(
                 if (taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_PROGRESSIVE_ANSWER"
                 reasons += "EVIDENCE_RECOVERY"
             }
-            val optionalMillis = if (boundedFact) {
+            val optionalMillis = if (atomicLookup && owner == IntelligenceExecutionOwner.ORDINARY) {
+                // Only optional helper stages use this deadline. The primary
+                // answer and mandatory evidence checks keep their own budgets.
+                AdaptiveIntelligenceController.simpleAllocation(effort.name).targetMillis.toLong()
+            } else if (boundedFact) {
                 reasons += "BOUNDED_FACT_REVIEW"
                 AdaptiveIntelligenceController.allocate(demand, effort.name).targetMillis.toLong()
             } else {

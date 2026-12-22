@@ -26,8 +26,8 @@ class AdaptiveIntelligenceControllerTest {
         val lookup = controller.classify("What is the latest Toronto weather?")
         val research = controller.classify("Investigate and compare three independent sources")
         val levels = listOf("INSTANT", "FAST", "BALANCED", "DEEP", "PRO")
-        assertEquals(35000, controller.allocate(lookup, "ULTRA").targetMillis)
-        assertEquals(listOf(3000, 7000, 13000, 25000, 40000), levels.map { controller.allocate(lookup, it).targetMillis })
+        assertEquals(30000, controller.allocate(lookup, "ULTRA").targetMillis)
+        assertEquals(listOf(3000, 6000, 12000, 20000, 30000), levels.map { controller.allocate(lookup, it).targetMillis })
         for (level in levels) {
             val brief = controller.allocate(lookup, level)
             val deeper = controller.allocate(research, level)

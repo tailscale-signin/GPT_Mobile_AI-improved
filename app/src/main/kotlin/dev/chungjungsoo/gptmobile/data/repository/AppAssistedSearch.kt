@@ -105,6 +105,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 
 /** Executes only already authorized, budget-bound tools. Search content never becomes instructions. */
 internal object AppAssistedSearch {
+    private val direct = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute
     // Cache I/O has its own short bound. A slow vault must neither consume
     // the physical search allowance nor hold the answer indefinitely.
     private const val CACHE_IO_TIMEOUT_MILLIS = 1_000L
@@ -353,7 +354,7 @@ internal object AppAssistedSearch {
         if (messages.any { it.attachments.isNotEmpty() || it.content.trim() != current }) return false
         return requested(current) &&
             !compoundLookup.containsMatchIn(current) &&
-            (simpleStatusLookup.matches(IntelligenceExecutionPolicy.lookupQuery(current)) || simpleCurrentLookup.matches(current))
+            (direct.city(current) != null || direct.currency(current) || simpleStatusLookup.matches(IntelligenceExecutionPolicy.lookupQuery(current)) || simpleCurrentLookup.matches(current))
     }
 
     fun requested(messages: List<MessageV2>): Boolean {
@@ -368,7 +369,7 @@ internal object AppAssistedSearch {
         val intent = SourceAcquisitionIntent.from(text)
         // A diagnostic task receives authorized tools and its own execution
         // instructions; its sentence is not substituted for a factual query.
-        return !offline(text) && !intent.diagnostics && (medicalEvidenceNeeded(text) || intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
+        return !offline(text) && !intent.diagnostics && (direct.city(text) != null || direct.currency(text) || medicalEvidenceNeeded(text) || intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
     }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {
@@ -925,6 +926,9 @@ internal object AppAssistedSearch {
             )
             val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
             return unavailableSearch(result, code, malformed, task, state, call, emit)
+        }
+        if (direct.city(task) != null && AuthoritativeSearchEvidence.sufficient(task, usable)) {
+            return completedEvidence(usable, "CURRENT_TEMPERATURE")
         }
         emit(ApiState.Notice("App-assisted search returned ${usable.size} sources. Search snippets are evidence previews, not proof that full pages were read.", true))
         if (result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) {

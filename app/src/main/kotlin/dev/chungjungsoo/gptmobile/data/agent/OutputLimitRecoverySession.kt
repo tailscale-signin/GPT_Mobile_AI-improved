@@ -302,7 +302,7 @@ internal class OutputLimitRecoverySession(
             // A successful but repeated/empty packet gets one text-only regeneration
             // within the existing request allowance. Provider failures retain their own
             // recovery policy; a second repetition cannot become an unbounded loop.
-            val regenerateNoProgress = noProgress && !repairingSilentClose && (completed || progress.stopped) && failure == null && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
+            val regenerateNoProgress = noProgress && !repairingSilentClose && (completed || progress.stopped || limitFailure) && (failure == null || limitFailure) && pendingCalls.isEmpty() && noProgressRetries == 0 && continuations < continuationLimit && answer.length < retainedCharacterLimit
             if (noProgress && !regenerateNoProgress) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, "PARTIAL")
                 retainedFailure(

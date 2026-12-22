@@ -357,6 +357,38 @@ class WebSearchTool(
 
     private suspend fun executeAutoSearch(callId: String, request: WebSearchRequest): AgentToolResult = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(request.query)
+        if (city != null && request.includeDomains.isEmpty() && request.excludeDomains.isEmpty() &&
+            autoSearchEndpointTemplates == DEFAULT_AUTO_SEARCH_ENDPOINTS
+        ) {
+            val source = try {
+                withTimeoutOrNull(2_200L) {
+                    CurrentTemperature.read(city, clock.instant().epochSecond) { url ->
+                        withSearchConnection(url) {
+                            chargeResearchRequest()
+                            val response = networkClient.searchClient().get(url)
+                            if (response.status.value == 200) {
+                                NetworkClient.json.parseToJsonElement(researchBody(response.bodyAsText())).jsonObject
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (limit: SearchAllowanceReached) {
+                throw limit
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (source != null) {
+                val payload = compactSearchResults(listOf(source), request.maxResults)
+                return@coroutineScope AgentToolResult(callId, ToolResultContent.Json(payload), false)
+            }
+        }
         val localFirst = (effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) &&
             config.allowLocalSearch &&
             config.safeSearch != SearchSafeSearch.STRICT &&

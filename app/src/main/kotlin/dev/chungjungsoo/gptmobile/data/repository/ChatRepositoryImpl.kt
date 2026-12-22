@@ -3987,7 +3987,13 @@ class ChatRepositoryImpl(
                                 }
                                 kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.recordDelivery(runId, state)
                                 if (state is ApiState.Done && delegationTerminal == dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus.RETURNED_OUTPUT) delegationDelivered = true
-                                if (state is ApiState.Error && dispatchDenial.get() != null) state.copy(recoveryBlock = dispatchDenial.get()) else state
+                                when {
+                                    state is ApiState.Error && dispatchDenial.get() != null -> state.copy(recoveryBlock = dispatchDenial.get())
+                                    state is ApiState.Done && timing?.searchFailureFallback == true &&
+                                        timing.sourceCount == 0 && ordinaryTurn && effectiveTools.isEmpty() ->
+                                        ApiState.Error("Response delivered without the requested evidence.", errorCode = "SEARCH_EVIDENCE_UNAVAILABLE", taskOutcome = "EVIDENCE_UNAVAILABLE")
+                                    else -> state
+                                }
                             }
                         )
                     }
@@ -6539,11 +6545,11 @@ class ChatRepositoryImpl(
             val answer = dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).answerPolicy
             val detail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(task, effort, chatToolConfig?.answerDetail, voiceResponse = chatToolConfig?.voiceResponsePolicy != null)
             val (window, output) = effort.budget.generation(
-                planningBudget.contextTokens,
-                listOfNotNull(planningBudget.outputTokens.takeIf { it > 0 }, advertisedLimits?.output, platform.maxTokens?.takeIf { it > 0 }).minOrNull() ?: 0,
+                minOf(profileBudget.contextTokens, advertisedLimits?.context?.takeIf { it > 0 } ?: Int.MAX_VALUE),
+                listOfNotNull(profileBudget.outputTokens.takeIf { it > 0 }, advertisedLimits?.output?.takeIf { it > 0 }, platform.maxTokens?.takeIf { it > 0 }).minOrNull() ?: 0,
                 dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(task),
                 maxOf(answer.targetWords ?: 0, answer.minimumWords ?: 0),
-                concise = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE,
+                concise = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE && !dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(task),
                 detailed = detail == dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED
             )
             planningBudget.copy(contextTokens = window, outputTokens = output)
@@ -8482,6 +8488,8 @@ class ChatRepositoryImpl(
             restoredDraft.isBlank() &&
             contextPlan.multipass == null &&
             acceptanceRequest.isNotBlank() &&
+            dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.tool(acceptanceRequest) == null &&
+            kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.searchFailureFallback != true &&
             latestUser?.attachments.orEmpty().isEmpty()
         ) {
             val ledger = invocationLedger
@@ -8514,7 +8522,7 @@ class ChatRepositoryImpl(
                 ).total.toLong()
                 val advisorCap = team.outputTokens(acceptanceRequest.length).coerceAtMost(resolvedOutputCap)
                 val reserve = contextPlan.promptTokens.toLong() + resolvedOutputCap + 1500
-                val advisoryCost = 2L * (helperContext + advisorCap + 256)
+                val advisoryCost = team.rolesFor(acceptanceRequest).size.toLong() * (helperContext + advisorCap + 256)
                 val remaining = budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey)
                 if (
                     advisorCap >= 256 &&

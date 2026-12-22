@@ -390,7 +390,7 @@ internal object AuthoritativeSearchEvidence {
     private val focusedQuestion = Regex("""(?i)^(?:(?:current|latest) (?:weather|score|price)(?: (?:in|for|of) [\p{L}\p{M}\p{N} ’'-]{1,80})?)\??$""")
     fun focusedLookup(query: String): Boolean {
         val normalized = query.trim()
-        return statusQuestion.matches(normalized) || focusedQuestion.matches(normalized)
+        return dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(normalized) != null || statusQuestion.matches(normalized) || focusedQuestion.matches(normalized)
     }
 
     fun hasPrimaryDomain(query: String): Boolean = organizations.any { it.terms.containsMatchIn(query.lowercase(Locale.ROOT)) }
@@ -421,6 +421,12 @@ internal object AuthoritativeSearchEvidence {
             (!scoreQuery.containsMatchIn(query) || scoreReading.containsMatchIn(source))
 
     fun sufficient(query: String, sources: List<JsonObject>): Boolean {
+        val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(query)
+        if (city != null) return sources.any { source ->
+            host(source) == "api.open-meteo.com" &&
+                text(source, "title").startsWith("Current temperature in $city,", ignoreCase = true) &&
+                !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.missingTemperature(query, text(source, "snippet"))
+        }
         val normalized = query.lowercase(Locale.ROOT)
         val subject = words.findAll(normalized).map { it.value }.filterNot { it in excludedWords }.toSet()
         if (subject.isEmpty() || conflicts(query, sources)) return false
@@ -497,7 +503,7 @@ internal object AuthoritativeSearchEvidence {
 
     fun freshnessMillis(query: String): Long = when {
         Regex("""(?i)\b(?:commit|branch|pull request|github|dosage|treatment|medical advice|legal advice|portfolio)\b""").containsMatchIn(query) -> 0L
-        Regex("\\b(?:weather|prices?|scores?|live|stocks?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) -> 15_000L
+        Regex("\\b(?:weather|temp|temperature|prices?|scores?|live|stocks?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) -> 15_000L
         Regex("""(?i)\b(?:news|breaking|headlines)\b""").containsMatchIn(query) -> 60_000L
         lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT)) -> 300_000L
         else -> 30_000L

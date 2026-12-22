@@ -226,7 +226,9 @@ class ProgressiveToolCatalog(
                 }
             )
         } else {
-            window(taskRequired + ranked(task).filter { (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) })
+            val eligible = ranked(task).filter { (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
+            val preferred = DirectFactRoute.tool(task)
+            window(taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
         }
         ).map { it.name }.toMutableSet()
     private val discovered = active.toMutableSet()

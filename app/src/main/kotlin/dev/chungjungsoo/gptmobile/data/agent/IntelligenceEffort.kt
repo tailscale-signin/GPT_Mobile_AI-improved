@@ -30,8 +30,8 @@ enum class IntelligenceEffort(
 
     internal val budget: EffortBudget
         get() = when (this) {
-            INSTANT -> EffortBudget(2, 8, 2, 4_096, 768, 3_000L, 1, 0, acquisitionMillis = 3_000L)
-            FAST -> EffortBudget(3, 12, 4, 8_192, 1_536, 6_000L, 2, 1, acquisitionMillis = 6_000L)
+            INSTANT -> EffortBudget(3, 8, 2, 4_096, 1_024, 3_000L, 1, 0, acquisitionMillis = 3_000L)
+            FAST -> EffortBudget(3, 12, 4, 8_192, 2_048, 6_000L, 2, 1, acquisitionMillis = 6_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
             PRO, ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
@@ -59,9 +59,9 @@ enum class IntelligenceEffort(
     val targetLabel: String
         get() = when (this) {
             INSTANT -> "1–3 sec (simple tasks)"
-            FAST -> "5–15 sec"
-            BALANCED -> "15–45 sec"
-            DEEP -> "45 sec–3 min"
+            FAST -> "3–6 sec (simple tasks)"
+            BALANCED -> "5–12 sec (simple tasks)"
+            DEEP -> "8–20 sec (simple tasks)"
             PRO, ULTRA -> "10–30 sec initial answer target"
         }
 
@@ -119,8 +119,9 @@ internal data class EffortBudget(
         // Allow a large current request or explicit length to grow the soft target.
         val requested = maxOf(preferred.toLong(), requiredWords.toLong() * 2L)
             .coerceAtMost((outputLimit.takeIf { it > 0 } ?: Int.MAX_VALUE).toLong())
-        val window = maxOf(context.toLong(), requiredInput.toLong() + requested + 1024L, requested * 3L)
-            .coerceAtMost(contextLimit.toLong()).toInt()
+        // Tool schemas and follow-up receipts arrive after this estimate.
+        // Preserve the route's full planning allowance at every effort level.
+        val window = contextLimit
         // The estimated current request must fit before optional output is allocated.
         // Keep a positive planning cap even if input already exhausts the window:
         // zero means unspecified elsewhere; final serialized admission still decides fit.

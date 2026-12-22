@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
@@ -35,7 +37,7 @@ internal object UltraAdvisoryTeam {
         report: (Role, String, Int?, Int?) -> Unit = { _, _, _, _ -> },
         open: suspend (Role) -> AgentProviderSession
     ): List<Pair<Role, String>> = coroutineScope {
-        roles.map { role ->
+        roles.distinct().map { role ->
             async {
                 var input: Int? = null
                 var output: Int? = null
@@ -49,8 +51,10 @@ internal object UltraAdvisoryTeam {
                         outcome = if (note == null) "incomplete" else "completed"
                         note?.let { role to it }
                     }.also { if (outcome == "cancelled") outcome = "timeout" }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
+                } catch (_: CancellationException) {
+                    // Preserve sibling evidence on provider-local cancellation. Parent cancellation still wins.
+                    currentCoroutineContext().ensureActive()
+                    null
                 } catch (_: Exception) {
                     outcome = "failed"
                     null

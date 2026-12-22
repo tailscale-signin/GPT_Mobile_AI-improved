@@ -16,6 +16,17 @@ class IntelligenceEffortTest {
     }
 
     @Test
+    fun everyEffortPreservesTheRouteWindowAndAnswerReserve() {
+        for (effort in IntelligenceEffort.entries) {
+            val (window, answer) = effort.budget.generation(98_304, 0, 40, concise = true)
+            assertEquals(98_304, window)
+            assertTrue(answer >= 512)
+            for (required in listOf(6661, 6697, 9765)) assertTrue(window >= required + answer)
+            assertEquals(256, effort.budget.generation(8192, 256, 100).second)
+        }
+    }
+
+    @Test
     fun constrainedGenerationPreservesCurrentInputBeforeOptionalOutput() {
         for (effort in IntelligenceEffort.entries) {
             assertEquals(4096 to 296, effort.budget.generation(4096, 2048, 3800, requiredWords = 2000))

@@ -235,10 +235,10 @@ class AdaptiveWebSearchTest {
         withContext(policy + reservation) {
             assertTrue(admitSearchTransport())
             assertEquals(1, policy.usedSearches)
-            assertTrue(admitSearchTransport())
+            repeat(policy.dispatches - 1) { assertTrue(admitSearchTransport()) }
             assertFalse(admitSearchTransport())
         }
-        assertEquals(2, policy.usedSearches)
+        assertEquals(policy.dispatches, policy.usedSearches)
         val offline = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO, searchAllowed = false))
         withContext(offline) {
             assertFalse(admitSearchTransport())
@@ -342,6 +342,7 @@ class AdaptiveWebSearchTest {
         val second = requireNotNull(ReservedSearchAttempt.reserve(policy))
         withContext(policy + second) { assertTrue(admitSearchTransport()) }
         second.finish(false)
+        repeat(policy.dispatches - 2) { requireNotNull(ReservedSearchAttempt.reserve(policy)) }
         assertNull(ReservedSearchAttempt.reserve(policy))
         assertEquals(1, policy.receipt().dispatchUnknown)
         assertEquals(1, policy.receipt().physicalDispatches)

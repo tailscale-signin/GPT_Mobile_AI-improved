@@ -42,7 +42,8 @@ internal object UltraAgentPolicy {
         val tools: Boolean = true,
         val important: Boolean = false,
         val suppliedPage: Boolean = false,
-        val codeReview: Boolean = true
+        val codeReview: Boolean = true,
+        val direct: Boolean = false
     )
 
     private val code = Regex("""(?i)\b(?:code|debug|refactor|compiler|exception|algorithm|unit tests?|function|implementation|regression|programming)\b|\x60\x60\x60""")
@@ -62,7 +63,8 @@ internal object UltraAgentPolicy {
             tools = tools,
             important = task.highRisk || task.fresh || task.explicitDepth,
             suppliedPage = text.contains("https://", true) || text.contains("http://", true),
-            codeReview = code.containsMatchIn(text)
+            codeReview = code.containsMatchIn(text),
+            direct = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.tool(prompt) != null
         )
     }
 
@@ -111,6 +113,7 @@ internal object UltraAgentPolicy {
         val team = settings.normalized()
         if (primary.uid in exclusiveProfiles) return blocked("Use this Gateway through its exclusive conversation.")
         val mandatory = policy.reviewMode == DelegationReviewMode.REQUIRED || policy.processingOwnership == 0
+        if (demand.direct && !mandatory && policy.taskPlan.steps.isEmpty()) return Admission(policy.copy(enabled = false))
         if (demand.simple && !demand.important && !mandatory && !policy.reviewerEnabled) return Admission(policy.copy(enabled = false))
         val configured = assignments(team)
         val eligible = configured.mapValues { (role, uid) ->

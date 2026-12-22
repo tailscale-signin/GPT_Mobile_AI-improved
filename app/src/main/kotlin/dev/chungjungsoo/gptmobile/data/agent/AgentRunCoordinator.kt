@@ -1715,7 +1715,14 @@ class AgentRunCoordinator @Inject constructor(
             request.providerWaitAuthority?.validate(settingRepository)
             AppLogRecorder.record("Streaming", "CHECKPOINT_WRITER · queueAgeMs=${checkpoints.lastQueueAgeMillis} · writeMs=${checkpoints.lastWriteMillis}")
             val terminal = outcome.toTerminalUpdate().let { update ->
-                if (limit?.mayWait == true) {
+                if (update.status == AgentRunStatus.COMPLETED &&
+                    request.chatToolConfig?.combined == null &&
+                    request.chatToolConfig?.github == null &&
+                    request.chatToolConfig?.voiceResponsePolicy?.translationOnly != true &&
+                    DirectFactRoute.missingTemperature(request.userMessages.lastOrNull()?.content.orEmpty(), assistantMessage.content)
+                ) {
+                    AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "TEMPERATURE_MISSING: The response did not supply a current temperature.")
+                } else if (limit?.mayWait == true) {
                     AgentRunTerminalUpdate(AgentRunStatus.BLOCKED, "PROVIDER_WAIT_REVIEW_REQUIRED: Saved work needs review before it can resume.")
                 } else if (update.status == AgentRunStatus.FAILED && assistantMessage.timeline.lastOrNull { it.profileFailure != null }?.profileFailure?.isUnsentSetup == true) {
                     update.copy(status = AgentRunStatus.BLOCKED)
@@ -2077,7 +2084,7 @@ internal fun ApiStateFlowOutcome.toTerminalUpdate(): AgentRunTerminalUpdate = wh
             errorCode == "QUEUE_JOB_PENDING" -> AgentRunStatus.WAITING_REMOTE_JOB
             errorCode == "WAITING_FOR_APPROVAL" || taskOutcome == "WAITING_FOR_APPROVAL" -> AgentRunStatus.WAITING_FOR_APPROVAL
             taskOutcome == "BLOCKED" || errorCode in setOf("GITHUB_REVIEW_BLOCKED", "REVIEW_INPUT_REQUIRED") -> AgentRunStatus.BLOCKED
-            errorCode in setOf("GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE") -> AgentRunStatus.EVIDENCE_MISSING
+            errorCode in setOf("SEARCH_EVIDENCE_UNAVAILABLE", "GITHUB_EVIDENCE_REQUIRED", "GITHUB_EVIDENCE_RETENTION_INCOMPLETE") -> AgentRunStatus.EVIDENCE_MISSING
             taskOutcome == "PARTIAL" -> AgentRunStatus.PARTIAL
             else -> AgentRunStatus.FAILED
         },

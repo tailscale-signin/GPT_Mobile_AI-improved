@@ -171,7 +171,7 @@ class MultiEngineSearchTool(
             val result = search(callId, arguments, retained.mapValues { it.value.second }, effort) { initial ->
                 if (reusable &&
                     initial.none { it.needsReconciliation } &&
-                    initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited") }
+                    initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "challenge") }
                 ) {
                     val checkedAt = clock.millis()
                     val successes = initial.mapIndexedNotNull { index, response ->
@@ -219,14 +219,20 @@ class MultiEngineSearchTool(
 
     private suspend fun search(callId: String, arguments: JsonObject, previousEngines: Map<Int, Response> = emptyMap(), effort: AdaptiveWebSearch? = null, onInitial: (List<Response>) -> Unit = {}): AgentToolResult = supervisorScope {
         val revision = configurationRevision()
-        fun emptyKey(index: Int) = "$revision|${selected[index].selectionId()}"
-        fun healthKey(index: Int) = "$ownerRoute|${selected[index].authorizationIdentity ?: revision}|${selected[index].selectionId()}"
+        val temperature = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city((arguments["query"] as? JsonPrimitive)?.content.orEmpty()) != null &&
+            (arguments["includeDomains"] as? JsonArray).isNullOrEmpty() && (arguments["excludeDomains"] as? JsonArray).isNullOrEmpty()
+        fun weatherRoute(index: Int) = temperature && selected[index].connectionUid == null && selected[index].searchPreflight != null
+        fun routeKey(index: Int) = if (weatherRoute(index)) "temperature|" else ""
+        fun emptyKey(index: Int) = routeKey(index) + "$revision|${selected[index].selectionId()}"
+        fun healthKey(index: Int) = routeKey(index) + "$ownerRoute|${selected[index].authorizationIdentity ?: revision}|${selected[index].selectionId()}"
         fun recentPerformance(index: Int) = SearchRoutingPolicy.recent(foregroundHealth[healthKey(index)], clock.millis())
         fun observation(index: Int) = SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]
         fun blocked(index: Int): String? {
             // Use the same cooldown for planning, queue admission and physical dispatch.
             if ((blockedUntil[emptyKey(index)] ?: 0L) > clock.millis()) return "cooldown"
             val tool = selected[index]
+            // The built-in search tool checks DuckDuckGo cooldown again before physical dispatch.
+            if (weatherRoute(index) && tool.searchPreflight?.invoke() == "cooldown") return null
             return SearchRoutingPolicy.blocked(
                 tool.searchPreflight?.invoke(),
                 tool.searchPreflight != null,
@@ -268,7 +274,7 @@ class MultiEngineSearchTool(
         if (!(includes + excludes).all(::isSearchDomain) || (recencyDays != null && runCatching { braveSearchFreshness(recencyDays, clock) }.isFailure)) {
             return@supervisorScope invalid("Use valid host names and a recency within the supported calendar range.")
         }
-        val focused = effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(query)
+        val focused = temperature || effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(query)
         val order = if (effort == null) {
             selected.indices.toList()
         } else {
@@ -283,7 +289,7 @@ class MultiEngineSearchTool(
                 } else {
                     0
                 }
-                Triple(index, rank(index), fit)
+                Triple(index, if (weatherRoute(index) && blocked(index) == null) Long.MIN_VALUE else rank(index), fit)
             }.sortedWith(compareBy<Triple<Int, Long, Int>> { it.second }.thenByDescending { it.third }).map { it.first }
         }
         effort?.plannedEngines(minOf(order.count { blocked(it) == null }, (effort.dispatches - effort.usedSearches).coerceAtLeast(0)))

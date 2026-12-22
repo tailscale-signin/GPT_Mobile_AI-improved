@@ -51,6 +51,16 @@ class UltraAdvisoryTeamTest {
     }
 
     @Test
+    fun providerLocalCancellationDoesNotDiscardSibling() = runTest {
+        val roles = UltraAdvisoryTeam.Role.entries
+        val notes = UltraAdvisoryTeam.collect(roles + roles) { role ->
+            if (role == UltraAdvisoryTeam.Role.CHALLENGE) throw CancellationException("advisor closed")
+            session(ProviderEvent.TextDelta("retained"), ProviderEvent.Completed)
+        }
+        assertEquals(listOf(UltraAdvisoryTeam.Role.APPROACH to "retained"), notes)
+    }
+
+    @Test
     fun slowAdvisorTimesOutAndParentCancellationStopsChildren() = runTest {
         val roles = UltraAdvisoryTeam.Role.entries
         val surviving = UltraAdvisoryTeam.collect(roles) { role ->

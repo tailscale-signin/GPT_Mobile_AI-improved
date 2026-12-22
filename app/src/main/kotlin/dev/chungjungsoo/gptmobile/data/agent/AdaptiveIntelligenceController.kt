@@ -108,8 +108,8 @@ internal object AdaptiveIntelligenceController {
     /** Empirical time goals are scheduling hints. They never cap required verification. */
     fun allocate(task: Task, level: String): Allocation {
         val limits = when (level) {
-            "INSTANT" -> Allocation(2, 2, 1, 0, 768, 5_000)
-            "FAST" -> Allocation(3, 4, 2, 768, 1_536, 15_000)
+            "INSTANT" -> Allocation(2, 2, 1, 0, 1_024, 5_000)
+            "FAST" -> Allocation(3, 4, 2, 768, 2_048, 15_000)
             "BALANCED" -> Allocation(6, 5, 3, 1_024, 4_096, 45_000)
             "DEEP" -> Allocation(12, 12, 4, 2_048, 8_192, 180_000)
             "PRO", "ULTRA" -> Allocation(32, 100, 6, 4_096, 16_384, 900_000)
@@ -119,12 +119,12 @@ internal object AdaptiveIntelligenceController {
     }
 
     fun simpleAllocation(level: String): Allocation = when (level) {
-        "INSTANT" -> Allocation(1, 1, 1, 0, 384, 3_000)
-        "FAST" -> Allocation(1, 2, 2, 512, 512, 7_000)
-        "BALANCED" -> Allocation(2, 3, 3, 640, 768, 13_000)
-        "DEEP" -> Allocation(2, 4, 4, 768, 1_024, 25_000)
-        "PRO" -> Allocation(3, 5, 4, 1_024, 1_536, 40_000)
-        "ULTRA" -> Allocation(3, 5, 4, 1_024, 1_536, 35_000)
+        "INSTANT" -> Allocation(1, 1, 1, 0, 512, 3_000)
+        "FAST" -> Allocation(1, 2, 2, 512, 1_024, 6_000)
+        "BALANCED" -> Allocation(2, 3, 3, 640, 2_048, 12_000)
+        "DEEP" -> Allocation(2, 4, 4, 768, 2_048, 20_000)
+        "PRO" -> Allocation(3, 5, 4, 1_024, 2_048, 30_000)
+        "ULTRA" -> Allocation(3, 5, 4, 1_024, 2_048, 30_000)
         else -> error("Unknown intelligence level")
     }
 

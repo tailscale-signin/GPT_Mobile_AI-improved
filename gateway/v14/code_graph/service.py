@@ -256,12 +256,13 @@ class GraphService:
             if not frontier:
                 break
             frontier.sort(key=lambda row: not any(path.startswith(row[0] + '/') for path in preferred))
-            prefix, tree_sha, offset = frontier.pop(0)
+            prefix, tree_sha, offset = frontier[0]
             tree = self.backend.api(root + '/git/trees/' + tree_sha)
             if not isinstance(tree, dict) or tree.get('sha') != tree_sha or tree.get('truncated') is not False or not isinstance(tree.get('tree'), list):
                 if snapshot.get('derived_rebuild'):
                     raise IndexFailure('INDEX_REBUILD_SOURCE_INVALID')
                 raise ValueError('Pinned directory tree is incomplete; resume requires a complete directory listing')
+            frontier.pop(0)
             entries = tree['tree']
             if snapshot.get('derived_rebuild'):
                 from .recovery import source_entries
@@ -375,11 +376,26 @@ class GraphService:
         expected_cursor = index_cursor(namespace, snapshot)
         if request.get('index_cursor') and request['index_cursor'] != expected_cursor:
             raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
+        if snapshot.get('tree_frontier'):
+            try:
+                self.discover(snapshot, request, root)
+            except (requests.RequestException, TimeoutError) as failure:
+                # Keep only validated directory pages. The failed directory is
+                # still first in the frontier. Never publish a partial repair.
+                response = getattr(failure, 'response', None)
+                transient = (isinstance(failure, (requests.Timeout, requests.ConnectionError, TimeoutError))
+                             and not isinstance(failure, requests.exceptions.SSLError))
+                if response is not None:
+                    transient = (response.status_code in {500, 502, 503, 504} or
+                                 GitHubApiGovernor.retry_delay(response.status_code, response.headers, time.time()) is not None)
+                if transient and not snapshot.get('derived_rebuild') and not rebuild:
+                    self.store.save(namespace, snapshot, retained=retained)
+                raise
+        # Directory pages can reveal unchanged blobs omitted by a truncated
+        # recursive tree. Reuse them before choosing a source download batch.
         snapshot = self.reuse_fragments(namespace, snapshot)
         if request.get('retry_failed') is True and not request.get('index_cursor'):
             snapshot['fragments'] = {p: f for p, f in snapshot['fragments'].items() if f['status'] != 'failed' and not f.get('retryable')}
-        if snapshot.get('tree_frontier'):
-            self.discover(snapshot, request, root)
         started = time.perf_counter()
         deadline = time.monotonic() + 75
         batch_size = 24

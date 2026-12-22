@@ -36,6 +36,13 @@ def bounded_call_lines(stream):
         yield line
 
 
+def compiled_call_pass(stream):
+    """Replay the compressed extraction for declaration and edge resolution."""
+    stream.seek(0)
+    with gzip.GzipFile(fileobj=stream, mode='rb') as decoded:
+        yield from bounded_call_lines(decoded)
+
+
 def git(repo, *args):
     return subprocess.check_output(['git', '-C', str(repo), *args])
 
@@ -202,9 +209,8 @@ def create(repo, class_dirs, asm, requested=None, generation_manifest=None):
                        stdout=stream, timeout=180, check=True)
         if stream.tell() > 512 * 1024 * 1024:
             raise ValueError('Compiled call list exceeds the extraction budget')
-        stream.seek(0)
         current = None
-        for line in bounded_call_lines(gzip.GzipFile(fileobj=stream)):
+        for line in compiled_call_pass(stream):
             row = line.decode().rstrip('\r\n').split('\t')
             if row[0] == 'T':
                 _, owner, filename, flags, parent, *interfaces = row
@@ -243,10 +249,9 @@ def create(repo, class_dirs, asm, requested=None, generation_manifest=None):
         # proportional to repository-internal call edges, including unit-test callers.
         calls, invocations = [], []
         external_invocations = 0
-        stream.seek(0)
         caller = None
         targets = set()
-        for line in bounded_call_lines(gzip.GzipFile(fileobj=stream)):
+        for line in compiled_call_pass(stream):
             row = line.decode().rstrip('\r\n').split('\t')
             if row[0] == 'M':
                 caller = ids.get(row[1])

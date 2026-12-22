@@ -320,6 +320,18 @@ fun packageTest() = check(p.PackageCaller.relay(q.PackageChild()) == 3)
 
 
 class CompiledTransportBoundsTest(unittest.TestCase):
+    def test_declarations_and_calls_replay_the_same_compressed_stream(self):
+        import gzip
+        import io
+        from build_jvm_call_index import compiled_call_pass
+        payload = b'M\tapp/Api.call()V\tapp/Api\tApi.kt\t1\nC\tapp/Util.go()V\t7\t184\n'
+        stream = io.BytesIO(gzip.compress(payload))
+        for _ in range(2):
+            self.assertEqual(payload.splitlines(True), list(compiled_call_pass(stream)))
+        with patch('build_jvm_call_index.MAX_DECODED_CALL_BYTES', len(payload) - 1):
+            with self.assertRaises(ValueError):
+                list(compiled_call_pass(stream))
+
     def test_decoded_transport_is_lossless_and_bounded(self):
         import gzip
         import io

@@ -128,8 +128,10 @@ class WorkflowWindowTests(unittest.TestCase):
     def collect(self):
         return github_collection.collect(self.read, self.path, 'workflow_runs', self.job, 10000)
 
+    @patch('v14.github_collection.time.time', new=lambda: 2000000700)
     @patch('v14.github_collection.time.sleep')
     def test_interrupted_partition_reuses_boundaries_but_refreshes_attempts(self, sleep):
+        # The first window holds 501 records, so the timeout follows one full page.
         self.fail = True
         with self.assertRaises(requests.Timeout):
             self.collect()
@@ -160,6 +162,18 @@ class WorkflowWindowTests(unittest.TestCase):
                     self.collect()
                 self.assertFalse(self.job['data']['collection_receipts'][-1]['complete'])
                 self.rows[0] = previous
+
+    @patch('v14.github_collection.time.time', new=lambda: 2000001546)
+    @patch('v14.github_collection.time.sleep', new=lambda _: None)
+    def test_checkpoint_includes_completed_newer_window(self):
+        # Split at 1000000923. All 78 newer runs precede page one of the older window.
+        self.fail = True
+        with self.assertRaises(requests.Timeout):
+            self.collect()
+        partial, = self.job['data']['collection_receipts']
+        self.assertEqual(178, partial['observed_count'])
+        self.assertEqual(2, partial['pages'])
+        self.assertFalse(partial['complete'])
 
     def test_new_attempt_during_traversal_invalidates_complete_pages(self):
         def changed(path, job, page_info):

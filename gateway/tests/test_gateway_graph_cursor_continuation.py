@@ -50,6 +50,60 @@ class GraphCursorContinuationTests(unittest.TestCase):
         self.jobs.append(jobs)
         return jobs
 
+    def test_interrupted_directory_resumes_after_reopen_without_repeating_root(self):
+        self.files = {'src/entry.py': 'def entry(): pass\n'}
+        root, child = 'c' * 40, 'd' * 40
+        pages = []
+
+        def interrupted(path):
+            if '/git/trees/' not in path:
+                return self.api(path)
+            pages.append(path.rsplit('/', 1)[-1])
+            if path.endswith('/' + root):
+                return dict(sha=root, truncated=False, tree=[
+                    dict(type='tree', mode='040000', path='src', sha=child)])
+            if path.endswith('/' + child):
+                if pages.count(child) == 1:
+                    raise requests.Timeout()
+                entry = self.api(path)['tree'][0]
+                return dict(sha=child, truncated=False, tree=[dict(entry, path='entry.py')])
+            return dict(truncated=True, sha=root)
+
+        self.backend.api = interrupted
+        with self.assertRaises(requests.Timeout):
+            self.call('index', auto_refresh=False)
+        self.service = GraphService(self.storage, self.backend, public=True)
+        status = self.call('status', auto_refresh=False)
+        self.assertTrue(status['index_cursor'])
+        result = self.call('index', index_cursor=status['index_cursor'], auto_refresh=False)
+        self.assertFalse(result['has_more'])
+        self.assertEqual([root, child, child], pages[1:])
+        self.assertEqual(['src/entry.py'], self.reads)
+
+    def test_truncated_tree_reuses_newly_discovered_paths_after_restart(self):
+        self.files = {f'file{i}.py': f'def value(): return {i}\n' for i in range(8)}
+        self.call('index', auto_refresh=False)
+        self.reads.clear()
+        self.files['file2.py'] = 'def value(): return 42\n'
+        del self.files['file3.py']
+        self.files['new.py'] = 'def added(): pass\n'
+        tree_id = 'c' * 40
+
+        def truncated(path):
+            if '/git/trees/' in path:
+                if path.endswith('/' + tree_id):
+                    return dict(self.api(path), sha=tree_id)
+                return dict(truncated=True, sha=tree_id)
+            return self.api(path)
+
+        self.backend.api = truncated
+        self.service = GraphService(self.storage, self.backend, public=True)
+        result = self.call('index', commit_sha='b' * 40, auto_refresh=False)
+        self.assertFalse(result['has_more'])
+        self.assertEqual(8, result['processed_files'])
+        self.assertEqual(6, result['graph']['index_metrics']['cache_hits'])
+        self.assertCountEqual(['file2.py', 'new.py'], self.reads)
+
     def test_saved_cursor_survives_cross_revision_reuse_and_store_reopen(self):
         first = self.call('index', auto_refresh=False)
         checkpoint = self.call('status', budget_bytes=4096, auto_refresh=False)

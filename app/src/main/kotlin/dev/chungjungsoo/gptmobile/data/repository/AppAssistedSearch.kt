@@ -1124,7 +1124,8 @@ internal object AppAssistedSearch {
             // A focused question need not exhaust the entire search result list.
             // Only stop on distinct extracted evidence, never on previews alone.
             if (contract.focusedFact &&
-                !explicit && complete &&
+                !explicit &&
+                complete &&
                 attempts >= initial.reads &&
                 publishersRead.size >= 2 &&
                 graph.pageFindings > 0 &&

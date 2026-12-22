@@ -398,13 +398,13 @@ class MultiEngineSearchTool(
             effort?.remainingAcquisitionMillis() ?: Long.MAX_VALUE,
             (minOf(searchTimeoutMillis, effort?.timeoutMillis ?: searchTimeoutMillis) - collectionReserve - (nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
         )
-        suspend fun prepareOptional(index: Int, refill: Boolean, recovery: Boolean = false): Prepared? {
+        suspend fun prepareOptional(index: Int, refill: Boolean, recovery: Boolean = false, request: JsonObject = fetchRequest): Prepared? {
             var completed = false
             val ready = withTimeoutOrNull(remainingMillis()) {
                 val prepared = if (configurationRevision() != revision || recovery && selected[index].canReuseResult?.invoke() == false) {
                     null
                 } else {
-                    prepare(index, fetchRequest, refill, recovery)
+                    prepare(index, request, refill, recovery)
                 }
                 completed = true
                 prepared
@@ -594,7 +594,7 @@ class MultiEngineSearchTool(
                 for (index in order) {
                     if (index in handled) continue
                     if (dispatched >= focusLimit || remainingMillis() <= 0L || (effort != null && effort.usedSearches >= effort.dispatches)) break
-                    val domains = if ((order.size > 1 || AuthoritativeSearchEvidence.hasPrimaryDomain(query)) && dispatched == 0 && includes.isEmpty() && excludes.isEmpty()) {
+                    val domains = if (!temperature && (order.size > 1 || AuthoritativeSearchEvidence.hasPrimaryDomain(query)) && dispatched == 0 && includes.isEmpty() && excludes.isEmpty()) {
                         discovered.ifEmpty { AuthoritativeSearchEvidence.preferredDomains(query) }
                     } else {
                         emptySet()
@@ -668,9 +668,14 @@ class MultiEngineSearchTool(
         // A parallel batch is sized before the children reach transport. A refused
         // reservation can leave a slot unused. Prefer a fresh, selected read over
         // replaying a failed child, preserving the same filters, time and budget.
-        if (!focused && policy.recoverTransientReadMembers && effort != null && operationEffect == ToolOperationEffect.READ_ONLY && initial.all { it.result.isError }) {
+        if (!focused &&
+            policy.recoverTransientReadMembers &&
+            effort != null &&
+            operationEffect == ToolOperationEffect.READ_ONLY &&
+            initial.all { it.result.isError || it.outcome == "empty" }
+        ) {
             for (index in order) {
-                if (initial[index].outcome != "policy_skipped") continue
+                if (initial[index].outcome != "policy_skipped" || blocked(index) != null) continue
                 if (effort.usedSearches >= effort.dispatches || remainingMillis() <= 0 || !optionalWorkAvailable()) break
                 val ready = prepareOptional(index, false) ?: continue
                 if (withTimeoutOrNull(remainingMillis()) { configurationRevision() == revision } != true) break
@@ -689,8 +694,9 @@ class MultiEngineSearchTool(
                 initial.filterNot { it.result.isError }.flatMap { resultSources(it.result) }
             )
         if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { it.needsReconciliation }) {
-            for (index in selected.indices) {
+            for (index in order) {
                 val prior = initial[index]
+                if (blocked(index) != null || prior.outcome in setOf("challenge", "cooldown", "rate_limited", "authentication_failed")) continue
                 if (prior.outcome == "policy_skipped" || index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
                 if (effort != null && effort.usedSearches >= effort.dispatches) break
                 if (SearchFailureRecovery.blocked(prior.result)) continue
@@ -703,6 +709,46 @@ class MultiEngineSearchTool(
                 allAttempts += retried
                 recoveredAttempts[index] = prior
                 initial[index] = retried
+            }
+        }
+        // A valid empty read can be a query mismatch. Resume once with the same
+        // objective and filters, only after trying unused selected routes.
+        if (policy.recoverTransientReadMembers &&
+            effort != null &&
+            effort.usedSearches < effort.dispatches &&
+            operationEffect == ToolOperationEffect.READ_ONLY &&
+            recoveredAttempts.isEmpty() &&
+            optionalWorkAvailable() &&
+            remainingMillis() > 0 &&
+            initial.all { it.result.isError || it.outcome == "empty" }
+        ) {
+            val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(query)
+            val alternate = when {
+                city != null -> "$city current local temperature weather conditions"
+                dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.currency(query) -> "$query current exchange rate"
+                else -> null
+            }
+            val index = order.firstOrNull { member ->
+                val prior = initial[member]
+                prior.outcome == "empty" &&
+                    prior.result.dispatched &&
+                    !prior.result.sharedResult &&
+                    member !in previousEngines &&
+                    blocked(member) == null &&
+                    !SearchFailureRecovery.blocked(prior.result)
+            }
+            if (alternate != null && index != null) {
+                val request = JsonObject(fetchRequest + ("query" to JsonPrimitive(alternate)))
+                val ready = prepareOptional(index, false, recovery = true, request = request)
+                if (ready != null &&
+                    ready.effectiveCount > 0 &&
+                    withTimeoutOrNull(remainingMillis()) { configurationRevision() == revision } == true
+                ) {
+                    val retried = queuedAttempt(index, ready, false, recovery = true)
+                    allAttempts += retried
+                    recoveredAttempts[index] = initial[index]
+                    initial[index] = retried
+                }
             }
         }
         onInitial(initial)

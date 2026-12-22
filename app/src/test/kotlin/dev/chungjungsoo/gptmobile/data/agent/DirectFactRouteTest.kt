@@ -21,6 +21,7 @@ class DirectFactRouteTest {
             assertNull(DirectFactRoute.city(other))
         }
         assertEquals("web_search", DirectFactRoute.tool("100 CAD to USD"))
+        assertFalse(DirectFactRoute.currency("100 kmh to mph"))
         assertEquals("calculate_expression", DirectFactRoute.tool("calculate 2+2"))
         assertEquals("current_date", DirectFactRoute.tool("what time is it?"))
         assertTrue(SafetyCriticalIntent.needsEvidence("Benefits of hydrogen inhalation"))
@@ -40,6 +41,19 @@ class DirectFactRouteTest {
     }
 
     @Test
+    fun aToolOfferOrAQuotedAmountDoesNotFulfilTheObjective() {
+        val delivery = SearchDelivery("current")
+        delivery.observe("current", noSources = true, recoveredEvidence = false)
+        assertTrue(delivery.unresolved(task, "It might be 7 °C."))
+        delivery.observe("current", noSources = true, recoveredEvidence = true)
+        assertFalse(delivery.unresolved(task, "Toronto is 7 °C."))
+        assertTrue(delivery.unresolved("weather in Toronto", "I cannot get live weather."))
+        assertFalse(delivery.unresolved("weather in Toronto", "It is overcast."))
+        assertTrue(delivery.unresolved("100 CAD to USD", "I cannot convert 100 CAD to USD."))
+        assertFalse(delivery.unresolved("100 CAD to USD", "100 CAD is 72.10 USD."))
+    }
+
+    @Test
     fun verifiesFreshnessUnitsAndLocationBeforePublishing() = runBlocking {
         suspend fun sample(timestamp: Long, unit: String, city: String) =
             CurrentTemperature.read("Toronto", 10000) { url ->
@@ -50,7 +64,12 @@ class DirectFactRouteTest {
                 }
                 Json.parseToJsonElement(body).jsonObject
             }
-        assertTrue(sample(9900, "°C", "Toronto").toString().contains("-4.5 °C"))
+        val source = requireNotNull(sample(9900, "°C", "Toronto"))
+        val observation = CurrentTemperature.Observation(task, source)
+        assertTrue(observation.answer(task, listOf(source)).orEmpty().contains("-4.5 °C"))
+        assertNull(observation.answer("temperature in London", listOf(source)))
+        assertNull(observation.answer(task, emptyList()))
+        assertNull(observation.answer(task, listOf(requireNotNull(sample(9800, "°C", "Toronto")))))
         assertNull(sample(100, "°C", "Toronto"))
         assertNull(sample(9900, "°F", "Toronto"))
         assertNull(sample(9900, "°C", "London"))

@@ -63,6 +63,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var sourceCount: Int = 0
     var attempted: Boolean = false
     var discoveryReused = false
+    var directAnswer: String? = null
     var cachedStatus: String? = null
     var evidenceReceipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt? = null
     var preparedEvidence: String = ""
@@ -446,6 +447,7 @@ internal object AppAssistedSearch {
 
     suspend fun prepare(messages: List<MessageV2>, tools: List<ResolvedAgentTool>, trace: ToolTraceSession, runId: String, maxCharacters: Int, emit: suspend (ApiState) -> Unit, policy: AdaptiveWebSearch? = null, cacheAccess: CacheAccess? = null, beforeSearchDispatch: suspend () -> Unit = {}, pageReaders: List<ResolvedAgentTool> = tools.filter { it.realToolName == "read_url" && it.connectionUid == null }, recovery: Boolean = false, remainingCalls: () -> Int? = { null }, unavailableReason: () -> Readiness = { Readiness.AGGREGATE_NOT_CREATED }): String? {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+        state?.directAnswer = null
         state?.attempted = true
         cacheAccess?.inherited = null
         cacheAccess?.receivedAtMillis = null
@@ -590,11 +592,22 @@ internal object AppAssistedSearch {
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
         val discovery = contract.discoveryDirections.isNotEmpty()
-        val needsSearch = contract.shouldExpandSearch(
-            validSources,
-            reusedEvidence = result.sharedResult,
-            reusedDiscovery = state?.discoveryReused == true
-        )
+        val directAnswer = if (reconciliation == null &&
+            !result.isError &&
+            !result.sharedResult &&
+            !result.outputBudgetExhausted &&
+            !result.combinedWorkBudgetExhausted
+        ) {
+            policy?.temperatureObservation?.answer(task, validSources)
+        } else {
+            null
+        }
+        val needsSearch = directAnswer == null &&
+            contract.shouldExpandSearch(
+                validSources,
+                reusedEvidence = result.sharedResult,
+                reusedDiscovery = state?.discoveryReused == true
+            )
         // A cache hit needs no search allowance. Admit only genuinely missing
         // follow-up work against the current turn's reader and live tool budget.
         if (reconciliation == null &&
@@ -929,7 +942,9 @@ internal object AppAssistedSearch {
             return unavailableSearch(result, code, malformed, task, state, call, emit)
         }
         if (direct.city(task) != null && AuthoritativeSearchEvidence.sufficient(task, usable)) {
-            return completedEvidence(usable, "CURRENT_TEMPERATURE")
+            return completedEvidence(usable, "CURRENT_TEMPERATURE")?.also {
+                if (state?.preparedSources?.isNotEmpty() == true) state.directAnswer = directAnswer
+            }
         }
         emit(ApiState.Notice("App-assisted search returned ${usable.size} sources. Search snippets are evidence previews, not proof that full pages were read.", true))
         if (result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) {

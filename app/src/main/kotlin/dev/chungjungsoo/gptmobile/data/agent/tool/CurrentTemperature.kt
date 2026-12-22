@@ -11,6 +11,17 @@ import kotlinx.serialization.json.put
 internal object CurrentTemperature {
     private fun JsonObject.field(name: String) = (get(name) as? JsonPrimitive)?.content
 
+    /** Only a validated native result can seed this value. The aggregate must also return it intact. */
+    class Observation(private val query: String, private val source: JsonObject) {
+        fun answer(task: String, accepted: List<JsonObject>): String? {
+            if (query != task || task.contains("weather", ignoreCase = true)) return null
+            val url = source.field("url") ?: return null
+            val snippet = source.field("snippet") ?: return null
+            if (accepted.singleOrNull()?.let { it.field("url") == url && it.field("snippet") == snippet } != true) return null
+            return "$snippet [Open-Meteo]($url)"
+        }
+    }
+
     suspend fun read(city: String, nowSeconds: Long, fetch: suspend (String) -> JsonObject?): JsonObject? {
         val encoded = URLEncoder.encode(city, "UTF-8")
         val locations = fetch("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5&language=en")
@@ -29,7 +40,8 @@ internal object CurrentTemperature {
         val current = data["current"] as? JsonObject ?: return null
         val time = current.field("time")?.toLongOrNull()?.takeIf { it in (nowSeconds - 3600)..(nowSeconds + 300) } ?: return null
         val degrees = current.field("temperature_2m")?.toDoubleOrNull()?.takeIf { it in -100.0..70.0 } ?: return null
-        val location = listOfNotNull(city, place.field("admin1"), place.field("country")).joinToString(", ")
+        val label = Regex("""[\p{L}\p{M}.'’ \-]{1,64}""")
+        val location = listOfNotNull(city, place.field("admin1"), place.field("country")).filter { label.matches(it) }.joinToString(", ")
         return buildJsonObject {
             put("title", "Current temperature in $location")
             put("snippet", "$location · $degrees °C at ${java.time.Instant.ofEpochSecond(time)}. Current model estimate by Open-Meteo.")

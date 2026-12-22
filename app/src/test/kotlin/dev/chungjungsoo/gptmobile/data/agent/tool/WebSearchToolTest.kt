@@ -54,6 +54,9 @@ class WebSearchToolTest {
             val sources = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
             assertTrue(AuthoritativeSearchEvidence.sufficient(query, sources.map { it.jsonObject }))
             assertTrue(sources.single().toString().contains("20.5 °C"))
+            val observation = requireNotNull(policy.temperatureObservation)
+            assertTrue(observation.answer(query, sources.map { it.jsonObject }).orEmpty().contains("20.5 °C"))
+            assertEquals(null, observation.answer(query, emptyList()))
             assertEquals(JsonPrimitive(true), result.executionReceipt?.get("bodyReceived"))
         }
         assertEquals(0, web.requestCount)

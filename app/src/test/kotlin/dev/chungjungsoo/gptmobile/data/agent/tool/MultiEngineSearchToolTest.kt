@@ -982,6 +982,39 @@ class MultiEngineSearchToolTest {
         assertEquals(3, calls)
     }
 
+    @Test fun anEmptyDirectReadResumesOnceInsideItsOriginalAllowance() = runBlocking {
+        val calls = mutableListOf<String>()
+        val reader = engine("empty-exchange") { id, args ->
+            calls += args.getValue("query").jsonPrimitive.content
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false)
+        }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.FAST))
+        withContext(policy) {
+            MultiEngineSearchTool(listOf(reader)).execute("empty-exchange", buildJsonObject { put("query", "100 CAD to USD") })
+        }
+        assertEquals(listOf("100 CAD to USD", "100 CAD to USD current exchange rate"), calls)
+        assertEquals(2, policy.usedSearches)
+    }
+
+    @Test fun unusedParallelSlotCanRecoverAnEmptyRead() = runBlocking {
+        val readOnly = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
+        val first = engine("unsubmitted-empty") { id, _ ->
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(emptyList())) }), false, dispatched = false)
+        }.copy(operationEffect = readOnly)
+        var calls = 0
+        val second = engine("remaining-authorized-read") { id, _ ->
+            calls++
+            AgentToolResult(id, ToolResultContent.Text("Title: Evidence\nURL: https://example.org/source\nDescription: Original research report"), false)
+        }.copy(operationEffect = readOnly)
+        val policy = AdaptiveWebSearch(IntelligenceEffort.DEEP, 1, 1, 5, 6000)
+        val result = withContext(policy) {
+            MultiEngineSearchTool(listOf(first, second)).execute("empty-recovery", buildJsonObject { put("query", "research report history") })
+        }
+        assertFalse(result.isError)
+        assertEquals(1, calls)
+        assertEquals(1, policy.usedSearches)
+    }
+
     @Test fun challengeCircuitSkipsBlockedEngineAndContinuesOtherAuthorizedEngines() = runBlocking {
         var challenged = 0
         var fallback = 0

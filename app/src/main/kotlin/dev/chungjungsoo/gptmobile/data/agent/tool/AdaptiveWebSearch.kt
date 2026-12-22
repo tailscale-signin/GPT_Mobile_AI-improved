@@ -33,6 +33,8 @@ internal class AdaptiveWebSearch(
         }
     }
 
+    @Volatile var temperatureObservation: CurrentTemperature.Observation? = null
+
     val enginePermits = kotlinx.coroutines.sync.Semaphore(effort.budget.parallelism)
 
     @Volatile private var acceptedContext: Int? = null

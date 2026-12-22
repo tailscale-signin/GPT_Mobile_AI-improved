@@ -389,6 +389,7 @@ class WebSearchTool(
                 null
             }
             if (source != null) {
+                effort?.temperatureObservation = CurrentTemperature.Observation(request.query, source)
                 val payload = JsonObject(
                     compactSearchResults(listOf(source), request.maxResults) + mapOf(
                         "safeSearchStatus" to JsonPrimitive("not_applicable_structured_data"),

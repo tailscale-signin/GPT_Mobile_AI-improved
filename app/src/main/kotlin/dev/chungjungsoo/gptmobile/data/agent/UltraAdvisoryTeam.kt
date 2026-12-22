@@ -28,7 +28,16 @@ internal object UltraAdvisoryTeam {
 
     enum class Role(val instruction: String) {
         APPROACH("Find a direct approach to the latest request. Summarize the strongest reasoning and essential assumptions in a short brief."),
-        CHALLENGE("Independently identify pitfalls, contradictions and missing evidence in the latest request. Summarize concrete checks and likely failure points.")
+        CHALLENGE("Independently identify pitfalls, contradictions and missing evidence in the latest request. Summarize concrete checks and likely failure points.");
+
+        fun assignment(hasEvidence: Boolean): String = if (!hasEvidence) {
+            instruction
+        } else {
+            when (this) {
+                APPROACH -> "Map the requested objectives to the strongest supporting passages in the shared evidence. Preserve source identifiers, dates and units. Flag objectives with no supporting passage."
+                CHALLENGE -> "Check the shared evidence for conflicting values, stale dates, duplicate reporting and claims unsupported by the excerpts. Name affected source identifiers and propose the smallest missing check. Do not draft a second answer."
+            }
+        }
     }
 
     suspend fun collect(

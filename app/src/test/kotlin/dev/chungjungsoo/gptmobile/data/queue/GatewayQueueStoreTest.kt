@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayJobRoute
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.github.GatewayOrdinaryReservation
 import dev.chungjungsoo.gptmobile.data.github.GatewayScopeIdentity
+import dev.chungjungsoo.gptmobile.data.github.withGatewayIdentity
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
@@ -73,6 +74,9 @@ class GatewayQueueStoreTest {
     private val selection = GatewayQueuedSelection.capture(profile, profile.model)
     private val config = ProviderRequestConfig(profile.apiUrl, null, profileUid = profile.uid)
     private val route = GatewayJobRoute(profile.uid, profile.apiUrl, config)
+
+    // Saved commands are only checked on the installation and account that accepted them.
+    private val savedAccount = config.withGatewayIdentity(GatewayScopeIdentity("installation", "principal"))
     private var features = AppFeatureSettings()
 
     @Before fun open() {
@@ -93,12 +97,13 @@ class GatewayQueueStoreTest {
     private fun newStore() = GatewayQueueStore(database, settings, conversations, jobs, client, gateway, engineering)
 
     @Test fun pinnedDestinationRejectsOtherAccountsAndInstallationsAfterRestart() = runBlocking {
+        val account = config.withGatewayIdentity(GatewayScopeIdentity("installation", "account"))
         val pinned = GatewayQueuedSelection.capture(profile, profile.model, "installation", "account", "old-process")
-        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "account", "new-process")
+        coEvery { client.identity(account) } returns GatewayScopeIdentity("installation", "account", "new-process")
         store.verifyDestination(pinned)
-        coEvery { client.identity(config) } returns GatewayScopeIdentity("other-installation", "account", "new-process")
+        coEvery { client.identity(account) } returns GatewayScopeIdentity("other-installation", "account", "new-process")
         assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
-        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "other-account", "new-process")
+        coEvery { client.identity(account) } returns GatewayScopeIdentity("installation", "other-account", "new-process")
         assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
     }
 
@@ -212,13 +217,13 @@ class GatewayQueueStoreTest {
         val (result, lease) = claim()
         val saved = reservation(lease)
         database.agentRunDao().upsert(result.runs.single().copy(status = "CANCELED", completedAt = 2))
-        coEvery { client.observeCommand(config, saved.commandId) } returns null
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns null
         assertFalse(newStore().remoteSettled(lease))
         assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
         val second = prepare("Later prompt")
         assertNull(store.persist(second.prompt, emptyList(), second.request))
         assertNull(database.pendingPromptDao().get(second.prompt.id)?.userMessageId)
-        coVerify(exactly = 1) { client.observeCommand(config, saved.commandId) }
+        coVerify(exactly = 1) { client.observeCommand(savedAccount, saved.commandId) }
         coVerify(exactly = 0) { client.command(any(), any()) }
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
     }
@@ -229,7 +234,7 @@ class GatewayQueueStoreTest {
         val outcome = rejection(saved.commandId)
         database.gatewayJobDao().saveSubmission(saved.copy(state = "REJECTED:409", receipt = Json.encodeToString(outcome)))
         database.agentRunDao().upsert(result.runs.single().copy(status = "BLOCKED", completedAt = 2, terminalError = "GATEWAY_COMMAND_REJECTED: EXECUTION_MODEL_LOADING; provider_admission; not_dispatched"))
-        coEvery { client.observeCommand(config, saved.commandId) } throws GatewayCommandRejected(outcome)
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } throws GatewayCommandRejected(outcome)
         assertTrue(store.remoteSettled(lease))
         assertFalse(store.needsDelivery(lease))
         assertTrue(store.deliveryReady(lease))
@@ -248,7 +253,7 @@ class GatewayQueueStoreTest {
         val outcome = rejection(saved.commandId)
         database.agentRunDao().upsert(result.runs.single().copy(status = "INTERRUPTED", completedAt = 2, terminalError = "GATEWAY_OUTCOME_UNKNOWN: response lost"))
         assertTrue(store.needsDelivery(lease))
-        coEvery { client.observeCommand(config, saved.commandId) } throws GatewayCommandRejected(outcome)
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } throws GatewayCommandRejected(outcome)
         assertTrue(store.remoteSettled(lease))
         val retained = requireNotNull(database.gatewayJobDao().submission(saved.commandId))
         assertEquals("REJECTED:409", retained.state)
@@ -256,7 +261,7 @@ class GatewayQueueStoreTest {
         assertFalse(store.needsDelivery(lease))
         assertTrue(store.release(lease, "VERIFIED_REMOTE_TERMINAL", pendingDelivery = store.needsDelivery(lease)))
         assertTrue(store.active.first().isEmpty())
-        coVerify(exactly = 1) { client.observeCommand(config, saved.commandId) }
+        coVerify(exactly = 1) { client.observeCommand(savedAccount, saved.commandId) }
         coVerify(exactly = 0) { client.command(any(), any()) }
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
     }
@@ -275,7 +280,7 @@ class GatewayQueueStoreTest {
             valid.copy(inferenceAttempted = true),
             valid.copy(dispatchState = "unknown")
         ).map { Json.encodeToString(it) } + listOf(null, "legacy HTTP rejection")
-        coEvery { client.observeCommand(config, saved.commandId) } returns null
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns null
         for (payload in invalid) {
             database.gatewayJobDao().saveSubmission(saved.copy(state = "REJECTED:409", receipt = payload))
             assertFalse(store.remoteSettled(lease))
@@ -304,11 +309,11 @@ class GatewayQueueStoreTest {
             assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
         }
         database.gatewayJobDao().saveSubmission(saved)
-        coEvery { client.observeCommand(config, saved.commandId) } throws GatewayCommandRejected(outcome.copy(principalId = "another-principal"))
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } throws GatewayCommandRejected(outcome.copy(principalId = "another-principal"))
         assertTrue(runCatching { store.remoteSettled(lease) }.isFailure)
         assertEquals(saved, database.gatewayJobDao().submission(saved.commandId))
         val accepted = saved.copy(state = "ACCEPTED", receipt = Json.encodeToString(receipt(saved.commandId)))
-        coEvery { client.observeCommand(config, saved.commandId) } coAnswers {
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } coAnswers {
             database.gatewayJobDao().saveSubmission(accepted)
             throw GatewayCommandRejected(outcome)
         }
@@ -327,15 +332,15 @@ class GatewayQueueStoreTest {
         val receipt = receipt(saved.commandId)
         val result = GatewayJobResult(receipt.jobId, "completed", job = GatewaySavedJob(profile.model, receipt.jobId))
         val dispatching = saved.copy(state = "DISPATCHING_ORDINARY")
-        coEvery { client.observeCommand(config, saved.commandId) } returns receipt
-        coEvery { gateway.getJobResult(receipt.jobId, config) } coAnswers {
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns receipt
+        coEvery { gateway.getJobResult(receipt.jobId, savedAccount) } coAnswers {
             database.gatewayJobDao().saveSubmission(dispatching)
             result
         }
         assertNotNull(store.externalWorkBlocker())
         assertEquals(dispatching, database.gatewayJobDao().submission(saved.commandId))
         assertNull(database.agentRunDao().getById(run.runId)?.gatewayJobId)
-        coEvery { gateway.getJobResult(receipt.jobId, config) } returns result
+        coEvery { gateway.getJobResult(receipt.jobId, savedAccount) } returns result
         assertNull(store.externalWorkBlocker())
         val settled = requireNotNull(database.gatewayJobDao().submission(saved.commandId))
         assertEquals("SETTLED", settled.state)
@@ -348,10 +353,10 @@ class GatewayQueueStoreTest {
         val (result, lease) = claim()
         val saved = reservation(lease)
         database.agentRunDao().upsert(result.runs.single().copy(status = "INTERRUPTED", completedAt = 2))
-        coEvery { client.observeCommand(config, saved.commandId) } throws GatewayCommandRejected(rejection(saved.commandId))
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } throws GatewayCommandRejected(rejection(saved.commandId))
         assertNull(store.externalWorkBlocker())
         assertEquals("REJECTED:409", database.gatewayJobDao().submission(saved.commandId)?.state)
-        coVerify(exactly = 1) { client.observeCommand(config, saved.commandId) }
+        coVerify(exactly = 1) { client.observeCommand(savedAccount, saved.commandId) }
         coVerify(exactly = 0) { client.command(any(), any()) }
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
     }
@@ -366,11 +371,11 @@ class GatewayQueueStoreTest {
         database.gatewayJobDao().saveSubmission(saved.copy(payload = Json.encodeToString(request)))
         val outcome = rejection(saved.commandId).copy(jobKind = "engineering")
         for (wrong in listOf(outcome.copy(principalId = "another-principal"), outcome.copy(jobKind = "generation"))) {
-            coEvery { client.observeCommand(config, saved.commandId) } throws GatewayCommandRejected(wrong)
+            coEvery { client.observeCommand(savedAccount, saved.commandId) } throws GatewayCommandRejected(wrong)
             assertTrue(runCatching { store.externalWorkBlocker() }.isFailure)
             assertEquals("OUTCOME_UNKNOWN", database.gatewayJobDao().submission(saved.commandId)?.state)
         }
-        coEvery { client.observeCommand(config, saved.commandId) } throws GatewayCommandRejected(outcome)
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } throws GatewayCommandRejected(outcome)
         assertNull(store.externalWorkBlocker())
         assertEquals("REJECTED:409", database.gatewayJobDao().submission(saved.commandId)?.state)
         coVerify(exactly = 0) { engineering.get(any(), any(), any()) }
@@ -382,7 +387,7 @@ class GatewayQueueStoreTest {
         val earlier = reservation(lease, command = "earlier-command")
         val later = reservation(lease, command = "later-command")
         database.gatewayJobDao().saveSubmission(later.copy(state = "REJECTED:409", receipt = Json.encodeToString(rejection(later.commandId))))
-        coEvery { client.observeCommand(config, earlier.commandId) } returns null
+        coEvery { client.observeCommand(savedAccount, earlier.commandId) } returns null
         assertFalse(store.remoteSettled(lease))
         assertTrue(store.needsDelivery(lease))
         assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
@@ -427,12 +432,12 @@ class GatewayQueueStoreTest {
         val (result, lease) = claim()
         val saved = reservation(lease, state = "SETTLED")
         database.agentRunDao().upsert(result.runs.single().copy(status = "INTERRUPTED", gatewayJobId = "saved-job", gatewayBaseUrl = profile.apiUrl))
-        coEvery { client.observeCommand(config, saved.commandId) } returns receipt(saved.commandId)
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns receipt(saved.commandId)
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
         assertTrue(store.remoteSettled(lease))
         assertNotNull(database.gatewayJobDao().submission(saved.commandId)?.receipt)
         assertTrue(newStore().remoteSettled(lease))
-        coVerify(exactly = 1) { client.observeCommand(config, saved.commandId) }
+        coVerify(exactly = 1) { client.observeCommand(savedAccount, saved.commandId) }
     }
 
     @Test fun restoredReviewChecksEverySettledCommandBeforeReleasingTheQueue() = runBlocking {
@@ -448,23 +453,23 @@ class GatewayQueueStoreTest {
         val later = reservation(restored, command = "later-accepted", state = "SETTLED")
         val laterReceipt = receipt(later.commandId)
         dao.saveSubmission(later.copy(createdAtMillis = 2, receipt = Json.encodeToString(laterReceipt)))
-        coEvery { client.command(config, earlier.commandId) } returns null
-        coEvery { client.command(config, later.commandId) } returns laterReceipt
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
+        coEvery { client.command(savedAccount, earlier.commandId) } returns null
+        coEvery { client.command(savedAccount, later.commandId) } returns laterReceipt
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
         assertFalse(store.reviewRestored(restored))
         assertEquals(restored, dao.queuedDispatches().single())
-        coEvery { client.command(config, earlier.commandId) } returns earlierReceipt
-        coEvery { gateway.getJobResult("earlier-job", config) } returns GatewayJobResult("earlier-job", "completed", job = GatewaySavedJob(profile.model, "earlier-job"))
+        coEvery { client.command(savedAccount, earlier.commandId) } returns earlierReceipt
+        coEvery { gateway.getJobResult("earlier-job", savedAccount) } returns GatewayJobResult("earlier-job", "completed", job = GatewaySavedJob(profile.model, "earlier-job"))
         assertTrue(store.reviewRestored(restored))
         assertEquals("LOCAL_QUEUE_DELIVERY_PENDING", store.active.first().single().state)
-        coVerify(exactly = 1) { client.command(config, later.commandId) }
+        coVerify(exactly = 1) { client.command(savedAccount, later.commandId) }
     }
 
     @Test fun terminalProofDoesNotDependOnTranscriptDeliveryAndAReleasedLeaseStaysReleased() = runBlocking {
         val (_, lease) = claim()
         val saved = reservation(lease)
-        coEvery { client.observeCommand(config, saved.commandId) } returns receipt(saved.commandId)
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns receipt(saved.commandId)
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
         coEvery { conversations.refreshChat(lease.chatId) } throws IOException("transcript unavailable")
         assertTrue(store.remoteSettled(lease))
         assertEquals("saved-job", database.agentRunDao().getById(requireNotNull(lease.runId))?.gatewayJobId)
@@ -480,12 +485,12 @@ class GatewayQueueStoreTest {
     @Test fun terminalResultMustMatchTheOriginalAccountJobAndModel() = runBlocking {
         val (_, lease) = claim()
         val saved = reservation(lease)
-        coEvery { client.observeCommand(config, saved.commandId) } returns receipt(saved.commandId).copy(principalId = "replacement-principal")
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns receipt(saved.commandId).copy(principalId = "replacement-principal")
         assertTrue(runCatching { store.remoteSettled(lease) }.isFailure)
-        coEvery { client.observeCommand(config, saved.commandId) } returns receipt(saved.commandId)
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob("different-model", "saved-job"))
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns receipt(saved.commandId)
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob("different-model", "saved-job"))
         assertFalse(store.remoteSettled(lease))
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("another-job", "completed", job = GatewaySavedJob(profile.model, "another-job"))
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("another-job", "completed", job = GatewaySavedJob(profile.model, "another-job"))
         assertFalse(store.remoteSettled(lease))
         assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
     }
@@ -520,7 +525,7 @@ class GatewayQueueStoreTest {
         assertNull(database.gatewayJobDao().localChat(result.chatRoom.id))
         assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
         assertEquals(saved, database.gatewayJobDao().submission(saved.commandId))
-        coEvery { client.observeCommand(config, saved.commandId) } returns null
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns null
         assertFalse(store.remoteSettled(lease))
         assertTrue(requireNotNull(store.problem(lease)).contains("removed"))
     }
@@ -551,7 +556,7 @@ class GatewayQueueStoreTest {
         val legacy = reservation(lease, command = "legacy-command", state = "PENDING_ORDINARY")
         assertEquals(0, dao.markOrdinaryNotDispatched(legacy.commandId, requireNotNull(lease.runId)))
         assertEquals("PENDING_ORDINARY", dao.submission(legacy.commandId)?.state)
-        coEvery { client.observeCommand(config, any()) } returns null
+        coEvery { client.observeCommand(savedAccount, any()) } returns null
         assertFalse(store.remoteSettled(lease))
         assertEquals(lease, dao.queuedDispatches().single())
     }
@@ -560,7 +565,7 @@ class GatewayQueueStoreTest {
         val (result, lease) = claim()
         val saved = reservation(lease)
         database.agentRunDao().upsert(result.runs.single().copy(status = "COMPLETED", completedAt = 2))
-        coEvery { client.observeCommand(config, saved.commandId) } returns null
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns null
         assertNotNull(store.externalWorkBlocker())
         assertEquals("DISPATCHING_ORDINARY", database.gatewayJobDao().submission(saved.commandId)?.state)
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
@@ -588,8 +593,8 @@ class GatewayQueueStoreTest {
             observedAtMillis = 1
         )
         database.gatewayJobDao().saveJobs(listOf(record))
-        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "principal")
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
+        coEvery { client.identity(savedAccount) } returns GatewayScopeIdentity("installation", "principal")
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
         assertNull(store.externalWorkBlocker())
         val settled = Json.decodeFromString<GatewayJobSummary>(database.gatewayJobDao().cachedJobs().single().snapshot)
         assertEquals("completed", settled.state)
@@ -644,10 +649,10 @@ class GatewayQueueStoreTest {
             assertFalse(store.reviewRestored(restored))
             assertFalse(store.deliveryReady(restored))
             val saved = reservation(restored, command = "saved-$state")
-            coEvery { client.observeCommand(config, saved.commandId) } returns null
+            coEvery { client.observeCommand(savedAccount, saved.commandId) } returns null
             assertFalse(store.remoteSettled(restored))
-            coEvery { client.command(config, saved.commandId) } returns receipt(saved.commandId)
-            coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
+            coEvery { client.command(savedAccount, saved.commandId) } returns receipt(saved.commandId)
+            coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
             assertTrue(store.reviewRestored(restored))
             assertTrue(database.gatewayJobDao().queuedDispatches().isEmpty())
             val delivering = database.gatewayJobDao().queuedDeliveries(restored.chatId).single()
@@ -679,19 +684,19 @@ class GatewayQueueStoreTest {
             database.gatewayJobDao().saveSubmission(saved.copy(state = "REJECTED:409", receipt = Json.encodeToString(outcome)))
             assertFalse(store.deliveryReady(restored))
             assertFalse(store.cancelUnsubmitted(restored.chatId))
-            coEvery { client.command(config, saved.commandId) } returns null
+            coEvery { client.command(savedAccount, saved.commandId) } returns null
             assertFalse(store.reviewRestored(restored))
-            coEvery { client.command(config, saved.commandId) } throws IOException("Original gateway unavailable")
+            coEvery { client.command(savedAccount, saved.commandId) } throws IOException("Original gateway unavailable")
             assertTrue(runCatching { store.reviewRestored(restored) }.isFailure)
-            coEvery { client.command(config, saved.commandId) } throws GatewayCommandRejected(outcome.copy(principalId = "another-principal"))
+            coEvery { client.command(savedAccount, saved.commandId) } throws GatewayCommandRejected(outcome.copy(principalId = "another-principal"))
             assertTrue(runCatching { store.reviewRestored(restored) }.isFailure)
             assertEquals(restored, database.gatewayJobDao().submission(restored.commandId))
-            coEvery { client.command(config, saved.commandId) } throws GatewayCommandRejected(outcome)
+            coEvery { client.command(savedAccount, saved.commandId) } throws GatewayCommandRejected(outcome)
             assertTrue(store.reviewRestored(restored))
             assertTrue(store.active.first().isEmpty())
             assertNull(database.agentRunDao().getById(requireNotNull(lease.runId))?.gatewayJobId)
             assertEquals("REJECTED:409", database.gatewayJobDao().submission(saved.commandId)?.state)
-            coVerify(exactly = 4) { client.command(config, saved.commandId) }
+            coVerify(exactly = 4) { client.command(savedAccount, saved.commandId) }
         }
         coVerify(exactly = 0) { client.observeCommand(any(), any()) }
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
@@ -708,9 +713,9 @@ class GatewayQueueStoreTest {
         val rejected = reservation(restored, command = "later-rejected")
         val outcome = rejection(rejected.commandId)
         database.gatewayJobDao().saveSubmission(rejected.copy(state = "REJECTED:409", receipt = Json.encodeToString(outcome)))
-        coEvery { client.command(config, rejected.commandId) } throws GatewayCommandRejected(outcome)
-        coEvery { client.command(config, accepted.commandId) } returns receipt(accepted.commandId)
-        coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
+        coEvery { client.command(savedAccount, rejected.commandId) } throws GatewayCommandRejected(outcome)
+        coEvery { client.command(savedAccount, accepted.commandId) } returns receipt(accepted.commandId)
+        coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "completed", job = GatewaySavedJob(profile.model, "saved-job"))
         assertTrue(store.reviewRestored(restored))
         val delivering = store.active.first().single()
         assertEquals("LOCAL_QUEUE_DELIVERY_PENDING", delivering.state)
@@ -718,8 +723,8 @@ class GatewayQueueStoreTest {
         assertEquals("saved-job", database.agentRunDao().getById(run.runId)?.gatewayJobId)
         assertTrue(store.needsDelivery(delivering))
         assertFalse(store.deliveryReady(delivering))
-        coVerify(exactly = 1) { client.command(config, accepted.commandId) }
-        coVerify(exactly = 1) { client.command(config, rejected.commandId) }
+        coVerify(exactly = 1) { client.command(savedAccount, accepted.commandId) }
+        coVerify(exactly = 1) { client.command(savedAccount, rejected.commandId) }
         coVerify(exactly = 0) { client.observeCommand(any(), any()) }
     }
 
@@ -729,12 +734,12 @@ class GatewayQueueStoreTest {
         val restored = lease.copy(receipt = "BACKUP_RESTORED")
         database.gatewayJobDao().saveSubmission(restored)
         val reserved = reservation(restored, state = "RESERVED_ORDINARY")
-        coEvery { client.command(config, reserved.commandId) } returns null
+        coEvery { client.command(savedAccount, reserved.commandId) } returns null
         assertFalse(store.reviewRestored(restored))
         assertEquals(1, database.gatewayJobDao().markOrdinaryNotDispatched(reserved.commandId, requireNotNull(lease.runId)))
         assertFalse(store.reviewRestored(restored))
         assertEquals(restored, database.gatewayJobDao().queuedDispatches().single())
-        coVerify(exactly = 2) { client.command(config, reserved.commandId) }
+        coVerify(exactly = 2) { client.command(savedAccount, reserved.commandId) }
     }
 
     @Test fun aRestoredRejectionCannotCertifyAnotherCommandsStaleUnsentMarker() = runBlocking {
@@ -747,22 +752,22 @@ class GatewayQueueStoreTest {
             val outcome = rejection(rejected.commandId)
             database.gatewayJobDao().saveSubmission(rejected.copy(state = "REJECTED:409", receipt = Json.encodeToString(outcome)))
             val unsent = reservation(restored, command = "later-unsent-$state", state = state)
-            coEvery { client.command(config, rejected.commandId) } throws GatewayCommandRejected(outcome)
-            coEvery { client.command(config, unsent.commandId) } returns null
+            coEvery { client.command(savedAccount, rejected.commandId) } throws GatewayCommandRejected(outcome)
+            coEvery { client.command(savedAccount, unsent.commandId) } returns null
             assertFalse(store.remoteSettled(restored))
             assertFalse(store.reviewRestored(restored))
             assertEquals(state, database.gatewayJobDao().submission(unsent.commandId)?.state)
             assertEquals(restored, database.gatewayJobDao().queuedDispatches().single())
-            coEvery { client.command(config, unsent.commandId) } returns receipt(unsent.commandId)
-            coEvery { gateway.getJobResult("saved-job", config) } returns GatewayJobResult("saved-job", "running", job = GatewaySavedJob(profile.model, "saved-job"))
+            coEvery { client.command(savedAccount, unsent.commandId) } returns receipt(unsent.commandId)
+            coEvery { gateway.getJobResult("saved-job", savedAccount) } returns GatewayJobResult("saved-job", "running", job = GatewaySavedJob(profile.model, "saved-job"))
             assertFalse(store.reviewRestored(restored))
             assertEquals(state, database.gatewayJobDao().submission(unsent.commandId)?.state)
             assertEquals(restored, database.gatewayJobDao().queuedDispatches().single())
-            coEvery { client.command(config, unsent.commandId) } throws GatewayCommandRejected(rejection(unsent.commandId))
+            coEvery { client.command(savedAccount, unsent.commandId) } throws GatewayCommandRejected(rejection(unsent.commandId))
             assertTrue(store.reviewRestored(restored))
             assertEquals("REJECTED:409", database.gatewayJobDao().submission(unsent.commandId)?.state)
             assertTrue(store.active.first().isEmpty())
-            coVerify(exactly = 3) { client.command(config, unsent.commandId) }
+            coVerify(exactly = 3) { client.command(savedAccount, unsent.commandId) }
         }
         coVerify(exactly = 0) { client.observeCommand(any(), any()) }
     }

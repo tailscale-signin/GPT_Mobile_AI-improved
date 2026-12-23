@@ -350,6 +350,11 @@ extensions.configure<ApplicationExtension> {
 
     androidResources {
         generateLocaleConfig = true
+        // Libraries ship strings for about 80 languages. Keep the ones this app is translated into.
+        localeFilters += listOf(
+            "en", "ar", "ars", "de", "es", "fa", "fr", "in", "iw", "ja", "ko-rKR",
+            "pl", "pt", "pt-rBR", "ru", "ta", "tr", "zh-rCN"
+        )
         noCompress += "tflite"
     }
 

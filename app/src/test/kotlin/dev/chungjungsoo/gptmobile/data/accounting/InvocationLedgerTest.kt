@@ -552,6 +552,7 @@ class InvocationLedgerTest {
                 saved.add(firstArg())
                 Unit
             }
+            coEvery { dao.byId(any()) } answers { saved.lastOrNull { it.id == firstArg<String>() } }
             val database = mockk<ChatDatabaseV2>()
             every { database.invocationDao() } returns dao
             val ledger = InvocationLedger(database)
@@ -572,7 +573,7 @@ class InvocationLedgerTest {
                 }
             }
             val result = runCatching { ledger.wrap(session, "parent", "turn", "provider", "model", "delegate", 10, 100, 1000, "profile").streamRound(emptyList(), emptyList()).toList() }
-            if (outcome == "CANCELED") assertTrue(result.exceptionOrNull() is CancellationException) else assertTrue(result.isSuccess)
+            if (outcome == "CANCELED") assertTrue(result.exceptionOrNull() is CancellationException) else result.getOrThrow()
             assertEquals(outcome, saved.single().status)
             assertEquals("profile", saved.single().profileUid)
             assertTrue(saved.single().outputTokens < 100)

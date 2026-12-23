@@ -20,6 +20,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -84,7 +85,9 @@ class BenchmarkStreamingExportStoreTest {
                 assertEquals(expected - "exportedAt", actual - "exportedAt")
                 assertEquals("IN_PROGRESS_AT_EXPORT", actual.getValue("snapshotState").jsonPrimitive.content)
                 val restored = actual.getValue("runs").jsonArray.single().jsonObject.getValue("samples").jsonArray.single().jsonObject
-                assertEquals(body, restored.getValue("canonicalAnswer").jsonPrimitive.content)
+                // The export omits text above the diagnostic limit and keeps its identity.
+                assertEquals("[oversized diagnostic message omitted]", restored.getValue("canonicalAnswer").jsonPrimitive.content)
+                assertEquals(body.length, restored.getValue("outputCharacters").jsonPrimitive.int)
                 assertEquals(benchmarkHash(body), restored.getValue("answerHash").jsonPrimitive.content)
                 assertEquals(detailed, actual.containsKey("scoreHistory"))
                 assertEquals(detailed, actual.containsKey("batchEvents"))
@@ -93,6 +96,8 @@ class BenchmarkStreamingExportStoreTest {
             }
             assertEquals(BenchmarkBatchState.RUNNING, store.batch(batch.id)?.state)
             assertFalse(store.history.value.single().finished)
+            // Only the export is bounded. The saved run still owns the complete answer.
+            assertTrue(dao.runs().single().payload.contains(body))
         } finally {
             inspection.close()
             store.close()

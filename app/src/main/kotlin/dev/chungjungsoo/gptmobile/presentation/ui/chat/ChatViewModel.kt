@@ -5734,13 +5734,16 @@ class ChatViewModel @Inject constructor(
                             )
                         }
                         if (platforms.size == 1 && dispatchTools.combined == null) {
-                            try {
-                                val usedProfile = platforms.single().value.uid
-                                settingRepository.mutateFeatureSettings { latest -> latest.copy(lastChatProfileUids = listOf(usedProfile)) }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                // A display preference failure cannot turn an accepted request into a retry.
+                            val usedProfile = platforms.single().value.uid
+                            // This display preference can neither delay nor fail an accepted request.
+                            viewModelScope.launch {
+                                try {
+                                    settingRepository.mutateFeatureSettings { latest -> latest.copy(lastChatProfileUids = listOf(usedProfile)) }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    // The next completed selection writes it again.
+                                }
                             }
                         }
                         dispatchTools = dispatchTools.copy(combined = dispatchTools.combined?.copy(chatId = persisted.chatRoom.id))

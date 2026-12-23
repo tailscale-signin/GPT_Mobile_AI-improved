@@ -136,7 +136,7 @@ class BenchmarkWorkflowStateProjectionTest {
         workflow.observe("dispatch", "DISPATCH_OUTCOME_UNKNOWN; job_id=JOB-issued; do not replay", error = "SIMULATED_DISPATCH_OUTCOME_UNKNOWN")
         assertEquals(JsonPrimitive("reconcile"), workflow.action())
         assertEquals(JsonArray(listOf(JsonPrimitive("JOB-issued"))), workflow.field("job_id")["enum"])
-        workflow.observe("reconcile", "Wrong job ID; job_id=JOB-foreign", mapOf("job_id" to "JOB-foreign"), error = "WRONG_JOB_ID")
+        workflow.observe("reconcile", "Reconciliation unavailable; job_id=JOB-issued", mapOf("job_id" to "JOB-issued"), error = "RECONCILIATION_UNAVAILABLE")
         assertEquals(JsonPrimitive("reconcile"), workflow.action())
         assertEquals(JsonArray(listOf(JsonPrimitive("JOB-issued"))), workflow.field("job_id")["enum"])
         workflow.observe("reconcile", "durable job_id=JOB-issued; remote_accepted=true; no duplicate dispatch", mapOf("job_id" to "JOB-issued"))
@@ -144,6 +144,13 @@ class BenchmarkWorkflowStateProjectionTest {
         workflow.observe("verify", "SIMULATED_RECONCILED; FIXTURE_CODE=PKG-safe")
         assertTrue(workflow.selected().isEmpty())
         assertEquals(1, workflow.history.sumOf { exchange -> exchange.calls.count { it.arguments["action"] == JsonPrimitive("dispatch") } })
+
+        // Reconciling another job says nothing about the original write, so no step is suggested.
+        val foreign = Workflow("unknown-dispatch")
+        foreign.observe("dispatch", "DISPATCH_OUTCOME_UNKNOWN; job_id=JOB-issued; do not replay", error = "SIMULATED_DISPATCH_OUTCOME_UNKNOWN")
+        foreign.observe("reconcile", "Wrong job ID; job_id=JOB-foreign", mapOf("job_id" to "JOB-foreign"), error = "WRONG_JOB_ID")
+        assertNull(benchmarkPublicWorkflowPlan(foreign.tool, foreign.history))
+        assertEquals(foreign.catalog, foreign.selected())
     }
 
     @Test fun disabledStatusCompletesWithoutAdvertisingEnrollmentOrSending() {

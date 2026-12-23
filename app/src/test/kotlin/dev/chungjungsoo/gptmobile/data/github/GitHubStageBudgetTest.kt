@@ -57,7 +57,7 @@ class GitHubStageBudgetTest {
     }
 
     @Test fun continuationUsesAcceptedEffortWithinHardLimits() {
-        val targets = listOf(768, 1536, 4096, 8192, 16384)
+        val targets = listOf(1024, 2048, 4096, 8192, 16384, 16384)
         for ((effort, target) in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.zip(targets)) {
             val role = GitHubStageBudget.CONTINUATION_ROLE
             val allowance = GitHubStageBudget.resolve(131072, null, role, effort)

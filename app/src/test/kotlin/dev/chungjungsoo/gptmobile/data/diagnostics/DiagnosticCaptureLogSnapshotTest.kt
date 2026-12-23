@@ -77,14 +77,14 @@ class DiagnosticCaptureLogSnapshotTest {
             suspend fun capture(session: File, rows: Int): DiagnosticLogSnapshot = DiagnosticCaptureLogSnapshot.open(session, {}, { text, _ -> text }, { directory ->
                 directory.mkdirs()
                 val source = File(directory, "critical.log").apply {
-                    bufferedWriter().use { writer -> repeat(rows) { writer.appendLine("界".repeat(16 * 1024)) } }
+                    bufferedWriter().use { writer -> repeat(rows) { writer.appendLine("界".repeat(ROW_CHARACTERS)) } }
                 }
                 DiagnosticLogSnapshot(listOf(DiagnosticLogSource("critical.log", source, rows.toLong(), source.length())), 1, true, 0, snapshotDirectory = directory)
             })
             val retained = capture(File(root, "bounded"), 4)
-            assertEquals(4L * (3 * 16 * 1024 + 1), retained.byteCount)
+            assertEquals(4L * (3 * ROW_CHARACTERS + 1), retained.byteCount)
             assertEquals(retained.byteCount, retained.sources.single().file.length())
-            val exceeded = capture(File(root, "exceeded"), 90)
+            val exceeded = capture(File(root, "exceeded"), 4 * 1024 * 1024 / (3 * ROW_CHARACTERS) + 1)
             assertEquals(0L, exceeded.recordCount)
             assertEquals("SOURCE_READ_FAILED", exceeded.sourceFailures["critical.log"])
             assertTrue(File(root, "exceeded").walkTopDown().none { it.isFile && it.length() > 4L * 1024 * 1024 })
@@ -196,5 +196,10 @@ class DiagnosticCaptureLogSnapshotTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    private companion object {
+        // Three-byte characters within one record's 8,192-character, 16 KiB output allowance.
+        const val ROW_CHARACTERS = 4 * 1024
     }
 }

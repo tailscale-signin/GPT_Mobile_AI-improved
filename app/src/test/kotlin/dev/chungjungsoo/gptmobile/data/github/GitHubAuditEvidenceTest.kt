@@ -88,7 +88,7 @@ class GitHubAuditEvidenceTest {
             if (pulls) task else "$task\nBaseline: $base",
             definition,
             arguments,
-            linkedMapOf("status" to status(), "page-1" to first),
+            linkedMapOf("status" to JsonObject(status() + ("tool" to JsonPrimitive("github_context__selected"))), "page-1" to first),
             if (pulls) "PR_BASE_LOOKUP" else "COMPARISON_PAGES_PENDING",
             completed
         )
@@ -166,8 +166,11 @@ class GitHubAuditEvidenceTest {
         assertEquals(JsonPrimitive(0), data["observed_statuses"])
         assertEquals(counts, data["captured_check_counts"])
         assertEquals(JsonPrimitive(true), data["check_inventory_complete"])
-        assertFalse("check_details" in data)
-        assertFalse("status_details" in data)
+        // Every captured row keeps its identity and outcome, without repeated producer metadata.
+        val rows = (data.getValue("check_details").jsonObject.getValue("check_runs") as JsonArray).map { it.jsonObject }
+        assertEquals((1..18).map(::JsonPrimitive), rows.map { it["id"] })
+        assertEquals(setOf("id", "name", "status", "conclusion", "html_url", "app"), rows.flatMap { it.keys }.toSet())
+        assertEquals(json("""{"total_count":0,"statuses":[]}"""), data["status_details"])
         val projection = data.getValue("projection").jsonObject
         assertEquals(JsonPrimitive("CAPTURED_STATUS_COUNTS"), projection["kind"])
         val retained = (result.retainedContent as ToolResultContent.Json).value.jsonObject

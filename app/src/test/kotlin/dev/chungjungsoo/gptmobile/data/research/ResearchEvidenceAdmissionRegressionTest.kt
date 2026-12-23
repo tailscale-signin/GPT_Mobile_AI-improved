@@ -101,8 +101,8 @@ class ResearchEvidenceAdmissionRegressionTest {
             if (calls == 2) throw DelegateGenerationException(DelegateFailureKind.OUTPUT_LIMIT, "Output limit", 0, 0, 0, true, partialText = "{\"questions\":[]")
             ResearchModelReply("""{"questions":[],"queries":[]}""", "canonical")
         }
-        val coordinator = ResearchModelCoordinator(listOf(target), onEvent = { events += it }, retainPartial = { _, _, text ->
-            kept += text
+        val coordinator = ResearchModelCoordinator(listOf(target), onEvent = { events += it }, retainPartial = { stage, _, text ->
+            if ("_REQUEST_" !in stage) kept += text
             "private-${kept.size}"
         })
         assertNull(coordinator.generate(ResearchModelStage.PLAN, "Plan", 128))
@@ -118,7 +118,10 @@ class ResearchEvidenceAdmissionRegressionTest {
 
     @Test fun partialCheckpointStorageFailureNeverReclassifiesOriginalTransportFailure() = runTest {
         val target = ResearchModelEndpoint("profile", "model", "canonical", false, { true }) { _, _, _ -> ResearchModelReply("{partial", "canonical", transportComplete = false) }
-        val coordinator = ResearchModelCoordinator(listOf(target), retainPartial = { _, _, _ -> throw java.io.IOException("disk unavailable") })
+        val coordinator = ResearchModelCoordinator(listOf(target), retainPartial = { stage, _, _ ->
+            // The request itself was saved before dispatch; only the later partial write fails.
+            if ("_REQUEST_" in stage) "saved-request" else throw java.io.IOException("disk unavailable")
+        })
         assertNull(coordinator.generate(ResearchModelStage.PLAN, "Plan", 128))
         assertEquals("TRANSPORT", coordinator.events.last().failureCategory)
         assertFalse(coordinator.events.last().partialRetained)

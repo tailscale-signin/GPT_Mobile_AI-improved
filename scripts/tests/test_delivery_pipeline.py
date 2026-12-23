@@ -722,6 +722,28 @@ class PipelineTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pipeline.command_for(*args)
 
+    def test_delivery_mode_reaches_every_phase_of_one_release_build(self):
+        # A property missing from one phase makes Gradle recompile inside the next JVM.
+        for delivery, final, expected in (('modular', 'package', ['-PmodularStaging=true', '-PenableAbiSplits=false']),
+                                          ('play', 'bundle', ['-PplayFeatureDelivery=true'])):
+            for phase in ('ksp', 'kapt', 'compile', 'shrink', final):
+                command = pipeline.command_for('legacy', 'release', phase, delivery=delivery)
+                self.assertEqual(expected, [arg for arg in command if arg in expected], phase)
+            with tempfile.TemporaryDirectory() as directory:
+                runs = []
+                with patch.object(pipeline.compile_memory, 'admit', return_value=True):
+                    code = pipeline.execute('legacy', 'release', 'compile', Path(directory) / 'compile.json',
+                                            lambda command: runs.append(command) or Mock(returncode=0), delivery=delivery)
+                self.assertEqual(0, code)
+                self.assertEqual(3, len(runs))
+                self.assertTrue(all(set(expected) <= set(command) for command in runs))
+        self.assertFalse(any('modularStaging' in arg or 'playFeatureDelivery' in arg for arg in pipeline.command_for('legacy', 'release', 'compile')))
+        for args, delivery in ((('legacy', 'debug', 'compile'), 'modular'), (('geniex', 'release', 'compile'), 'play'),
+                               (('legacy', 'release', 'bundle'), 'modular'), (('legacy', 'release', 'package'), 'play'),
+                               (('legacy', 'release', 'compile'), 'unknown')):
+            with self.assertRaises(ValueError):
+                pipeline.command_for(*args, delivery=delivery)
+
     def test_failure_and_interruption_checkpoint_do_not_claim_completion(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'state.json'

@@ -58,16 +58,16 @@ class ChatProfileDockTest {
     }
 
     @Test fun combinedTabWaitsForContributorsThenRespondsWhenSynthesisStarts() {
-        var waiting by mutableStateOf(true)
+        var synthesizing by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
-                ChatProfileDock(listOf("a"), mapOf("a" to "Alpha"), null, emptySet(), setOf("a"), true, true, {}, {}, combinedWaiting = waiting)
+                ChatProfileDock(listOf("a"), mapOf("a" to "Alpha"), null, emptySet(), setOf("a"), true, synthesizing, {}, {}, combinedWaiting = true)
             }
         }
         val primary = compose.onNodeWithTag("dock_profile_combined")
         primary.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Waiting"))
         compose.onNodeWithTag("dock_profile_a").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Responding"))
-        compose.runOnIdle { waiting = false }
+        compose.runOnIdle { synthesizing = true }
         primary.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Responding"))
     }
 }

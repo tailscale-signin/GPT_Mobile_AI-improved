@@ -92,7 +92,7 @@ class GitHubCiLogSanitizerTest {
     }
 
     @Test fun anOrdinaryChatReadsTheWholeLogExceptThisAppsOwnSignIn() {
-        val signIn = "ghs_fixtureAppInstallationToken000000000000"
+        val signIn = "ghs_" + "fixtureAppInstallationToken".padEnd(36, '0')
         val content = "password: hunter2\nAPI_KEY=fixture-key\nhttps://user:fixture@service.invalid/a?sig=fixture\n##[error]retained failure\n"
         val untouched = GitHubCiLogSanitizer.sanitize(log(content), listOf(signIn))
         assertEquals(content, untouched.text)

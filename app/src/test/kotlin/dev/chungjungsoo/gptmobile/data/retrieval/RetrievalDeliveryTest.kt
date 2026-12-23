@@ -146,7 +146,10 @@ class RetrievalDeliveryTest {
         }
         withContext(RetrievalCallProgress()) {
             assertTrue(worker.infer(RetrievalStage.EXTRACT, "{}") != null)
-            assertEquals(JsonPrimitive("READY"), worker.receipt("COMPLETE")["state"])
+            // A successful call reports its own last stage, not the earlier failure.
+            val receipt = worker.receipt("COMPLETE")
+            assertEquals(JsonPrimitive("EXTRACT"), receipt["state"])
+            assertNull(receipt["optionalWorkStopReason"])
         }
     }
 

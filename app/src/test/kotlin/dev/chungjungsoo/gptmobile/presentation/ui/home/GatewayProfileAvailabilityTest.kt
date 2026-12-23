@@ -101,7 +101,8 @@ class GatewayProfileAvailabilityTest {
         compose.runOnIdle { receipt = null }
         compose.onNodeWithText(ConfiguredInferenceRoute.GATEWAY.detail).assertExists()
         compose.runOnIdle { opened = null }
-        compose.onNodeWithText(ConfiguredInferenceRoute.NETWORK.label).assertExists()
+        compose.onNodeWithTag("profile_insights_${profile.uid}").performClick()
+        compose.onNodeWithText(ConfiguredInferenceRoute.NETWORK.detail).assertExists()
     }
 
     // Legacy graphics reports one line regardless of width; wrapping needs native font metrics.

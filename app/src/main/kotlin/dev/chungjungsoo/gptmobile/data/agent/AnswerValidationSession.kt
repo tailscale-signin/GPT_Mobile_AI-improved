@@ -28,6 +28,7 @@ internal class AnswerValidationSession(
     private val activeControlOwner: Boolean = true,
     private val validationPrefix: String = "",
     private val observeStructured: suspend (JsonObject) -> Unit = {},
+    private val reviewedRevision: ReviewedAnswerRevision? = null,
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession by initial {
     private var visibleDraft = ""
@@ -191,6 +192,23 @@ internal class AnswerValidationSession(
             }
             var candidate = text.toString()
             var lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
+            val reviewed = if (attempt == 0 && failure == null && completed) reviewedRevision?.take() else null
+            if (reviewed != null) {
+                val replaceable = streamInitialDraft &&
+                    candidate.isNotBlank() &&
+                    publishedDraft == candidate &&
+                    reviewed.draftDigest == IntelligenceExecutionPolicy.digest(candidate) &&
+                    reviewed.text.length <= (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)
+                if (replaceable) {
+                    // The draft is already visible. Replace it behind the same durable
+                    // ownership fence as a rewrite, then run every remaining check on it.
+                    if (!publishOrReport(reviewed.text, reviewed.lineage)) return@flow
+                    candidate = reviewed.text
+                    lineage = reviewed.lineage
+                } else {
+                    emit(ProviderEvent.Notice("The answer check prepared a correction that could not be applied. The original answer is shown.", true))
+                }
+            }
             var correctionNotice: ProviderEvent.Notice? = null
             val structured = if (validationPrefix.isEmpty()) StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema) else null
             if (failure == null && structuredMapping && finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked")) {

@@ -91,7 +91,7 @@ class GitHubTemporaryReadClientTest {
             HttpClient(MockEngine { respond(body, headers = json) }).use { http ->
                 val failure = runCatching { GitHubTemporaryReadClient(origin, http).read("ghu_example", "1", readArguments) }.exceptionOrNull()
                 assertNotNull(failure)
-                assertNull(failure?.cause)
+                assertNoPrivateCause(failure)
                 assertFalse(failure?.message.orEmpty().contains("example"))
             }
         }
@@ -111,7 +111,7 @@ class GitHubTemporaryReadClientTest {
             HttpClient(MockEngine { respond(body, headers = json) }).use { http ->
                 val failure = runCatching { GitHubTemporaryReadClient(origin, http).read("ghu_x", "1", readArguments) }.exceptionOrNull()
                 assertEquals("The temporary GitHub read could not be verified. No repository data was released.", failure?.message)
-                assertNull(failure?.cause)
+                assertNoPrivateCause(failure)
             }
         }
     }
@@ -163,9 +163,15 @@ class GitHubTemporaryReadClientTest {
                 val failure = runCatching { GitHubTemporaryReadClient(origin, http).read("ghu_example", "1", readArguments) }.exceptionOrNull()
                 assertEquals(1, calls)
                 assertNotNull(failure)
-                assertNull(failure?.cause)
+                assertNoPrivateCause(failure)
                 assertFalse(failure?.message.orEmpty().contains("example"))
             }
         }
     }
+
+    /** Coroutine stack-trace recovery may repeat the fixed error; nothing else may be attached. */
+    private fun assertNoPrivateCause(failure: Throwable?) = assertEquals(
+        setOf("The temporary GitHub read could not be verified. No repository data was released."),
+        generateSequence(failure) { it.cause }.map { it.message }.toSet()
+    )
 }

@@ -156,8 +156,7 @@ class BenchmarkOutcomePresentationTest {
             sample.copy(rounds = listOf(cutoff, stop), finishReason = "stop"),
             sample.copy(rounds = listOf(stop.copy(finishReason = " "))),
             sample.copy(failureCategory = "OUTPUT_BUDGET_EXHAUSTED"),
-            sample.copy(failureCategory = " "),
-            sample.copy(providerHttpStatus = 429)
+            sample.copy(failureCategory = " ")
         )
         assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample))
         assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample.copy(rounds = listOf(stop))))
@@ -174,6 +173,10 @@ class BenchmarkOutcomePresentationTest {
             val incomplete = invalid.copy(toolAssessment = assessment.copy(workflowCompleted = false, firstPassWorkflowCompleted = false))
             assertEquals(false, benchmarkAcceptanceEngineeringDelivery(incomplete))
         }
+        // A rejected request never ran, so it is not a terminal case and has no value to match.
+        val rejected = sample.copy(providerHttpStatus = 429)
+        assertNull(benchmarkAcceptanceEngineeringDelivery(rejected))
+        assertEquals(0, benchmarkIndependentOutcomeEvidence(listOf(rejected)).terminalCases)
         // Tool completion and original answer delivery are deliberately distinct.
         assertEquals(true, benchmarkAcceptanceFirstPass(sample.copy(finishReason = "length")))
     }
@@ -276,11 +279,11 @@ class BenchmarkOutcomePresentationTest {
         val evidence = benchmarkIndependentOutcomeEvidence(listOf(valid, invalid, unknown))
         assertEquals(1, evidence.publicProgressObserved)
         assertEquals(3, evidence.verifiedWorkflowAnswerDelivered)
-        assertEquals("benchmark-independent-outcome-evidence-v6", evidence.policy)
+        assertEquals("benchmark-independent-outcome-evidence-v7", evidence.policy)
         val efficiency = requireNotNull(requireNotNull(evidence.workloadEvidence).single().verifiedEfficiency)
         assertEquals(1, efficiency.casesWithTerminalRounds)
         assertEquals(1.0, requireNotNull(efficiency.medianRecordedRounds), 0.0)
-        assertEquals("benchmark-verified-workflow-efficiency-v4", efficiency.policy)
+        assertEquals("benchmark-verified-workflow-efficiency-v5", efficiency.policy)
     }
 
     @Test fun conflictingCallReceiptsCannotEstablishNonProgress() {

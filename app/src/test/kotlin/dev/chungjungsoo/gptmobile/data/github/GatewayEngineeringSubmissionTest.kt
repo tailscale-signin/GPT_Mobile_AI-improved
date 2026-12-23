@@ -115,9 +115,16 @@ class GatewayEngineeringSubmissionTest {
         for (rejection in listOf(UnverifiedServiceTransport(), IllegalStateException("The saved conversation is unavailable."))) {
             coEvery { conversations.requireUnprotectedConversation(8) } throws rejection
 
-            assertSame(rejection, runCatching { repository.start(8, workspace, "main", "work", "Inspect the parser", GatewayEngineeringSettings()) }.exceptionOrNull())
-            assertSame(rejection, runCatching { repository.reconnect("command") }.exceptionOrNull())
-            assertSame(rejection, runCatching { repository.observe("command") }.exceptionOrNull())
+            val attempts = listOf(
+                runCatching { repository.start(8, workspace, "main", "work", "Inspect the parser", GatewayEngineeringSettings()) },
+                runCatching { repository.reconnect("command") },
+                runCatching { repository.observe("command") }
+            )
+            // Coroutine stack-trace recovery can wrap the original without changing its type.
+            for (attempt in attempts) {
+                assertSame(rejection.javaClass, attempt.exceptionOrNull()?.javaClass)
+                assertTrue(generateSequence(attempt.exceptionOrNull()) { it.cause }.any { it === rejection })
+            }
         }
 
         coVerify(exactly = 6) { conversations.requireUnprotectedConversation(8) }
@@ -285,7 +292,7 @@ class GatewayEngineeringSubmissionTest {
             repository().submitBoundTurn(8, selected.uid, selected.model, "Fix the parser without committing", "command", 11, 12, "run", "implement")
         }.exceptionOrNull()
         assertTrue(failure is IllegalStateException)
-        assertTrue(failure?.message?.contains("explicitly forbids") == true)
+        assertTrue(failure.toString(), failure?.message?.contains("The original request restricts that operation") == true)
         coVerify(exactly = 1) { conversations.boundSnapshot(8, selected.uid, selected.model) }
         coVerify(exactly = 0) {
             client.capabilities(any(), any())

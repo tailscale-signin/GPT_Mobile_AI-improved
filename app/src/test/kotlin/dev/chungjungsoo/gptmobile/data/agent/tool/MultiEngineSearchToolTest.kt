@@ -57,30 +57,98 @@ class MultiEngineSearchToolTest {
         }
     }
 
-    @Test fun instantBackupStartsOnlyAfterTimedOutReadReleasesItsPermit() = runBlocking {
+    private val orionReport = "Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."
+
+    private fun readEngine(name: String, action: suspend (String) -> AgentToolResult) =
+        engine(name) { id, _ -> action(id) }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+
+    private fun outcomes(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
+        .map { it.jsonObject.getValue("outcome").jsonPrimitive.content }
+
+    @Test fun instantBackupAnswersWhileASlowProviderIsStoppedAndStillCounted() = runBlocking {
         var released = false
-        val slow = engine("race-slow") { _, _ ->
+        val startedBeforeRelease = mutableListOf<Boolean>()
+        val slow = readEngine("overlap-slow") {
             try {
                 awaitCancellation()
             } finally {
                 released = true
             }
         }
-        val backup = engine("race-fast") { id, _ ->
-            assertTrue(released)
-            AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."), false)
+        val backup = readEngine("overlap-fast") { id ->
+            startedBeforeRelease += !released
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
         }
-        val engines = listOf(slow, backup).map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY) }
         val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
-        val result = withContext(policy) {
-            MultiEngineSearchTool(engines).execute("race", buildJsonObject { put("query", "Is Orion Example dead?") })
-        }
+        val tool = MultiEngineSearchTool(listOf(slow, backup))
+        val result = withContext(policy) { tool.execute("overlap", buildJsonObject { put("query", "Is Orion Example dead?") }) }
         assertFalse(result.isError)
         assertTrue(released)
+        assertEquals("The backup must not wait for the slow read to stop", listOf(true), startedBeforeRelease)
+        assertEquals(listOf("superseded", "success"), outcomes(result))
+        // Both searches may be billed, so both spend the allowance and are reported as sent.
         assertEquals(2, policy.usedSearches)
+        assertEquals(JsonPrimitive(2), result.executionReceipt?.get("dispatchedAttemptCount"))
+        assertEquals(null, result.executionReceipt?.get("requires_reconciliation"))
         assertEquals(1, policy.enginePermits.availablePermits)
-        val statuses = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
-        assertEquals(listOf("timeout", "success"), statuses.map { it.jsonObject.getValue("outcome").jsonPrimitive.content })
+        assertEquals(1, policy.backupPermits.availablePermits)
+
+        // The next question starts with the provider that answered.
+        val next = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(next) { tool.execute("overlap-next", buildJsonObject { put("query", "Has Orion Example died?") }) }
+        assertEquals(1, next.usedSearches)
+    }
+
+    @Test fun promptInstantProviderNeverStartsABackup() = runBlocking {
+        var backups = 0
+        val prompt = readEngine("overlap-prompt") { id ->
+            kotlinx.coroutines.delay(100)
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val backup = readEngine("overlap-idle") { id ->
+            backups++
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(policy) { MultiEngineSearchTool(listOf(prompt, backup)).execute("prompt", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertEquals(0, backups)
+        assertEquals(1, policy.usedSearches)
+    }
+
+    @Test fun failedBackupLetsTheSlowInstantProviderFinish() = runBlocking {
+        val slow = readEngine("overlap-late") { id ->
+            kotlinx.coroutines.delay(1_100)
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val broken = readEngine("overlap-broken") { id ->
+            AgentToolResult(id, ToolResultContent.Text("Service unavailable"), true, errorCode = "UNAVAILABLE", dispatched = true)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) { MultiEngineSearchTool(listOf(slow, broken)).execute("late", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertFalse(result.isError)
+        assertEquals(listOf("success", "unavailable"), outcomes(result))
+        assertEquals(2, policy.usedSearches)
+    }
+
+    @Test fun onlyInstantReadsOverlapABackup() = runBlocking {
+        for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
+            val running = java.util.concurrent.atomic.AtomicInteger()
+            var overlapped = false
+            val engines = listOf("serial-one", "serial-two").map { name ->
+                val read = readEngine("$name-$level") { id ->
+                    if (running.incrementAndGet() > 1) overlapped = true
+                    kotlinx.coroutines.delay(1_000)
+                    running.decrementAndGet()
+                    AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+                }
+                // An engine without a proven read-only contract never overlaps, even on Instant.
+                if (level == IntelligenceEffort.INSTANT) read.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN) else read
+            }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                MultiEngineSearchTool(engines).execute("serial-$level", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertFalse(level.title, overlapped)
+        }
     }
 
     @Test fun focusedTransientReadCanRecoverWithinTheOriginalAllowance() = runBlocking {

@@ -395,7 +395,7 @@ class IssueReportIncidentCapsuleTest {
         assertEquals(JsonPrimitive(5), diagnostics.values["changed_policy_field_count"])
         assertEquals(JsonPrimitive(1), diagnostics.values["changed_policy_unknown_count"])
         assertEquals(JsonPrimitive("PARTIAL"), diagnostics.values["changed_policy_observation"])
-        assertEquals(setOf("DISPATCH_POLICY_DIAGNOSTICS_V1", "CHANGED_POLICY_FIELDS_V1"), diagnostics.requiredServiceFeatures())
+        assertEquals(setOf(IncidentEpisodeDiagnostics.FEATURE, "DISPATCH_POLICY_DIAGNOSTICS_V1", "CHANGED_POLICY_FIELDS_V1"), diagnostics.requiredServiceFeatures())
         val payload = report(context).approvedPayload()
         assertFalse(payload.contains("PRIVATE_"))
         assertFalse(payload.contains("private-section"))
@@ -515,7 +515,7 @@ class IssueReportIncidentCapsuleTest {
     }
 
     @Test fun everyKnownPolicyNameSurvivesWithoutChangingAuthorityOrUnknownOutcomeEvidence() {
-        assertEquals(87, IssueReportIncidentCapsule.policyFieldNames.size)
+        assertEquals(89, IssueReportIncidentCapsule.policyFieldNames.size)
         val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         for (field in IssueReportIncidentCapsule.policyFieldNames) {
             val context = capture(
@@ -581,7 +581,7 @@ class IssueReportIncidentCapsuleTest {
             assertEquals(JsonPrimitive(site.name), diagnostic.values["incident_capture_site"])
             assertEquals(JsonPrimitive("CAPTURE_BOUNDARY_ONLY"), diagnostic.values["incident_phase_provenance"])
             assertEquals(JsonPrimitive("unknown"), diagnostic.values["incident_phase"])
-            assertEquals(setOf("CAPTURE_BOUNDARY_EVIDENCE_V1"), diagnostic.requiredServiceFeatures())
+            assertEquals(setOf(IncidentEpisodeDiagnostics.FEATURE, "CAPTURE_BOUNDARY_EVIDENCE_V1"), diagnostic.requiredServiceFeatures())
             assertNull(context.exceptionFingerprint)
             assertNull(diagnostic.values["exception_type_hashes"])
             assertNull(context.stage)

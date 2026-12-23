@@ -205,6 +205,18 @@ class ToolExecutionBudget(
             compactCiPage: Boolean = false
         ): AgentToolResult = this@ToolExecutionBudget.bounded(result, preserveSuccessfulHandoff, shareSourceBudget, observationLimitBytes, compactCheckPage, compactCiPage, independentResults)
 
+        /** The authority change that refused a call can also refuse its result-byte checkpoint. */
+        private suspend fun boundedRefusal(result: AgentToolResult): AgentToolResult = try {
+            bounded(result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            withBudgetState(result)
+        }
+
+        private fun checkpointRefusal(callId: String, error: Exception): AgentToolResult = authorityPrecheck(callId, definition.name, error)
+            ?: ToolResultEnvelope.error(callId, "BUDGET_CHECKPOINT_UNAVAILABLE", "The durable tool allowance could not be saved. No action was dispatched; restore its checkpoint before resuming.")
+
         override val definition = definitionOverride ?: tool.definition
         override val progressiveCatalog get() = tool.argumentCatalog()
         override val searchValidationOwner get() = tool.searchValidationOwner
@@ -345,7 +357,15 @@ class ToolExecutionBudget(
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
             // Establish ordinary byte debt before even an independently funded source call spends a durable slot.
-            if (!separateResultAllowance) restoreResultAllowance()
+            if (!separateResultAllowance) {
+                try {
+                    restoreResultAllowance()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    return { boundedRefusal(contractIdentity.attach(checkpointRefusal(callId, error))) }
+                }
+            }
             sourceOutputPreflight()?.let { rejected -> return { rejected } }
             if (!independentResults && remainingBytes.get() <= 0) {
                 val message = outputBudgetMessage()
@@ -394,11 +414,11 @@ class ToolExecutionBudget(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (rejected: dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected) {
-                authorityPrecheck(callId, definition.name, rejected)?.let { return { bounded(contractIdentity.attach(it)) } }
+                authorityPrecheck(callId, definition.name, rejected)?.let { return { boundedRefusal(contractIdentity.attach(it)) } }
                 if (ToolResultEnvelope.isAuthorizationRejection(rejected.code)) terminalToolFailures[tool.definition.name] = rejected.code
                 return { bounded(contractIdentity.attach(authorizationEvidence(authorizationRefusal(callId, rejected), tool.definition.name, permissionRevision))) }
             } catch (error: Exception) {
-                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
+                authorityPrecheck(callId, definition.name, error)?.let { return { boundedRefusal(contractIdentity.attach(it)) } }
                 // An unexpected admission exception is not a failed tool
                 // dispatch or proof of invalid model arguments. Fail locally,
                 // preserve a content-free exception fingerprint, and retain
@@ -430,8 +450,7 @@ class ToolExecutionBudget(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
-                return { withBudgetState(contractIdentity.attach(ToolResultEnvelope.error(callId, "BUDGET_CHECKPOINT_UNAVAILABLE", "The durable tool allowance could not be saved. No action was dispatched; restore its checkpoint before resuming."))) }
+                return { boundedRefusal(contractIdentity.attach(checkpointRefusal(callId, error))) }
             }
             if (!acquired) {
                 if (callCeiling < executionLimit && calls.get() < executionLimit) {
@@ -748,7 +767,7 @@ class ToolExecutionBudget(
                         reason = rejected.errorCode
                         combinedResult = rejected
                         deliveryOutcome = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
-                        return bounded(contractIdentity.attach(rejected))
+                        return boundedRefusal(contractIdentity.attach(rejected))
                     }
                     val rejected = contractIdentity.attach(
                         ToolResultEnvelope.error(

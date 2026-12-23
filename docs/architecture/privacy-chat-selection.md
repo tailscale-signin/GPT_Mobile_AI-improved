@@ -20,6 +20,22 @@ A user can choose both. Temporary chats can have working database rows during
 the session. Closing a temporary chat must clean up the associated work. A
 saved private chat retains its local transcript until the user deletes it.
 
+## Which chats can be private
+
+Privacy Mode covers exactly Single, Multi and Combined chats
+(`PrivateWorkflowPolicy`). GitHub and Research need services that receive
+unmasked text, so they cannot switch it on. Moving a protected draft to one of
+them keeps the protection and blocks the send until the user turns it off.
+Credentials are hidden from the AI only in a private chat.
+
+A Combined chat masks every contribution and every merge request. It always
+uses local masking and the ordinary provider route, because that route reserves
+the Combined budget and proves the frozen writer plan. It does not add a
+provider's zero-retention routing. A private merge opens no page reader or
+verifier.
+The merge prompt is JSON, so `PrivateStructuredText` inspects the decoded
+strings and maps each match back to the original characters.
+
 ## Dispatch and evidence
 
 The saved room owns dispatch. Look up its protection at execution and check

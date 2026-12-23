@@ -38,7 +38,7 @@ class PlatformAgentRunnerTest {
     }
 
     @Test
-    fun `agentRunnerForPlatform retains default maxToolCalls when platform has default value`() {
+    fun `agentRunnerForPlatform adds no implicit tool ceiling when platform has default value`() {
         val platform = PlatformV2(
             uid = "test-platform",
             name = "Test Platform",
@@ -48,6 +48,6 @@ class PlatformAgentRunnerTest {
 
         val runner = agentRunnerForPlatform(platform, runOverride = null)
 
-        assertEquals(50, runner.limits.maxToolCalls)
+        assertEquals(Int.MAX_VALUE, runner.limits.maxToolCalls)
     }
 }

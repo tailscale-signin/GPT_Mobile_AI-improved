@@ -98,14 +98,15 @@ class GitHubSchedulerAndPaginationTest {
         assertEquals("body", cache.getDecodedBlob(head))
     }
 
-    @Test fun prContextReaches125FilesAnd45ChecksWithImmutableHeadFence() = runTest {
+    @Test fun prContextReaches125FilesAnd145ChecksWithImmutableHeadFence() = runTest {
         var mutableHead = head
         val filePages = mutableListOf<Int>()
         val checkPages = mutableListOf<Int>()
         val http = HttpClient(
             MockEngine { request ->
                 val page = request.url.parameters["page"]?.toInt() ?: 1
-                assertTrue(request.url.parameters["per_page"] == null || request.url.parameters["per_page"] == "30")
+                val expectedPageSize = if (request.url.encodedPath.endsWith("/check-runs")) "100" else "30"
+                assertTrue(request.url.parameters["per_page"] == null || request.url.parameters["per_page"] == expectedPageSize)
                 when {
                     request.url.encodedPath.endsWith("/pulls/7") -> respond("""{"number":7,"changed_files":125,"head":{"sha":"$mutableHead"},"base":{"sha":"${"b".repeat(40)}"}}""")
                     request.url.encodedPath.endsWith("/files") -> {
@@ -127,13 +128,14 @@ class GitHubSchedulerAndPaginationTest {
                         checkPages += page
                         respond(
                             buildJsonObject {
-                                put("total_count", 45)
+                                put("total_count", 145)
                                 put(
                                     "check_runs",
                                     JsonArray(
-                                        ((page - 1) * 30 until minOf(page * 30, 45)).map {
+                                        ((page - 1) * 100 until minOf(page * 100, 145)).map {
                                             buildJsonObject {
-                                                put("id", it)
+                                                put("id", it + 1)
+                                                put("head_sha", head)
                                                 put("status", "completed")
                                                 put("conclusion", "success")
                                             }
@@ -173,12 +175,13 @@ class GitHubSchedulerAndPaginationTest {
             }
             assertEquals(125, files.size)
             val moreChecks = client.execute("pr_context", JsonObject(args() + first!!["checks_continuation"]!!.jsonObject)).jsonObject
-            assertEquals(30, first!!["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
-            assertEquals(15, moreChecks["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
+            assertEquals(100, first!!["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
+            assertEquals(45, moreChecks["checks"]!!.jsonObject["returned"]!!.jsonPrimitive.intOrNull)
             assertFalse(moreChecks["checks"]!!.jsonObject["has_more"]!!.jsonPrimitive.booleanOrNull == true)
             assertFalse("Check continuations must not resend files", "files" in moreChecks)
             assertEquals(listOf(1, 2, 3, 4, 5), filePages)
-            assertEquals(listOf(1, 2), checkPages)
+            // Each response certifies the whole live inventory before it returns one page.
+            assertEquals(listOf(1, 2, 1, 2), checkPages)
             mutableHead = "c".repeat(40)
             assertTrue(runCatching { client.execute("pr_context", next) }.exceptionOrNull()?.message?.contains("head changed", true) == true)
         } finally {
@@ -234,7 +237,8 @@ class GitHubSchedulerAndPaginationTest {
                     assertEquals(if (changedSide == "head") "c".repeat(40) else head, fresh.getValue("head_sha").jsonPrimitive.content)
                     assertEquals(if (changedSide == "base") "d".repeat(40) else base, fresh.getValue("base_sha").jsonPrimitive.content)
                     assertEquals("generation-2.kt", fresh.getValue("files").jsonArray.single().jsonObject.getValue("filename").jsonPrimitive.content)
-                    assertEquals(4, metadataReads)
+                    // The final read fences the live check inventory to the same revision.
+                    assertEquals(5, metadataReads)
                     assertEquals(2, fileReads)
                     assertEquals(1, checkReads)
                 }

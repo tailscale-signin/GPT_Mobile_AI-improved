@@ -12,6 +12,13 @@ import check_android_compile_memory as compile_memory
 
 
 GUARDED_PHASES = ('kapt', 'compile')
+# Release-only packaging modes. Every phase of one build must receive the same
+# properties, or Gradle recompiles the sources inside the packaging process.
+DELIVERY_ARGUMENTS = {
+    'standard': [],
+    'modular': ['-PmodularStaging=true', '-PenableAbiSplits=false'],
+    'play': ['-PplayFeatureDelivery=true'],
+}
 
 
 def requires_memory_admission(variant, phase):
@@ -22,7 +29,7 @@ def requires_memory_admission(variant, phase):
     return phase in GUARDED_PHASES or (phase == 'package' and variant in ('benchmark', 'benchmarkOptimized'))
 
 
-def command_for(runtime, variant, phase, output=None):
+def command_for(runtime, variant, phase, output=None, *, delivery='standard'):
     if runtime not in ('legacy', 'geniex') or variant not in ('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
         raise ValueError('Unknown runtime or build variant')
     suffix = variant[0].upper() + variant[1:]
@@ -32,11 +39,16 @@ def command_for(runtime, variant, phase, output=None):
              'compile': [f':app:compile{suffix}Kotlin', f':app:compile{suffix}JavaWithJavac']}
     if phase not in tasks or (phase in ('shrink', 'lint') and variant == 'debug') or (phase == 'shrink' and variant == 'benchmark') or (phase == 'bundle' and variant != 'release'):
         raise ValueError('Incompatible build phase/variant')
+    if delivery not in DELIVERY_ARGUMENTS:
+        raise ValueError('Unknown delivery mode')
+    if delivery != 'standard' and (variant != 'release' or runtime != 'legacy' or phase == ('bundle' if delivery == 'modular' else 'package')):
+        raise ValueError('Incompatible delivery mode')
     command = [f'-PgeniexRuntime={str(runtime == "geniex").lower()}', *tasks[phase],
                '--no-daemon', '--max-workers=1', '--console=plain', '--stacktrace', '--profile',
                '-Pkotlin.compiler.execution.strategy=in-process']
     if variant == 'nativeSmoke':
         command.append('-PnativeMemorySmoke=true')
+    command += DELIVERY_ARGUMENTS[delivery]
     if phase == 'bundle':
         command.append('-PenableAbiSplits=false')
     if phase == 'ui':
@@ -65,8 +77,8 @@ def compilation_gc_argument(output):
     return f' "-Xlog:gc:file={path}:time,level,tags:filecount=2,filesize=8M"'
 
 
-def execute(runtime, variant, phase, output, run=subprocess.run):
-    command = command_for(runtime, variant, phase, output)
+def execute(runtime, variant, phase, output, run=subprocess.run, *, delivery='standard'):
+    command = command_for(runtime, variant, phase, output, delivery=delivery)
     metrics = output.with_name(output.stem + '-metrics.json')
     checkpoint = {'schema_version': 1, 'commit_sha': os.getenv('GITHUB_SHA'),
                   'runtime': runtime, 'variant': variant, 'phase': phase, 'status': 'RUNNING',
@@ -82,7 +94,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
                 generation_output = output.with_name(output.stem + f'-{generation}.json')
                 checkpoint['generation_checkpoints'][generation] = str(generation_output)
                 atomic_json(output, checkpoint)
-                code = execute(runtime, variant, generation, generation_output, run)
+                code = execute(runtime, variant, generation, generation_output, run, delivery=delivery)
                 if code != 0:
                     checkpoint.update(status='FAILED', exit_code=code, failed_phase=generation)
                     return code
@@ -93,7 +105,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run):
             lint_output = output.with_name(output.stem + '-lint.json')
             checkpoint['lint_checkpoint'] = str(lint_output)
             atomic_json(output, checkpoint)
-            code = execute(runtime, variant, 'lint', lint_output, run)
+            code = execute(runtime, variant, 'lint', lint_output, run, delivery=delivery)
             if code != 0:
                 checkpoint.update(status='FAILED', exit_code=code, failed_phase='lint')
                 return code
@@ -143,20 +155,22 @@ def main():
     parser.add_argument('--runtime', choices=('legacy', 'geniex'), default='legacy')
     parser.add_argument('--variant', choices=('debug', 'release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'), default='debug')
     parser.add_argument('--phase', choices=('debug', 'shrink', 'lint', 'package', 'bundle', 'ui', 'compile'), required=True)
+    parser.add_argument('--delivery', choices=tuple(DELIVERY_ARGUMENTS), default='standard')
     parser.add_argument('--output', type=Path, default=Path('build/reports/pipeline/checkpoint.json'))
     parser.add_argument('--plan', action='store_true', help='Validate and print the exact command without running it')
     args = parser.parse_args()
     if args.plan:
-        command = command_for(args.runtime, args.variant, args.phase, args.output)
+        command = command_for(args.runtime, args.variant, args.phase, args.output, delivery=args.delivery)
         print(json.dumps({'gradle_arguments': command,
                           'prerequisite_gradle_arguments': [command_for(args.runtime, args.variant, stage,
-                                                                       args.output.with_name(args.output.stem + f'-{stage}.json'))
+                                                                       args.output.with_name(args.output.stem + f'-{stage}.json'),
+                                                                       delivery=args.delivery)
                                                             for stage in ('ksp', 'kapt')]
-                          if args.phase == 'compile' else [command_for(args.runtime, args.variant, 'lint')]
+                          if args.phase == 'compile' else [command_for(args.runtime, args.variant, 'lint', delivery=args.delivery)]
                           if args.phase == 'package' and args.variant in ('release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized') else [],
                           'remote_state_changed': False}))
         return 0
-    return execute(args.runtime, args.variant, args.phase, args.output)
+    return execute(args.runtime, args.variant, args.phase, args.output, delivery=args.delivery)
 
 
 if __name__ == '__main__':

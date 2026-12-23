@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PocketCaptionConfigurationTest {
-    private data class Window(val frames: Int, val leading: Int, val trailing: Int)
+    private data class Window(val frames: Int, val leading: Int, val finalSource: Boolean)
 
     @Test fun englishSharedAlignmentKeepsSpeechOutsideTheSdkEstimatedWordCut() {
         val shared = mockk<PocketForcedAlignmentModelStore>()
@@ -25,7 +25,8 @@ class PocketCaptionConfigurationTest {
         val aligner = mockk<PocketForcedCaptionAligner>(relaxed = true)
         val analyzed = LinkedBlockingQueue<Window>()
         val updates = LinkedBlockingQueue<VoiceCaptionUpdate>()
-        every { aligner.alignWindow(any(), any(), any(), any(), any(), any()) } answers {
+        every { aligner.supportsOpenPrefix } returns true
+        every { aligner.alignPrefix(any(), any(), any(), any(), any(), any()) } answers {
             analyzed.put(Window(secondArg<FloatArray>().size, arg(3), arg(4)))
             PocketCaptionAlignment(
                 PocketCaptionStatus.ALIGNED,
@@ -38,7 +39,7 @@ class PocketCaptionConfigurationTest {
             val source = source(VoicePcmChunk(FloatArray(12_000) { .25f }, wordCues = listOf(VoiceWordCue(0, 6, 2_000, 6_000)))) {
                 // Observe rolling work while the source is still open. Once it closes,
                 // the worker may legitimately prioritize the complete-source request.
-                assertEquals(Window(12_000, 0, 6_000), analyzed.poll(3, TimeUnit.SECONDS))
+                assertEquals(Window(12_000, 0, false), analyzed.poll(3, TimeUnit.SECONDS))
                 val correction = checkNotNull(updates.poll(3, TimeUnit.SECONDS))
                 assertEquals(500L, correction.wordCues.single().startFrame)
                 assertEquals(9_000L, correction.wordCues.single().endFrame)
@@ -52,13 +53,13 @@ class PocketCaptionConfigurationTest {
                 }
                 assertEquals(12_000, emitted)
                 val observed = analyzed.poll(3, TimeUnit.SECONDS)
-                assertEquals("Alignment result: ${engine.captionAlignmentEvidence}", Window(12_000, 0, 0), observed)
+                assertEquals("Alignment result: ${engine.captionAlignmentEvidence}", Window(12_000, 500, true), observed)
                 val correction = checkNotNull(updates.poll(3, TimeUnit.SECONDS))
                 assertEquals(500L, correction.wordCues.single().startFrame)
                 assertEquals(9_000L, correction.wordCues.single().endFrame)
             }
             verify(exactly = 0) { legacy.isReady() }
-            verify(exactly = 2) { aligner.alignWindow(any(), any(), any(), any(), any(), any()) }
+            verify(exactly = 2) { aligner.alignPrefix(any(), any(), any(), any(), any(), any()) }
             verify(exactly = 1) { aligner.close() }
         } finally {
             unmockkObject(PocketForcedCaptionAligner.Companion)
@@ -70,7 +71,8 @@ class PocketCaptionConfigurationTest {
         every { shared.isReady() } returns true
         val admission: (Boolean) -> Boolean = { true }
         val aligner = mockk<PocketForcedCaptionAligner>(relaxed = true)
-        every { aligner.alignWindow(any(), any(), any(), any(), any(), any()) } answers {
+        every { aligner.supportsOpenPrefix } returns true
+        every { aligner.alignPrefix(any(), any(), any(), any(), any(), any()) } answers {
             assertEquals("en-US", thirdArg<String>())
             PocketCaptionAlignment(
                 PocketCaptionStatus.ALIGNED,

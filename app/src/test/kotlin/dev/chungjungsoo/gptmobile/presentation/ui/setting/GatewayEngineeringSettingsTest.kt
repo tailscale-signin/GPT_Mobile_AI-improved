@@ -81,10 +81,16 @@ class GatewayEngineeringSettingsTest {
         verify(exactly = 0) { model.apply(any(), any(), any(), any()) }
     }
 
+    /** Automatic routing and per-profile Gateway-only mode are switches; engineering readiness is not. */
+    private fun assertOnlyRoutingSwitches() {
+        compose.onAllNodes(isToggleable()).assertCountEquals(2)
+        compose.onNodeWithTag("gateway_automatic").assertIsOn()
+        compose.onNodeWithTag("gateway_exclusive_${profile.uid}").assertExists()
+    }
+
     @Test fun pairedEngineeringIsReadyWithoutAnAdmissionSwitch() {
         showDialog()
-        compose.onAllNodes(isToggleable()).assertCountEquals(1)
-        compose.onNodeWithTag("gateway_automatic").assertIsOn()
+        assertOnlyRoutingSwitches()
         compose.onNodeWithText("Ready for engineering jobs").assertIsDisplayed()
         compose.onNodeWithText("Confirm this phone").assertDoesNotExist()
         verify(exactly = 0) { model.apply(any(), any(), any(), any()) }
@@ -93,8 +99,7 @@ class GatewayEngineeringSettingsTest {
     @Test fun unconfirmedOwnerStillRequiresReviewOfTheExactPc() {
         states.value = states.value.mapValues { (_, state) -> state.copy(engineeringBindingConfirmed = false) }
         showDialog()
-        compose.onAllNodes(isToggleable()).assertCountEquals(1)
-        compose.onNodeWithTag("gateway_automatic").assertIsOn()
+        assertOnlyRoutingSwitches()
         compose.onNodeWithText("Ready for engineering jobs").assertDoesNotExist()
         compose.runOnIdle { busy.value = true }
         compose.onNodeWithText("Confirm this phone").assertIsNotEnabled()
@@ -118,8 +123,7 @@ class GatewayEngineeringSettingsTest {
         )
         states.value = states.value.mapValues { (_, state) -> state.copy(snapshot = blocked) }
         showDialog()
-        compose.onAllNodes(isToggleable()).assertCountEquals(1)
-        compose.onNodeWithTag("gateway_automatic").assertIsOn()
+        assertOnlyRoutingSwitches()
         compose.onNodeWithText("Gateway setup needed").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Ready for engineering jobs").assertDoesNotExist()
         compose.onNodeWithText("Connect GitHub on this PC.").performScrollTo().assertIsDisplayed()
@@ -153,15 +157,13 @@ class GatewayEngineeringSettingsTest {
         val admission = GatewayAdmissionSetting(false, 7, "selected-pc", "tailnet:selected-owner")
         direct.value = mapOf((profile.uid to profile.apiUrl) to admission)
         showDialog()
-        compose.onAllNodes(isToggleable()).assertCountEquals(1)
-        compose.onNodeWithTag("gateway_automatic").assertIsOn()
+        assertOnlyRoutingSwitches()
         compose.onNodeWithText("Gateway setup needed").assertIsDisplayed()
         compose.onNodeWithText("Refresh readiness").performClick()
         verify(exactly = 1) { model.refresh(profile, forceNetwork = true) }
         compose.runOnIdle { direct.value = mapOf((profile.uid to profile.apiUrl) to admission.copy(enabled = true)) }
         compose.onNodeWithText("Ready for engineering jobs").assertIsDisplayed()
-        compose.onAllNodes(isToggleable()).assertCountEquals(1)
-        compose.onNodeWithTag("gateway_automatic").assertIsOn()
+        assertOnlyRoutingSwitches()
         verify(exactly = 0) { model.apply(any(), any(), any(), any()) }
     }
 

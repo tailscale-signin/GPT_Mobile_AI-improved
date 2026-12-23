@@ -78,7 +78,9 @@ object ToolResultCheckpoint {
         }
         return receipt["phase"] in setOf(JsonPrimitive("PREFLIGHT_REJECTED"), JsonPrimitive("REJECTED")) ||
             receipt["execution_state"] == JsonPrimitive("PRECHECK_REJECTED") &&
-            receipt["dispatched"] == JsonPrimitive(false)
+            receipt["dispatched"] == JsonPrimitive(false) ||
+            // An unanswered local question never left the phone.
+            waitingForUserChoice(event)
     }
 
     fun personalData(event: ToolEvent): List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> {

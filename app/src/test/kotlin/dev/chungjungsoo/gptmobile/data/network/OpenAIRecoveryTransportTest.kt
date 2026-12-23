@@ -2021,7 +2021,9 @@ class OpenAIRecoveryTransportTest {
                 val isolated = config.copy(extraHeaders = mapOf("X-Gateway-Delegated-Worker" to "true", "X-Gateway-Allow-Local-Tools" to "false"))
                 val chunks = api.streamChatCompletion(request, 5, isolated).toList()
                 assertTrue(chunks.last().error?.message.orEmpty().contains("GATEWAY_CAPABILITY_UNAVAILABLE"))
-                assertEquals(listOf("/v1/gateway/capabilities"), paths)
+                // Only an unavailable Gateway earns one metadata recheck; a refusal is final.
+                val probes = if (status == HttpStatusCode.ServiceUnavailable) 2 else 1
+                assertEquals(List(probes) { "/v1/gateway/capabilities" }, paths)
             }
         }
     }

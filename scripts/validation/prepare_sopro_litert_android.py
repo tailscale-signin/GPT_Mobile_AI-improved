@@ -5,10 +5,15 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import sys
 import tempfile
+import time
 from urllib.parse import quote, urlsplit
 from urllib.error import HTTPError
 from urllib.request import urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from transient_download import retry_transient
 
 MANIFEST = Path(__file__).with_name("sopro_litert_android_assets.json")
 REVISION = "a92f0dda86b17e3976756743af3a60fa81f7acc2"
@@ -40,7 +45,7 @@ def destination(root, name):
     return path
 
 
-def stage(root, entry, download=False, opener=urlopen):
+def stage(root, entry, download=False, opener=urlopen, sleep=time.sleep):
     path = destination(root, entry["file"])
     if path.exists():
         verify(path, entry)
@@ -53,6 +58,16 @@ def stage(root, entry, download=False, opener=urlopen):
     destination(root, source)
     revision = entry.get("revision", REVISION)
     url = "https://huggingface.co/" + REPOSITORY + "/resolve/" + revision + "/" + quote(source, safe="/")
+    try:
+        retry_transient(lambda: fetch(path, entry, url, opener), entry["file"], sleep=sleep)
+    except HTTPError as error:
+        raise ValueError(
+            "Asset download HTTP " + str(error.code) + " for " + entry["file"]
+            + " at revision " + revision + " (" + str(error.reason) + ")"
+        ) from error
+
+
+def fetch(path, entry, url, opener):
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".sopro-", delete=False) as output:
@@ -90,11 +105,6 @@ def stage(root, entry, download=False, opener=urlopen):
             os.link(temporary, path)
         except FileExistsError:
             verify(path, entry)
-    except HTTPError as error:
-        raise ValueError(
-            "Asset download HTTP " + str(error.code) + " for " + entry["file"]
-            + " at revision " + revision + " (" + str(error.reason) + ")"
-        ) from error
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

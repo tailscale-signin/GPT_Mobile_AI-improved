@@ -154,7 +154,8 @@ class GitHubCiWatchContinuationTest {
                 }
                 fixture.release.complete(Unit)
                 fixture.assertPausedBeforeRun()
-                assertEquals(change, 1, fixture.persistenceCalls.get())
+                // Without its type the edited row is an ordinary prompt, so it gets one attempt of its own.
+                assertEquals(change, if (change == "untyped") 2 else 1, fixture.persistenceCalls.get())
                 assertFalse(GitHubNativeContinuation.matches("Continue"))
             } finally {
                 fixture.close()

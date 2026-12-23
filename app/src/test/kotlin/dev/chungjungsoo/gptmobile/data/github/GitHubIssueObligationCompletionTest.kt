@@ -108,7 +108,8 @@ class GitHubIssueObligationCompletionTest {
         assertEquals(JsonPrimitive(false), evaluate(task, context, receipts, listOf(claim("unrelated")))["completion_verified"])
         assertEquals(JsonPrimitive(false), evaluate(task, context, receipts, listOf(JsonObject(claim("inventory") + ("status" to JsonPrimitive("UNSUPPORTED")))))["completion_verified"])
         assertEquals(JsonPrimitive(false), evaluate(task, context, receipts, emptyList())["completion_verified"])
-        val legacy = context.copy(cohort = JsonObject(context.cohort - "work_kind"))
+        // Older snapshots were saved before either field existed.
+        val legacy = context.copy(cohort = JsonObject(context.cohort - "work_kind" - "closure_policy"))
         assertEquals(JsonPrimitive(true), evaluate(task, legacy, receipts)["completion_verified"])
     }
 

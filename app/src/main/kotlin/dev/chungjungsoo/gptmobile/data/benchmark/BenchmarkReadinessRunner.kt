@@ -489,6 +489,9 @@ internal fun benchmarkCanScopeReadinessFailure(checkId: String, sample: Benchmar
         return false
     }
     if (checkId in setOf("tools", BENCHMARK_ENGINEERING_READINESS) && sample.fixtureRoundRetired != true) return false
+    // A completed visible canary can prove that its reasoning leaves no room for the answer.
+    // It ended cleanly, so only the visible-answer workload is blocked.
+    if (checkId == BENCHMARK_VISIBLE_READINESS && sample.readinessPassConsistent()) return sample.setupExecutionRetired(false)
     if (sample.recoveryAction() != BenchmarkRecoveryAction.CONTINUE_INDEPENDENT_CASES) return false
     return sample.outcome == BenchmarkOutcome.FAILED ||
         (checkId == BENCHMARK_VISIBLE_READINESS && sample.remoteOutputBudgetRetired()) ||

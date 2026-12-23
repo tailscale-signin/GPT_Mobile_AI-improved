@@ -1,14 +1,21 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
-## December 23 · GitHub tasks that finish
+## December 23 · Privacy Mode and GitHub tasks that finish
 
-- A GitHub task no longer stops when a saved log contains credentials that GitHub has already masked. The rest of the log reaches the AI. Pages with a real credential are still masked, and the task continues with its other evidence.
-- Command-line credentials such as `--password=value` are now masked in CI logs and tool results.
+- Passwords and other credentials are hidden from the AI only in Privacy Mode. In every other chat the AI reads tool results, code and logs exactly, so a file that mentions `password: String` is no longer blanked out. The app's own GitHub sign-in is always removed, and issue reports and diagnostics keep their masking.
+- Privacy Mode is available in Single, Multi and Combined chats. Combined now works in Privacy Mode: every contribution and the merge send masked text, and the answer is restored on your device. GitHub and Research can no longer switch it on.
+- Private text inside structured prompts and local tool receipts is now masked reliably next to line breaks and quotes.
+- Private Combined chats use local masking only. They do not add a provider's zero-retention routing and do not open web pages to verify the answer.
+- GitHub tasks no longer stop because a saved log mentions a credential.
 - Read-only GitHub audits use tool details the app already holds instead of looking them up before each check. Very long histories are sampled, and the report says what remains.
 - Tool order stays the same between AI requests, which helps providers reuse cached input.
 - Paused, rate-limited and unfinished GitHub tasks now say so instead of showing a general failure.
 
 Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Handset completion rate, latency and cached-token savings are not measured.
+
+## December 23 · Faster first answers
+
+Research answers with source support now appear while the optional check runs. If the check finds a mistake, the answer is replaced in place and marked as corrected. Answers without enough evidence, health decisions, fixed formats and spoken replies still wait for the check. Ultra no longer waits out a slow advisor once another has finished. Instant asks a second search provider when the first is slow, which can use an extra paid search. Timing on a live provider and a physical device remains pending.
 
 ## December 22 · GitHub verification
 

@@ -218,5 +218,7 @@ class CombinedFinalizationRegressionTest {
         val legacyConflict = legacy.getValue("potential_conflicts").jsonArray.single().jsonObject
         assertTrue(legacyConflict.getValue("left_excerpt").jsonPrimitive.content.contains("12 houses"))
         assertTrue(legacyConflict.getValue("right_excerpt").jsonPrimitive.content.contains("14 houses"))
+        assertFalse("left_claim_id" in legacyConflict)
+        assertFalse("right_claim_id" in legacyConflict)
     }
 }

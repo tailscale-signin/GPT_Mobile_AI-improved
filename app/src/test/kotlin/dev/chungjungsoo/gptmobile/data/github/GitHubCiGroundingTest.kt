@@ -125,6 +125,41 @@ class GitHubCiGroundingTest {
         }
     }
 
+    @Test fun oversizedReadIsAnAnsweredResponseWhileAnOversizedWriteStaysUnresolved() = runTest {
+        val oversized = "x".repeat(4 * 1024 * 1024 + 1)
+        val http = HttpClient(
+            MockEngine { request ->
+                when {
+                    request.method.value == "POST" -> respond(oversized, HttpStatusCode.Created)
+                    request.url.encodedPath.endsWith("/git/ref/heads/topic") -> respond("{}", HttpStatusCode.NotFound)
+                    request.url.encodedPath.endsWith("/branches/large") -> respond(oversized)
+                    else -> respond("""{"object":{"sha":"${"a".repeat(40)}"}}""")
+                }
+            }
+        )
+        try {
+            val accounting = GitHubDispatchAccounting(record = {})
+            val failure = withContext(accounting) {
+                runCatching {
+                    GitHubWorkspaceClient("token", http, persistentState = false).execute("branch_context", json("""{"owner":"o","repo":"r","branch":"large"}"""))
+                }.exceptionOrNull()
+            }
+            assertTrue(failure.toString(), generateSequence(failure) { it.cause }.any { it is GitHubResponseTooLarge })
+            val read = accounting.finish(AgentToolResult("read", ToolResultContent.Text("too large"), true), mutation = false).executionReceipt!!
+            assertEquals("1", read.getValue("read_requests").jsonPrimitive.content)
+            assertEquals("200", read.getValue("http_status").jsonPrimitive.content)
+            assertEquals("0", read["unobserved_read_requests"]?.jsonPrimitive?.content ?: "0")
+            assertEquals("false", read.getValue("requires_reconciliation").jsonPrimitive.content)
+
+            val write = GitHubTool("token", http).execute("call", json("""{"action":"create_branch","owner":"o","repo":"r","branch":"topic","expected_head_sha":"${"a".repeat(40)}"}"""))
+            assertTrue(write.isError)
+            assertEquals("OUTCOME_UNKNOWN", write.executionReceipt!!.getValue("phase").jsonPrimitive.content)
+            assertEquals("true", write.executionReceipt!!.getValue("requires_reconciliation").jsonPrimitive.content)
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun workflowTriggerAndInputsAreCheckedBeforePostAndUnchangedFailureSurvivesRestart() = runTest {
         val state = GitHubRepositoryStateStore()
         var reads = 0

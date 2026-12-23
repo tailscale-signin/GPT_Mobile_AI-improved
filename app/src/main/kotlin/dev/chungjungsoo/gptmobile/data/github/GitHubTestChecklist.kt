@@ -715,22 +715,18 @@ internal object GitHubTestChecklist {
         val eligible = current.groupBy { it.name }.mapNotNull { (name, candidates) ->
             candidates.singleOrNull()?.takeIf { it.modelVisible && contracts[name]?.singleOrNull() == it }
         }
-        // Bind the schema of the read the scheduler itself ranks first. A separately
-        // chosen read leaves the preferred action hidden, which then costs a complete
-        // discovery call and round even though its verified contract is already local.
-        val ranked = schedule(task, eligible, eligible, receipts, remaining, verificationReserve = reserve, nowMillis = nowMillis).next?.takeIf {
-            GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) &&
-                (GitHubTransportRecovery.retryNotBefore(receipts.values, it) ?: 0L) <= nowMillis
-        }
-        val read = ranked ?: nextCall(
+        // Fit the action that the round scheduler selects when every contract is available.
+        // Ranking this preview separately lets pagination and breadth replace each other's
+        // schema on every round, so neither operation ever dispatches.
+        val read = schedule(
             task,
+            eligible,
             eligible,
             receipts,
             remaining,
-            independentReadsOnly = true,
             verificationReserve = reserve,
-            readyAtMillis = nowMillis
-        ) ?: return null
+            nowMillis = nowMillis
+        ).next ?: return null
         val action = read.arguments.text("action").takeIf(String::isNotBlank) ?: return null
         if (!GitHubAuthorizationBoundary.isReplayableRead(read.name, read.arguments) ||
             GitHubAuthorizationBoundary.isBranchSelection(read.name, read.arguments)

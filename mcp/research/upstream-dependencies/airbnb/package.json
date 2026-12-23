@@ -34,6 +34,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "cheerio": "^1.0.0",
+    "domutils": "file:../../upstream-dependencies/domutils-compat",
     "node-fetch": "^3.3.2",
     "robots-parser": "^3.0.1"
   },
@@ -42,6 +43,7 @@
       "css-select": "5.2.2",
       "css-what": "8.1.0"
     },
+    "domutils": "$domutils",
     "parse5": "8.1.1"
   },
   "devDependencies": {

@@ -60,6 +60,17 @@ class PrivateStructuredTextTest {
         assertTrue((Json.parseToJsonElement(protected) as JsonObject).getValue("a").jsonPrimitive.isString)
     }
 
+    @Test fun aPrivateValueThatIsItselfADocumentIsHiddenAsAWhole() {
+        val value = """{"type":"note","text":"a \"quoted\" plan","lines":[1,"two"]}"""
+        for (input in listOf("input=$value", "$value\nand ${buildJsonObject { put("other", "text") }}")) {
+            val mask = PrivateTextMask(setOf(PrivacyCategory.CUSTOM), listOf(value))
+            val protected = mask.protect(input)
+            assertFalse(protected, protected.contains("quoted"))
+            assertFalse(protected, protected.contains("lines"))
+            assertEquals(input, mask.sealForResponse()(protected))
+        }
+    }
+
     @Test fun proseAndCodeKeepTheirDirectInspection() {
         for (text in listOf("Plain prose.", "She said \"hello\" twice.", "fun main() { println(\"x\") }", "{ not json", "[1, 2, 3]", "{\"unfinished\": \"value")) {
             assertNull(text, PrivateStructuredText.of(text))

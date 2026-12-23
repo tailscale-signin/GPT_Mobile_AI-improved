@@ -197,20 +197,25 @@ class AgentGitHubResilienceTest {
             executions++
             AgentToolResult(id, ToolResultContent.Text("commit receipt 123"), false)
         }
-        val session = session { tools, exchanges ->
-            when (++rounds) {
-                1 -> emit(ProviderEvent.ToolCall("write", "github_write", JsonObject(emptyMap())))
-                2, 3 -> assertTrue(tools.isNotEmpty())
-                else -> {
-                    assertTrue(tools.isEmpty())
-                    assertTrue(exchanges.first().results.single().content.toString().contains("commit receipt 123"))
-                    emit(ProviderEvent.TextDelta("The commit completed."))
+        val session = object : AgentProviderSession {
+            // The one extra request is a saved, tool-free answer reservation.
+            override val supportsAnswerOnlySynthesis = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                when (++rounds) {
+                    1 -> emit(ProviderEvent.ToolCall("write", "github_write", JsonObject(emptyMap())))
+                    2 -> assertTrue(tools.isNotEmpty())
+                    else -> {
+                        assertTrue(tools.isEmpty())
+                        assertTrue(exchanges.first().results.single().content.toString().contains("commit receipt 123"))
+                        emit(ProviderEvent.TextDelta("The commit completed."))
+                    }
                 }
+                emit(ProviderEvent.Completed)
             }
-            emit(ProviderEvent.Completed)
         }
-        assertCompleted(AgentRunner(AgentRunLimits(githubTask = true)).run(session, listOf(write)).toList())
-        assertEquals(4, rounds)
+        val runner = AgentRunner(AgentRunLimits(githubTask = true), checkpoint = ToolBatchCheckpoint(null, "task"), loopAllowanceOwner = "run")
+        assertCompleted(runner.run(session, listOf(write)).toList())
+        assertEquals(3, rounds)
         assertEquals(1, executions)
     }
 

@@ -1,0 +1,22 @@
+{
+  "name": "domutils-compat",
+  "version": "4.1.2",
+  "private": true,
+  "description": "Patched domutils 4 with the node helpers that cheerio-select and css-select still import from domutils 3.",
+  "license": "BSD-2-Clause",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "dependencies": {
+    "domhandler": "5.0.3",
+    "domutils-patched": "npm:domutils@4.1.2"
+  }
+}

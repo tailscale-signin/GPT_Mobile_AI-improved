@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.provider.modelText
+import dev.chungjungsoo.gptmobile.data.privacy.inPrivateConversation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -45,12 +46,17 @@ class ToolResultEnvelopeTest {
             assistMetadata = listOf(buildJsonObject { put("cookie", "hidden-assist") }),
             executionReceipt = buildJsonObject { put("authorization", "hidden-receipt") }
         )
-        for (wire in listOf(ToolResultEnvelope.encode("lookup", result), result.modelText())) {
-            assertTrue(wire.contains("useful"))
-            assertFalse(wire.contains("hidden-"))
+        inPrivateConversation {
+            for (wire in listOf(ToolResultEnvelope.encode("lookup", result), result.modelText())) {
+                assertTrue(wire.contains("useful"))
+                assertFalse(wire.contains("hidden-"))
+            }
+            assertTrue(ToolResultDeliveryProof.capture(listOf(result)).isEmpty())
         }
-        assertTrue(ToolResultDeliveryProof.capture(listOf(result)).isEmpty())
         assertEquals(JsonPrimitive("hidden-data"), data["password"])
+        // An ordinary chat delivers the original body, so its proof covers exactly what the model read.
+        assertTrue(result.modelText().contains("hidden-data"))
+        assertEquals(setOf("id"), ToolResultDeliveryProof.capture(listOf(result)).keys)
     }
 
     @Test fun nativeContextReservationKeepsControlReceiptsWithoutEmbeddingTheAuditChain() {

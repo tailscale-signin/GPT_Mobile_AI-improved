@@ -445,7 +445,7 @@ class RetrievalIntelligenceToolTest {
                 reranks++
                 output(buildJsonObject { put("sourceIds", JsonArray(List(5) { JsonPrimitive("invented") })) })
             } else {
-                null
+                output(JsonObject(emptyMap()))
             }
         })
         val result = body(RetrievalIntelligenceTool(search, worker, "task", true).execute("a", query()))

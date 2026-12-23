@@ -68,11 +68,9 @@ class ToolReplayDeliveryRunnerTest {
                         when (rounds++) {
                             0 -> emit(original.first().calls.single())
                             1 -> emit(pendingCall)
-                            else -> {
-                                emit(ProviderEvent.TextDelta("The observed lookup needs a corrected selector."))
-                                emit(ProviderEvent.Completed)
-                            }
+                            else -> emit(ProviderEvent.TextDelta("The observed lookup needs a corrected selector."))
                         }
+                        emit(ProviderEvent.Completed)
                     }
                 }
                 val events = AgentRunner(

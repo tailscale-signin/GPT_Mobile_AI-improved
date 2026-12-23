@@ -104,6 +104,9 @@ object ResilientStreamingClient {
         // Older gateways wrapped model contract failures as HTTP 502. Replaying
         // those requests restarts the entire budget after the bounded repair.
         if (dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.find(*causes.map { it.message }.toTypedArray()) != null) return false
+        // A local command reservation fails before HTTP and has its own bounded database retry.
+        // Its storage IOException is not a network fault.
+        if (causes.any { it is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure || it is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected }) return false
         if (causes.any { it is ProviderConnectivityPendingException || it.message.orEmpty().contains("LOCAL_SERVICE_UNREACHABLE", true) }) return false
         if (causes.any { it is CancellationException || it is javax.net.ssl.SSLHandshakeException || it is javax.net.ssl.SSLPeerUnverifiedException || it is java.security.cert.CertificateException }) return false
         var current: Throwable? = throwable

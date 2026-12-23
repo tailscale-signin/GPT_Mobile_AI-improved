@@ -31,9 +31,9 @@ class LocalServerPairingTest {
         assertEquals(Int.MAX_VALUE, Json.decodeFromString<PlatformV2>(Json.encodeToString(profile)).maxToolCalls)
     }
 
-    @Test fun legacyAndExplicitProfileCapsSurviveImportWithoutBeingTreatedAsNewDefaults() {
+    @Test fun omittedProfileCapStaysUnlimitedWhileAnExplicitCapSurvivesImport() {
         val legacy = Json.decodeFromString<PlatformV2>("""{"name":"Saved profile"}""")
-        assertEquals(50, legacy.maxToolCalls)
+        assertEquals(Int.MAX_VALUE, legacy.maxToolCalls)
         val explicit = legacy.copy(maxToolCalls = 100)
         assertEquals(100, Json.decodeFromString<PlatformV2>(Json.encodeToString(explicit)).maxToolCalls)
     }

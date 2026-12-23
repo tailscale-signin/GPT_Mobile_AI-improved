@@ -248,7 +248,7 @@ internal object GitHubIssueRemediation {
         val inventoryIds = (context.cohort["inventory_receipt_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
         val inventoryReceipts = inventoryIds.mapNotNull { id -> receipts[id]?.let { id to it } }.toMap()
         val frozen = freeze(task, binding, repository, inventoryReceipts)
-        val sameInventory = if (context.cohort["work_kind"] == null) frozen?.filterKeys { it != "work_kind" } == context.cohort else frozen == context.cohort
+        val sameInventory = if (context.cohort["work_kind"] == null) frozen?.filterKeys { it !in setOf("work_kind", "closure_policy") } == context.cohort else frozen == context.cohort
         if (!valid(context.cohort, task, binding, repository) || inventoryIds.isEmpty() || !sameInventory) {
             return GitHubRequestCompletion.Assessment(GitHubAcceptanceLedger.State.NOT_TESTED, "The complete frozen issue inventory must remain backed by its trusted live receipts")
         }

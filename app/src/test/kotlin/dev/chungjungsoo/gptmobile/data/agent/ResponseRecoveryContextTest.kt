@@ -195,6 +195,7 @@ class ResponseRecoveryContextTest {
     @Test fun unchangedNativeReadRejectionSurvivesContinueWhileANewContractRemainsEligible() = runTest {
         val originalDefinition = AgentToolDefinition("github_read", "Read", buildJsonObject { put("type", "object") })
         val receipt = buildJsonObject {
+            put("call_id", "old")
             put("error_code", "INVALID_ARGUMENTS")
             put("phase", "PREFLIGHT_REJECTED")
             put("dispatched", false)

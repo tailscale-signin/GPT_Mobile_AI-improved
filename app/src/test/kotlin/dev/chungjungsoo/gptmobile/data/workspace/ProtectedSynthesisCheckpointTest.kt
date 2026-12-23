@@ -272,17 +272,24 @@ class ProtectedSynthesisCheckpointTest {
         assertEquals(payload, store.protectedSynthesisCheckpoint("receipt"))
     }
 
-    @Test fun missingRetainedChunksCannotMasqueradeAsAnIdempotentSave() = runBlocking {
+    @Test fun missingRetainedChunksAreRestoredByTheSamePayloadAndNeverMaskAChangedOne() = runBlocking {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Missing evidence")).toInt()
         val store = WorkspaceRepository(database, vault)
         val payload = buildJsonObject { put("receipt", "retained") }
         store.saveProtectedSynthesisCheckpoint("receipt", chat, "run", payload, appendOnly = true)
         val metadata = store.dao.get("receipt")
         secrets.clear()
-        val result = store.saveProtectedCheckpointResult("receipt", chat, "run", payload, appendOnly = true) as ProtectedCheckpointWriteResult.Conflict
+        val changed = buildJsonObject { put("receipt", "changed") }
+        val result = store.saveProtectedCheckpointResult("receipt", chat, "run", changed, appendOnly = true) as ProtectedCheckpointWriteResult.Conflict
         assertEquals(JsonPrimitive("RETAINED_PAYLOAD_UNAVAILABLE"), result.failure.event().failureDetails?.get("evidence_conflict_reason"))
         assertEquals(metadata, store.dao.get("receipt"))
         assertTrue(secrets.isEmpty())
+        assertEquals(null, store.protectedSynthesisCheckpoint("receipt"))
+        // Chunks are addressed by content, so the accepted payload replaces its own missing
+        // bytes. The save is idempotent only because the record is readable again.
+        assertEquals(ProtectedCheckpointWriteResult.AlreadySaved, store.saveProtectedCheckpointResult("receipt", chat, "run", payload, appendOnly = true))
+        assertEquals(metadata, store.dao.get("receipt"))
+        assertEquals(payload, store.protectedSynthesisCheckpoint("receipt"))
     }
 
     @Test fun mutableCheckpointWriterCannotReplaceAnImmutableReceipt() = runBlocking {

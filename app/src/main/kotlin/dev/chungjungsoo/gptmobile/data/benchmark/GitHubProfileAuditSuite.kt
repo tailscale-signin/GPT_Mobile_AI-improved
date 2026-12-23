@@ -126,6 +126,7 @@ internal object GitHubProfileAuditSuite {
             }
             "github_context" -> when (action) {
                 "repositories" -> str("query", "fixture")
+                "changes" -> str("base_sha", sha)
                 "organization_repositories" -> str("organization", "fixture-org")
             }
             "github_search" -> str("query", "fixture")

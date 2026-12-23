@@ -15,8 +15,8 @@ dependencies {
 
 val memoryAssets = tasks.register<Sync>("preparePlayMemoryAssets") {
     from(rootProject.file("app/build/generated/memoryAssets"))
-    into(layout.buildDirectory.dir("generated/playAssets"))
+    into(layout.buildDirectory.dir("generated/playAssets").get().asFile)
     dependsOn(":app:prepareMemoryModel")
 }
-android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/playAssets"))
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/playAssets").get().asFile)
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(memoryAssets) }

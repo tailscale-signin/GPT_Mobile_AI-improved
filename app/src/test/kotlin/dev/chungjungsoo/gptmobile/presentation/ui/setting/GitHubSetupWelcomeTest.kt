@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -68,6 +69,9 @@ class GitHubSetupWelcomeTest {
         org.junit.Assert.assertTrue(managed)
     }
 
+    // The last workspace connection is read from storage before the first screen appears.
+    private fun awaitText(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
     @Test fun multipleAccountsShowTheirHostAndOpenOnlyTheChosenConnection() {
         val personal = ToolConnection("personal", "Personal GitHub", "personal", "GITHUB", "https://api.github.com", "OAUTH", "personal-secret", null)
         val enterprise = personal.copy(connectionUid = "work", name = "Work GitHub", alias = "work", endpointUrl = "https://git.company.example/api/v3", secretRef = "work-secret")
@@ -84,6 +88,7 @@ class GitHubSetupWelcomeTest {
                 }
             }
         }
+        awaitText("Choose a GitHub connection")
         compose.onNodeWithText("Choose a GitHub connection").assertIsDisplayed()
         compose.onNodeWithText("@coder · github.com · personal").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("git.company.example · work").performScrollTo().assertIsDisplayed()
@@ -108,6 +113,7 @@ class GitHubSetupWelcomeTest {
                 }
             }
         }
+        awaitText("Workspace: personal")
         compose.onNodeWithText("Workspace: personal").assertIsDisplayed()
         compose.onNodeWithText("Choose a GitHub connection").assertDoesNotExist()
         compose.runOnIdle { state = state.copy(connections = listOf(work, personal)) }

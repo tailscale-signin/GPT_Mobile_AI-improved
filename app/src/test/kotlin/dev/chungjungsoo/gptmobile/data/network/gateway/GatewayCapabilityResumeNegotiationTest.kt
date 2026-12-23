@@ -48,8 +48,9 @@ class GatewayCapabilityResumeNegotiationTest {
             GatewayCapabilities(gatewayVersion = "18.1.6", acceptedRequestHeaders = listOf("X-Gateway-Allow-Local-Tools"))
         }
         val owner = GatewayControlNegotiation(api, diagnostic = {})
+        // One transient failure gets one recheck; later callers share its result.
         repeat(2) { assertTrue(runCatching { owner.prepare(selected) }.isFailure) }
-        assertEquals(1, probes)
+        assertEquals(2, probes)
         failed = false
         val values = coroutineScope {
             (1..10).map {
@@ -59,7 +60,7 @@ class GatewayCapabilityResumeNegotiationTest {
             }.map { it.await() }
         }
         assertEquals(10, values.size)
-        assertEquals(2, probes)
+        assertEquals(3, probes)
         assertTrue(values.all { it.extraHeaders["X-Gateway-Allow-Local-Tools"] == "false" })
     }
 

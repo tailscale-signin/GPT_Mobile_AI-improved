@@ -2,12 +2,15 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -57,12 +60,24 @@ internal class UltraConcurrentSession(
                                 }
                             }
                                 .firstOrNull()?.let { notes[it.first] = it.second }
+                            Unit
                         }
                     }
                     try {
                         // Preserve completed siblings when another advisor exceeds the shared wait.
                         withTimeoutOrNull(if (task.length <= 160) 6_000L else 10_000L) {
-                            advisors.forEach { it.await() }
+                            // The first usable brief starts a short grace period. A slow
+                            // sibling is then canceled and reported, never waited out.
+                            val pending = advisors.toMutableList()
+                            while (pending.isNotEmpty() && notes.isEmpty()) {
+                                val finished = select<Deferred<Unit>> {
+                                    pending.forEach { advisor -> advisor.onAwait { advisor } }
+                                }
+                                pending.remove(finished)
+                            }
+                            if (pending.isNotEmpty()) {
+                                withTimeoutOrNull(siblingGraceMillis(task.length)) { pending.awaitAll() }
+                            }
                         }
                     } finally {
                         advisors.forEach { it.cancel() }
@@ -92,5 +107,9 @@ internal class UltraConcurrentSession(
             }
             emit(terminal ?: ProviderEvent.Failed("The primary response stream ended without a terminal receipt. Available text is retained.", errorCode = "STREAM_INTERRUPTED"))
         }
+    }
+
+    companion object {
+        fun siblingGraceMillis(taskCharacters: Int): Long = if (taskCharacters <= 160) 1_500L else 3_000L
     }
 }

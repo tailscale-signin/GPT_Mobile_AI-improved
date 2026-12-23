@@ -22,7 +22,7 @@ Tracing each error code to its source changes the diagnosis in three ways.
 
 | Audit finding | Cause in the code | State |
 |---|---|---|
-| Task 2: `REPLAY_EVIDENCE_REQUIRED` after 360,560 tokens | The CI sanitizer writes `password=****`. The provider boundary read that as a new credential, blanked the whole log and refused to certify delivery. Every reread failed the same way. | Fixed, stage 1 |
+| Task 2: `REPLAY_EVIDENCE_REQUIRED` after 360,560 tokens | The CI sanitizer writes `password=****`. The provider boundary read that as a new credential, blanked the whole log and refused to certify delivery. Every reread failed the same way. | Fixed: neither filter runs outside Privacy Mode |
 | Task 4: 54.8% of calls were tool discovery | One planner bound the schema for action A while the scheduler ranked action B first, then spent a call looking up B. | Fixed, stage 1 |
 | Task 4: 900 of 40,000 runs paged | Reporting knew the inventory could not fit. Planning did not ask. | Fixed, stage 1 |
 | Input is 98.1% of tokens | A newly pinned schema moved to the front of the tool list. Provider caches match from the first token, so the unchanged prefix was lost. | Order fixed, saving not measured |
@@ -41,21 +41,27 @@ Tracing each error code to its source changes the diagnosis in three ways.
 4. **Sample, then ask.** Prove that a mechanism works with a bounded sample. Collect everything
    only when it fits the accepted allowance, and otherwise name the shortfall.
 5. **Safety limits stay where they are.** No stage raises an allowance, widens access, retries an
-   uncertain write or certifies a masked source.
+   uncertain write or certifies a masked source. Hiding text from the AI is a privacy choice.
 
 ## 3. Stage 1: implemented
 
-### 3.1 A masked page can finish
+### 3.1 Credentials are hidden only in Privacy Mode
 
-`ModelCredentialProjection` accepts a line only when its complete value is already a mask, for
-example `GITHUB_TOKEN: ***`, or when it is the exact masked header printed by `actions/checkout`.
-A partial mask, a value on the next line or other text on that line is still withheld.
+The owner's rule is: hide passwords only when Privacy Mode is on. `ModelCredentialProjection`,
+`GitHubCiLogSanitizer` and `GitHubEvidenceExcerpts` now read that single decision from
+`PrivacyModeStore.active()`. Every other chat delivers the exact result, so a page that mentions
+`password: String` reaches the AI and can be certified as delivered. GitHub chats cannot be
+private, so the filters can no longer disagree there. An unreadable privacy policy counts as
+private.
 
-`GitHubReplayRecovery` marks a page **withheld** when the provider can only receive a masked copy.
-The obligation is settled, the original is never certified as delivered, and the user sees one
-notice. The remaining evidence continues through the normal acceptance rules.
+These protections do not depend on Privacy Mode, because they are not about what the AI may read:
 
-The same rule missed command-line flags such as `--password=value`. Both filters now cover them.
+- The GitHub sign-in that the app used for a read is removed from the result.
+- A shared-access response that echoes the relay's own GitHub token is rejected.
+- Diagnostics, public issue reports, saved memory and commit checks keep their redaction.
+
+Privacy Mode is available in Single, Multi and Combined chats, see
+[privacy chat selection](privacy-chat-selection.md).
 
 ### 3.2 One ranking chooses the read and its schema
 
@@ -87,7 +93,7 @@ The tests compile the changed files against the published debug build of the bas
 
 | Check | Baseline | Stage 1 |
 |---|---|---|
-| Real saved log page with a masked secret, through the runner | `REPLAY_EVIDENCE_REQUIRED`, blocked | Completes, error text delivered |
+| Real saved page that mentions a password, through the runner | `REPLAY_EVIDENCE_REQUIRED`, blocked | Completes, exact page delivered |
 | Simulated read-only audit without long histories | 57 calls, 19 lookups | 40 calls, 1 catalog read |
 | Simulated audit with a 40,000-run history | 30 pages of that history | 3 pages |
 
@@ -104,7 +110,7 @@ Robolectric or a device were not run locally and remain with hosted CI.
 |---|---|---|---|
 | 1 | Atomic check totals. Read `statusCheckRollup` counts by state in one GraphQL request, then fetch names only for failing runs. | `GitHubWorkspaceClient.get_commit_status_summary`, `GitHubStatusEvidence.checks` | 999 checks are summarized while new checks arrive, and a missing rollup falls back to pages |
 | 2 | Independent audit reads run together, up to four at a time. The executor already supports a dependency-aware batch. The session binds only one contract per round. | `AgentProviderSession.requiredToolAction` returning several actions, `GitHubReviewWave` as the model | Wall time falls on the same allowance, with identical receipts and no write in a batch |
-| 3 | Withhold one line instead of the complete text. **Needs an owner decision, see section 6.** | `ModelCredentialProjection` | Adversarial cases for multi-line, quoted and repeated secrets pass |
+| 3 | Apply the Privacy Mode rule to the Gateway. **Needs an owner decision, see section 6.** | `gateway/v14/engineering_secret_scan.py` | Ordinary Gateway chats read exact text, private ones stay masked, and commit scans are unchanged |
 | 4 | Record cached input tokens per invocation beside total input | `OpenRouterReceipts`, invocation ledger | A repeated GitHub task shows its cached share |
 | 5 | Warn before an export when recording is off | Diagnostic export entry | The user sees what will be missing before exporting |
 
@@ -127,15 +133,11 @@ help.
 
 ## 6. Decision needed
 
-A file that mentions `password: String` is currently withheld from the AI in full. Splitting this
-repository's Kotlin sources into 8,000-character pages withholds 274 of 6,431 pages across 195
-files, mostly the authentication and provider code. Withholding only the affected line would
-restore that context.
-
-It also narrows a protection. A secret that continues onto another line, or is repeated elsewhere
-without its label, needs explicit handling. Stage 1 therefore does not change this rule. The
-repository owner should choose between the current rule and a line-level rule with a fallback to
-full withholding for every ambiguous case.
+The Windows Gateway has its own filter (`gateway/v14/engineering_secret_scan.py`). It masks
+credential-shaped text for models that run through a computer, and stops some coding jobs that
+contain it. The Gateway receives no Privacy Mode signal and publishes commits, so this change
+leaves it alone. The repository owner should choose whether ordinary Gateway chats and jobs
+follow the same rule as the app.
 
 ## 7. Traceability to the audit's 100 changes
 

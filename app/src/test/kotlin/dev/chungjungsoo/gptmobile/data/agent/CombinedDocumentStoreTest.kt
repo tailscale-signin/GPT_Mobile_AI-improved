@@ -152,7 +152,7 @@ class CombinedDocumentStoreTest {
             assertNull(exported.combinedManifest)
             assertEquals(body, exported.content)
             assertEquals(source, exported.combinedSources.single())
-            assertEquals(researchHash(body), exported.timeline.last().combinedQuality!!.answerDigest)
+            assertEquals(researchHash(body), exported.timeline.last { it.combinedQuality != null }.combinedQuality!!.answerDigest)
         } finally {
             db.close()
             RuntimeEnvironment.getApplication().deleteDatabase(name)
@@ -317,7 +317,7 @@ class CombinedDocumentStoreTest {
             assertTrue(dao.finishRunningWithMessage(completed, runId, "COMPLETED", 20, null, expectedRunStatus = "WAITING_REMOTE_JOB"))
             assertEquals("COMPLETED", dao.recoveryRun(runId)!!.status)
             assertEquals(completed.content, dao.recoveryMessage(3)!!.content)
-            assertEquals(completed.timeline.last().combinedQuality, dao.recoveryMessage(3)!!.timeline.last().combinedQuality)
+            assertEquals(completed.timeline.last().combinedQuality, dao.recoveryMessage(3)!!.timeline.last { it.combinedQuality != null }.combinedQuality)
             assertFalse(dao.finishRunningWithMessage(completed, runId, "COMPLETED", 21, null, expectedRunStatus = "WAITING_REMOTE_JOB"))
         } finally {
             db.close()
@@ -407,7 +407,10 @@ class CombinedDocumentStoreTest {
             CombinedDocumentDatabase.validateReferences(sourceDb.openHelper.readableDatabase)
             target.withTransaction { CompleteBackupDatabase.restoreSections(sourceDb.openHelper.readableDatabase, target.openHelper.writableDatabase, selection) }
             assertEquals(body, target.messageDao().message(3)!!.content)
-            assertEquals(timeline, target.messageDao().message(3)!!.timeline)
+            // The commit receipt is appended to the restored conversation and never replaces its content.
+            val restored = target.messageDao().message(3)!!.timeline
+            assertEquals(timeline, restored.filter { it.answerDelivery == null })
+            assertEquals(1, restored.count { it.answerDelivery != null })
             assertEquals(source, target.messageDao().message(3)!!.combinedSources.single())
             assertNotNull(target.messageDao().rawMessage(3)!!.combinedManifest)
             val reference = requireNotNull(sourceDb.messageDao().rawMessage(3)!!.combinedManifest)

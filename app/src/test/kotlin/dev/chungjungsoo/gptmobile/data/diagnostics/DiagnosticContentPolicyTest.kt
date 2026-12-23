@@ -330,8 +330,13 @@ class DiagnosticContentPolicyTest {
             val safe = redactor.logLine(line)
             assertFalse(safe.contains("PRIVATE ORIGINAL"))
             assertFalse(safe.contains("family-example.org"))
-            assertTrue(safe.contains("eventId=malformed-${index + 1}"))
-            assertTrue(safe.contains("[unparsed diagnostic payload omitted]"))
+            if (line.length > 16 * 1024) {
+                // Over the processing limit, nothing from the line is inspected or kept.
+                assertEquals("[oversized diagnostic message omitted]", safe)
+            } else {
+                assertTrue(safe.contains("eventId=malformed-${index + 1}"))
+                assertTrue(safe.contains("[unparsed diagnostic payload omitted]"))
+            }
             assertEquals(safe, redactor.logLine(safe))
         }
     }

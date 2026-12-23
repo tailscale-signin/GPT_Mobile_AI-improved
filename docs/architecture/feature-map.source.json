@@ -768,11 +768,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchDeliveryProofTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubOutputContinuationSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaAdmissionObservationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/WebQueryRepeatAdmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallbackTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRecoveryOwnershipTest.kt"
       ],
       "commands": [
@@ -1767,6 +1762,65 @@
       }
     },
     {
+      "id": "task-previews",
+      "title": "Task previews, contextual icons and activity timeline",
+      "terms": [
+        "task preview",
+        "thinking preview",
+        "activity timeline",
+        "preview icons",
+        "preview animation",
+        "preview gradient",
+        "tool activity rows"
+      ],
+      "paths": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewOperation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewOperationResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewEventCollector.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskGrouper.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjector.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewSummaryEngine.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskFeedView.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskRow.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskMotion.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTimelineSheet.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedGenerationPreview.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewOperationResolverTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjectorTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewSummaryEngineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskMotionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskFeedViewTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTimelineSheetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedPresentationTest.kt"
+      ],
+      "commands": [],
+      "documents": [
+        "docs/architecture/intelligence-engine-24.md"
+      ],
+      "invariants": [
+        "Project saved timeline items and tool events only; keep no second history and make no model call for a preview.",
+        "One stable task ID owns its row, icon, steps, summary and timeline; late, repeated and reconnected events never add a row.",
+        "Only recorded outcomes complete, fail, pause or interrupt a task; nothing is called stalled.",
+        "Show no counts, times or status words under a row. The timeline holds recorded times and failures.",
+        "Reasoning, credentials, protected values, diagnostics and delegated text never reach a row, summary or step.",
+        "Text changes never restart motion; finished, hidden and reduced-motion rows run no animation loop."
+      ],
+      "routing": {
+        "role": "presentation",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjector.kt",
+        "proof": "Saved run events and published notices",
+        "admission": "The displayed message and its own run",
+        "decline": "Show the recorded tool name without a summary",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjectorTest.kt#oneInvestigationIsOneTaskWithEveryStepKept",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjectorTest.kt#reasoningDiagnosticsAndDelegatedNotesNeverBecomePreviews",
+        "plugins": [],
+        "tools": [],
+        "decline_terms": []
+      }
+    },
+    {
       "id": "voice-context-persistence",
       "title": "HTP context persistence and preparation",
       "terms": [
@@ -2067,11 +2121,7 @@
         "gateway/tests/test_gateway_workspace_evidence.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageResizeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryContextPacketTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSubordinateAcceptanceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubProofObligationsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventoryTest.kt"
       ],
       "documents": [
         "docs/architecture/intelligence-system-7.0.md",
@@ -2943,8 +2993,6 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpOutputContractTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDiscoveryOwnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendationsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicyTest.kt"
@@ -3388,13 +3436,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFinalExplanationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderGenerationAdmissionSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshnessTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusReceiptCompletionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusActionAdmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTerminalPublicationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReceiptRetentionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshnessTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3665,17 +3707,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundServiceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkOutputBudgetTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkBookkeepingStoreTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonAnchorTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFailureEvidenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparisonTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkStructuredVerificationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProgressNoticesTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkRunnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProviderChargesTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedChargeTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt"
       ],
       "commands": [],
       "documents": [

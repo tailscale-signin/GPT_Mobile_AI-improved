@@ -13,6 +13,15 @@
 
 Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Handset completion rate, latency and cached-token savings are not measured.
 
+## December 23 · Clearer task previews
+
+- Each task has one row with an animated icon and a short text that changes as the work moves on. Finished tasks keep a grey icon that shows what kind of work it was.
+- Tap a row to open its timeline: every step in order, with its duration, attempts and any failure. You can keep reading earlier steps while the task continues.
+- Finished tasks with published findings get a short summary in two to five sentences. No extra AI request is made for it.
+- Ordinary, GitHub, Gateway, Research, Multi and Combined chats now show progress the same way.
+
+Engine 24 was checked with host tests. Frame rate, battery use and TalkBack speech were not measured on a phone.
+
 ## December 23 · Tasks that finish what they started
 
 - Repository status now finishes on projects with hundreds of checks. Its own readings stay valid until the collection is complete, and the report states the period it covers.

@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.github
 
-import dev.chungjungsoo.gptmobile.data.agent.ModelCredentialProjection
 import dev.chungjungsoo.gptmobile.data.network.PrivateExternalServiceGate
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -97,10 +96,7 @@ internal class GitHubTemporaryReadClient(
             }
             collect(result, 0)
         }
-        check(userToken !in text && !DEVELOPER_CREDENTIAL.containsMatchIn(text))
-        check(ModelCredentialProjection.document(result) === result)
-        val source = GitHubCiLogReader.Log(text, text.encodeToByteArray().size, complete = true)
-        check(GitHubCiLogSanitizer.sanitize(source).redactions.isEmpty())
+        check(userToken !in text && !RELAY_CREDENTIAL.containsMatchIn(text))
     }
 
     private suspend fun readBounded(response: HttpResponse): JsonObject {
@@ -133,10 +129,10 @@ internal class GitHubTemporaryReadClient(
             "merged", "body", "truncated", "head", "base", "ref", "entries", "path", "type", "size",
             "page", "has_more", "may_have_more", "possibly_truncated", "text", "start_line", "end_line", "total_lines"
         )
-        val DEVELOPER_CREDENTIAL = Regex(
-            """\b(?:hf_|npm_|pypi-|gsk_|nvapi-|(?:sk|rk)_(?:live|test)_|xapp-|SG\.)[A-Za-z0-9_.-]{8,}|\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?)://[^\s/@]+@""",
-            RegexOption.IGNORE_CASE
-        )
+
+        // The relay holds short-lived GitHub App credentials that this client never sees. A response that
+        // echoes one is broken. Credentials inside the repository's own content are ordinary content.
+        val RELAY_CREDENTIAL = Regex("""\bgh[su]_[A-Za-z0-9_.-]{7,}""")
         val http by lazy {
             HttpClient(OkHttp) {
                 install(PrivateExternalServiceGate)

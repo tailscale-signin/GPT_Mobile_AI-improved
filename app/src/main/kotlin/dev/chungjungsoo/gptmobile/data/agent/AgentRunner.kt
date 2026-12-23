@@ -767,7 +767,6 @@ class AgentRunner(
         val observedLimit = if (limits.combined == null) limits.maxObservedToolCalls.coerceAtLeast(1) else limits.maxObservedToolCalls.coerceAtLeast(0)
         val automaticRecovery = if (limits.githubTask && !session.handlesToolResultRecovery) savedResultRecovery else null
         val pendingSavedPages = automaticRecovery?.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).orEmpty()
-        if (automaticRecovery != null) announceWithheldPages(state, automaticRecovery)
         val sessionActionRequired = prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
         val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
         val recoveryPageBudget = minOf(admittedReplayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144))
@@ -865,16 +864,6 @@ class AgentRunner(
                 observedLimit = observedLimit
             )
         )
-    }
-
-    /** A masked page cannot earn delivery proof. Say so once and keep working from the remaining evidence. */
-    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.announceWithheldPages(state: LoopState, recovery: GitHubReplayRecovery.State) {
-        val fresh = recovery.withheldPageIds() - state.announcedWithheldPages
-        if (fresh.isEmpty()) return
-        val first = state.announcedWithheldPages.isEmpty()
-        state.announcedWithheldPages += fresh
-        AppLogRecorder.record("Recovery", "SAVED_PAGE_CREDENTIALS_WITHHELD · pages=${fresh.size} · deliveryCertified=false · blocksRun=false")
-        if (first) emit(AgentRunEvent.Notice("Part of a saved result looks like a credential and was withheld from the AI. Continuing with the remaining evidence.", persistent = false))
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.processLoopRound(
@@ -1980,7 +1969,6 @@ class AgentRunner(
         val unknownOutcomes = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
         val consumedCallIds = mutableSetOf<String>()
         val deliveredResultDigests = mutableMapOf<String, String>()
-        val announcedWithheldPages = mutableSetOf<String>()
         var savedPageReading: JsonObject? = null
         var readingRecoveryPending: SavedPageReadingRecoveryNotice? = null
         val catalogRecoveryAttempts = CatalogMissRecovery.restoreAttempts(

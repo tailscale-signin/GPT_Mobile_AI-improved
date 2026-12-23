@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A CI diagnosis stopped with REPLAY_EVIDENCE_REQUIRED after 27 model calls because its log page could never be acknowledged. */
-class WithheldSavedPageRunnerTest {
+class CredentialPageDeliveryRunnerTest {
     private val route = "github_ci"
     private val compilerError = "2026-12-21T05:29:12.1000000Z e: Login.kt:12:3 unresolved reference: session"
 
@@ -57,28 +57,26 @@ class WithheldSavedPageRunnerTest {
         ModelCredentialProjection.project((it as ToolResultContent.Json).value).toString()
     }
 
-    @Test
-    fun aLogWhoseSecretsGitHubAlreadyMaskedReachesTheModelIntact() {
-        val result = run(
-            "2026-12-21T05:29:11.0000000Z   GITHUB_TOKEN: ***\n" +
-                "2026-12-21T05:29:11.1000000Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***\n" +
-                compilerError
-        )
+    /** GitHub chats cannot be private, so the page the provider receives is the page that was saved. */
+    private fun assertDeliveredExactly(log: String) {
+        val result = run(log)
         assertEquals(emptyList<ProviderEvent.Failed>(), result.failures())
         assertEquals(2, result.rounds)
+        assertEquals("The log identifies an unresolved reference.", result.text())
         assertTrue(result.modelBody().contains("unresolved reference: session"))
-        assertFalse(result.events.any { it is AgentRunEvent.Notice && it.message.contains("withheld") })
+        assertFalse(result.modelBody().contains("REDACTED"))
+        assertEquals(setOf("log-page"), ToolResultDeliveryProof.capture(result.exchanges.flatMap { it.results }).keys)
     }
 
     @Test
-    fun aPageWithARealCredentialIsWithheldWithoutEndingTheRun() {
-        val result = run("2026-12-21T05:29:11.0000000Z deploy --password=hunter2hunter2\n$compilerError")
-        assertEquals("Masking must not turn completed work into REPLAY_EVIDENCE_REQUIRED", emptyList<ProviderEvent.Failed>(), result.failures())
-        assertEquals(2, result.rounds)
-        assertEquals("The log identifies an unresolved reference.", result.text())
-        assertFalse(result.modelBody().contains("hunter2"))
-        assertEquals(1, result.events.count { it is AgentRunEvent.Notice && it.message.contains("withheld from the AI") })
-        // Settling the obligation is not a delivery proof for the original page.
-        assertTrue(ToolResultDeliveryProof.capture(result.exchanges.flatMap { it.results }).isEmpty())
-    }
+    fun aLogWhoseSecretsGitHubAlreadyMaskedIsDeliveredExactly() = assertDeliveredExactly(
+        "2026-12-21T05:29:11.0000000Z   GITHUB_TOKEN: ***\n" +
+            "2026-12-21T05:29:11.1000000Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***\n" +
+            compilerError
+    )
+
+    @Test
+    fun aPageThatMentionsAPasswordIsDeliveredExactly() = assertDeliveredExactly(
+        "data class Login(val password: String)\n2026-12-21T05:29:11.0000000Z deploy --password=hunter2hunter2\n$compilerError"
+    )
 }

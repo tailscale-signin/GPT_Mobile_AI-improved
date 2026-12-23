@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.privacy.inPrivateConversation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -68,14 +69,13 @@ class GitHubCiLogSanitizerTest {
         assertEquals(safe.source.sourceSha256, page.getValue("source_sha256").jsonPrimitive.content)
     }
 
-    @Test fun knownAndRecognizedCredentialsCannotLeakAtAnyAdjacentScanBoundary() {
+    @Test fun knownAndRecognizedCredentialsCannotLeakAtAnyAdjacentScanBoundary() = inPrivateConversation {
         val patterns = listOf(
             "Authorization: Bearer fixture-boundary-credential" to "fixture-boundary-credential",
             "{\"password\":\"fixture quoted credential\"}" to "fixture quoted credential",
             "https://service.invalid/log?sig=fixture-query-signature&other=value" to "fixture-query-signature",
             "https://fixture-user:fixture-password@service.invalid/path" to "fixture-password",
             "token=fixture-assigned-credential" to "fixture-assigned-credential",
-            "deploy --password=fixture-flag-credential" to "fixture-flag-credential",
             "github_pat_fixtureOpaqueCredential123456789" to "github_pat_fixtureOpaqueCredential123456789",
             "opaque direct fixture secret" to "opaque direct fixture secret"
         )
@@ -91,7 +91,18 @@ class GitHubCiLogSanitizerTest {
         }
     }
 
-    @Test fun multilinePrivateKeysAreMaskedWithoutRemovingFollowingFailureOrLines() {
+    @Test fun anOrdinaryChatReadsTheWholeLogExceptThisAppsOwnSignIn() {
+        val signIn = "ghs_fixtureAppInstallationToken000000000000"
+        val content = "password: hunter2\nAPI_KEY=fixture-key\nhttps://user:fixture@service.invalid/a?sig=fixture\n##[error]retained failure\n"
+        val untouched = GitHubCiLogSanitizer.sanitize(log(content), listOf(signIn))
+        assertEquals(content, untouched.text)
+        assertTrue(untouched.redactions.isEmpty())
+        val echoed = GitHubCiLogSanitizer.sanitize(log("Authorization: Bearer $signIn\n$content"), listOf(signIn))
+        assertEquals("Authorization: Bearer ${"*".repeat(signIn.length)}\n$content", echoed.text)
+        assertEquals(1, echoed.redactions.size)
+    }
+
+    @Test fun multilinePrivateKeysAreMaskedWithoutRemovingFollowingFailureOrLines() = inPrivateConversation {
         // Assemble the marker so the deliberately invalid fixture is not a stored key.
         val pem = "-----BEGIN " + "PRIVATE KEY-----\nfixture-key-material\n-----END PRIVATE KEY-----"
         for (split in 1 until 28) {

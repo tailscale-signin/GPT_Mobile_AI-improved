@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.privacy.inPrivateConversation
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,5 +77,21 @@ class GitHubCiExcerptProjectionTest {
             assertFalse(excerpt.containsKey("sanitizer_policy"))
             assertFalse(excerpt.containsKey("source_start_character"))
         }
+    }
+
+    @Test fun reviewersReadCredentialShapedSourceExactlyUnlessTheChatIsPrivate() {
+        val source = "val login = Login(password = \"fixture-value\")"
+        val receipt = JsonObject(
+            receipt(tool = "github_read") + (
+                "result" to buildJsonObject {
+                    put("commit_sha", head)
+                    put("path", "Login.kt")
+                    put("content", source)
+                }
+                )
+        )
+        fun excerpt() = GitHubEvidenceExcerpts.collect(receipt).values.single()["value"]
+        assertEquals(JsonPrimitive(source), excerpt())
+        assertFalse(inPrivateConversation { excerpt() }.toString().contains("fixture-value"))
     }
 }

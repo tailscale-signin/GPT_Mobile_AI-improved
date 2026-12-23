@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacySettingsSaveState
+import dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import java.util.concurrent.atomic.AtomicLong
@@ -188,6 +189,10 @@ class NewChatViewModel @Inject constructor(
             _error.value = "Enable this mode's plugin before creating a chat."
             return false
         }
+        if (privacySelected.value && !PrivateWorkflowPolicy.available(choice)) {
+            _error.value = PrivateWorkflowPolicy.UNAVAILABLE + " Turn it off to continue."
+            return false
+        }
         savedStateHandle["new_chat_type"] = choice.name
         val enabled = profiles.value.filter {
             it.enabled
@@ -343,6 +348,10 @@ class NewChatViewModel @Inject constructor(
                 NewChatType.RESEARCH -> "Select at least one AI profile."
                 else -> "Select at least two AI profiles."
             }
+            return
+        }
+        if (privacySelected.value && !PrivateWorkflowPolicy.available(choice)) {
+            _error.value = PrivateWorkflowPolicy.UNAVAILABLE + " Turn it off to continue."
             return
         }
         _creating.value = true

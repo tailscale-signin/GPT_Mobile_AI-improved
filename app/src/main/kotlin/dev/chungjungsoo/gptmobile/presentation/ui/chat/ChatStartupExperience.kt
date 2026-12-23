@@ -185,7 +185,7 @@ internal fun ChatStartupOverlay(
                     privacyContent = {
                         dev.chungjungsoo.gptmobile.presentation.common.NewChatPrivacyControl(
                             selected = state.selection.privacySelected,
-                            enabled = state.interactive,
+                            enabled = state.interactive && StartupChatSelectionPolicy.canTogglePrivacy(state.selection),
                             onChanged = model::setComposerPrivacy,
                             tag = "new_chat_privacy_mode",
                             onSettings = { privacyOptions = true }

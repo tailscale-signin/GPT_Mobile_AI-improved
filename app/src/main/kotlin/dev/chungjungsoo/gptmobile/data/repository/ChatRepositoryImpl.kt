@@ -2548,7 +2548,7 @@ class ChatRepositoryImpl(
         if (privateMode != null) {
             userMessages.lastOrNull()?.chatId?.takeIf { it > 0 }?.let { agentPersistenceDao.markPrivacyModeUsed(it) }
         }
-        if (privateMode != null && (chatToolConfig?.github != null || chatToolConfig?.research?.researchToggle == true || chatToolConfig?.combined != null || stage != null || userMessages.any { it.attachments.isNotEmpty() } || assistantMessages.any { turn -> turn.any { it.attachments.isNotEmpty() } })) {
+        if (privateMode != null && (!dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig, stage) || userMessages.any { it.attachments.isNotEmpty() } || assistantMessages.any { turn -> turn.any { it.attachments.isNotEmpty() } })) {
             emit(ApiState.Error("Privacy Mode supports text chats. Remove attachments and turn off external tools or workflows to send.", errorCode = "PRIVACY_SERVICE_UNVERIFIED", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)
             return@privateChat
@@ -5671,7 +5671,7 @@ class ChatRepositoryImpl(
         validateAccess: suspend () -> Unit
     ): dev.chungjungsoo.gptmobile.data.agent.CombinedEvidenceLedger {
         val original = frozen.combined ?: return frozen.evidence
-        if (frozen.version < 5 || frozen.resumeFromRunId == null) return frozen.evidence
+        if (frozen.version < 5 || frozen.resumeFromRunId == null || PrivacyModeStore.active()) return frozen.evidence
         fun skipped(reason: String): dev.chungjungsoo.gptmobile.data.agent.CombinedEvidenceLedger {
             AppLogRecorder.record("Combined", "RECOVERY_EVIDENCE_SKIPPED · runId=$runId · reason=$reason", "W")
             return frozen.evidence
@@ -5832,6 +5832,8 @@ class ChatRepositoryImpl(
         traceSequences: java.util.concurrent.atomic.AtomicInteger,
         onToolTrace: suspend (ApiState.ToolCall) -> Unit
     ): dev.chungjungsoo.gptmobile.data.agent.CombinedEvidenceLedger? {
+        // A private merge works from the saved contributions. It opens no page reader or verifier.
+        if (PrivacyModeStore.active()) return null
         val original = frozen.combined ?: return null
         val grants = frozen.acceptedTools ?: return null
         val plan = original.plan ?: return null
@@ -8267,7 +8269,8 @@ class ChatRepositoryImpl(
                 ) { privateTurns, privateProfile ->
                     // The optional check happens before we select a transport, never as a retry
                     // after a failed or partially dispatched request. Both paths mask the full turn.
-                    val route = dev.chungjungsoo.gptmobile.data.privacy.privateChatRoute(store.verifier, privateProfile)
+                    // Only the ordinary adapters reserve a Combined budget and prove its frozen writer plan.
+                    val route = if (constraints.combined != null) null else dev.chungjungsoo.gptmobile.data.privacy.privateChatRoute(store.verifier, privateProfile)
                     if (route == null) {
                         dev.chungjungsoo.gptmobile.data.privacy.maskedProviderSession(store, privateProfile, privateTurns, ::providerSession)
                     } else {

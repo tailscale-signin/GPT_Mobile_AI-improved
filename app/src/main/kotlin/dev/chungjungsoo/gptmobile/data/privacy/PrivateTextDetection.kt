@@ -23,8 +23,9 @@ internal class PrivateTextDetector(
     private val privatePlaces = linkedSetOf<String>()
     private val organizations = linkedSetOf<String>()
 
-    fun seed(inputs: Iterable<String>) {
-        val texts = inputs.toList()
+    fun seed(inputs: Iterable<String>) = seedText(inputs.map { PrivateStructuredText.of(it)?.text ?: it })
+
+    private fun seedText(texts: List<String>) {
         if (PrivacyCategory.IDENTITIES in categories) identities.seed(texts)
         texts.forEach { input ->
             if (PrivacyCategory.CONTACTS in categories) {
@@ -51,7 +52,12 @@ internal class PrivateTextDetector(
     }
 
     fun detect(input: String): List<PrivateTextDetection> {
-        seed(listOf(input))
+        val structured = PrivateStructuredText.of(input) ?: return detectText(input)
+        return detectText(structured.text).flatMap { found -> structured.original(found.range).map { found.copy(range = it) } }.distinct()
+    }
+
+    private fun detectText(input: String): List<PrivateTextDetection> {
+        seedText(listOf(input))
         return buildList {
             fun addMatches(category: PrivacyCategory, kind: String, pattern: Regex, group: Int = 0) {
                 if (category !in categories) return

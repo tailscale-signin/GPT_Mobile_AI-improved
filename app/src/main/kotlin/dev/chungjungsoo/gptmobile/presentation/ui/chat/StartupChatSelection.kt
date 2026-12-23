@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy
 
 /** Selection belongs to the new conversation, independently of its composer and accepted turns. */
 data class StartupChatSelection(
@@ -30,14 +31,19 @@ internal object StartupChatSelectionPolicy {
         return StartupChatSelection(mode, normalize(mode, selected), ready = true, privacySelected = privateChat)
     }
 
+    /** An unsupported chat type can switch Privacy Mode off, never on. A saved lock always wins. */
     fun choosePrivacy(current: StartupChatSelection, enabled: Boolean, savedLock: Boolean): StartupChatSelection =
-        current.copy(privacySelected = enabled || savedLock, notice = null)
+        if (enabled && !savedLock && !current.privacySelected && !PrivateWorkflowPolicy.available(current.mode)) {
+            current
+        } else {
+            current.copy(privacySelected = enabled || savedLock, notice = null)
+        }
 
-    fun privateWorkflowBlocker(mode: NewChatType): String? = when (mode) {
-        NewChatType.GITHUB, NewChatType.RESEARCH, NewChatType.COMBINED ->
-            "This workflow needs services unavailable in Privacy Mode. Choose Single Chat or Multi-chat."
-        NewChatType.SINGLE, NewChatType.MULTI_CHAT -> null
-    }
+    fun canTogglePrivacy(selection: StartupChatSelection): Boolean = selection.privacySelected || PrivateWorkflowPolicy.available(selection.mode)
+
+    /** Changing the chat type never drops protection silently. The user turns it off or picks a covered type. */
+    fun privateWorkflowBlocker(mode: NewChatType): String? =
+        if (PrivateWorkflowPolicy.available(mode)) null else PrivateWorkflowPolicy.UNAVAILABLE + " Turn it off to continue."
 
     fun chooseMode(current: StartupChatSelection, mode: NewChatType): StartupChatSelection =
         current.copy(mode = mode, profileUids = normalize(mode, current.profileUids), notice = null)

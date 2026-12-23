@@ -216,6 +216,150 @@ class ChatRepositoryImplTest {
         io.mockk.coVerify(exactly = 0) { persistence.markPrivacyModeUsed(52) }
     }
 
+    private fun privateStore(vararg terms: String): dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore {
+        val privacy = mockk<dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore>()
+        // A Combined send keeps its budget and frozen plan, so it must never ask for the separate verified route.
+        every { privacy.verifier } answers { error("Combined must use the masked route") }
+        every { privacy.snapshot() } returns dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState()
+        every { privacy.effectiveSnapshot(any()) } answers { dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState(enabled = firstArg()) }
+        coEvery { privacy.privateTerms() } returns terms.toList()
+        return privacy
+    }
+
+    private fun privateLedger(budgets: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore): dev.chungjungsoo.gptmobile.data.accounting.InvocationLedger {
+        val dao = mockk<dev.chungjungsoo.gptmobile.data.accounting.InvocationDao>(relaxed = true)
+        every { dao.recent() } returns flowOf(emptyList())
+        val database = mockk<dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2>()
+        every { database.invocationDao() } returns dao
+        return dev.chungjungsoo.gptmobile.data.accounting.InvocationLedger(database, combinedBudgets = budgets)
+    }
+
+    private fun combinedTools(
+        profile: PlatformV2,
+        role: dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole,
+        research: dev.chungjungsoo.gptmobile.data.agent.CombinedResearchRequirement? = null
+    ): ChatMcpToolConfig {
+        val requested = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.accept(
+            settings = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
+            participantUids = listOf(profile.uid),
+            requestedModels = mapOf(profile.uid to profile.model),
+            userPrompt = "Summarize the notes.",
+            acceptedResearch = research
+        )
+        return ChatMcpToolConfig(
+            allToolsDisabled = true,
+            combined = dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext(
+                requested = requested,
+                plan = dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver.resolve(requested),
+                rootBudgetId = "private-root",
+                chatId = 51,
+                persistBudget = false
+            ).forRole(role, profile.uid)
+        )
+    }
+
+    @Test fun privateCombinedContributionIsMaskedAndUnsupportedWorkflowsNeverSend() = runBlocking {
+        val persistence = persistenceFixture()
+        coEvery { persistence.getChatRoom(51) } returns ChatRoomV2(id = 51, title = "Private", privacyModeLocked = true)
+        val api = RecordingOpenAIAPI(ArrayDeque(listOf(flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "The notes are short."), finishReason = "stop")))))))
+        val profile = customPlatform().copy(disableAllTools = true)
+        val budgets = dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.inMemory()
+        val repository = createRepository(
+            openAIAPI = api,
+            persistenceOverride = persistence,
+            privacyModeOverride = privateStore("Northwind"),
+            invocationLedgerOverride = privateLedger(budgets),
+            combinedBudgetsOverride = budgets
+        )
+        val user = MessageV2(id = 1, chatId = 51, content = "Summarize Northwind. My password: hunter2", platformType = null)
+        val role = dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR
+        val refused = listOf(
+            combinedTools(profile, role, dev.chungjungsoo.gptmobile.data.agent.CombinedResearchRequirement(depth = 50, sourceGoal = 1L, contentScope = "WEB_ONLY")),
+            combinedTools(profile, role).copy(research = dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(researchToggle = true)),
+            ChatMcpToolConfig(github = mockk(relaxed = true))
+        )
+        for ((index, tools) in refused.withIndex()) {
+            val states = repository.completeChat(listOf(user), emptyList(), profile, "private-refused-$index", tools).toList()
+            assertEquals(listOf("PRIVACY_SERVICE_UNVERIFIED"), states.filterIsInstance<ApiState.Error>().map { it.errorCode })
+        }
+        assertTrue(api.requests.isEmpty())
+        val states = repository.completeChat(listOf(user), emptyList(), profile, "private-contributor", combinedTools(profile, role)).toList()
+        assertTrue(states.toString(), states.none { it is ApiState.Error })
+        assertTrue(states.any { it is ApiState.Success })
+        assertEquals(listOf(true), api.requestPrivacy)
+        val sent = api.requests.single().toString()
+        assertFalse(sent, sent.contains("Northwind") || sent.contains("hunter2"))
+    }
+
+    @Test fun privateCombinedMergeMasksEveryContributionAndRestoresTheAnswerOnDevice() = runBlocking {
+        val contributions = listOf(
+            dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse("one", "One", content = "Northwind ships in the spring.\nSend questions to omar.haddad@fixture.example."),
+            dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse("two", "Two", content = "Call the office at this number:\n555-201-3344")
+        )
+        val original = MessageV2(id = 2, chatId = 51, platformType = null, content = "Summarize the notes.")
+        val platform = customPlatform().copy(disableAllTools = true, disableLocalTools = true)
+        val prompt = dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSynthesisPrompt(original.content, contributions)
+        val frozen = dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot(
+            version = 4, deliveryProtocol = "PASSAGES_V2",
+            userMessage = original, history = emptyList(), replies = emptyList(), sources = contributions,
+            prompt = prompt, profileUid = platform.uid, model = platform.model,
+            systemPrompt = platform.systemPrompt.orEmpty(), configKey = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkConfigKey(platform)
+        )
+        val runId = "combined-synthesis:private-merge"
+        val raw = frozen.encode()
+        val persistence = persistenceFixture()
+        coEvery { persistence.getChatRoom(51) } returns ChatRoomV2(id = 51, title = "Private", privacyModeLocked = true)
+        coEvery { persistence.recoveryRun(runId) } returns dev.chungjungsoo.gptmobile.data.database.entity.AgentRun(
+            runId, 51, original.id, 3, platform.uid, platform.compatibleType.name, platform.model,
+            status = "RUNNING", ownershipFence = 7, displayRole = "COMBINED_FINAL",
+            synthesisSnapshot = raw, synthesisKey = dev.chungjungsoo.gptmobile.data.research.researchHash(raw)
+        )
+        coEvery { persistence.recoveryMessage(original.id) } returns original
+        coEvery { persistence.recoveryMessage(3) } returns MessageV2(id = 3, chatId = 51, platformType = platform.uid, content = "", currentRunId = runId, ownershipFence = 7)
+        // The model repeats each contribution exactly as it received it, so it can only quote placeholders.
+        val api = object : RecordingOpenAIAPI() {
+            override fun streamChatCompletion(request: ChatCompletionRequest, timeoutSeconds: Int, config: ProviderRequestConfig): Flow<ChatCompletionChunk> {
+                super.streamChatCompletion(request, timeoutSeconds, config)
+                val placeholder = "\\[PRIVATE_[a-f0-9]{32}_[A-Z_]+_\\d+]"
+                fun received(sentence: String) = requireNotNull(Regex(sentence.replace("*", "($placeholder)")).find(request.toString())) { sentence }.groupValues[1]
+                fun passage(text: String, profile: String, claim: String) = buildJsonObject {
+                    put("type", "passage")
+                    put("text", text)
+                    put("profiles", JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(profile))))
+                    put("claims", JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(claim))))
+                }
+                val records = listOf(
+                    passage("${received("* ships in the spring")} ships in the spring.", "C1", "C1.1"),
+                    passage("Send questions to ${received("Send questions to *")}.", "C1", "C1.2"),
+                    passage("Call the office at this number:\n${received("this number:\\W{1,4}n*")}", "C2", "C2.1")
+                )
+                return flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = records.joinToString("\n", postfix = "\n")), finishReason = "stop"))))
+            }
+        }
+        val settings = mockk<SettingRepository>(relaxed = true)
+        coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+        val tools = combinedTools(platform, dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.SYNTHESIS)
+        val budgets = dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.inMemory()
+        val states = withTimeout(20_000) {
+            createRepository(
+                openAIAPI = api,
+                settingsOverride = settings,
+                persistenceOverride = persistence,
+                privacyModeOverride = privateStore("Northwind"),
+                invocationLedgerOverride = privateLedger(budgets),
+                combinedBudgetsOverride = budgets
+            ).completeChat(listOf(original), emptyList(), platform, runId, tools).toList()
+        }
+        assertTrue(states.toString(), api.requests.isNotEmpty())
+        assertTrue(api.requestPrivacy.all { it })
+        for (request in api.requests) for (secret in listOf("Northwind", "omar.haddad", "555-201-3344")) assertFalse(secret, request.toString().contains(secret))
+        val answer = states.filterIsInstance<ApiState.CombinedAnswer>()
+        assertEquals(states.filterNot { it is ApiState.Notice }.toString(), 1, answer.size)
+        for (expected in listOf("Northwind ships in the spring.", "omar.haddad@fixture.example", "555-201-3344")) assertTrue(answer.single().text, answer.single().text.contains(expected))
+        assertFalse(answer.single().text.contains("PRIVATE_"))
+    }
+
     @Test fun gatewayChatUsesTheSavedReasoningModeAndAnExplicitChatOverride() = runBlocking {
         val profile = customPlatform().copy(compatibleType = ClientType.LLAMA, apiUrl = "http://127.0.0.1:8090/v1", reasoning = false)
         val settings = mockk<SettingRepository>(relaxed = true)
@@ -3763,7 +3907,7 @@ class ChatRepositoryImplTest {
         }
     }
 
-    private class RecordingOpenAIAPI(
+    private open class RecordingOpenAIAPI(
         private val chatRounds: ArrayDeque<Flow<ChatCompletionChunk>> = ArrayDeque()
     ) : OpenAIAPI {
         var streamChatCompletionCalls = 0

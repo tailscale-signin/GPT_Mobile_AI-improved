@@ -13,11 +13,16 @@ internal object ModelCredentialProjection {
     private const val MAX_DEPTH = 48
     private const val FIELD = """(?:cookie|set[-_]?cookie|x[-_]?auth[-_]?token|x[-_]?gateway[-_]?management|(?:proxy[-_]?)?authorization|(?:x[-_]?)?api[-_]?key|password|passwd|(?:client[-_]?)?secret|private[-_]?key|(?:aws[-_]?)?secret[-_]?access[-_]?key|(?:aws[-_]?)?session[-_]?token|(?:oauth|installation|app|user|bearer)[-_]?token|(?:openai|anthropic|google|gemini|groq|openrouter|azure[-_]?openai)[-_]?api[-_]?key|github[-_]?app[-_]?private[-_]?key|(?:github[-_]?personal[-_]?access|github|gh|access|refresh|id|auth|personal[-_]?access)[-_]?token|token|x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|sig)"""
     private val field = Regex(FIELD, RegexOption.IGNORE_CASE)
-    private val assignment = Regex("""(?:^|[^\w-])$FIELD["']?\s*[:=]\s*(?=\S)""", RegexOption.IGNORE_CASE)
+    private val assignment = Regex("""(?:^|[^\w-]|(?<![\w-])--?)$FIELD["']?\s*[:=]\s*(?=\S)""", RegexOption.IGNORE_CASE)
 
-    // GitHub Actions prints this exact, already masked checkout input. Accept
-    // only the complete timestamped line. Extra text must still be inspected.
-    private val maskedCheckoutToken = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{1,9}Z[ \t]+token:[ \t]+\*{3}""")
+    // GitHub Actions and GitHubCiLogSanitizer replace a credential before this boundary sees it.
+    // Accept only a complete line whose entire value is the mask. A partial mask, a value on
+    // the next line, or any other text on that line must still be inspected and withheld.
+    private const val LOG_TIME = """(?:\uFEFF?[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z[ \t]+)?"""
+    private val maskedAssignmentLine = Regex("""$LOG_TIME[ \t]*["']?$FIELD["']?[ \t]*[:=][ \t]*(["']?)\*{3,}\1[ \t]*,?[ \t]*\r?""", RegexOption.IGNORE_CASE)
+
+    // Every actions/checkout job prints this exact command with its header already masked.
+    private val maskedCheckoutHeader = Regex("""$LOG_TIME\[command]\S*git(?:\.exe)?"? config --(?:local|global) http\.https://[A-Za-z0-9.-]+/\.extraheader AUTHORIZATION: (?:basic )?\*{3,}[ \t]*\r?""")
     private val credential = Regex(
         """gh[pousr]_[\w.-]+|github_pat_[\w]+|\bbearer[ \t]+[a-z0-9._~+/=-]+|\bbasic[ \t]+[a-z0-9+/]{12,}={0,2}|https?://[^\s/@]+@|\b(?:sk-|gsk_|nvapi-)[a-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|GOCSPX-[A-Za-z0-9_-]{20,}""",
         RegexOption.IGNORE_CASE
@@ -43,7 +48,7 @@ internal object ModelCredentialProjection {
                     // Never merge distinct keys by replacing them with a common placeholder.
                     if (inspect(key, depth + 1) != key) return JsonPrimitive(MASK)
                     val privateField = field.matches(key.trim()) || (header && (key.equals("value", true) || key.equals("values", true)))
-                    val next = if (privateField && child != JsonNull && child != JsonPrimitive("")) JsonPrimitive(MASK) else visit(child, depth + 1)
+                    val next = if (privateField && child != JsonNull && child != JsonPrimitive("") && !maskOnly(child)) JsonPrimitive(MASK) else visit(child, depth + 1)
                     if (next !== child) {
                         if (changed == null) changed = value.toMutableMap()
                         changed[key] = next
@@ -74,6 +79,8 @@ internal object ModelCredentialProjection {
         }
     }
 
+    private fun maskOnly(value: JsonElement): Boolean = value is JsonPrimitive && value.isString && value.content.length >= 3 && value.content.all { it == '*' }
+
     private fun inspect(value: String, depth: Int): String {
         if (depth > MAX_DEPTH) return MASK
         val trimmed = value.trim()
@@ -97,5 +104,16 @@ internal object ModelCredentialProjection {
     private fun sensitive(value: String): Boolean =
         value.contains("PRIVATE KEY-----") ||
             credential.containsMatchIn(value) ||
-            (assignment.containsMatchIn(value) && !maskedCheckoutToken.matches(value))
+            assignment.findAll(value).any { !alreadyMasked(value, it.range) }
+
+    /** The match covers the key, separator and leading space of the value, so a value on a later line cannot qualify. */
+    private fun alreadyMasked(value: String, match: IntRange): Boolean {
+        // The pattern can consume the preceding newline as its boundary character.
+        val key = if (value[match.first] == '\n') match.first + 1 else match.first
+        val start = value.lastIndexOf('\n', key - 1) + 1
+        val end = value.indexOf('\n', key).let { if (it < 0) value.length else it }
+        if (match.last >= end) return false
+        val line = value.substring(start, end)
+        return maskedAssignmentLine.matches(line) || maskedCheckoutHeader.matches(line)
+    }
 }

@@ -75,6 +75,7 @@ class GitHubCiLogSanitizerTest {
             "https://service.invalid/log?sig=fixture-query-signature&other=value" to "fixture-query-signature",
             "https://fixture-user:fixture-password@service.invalid/path" to "fixture-password",
             "token=fixture-assigned-credential" to "fixture-assigned-credential",
+            "deploy --password=fixture-flag-credential" to "fixture-flag-credential",
             "github_pat_fixtureOpaqueCredential123456789" to "github_pat_fixtureOpaqueCredential123456789",
             "opaque direct fixture secret" to "opaque direct fixture secret"
         )

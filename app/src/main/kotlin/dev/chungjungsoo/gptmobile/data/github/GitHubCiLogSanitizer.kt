@@ -15,7 +15,7 @@ import kotlinx.serialization.json.put
 internal object GitHubCiLogSanitizer {
     const val WINDOW_CHARACTERS = 4096
     private const val PREFIX_LOOKAHEAD = 512
-    private val assignment = Regex("""(?<![A-Za-z0-9_.-])["']?([A-Za-z_][A-Za-z0-9_.-]{0,95})["']?[ \t]{0,16}[:=][ \t]{0,16}""")
+    private val assignment = Regex("""(?<![A-Za-z0-9_.-])(?:--?)?["']?([A-Za-z_][A-Za-z0-9_.-]{0,95})["']?[ \t]{0,16}[:=][ \t]{0,16}""")
     private val sensitiveKey = Regex("(?i)password|passwd|secret|token|authorization|cookie|api.?key|credential|signature|^sig$|access.?key")
     private val query = Regex("""[?&][A-Za-z0-9_.%+-]{1,96}=""")
     private val url = Regex("https?://", RegexOption.IGNORE_CASE)

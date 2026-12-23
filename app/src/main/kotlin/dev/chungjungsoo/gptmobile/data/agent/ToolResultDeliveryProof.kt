@@ -81,16 +81,19 @@ internal object ToolResultDeliveryProof {
         result.executionReceipt?.get("requires_reconciliation") != JsonPrimitive(true) &&
         result.executionReceipt?.get("requiresReconciliation") != JsonPrimitive(true) &&
         // Never certify the original source when a model received a masked copy.
-        when (val content = result.content) {
-            is ToolResultContent.Text -> {
-                // Credential projection also parses JSON-in-text. Do the lexical
-                // bound first so an unreadable body can never earn a delivery proof.
-                val text = content.text
-                val first = text.firstOrNull { !it.isWhitespace() }
-                ((first != '{' && first != '[') || ToolObservationRetention.structuredTextCanBeParsed(text)) &&
-                    ModelCredentialProjection.text(text) == text
-            }
-            is ToolResultContent.Json -> ModelCredentialProjection.project(content.value) == content.value
-            is ToolResultContent.ResourceLinks -> content.links.all { ModelCredentialProjection.text(it.uri) == it.uri }
+        !withheld(result.content)
+
+    /** The provider boundary replaces part of this exact body, so no later replay of it can ever be certified. */
+    fun withheld(content: ToolResultContent): Boolean = !when (content) {
+        is ToolResultContent.Text -> {
+            // Credential projection also parses JSON-in-text. Do the lexical
+            // bound first so an unreadable body can never earn a delivery proof.
+            val text = content.text
+            val first = text.firstOrNull { !it.isWhitespace() }
+            ((first != '{' && first != '[') || ToolObservationRetention.structuredTextCanBeParsed(text)) &&
+                ModelCredentialProjection.text(text) == text
         }
+        is ToolResultContent.Json -> ModelCredentialProjection.project(content.value) == content.value
+        is ToolResultContent.ResourceLinks -> content.links.all { ModelCredentialProjection.text(it.uri) == it.uri }
+    }
 }

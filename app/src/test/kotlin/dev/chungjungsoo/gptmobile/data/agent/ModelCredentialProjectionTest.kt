@@ -75,6 +75,42 @@ class ModelCredentialProjectionTest {
     }
 
     @Test
+    fun linesWhoseWholeValueIsAlreadyMaskedKeepTheRestOfTheLog() {
+        val error = "2026-12-21T05:29:12.1Z e: Login.kt:12:3 unresolved reference: session"
+        for (line in listOf(
+            "2026-12-21T05:29:11.8834942Z   GITHUB_TOKEN: ***",
+            "\uFEFF2026-12-21T05:29:11.8834942Z   api_key: '***'",
+            "  password=*******",
+            "2026-12-21T05:29:11.8834942Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***",
+            "2026-12-21T05:29:11.8834942Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: *********"
+        )) {
+            for (log in listOf("$line\n$error", "$error\r\n$line\r\n$error", line)) assertEquals(log, ModelCredentialProjection.text(log))
+        }
+        val receipt = buildJsonObject { put("password", "***") }
+        assertSame(receipt, ModelCredentialProjection.project(receipt))
+    }
+
+    @Test
+    fun aMaskCannotHideACredentialBesideOrBelowIt() {
+        val values = listOf(
+            "password: **",
+            "password: ***fixture",
+            "password: *** fixture",
+            "password: fixture***",
+            "password: '***\nfixture'",
+            "password:\n  fixture",
+            "token: ***\npassword:\n  fixture",
+            "token: *** password: fixture",
+            "Authorization: *** fixture",
+            "deploy --password=fixture",
+            "deploy -token fixture --api-key=fixture",
+            "[command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***fixture",
+            "[command]/usr/bin/git config --local http.https://user:fixture@github.com/.extraheader AUTHORIZATION: basic ***"
+        )
+        for (value in values) assertEquals(value, "[REDACTED_CREDENTIAL]", ModelCredentialProjection.text(value))
+    }
+
+    @Test
     fun signedUrlsUserInfoAndPartialAssignmentsAreWithheld() {
         val values = listOf(
             "https://host/path?a=2&X-Amz-Signature=fixture",

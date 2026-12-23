@@ -30,7 +30,9 @@ internal object GitHubReplayRecovery {
             val deliveryDigest: String?,
             val range: GitHubSavedPageRange?,
             val recoveryRecipes: List<JsonObject>,
-            val continuationRecipes: List<JsonObject>
+            val continuationRecipes: List<JsonObject>,
+            /** Null until the exact native body has been inspected at least once. */
+            val withheld: Boolean?
         )
         private val automaticCalls = mutableSetOf<String>()
         private val readPages = mutableMapOf<String, String>()
@@ -119,7 +121,10 @@ internal object GitHubReplayRecovery {
                                 deliveryDigest,
                                 range,
                                 recipes("recovery").ifEmpty { previous?.recoveryRecipes.orEmpty() },
-                                recipes("continuation").ifEmpty { previous?.continuationRecipes.orEmpty() }
+                                recipes("continuation").ifEmpty { previous?.continuationRecipes.orEmpty() },
+                                // The digest binds the body, so an unchanged page is inspected once.
+                                verifiedReads[call.callId]?.takeIf { it.deliveryDigest != null && it.deliveryDigest == deliveryDigest }?.withheld
+                                    ?: nativeBody?.let { ToolResultDeliveryProof.withheld(result.content) }
                             )
                         }
                         previous != null -> readPages[call.callId] = previous.page
@@ -208,8 +213,15 @@ internal object GitHubReplayRecovery {
             // even if that projection has its own successful provider receipt.
             // An exact later reread may satisfy the same immutable page obligation;
             // this does not mark the older call or its unknown body as delivered.
+            // Credential masking changes this body at every provider boundary. The model
+            // receives the masked copy, but no replay or reread can satisfy an exact
+            // delivery proof. Settle the obligation without certifying the source.
+            val withheldPages = verifiedReads.values.filter { it.withheld == true }
+                .mapNotNull { read -> immutablePageIdentity(read)?.let { it to read.deliveryDigest } }.toSet()
             val pending = verifiedReads.filter { (id, read) ->
                 (read.deliveryDigest == null || deliveredResultDigests[id] != read.deliveryDigest) &&
+                    read.withheld != true &&
+                    immutablePageIdentity(read).let { read.deliveryDigest == null || it == null || (it to read.deliveryDigest) !in withheldPages } &&
                     deliveredPages[immutablePageIdentity(read)].orEmpty().none { read.deliveryDigest == null || it == read.deliveryDigest } &&
                     !rangeDelivered(read, delivered)
             }
@@ -229,6 +241,9 @@ internal object GitHubReplayRecovery {
             return pending.filter { (id, read) -> immutablePageIdentity(read)?.let { witnesses[it to read.deliveryDigest] }?.let { it == id } != false }
                 .mapValues { (_, read) -> read.deliveryDigest }
         }
+
+        /** Pages the provider can only receive with credentials masked. They remain readable originals, never delivered evidence. */
+        fun withheldPageIds(): Set<String> = verifiedReads.filterValues { it.withheld == true }.keys.toSet()
 
         private fun rangeDelivered(read: VerifiedRead, delivered: Collection<VerifiedRead>): Boolean {
             if (read.deliveryDigest == null) return false

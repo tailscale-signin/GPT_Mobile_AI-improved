@@ -13,6 +13,16 @@
 
 Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Handset completion rate, latency and cached-token savings are not measured.
 
+## December 23 · Tasks that finish what they started
+
+- Repository status now finishes on projects with hundreds of checks. Its own readings stay valid until the collection is complete, and the report states the period it covers.
+- A lost connection no longer uses up a GitHub task. The app waits for a working network and continues, or keeps the task's saved wait.
+- Pull request reviews keep the review decision when a project has many checks.
+- When no search engine answers, the result says which ones refused and whether another engine can take over.
+- Automatic issue reports skip pages, search engines and connections that failed outside the app. You can still report them yourself.
+
+Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.
+
 ## December 23 · Faster first answers
 
 Research answers with source support now appear while the optional check runs. If the check finds a mistake, the answer is replaced in place and marked as corrected. Answers without enough evidence, health decisions, fixed formats and spoken replies still wait for the check. Ultra no longer waits out a slow advisor once another has finished. Instant asks a second search provider when the first is slow, which can use an extra paid search. Timing on a live provider and a physical device remains pending.

@@ -28,7 +28,7 @@ Tracing each error code to its source changes the diagnosis in three ways.
 | Input is 98.1% of tokens | A newly pinned schema moved to the front of the tool list. Provider caches match from the first token, so the unchanged prefix was lost. | Order fixed, saving not measured |
 | Task 3: a pause looks like a failure | The lifecycle records a waiting state. The visible message said "Unable to complete the request." | Fixed, stage 1 |
 | Task 1: changed PR head, unresolved source | Ordering of PR discovery and CI reads | Repaired on the branch before this work |
-| Task 1: 699 of 999 check runs | Ten offset pages over a list that changes while it is read | Open, stage 2 |
+| Task 1: 699 of 999 check runs | Ten offset pages over a list that changes while it is read | The collection finishes since [Engine 23](intelligence-engine-23.md). One atomic total stays open, stage 2 |
 
 ## 2. Design principles
 

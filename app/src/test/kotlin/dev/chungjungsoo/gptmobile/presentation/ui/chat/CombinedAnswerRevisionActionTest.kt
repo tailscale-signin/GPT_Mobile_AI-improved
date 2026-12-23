@@ -7,21 +7,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn
 import dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerRevisionTarget
@@ -135,15 +130,16 @@ class CombinedAnswerRevisionActionTest {
         }
     }
 
-    @Test fun bubbleMenuUsesTheSameSelectedRevisionAction() {
+    @Test fun responseActionUsesTheSameSelectedRevisionAction() {
         val answer = retainedAnswer("menu", "The completed answer needs a longer explanation.", legacy = true)
         val run = run(answer, "menu-root", AgentRunStatus.FAILED, "COMBINED_PARTIAL")
         val actions = display(answer, listOf(run))
 
         showAnswer(answer.content)
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and (hasText(answer.content) or hasAnyDescendant(hasText(answer.content))), useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
-        compose.onNode(hasText("Create revised answer") and hasAnyAncestor(isPopup())).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        // A tap on the answer reveals its action buttons; there is no separate long-press menu.
+        compose.onNodeWithText(answer.content).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Create revised answer") and hasClickAction()).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
 
         compose.runOnIdle {
             assertTarget(actions.onlyRevision(), answer, run, answer.content, "report-menu", "menu-root", ACTIVE_REVISION_LATEST)

@@ -45,6 +45,8 @@ class PlannedLocalRuntimeTest {
     private fun modelPath(name: String): String = temporaryFolder.newFile(name).apply { writeText("test artifact") }.path
 
     private fun planned(delegate: LocalRuntime, availableMemory: (() -> Long?)? = null, javaReservedBytes: () -> Long = { JavaHeapWorkGate.reservedBytes }): PlannedLocalRuntime {
+        // Installed apps always have a native directory; the host framework leaves it empty.
+        RuntimeEnvironment.getApplication().applicationInfo.nativeLibraryDir = RuntimeEnvironment.getApplication().filesDir.resolve("native").path
         val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
             override fun getSystemService(name: String): Any? = if (name == Context.ACTIVITY_SERVICE) null else super.getSystemService(name)
         }

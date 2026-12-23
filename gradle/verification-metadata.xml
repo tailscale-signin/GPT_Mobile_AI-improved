@@ -8638,5 +8638,20 @@
             <sha256 value="ce5c936fd66814b3602f5c6a5e929911ff973d4b05f6de9996da596bef97cad2" origin="Verified against Google Maven publisher SHA-1, 2026-11-28"/>
          </artifact>
       </component>
+      <component group="com.google.android.play" name="core-common" version="2.0.3">
+         <artifact name="core-common-2.0.3.pom">
+            <sha256 value="c159a57e4e59a072864f4efd6bb2fafda7239f427f5f00e166104f14943f7aa9" origin="Verified against Google Maven publisher SHA-256, 2026-12-23"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.gms" name="play-services-tasks" version="18.0.2">
+         <artifact name="play-services-tasks-18.0.2.pom">
+            <sha256 value="e07cdb8e9e63f3e94596bcd8984c7379c47d9f289ecb9a5e35fcb9f2f573ba9f" origin="Verified against Google Maven publisher SHA-256, 2026-12-23"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.gms" name="play-services-basement" version="18.1.0">
+         <artifact name="play-services-basement-18.1.0.pom">
+            <sha256 value="c633e42daf94df10b7e1d75cd6efb8247c924b8a35c385f5cd1f3cbaeee1bf7d" origin="Verified against Google Maven publisher SHA-256, 2026-12-23"/>
+         </artifact>
+      </component>
    </components>
 </verification-metadata>

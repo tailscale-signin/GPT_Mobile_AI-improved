@@ -26,7 +26,8 @@ def requires_memory_admission(variant, phase):
     # exhausted the previous 4 GiB heap even after isolated compiler and lint
     # phases. Use the already qualified 6 GiB envelope, never swap or an
     # unobserved increase on a memory-constrained runner.
-    return phase in GUARDED_PHASES or (phase == 'package' and variant in ('benchmark', 'benchmarkOptimized'))
+    # Its unminified lint analysis also ran out of memory at 4 GiB.
+    return phase in GUARDED_PHASES or (phase in ('lint', 'package') and variant in ('benchmark', 'benchmarkOptimized'))
 
 
 def command_for(runtime, variant, phase, output=None, *, delivery='standard'):
@@ -127,7 +128,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run, *, delivery='st
                 print(json.dumps(memory, sort_keys=True), flush=True)
 
             admitted = compile_memory.admit(
-                30 if phase in ('compile', 'package') else 0, observer=compile_memory.observe,
+                30 if phase in ('compile', 'lint', 'package') else 0, observer=compile_memory.observe,
                 now=time.monotonic, sleep=time.sleep, emit=retain_memory,
             )
             if not admitted:

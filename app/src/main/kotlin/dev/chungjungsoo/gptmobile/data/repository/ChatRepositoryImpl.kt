@@ -3485,6 +3485,47 @@ class ChatRepositoryImpl(
                                 }
                             }
                         }
+
+                        // An answer the app already has ends the turn. Each delivery keeps its own suspended
+                        // state because packaged Android methods have a hard size limit.
+                        suspend fun deliverCalculation(answer: String) {
+                            dispatchAuthority.validate()
+                            emit(ApiState.Success(answer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                            delegationDelivered = true
+                            emit(ApiState.Done)
+                        }
+                        suspend fun deliverToolInventory() {
+                            emit(
+                                ApiState.Success(
+                                    buildString {
+                                        append("Tool access: ").append(if (supportsTools) "available through the app" else "unavailable on this route")
+                                        append("\n\nAuthorized tool inventory for this profile:\n")
+                                        if (taskRoutedTools.isEmpty()) append("No tools are authorized or currently resolved. Check profile bindings and plugin settings.\n")
+                                        taskRoutedTools.distinctBy { it.modelToolName }.forEach { tool -> append("• ").append(tool.modelToolName).append(if (supportsTools && contextPlan.tools.any { it.name == tool.modelToolName }) " · advertised" else " · not in the provider request").append("\n") }
+                                        append("\nOperational status is separate: discovery does not prove a service can execute. Explicit web searches can use app-assisted retrieval through authorized search engines.")
+                                    }
+                                )
+                            )
+                            delegationDelivered = true
+                            emit(ApiState.Done)
+                        }
+                        suspend fun deliverSearchedAnswer(searchState: AppSearchContext, answer: String) {
+                            dispatchAuthority.validate()
+                            if (searchState.directAnswer == null) {
+                                adaptiveSearch?.answeredFromCache?.set(true)
+                            } else {
+                                kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SearchDelivery]?.observe(
+                                    runId,
+                                    noSources = false,
+                                    recoveredEvidence = true,
+                                    nativeAnswer = searchState.directAnswer
+                                )
+                            }
+                            emit(ApiState.Success(answer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                            searchState.mark(runId, "first_answer_chunk")
+                            delegationDelivered = true
+                            emit(ApiState.Done)
+                        }
                         // Only an isolated numeric request with no instructions, context or alternate owner.
                         if (ordinaryTurn &&
                             !verificationOnlyRequested &&
@@ -3506,27 +3547,12 @@ class ChatRepositoryImpl(
                         ) {
                             val exact = dev.chungjungsoo.gptmobile.data.agent.AdaptiveAnswer.calculate(latestUser.content)
                             if (exact != null) {
-                                dispatchAuthority.validate()
-                                emit(ApiState.Success(exact, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
-                                delegationDelivered = true
-                                emit(ApiState.Done)
+                                deliverCalculation(exact)
                                 return@preparedDispatch
                             }
                         }
                         if (!verificationOnlyRequested && AppAssistedSearch.inventoryRequest(latestUser?.content.orEmpty()) && !synthesisRun) {
-                            emit(
-                                ApiState.Success(
-                                    buildString {
-                                        append("Tool access: ").append(if (supportsTools) "available through the app" else "unavailable on this route")
-                                        append("\n\nAuthorized tool inventory for this profile:\n")
-                                        if (taskRoutedTools.isEmpty()) append("No tools are authorized or currently resolved. Check profile bindings and plugin settings.\n")
-                                        taskRoutedTools.distinctBy { it.modelToolName }.forEach { tool -> append("• ").append(tool.modelToolName).append(if (supportsTools && contextPlan.tools.any { it.name == tool.modelToolName }) " · advertised" else " · not in the provider request").append("\n") }
-                                        append("\nOperational status is separate: discovery does not prove a service can execute. Explicit web searches can use app-assisted retrieval through authorized search engines.")
-                                    }
-                                )
-                            )
-                            delegationDelivered = true
-                            emit(ApiState.Done)
+                            deliverToolInventory()
                             return@preparedDispatch
                         }
                         var inheritedEvidence: AppAssistedSearch.CacheAccess? = null
@@ -3585,21 +3611,7 @@ class ChatRepositoryImpl(
                                 assistantMessages.flatten().none { it.attachments.isNotEmpty() } &&
                                 evidenceCache.canReuse()
                             ) {
-                                dispatchAuthority.validate()
-                                if (searchState.directAnswer == null) {
-                                    adaptiveSearch?.answeredFromCache?.set(true)
-                                } else {
-                                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SearchDelivery]?.observe(
-                                        runId,
-                                        noSources = false,
-                                        recoveredEvidence = true,
-                                        nativeAnswer = searchState.directAnswer
-                                    )
-                                }
-                                emit(ApiState.Success(cachedAnswer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
-                                searchState.mark(runId, "first_answer_chunk")
-                                delegationDelivered = true
-                                emit(ApiState.Done)
+                                deliverSearchedAnswer(searchState, cachedAnswer)
                                 return@preparedDispatch
                             }
                             appendPreparedEvidence(evidence, helperPacketOwnsEvidence = true)

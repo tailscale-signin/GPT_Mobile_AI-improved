@@ -462,7 +462,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertTrue(any(f'{prefix}-production-gc.log*' in candidate for candidate in uploads))
                 self.assertTrue(any(f'{prefix}-production-memory.log' in candidate or f'{prefix}-*.log' in candidate for candidate in uploads))
         audit = (root / '.github/workflows/audit-workspace.yml').read_text()
-        self.assertEqual(['6144', '6144', '6144', '4096', '4096'], re.findall(r'-Xmx(\d+)m', audit))
+        self.assertEqual(['6144', '6144', '6144', '4096', '6144'], re.findall(r'-Xmx(\d+)m', audit))
         for required in ('timeout-minutes: 245', ':app:compileDebugUnitTestKotlin', ':app:testDebugUnitTest', ':app:assembleDebug', ':app:lintDebug'):
             self.assertIn(required, audit)
 
@@ -792,11 +792,12 @@ class PipelineTest(unittest.TestCase):
 
                 with patch.object(compile_memory, 'admit', side_effect=admit):
                     self.assertEqual(0, pipeline.execute('legacy', variant, 'package', output, run))
-                self.assertEqual(['lint', 'admission', 'package'], order)
-                plan = pipeline.command_for('legacy', variant, 'package', output)
-                jvm = next(arg for arg in plan if arg.startswith('-Dorg.gradle.jvmargs='))
-                self.assertIn('-Xmx6144m', jvm)
-                self.assertIn('-Xlog:gc:file=', jvm)
+                self.assertEqual(['admission', 'lint', 'admission', 'package'], order)
+                for phase in ('lint', 'package'):
+                    plan = pipeline.command_for('legacy', variant, phase, output)
+                    jvm = next(arg for arg in plan if arg.startswith('-Dorg.gradle.jvmargs='))
+                    self.assertIn('-Xmx6144m', jvm)
+                    self.assertIn('-Xlog:gc:file=', jvm)
                 checkpoint = json.loads(output.read_text())
                 self.assertEqual('COMPLETED', checkpoint['status'])
                 self.assertEqual('SUFFICIENT', json.loads(Path(checkpoint['memory_preflight']).read_text())['status'])
@@ -811,7 +812,22 @@ class PipelineTest(unittest.TestCase):
                     kwargs['emit']({'status': status, 'heapMiB': 6144})
                     return False
 
+                # Without headroom, neither the lint analysis nor the packaging process starts.
                 with patch.object(compile_memory, 'admit', side_effect=refuse):
+                    self.assertEqual(1, pipeline.execute('legacy', 'benchmark', 'package', output, run))
+                run.assert_not_called()
+                checkpoint = json.loads(output.read_text())
+                self.assertEqual('lint', checkpoint['failed_phase'])
+                self.assertEqual('memory_preflight', json.loads(Path(checkpoint['lint_checkpoint']).read_text())['failed_phase'])
+
+                lint_admitted = iter((True, False))
+
+                def refuse_package(wait_seconds, **kwargs):
+                    admitted = next(lint_admitted)
+                    kwargs['emit']({'status': 'SUFFICIENT' if admitted else status, 'heapMiB': 6144})
+                    return admitted
+
+                with patch.object(compile_memory, 'admit', side_effect=refuse_package):
                     self.assertEqual(1, pipeline.execute('legacy', 'benchmark', 'package', output, run))
                 self.assertEqual(1, run.call_count)
                 self.assertIn(':app:lintVitalBenchmark', run.call_args.args[0])

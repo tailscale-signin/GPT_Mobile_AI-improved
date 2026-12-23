@@ -131,7 +131,9 @@ class GitHubLiveProgressTest {
         compose.onAllNodesWithTag("github_previous_preview").assertCountEquals(1)
         layouts.clear()
         compose.onNodeWithTag("github_latest_preview").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(2, layouts.single().lineCount)
+        // The newest activity shows its whole text instead of a shortened preview.
+        assertTrue(layouts.single().lineCount > 2)
+        assertEquals(layouts.single().layoutInput.text.length, layouts.single().getLineEnd(layouts.single().lineCount - 1))
         assertEquals(colors.onSurface.copy(alpha = 1f), layouts.single().layoutInput.style.color)
         layouts.clear()
         compose.onNodeWithTag("github_previous_preview").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

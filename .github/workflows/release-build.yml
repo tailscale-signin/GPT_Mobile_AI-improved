@@ -196,7 +196,7 @@ jobs:
         run: python3 scripts/gradle_retry.py --timeout-seconds 3180 -- :caption-core:jvmTest --rerun :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain
       - name: Lint debug in a separate process
         timeout-minutes: 65
-        run: python3 scripts/gradle_retry.py --timeout-seconds 3840 -- :app:lintDebug --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+        run: python3 scripts/gradle_retry.py --timeout-seconds 3840 -- :app:lintDebug --no-daemon --max-workers=1 --console=plain '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
       # Keep debug/release Room KSP schema writes in separate invocations too.
       # A cold lint run otherwise retains KSP and compiler state in the same JVM.
       - name: Generate release KSP sources
@@ -225,7 +225,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/check_android_lint_memory.py | tee release-lint-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 3840 -- :app:checkReleaseAarMetadata :app:lintRelease --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-lint-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-lint.log
+          python3 scripts/gradle_retry.py --timeout-seconds 3840 -- :app:checkReleaseAarMetadata :app:lintRelease --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-lint-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-lint.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

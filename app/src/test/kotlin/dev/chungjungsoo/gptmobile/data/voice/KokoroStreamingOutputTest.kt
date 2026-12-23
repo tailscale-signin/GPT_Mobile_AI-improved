@@ -115,7 +115,7 @@ class KokoroStreamingOutputTest {
 
     @Test
     @Config(shadows = [PausePcmTrack::class])
-    fun installedAcousticTimingRecoversPocketWordsAfterEstimatedProgress() {
+    fun installedAcousticTimingRecoversPocketWordsAfterPhraseTiming() {
         for (backend in listOf(VoiceSpeechBackend.POCKET_CPU, VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU, VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
             val callback = AtomicReference<((VoiceCaptionUpdate) -> Unit)?>()
             val timings = CopyOnWriteArrayList<Pair<IntRange, VoiceCaptionTiming>>()
@@ -127,8 +127,8 @@ class KokoroStreamingOutputTest {
                     check(
                         emit(
                             VoicePcmChunk(
-                                FloatArray(14_400) { .1f },
-                                wordCues = listOf(VoiceWordCue(0, 5, 0, 1_200), VoiceWordCue(6, 11, 1_200, 2_400), VoiceWordCue(12, 19, 2_400, 14_400))
+                                FloatArray(96_000) { .1f },
+                                wordCues = listOf(VoiceWordCue(0, 5, 0, 1_200), VoiceWordCue(6, 11, 1_200, 2_400), VoiceWordCue(12, 19, 2_400, 96_000))
                             )
                         )
                     )
@@ -138,31 +138,38 @@ class KokoroStreamingOutputTest {
                 override fun close() = Unit
             }
             withStreamingOutput(false, VoicePauseDuration.NATURAL, engine, backend = backend, hasAcousticWordTiming = true) { output ->
-                PausePcmTrack.presentedLimit.set(4_800)
+                // Words are highlighted only while the audio route reports a usable timestamp.
+                PausePcmTrack.routeClockStart.set(System.nanoTime())
                 output.bindTimedSpokenRange { _, _, range, timing -> timings += range to timing }
                 output.speakWithFailure("hello voice answer.", KokoroVoice.HEART, {}, { failure, _ -> failures += failure })
-                assertTrue(awaitMainCondition { PausePcmTrack.writes.sumOf { it.size } == 14_400 && timings.any { it.first == 12..17 } })
+                // Estimated word positions stay on the whole phrase until measured timing arrives.
+                assertTrue(awaitMainCondition { timings.isNotEmpty() })
+                assertTrue(timings.none { it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT })
                 val observed = VoiceCaptionAlignmentEvidence(93, "shared-pocket-ctc", "b".repeat(64), "en", "ALIGNED", 3, 0, 15)
                 requireNotNull(callback.get()).invoke(
                     VoiceCaptionUpdate(
                         0,
                         19,
                         0,
-                        14_400,
+                        96_000,
                         listOf(
-                            VoiceWordCue(0, 5, 3_600, 7_200, VoiceWordCueProvenance.FORCED_ALIGNMENT),
-                            VoiceWordCue(6, 11, 7_200, 10_800, VoiceWordCueProvenance.FORCED_ALIGNMENT),
-                            VoiceWordCue(12, 19, 10_800, 14_400, VoiceWordCueProvenance.FORCED_ALIGNMENT)
+                            VoiceWordCue(0, 5, 1_200, 84_000, VoiceWordCueProvenance.FORCED_ALIGNMENT),
+                            VoiceWordCue(6, 11, 84_000, 90_000, VoiceWordCueProvenance.FORCED_ALIGNMENT),
+                            VoiceWordCue(12, 19, 90_000, 96_000, VoiceWordCueProvenance.FORCED_ALIGNMENT)
                         ),
                         observed
                     )
                 )
-                assertTrue("$backend must recover the word audible now after SDK estimates advanced", awaitMainCondition { timings.any { it.first == 0..4 && it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT } })
+                val recovered = awaitMainCondition {
+                    // Timestamp reads are paced by the system clock, which the host does not advance itself.
+                    ShadowSystemClock.advanceBy(20, TimeUnit.MILLISECONDS)
+                    timings.any { it.first == 0..4 && it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT }
+                }
+                assertTrue("$backend must recover the word audible now after phrase timing", recovered)
                 val corrected = timings.last { it.second.cueProvenance == VoiceWordCueProvenance.FORCED_ALIGNMENT }
-                assertEquals(3_600L, corrected.second.wordStartFrame)
-                assertEquals(7_200L, corrected.second.wordEndFrame)
-                assertEquals(4_800L, corrected.second.presentedFrame)
-                assertEquals(14_400, PausePcmTrack.writes.sumOf { it.size })
+                assertEquals(1_200L, corrected.second.wordStartFrame)
+                assertEquals(84_000L, corrected.second.wordEndFrame)
+                assertTrue(corrected.second.presentedFrame in 1_200L until 84_000L)
                 assertTrue(failures.isEmpty())
             }
         }
@@ -245,6 +252,7 @@ class KokoroStreamingOutputTest {
             PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
             assertTrue(awaitMainCondition { timings.any { it.wordStartFrame == 4_800L && it.wordEndFrame == 9_600L } })
             PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
+            PausePcmTrack.routeClockStart.set(0)
             awaitMain(completed, advancePlaybackClock = true)
             assertEquals(0L, completed.count)
             assertTrue(failures.isEmpty())
@@ -1932,6 +1940,7 @@ class KokoroStreamingOutputTest {
                 assertEquals(1L, finished.count)
             } finally {
                 PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
+                PausePcmTrack.routeClockStart.set(0)
                 releaseTiming.countDown()
                 releaseFinish.countDown()
             }
@@ -2166,6 +2175,7 @@ class KokoroStreamingOutputTest {
         PausePcmTrack.writes.clear()
         PausePcmTrack.headReads.set(0)
         PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
+        PausePcmTrack.routeClockStart.set(0)
         PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
         try {
             output.configureEngine(factory)
@@ -2179,6 +2189,7 @@ class KokoroStreamingOutputTest {
             PausePcmTrack.writes.clear()
             PausePcmTrack.headReads.set(0)
             PausePcmTrack.presentedLimit.set(Int.MAX_VALUE)
+            PausePcmTrack.routeClockStart.set(0)
             PausePcmTrack.writeLimit.set(Int.MAX_VALUE)
             directory.deleteRecursively()
         }
@@ -2200,7 +2211,7 @@ class KokoroStreamingOutputTest {
 
         @Implementation override fun getPlaybackHeadPosition(): Int {
             headReads.incrementAndGet()
-            return minOf(frames, presentedLimit.get())
+            return minOf(frames, presentedLimit.get(), routeFrames(System.nanoTime()) ?: Int.MAX_VALUE)
         }
 
         @Implementation fun getBufferCapacityInFrames(): Int = 2_400
@@ -2211,12 +2222,24 @@ class KokoroStreamingOutputTest {
 
         @Implementation fun getUnderrunCount(): Int = 0
 
-        @Implementation fun getTimestamp(timestamp: AudioTimestamp): Boolean = false
+        @Implementation fun getTimestamp(timestamp: AudioTimestamp): Boolean {
+            val now = System.nanoTime()
+            val presented = routeFrames(now)?.takeIf { it in 1..frames } ?: return false
+            timestamp.framePosition = presented.toLong()
+            timestamp.nanoTime = now
+            return true
+        }
+
+        private fun routeFrames(now: Long): Int? = routeClockStart.get().takeIf { it > 0 }
+            ?.let { ((now - it) * VOICE_PCM_SAMPLE_RATE / 1_000_000_000L).coerceIn(0, Int.MAX_VALUE.toLong()).toInt() }
 
         companion object {
             val writes = CopyOnWriteArrayList<FloatArray>()
             val headReads = AtomicInteger()
             val presentedLimit = AtomicInteger(Int.MAX_VALUE)
+
+            /** Zero keeps the ordinary route without platform timestamps. */
+            val routeClockStart = java.util.concurrent.atomic.AtomicLong()
             val writeLimit = AtomicInteger(Int.MAX_VALUE)
         }
     }

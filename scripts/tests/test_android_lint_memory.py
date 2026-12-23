@@ -38,13 +38,17 @@ class AndroidLintMemoryTest(unittest.TestCase):
         return code, json.loads(stdout.getvalue()), stderr.getvalue()
 
     def test_exact_lint_budget_admits_without_changing_production_policy(self):
-        files = self.files(available_mib=7168)
+        files = self.files(available_mib=9216)
         before = production_memory.observe(files.get)
         result = lint_memory.observe(files.get)
-        self.assertEqual('INSUFFICIENT', before['status'])
+        self.assertEqual('SUFFICIENT', before['status'])
         self.assertEqual('SUFFICIENT', result['status'])
-        self.assertEqual((4096, 1024, 2048), (result['heapMiB'], result['metaspaceMiB'], result['reserveMiB']))
-        self.assertEqual(7_516_192_768, result['requiredBytes'])
+        # Lint keeps its own larger metaspace, so a compile-sized runner is not enough for it.
+        compile_sized = self.files(available_mib=8960)
+        self.assertEqual('SUFFICIENT', production_memory.observe(compile_sized.get)['status'])
+        self.assertEqual('INSUFFICIENT', lint_memory.observe(compile_sized.get)['status'])
+        self.assertEqual((6144, 1024, 2048), (result['heapMiB'], result['metaspaceMiB'], result['reserveMiB']))
+        self.assertEqual(9_663_676_416, result['requiredBytes'])
         self.assertEqual(result['requiredBytes'], result['availableBytes'])
         for key in ('ram', 'cgroups', 'availableBytes', 'swapCountsAsHeadroom'):
             self.assertEqual(before[key], result[key])
@@ -53,30 +57,30 @@ class AndroidLintMemoryTest(unittest.TestCase):
 
     def test_one_byte_short_of_cgroup_headroom_is_not_replaced_by_swap(self):
         files = self.files(swap_mib=64_000)
-        files['/sys/fs/cgroup/actions/job/memory.max'] = str(7_516_192_768 - 1)
+        files['/sys/fs/cgroup/actions/job/memory.max'] = str(9_663_676_416 - 1)
         files['/sys/fs/cgroup/actions/job/memory.current'] = '0'
         result = lint_memory.observe(files.get)
         self.assertEqual('INSUFFICIENT', result['status'])
-        self.assertEqual(7_516_192_768 - 1, result['availableBytes'])
+        self.assertEqual(9_663_676_416 - 1, result['availableBytes'])
         self.assertFalse(result['swapCountsAsHeadroom'])
 
     def test_finite_ancestor_limits_unlimited_and_inheriting_children(self):
         for inherited in (False, True):
             with self.subTest(inherited=inherited):
                 files = self.files()
-                files['/sys/fs/cgroup/actions/memory.max'] = str(8192 * 1024 * 1024)
+                files['/sys/fs/cgroup/actions/memory.max'] = str(10240 * 1024 * 1024)
                 files['/sys/fs/cgroup/actions/memory.current'] = str(1024 * 1024 * 1024 + 1)
                 if inherited:
                     files.pop('/sys/fs/cgroup/actions/job/memory.max')
                     files['/sys/fs/cgroup/actions/cgroup.subtree_control'] = 'cpu'
                 result = lint_memory.observe(files.get)
                 self.assertEqual('INSUFFICIENT', result['status'])
-                self.assertEqual(7_516_192_768 - 1, result['availableBytes'])
+                self.assertEqual(9_663_676_416 - 1, result['availableBytes'])
 
     def test_available_ram_cannot_be_replaced_by_free_ram_or_swap(self):
-        result = lint_memory.observe(self.files(available_mib=7167, swap_mib=64_000).get)
+        result = lint_memory.observe(self.files(available_mib=9215, swap_mib=64_000).get)
         self.assertEqual('INSUFFICIENT', result['status'])
-        self.assertEqual(7167 * 1024 * 1024, result['availableBytes'])
+        self.assertEqual(9215 * 1024 * 1024, result['availableBytes'])
         self.assertFalse(result['swapCountsAsHeadroom'])
 
     def test_missing_or_hidden_observations_remain_unknown(self):
@@ -103,14 +107,14 @@ class AndroidLintMemoryTest(unittest.TestCase):
         self.assertIn('No lint or retry was started.', error)
 
     def test_cli_only_admits_sufficient_headroom_with_one_numeric_receipt(self):
-        for available, expected_status, expected_code in ((7168, 'SUFFICIENT', 0), (7167, 'INSUFFICIENT', 1)):
+        for available, expected_status, expected_code in ((9216, 'SUFFICIENT', 0), (9215, 'INSUFFICIENT', 1)):
             with self.subTest(available_mib=available):
                 code, receipt, error = self.command(self.files(available_mib=available).get)
                 self.assertEqual(expected_code, code)
                 self.assertEqual(expected_status, receipt['status'])
-                self.assertEqual((4096, 1024, 2048), (receipt['heapMiB'], receipt['metaspaceMiB'], receipt['reserveMiB']))
+                self.assertEqual((6144, 1024, 2048), (receipt['heapMiB'], receipt['metaspaceMiB'], receipt['reserveMiB']))
                 if expected_code:
-                    self.assertIn('7168 MiB', error)
+                    self.assertIn('9216 MiB', error)
                 else:
                     self.assertEqual('', error)
 

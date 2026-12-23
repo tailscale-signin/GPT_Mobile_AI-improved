@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -37,12 +38,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -63,9 +66,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +86,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -96,6 +104,12 @@ internal class ComposerOverlayAnchor {
     var open by mutableStateOf(false)
     var restoreEditorFocus: () -> Unit = {}
     var confirmSelection: (() -> Unit)? = null
+    var coordinates: LayoutCoordinates? = null
+
+    fun refresh() {
+        val placed = coordinates?.takeIf { it.isAttached } ?: return
+        bounds = Rect(placed.positionOnScreen(), placed.size.toSize())
+    }
 }
 
 /** The IME can move either window without changing a node's coordinates inside its parent.
@@ -112,7 +126,25 @@ private fun Modifier.trackScreenBounds(onBounds: (Rect) -> Unit): Modifier =
     }
 
 internal fun Modifier.trackComposerAnchor(anchor: ComposerOverlayAnchor): Modifier =
-    trackScreenBounds { anchor.bounds = it }
+    onPlaced { anchor.coordinates = it }.trackScreenBounds { anchor.bounds = it }
+
+/**
+ * A window can settle or move after its content was laid out, and layout callbacks do not report
+ * that. Read screen positions again before each frame; unchanged values cause no recomposition.
+ */
+@Composable
+private fun RefreshBeforeDraw(refresh: () -> Unit) {
+    val view = LocalView.current
+    val latest by rememberUpdatedState(refresh)
+    DisposableEffect(view) {
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            latest()
+            true
+        }
+        view.viewTreeObserver.addOnPreDrawListener(listener)
+        onDispose { view.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(listener) }
+    }
+}
 
 internal val LocalComposerOverlayAnchor = staticCompositionLocalOf<ComposerOverlayAnchor?> { null }
 
@@ -161,6 +193,7 @@ internal fun ComposerIntelligenceOverlay(
     androidx.compose.runtime.DisposableEffect(anchor) { onDispose { anchor.confirmSelection = null } }
     LaunchedEffect(Unit) { opacity.animateTo(1f, tween(220)) }
     BackHandler(enabled = !closing, onBack = confirm)
+    RefreshBeforeDraw(anchor::refresh)
     Popup(
         popupPositionProvider = remember {
             object : PopupPositionProvider {
@@ -177,8 +210,13 @@ internal fun ComposerIntelligenceOverlay(
     ) {
         // Activity and popup have different window origins. Use the shared screen space.
         var popupOrigin by remember { mutableStateOf(Offset.Unspecified) }
+        val popupCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        RefreshBeforeDraw {
+            popupCoordinates[0]?.takeIf { it.isAttached }?.let { popupOrigin = it.positionOnScreen() }
+            anchor.refresh()
+        }
         Box(
-            Modifier.fillMaxSize().trackScreenBounds { popupOrigin = it.topLeft }
+            Modifier.fillMaxSize().onPlaced { popupCoordinates[0] = it }.trackScreenBounds { popupOrigin = it.topLeft }
                 .onPreviewKeyEvent {
                     if (it.key == androidx.compose.ui.input.key.Key.Enter || it.key == androidx.compose.ui.input.key.Key.Escape) {
                         if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) confirm()

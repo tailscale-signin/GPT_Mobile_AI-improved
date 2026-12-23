@@ -28,7 +28,7 @@ def lint_command():
 
 
 class ReleaseLintWorkflowTest(unittest.TestCase):
-    def execute(self, *, available_mib=7168, unknown=False, gradle_exit=0):
+    def execute(self, *, available_mib=9216, unknown=False, gradle_exit=0):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
@@ -89,7 +89,7 @@ class ReleaseLintWorkflowTest(unittest.TestCase):
         return result, root, invocation
 
     def test_unknown_or_insufficient_headroom_prevents_gradle_launch(self):
-        for options, expected in (({'available_mib': 7167}, 'INSUFFICIENT'), ({'unknown': True}, 'UNKNOWN')):
+        for options, expected in (({'available_mib': 9215}, 'INSUFFICIENT'), ({'unknown': True}, 'UNKNOWN')):
             with self.subTest(expected=expected):
                 result, root, invocation = self.execute(**options)
                 self.assertFalse(invocation.exists(), 'Refused admission must prevent the Gradle child from starting')
@@ -107,7 +107,7 @@ class ReleaseLintWorkflowTest(unittest.TestCase):
             self.assertIn(required, arguments)
         jvm = [argument for argument in arguments if argument.startswith('-Dorg.gradle.jvmargs=')]
         self.assertEqual(1, len(jvm))
-        self.assertEqual(['4096'], re.findall(r'-Xmx(\d+)m', jvm[0]))
+        self.assertEqual(['6144'], re.findall(r'-Xmx(\d+)m', jvm[0]))
         self.assertEqual(['1024'], re.findall(r'-XX:MaxMetaspaceSize=(\d+)m', jvm[0]))
         self.assertIn(f'-Xlog:gc:file={root}/runtime/release-lint-gc.log:time,level,tags:filecount=2,filesize=8M', jvm[0])
         receipt = json.loads((root / 'release-lint-memory.log').read_text())

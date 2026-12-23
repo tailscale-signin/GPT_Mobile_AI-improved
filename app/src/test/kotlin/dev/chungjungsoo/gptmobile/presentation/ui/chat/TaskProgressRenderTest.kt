@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind
@@ -63,8 +64,9 @@ class TaskProgressRenderTest {
         compose.setContent {
             MaterialTheme { UniversalChatActivityFeed(null, listOf(finding), emptyList(), active = false, animate = false, expanded = true, runStatus = AgentRunStatus.PARTIAL) }
         }
+        // Markdown is parsed off the main thread, so check for the credential after the finding is drawn.
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Findings", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("private-token-value", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Findings", substring = true).assertExists()
     }
 
     @Test fun promotedFindingDoesNotRepeatWhenPausedHistoryIsExpanded() {

@@ -10,6 +10,12 @@ id = "generic-api-key"
 condition = "AND"
 paths = ['''^docs/architecture/feature\-map\.json$''']
 regexTarget = "line"
+regexes = ['''^\s*"scripts/smoke_mediapipe_speech\.py":"9d910360a6a7d310c6412f3301e5debeaa8ebe08",$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
 regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":"264d482a2dfc4dd3fa00c928e9833db950896e04",$''']
 
 [[rules.allowlists]]

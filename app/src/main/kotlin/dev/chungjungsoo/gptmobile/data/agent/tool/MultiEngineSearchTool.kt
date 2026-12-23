@@ -799,7 +799,100 @@ class MultiEngineSearchTool(
             if (next.isNotEmpty()) merged = merge()
         }
         val searchDuration = ((nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
-        val statuses = initial.mapIndexedNotNull { index, response ->
+        val statuses = buildEngineStatuses(
+            initial, previousEngines, recoveredAttempts, refillResponses, buckets,
+            merged, fetchCount, recencyDays, engineDurations, engineQueueWaits
+        )
+        val crawlStarted = nanoTime()
+        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages)
+        val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty() && optionalWorkAvailable()) {
+            try {
+                withTimeoutOrNull(minOf(30_000L, callerDeadline?.optionalMillis() ?: Long.MAX_VALUE)) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
+            } catch (_: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                crawlUnavailable("Page enrichment timed out; search results were preserved.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                crawlUnavailable("Page enrichment failed; search results were preserved.")
+            }
+        } else {
+            null
+        }
+        val crawlDuration = if (crawl == null) 0L else ((nanoTime() - crawlStarted) / 1_000_000L).coerceAtLeast(0)
+        fun envelope(sources: List<JsonObject>) = buildJsonObject {
+            put("query", query)
+            put("schemaVersion", 2)
+            put("engines", JsonArray(statuses))
+            put("results", JsonArray(sources))
+            if (selected.isEmpty()) {
+                put("outcome", "no_engines")
+                put("notice", "No selected compatible search engines are available.")
+            }
+            put(
+                "merge",
+                buildJsonObject {
+                    put("policyVersion", policy.version)
+                    put("candidateCount", merged.candidateCount)
+                    put("urlDuplicates", merged.urlDuplicates)
+                    put("contentDuplicates", merged.contentDuplicates)
+                    put("shadowContentDuplicates", merged.shadowContentDuplicates)
+                    put("contentMode", policy.contentMode.name.lowercase())
+                    put("degradedContentChecking", merged.degradedContentChecking)
+                    put("returnedCount", sources.size)
+                    put("retainedCount", merged.retainedSources.size)
+                    put("deliveryLimited", sources.size < merged.retainedSources.size)
+                    put("partial", allAttempts.any { it.result.isError || it.outcome in setOf("partial_success", "unstructured") || evidenceHasTruncation(resultPayload(it.result)) || it.budgetSpent })
+                    put("searchDurationMs", searchDuration)
+                    put("crawlDurationMs", crawlDuration)
+                }
+            )
+            crawl?.let { put("pages", it) }
+        }
+        val sources = if (focused) AuthoritativeSearchEvidence.prioritize(query, merged.retainedSources).take(target) else merged.sources
+        val aggregated = aggregateSearchResult(callId, sources, ::envelope, merged, initial, allAttempts, refusedByteObservations)
+        val partialOwner = currentCoroutineContext()[SettledSearchReadEvidence]
+        if (partialOwner != null &&
+            operationEffect == ToolOperationEffect.READ_ONLY &&
+            SearchFailureRecovery.requiresReconciliation(aggregated) &&
+            allAttempts.none { SearchFailureRecovery.settledReadEvidenceVeto(it.result) } &&
+            !aggregated.outputBudgetExhausted &&
+            !aggregated.toolCallBudgetExhausted &&
+            !aggregated.combinedWorkBudgetExhausted
+        ) {
+            val settledBuckets = initial.mapIndexed { index, response ->
+                if (response.needsReconciliation) emptyList() else candidates(index, response)
+            }
+            val context = currentCoroutineContext()
+            val settled = SearchResultMerger.merge(settledBuckets, maxResults, target, policy) { context.ensureActive() }.sources
+            val delivered = sources.filter { it in settled }
+            partialOwner.retain(aggregated, delivered) {
+                // This check consumes the original acquisition deadline; it grants
+                // neither a new dispatch nor a reset of calls, bytes or spend.
+                withTimeoutOrNull(remainingMillis()) {
+                    configurationRevision() == revision &&
+                        selected.all { engine ->
+                            engine.canReuseResult?.invoke() ?: (engine.connectionUid == null && engine.operationEffect == ToolOperationEffect.READ_ONLY)
+                        }
+                } == true
+            }
+        }
+        aggregated
+    }
+
+    private fun buildEngineStatuses(
+        initial: List<Response>,
+        previousEngines: Map<Int, Response>,
+        recoveredAttempts: Map<Int, Response>,
+        refillResponses: Map<Int, Response>,
+        buckets: List<List<SearchCandidate>>,
+        merged: SearchMergeResult,
+        fetchCount: Int,
+        recencyDays: Int?,
+        engineDurations: Map<String, Long>,
+        engineQueueWaits: Map<String, Long>
+    ): List<JsonObject> {
+        return initial.mapIndexedNotNull { index, response ->
             if (response.outcome == "policy_skipped") return@mapIndexedNotNull null
             buildJsonObject {
                 put("engine", selected[index].connectionName ?: "Built-in search")
@@ -878,53 +971,17 @@ class MultiEngineSearchTool(
                 put("toolCallBudgetExhausted", response.result.toolCallBudgetExhausted)
             }
         }
-        val crawlStarted = nanoTime()
-        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages)
-        val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty() && optionalWorkAvailable()) {
-            try {
-                withTimeoutOrNull(minOf(30_000L, callerDeadline?.optionalMillis() ?: Long.MAX_VALUE)) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
-            } catch (_: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                crawlUnavailable("Page enrichment timed out; search results were preserved.")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                crawlUnavailable("Page enrichment failed; search results were preserved.")
-            }
-        } else {
-            null
-        }
-        val crawlDuration = if (crawl == null) 0L else ((nanoTime() - crawlStarted) / 1_000_000L).coerceAtLeast(0)
-        fun envelope(sources: List<JsonObject>) = buildJsonObject {
-            put("query", query)
-            put("schemaVersion", 2)
-            put("engines", JsonArray(statuses))
-            put("results", JsonArray(sources))
-            if (selected.isEmpty()) {
-                put("outcome", "no_engines")
-                put("notice", "No selected compatible search engines are available.")
-            }
-            put(
-                "merge",
-                buildJsonObject {
-                    put("policyVersion", policy.version)
-                    put("candidateCount", merged.candidateCount)
-                    put("urlDuplicates", merged.urlDuplicates)
-                    put("contentDuplicates", merged.contentDuplicates)
-                    put("shadowContentDuplicates", merged.shadowContentDuplicates)
-                    put("contentMode", policy.contentMode.name.lowercase())
-                    put("degradedContentChecking", merged.degradedContentChecking)
-                    put("returnedCount", sources.size)
-                    put("retainedCount", merged.retainedSources.size)
-                    put("deliveryLimited", sources.size < merged.retainedSources.size)
-                    put("partial", allAttempts.any { it.result.isError || it.outcome in setOf("partial_success", "unstructured") || evidenceHasTruncation(resultPayload(it.result)) || it.budgetSpent })
-                    put("searchDurationMs", searchDuration)
-                    put("crawlDurationMs", crawlDuration)
-                }
-            )
-            crawl?.let { put("pages", it) }
-        }
-        val sources = if (focused) AuthoritativeSearchEvidence.prioritize(query, merged.retainedSources).take(target) else merged.sources
+    }
+
+    private fun aggregateSearchResult(
+        callId: String,
+        sources: List<JsonObject>,
+        envelope: (List<JsonObject>) -> JsonObject,
+        merged: SearchMergeResult,
+        initial: List<Response>,
+        allAttempts: List<Response>,
+        refusedByteObservations: Map<String, Int>
+    ): AgentToolResult {
         val content = ToolResultContent.Json(envelope(sources))
         val retained = ToolResultContent.Json(envelope(merged.retainedSources))
         val observed = initial.filterNot { it.outcome == "policy_skipped" }
@@ -952,7 +1009,7 @@ class MultiEngineSearchTool(
         } else {
             null
         }
-        val aggregated = AgentToolResult(
+        return AgentToolResult(
             callId, content,
             isError = failed,
             errorCode = errorCode,
@@ -1007,33 +1064,6 @@ class MultiEngineSearchTool(
             toolResultBudgetLimitBytes = allAttempts.mapNotNull { it.result.toolResultBudgetLimitBytes }.maxOrNull(),
             assistMetadata = allAttempts.flatMap { it.result.assistMetadata }.distinct()
         )
-        val partialOwner = currentCoroutineContext()[SettledSearchReadEvidence]
-        if (partialOwner != null &&
-            operationEffect == ToolOperationEffect.READ_ONLY &&
-            SearchFailureRecovery.requiresReconciliation(aggregated) &&
-            allAttempts.none { SearchFailureRecovery.settledReadEvidenceVeto(it.result) } &&
-            !aggregated.outputBudgetExhausted &&
-            !aggregated.toolCallBudgetExhausted &&
-            !aggregated.combinedWorkBudgetExhausted
-        ) {
-            val settledBuckets = initial.mapIndexed { index, response ->
-                if (response.needsReconciliation) emptyList() else candidates(index, response)
-            }
-            val context = currentCoroutineContext()
-            val settled = SearchResultMerger.merge(settledBuckets, maxResults, target, policy) { context.ensureActive() }.sources
-            val delivered = sources.filter { it in settled }
-            partialOwner.retain(aggregated, delivered) {
-                // This check consumes the original acquisition deadline; it grants
-                // neither a new dispatch nor a reset of calls, bytes or spend.
-                withTimeoutOrNull(remainingMillis()) {
-                    configurationRevision() == revision &&
-                        selected.all { engine ->
-                            engine.canReuseResult?.invoke() ?: (engine.connectionUid == null && engine.operationEffect == ToolOperationEffect.READ_ONLY)
-                        }
-                } == true
-            }
-        }
-        aggregated
     }
 
     private fun crawlUnavailable(message: String) = buildJsonObject {

@@ -788,6 +788,7 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "docs/diagnostics/diagnostic-bundle-338d74cb.md",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevision.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevisionTest.kt",

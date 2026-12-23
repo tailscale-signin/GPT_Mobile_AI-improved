@@ -77,10 +77,17 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     private var previousNanos: Long? = null
     private var evidenceReadyNanos: Long? = null
     private var visible = false
+    private val createdNanos = System.nanoTime()
+    private var preparationNanos = createdNanos
 
     @Synchronized
     fun mark(runId: String, stage: String) {
         val now = System.nanoTime()
+        // Covers the wait before evidence exists, which SEARCH_TO_ANSWER cannot see.
+        if (!visible) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "ANSWER_PREPARATION · run=$runId · stage=$stage · stageMs=${(now - preparationNanos) / 1_000_000} · elapsedMs=${(now - createdNanos) / 1_000_000}")
+            preparationNanos = now
+        }
         if (stage == "evidence_ready") evidenceReadyNanos = now
         val start = evidenceReadyNanos ?: return
         if (visible) return
@@ -971,7 +978,9 @@ internal object AppAssistedSearch {
         }
         // The acquisition owner receives an authorized/budget-bound reader separately.
         // Provider schema deferral and aggregate crawler ownership cannot remove it.
+        state?.mark(runId, "search_results_ready")
         val outcome = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit, remainingCalls)
+        state?.mark(runId, "page_reads_finished")
         if (outcome.unresolved != null) {
             reconciliation = outcome.unresolved
             reportReconciliation(outcome.sources, outcome.attempts, outcome.leadShown)

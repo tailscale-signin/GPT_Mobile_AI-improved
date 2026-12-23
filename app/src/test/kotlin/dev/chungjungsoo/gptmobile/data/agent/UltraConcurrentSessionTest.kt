@@ -89,6 +89,34 @@ class UltraConcurrentSessionTest {
         assertFalse(brief.contains("CHALLENGE"))
     }
 
+    @Test fun finishedAdvisorDoesNotWaitOutASlowSibling() = runTest {
+        val outcomes = mutableMapOf<UltraAdvisoryTeam.Role, String>()
+        var startedAt = -1L
+        val wrapped = UltraConcurrentSession(
+            session { error("The finished advisor should supply a brief") },
+            "question",
+            { role, _ ->
+                session {
+                    kotlinx.coroutines.delay(if (role == UltraAdvisoryTeam.Role.APPROACH) 500L else 5_500L)
+                    emit(ProviderEvent.TextDelta("brief"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            {
+                session {
+                    startedAt = testScheduler.currentTime
+                    emit(ProviderEvent.TextDelta("answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            report = { role, outcome, _, _, _ -> outcomes[role] = outcome }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).collect {}
+        assertEquals(500L + UltraConcurrentSession.siblingGraceMillis("question".length), startedAt)
+        assertEquals("completed", outcomes[UltraAdvisoryTeam.Role.APPROACH])
+        assertEquals("cancelled", outcomes[UltraAdvisoryTeam.Role.CHALLENGE])
+    }
+
     @Test fun missingTerminalFailsAndSlowAdvisorsDoNotBlock() = runTest {
         val wrapped = UltraConcurrentSession(
             session { emit(ProviderEvent.TextDelta("retained")) },

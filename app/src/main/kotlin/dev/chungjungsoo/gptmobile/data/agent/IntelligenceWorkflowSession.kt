@@ -73,7 +73,8 @@ internal class IntelligenceWorkflowSession(
     private val observe: suspend (IntelligenceWorkflowReceipt) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val evidenceGaps: () -> List<String> = { emptyList() },
-    private val recoverEvidence: suspend () -> Boolean = { false }
+    private val recoverEvidence: suspend () -> Boolean = { false },
+    private val revision: ReviewedAnswerRevision? = null
 ) : AgentProviderSession by delegate {
     private val mutex = Mutex()
     private val stages = mutableListOf<JsonObject>()
@@ -167,10 +168,20 @@ internal class IntelligenceWorkflowSession(
                 }
                 observe(receipt())
             }
-            // Free-form research can stream before the optional check.
-            // Structured outputs remain atomic.
-            // Reviewed text is mutable until the last accepted patch. Acquisition
-            // publishes corroborated leads as transient notices independently.
+            // Supported free-form research is shown while the optional check runs, but
+            // only when the publication owner can replace that draft with a correction.
+            // Structured outputs, unsupported drafts and later tool rounds remain atomic.
+            revision?.clear()
+            val streamDraft = revision != null &&
+                policy.reviewPasses > 0 &&
+                policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
+                exchanges.isEmpty() &&
+                finalOutputContract.kind == "FREE_FORM" &&
+                !scalarCodeOnly &&
+                !numericOnly &&
+                !graphRequired &&
+                evidence().isNotBlank() &&
+                evidenceGaps().isEmpty()
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
@@ -186,9 +197,11 @@ internal class IntelligenceWorkflowSession(
             var primaryUsageInvocationId: String? = null
             var primaryUsageConflict = false
             suspend fun flush() {
-                chunks.forEach {
-                    if (it.text.isNotBlank()) markAnswer()
-                    emit(it)
+                if (!streamDraft) {
+                    chunks.forEach {
+                        if (it.text.isNotBlank()) markAnswer()
+                        emit(it)
+                    }
                 }
                 chunks.clear()
             }
@@ -228,6 +241,10 @@ internal class IntelligenceWorkflowSession(
                         } else {
                             chunks += event
                             characters += event.text.length
+                            if (streamDraft) {
+                                if (event.text.isNotBlank()) markAnswer()
+                                emit(event)
+                            }
                         }
                     }
                     is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
@@ -281,7 +298,9 @@ internal class IntelligenceWorkflowSession(
                 return@withLock
             }
             var candidate = chunks.joinToString("") { it.text }
+            val draft = candidate
             var candidateLineage = chunks.first().lineage
+            if (streamDraft) emit(ProviderEvent.Notice("Checking this answer against its sources", false))
             var reportedGaps = evidenceGaps()
             var includedGaps = reportedGaps.take(12)
             var retainedGaps = includedGaps.map { it.take(400) }
@@ -518,13 +537,17 @@ internal class IntelligenceWorkflowSession(
                 reasons.remove("ANSWER_CORRECTION_REQUESTED")
                 // A model verdict cannot erase native or retained source-acquisition gaps.
             }
-            if (candidate.isNotBlank()) markAnswer()
+            if (!streamDraft && candidate.isNotBlank()) markAnswer()
             persistStatus()
             observe(receipt())
             if (retainedGaps.isNotEmpty() || reviewStatus in setOf("NOT_COMPLETED", "REVISE", "INSUFFICIENT_EVIDENCE", "CORRECTED_NOT_RECHECKED", "CORRECTION_REJECTED")) {
                 emit(ProviderEvent.Notice(if (reviewStatus == "CORRECTED_NOT_RECHECKED") "The answer was corrected from a model check; the correction has not been independently verified." else "The answer check did not establish complete support; remaining limitations are retained.", true))
             }
-            emit(ProviderEvent.TextDelta(candidate, candidateLineage))
+            if (!streamDraft) {
+                emit(ProviderEvent.TextDelta(candidate, candidateLineage))
+            } else if (candidate != draft) {
+                requireNotNull(revision).offer(draft, candidate, candidateLineage)
+            }
             emit(ProviderEvent.Completed)
         }
     }

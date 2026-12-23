@@ -3536,6 +3536,7 @@ class ChatRepositoryImpl(
                             } else {
                                 null
                             }
+                            kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.mark(runId, "search_setup_ready")
                             val evidence = AppAssistedSearch.prepare(
                                 effectiveUserMessages,
                                 aggregatedTools,
@@ -8810,6 +8811,14 @@ class ChatRepositoryImpl(
             )
             if (omitted.isNotEmpty()) helperTurns = candidates.filterIndexed { index, _ -> index !in omitted }
         }
+        // A supported draft can stream before its check only where a correction
+        // can replace it. GitHub publication and combined writers own their drafts.
+        val reviewedRevision = dev.chungjungsoo.gptmobile.data.agent.ReviewedAnswerRevision().takeIf {
+            chatToolConfig?.github == null &&
+                chatToolConfig?.combined == null &&
+                chatToolConfig?.research?.researchToggle != true &&
+                dev.chungjungsoo.gptmobile.data.agent.ReviewedAnswerRevision.eligible(acceptanceRequest, chatToolConfig?.voiceResponsePolicy != null)
+        }
         suspend fun prepareIntelligence(primary: AgentProviderSession): AgentProviderSession = dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnExecution.prepare(
             ultraFactory?.invoke(primary) ?: primary, acceptanceRequest, chatToolConfig?.intelligenceEffort, intelligenceOwner,
             "$turnKey:${platform.uid}", "${platform.uid}:${platform.compatibleType}:${platform.apiUrl}:${platform.model}:${platform.openRouterRouting.orEmpty()}",
@@ -8902,7 +8911,7 @@ class ChatRepositoryImpl(
             observePolicy = { policy ->
                 helperEvidenceCharacterLimit = policy.evidenceCharacterLimit
                 focusReviewHistory(policy)
-                AppLogRecorder.recordEvent("Intelligence", "ACCEPTED_WORK_POLICY", mapOf("runId" to runId, "policy" to policy.receipt().toString()))
+                AppLogRecorder.recordEvent("Intelligence", "ACCEPTED_WORK_POLICY", mapOf("runId" to runId, "mode" to policy.effort.title, "policy" to policy.receipt().toString()))
                 if (ordinaryIntelligenceAccounting) send(ApiState.ProgressCheckpoint("${policy.effort.title} · tool allowance ${policy.effectiveToolCalls.takeUnless { it == Int.MAX_VALUE } ?: "unlimited"}${executionResultByteLimit?.takeUnless { it == Int.MAX_VALUE }?.let { " · tool-result allowance $it bytes" }.orEmpty()} · ${if (policy.planningEnabled) "planning enabled" else "direct response"} · up to ${policy.reviewPasses} answer checks"))
             },
             observeWork = { receipt ->
@@ -8926,7 +8935,8 @@ class ChatRepositoryImpl(
                     }
             },
             recoverEvidence = { searchContext?.recoverEvidence?.invoke() == true },
-            parallelUltra = ultraFactory != null
+            parallelUltra = ultraFactory != null,
+            revision = reviewedRevision
         )
         suspend fun deliverPreparedPrimaryAnswer() {
             // Defer the factory until the runner supplies its allowance.
@@ -9113,6 +9123,7 @@ class ChatRepositoryImpl(
                         finalOutputContract = checkpoint?.acceptedFinalOutput() ?: dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(latestUser?.content.orEmpty()),
                         bufferInitialDraft = bufferIntelligenceAnswer && (chatToolConfig?.github != null || !dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(acceptanceRequest)),
                         save = { draft, satisfied -> checkpoint?.save(draft, 0, resolvedOutputCap, if (satisfied) "COMPLETED" else "PARTIAL") },
+                        reviewedRevision = reviewedRevision,
                         observeStructured = { receipt ->
                             dispatchAuthority.validate()
                             check(validateSavedEvidence())

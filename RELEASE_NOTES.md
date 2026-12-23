@@ -1,5 +1,9 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 23 · Faster first answers
+
+Research answers with source support now appear while the optional check runs. If the check finds a mistake, the answer is replaced in place and marked as corrected. Answers without enough evidence, health decisions, fixed formats and spoken replies still wait for the check. Ultra no longer waits out a slow advisor once another has finished. Timing on a live provider and a physical device remains pending.
+
 ## December 22 · GitHub verification
 
 GitHub audits now follow the open PR revision and show when merge rules have been retrieved. The Gateway splits large workflow histories into date ranges and retries interrupted pages. A merge needs independent confirmation from the pull request and target branch.

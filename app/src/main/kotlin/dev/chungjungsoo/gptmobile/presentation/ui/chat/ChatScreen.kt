@@ -168,6 +168,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.UiOperationContext
 import dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueueBlockerKind
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState
@@ -229,29 +230,31 @@ fun ChatScreen(
         LocalConversationSearchTarget provides chatViewModel.searchTarget,
         LocalChartQuestion provides chartDraft
     ) {
-        ConversationViewport { viewportWidth, viewportHeight ->
-            ChatScreenContent(
-                chatViewModel = chatViewModel,
-                onBackAction = onBackAction,
-                onNavigateToLocalModels = onNavigateToLocalModels,
-                onReviewEvidenceAccess = onReviewEvidenceAccess,
-                onProfileSettings = onProfileSettings,
-                onOpenConversation = onOpenConversation,
-                onInspectContext = onInspectContext,
-                showTopBar = showTopBar,
-                embeddedHeaderHeight = embeddedHeaderHeight,
-                embeddedHeaderExpansion = embeddedHeaderExpansion,
-                allowResearchPanels = allowResearchPanels,
-                exportRequestedForChatId = exportRequestedForChatId,
-                onExportHandled = onExportHandled,
-                bottomInteractionContent = bottomInteractionContent,
-                onManageProfiles = onManageProfiles,
-                onNewChat = onNewChat,
-                onNewPrivateChat = onNewPrivateChat,
-                onNewResearch = onNewResearch,
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight
-            )
+        PreviewTimelineHost(chatViewModel) {
+            ConversationViewport { viewportWidth, viewportHeight ->
+                ChatScreenContent(
+                    chatViewModel = chatViewModel,
+                    onBackAction = onBackAction,
+                    onNavigateToLocalModels = onNavigateToLocalModels,
+                    onReviewEvidenceAccess = onReviewEvidenceAccess,
+                    onProfileSettings = onProfileSettings,
+                    onOpenConversation = onOpenConversation,
+                    onInspectContext = onInspectContext,
+                    showTopBar = showTopBar,
+                    embeddedHeaderHeight = embeddedHeaderHeight,
+                    embeddedHeaderExpansion = embeddedHeaderExpansion,
+                    allowResearchPanels = allowResearchPanels,
+                    exportRequestedForChatId = exportRequestedForChatId,
+                    onExportHandled = onExportHandled,
+                    bottomInteractionContent = bottomInteractionContent,
+                    onManageProfiles = onManageProfiles,
+                    onNewChat = onNewChat,
+                    onNewPrivateChat = onNewPrivateChat,
+                    onNewResearch = onNewResearch,
+                    viewportWidth = viewportWidth,
+                    viewportHeight = viewportHeight
+                )
+            }
         }
     }
 }
@@ -3061,16 +3064,15 @@ internal fun ChatMessagePair(
                         )
                     }
                 }
-                if (waitingForProvider) {
+                val combinedPreviewVisible = isCombinedConversation && (combinedStatus == CombinedResponseStatus.GENERATING || combinedStatus == CombinedResponseStatus.PAUSED) && combinedProfiles.isNotEmpty()
+                val previewWait = if (waitingForProvider) {
                     val formatter = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
-                    val preview = when {
-                        agentRun?.status == AgentRunStatus.WAITING_MEMORY -> "Waiting for available memory"
-                        visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT -> "Waiting for the GitHub connection to recover"
-                        visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GATEWAY_CAPABILITY -> "Waiting for a Gateway capability check"
-                        visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER -> if (providerRetryAt != null) "Provider retry scheduled" else "Waiting for provider availability"
-                        else -> "Waiting to resume saved work"
-                    } + (providerRetryAt?.let { " · ${formatter.format(java.util.Date(it))}" } ?: "")
-                    GitHubActivityPreview(preview, latest = true, motion = rememberGitHubProgressMotion(active = true), animateEntry = false)
+                    PreviewTaskProjector.wait(agentRun?.status, visibleWait?.kind, providerRetryAt?.let { formatter.format(java.util.Date(it)) })
+                } else {
+                    null
+                }
+                if (previewWait != null && combinedPreviewVisible) {
+                    PreviewTaskRow(previewWait.text, previewWait.operation, live = true, clock = rememberPreviewClock(live = true, visible = true), identity = "combined-wait")
                 }
                 val featured = if (sourceProgress != null && !isResponseLoading) {
                     val origins = if (isSourceResponse) listOfNotNull(selectedSource) else synthesisMessage?.effectiveCombinedSources().orEmpty()
@@ -3082,7 +3084,8 @@ internal fun ChatMessagePair(
                     LocalStructureProgress provides sourceProgress,
                     LocalFeaturedSources provides featured,
                     LocalGitHubAssistantReferences provides receiptScopedGitHubReferences,
-                    LocalTaskWaitKind provides visibleWait?.kind
+                    LocalTaskWaitKind provides visibleWait?.kind,
+                    LocalPreviewWait provides previewWait
                 ) {
                     selectedAssistantMessage?.let { response ->
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageSpeaker(response, assistantContent)
@@ -3130,8 +3133,8 @@ internal fun ChatMessagePair(
                         isFavorite = selectedAssistantMessage?.isFavorite ?: false,
                         debugMode = debugMode,
                         showExecutionTrace = !isCombinedConversation,
+                        showActivityFeed = !combinedPreviewVisible,
                         githubTask = githubTask,
-                        conversationTask = message.content,
                         awaitingGitHubDelivery = awaitingGitHubDelivery,
                         recoveryPanelVisible = recoveryPanelVisible || generatedWait || waitingForProvider,
                         generatedStatus = generatedWait,

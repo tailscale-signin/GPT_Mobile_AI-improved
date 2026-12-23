@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,9 +50,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatPresence
-import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val LocalQuestionHeader = androidx.compose.runtime.compositionLocalOf<(@Composable () -> Unit)?> { null }
 
@@ -248,46 +244,6 @@ internal fun GitHubDecisionCard(decision: GitHubChatDecision, waiting: Boolean, 
                     enabled = choice != null || (decision.fixturePlan == null && validAnswer),
                     modifier = Modifier.testTag("github_decision_send")
                 ) { Text("Send") }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem>, task: String = "", events: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(), active: Boolean = true) {
-    // Search receipts contain JSON and URLs; parse them off the composition thread.
-    val search by produceState<GitHubSearchActivity?>(null, events) {
-        value = withContext(Dispatchers.Default) { gitHubSearchActivity(events) }
-    }
-    val projection = remember(timeline, task, search != null, active) { gitHubActivityProjection(timeline, task, searchActive = search != null, active = active) }
-    val lines = projection.lines
-    val sourcePositions = remember(timeline) { timeline.mapIndexed { index, item -> (item.progressSequence ?: item.content) to index }.toMap() }
-    fun identity(item: dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem): Any =
-        item.progressId ?: "summary:${sourcePositions[item.progressSequence ?: item.content] ?: item.content}"
-    val visibleLines = gitHubVisibleActivityLines(lines)
-    // Existing history is already visible. Only newly arriving entries animate.
-    val seenEntries = remember(task) { lines.mapTo(mutableSetOf()) { identity(it) to it.statusSummary } }
-    SideEffect { lines.forEach { seenEntries.add(identity(it) to it.statusSummary) } }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val latestPreview = visibleLines.lastIndex.takeIf { active && projection.hasActivePreview && visibleLines.lastOrNull()?.statusSummary == false } ?: -1
-        val motion = rememberGitHubProgressMotion(latestPreview >= 0)
-        Column(Modifier.fillMaxWidth().testTag("github_live_activity"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            visibleLines.forEachIndexed { index, item ->
-                val lineIdentity = identity(item)
-                androidx.compose.runtime.key(lineIdentity, item.statusSummary) {
-                    // Animate new arrivals once.
-                    val animateEntry = remember { (lineIdentity to item.statusSummary) !in seenEntries }
-                    if (item.statusSummary) {
-                        PublicActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)
-                    } else {
-                        val searchRow = search?.takeIf {
-                            item.progressId == "github-search-preview" ||
-                                index == latestPreview &&
-                                GitHubProgressPresentation.previewKind(item.content) == GitHubProgressPresentation.PreviewKind.WEB
-                        }
-                        GitHubActivityPreview(item.content, latest = index == latestPreview, motion = motion, search = searchRow, animateEntry = animateEntry, lineIdentity = lineIdentity)
-                    }
-                }
             }
         }
     }

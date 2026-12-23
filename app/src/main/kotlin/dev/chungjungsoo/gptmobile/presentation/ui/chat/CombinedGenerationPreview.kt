@@ -1,21 +1,24 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
-import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewPrivacy
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryEngine
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 
 internal fun combinedFailureHelp(category: String?, details: String?): String = when {
     category == "ENDPOINT_RETIRED" -> "This model is no longer available. Choose another model in the profile settings."
@@ -30,6 +33,7 @@ internal fun combinedFailureHelp(category: String?, details: String?): String = 
     else -> "This profile could not finish its reply. Other profiles can still contribute to the combined answer."
 }
 
+/** One row for each profile and one for the merge. Every row opens that profile's own steps. */
 @Composable
 internal fun CombinedGenerationPreview(
     profiles: List<CombinedResponseProfile>,
@@ -38,58 +42,77 @@ internal fun CombinedGenerationPreview(
     animate: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val motion = rememberGitHubProgressMotion(animate && profiles.any { it.status == CombinedResponseStatus.GENERATING })
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        profiles.forEach { profile ->
-            val message = profile.message
-            val runId = message?.effectiveRunId()
-            key(profile.uid, runId) {
-                val timeline = message?.effectiveTimeline().orEmpty()
-                val events = runId?.let(toolEventsByRun::get).orEmpty()
-                val active = profile.status == CombinedResponseStatus.GENERATING
-                val checkpoint = remember(timeline) { universalChatLatestSummary(timeline) }
-                val summary = remember(checkpoint, message?.content, profile.status) {
-                    if (profile.status == CombinedResponseStatus.FAILED) {
-                        null
-                    } else {
-                        checkpoint?.let(::publicCheckpointLine) ?: combinedPreviewExcerpt(
-                            ConversationSubject.withoutMetadata(message?.effectiveContent().orEmpty()),
-                            streaming = active
-                        ).takeIf { it.isNotBlank() }
-                    }
-                }
-                val activity = when (profile.status) {
-                    CombinedResponseStatus.GENERATING -> remember(events, timeline, summary) {
-                        generationActivityLabel(events, timeline).takeUnless { it == summary?.lineSequence()?.firstOrNull() } ?: "Working"
-                    }
-                    CombinedResponseStatus.PAUSED -> "Waiting"
-                    CombinedResponseStatus.COMPLETED -> "Reply ready"
-                    CombinedResponseStatus.FAILED -> "Couldn't respond"
-                }
-                val identity = "combined:${profile.uid}:$runId"
-                GitHubActivityPreview(
-                    raw = "${profile.name} · $activity",
-                    latest = active,
-                    motion = motion,
-                    animateEntry = animate,
-                    lineIdentity = "$identity:$activity"
+    val projectors = remember { mutableMapOf<String, PreviewTaskProjector>() }
+    val groups = remember(profiles, synthesizing, toolEventsByRun) {
+        profiles.map { profile ->
+            val runId = profile.message?.effectiveRunId().orEmpty()
+            val key = "combined:${profile.uid}:$runId"
+            val feed = projectors.getOrPut(key) { PreviewTaskProjector() }.project(
+                PreviewTaskInput(
+                    runId = runId.ifEmpty { key },
+                    timeline = profile.message?.effectiveTimeline().orEmpty(),
+                    toolEvents = toolEventsByRun[runId].orEmpty(),
+                    active = profile.status == CombinedResponseStatus.GENERATING,
+                    privateValues = profile.message?.effectivePrivacyProtectedValues().orEmpty()
                 )
-                if (summary != null) {
-                    PublicActivitySummary(
-                        text = remember(summary) { GitHubProgressPresentation.preview(summary) },
-                        animateEntry = animate && active,
-                        lineIdentity = "$identity:summary",
-                        sourceOwned = checkpoint != null && !checkpoint.modelAuthored
-                    )
-                }
-            }
-        }
-        if (synthesizing) {
-            Text(
-                "Combining replies",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
+            combinedPreviewGroup(key, profile.name, profile.status, feed, ConversationSubject.withoutMetadata(profile.message?.effectiveContent().orEmpty()))
+        } + listOfNotNull(combinedSynthesisGroup().takeIf { synthesizing })
     }
+    val events = remember(profiles, toolEventsByRun) { profiles.flatMap { profile -> profile.message?.effectiveRunId()?.let(toolEventsByRun::get).orEmpty() } }
+    PreviewTaskGroups(groups, events, animate, modifier)
 }
+
+/** Workers keep separate tasks, and each profile's row shows only that worker's newest step. */
+internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResponseStatus, feed: PreviewTaskFeed, reply: String): PreviewTaskGroup {
+    val activities = feed.groups.flatMap { it.activities }
+    val work = feed.groups.lastOrNull { group -> group.activities.any { it.toolName != null } }
+    val current = feed.groups.lastOrNull { it.live }
+    val activity = current?.headline?.takeUnless { current.activeOperation == PreviewOperation.FINAL_ANSWER } ?: "Writing the reply"
+    return PreviewTaskGroup(
+        id = id,
+        runId = feed.groups.firstOrNull()?.runId ?: id,
+        title = when (status) {
+            CombinedResponseStatus.FAILED -> "$name couldn't respond"
+            CombinedResponseStatus.PAUSED -> "$name is waiting"
+            else -> if (work == null) "Reply from $name" else "$name · ${work.title}"
+        },
+        activeText = "$name · $activity".takeIf { status == CombinedResponseStatus.GENERATING },
+        operation = work?.operation ?: PreviewOperation.MODEL_CONSULTATION,
+        activeOperation = current?.activeOperation,
+        state = when (status) {
+            CombinedResponseStatus.GENERATING -> PreviewTaskState.ACTIVE
+            CombinedResponseStatus.PAUSED -> PreviewTaskState.PAUSED
+            CombinedResponseStatus.COMPLETED -> PreviewTaskState.COMPLETED
+            CombinedResponseStatus.FAILED -> PreviewTaskState.FAILED
+        },
+        activities = activities,
+        summary = combinedReplySummary(id, reply).takeIf { status == CombinedResponseStatus.COMPLETED },
+        startedAt = activities.firstNotNullOfOrNull { it.startedAt },
+        live = status == CombinedResponseStatus.GENERATING
+    )
+}
+
+/** The opening of a finished reply, quoted from the visible text while the other profiles still work. */
+internal fun combinedReplySummary(groupId: String, reply: String): PreviewSummary? {
+    val opening = ArrayList<String>()
+    for (sentence in PreviewSummaryEngine.sentences(reply.take(3000)).dropLast(if (reply.length > 3000) 1 else 0)) {
+        if (opening.size == 3 || opening.sumOf { it.length } + sentence.length > 420) break
+        opening += sentence
+    }
+    if (opening.size < PreviewSummaryEngine.MINIMUM_SENTENCES) return null
+    val text = PreviewPrivacy.text(opening.joinToString(" "), emptyList()) ?: return null
+    return PreviewSummary("$groupId:summary", groupId, text, listOf(groupId), PreviewSummaryEngine.normalized(text))
+}
+
+private fun combinedSynthesisGroup() = PreviewTaskGroup(
+    id = "combined:synthesis",
+    runId = "combined:synthesis",
+    title = "Combined answer",
+    activeText = "Combining the replies",
+    operation = PreviewOperation.SYNTHESIZING,
+    activeOperation = PreviewOperation.SYNTHESIZING,
+    state = PreviewTaskState.ACTIVE,
+    activities = emptyList(),
+    live = true
+)

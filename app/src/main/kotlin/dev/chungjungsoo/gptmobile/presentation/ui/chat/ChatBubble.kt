@@ -119,6 +119,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import dev.chungjungsoo.gptmobile.presentation.theme.fastEffectsSpec
@@ -253,9 +255,9 @@ fun OpponentChatBubble(
     isFavorite: Boolean = false,
     debugMode: Boolean = false,
     showExecutionTrace: Boolean = true,
+    showActivityFeed: Boolean = true,
     responseIcon: (@Composable () -> Unit)? = null,
     githubTask: String? = null,
-    conversationTask: String? = null,
     githubChoicePreview: @Composable () -> Unit = {},
     hasGitHubChoices: Boolean = false,
     awaitingGitHubDelivery: Boolean = false,
@@ -536,21 +538,30 @@ fun OpponentChatBubble(
                             responseIcon = responseIcon ?: { GPTMobileIcon(loading = false) },
                             activityToggleTag = "chat_diagnostics_toggle",
                             beforeAnswer = {
-                                if (githubTask == null && (activityExpanded || timeline.any { publicCheckpointLine(it) != null } || taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current).showCollapsed)) {
+                                val previews = PreviewTaskInput(
+                                    runId = agentRun?.runId ?: contentIdentity.toString(),
+                                    timeline = timeline,
+                                    toolEvents = toolEvents,
+                                    runStatus = agentRun?.status,
+                                    active = isLoading,
+                                    answerVisible = !holdGitHubAnswer && displayedText.isNotBlank(),
+                                    answer = displayedText.takeIf { !isLoading },
+                                    wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
+                                    privateValues = privacyProtectedValues,
+                                    stepNotices = githubTask != null
+                                )
+                                if (!showActivityFeed) {
+                                    // Combined shows one task for each profile above this bubble.
+                                } else if (githubTask == null) {
                                     UniversalChatActivityFeed(
-                                        task = conversationTask,
-                                        timeline = timeline,
-                                        toolEvents = toolEvents,
-                                        active = isLoading,
+                                        input = previews,
                                         animate = debugSettings.responseAnimation,
                                         expanded = activityExpanded,
-                                        runStatus = agentRun?.status,
                                         hasError = isError,
                                         showOutcome = terminalFallback == null && !recoveryPanelVisible && !standaloneOutcome
                                     )
-                                }
-                                if (githubTask != null && (holdGitHubAnswer || timeline.any { publicCheckpointLine(it) != null })) {
-                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, active = isLoading)
+                                } else {
+                                    PreviewTaskFeedView(previews, debugSettings.responseAnimation)
                                 }
                                 githubChoicePreview()
                                 if (githubPresentation?.progressOnly == true) {

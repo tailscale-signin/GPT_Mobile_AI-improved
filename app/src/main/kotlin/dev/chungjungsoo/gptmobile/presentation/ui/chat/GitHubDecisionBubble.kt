@@ -33,6 +33,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision
 import dev.chungjungsoo.gptmobile.data.github.GitHubNativeDecisionReceipt
 import dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewPrivacy
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import kotlin.math.abs
 
@@ -155,18 +157,18 @@ internal fun GitHubPendingPrompt(content: @Composable () -> Unit) {
 @Composable
 internal fun GitHubChoicePreview(choices: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
     if (choices.isEmpty()) return
-    val motion = rememberGitHubProgressMotion(active = false)
+    val clock = rememberPreviewClock(live = false, visible = true)
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         choices.forEach { decision ->
             androidx.compose.runtime.key(decision.id) {
                 val answer = decision.answer
                 if (answer != null) {
-                    GitHubActivityPreview(
-                        raw = if (decision.cancelled) "Task stopped" else "Choice: $answer",
-                        latest = false,
-                        motion = motion,
-                        animateEntry = false,
-                        lineIdentity = "choice:${decision.id}"
+                    PreviewTaskRow(
+                        text = PreviewPrivacy.text(if (decision.cancelled) "Task stopped" else "Choice: $answer", emptyList()) ?: "Your choice",
+                        operation = PreviewOperation.USER_DECISION,
+                        live = false,
+                        clock = clock,
+                        identity = "choice:${decision.id}"
                     )
                     if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
                 }

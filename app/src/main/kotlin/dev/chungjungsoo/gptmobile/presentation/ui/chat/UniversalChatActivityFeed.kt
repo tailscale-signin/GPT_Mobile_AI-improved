@@ -11,12 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,66 +22,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
-import kotlinx.coroutines.delay
-
-/** Coalescing and rendering must agree on which public updates share a row. */
-internal fun universalActivityLineIdentity(line: String): String {
-    val text = line.trim()
-    // A multiline finding can start with a heartbeat or counter while its
-    // following observations still need their own row and expansion state.
-    if ('\n' !in text && '\r' !in text) {
-        GitHubProgressPresentation.liveKey(text)?.let { return "counter:$it" }
-        GitHubProgressPresentation.semanticActivityKey(text)?.let { return "story:$it" }
-    }
-    // Arbitrary findings can contain case-sensitive paths, branches or model
-    // names. Only known mechanical rows above may ignore their prose casing.
-    return "text:" + text.replace(Regex("\\s+"), " ").trimEnd('.', '…')
-}
-
-/** Deduplicate old counter ticks without discarding distinct public findings. */
-internal fun universalCoalescedActivityLines(lines: List<String>): List<String> {
-    val current = linkedMapOf<String, String>()
-    lines.forEach { line ->
-        val identity = universalActivityLineIdentity(line)
-        if (identity.startsWith("counter:")) {
-            // Move the latest measured count into its actual activation order.
-            current.remove(identity)
-            current[identity] = line
-        } else {
-            // Repeated prose is not new evidence; retain the original wording.
-            current.putIfAbsent(identity, line)
-        }
-    }
-    return current.values.toList()
-}
-
-/** A public, mode-independent view of saved activity. Never renders tool arguments,
- * private thoughts, delegated content or diagnostic payloads.
- */
-internal fun universalChatPublicCheckpoints(timeline: List<AssistantTimelineItem>): List<String> =
-    timeline.asSequence()
-        .mapNotNull(::publicCheckpointLine)
-        .toList()
-        .let(::universalCoalescedActivityLines)
-
-/** Keep the latest public finding visible when a later tool heartbeat arrives. */
-internal fun universalChatLatestSummary(timeline: List<AssistantTimelineItem>): AssistantTimelineItem? =
-    timeline.lastOrNull { item ->
-        val line = publicCheckpointLine(item)
-        line != null && universalActivityLineIdentity(line).startsWith("text:")
-    }
-
-/** A promoted finding keeps its own author; equivalent history must not repeat it. */
-internal fun universalChatActivityLines(checkpoints: List<String>, summaryText: String?, currentActivity: String? = null): List<String> {
-    val summaryIdentity = summaryText?.let(::universalActivityLineIdentity)
-    val summaryHeadline = summaryText?.lineSequence()?.firstOrNull()
-    return buildList {
-        addAll(checkpoints)
-        if (!currentActivity.isNullOrBlank() && currentActivity != summaryHeadline) {
-            add(currentActivity)
-        }
-    }.filter { universalActivityLineIdentity(it) != summaryIdentity }.let(::universalCoalescedActivityLines)
-}
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 
 internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
     val visible = item.type == AssistantTimelineItemType.NOTICE &&
@@ -111,84 +47,22 @@ internal fun publicCheckpointLine(item: AssistantTimelineItem): String? {
     return item.content.trim()
 }
 
-/** A request-specific opening without pretending a tool or source has been executed. */
-internal fun universalActivityOpening(task: String): String = when {
-    Regex("""(?i)\b(compare|versus|difference)\b""").containsMatchIn(task) -> "I'll organize the comparison around the differences that matter to your request."
-    Regex("""(?i)\b(design|draft|write|create)\b""").containsMatchIn(task) -> "I'll shape the requested work around your requirements."
-    Regex("""(?i)\b(find|search|research|investigate|analy[sz]e|examine)\b""").containsMatchIn(task) -> "I'll examine the available information and keep the findings together here."
-    else -> "I'll work through your request and keep useful updates here."
-}
-
-/** Reuses the GitHub line transitions for every chat without enabling GitHub's
- * completion gate, which would hold back normal streamed answer tokens.
- */
+/** Parent tasks for every ordinary chat, with the run's saved outcome above them when it needs attention. */
 @Composable
 internal fun UniversalChatActivityFeed(
-    task: String?,
-    timeline: List<AssistantTimelineItem>,
-    toolEvents: List<ToolEvent>,
-    active: Boolean,
+    input: PreviewTaskInput,
     animate: Boolean,
     expanded: Boolean,
-    runStatus: String? = null,
     hasError: Boolean = false,
     showOutcome: Boolean = true
 ) {
-    val checkpoints = remember(timeline) { universalChatPublicCheckpoints(timeline) }
-    val summary = remember(timeline) { universalChatLatestSummary(timeline) }
-    val summaryText = summary?.let(::publicCheckpointLine)
-    val presentation = taskProgressPresentation(runStatus, active, hasError, LocalTaskWaitKind.current)
-    val currentActivity = remember(toolEvents, timeline) {
-        generationActivityLabel(toolEvents, timeline).trim()
-    }
-    var showIntroduction by remember(task, active) { mutableStateOf(false) }
-    LaunchedEffect(task, active) {
-        if (active) {
-            delay(2000)
-            showIntroduction = true
-        } else {
-            showIntroduction = false
-        }
-    }
-    val hasToolActivity = toolEvents.isNotEmpty()
-    val opening = if (presentation.working && showIntroduction && checkpoints.isEmpty() && !task.isNullOrBlank()) universalActivityOpening(task) else null
-    val lines = remember(checkpoints, currentActivity, showIntroduction, presentation.working, hasToolActivity, summaryText, expanded) {
-        universalChatActivityLines(
-            checkpoints,
-            summaryText,
-            currentActivity.takeIf { presentation.working && (hasToolActivity || expanded || showIntroduction) }
-        )
-    }
+    val presentation = taskProgressPresentation(input.runStatus, input.active, hasError, LocalTaskWaitKind.current)
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.
-    val receiptSummary = remember(toolEvents) { observedToolReceiptSummary(toolEvents) }
-    if (!expanded && !presentation.showCollapsed && !presentation.working && checkpoints.isEmpty()) return
-    if (presentation.working && !showIntroduction && !hasToolActivity && checkpoints.isEmpty()) return
-    val visible = lines
-    val motion = rememberGitHubProgressMotion(presentation.working && animate)
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (showOutcome) TaskProgressHeading(presentation)
-        val currentSummary = summaryText ?: opening
-        if (currentSummary != null) {
-            PublicActivitySummary(
-                text = remember(currentSummary) { GitHubProgressPresentation.preview(currentSummary) },
-                animateEntry = animate && presentation.working,
-                lineIdentity = "universal-summary:" + universalActivityLineIdentity(currentSummary),
-                sourceOwned = summary?.modelAuthored != true
-            )
-        }
-        visible.forEachIndexed { index, line ->
-            val identity = "universal:" + universalActivityLineIdentity(line)
-            key(identity) {
-                GitHubActivityPreview(
-                    raw = line,
-                    latest = presentation.working && index == visible.lastIndex,
-                    motion = motion,
-                    animateEntry = animate,
-                    lineIdentity = identity
-                )
-            }
-        }
+    val receiptSummary = remember(input.toolEvents) { observedToolReceiptSummary(input.toolEvents) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (showOutcome && (expanded || presentation.showCollapsed)) TaskProgressHeading(presentation)
+        PreviewTaskFeedView(input, animate, Modifier.padding(vertical = 4.dp))
         if (expanded && receiptSummary != null) {
             ObservedToolReceiptChart(receiptSummary)
         }

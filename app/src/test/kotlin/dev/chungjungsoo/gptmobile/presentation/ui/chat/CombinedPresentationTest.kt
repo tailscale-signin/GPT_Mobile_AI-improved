@@ -60,26 +60,32 @@ class CombinedPresentationTest {
     }
 
     @Test
-    fun previewUsesVisibleFindingsAndUpdatesDuringStreaming() {
-        val text = "**First finding.** Second finding. Third finding."
-        assertEquals("First finding. Second finding.", combinedPreviewExcerpt(text))
-        assertEquals("Second finding. Third finding.", combinedPreviewExcerpt(text, streaming = true))
-        assertEquals("Read the report.", combinedPreviewExcerpt("Read the [report](https://example.com)."))
-        assertEquals("", combinedPreviewExcerpt("```kotlin\nsecret code\n```"))
-        assertTrue(combinedPreviewExcerpt("x".repeat(500)).length <= 240)
+    fun finishedRepliesOpenWithTheirOwnFirstSentences() {
+        fun opening(reply: String) = combinedReplySummary("combined:a", reply)?.text
+        assertEquals("First finding. Second finding. Third finding.", opening("**First finding.** Second finding. Third finding. Fourth finding."))
+        assertEquals("Read the report. It covers both cases.", opening("Read the [report](https://example.com). It covers both cases."))
+        assertEquals(null, opening("Only one sentence."))
+        assertEquals(null, opening("```kotlin\nsecret code\n```"))
+        assertTrue(requireNotNull(opening("The measured value stays within the limit. ".repeat(80))).length <= 420)
     }
 
     @Test
-    fun previewKeepsDistinctVisibleFindingsAndSkipsCode() {
-        val findings = combinedPreviewFindings(
-            listOf(
-                "a" to "The first source reports a major change.",
-                "b" to "The first source reports a major change. A later study found a different result.",
-                "c" to "```kotlin\nprivate code\n```"
-            )
+    fun everyProfileKeepsOneRowWithItsOwnNewestStep() {
+        val events = listOf(
+            dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event(1, "web_search"),
+            dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event(2, "read_url", status = "RUNNING")
         )
-        assertEquals(listOf("a", "b"), findings.map { it.profileUid })
-        assertEquals("A later study found a different result.", findings[1].text)
+        val feed = dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.project(dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.input(events, active = true))
+        val working = combinedPreviewGroup("combined:a", "Profile A", CombinedResponseStatus.GENERATING, feed, "")
+        assertEquals("Profile A · Reading a web page", working.headline)
+        assertEquals(2, working.activities.size)
+        assertTrue(working.live)
+        val failed = combinedPreviewGroup("combined:a", "Profile A", CombinedResponseStatus.FAILED, feed, "A partial reply. It stopped early.")
+        assertEquals("Profile A couldn't respond", failed.headline)
+        assertEquals(null, failed.summary)
+        val done = combinedPreviewGroup("combined:b", "Profile B", CombinedResponseStatus.COMPLETED, dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed.EMPTY, "The first answer. The second answer.")
+        assertEquals("Reply from Profile B", done.headline)
+        assertEquals("The first answer. The second answer.", done.summary?.text)
     }
 
     @Test

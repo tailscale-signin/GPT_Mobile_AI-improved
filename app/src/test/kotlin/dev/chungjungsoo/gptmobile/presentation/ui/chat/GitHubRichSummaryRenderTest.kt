@@ -13,8 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
-import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressSnapshot
 import dev.chungjungsoo.gptmobile.data.github.GitHubRichSummaryPresentation
 import org.junit.Rule
@@ -40,21 +38,12 @@ class GitHubRichSummaryRenderTest {
         )
     )
 
-    private fun timeline(text: String) = listOf(
-        AssistantTimelineItem(
-            type = AssistantTimelineItemType.NOTICE,
-            content = text,
-            progressCheckpoint = true,
-            statusSummary = true
-        )
-    )
-
     @Test fun structuredSummaryRendersMarkdownTableAndSourceCountChart() {
         val text = summary("Recorded checks: 12 successful, 4 skipped, 0 in progress, 1 failed (complete captured list).")
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.width(320.dp).testTag("github_summary_host")) {
-                    GitHubLiveProgressCard(timeline(text), active = false)
+                    PublicActivitySummary(text, animateEntry = false, lineIdentity = "summary", sourceOwned = true)
                 }
             }
         }
@@ -69,7 +58,7 @@ class GitHubRichSummaryRenderTest {
         val text = summary("Recorded checks: 12 successful, 4 skipped, 0 in progress, 1 failed (complete captured list).")
         compose.setContent {
             MaterialTheme {
-                GitHubLiveProgressCard(timeline(text).map { it.copy(modelAuthored = true) }, active = false)
+                PublicActivitySummary(text, animateEntry = false, lineIdentity = "summary", sourceOwned = false)
             }
         }
         compose.onNodeWithTag("github_activity_rich_summary").assertExists()
@@ -81,7 +70,7 @@ class GitHubRichSummaryRenderTest {
         val text = "**Reader.kt** retries before recording the response. I’ll check cancellation next."
         compose.setContent {
             MaterialTheme {
-                GitHubLiveProgressCard(timeline(text).map { it.copy(modelAuthored = true) }, active = false)
+                PublicActivitySummary(text, animateEntry = false, lineIdentity = "summary", sourceOwned = false)
             }
         }
         compose.waitForIdle()
@@ -113,7 +102,7 @@ class GitHubRichSummaryRenderTest {
 
     @Test fun sourceOnlySummaryDoesNotInventATableOrGraph() {
         val text = summary("The source read for Reader.kt returned a result for inspection.")
-        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline(text), active = false) } }
+        compose.setContent { MaterialTheme { PublicActivitySummary(text, animateEntry = false, lineIdentity = "summary", sourceOwned = true) } }
         compose.waitForIdle()
         compose.onNodeWithText("Reader.kt", substring = true).assertExists()
         compose.onNodeWithTag("github_activity_rich_summary").assertDoesNotExist()
@@ -122,7 +111,7 @@ class GitHubRichSummaryRenderTest {
     }
 
     @Test fun originalTextOnlySummaryStillUsesItsExistingLayout() {
-        compose.setContent { MaterialTheme { GitHubLiveProgressCard(timeline("A previously saved plain progress paragraph."), active = false) } }
+        compose.setContent { MaterialTheme { PublicActivitySummary("A previously saved plain progress paragraph.", animateEntry = false, lineIdentity = "summary", sourceOwned = true) } }
         compose.onNodeWithTag("github_activity_summary").assertExists()
         compose.onNodeWithTag("github_activity_rich_summary").assertDoesNotExist()
     }

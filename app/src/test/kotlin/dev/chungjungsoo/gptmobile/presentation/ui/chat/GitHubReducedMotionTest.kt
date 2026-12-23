@@ -1,8 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
@@ -11,21 +9,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,61 +33,6 @@ class GitHubReducedMotionTest {
     }
 
     @get:Rule val compose = createComposeRule(effectContext = durationScale)
-
-    @Test fun liveCountersAreFocusReadableWithoutRepeatedTalkBackAnnouncements() {
-        var activity by mutableStateOf("Checks: 1 / 5")
-        compose.setContent {
-            MaterialTheme {
-                val phase = rememberGitHubProgressMotion(false)
-                GitHubActivityPreview(activity, latest = true, motion = phase, animateEntry = false)
-            }
-        }
-        val counter = compose.onNodeWithTag("github_latest_preview").fetchSemanticsNode().config
-        assertNull(counter.getOrNull(SemanticsProperties.LiveRegion))
-        compose.runOnIdle { activity = "Reviewing changed source files" }
-        compose.waitForIdle()
-        val milestone = compose.onNodeWithTag("github_latest_preview").fetchSemanticsNode().config
-        assertEquals(LiveRegionMode.Polite, milestone.getOrNull(SemanticsProperties.LiveRegion))
-    }
-
-    @Test fun disabledAnimationsShowActivityImmediatelyAndEnablingMotionDoesNotReplayItsEntrance() {
-        compose.mainClock.autoAdvance = false
-        lateinit var opacity: State<Float>
-        lateinit var phase: State<Float>
-        var activity by mutableStateOf("Checking changed sources")
-        compose.setContent {
-            MaterialTheme {
-                Column(Modifier.width(320.dp)) {
-                    opacity = rememberGitHubActivityEntry()
-                    phase = rememberGitHubProgressMotion(true)
-                    GitHubActivityPreview(activity, latest = true, motion = phase)
-                }
-            }
-        }
-        compose.mainClock.advanceTimeBy(16)
-        val bounds = compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        compose.runOnIdle {
-            assertEquals(1f, opacity.value, 0f)
-            assertEquals(0.5f, phase.value, 0f)
-        }
-        compose.mainClock.advanceTimeBy(2400)
-        compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity)
-        assertEquals(bounds, compose.onNodeWithTag("github_latest_preview").fetchSemanticsNode().boundsInRoot)
-        compose.runOnIdle {
-            assertEquals(1f, opacity.value, 0f)
-            assertEquals(0.5f, phase.value, 0f)
-            activity = "Reviewing the saved results"
-        }
-        // Publish the snapshot write before advancing the paused clock at scale zero.
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeBy(16)
-        compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity).assertIsDisplayed()
-        compose.runOnIdle { durationScale.scaleFactor = 1f }
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle { assertEquals(1f, opacity.value, 0f) }
-        compose.onNodeWithTag("github_latest_preview").assertTextEquals(activity).assertIsDisplayed()
-    }
 
     @Test fun disabledSystemAnimationsKeepTheActiveProgressVisibleAndStationary() {
         compose.mainClock.autoAdvance = false

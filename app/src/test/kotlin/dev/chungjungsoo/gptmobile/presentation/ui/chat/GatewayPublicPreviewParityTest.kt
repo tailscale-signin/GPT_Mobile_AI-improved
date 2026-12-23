@@ -18,9 +18,11 @@ class GatewayPublicPreviewParityTest {
         val fixture = Json.parseToJsonElement(File(root, fixturePath).readText()).jsonObject
         val motion = fixture.getValue("motion").jsonObject
         fun expected(key: String) = motion.getValue(key).jsonPrimitive.int
-        assertEquals(expected("entry_ms"), GITHUB_ACTIVE_PREVIEW_ENTRY_FADE_MILLIS)
-        assertEquals(expected("refresh_ms"), GITHUB_ACTIVE_PREVIEW_REFRESH_FADE_MILLIS)
+        // The desktop window keeps its own row motion. The phone's task rows follow the Adaptive
+        // Preview Engine timings in PreviewTaskMotionTest; the pinned header still shares this pan.
         assertEquals(expected("active_accent_ms"), GITHUB_PROGRESS_PAN_MILLIS)
+        assertEquals(expected("entry_ms"), GITHUB_ACTIVITY_FADE_MILLIS)
+        assertEquals(expected("refresh_ms"), GITHUB_ACTIVITY_REFRESH_FADE_MILLIS)
         assertEquals(expected("change_interval_ms").toLong(), GitHubChatProgress.PREVIEW_INTERVAL_MS)
         assertEquals(expected("first_finding_ms").toLong(), GitHubChatProgress.summaryInterval(false))
         assertEquals(expected("later_finding_ms").toLong(), GitHubChatProgress.summaryInterval(true))

@@ -60,7 +60,7 @@
       },
       "overlaySha256": {
         "package.json": "b1023ad9f3387e73d2f1045b4059f99844ad975e7c32dd6f80b902d142d9fe83",
-        "package-lock.json": "60b1c385abc897d24967a2ffa35997004255dcedeba51e5455536f4792e13c59"
+        "package-lock.json": "c08d99577332ae7a74e91ee56df13ddbcdd8edd35cbbfa2ffa054437e16938fc"
       },
       "allowedModifiedSources": {},
       "textFiles": [

@@ -34,4 +34,22 @@ class OpenRouterModelRepositoryCacheTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test fun aCatalogFromYesterdaySuppliesOnlyItsContextWindowWhenTheRefreshIsUnavailable() = runBlocking {
+        val directory = Files.createTempDirectory("openrouter-expired-cache").toFile()
+        try {
+            val store = OpenRouterCatalogSnapshotStore(File(directory, "catalog.json"))
+            val alias = "~fixture/flash-latest"
+            val endpoint = "https://openrouter.ai/api/v1"
+            store.write(listOf(OpenRouterModelItem(alias, contextLength = 262_144, topProvider = OpenRouterTopProvider(maxCompletionTokens = 8192))), System.currentTimeMillis() - 24 * 3_600_000L)
+            OpenRouterCatalogLimits.remember(emptyList())
+            assertNull(OpenRouterModelRepository(store).prepareRequestLimits("OPENROUTER", endpoint, alias, null, allowRefresh = false))
+            assertEquals(262_144, OpenRouterCatalogLimits.lastKnownContext("OPENROUTER", endpoint, alias))
+            assertNull(OpenRouterCatalogLimits.lastKnownContext("OPENROUTER", "https://custom.example/api/v1", alias))
+            assertNull(OpenRouterCatalogLimits.lastKnownContext("OPENROUTER", endpoint, alias.removePrefix("~")))
+        } finally {
+            OpenRouterCatalogLimits.remember(emptyList())
+            directory.deleteRecursively()
+        }
+    }
 }

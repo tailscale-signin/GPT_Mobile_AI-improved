@@ -6541,7 +6541,7 @@ class ChatRepositoryImpl(
         } else {
             null
         }
-        val capacityDecision = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.primaryContextDecision(platform, budgetSettings, routeReadiness, chatToolConfig?.github != null)
+        val capacityDecision = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.primaryContextDecision(platform, budgetSettings, routeReadiness, chatToolConfig?.github != null || input.githubTask)
         val profileBudget = budgetSettings.copy(contextTokens = capacityDecision.tokens).let { budget ->
             if (input.githubTask) {
                 budget.copy(

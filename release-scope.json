@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Let GitHub tasks finish when a saved page contains masked credentials, avoid repeated tool-schema lookups in read-only audits, sample histories that cannot fit the call allowance, keep tool order stable between model rounds, and describe paused tasks accurately.",
     "Include PR revision selection, effective branch rules, merge confirmation, Gateway workflow pagination, Android module runner validation, search retry handling, friendly errors and Ultra workspace regressions.",
     "Include direct factual routing, current temperature evidence and ULTRA search recovery in the scoped source qualification.",
     "Build Pillow from an immutable, hash-verified upstream revision, pin the patched setuptools build tool, and include both build inputs in the verified Windows crawler bundle.",
@@ -669,6 +670,7 @@
     "Add an independently versioned Document Studio companion for local PDF and legacy Office extraction."
   ],
   "limitations": [
+    "Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Handset completion rate, latency and cached-token savings are not measured.",
     "Live verification of large workflow histories, merge readback and Windows Gateway restart remains pending.",
     "The December 20 interrupted-reply and tool ownership paths are scoped candidate changes only. Full integrated Android tests, current architecture replay, physical-device recovery and signed publication remain unqualified.",
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -787,6 +789,12 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "docs/architecture/intelligence-engine-22.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolWireOrder.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolWireOrderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/WithheldSavedPageRunnerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistEfficiencyTest.kt",
+    "docs/diagnostics/diagnostic-bundle-338d74cb.md",
     "docs/repairs/open-issue-review-2026-12-22.md",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/DirectFactRoute.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/CurrentTemperature.kt",

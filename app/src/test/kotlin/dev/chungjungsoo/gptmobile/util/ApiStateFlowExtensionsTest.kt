@@ -286,7 +286,7 @@ class ApiStateFlowExtensionsTest {
         assertEquals(3, summaries.mapNotNull { it.progressSequence }.distinct().size)
         assertEquals(3, summaries.mapNotNull { it.progressId }.distinct().size)
         assertTrue(summaries.all { it.outputLineage == OutputLineage(OutputOrigin.MODEL_TEXT, "primary") })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Track the issue", active = true).lines.filter { it.statusSummary })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     @Test fun identicalSummaryTextKeepsSeparateAuthorshipAndSuppressesOnlyUnchangedReplay() = runBlocking {
@@ -313,7 +313,7 @@ class ApiStateFlowExtensionsTest {
         val summaries = timeline.filter { it.statusSummary }
         assertEquals(listOf(open.text, closed.text, open.text), summaries.map { it.content })
         assertTrue(summaries.all { !it.modelAuthored && it.outputLineage == null })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Track the issue", active = true).lines.filter { it.statusSummary })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     @Test fun capturedSourcePublicationsKeepIdenticalTextAndInvocationThroughCollectorAndDisplay() = runBlocking {
@@ -361,7 +361,7 @@ class ApiStateFlowExtensionsTest {
         assertEquals(publications.map { it.publicationId }, summaries.map { it.progressId })
         assertEquals(2, summaries.mapNotNull { it.progressSequence }.distinct().size)
         assertTrue(summaries.all { it.outputLineage == OutputLineage(OutputOrigin.MODEL_TEXT, "same-invocation") })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Review cancellation", active = true).lines.filter { it.statusSummary && it.modelAuthored })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     @Test fun separateProgressControllersKeepDistinctPublicationsWithoutChangingTheirInput() = runBlocking {
@@ -390,7 +390,7 @@ class ApiStateFlowExtensionsTest {
         assertEquals(original, prose)
         assertEquals(listOf(1L, 2L), summaries.map { it.progressSequence })
         assertTrue(summaries.all { it.outputLineage == OutputLineage(OutputOrigin.MODEL_TEXT, "same-invocation") })
-        assertEquals(summaries, dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubActivityProjection(timeline, "Review cancellation", active = true).lines.filter { it.statusSummary })
+        assertEquals(summaries.map { it.content }, displayedFindings(timeline))
     }
 
     private fun observeCapturedProgressSource(progress: dev.chungjungsoo.gptmobile.data.github.GitHubChatProgress, id: String, commit: String) {
@@ -436,12 +436,20 @@ class ApiStateFlowExtensionsTest {
         assertTrue(!timeline.first { it.progressCheckpoint }.modelAuthored)
     }
 
-    @Test fun githubFinalAnswerReplacesEarlierProgressButKeepsToolReceipts() = runBlocking {
+    /** Findings in the order the saved run shows them, through the same engine as the chat. */
+    private fun displayedFindings(timeline: List<AssistantTimelineItem>): List<String?> =
+        dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector()
+            .project(dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput("run", timeline, emptyList(), active = true, stepNotices = true))
+            .groups.flatMap { it.activities }.filter { it.finding }.map { it.detail }
+
+    @Test fun githubFinalAnswerReplacesDraftsButKeepsFindingsAndToolReceipts() = runBlocking {
         var answer = ""
         var timeline = emptyList<AssistantTimelineItem>()
         val result = flowOf(
             ApiState.GitHubRoundStarted,
-            ApiState.ActivitySummary("Inspecting"),
+            ApiState.ActivitySummary("The reader drops the last page. The retry flag is ignored.", modelAuthored = true),
+            ApiState.ActivitySummary("I have completed 5 repository operations. Reviewing the latest result and the next step."),
+            ApiState.ProgressCheckpoint("Locating the relevant repository evidence"),
             ApiState.Success("I found the source and will edit it."),
             ApiState.ToolCall(1),
             ApiState.ProgressCheckpoint("Source inspected"),
@@ -454,7 +462,11 @@ class ApiStateFlowExtensionsTest {
         })
         assertEquals(ApiStateFlowOutcome.Completed, result)
         assertEquals("Implemented and verified the change.", answer)
-        assertTrue(timeline.none { it.progressCheckpoint || it.statusSummary })
+        // The saved run can rebuild its finished task. The superseded draft and stage notices are gone.
+        assertEquals(
+            listOf("The reader drops the last page. The retry flag is ignored.", "Source inspected"),
+            timeline.filter { it.progressCheckpoint || it.statusSummary }.map { it.content }
+        )
         assertEquals(1, timeline.count { it.type == AssistantTimelineItemType.TOOL })
         assertEquals(answer, timeline.filter { it.type == AssistantTimelineItemType.TEXT }.joinToString("") { it.content })
     }

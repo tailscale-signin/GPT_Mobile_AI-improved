@@ -1052,7 +1052,7 @@ internal class GitHubChatProgress(
             return GitHubPreviewEvent(name.githubOperationFamily(), action, sourceFocus(args), phase, operationSummary(name, args))
         }
 
-        private fun operationSummary(name: String, args: JsonObject?): String =
+        internal fun operationSummary(name: String, args: JsonObject?): String =
             operation(name, args).preview + sourceFocus(args).let { if (it.isBlank()) "" else " · $it" }
 
         private fun observation(name: String, failed: Boolean, shared: Boolean, args: JsonObject?): String {

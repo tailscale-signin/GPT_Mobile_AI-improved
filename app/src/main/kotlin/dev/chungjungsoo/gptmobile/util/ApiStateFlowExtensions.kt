@@ -328,6 +328,9 @@ private fun Flow<ApiState>.withPublicationTicks(intervalMillis: Long): Flow<Publ
     }
 }
 
+/** Enough for a long repository task without letting stage notices outgrow the answer. */
+private const val MAX_SETTLED_NOTICES = 240
+
 private class StreamingMessageBuffer(
     private val nanoTimeProvider: () -> Long,
     private val publishIntervalMillis: Long,
@@ -489,10 +492,27 @@ private class StreamingMessageBuffer(
     fun finishGitHubProgress() {
         if (!githubProgress) return
         flushTimelineText()
-        // Only the successful final answer supersedes intermediate chat rows.
-        // Tool receipts and the separate execution history remain intact.
-        timeline.removeAll { it.progressCheckpoint || it.statusSummary }
+        // The final answer replaces earlier drafts and stage notices. Published findings and step
+        // observations stay with the saved run: its finished tasks, their timelines and summaries
+        // are rebuilt from them after a restart.
+        timeline.removeAll { (it.progressCheckpoint || it.statusSummary) && !isSettledProgress(it) }
+        val retained = timeline.count { it.progressCheckpoint || it.statusSummary }
+        var excess = retained - MAX_SETTLED_NOTICES
+        if (excess > 0) {
+            timeline.removeAll { item ->
+                (excess > 0 && item.progressCheckpoint && !item.statusSummary).also { if (it) excess-- }
+            }
+        }
         timelineVersion++
+    }
+
+    private fun isSettledProgress(item: AssistantTimelineItem): Boolean {
+        // Text that a later round replaced was a draft answer, not a published finding.
+        if (item.modelAuthored && !item.statusSummary) return false
+        val presentation = dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
+        return !presentation.isTransientActivity(item.content) &&
+            !presentation.isGenericProgress(item.content) &&
+            !presentation.isPresentationChrome(item.content)
     }
 
     fun retireGitHubActivity() {

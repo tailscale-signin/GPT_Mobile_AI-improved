@@ -4,7 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
-    "Show supported research drafts while their optional check runs, replace corrected drafts in place, bound late ULTRA advisors and record preparation timing. Live-provider and device qualification remain pending.",
+    "Show supported research drafts while their optional check runs, replace corrected drafts in place, bound late ULTRA advisors, overlap one backup for slow Instant searches and record preparation timing. Live-provider and device qualification remain pending.",
     "Include PR revision selection, effective branch rules, merge confirmation, Gateway workflow pagination, Android module runner validation, search retry handling, friendly errors and Ultra workspace regressions.",
     "Include direct factual routing, current temperature evidence and ULTRA search recovery in the scoped source qualification.",
     "Build Pillow from an immutable, hash-verified upstream revision, pin the patched setuptools build tool, and include both build inputs in the verified Windows crawler bundle.",
@@ -788,6 +788,7 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevision.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevisionTest.kt",
     "docs/repairs/progressive-answer-delivery-2026-12-23.md",

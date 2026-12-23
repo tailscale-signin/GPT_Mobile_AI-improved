@@ -37,6 +37,9 @@ internal class AdaptiveWebSearch(
 
     val enginePermits = kotlinx.coroutines.sync.Semaphore(effort.budget.parallelism)
 
+    /** One overlapping backup for a slow Instant search; it still spends the search allowance. */
+    val backupPermits = kotlinx.coroutines.sync.Semaphore(1)
+
     @Volatile private var acceptedContext: Int? = null
 
     @Volatile private var acceptedOutput: Int? = null

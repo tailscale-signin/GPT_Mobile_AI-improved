@@ -18,8 +18,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -387,7 +389,7 @@ class MultiEngineSearchTool(
                 if (ready.effectiveCount > 0) admitted++
             }
         }
-        val permits = effort?.enginePermits ?: enginePermits
+        val enginePermitsForRun = effort?.enginePermits ?: enginePermits
         val started = nanoTime()
         val collectionReserve = if (effort?.instant == true) 200L else 0L
         val engineDurations = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -415,7 +417,7 @@ class MultiEngineSearchTool(
                 0
             )
         }
-        val attemptedFocused = mutableSetOf<Int>()
+        val attemptedFocused = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         suspend fun attempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false, onDispatch: () -> Unit = {}): Response {
             currentCoroutineContext().ensureActive()
             val id = attemptId(index, refill, recovery)
@@ -517,7 +519,7 @@ class MultiEngineSearchTool(
             }
             return Response(if (outcome == "malformed_response") result.copy(isError = true, errorCode = result.errorCode ?: "PARSE_FAILED") else result, outcome, ready.effectiveCount, result.callId == id && selected[index].operationEffect == ToolOperationEffect.READ_ONLY)
         }
-        suspend fun queuedAttempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false, onDispatch: () -> Unit = {}): Response {
+        suspend fun queuedAttempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false, permits: Semaphore = enginePermitsForRun, onDispatch: () -> Unit = {}): Response {
             val queuedAt = nanoTime()
             val id = attemptId(index, refill, recovery)
             var acquired = false
@@ -582,6 +584,22 @@ class MultiEngineSearchTool(
                 if (acquired) permits.release()
             }
         }
+
+        // Remember a provider that lost to its backup, so the next question starts
+        // with the faster one instead of paying for two searches again.
+        fun recordSlowProvider(index: Int, elapsed: Long) {
+            val now = clock.millis()
+            foregroundHealth.compute(healthKey(index)) { _, old ->
+                SearchRoutingPolicy.Performance(
+                    maxOf(elapsed, 2_000L),
+                    now,
+                    old?.pausedUntil ?: 0L,
+                    old?.reliability ?: 50,
+                    old?.quality ?: 0,
+                    old?.failures ?: 0
+                )
+            }
+        }
         val allowanceExhausted = effort != null && effort.usedSearches >= effort.dispatches
         fun skipped(index: Int) = if (allowanceExhausted) {
             failure("$callId:engine:$index", "effort_exhausted", "Selected intelligence search allowance reached.")
@@ -622,9 +640,63 @@ class MultiEngineSearchTool(
                         if (response.result.dispatched) dispatched++
                         evidence += accepted(response)
                     }
-                    // Instant uses one physical search at a time. A failed or empty
-                    // provider can be replaced within the original deadline.
-                    record(index, queuedAttempt(index, ready, false))
+                    // A failed or empty provider can be replaced within the original
+                    // deadline. Instant also overlaps one backup when the first is slow.
+                    val overlap = effort?.instant == true &&
+                        ready.effectiveCount > 0 &&
+                        !temperature &&
+                        !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.currency(query) &&
+                        selected[index].operationEffect == ToolOperationEffect.READ_ONLY
+                    if (!overlap) {
+                        record(index, queuedAttempt(index, ready, false))
+                    } else {
+                        fun settles(response: Response) = terminal(response) || accepted(response).isNotEmpty()
+                        val firstStarted = nanoTime()
+                        val first = async { queuedAttempt(index, ready, false) }
+                        val prompt = withTimeoutOrNull(SearchAttemptWindow.backupDelayMillis(recentPerformance(index)?.latencyMillis)) { first.await() }
+                        val backup = if (prompt != null || effort == null || effort.dispatches - effort.usedSearches < 1) {
+                            null
+                        } else {
+                            order.firstOrNull {
+                                it != index &&
+                                    it !in handled &&
+                                    blocked(it) == null &&
+                                    (emptyPausedUntil[emptyKey(it)] ?: 0L) <= clock.millis() &&
+                                    selected[it].operationEffect == ToolOperationEffect.READ_ONLY
+                            }
+                        }
+                        // Permission checks and the shared deadline still apply. A backup
+                        // that cannot run is left for the ordinary fallback below.
+                        val backupReady = backup?.let { prepareOptional(it, false) }?.takeIf { it.effectiveCount > 0 && !first.isCompleted }
+                        if (prompt != null || backup == null || backupReady == null || effort == null) {
+                            record(index, prompt ?: first.await())
+                        } else {
+                            val second = async { queuedAttempt(backup, backupReady, false, permits = effort.backupPermits) }
+                            val running = linkedMapOf(index to first, backup to second)
+                            while (running.isNotEmpty()) {
+                                val (member, response) = select<Pair<Int, Response>> {
+                                    running.forEach { (id, attempt) -> attempt.onAwait { id to it } }
+                                }
+                                running.remove(member)
+                                record(member, response)
+                                if (!settles(response)) continue
+                                for ((loser, attempt) in running) {
+                                    attempt.cancelAndJoin()
+                                    if (!attempt.isCancelled) {
+                                        record(loser, attempt.await())
+                                        continue
+                                    }
+                                    // The request may already be billed, so keep it counted as sent.
+                                    val id = attemptId(loser, false)
+                                    responses[loser] = failure(id, "superseded", "Another provider answered first; this search was stopped.", dispatched = true, effect = ToolOperationEffect.READ_ONLY, code = "SUPERSEDED")
+                                    handled += loser
+                                    dispatched++
+                                    if (loser == index) recordSlowProvider(index, ((nanoTime() - firstStarted) / 1_000_000L).coerceAtLeast(0))
+                                }
+                                running.clear()
+                            }
+                        }
+                    }
                     if (handled.any { terminal(responses[it]) } ||
                         effort?.instant == true &&
                         evidence.isNotEmpty() &&
@@ -842,7 +914,7 @@ class MultiEngineSearchTool(
                     put("returnedCount", sources.size)
                     put("retainedCount", merged.retainedSources.size)
                     put("deliveryLimited", sources.size < merged.retainedSources.size)
-                    put("partial", allAttempts.any { it.result.isError || it.outcome in setOf("partial_success", "unstructured") || evidenceHasTruncation(resultPayload(it.result)) || it.budgetSpent })
+                    put("partial", allAttempts.any { it.result.isError && it.outcome != "superseded" || it.outcome in setOf("partial_success", "unstructured") || evidenceHasTruncation(resultPayload(it.result)) || it.budgetSpent })
                     put("searchDurationMs", searchDuration)
                     put("crawlDurationMs", crawlDuration)
                 }

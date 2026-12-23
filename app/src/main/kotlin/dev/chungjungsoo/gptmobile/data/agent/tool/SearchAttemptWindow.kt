@@ -20,4 +20,8 @@ internal object SearchAttemptWindow {
         }
         return minOf(ceiling, available - reserve, preferred)
     }
+
+    /** How long Instant waits before asking a second provider. A normal reply never starts one. */
+    fun backupDelayMillis(observedLatency: Long?): Long =
+        observedLatency?.let { (it.coerceIn(0L, 10_000L) * 3 / 2).coerceIn(500L, 1_000L) } ?: 700L
 }

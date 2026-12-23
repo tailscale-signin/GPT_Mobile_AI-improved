@@ -2,7 +2,7 @@
 
 ## December 23 · Faster first answers
 
-Research answers with source support now appear while the optional check runs. If the check finds a mistake, the answer is replaced in place and marked as corrected. Answers without enough evidence, health decisions, fixed formats and spoken replies still wait for the check. Ultra no longer waits out a slow advisor once another has finished. Timing on a live provider and a physical device remains pending.
+Research answers with source support now appear while the optional check runs. If the check finds a mistake, the answer is replaced in place and marked as corrected. Answers without enough evidence, health decisions, fixed formats and spoken replies still wait for the check. Ultra no longer waits out a slow advisor once another has finished. Instant asks a second search provider when the first is slow, which can use an extra paid search. Timing on a live provider and a physical device remains pending.
 
 ## December 22 · GitHub verification
 

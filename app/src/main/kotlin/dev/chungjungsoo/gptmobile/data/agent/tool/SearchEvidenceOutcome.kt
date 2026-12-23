@@ -16,7 +16,7 @@ internal fun evidenceOutcome(legacy: String, hasSources: Boolean, partial: Boole
     legacy == "rate_limited" -> SearchEvidenceOutcome.RATE_LIMITED
     legacy == "challenge" -> SearchEvidenceOutcome.CHALLENGE
     legacy == "timeout" -> SearchEvidenceOutcome.TIMEOUT
-    legacy == "cancelled" -> SearchEvidenceOutcome.CANCELLED
+    legacy in setOf("cancelled", "superseded") -> SearchEvidenceOutcome.CANCELLED
     hasSources -> if (partial || legacy != "success") SearchEvidenceOutcome.PARTIAL else SearchEvidenceOutcome.SUCCESS
     legacy == "empty" -> SearchEvidenceOutcome.EMPTY_VALID
     legacy in setOf("malformed_response", "unstructured") -> SearchEvidenceOutcome.PARSE_FAILED

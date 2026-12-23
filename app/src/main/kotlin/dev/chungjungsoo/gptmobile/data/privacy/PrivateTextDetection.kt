@@ -23,8 +23,9 @@ internal class PrivateTextDetector(
     private val privatePlaces = linkedSetOf<String>()
     private val organizations = linkedSetOf<String>()
 
-    fun seed(inputs: Iterable<String>) {
-        val texts = inputs.toList()
+    fun seed(inputs: Iterable<String>) = seedText(inputs.map { PrivateStructuredText.of(it)?.text ?: it })
+
+    private fun seedText(texts: List<String>) {
         if (PrivacyCategory.IDENTITIES in categories) identities.seed(texts)
         texts.forEach { input ->
             if (PrivacyCategory.CONTACTS in categories) {
@@ -51,7 +52,21 @@ internal class PrivateTextDetector(
     }
 
     fun detect(input: String): List<PrivateTextDetection> {
-        seed(listOf(input))
+        val structured = PrivateStructuredText.of(input) ?: return detectText(input)
+        val decoded = detectText(structured.text).flatMap { found -> structured.original(found.range).map { found.copy(range = it) } }
+        // A saved private value can itself be a document. Its exact original characters stay protected as a whole.
+        return (decoded + customValues(input)).distinct()
+    }
+
+    private fun customValues(input: String): List<PrivateTextDetection> {
+        if (PrivacyCategory.CUSTOM !in categories) return emptyList()
+        return privateTerms.filter(String::isNotBlank).distinct().flatMap { value ->
+            Regex(Regex.escape(value), RegexOption.IGNORE_CASE).findAll(input).map { PrivateTextDetection(it.range, PrivacyCategory.CUSTOM, "CUSTOM") }
+        }
+    }
+
+    private fun detectText(input: String): List<PrivateTextDetection> {
+        seedText(listOf(input))
         return buildList {
             fun addMatches(category: PrivacyCategory, kind: String, pattern: Regex, group: Int = 0) {
                 if (category !in categories) return
@@ -64,11 +79,7 @@ internal class PrivateTextDetector(
                     addMatches(category, kind, Regex("(?<![\\p{L}\\p{N}_])" + Regex.escape(value) + "(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE))
                 }
             }
-            if (PrivacyCategory.CUSTOM in categories) {
-                privateTerms.filter(String::isNotBlank).distinct().forEach { value ->
-                    addMatches(PrivacyCategory.CUSTOM, "CUSTOM", Regex(Regex.escape(value), RegexOption.IGNORE_CASE))
-                }
-            }
+            addAll(customValues(input))
             addMatches(PrivacyCategory.SECRETS, "SECRET", privateKey)
             addMatches(PrivacyCategory.SECRETS, "SECRET", secret)
             addMatches(PrivacyCategory.CONTACTS, "CONTACT", email)

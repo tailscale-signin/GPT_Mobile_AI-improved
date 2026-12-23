@@ -12,6 +12,8 @@ import dev.chungjungsoo.gptmobile.data.context.ToolOmissionReason
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,5 +83,40 @@ class ProviderRouteCapacityTest {
         val unknown = ProviderRouteCapacity.primaryContextDecision(profile, TokenBudgetSettings(), null, githubMode = false)
         assertEquals(Int.MAX_VALUE, unknown.tokens)
         assertEquals(CapacityProvenance.UNKNOWN, unknown.provenance)
+    }
+
+    @Test fun gitHubWorkOnAnUnlistedHostedModelGetsAWindowItCanStartIn() {
+        for (type in listOf(ClientType.OPENROUTER, ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.GROQ, ClientType.NVIDIA, ClientType.CUSTOM)) {
+            val hosted = profile.copy(compatibleType = type, model = "fixture/unlisted-model")
+            val decision = ProviderRouteCapacity.primaryContextDecision(hosted, TokenBudgetSettings(), null, githubMode = true)
+            assertEquals(type.name, 32_768, decision.tokens)
+            assertEquals("An assumption is never reported as a measured limit", CapacityProvenance.CONSERVATIVE_POLICY, decision.provenance)
+            assertEquals(null, decision.catalogTokens)
+            val chosen = TokenBudgetSettings(contextTokens = 8192)
+            assertEquals("The user's own limit still wins", 8192, ProviderRouteCapacity.primaryContext(hosted, chosen, null, githubMode = true))
+            assertEquals(Int.MAX_VALUE, ProviderRouteCapacity.primaryContext(hosted, TokenBudgetSettings(), null, githubMode = false))
+        }
+        for (type in listOf(ClientType.LITERT_LM, ClientType.OLLAMA)) {
+            assertEquals(type.name, Int.MAX_VALUE, ProviderRouteCapacity.primaryContext(profile.copy(compatibleType = type), TokenBudgetSettings(), null, githubMode = true))
+        }
+    }
+
+    @Test fun anExpiredCatalogStillInformsPlanningWithoutBecomingALimit() {
+        val now = System.currentTimeMillis()
+        val hosted = profile.copy(compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1", model = "~fixture/flash-latest")
+        fun plan(context: Int, age: Long): ProviderRouteCapacity.PrimaryContextDecision {
+            OpenRouterCatalogLimits.remember(emptyList())
+            OpenRouterCatalogLimits.rememberContexts(listOf(OpenRouterModelItem(hosted.model, contextLength = context)), now - age, now)
+            return ProviderRouteCapacity.primaryContextDecision(hosted, TokenBudgetSettings(), null, githubMode = true)
+        }
+        try {
+            val day = 24 * 3_600_000L
+            assertEquals(65_536, plan(1_048_576, day).tokens)
+            assertEquals(CapacityProvenance.CONSERVATIVE_POLICY, plan(1_048_576, day).provenance)
+            assertEquals(16_384, plan(16_384, day).tokens)
+            assertEquals("After 30 days the record is no longer used", 32_768, plan(16_384, 31 * day).tokens)
+        } finally {
+            OpenRouterCatalogLimits.remember(emptyList())
+        }
     }
 }

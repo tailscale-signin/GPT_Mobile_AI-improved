@@ -20,7 +20,20 @@ import kotlinx.serialization.json.put
 internal object GitHubPrQualification {
     private const val PAGE_SIZE = 100
     private const val MAX_PAGES = 100
+    private const val MAX_ROWS = 100
+
+    // The whole snapshot travels beside the review decision. A larger one is clipped as a unit downstream,
+    // and the decision the caller asked for is then lost with it.
+    private const val DETAIL_BYTES = 32 * 1024
     private val sha = Regex("[a-fA-F0-9]{40}")
+    private val rowFields = setOf(
+        "id", "name", "context", "status", "conclusion", "state", "head_sha", "head_branch",
+        "event", "workflow_id", "path", "app", "creator", "html_url", "details_url", "target_url",
+        "created_at", "updated_at", "started_at", "completed_at", "submitted_at", "commit_id",
+        "user", "filename", "sha", "isResolved", "isOutdated"
+    )
+    private val ownerFields = setOf("id", "slug", "name", "login", "type")
+    private val settled = setOf("success", "skipped", "neutral", "approved")
 
     data class Feed(
         val state: String,
@@ -105,12 +118,33 @@ internal object GitHubPrQualification {
         return incomplete(MAX_PAGES + 1, "PAGE_LIMIT")
     }
 
+    /** Rows that still need attention keep their detail first; the original order is preserved. */
+    private fun visibleRows(rows: List<JsonObject>, budget: Int): List<JsonObject> {
+        val projected = rows.map(::modelRow)
+        var remaining = budget
+        val chosen = projected.indices.sortedBy { if (settled(projected[it])) 1 else 0 }.take(MAX_ROWS).takeWhile { index ->
+            remaining -= projected[index].toString().length
+            remaining >= 0
+        }
+        return chosen.sorted().map(projected::get)
+    }
+
+    private fun settled(row: JsonObject): Boolean =
+        listOf("conclusion", "state").firstNotNullOfOrNull { (row[it] as? JsonPrimitive)?.contentOrNull }?.lowercase() in settled
+
+    /** GitHub repeats the reporting app's full permission and event lists on every row. Its identity is enough. */
+    private fun modelRow(row: JsonObject): JsonObject = JsonObject(
+        row.filterKeys(rowFields::contains).filterNot { (key, value) -> key == "details_url" && value == row["html_url"] }
+            .mapValues { (_, value) -> if (value is JsonObject) JsonObject(value.filterKeys(ownerFields::contains)) else value }
+    )
+
     fun report(head: String, base: String, feeds: Map<String, Feed>, policy: JsonObject?, threads: Feed, health: GitHubPullRequestHealth? = null): JsonObject = buildJsonObject {
         put("head_sha", head)
         put("base_sha", base)
         put(
             "feeds",
             buildJsonObject {
+                val populated = (feeds.values + threads).count { it.rows.isNotEmpty() }
                 for ((name, feed) in feeds + ("review_threads" to threads)) {
                     put(
                         name,
@@ -121,25 +155,9 @@ internal object GitHubPrQualification {
                             feed.nextPage?.let { put("next_page", it) }
                             feed.reason?.let { put("reason", it) }
                             // Keep the full collection count while bounding model-facing detail.
-                            val limit = 100
-                            put("details_omitted", maxOf(0, feed.rows.size - limit))
-                            put(
-                                "rows",
-                                JsonArray(
-                                    feed.rows.take(limit).map { row ->
-                                        JsonObject(
-                                            row.filterKeys {
-                                                it in setOf(
-                                                    "id", "name", "context", "status", "conclusion", "state", "head_sha", "head_branch",
-                                                    "event", "workflow_id", "path", "app", "creator", "html_url", "details_url", "target_url",
-                                                    "created_at", "updated_at", "started_at", "completed_at", "submitted_at", "commit_id",
-                                                    "user", "filename", "sha", "isResolved", "isOutdated", "path"
-                                                )
-                                            }
-                                        )
-                                    }
-                                )
-                            )
+                            val visible = visibleRows(feed.rows, DETAIL_BYTES / maxOf(1, populated))
+                            put("details_omitted", feed.rows.size - visible.size)
+                            put("rows", JsonArray(visible))
                             if (name == "checks" || name == "statuses" || name == "workflows") {
                                 put(
                                     "outcomes",

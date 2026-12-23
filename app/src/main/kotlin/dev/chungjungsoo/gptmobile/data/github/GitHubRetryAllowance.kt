@@ -107,7 +107,9 @@ internal class GitHubRetryAllowance(
         OperationScope(this, key)
     }
 
-    private fun claim(key: String, target: String): Int = synchronized(lock) {
+    private data class Claim(val attempt: Int, val replay: Boolean)
+
+    private fun claim(key: String, target: String): Claim = synchronized(lock) {
         val state = read()
         val row = state.operations.getValue(key)
         val time = now()
@@ -124,7 +126,17 @@ internal class GitHubRetryAllowance(
             physicalAttempts = attempt
         )
         write(state.copy(operations = state.operations + (key to next)))
-        attempt
+        Claim(attempt, replay)
+    }
+
+    /** Settle a claim whose address lookup failed. An earlier unanswered send keeps its own debt. */
+    private fun neverSent(key: String, target: String, claim: Claim): Unit = synchronized(lock) {
+        val state = read()
+        val row = state.operations.getValue(key)
+        val digest = GitHubEvidenceBook.digest(target)
+        if (row.targetAttempts[digest] != claim.attempt || row.targets[digest] != true) return@synchronized
+        val settled = if (claim.replay) row.copy(retries = (row.retries - 1).coerceAtLeast(0)) else row.copy(targets = row.targets + (digest to false))
+        write(state.copy(operations = state.operations + (key to settled)))
     }
 
     private fun observed(key: String, target: String, status: Int, attempt: Int?): Unit = synchronized(lock) {
@@ -170,15 +182,21 @@ internal class GitHubRetryAllowance(
         companion object Key : CoroutineContext.Key<OperationScope>
         private val dispatchIntents = AtomicInteger()
         private val latestClaims = ConcurrentHashMap<String, Int>()
+        private val claims = ConcurrentHashMap<Int, Claim>()
         val rootOperationKey: String get() = operationKey
         val hasDispatchIntent: Boolean get() = dispatchIntents.get() > 0
         fun claim(target: String): Int {
-            val attempt = store.claim(operationKey, target)
+            val claim = store.claim(operationKey, target)
+            val attempt = claim.attempt
+            claims[attempt] = claim
             latestClaims.merge(GitHubEvidenceBook.digest(target), attempt, ::maxOf)
             dispatchIntents.incrementAndGet()
             return attempt
         }
         fun observed(target: String, status: Int, attempt: Int? = latestClaims[GitHubEvidenceBook.digest(target)]) = store.observed(operationKey, target, status, attempt)
+        fun neverSent(target: String, attempt: Int?) {
+            claims.remove(attempt ?: return)?.let { store.neverSent(operationKey, target, it) }
+        }
         fun retainCooldown(millis: Long) = store.retainCooldown(operationKey, millis, requireInlineRetry = false)
         fun defer(millis: Long) = store.retainCooldown(operationKey, millis, requireInlineRetry = true)
         fun receipt(): JsonObject = store.receipt(operationKey)

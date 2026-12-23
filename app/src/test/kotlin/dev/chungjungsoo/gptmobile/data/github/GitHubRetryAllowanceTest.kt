@@ -19,6 +19,26 @@ class GitHubRetryAllowanceTest {
         assertEquals(JsonPrimitive(4), restoredTool.receipt()["physical_attempts"])
     }
 
+    @Test fun aFailedNameLookupOwesNothingButAnEarlierUnansweredSendKeepsItsDebt() {
+        val ledger = GitHubRetryAllowance(null, "task") { 1000 }
+        val offline = ledger.operation("offline", 20_000)
+        repeat(6) { offline.neverSent("/read", offline.claim("/read")) }
+        assertEquals(JsonPrimitive(0), offline.receipt()["retries_used"])
+        assertEquals(JsonPrimitive(6), offline.receipt()["physical_attempts"])
+        val sent = ledger.operation("sent", 20_000)
+        sent.claim("/read")
+        repeat(4) { sent.neverSent("/read", sent.claim("/read")) }
+        assertEquals(JsonPrimitive(0), sent.receipt()["retries_used"])
+        sent.claim("/read")
+        sent.claim("/read")
+        assertEquals(JsonPrimitive(2), sent.receipt()["retries_used"])
+        assertTrue(runCatching { sent.claim("/read") }.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+        // Only the claim that failed its lookup can be settled, and only once.
+        sent.neverSent("/read", 1)
+        sent.neverSent("/read", null)
+        assertEquals(JsonPrimitive(2), sent.receipt()["retries_used"])
+    }
+
     @Test fun completedObservationsPermitHealthyPollingWithoutResettingFailureDebt() {
         val ledger = GitHubRetryAllowance(null, "task") { 1000 }
         val scope = ledger.operation("watch", 20_000)

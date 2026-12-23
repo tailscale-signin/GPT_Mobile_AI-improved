@@ -1319,7 +1319,7 @@ class AgentRunner(
             replanned
         }
         val fitted = retrySchemaNames?.let { names -> available.filter { it.name in names || it.name == owedSchema?.name } } ?: available
-        afterRepeatedGitHubDiscovery(fitted, unproductiveDiscoveryRounds >= 2)
+        ToolWireOrder.stabilize(lastRoundDefinitions, afterRepeatedGitHubDiscovery(fitted, unproductiveDiscoveryRounds >= 2)).also { lastRoundDefinitions = it }
     }
 
     private fun resolveRoundCalls(
@@ -1927,6 +1927,7 @@ class AgentRunner(
         var executableToolByName = initialExecutableToolByName
         var exposedDefinitions = initialExposedDefinitions
         var pendingInvestigationSchema: AgentToolDefinition? = null
+        var lastRoundDefinitions: List<AgentToolDefinition> = emptyList()
         var rounds = initialRounds
         var toolCallCount = initialToolCallCount
         var toolMayHaveExecuted = initialToolMayHaveExecuted

@@ -1,5 +1,29 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 23 · Privacy Mode and GitHub tasks that finish
+
+- Passwords and other credentials are hidden from the AI only in Privacy Mode. In every other chat the AI reads tool results, code and logs exactly, so a file that mentions `password: String` is no longer blanked out. The app's own GitHub sign-in is always removed, and issue reports and diagnostics keep their masking.
+- Privacy Mode is available in Single, Multi and Combined chats. Combined now works in Privacy Mode: every contribution and the merge send masked text, and the answer is restored on your device. GitHub and Research can no longer switch it on.
+- Private text inside structured prompts and local tool receipts is now masked reliably next to line breaks and quotes.
+- Private Combined chats use local masking only. They do not add a provider's zero-retention routing and do not open web pages to verify the answer.
+- GitHub tasks no longer stop because a saved log mentions a credential.
+- Read-only GitHub audits use tool details the app already holds instead of looking them up before each check. Very long histories are sampled, and the report says what remains.
+- Tool order stays the same between AI requests, which helps providers reuse cached input.
+- Paused, rate-limited and unfinished GitHub tasks now say so instead of showing a general failure.
+
+Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Handset completion rate, latency and cached-token savings are not measured.
+
+## December 23 · Tasks that finish what they started
+
+- Repository status now finishes on projects with hundreds of checks. Its own readings stay valid until the collection is complete, and the report states the period it covers.
+- A lost connection no longer uses up a GitHub task. The app waits for a working network and continues, or keeps the task's saved wait.
+- Pull request reviews keep the review decision when a project has many checks.
+- GitHub tasks can start on a hosted model whose size is unknown or was last checked more than an hour ago.
+- When no search engine answers, the result says which ones refused and whether another engine can take over.
+- Automatic issue reports skip pages, search engines and connections that failed outside the app. You can still report them yourself.
+
+Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.
+
 ## December 23 · Faster first answers
 
 Research answers with source support now appear while the optional check runs. If the check finds a mistake, the answer is replaced in place and marked as corrected. Answers without enough evidence, health decisions, fixed formats and spoken replies still wait for the check. Ultra no longer waits out a slow advisor once another has finished. Instant asks a second search provider when the first is slow, which can use an extra paid search. Timing on a live provider and a physical device remains pending.

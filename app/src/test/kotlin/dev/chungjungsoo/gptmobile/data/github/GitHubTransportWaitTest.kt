@@ -52,6 +52,20 @@ class GitHubTransportWaitTest {
         }
     }
 
+    @Test fun aLostConnectionWaitsLongerThanABusyServer() {
+        fun offline(id: String, call: String): JsonObject {
+            val source = failure(id, call)
+            return JsonObject(source + ("execution" to JsonObject((source.getValue("execution") as JsonObject) + ("github_transport_kind" to JsonPrimitive("DNS")))))
+        }
+        val first = offline("first", "read-1")
+        val opening = requireNotNull(GitHubTransportWait.plan(binding, tools, mapOf("first" to first), 1000, 3_600_000))
+        assertEquals(16_000L, opening.retryAtMillis)
+        val second = after(offline("second", opening.call.callId), "first")
+        val next = requireNotNull(GitHubTransportWait.plan(binding, tools, mapOf("first" to first, "second" to second), 20_000, 3_600_000))
+        assertEquals(80_000L, next.retryAtMillis)
+        assertEquals(6_000L, requireNotNull(plan(mapOf("first" to failure()))).retryAtMillis)
+    }
+
     @Test fun outputContinuationAllowanceIsBoundedAndCannotDisappearAcrossTransportWake() {
         val receipts = mapOf("first" to failure())
         val plan = requireNotNull(plan(receipts))

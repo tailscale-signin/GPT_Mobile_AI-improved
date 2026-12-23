@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.privacy.PrivateConversationRule
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -11,9 +12,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
+/** Privacy Mode is the only place where a credential is hidden from the model. */
 class ModelCredentialProjectionTest {
+    @get:Rule val privateConversation = PrivateConversationRule()
+
     @Test
     fun nestedReceiptAndHeaderRowsAreFilteredWithoutChangingAuthority() {
         val source = Json.parseToJsonElement(

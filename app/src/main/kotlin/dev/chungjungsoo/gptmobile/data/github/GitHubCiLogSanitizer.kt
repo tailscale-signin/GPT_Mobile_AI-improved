@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import java.util.BitSet
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,9 +9,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * CI source is not an application diagnostic message. Scan bounded overlapping
- * windows, then mask credential characters in place. Newlines and UTF-16 source
- * coordinates survive; GitHub command markers and unrelated build output are data.
+ * CI source is not an application diagnostic message. The GitHub sign-in that this
+ * app used for the read is always removed. A private conversation also scans bounded
+ * overlapping windows for credential-shaped text. Characters are masked in place, so
+ * newlines and UTF-16 source coordinates survive; GitHub command markers and unrelated
+ * build output are data.
  */
 internal object GitHubCiLogSanitizer {
     const val WINDOW_CHARACTERS = 4096
@@ -127,7 +130,9 @@ internal object GitHubCiLogSanitizer {
                 at = text.indexOf(secret, at + secret.length)
             }
         }
-        for (start in text.indices step WINDOW_CHARACTERS) {
+        // Any other credential-shaped text stays readable unless this conversation is private.
+        val windows = if (PrivacyModeStore.active()) text.indices step WINDOW_CHARACTERS else IntRange.EMPTY
+        for (start in windows) {
             val stop = minOf(text.length, start + WINDOW_CHARACTERS)
             val window = text.substring(start, minOf(text.length, stop + PREFIX_LOOKAHEAD))
             for (match in assignment.findAll(window)) {

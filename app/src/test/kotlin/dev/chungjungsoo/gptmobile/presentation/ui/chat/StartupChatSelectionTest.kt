@@ -133,7 +133,7 @@ class StartupChatSelectionTest {
     }
 
     @Test fun privateTextCanSubmitWithoutAnyProviderRetentionEvidence() {
-        for (mode in listOf(NewChatType.SINGLE, NewChatType.MULTI_CHAT)) {
+        for (mode in listOf(NewChatType.SINGLE, NewChatType.MULTI_CHAT, NewChatType.COMBINED)) {
             val selected = if (mode == NewChatType.SINGLE) listOf("one") else profiles
             val draft = StartupChatSelection(mode, selected, ready = true, privacySelected = true)
             val blocker = StartupChatSelectionPolicy.blocker(draft, profiles.toSet(), modes, false)
@@ -145,10 +145,24 @@ class StartupChatSelectionTest {
     }
 
     @Test fun privateModeBlocksUnsupportedWorkflowsBeforeAnyToolOrRepositoryChecks() {
-        for (mode in listOf(NewChatType.GITHUB, NewChatType.RESEARCH, NewChatType.COMBINED)) {
+        for (mode in listOf(NewChatType.GITHUB, NewChatType.RESEARCH)) {
             val selection = StartupChatSelection(mode, listOf("one"), ready = true, privacySelected = true)
             val reason = StartupChatSelectionPolicy.blocker(selection, profiles.toSet(), modes, true) { error("No tool access") }
-            assertTrue(reason.orEmpty().contains("Privacy Mode"))
+            assertEquals("Privacy Mode is only available in Single, Multi and Combined chats. Turn it off to continue.", reason)
+        }
+    }
+
+    @Test fun onlySingleMultiAndCombinedChatsCanTurnPrivacyOn() {
+        val covered = setOf(NewChatType.SINGLE, NewChatType.MULTI_CHAT, NewChatType.COMBINED)
+        for (mode in NewChatType.entries) {
+            val open = StartupChatSelection(mode, profiles, ready = true)
+            assertEquals(mode.name, mode in covered, StartupChatSelectionPolicy.canTogglePrivacy(open))
+            assertEquals(mode.name, mode in covered, StartupChatSelectionPolicy.choosePrivacy(open, true, savedLock = false).privacySelected)
+            // Switching type keeps protection on until the user clears it. A saved lock cannot be cleared.
+            val carried = open.copy(privacySelected = true)
+            assertTrue(StartupChatSelectionPolicy.canTogglePrivacy(carried))
+            assertFalse(StartupChatSelectionPolicy.choosePrivacy(carried, false, savedLock = false).privacySelected)
+            assertTrue(StartupChatSelectionPolicy.choosePrivacy(carried, false, savedLock = true).privacySelected)
         }
     }
 }

@@ -26,6 +26,13 @@ internal object OpenRouterCatalogLimits {
         val reasoningMaxTokensSupported: Boolean? = null
     )
     const val MAX_AGE_MILLIS = 3_600_000L
+
+    /** Published windows outlive the hour in which parameters, prices and routes may change. */
+    const val CONTEXT_MAX_AGE_MILLIS = 30L * 24 * 3_600_000
+
+    private data class Contexts(val observedAtMillis: Long, val models: Map<String, Int>)
+
+    @Volatile private var contexts = Contexts(0, emptyMap())
     private val gatewayReasoningEfforts = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
     private data class Snapshot(val time: Long, val observedAtMillis: Long, val models: Map<String, Limits>)
@@ -43,6 +50,7 @@ internal object OpenRouterCatalogLimits {
     fun remember(models: List<OpenRouterModelItem>, observedAtMillis: Long = System.currentTimeMillis(), wallTimeMillis: Long = System.currentTimeMillis(), monotonicMillis: Long = now()) {
         val age = wallTimeMillis - observedAtMillis
         if (observedAtMillis <= 0 || age !in 0..MAX_AGE_MILLIS) return
+        rememberContexts(models, observedAtMillis, wallTimeMillis)
         snapshot = Snapshot(
             monotonicMillis - age,
             observedAtMillis,
@@ -63,6 +71,20 @@ internal object OpenRouterCatalogLimits {
                 )
             }
         )
+    }
+
+    @Synchronized
+    fun rememberContexts(models: List<OpenRouterModelItem>, observedAtMillis: Long, wallTimeMillis: Long = System.currentTimeMillis()) {
+        if (observedAtMillis <= 0 || wallTimeMillis - observedAtMillis !in 0..CONTEXT_MAX_AGE_MILLIS) return
+        if (contexts.models.isNotEmpty() && models.isNotEmpty() && observedAtMillis < contexts.observedAtMillis) return
+        contexts = Contexts(observedAtMillis, models.take(10_000).mapNotNull { model -> model.contextLength?.takeIf { it > 0 }?.let { model.id to it } }.toMap())
+    }
+
+    /** A planning hint for an expired catalog. It is never a verified ceiling and carries no other capability. */
+    fun lastKnownContext(provider: String, url: String?, model: String, wallTimeMillis: Long = System.currentTimeMillis()): Int? {
+        if (provider != "OPENROUTER" || !officialEndpoint(url)) return null
+        val known = contexts
+        return known.models[model]?.takeIf { wallTimeMillis - known.observedAtMillis in 0..CONTEXT_MAX_AGE_MILLIS }
     }
 
     /** Restoring old disk or picker state must not replace a more recent live catalog. */

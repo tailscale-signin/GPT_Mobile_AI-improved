@@ -7,19 +7,40 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
 
+// Commit hashes, receipt IDs and URLs contain these digits. Only a standalone status counts.
+private val signInStatus = Regex("(?<![\\w-])40[13](?![\\w-])")
+private val allowanceStatus = Regex("(?<![\\w-])402(?![\\w-])")
+private val rateLimitStatus = Regex("(?<![\\w-])429(?![\\w-])")
+
+/** A paused or partly finished GitHub task keeps its checkpoint, so it must not read as a failed request. */
+private fun savedTaskMessage(text: String): String? = when {
+    listOf("github_choice_pending", "waiting_for_approval").any(text::contains) ->
+        "Waiting for your choice. Progress is saved, so pick an option to continue."
+    listOf("github_circuit_open", "github_transport_wait", "github_secondary_rate_limited", "github_primary_rate_limited").any(text::contains) ->
+        "GitHub is limiting requests. Progress is saved. Continue in a few minutes."
+    listOf("github_pr_head_changed", "evidence_revision_mismatch").any(text::contains) ->
+        "The pull request changed during the check. Continue to refresh the affected results."
+    "tool_budget_exhausted" in text ->
+        "This task used all of its allowed steps. Progress is saved."
+    listOf("github_task_incomplete", "github_evidence_required", "github_evidence_missing", "replay_evidence_required").any(text::contains) ->
+        "Some checks are still unfinished. Verified findings are saved. Continue to finish the rest."
+    else -> null
+}
+
 /** Only fixed, user-facing strings may cross the failure presentation boundary. */
 internal fun friendlyFailureMessage(detail: String?): String {
     val text = detail.orEmpty().take(8192).lowercase()
+    savedTaskMessage(text)?.let { return it }
     return when {
         listOf("network_disconnected", "no internet", "not connected to the internet", "unknownhostexception", "unable to resolve host", "network is unreachable", "failed to connect", "connection refused", "connection reset", "dns_resolution_failed").any(text::contains) ->
             "No internet connection. Check your connection and try again."
         listOf("timed out", "timeout", "deadline exceeded").any(text::contains) ->
             "The request took too long. Please try again."
-        listOf("rate_limit", "rate limit", "too many requests", "429").any(text::contains) ->
+        listOf("rate_limit", "rate limit", "too many requests").any(text::contains) || rateLimitStatus.containsMatchIn(text) ->
             "The AI service is busy. Please try again later."
-        listOf("authentication", "unauthorized", "invalid api key", "401", "403", "access forbidden").any(text::contains) ->
+        listOf("authentication", "unauthorized", "invalid api key", "access forbidden").any(text::contains) || signInStatus.containsMatchIn(text) ->
             "Check your AI service connection in Settings."
-        listOf("billing_unavailable", "insufficient credits", "payment required", "402").any(text::contains) ->
+        listOf("billing_unavailable", "insufficient credits", "payment required").any(text::contains) || allowanceStatus.containsMatchIn(text) ->
             "Check your AI service allowance in Settings."
         listOf("out of memory", "not enough memory", "local_memory", "memory pressure").any(text::contains) ->
             "There is not enough available memory. Please try again later."

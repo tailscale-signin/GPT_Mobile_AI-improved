@@ -171,13 +171,13 @@ internal object GitHubEvidenceExcerpts {
                         val next = "$pointer/${key.replace("~", "~0").replace("/", "~1")}"
                         val text = (child as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
                         if (key in fields && text != null && text.isNotBlank()) {
-                            // Do not send credentials in source excerpts to another model or into exports.
                             val originalStart = (value["source_start_character"] as? JsonPrimitive)?.longOrNull
                             val originalEnd = (value["source_end_character"] as? JsonPrimitive)?.longOrNull
                             val nativeLog = sanitizedCiLog && nativeLogText.matches(next) && originalStart != null && originalStart >= 0 && originalEnd == originalStart + text.length
-                            // The dedicated native sanitizer masks in place. A second generic
-                            // redaction would alter CI markers and invalidate its coordinates.
-                            val clean = if (nativeLog) text.take(48_000) else (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(JsonPrimitive(text.take(48_000))) as JsonPrimitive).content
+                            // Hide credentials from another model only in a private conversation. Exports have
+                            // their own redaction. The native log sanitizer already masks in place; a second
+                            // generic redaction would alter CI markers and invalidate its coordinates.
+                            val clean = if (nativeLog || !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) text.take(48_000) else (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(JsonPrimitive(text.take(48_000))) as JsonPrimitive).content
                             val rowHash by lazy(LazyThreadSafetyMode.NONE) { dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticRecordChunks.sha256(text) }
                             var offset = start
                             var characterOffset = 0L

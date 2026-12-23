@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -88,8 +89,10 @@ internal fun NewChatTypeScreen(
                         Text("Plugins", Modifier.padding(top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                     val icon = conversationTypeIcon(option)
+                    val available = !privacySelected || dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.available(option)
                     Surface(
-                        modifier = Modifier.fillMaxWidth().clickable { onChoose(option) }.testTag("new_chat_type_" + option.name),
+                        modifier = Modifier.fillMaxWidth().alpha(if (available) 1f else 0.5f)
+                            .clickable(enabled = available) { onChoose(option) }.testTag("new_chat_type_" + option.name),
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
@@ -127,16 +130,17 @@ internal fun NewChatTypeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 FeatureMaturityBadge(option.maturity)
+                                val description = androidx.compose.ui.res.stringResource(
+                                    when (option) {
+                                        NewChatType.SINGLE -> dev.chungjungsoo.gptmobile.R.string.audit_single_description
+                                        NewChatType.MULTI_CHAT -> dev.chungjungsoo.gptmobile.R.string.audit_multi_description
+                                        NewChatType.COMBINED -> dev.chungjungsoo.gptmobile.R.string.audit_combined_description
+                                        NewChatType.GITHUB -> dev.chungjungsoo.gptmobile.R.string.github_chat_description
+                                        NewChatType.RESEARCH -> dev.chungjungsoo.gptmobile.R.string.audit_research_description
+                                    }
+                                )
                                 Text(
-                                    androidx.compose.ui.res.stringResource(
-                                        when (option) {
-                                            NewChatType.SINGLE -> dev.chungjungsoo.gptmobile.R.string.audit_single_description
-                                            NewChatType.MULTI_CHAT -> dev.chungjungsoo.gptmobile.R.string.audit_multi_description
-                                            NewChatType.COMBINED -> dev.chungjungsoo.gptmobile.R.string.audit_combined_description
-                                            NewChatType.GITHUB -> dev.chungjungsoo.gptmobile.R.string.github_chat_description
-                                            NewChatType.RESEARCH -> dev.chungjungsoo.gptmobile.R.string.audit_research_description
-                                        }
-                                    ),
+                                    if (available) description else "Not available in Privacy Mode. Turn it off to choose this.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
                                 )

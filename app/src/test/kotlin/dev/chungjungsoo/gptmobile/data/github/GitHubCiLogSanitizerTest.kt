@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.privacy.inPrivateConversation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -68,7 +69,7 @@ class GitHubCiLogSanitizerTest {
         assertEquals(safe.source.sourceSha256, page.getValue("source_sha256").jsonPrimitive.content)
     }
 
-    @Test fun knownAndRecognizedCredentialsCannotLeakAtAnyAdjacentScanBoundary() {
+    @Test fun knownAndRecognizedCredentialsCannotLeakAtAnyAdjacentScanBoundary() = inPrivateConversation {
         val patterns = listOf(
             "Authorization: Bearer fixture-boundary-credential" to "fixture-boundary-credential",
             "{\"password\":\"fixture quoted credential\"}" to "fixture quoted credential",
@@ -90,7 +91,18 @@ class GitHubCiLogSanitizerTest {
         }
     }
 
-    @Test fun multilinePrivateKeysAreMaskedWithoutRemovingFollowingFailureOrLines() {
+    @Test fun anOrdinaryChatReadsTheWholeLogExceptThisAppsOwnSignIn() {
+        val signIn = "ghs_" + "fixtureAppInstallationToken".padEnd(36, '0')
+        val content = "password: hunter2\nAPI_KEY=fixture-key\nhttps://user:fixture@service.invalid/a?sig=fixture\n##[error]retained failure\n"
+        val untouched = GitHubCiLogSanitizer.sanitize(log(content), listOf(signIn))
+        assertEquals(content, untouched.text)
+        assertTrue(untouched.redactions.isEmpty())
+        val echoed = GitHubCiLogSanitizer.sanitize(log("Authorization: Bearer $signIn\n$content"), listOf(signIn))
+        assertEquals("Authorization: Bearer ${"*".repeat(signIn.length)}\n$content", echoed.text)
+        assertEquals(1, echoed.redactions.size)
+    }
+
+    @Test fun multilinePrivateKeysAreMaskedWithoutRemovingFollowingFailureOrLines() = inPrivateConversation {
         // Assemble the marker so the deliberately invalid fixture is not a stored key.
         val pem = "-----BEGIN " + "PRIVATE KEY-----\nfixture-key-material\n-----END PRIVATE KEY-----"
         for (split in 1 until 28) {

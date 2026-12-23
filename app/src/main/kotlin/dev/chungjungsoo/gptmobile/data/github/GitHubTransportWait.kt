@@ -59,7 +59,9 @@ internal object GitHubTransportWait {
             if (attempted >= MAX_WAKE_ATTEMPTS) continue
             val tool = tools.singleOrNull { it.modelVisible && it.name == call.name } ?: continue
             if (ToolArgumentValidator.errors(call.arguments, tool.inputSchema).isNotEmpty()) continue
-            val backoff = 5_000L shl attempted
+            // A lost connection usually lasts longer than a busy server. The scheduler also needs a network to wake.
+            val lookupFailed = (receipt["execution"] as? JsonObject)?.text("github_transport_kind") == "DNS"
+            val backoff = if (lookupFailed) 15_000L shl (2 * attempted) else 5_000L shl attempted
             val reported = retryAt(receipt)
             val retry = maxOf(now + backoff.coerceAtMost(Long.MAX_VALUE - now), reported ?: 0L)
             val deadline = listOfNotNull(absoluteTaskDeadlineMillis, retryDeadline(receipt), remainingTaskMillis?.let { now + it.coerceAtMost(Long.MAX_VALUE - now) }).minOrNull()

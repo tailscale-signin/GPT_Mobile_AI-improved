@@ -97,20 +97,14 @@ class GitHubTemporaryReadClientTest {
         }
     }
 
-    @Test fun withheldFieldsEchoesAndDeveloperCredentialsNeverReachTheCallerOrErrorText() = runBlocking {
+    @Test fun withheldFieldsAndRelaySignInsNeverReachTheCallerOrErrorText() = runBlocking {
         val invalid = listOf(
             """"temp_clone_token":"opaque"""",
             """"entries":[{"download_url":"https://example.org/path"}]""",
             """"issues":[{"body":"hidden ghu_x here"}]""",
             """"issues":[{"body":"hidden ghu_\u0078 here"}]""",
-            """"body":"provider_credential = opaque"""",
-            """"body":"https://example.org/path?X-Amz-Signature=opaque"""",
-            """"message":"glpat-example0000"""",
-            """"title":"xoxb-example0000"""",
-            """"description":"hf_example0000"""",
-            """"description":"npm_example0000"""",
-            """"description":"sk_live_example0000"""",
-            """"description":"postgres://user:opaque@example.org/db""""
+            """"description":"ghs_example.token.opaque"""",
+            """"description":"ghu_another_sign_in""""
         )
         for (fragment in invalid) {
             val body = success.replace(""""name":"project"""", fragment)
@@ -118,6 +112,16 @@ class GitHubTemporaryReadClientTest {
                 val failure = runCatching { GitHubTemporaryReadClient(origin, http).read("ghu_x", "1", readArguments) }.exceptionOrNull()
                 assertEquals("The temporary GitHub read could not be verified. No repository data was released.", failure?.message)
                 assertNoPrivateCause(failure)
+            }
+        }
+    }
+
+    @Test fun credentialShapedRepositoryContentIsReturnedExactly() = runBlocking {
+        for (content in listOf("password: String", "provider_credential = opaque", "sk_live_" + "example0000", "postgres://user:opaque@example.org/db", "https://example.org/path?X-Amz-Signature=opaque")) {
+            val body = success.replace(""""name":"project"""", """"body":"$content"""")
+            HttpClient(MockEngine { respond(body, headers = json) }).use { http ->
+                val result = GitHubTemporaryReadClient(origin, http).read("ghu_x", "1", readArguments)
+                assertTrue(content, result.toString().contains(content))
             }
         }
     }

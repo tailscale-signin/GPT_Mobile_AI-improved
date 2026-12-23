@@ -42,6 +42,18 @@ internal object ProviderRouteCapacity {
         dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(profile.compatibleType.name, profile.apiUrl, profile.model, profile.openRouterRouting.orEmpty())?.context
     }
 
+    /**
+     * GitHub work needs about 4,300 tokens before the first read, so the ordinary 4,096-token assumption can
+     * never admit it. Plan for a modest window instead: a provider that has less rejects the request itself.
+     * On-device models, unlisted free models and Ollama, which silently drops excess input, keep the small one.
+     */
+    private fun unverifiedGitHubContext(profile: PlatformV2): Int = when (profile.compatibleType) {
+        ClientType.LITERT_LM, ClientType.FREE, ClientType.OLLAMA -> Int.MAX_VALUE
+        else ->
+            dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.lastKnownContext(profile.compatibleType.name, profile.apiUrl, profile.model)
+                ?.coerceAtMost(65_536) ?: 32_768
+    }
+
     /** The caller obtains readiness through check(profile, mode), which validates freshness and route epochs. */
     fun primaryContext(profile: PlatformV2, settings: TokenBudgetSettings, readiness: ReasoningCapabilityObservation?, githubMode: Boolean): Int =
         primaryContextDecision(profile, settings, readiness, githubMode).tokens
@@ -53,7 +65,7 @@ internal object ProviderRouteCapacity {
         val catalog = context(profile)
         val route = listOfNotNull(catalog, verified).minOrNull()
         val configured = minOf(settings.contextTokens, settings.profileContextCeilings[profile.uid] ?: Int.MAX_VALUE)
-        val fallback = if (githubMode && profile.compatibleType == ClientType.LLAMA) 32_768 else Int.MAX_VALUE
+        val fallback = if (githubMode) unverifiedGitHubContext(profile) else Int.MAX_VALUE
         val tokens = minOf(configured, route ?: fallback)
         return PrimaryContextDecision(
             tokens = tokens,

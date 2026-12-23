@@ -177,51 +177,35 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun privacyEnabledPluginModesOpenLocallyWhileProviderVerificationIsPending() = runTest {
+    fun privateGitHubAndResearchChatsAreRefusedAndPrivateCombinedKeepsItsLock() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
-            for (type in listOf(NewChatType.GITHUB, NewChatType.RESEARCH)) {
-                val profile = PlatformV2(uid = "private", name = "Private provider", model = "model")
-                var features = pluginCreationFeatures(profile.uid)
-                val fixture = privacyFixture(listOf(profile), listOf(profile.uid), type, features)
+            val profiles = listOf("one", "two").map { PlatformV2(uid = it, name = it, model = "model") }
+            for (type in listOf(NewChatType.GITHUB, NewChatType.RESEARCH, NewChatType.COMBINED)) {
+                val covered = type == NewChatType.COMBINED
+                val selected = if (covered) profiles else profiles.take(1)
+                val fixture = privacyFixture(profiles, selected.map { it.uid }, type, pluginCreationFeatures("one"))
                 store.put(type.name, fixture.model)
-                val reply = CompletableDeferred<PrivacyProfileEligibility.Decision>()
-                coEvery { fixture.verifier.verify(profile) } coAnswers { PrivacyProviderVerifier.Result(reply.await()) }
-                coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
+                coEvery { fixture.settings.fetchPlatformV2s() } returns profiles
                 coEvery { fixture.settings.providerActivationRequired(any()) } returns false
-                coEvery { fixture.settings.mutateFeatureSettings(any()) } answers {
-                    firstArg<(AppFeatureSettings) -> AppFeatureSettings>().invoke(features).also { features = it }
-                }
+                coEvery { fixture.settings.mutateFeatureSettings(any()) } answers { AppFeatureSettings() }
                 coEvery { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) } returns
-                    ChatRoomV2(id = 64, title = "Research Chat", enabledPlatform = listOf(profile.uid), privacyModeLocked = true)
-                val refresh = backgroundScope.launch { fixture.model.checkPrivacyProfiles(listOf(profile)) }
-                runCurrent()
-                assertEquals(PrivacyProfileEligibility.Status.CHECKING, fixture.model.privacyDecision(profile).status)
-                fixture.model.editFirstMessage("Keep this research question in the local draft.")
+                    ChatRoomV2(id = 64, title = "Combined Chat", enabledPlatform = selected.map { it.uid }, privacyModeLocked = true)
 
                 var route = ""
                 fixture.model.start { route = it }
                 runCurrent()
 
-                assertTrue(fixture.model.privacyState.value.enabled)
-                assertTrue(fixture.model.privacyChecking.value)
-                assertFalse(reply.isCompleted)
-                assertTrue(fixture.model.error.value.isNullOrEmpty())
-                coVerify(exactly = 1) { fixture.verifier.verify(profile) }
-                if (type == NewChatType.GITHUB) {
-                    assertEquals("github_chat/private?privacyLocked=true", route)
-                    coVerify(exactly = 0) { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) }
+                assertEquals(covered, route.isNotEmpty())
+                if (covered) {
+                    coVerify(exactly = 1) { fixture.chats.createDraftChat(listOf("one", "two"), ConversationMode.COMBINED, "Combined Chat", any(), any(), true) }
                 } else {
-                    assertEquals("chat_room/64?enabled=private&mode=STANDARD", route)
-                    coVerify(exactly = 1) {
-                        fixture.chats.createDraftChat(listOf(profile.uid), ConversationMode.STANDARD, "Research Chat", profile.uid, "Keep this research question in the local draft.", true)
-                    }
-                    assertTrue(64 in features.researchChatIds)
-                    assertTrue(features.conversationResearch.getValue(64).researchToggle)
+                    assertTrue(fixture.model.error.value.orEmpty().contains("only available in Single, Multi and Combined"))
+                    coVerify(exactly = 0) { fixture.chats.createDraftChat(any(), any(), any(), any(), any(), any()) }
                 }
-                refresh.cancel()
-                refresh.join()
+                assertEquals(covered, fixture.model.chooseType(type))
+                assertTrue(fixture.model.privacySelected.value)
             }
         } finally {
             store.clear()
@@ -231,7 +215,7 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun privacyEnabledPluginModesStillRequireToolPermissionsAndProviderActivation() = runTest {
+    fun pluginModesStillRequireToolPermissionsAndProviderActivation() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
@@ -240,7 +224,7 @@ class SharedMultiChatCreationTest {
                     val profile = PlatformV2(uid = "private", name = "Private provider", model = "model")
                     val allowed = pluginCreationFeatures(profile.uid)
                     val features = if (activationRequired) allowed else allowed.withToolPluginEnabled(requireNotNull(type.requiredPluginId), false)
-                    val fixture = privacyFixture(listOf(profile), listOf(profile.uid), type, features)
+                    val fixture = privacyFixture(listOf(profile), listOf(profile.uid), type, features, privateChat = false)
                     store.put("${type.name}-$activationRequired", fixture.model)
                     coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
                     coEvery { fixture.settings.providerActivationRequired(any()) } returns activationRequired
@@ -265,12 +249,12 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun privacyEnabledResearchStillRequiresProfileNetworkPermission() = runTest {
+    fun researchStillRequiresProfileNetworkPermission() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
             val profile = PlatformV2(uid = "private", name = "Private provider", model = "model", disableRemoteTools = true)
-            val fixture = privacyFixture(listOf(profile), listOf(profile.uid), NewChatType.RESEARCH, pluginCreationFeatures(profile.uid))
+            val fixture = privacyFixture(listOf(profile), listOf(profile.uid), NewChatType.RESEARCH, pluginCreationFeatures(profile.uid), privateChat = false)
             store.put("research", fixture.model)
             coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
             coEvery { fixture.settings.providerActivationRequired(any()) } returns false
@@ -290,16 +274,17 @@ class SharedMultiChatCreationTest {
     }
 
     @Test
-    fun privacyEnabledPluginModesRejectPrivacyChangesDuringCreation() = runTest {
+    fun privateChatsRejectPrivacyChangesDuringCreation() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
         try {
-            for (type in listOf(NewChatType.GITHUB, NewChatType.RESEARCH)) {
-                val profile = PlatformV2(uid = "private", name = "Private provider", model = "model")
-                val fixture = privacyFixture(listOf(profile), listOf(profile.uid), type, pluginCreationFeatures(profile.uid))
+            for (type in listOf(NewChatType.SINGLE, NewChatType.COMBINED)) {
+                val profiles = listOf("private", "second").map { PlatformV2(uid = it, name = "Private provider", model = "model") }
+                    .take(if (type == NewChatType.SINGLE) 1 else 2)
+                val fixture = privacyFixture(profiles, profiles.map { it.uid }, type, pluginCreationFeatures("private"))
                 store.put(type.name, fixture.model)
                 val approval = CompletableDeferred<Boolean>()
-                coEvery { fixture.settings.fetchPlatformV2s() } returns listOf(profile)
+                coEvery { fixture.settings.fetchPlatformV2s() } returns profiles
                 coEvery { fixture.settings.providerActivationRequired(any()) } coAnswers { approval.await() }
                 var opened = false
                 fixture.model.start { opened = true }

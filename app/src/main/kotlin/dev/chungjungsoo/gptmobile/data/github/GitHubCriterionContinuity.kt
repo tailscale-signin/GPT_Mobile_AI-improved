@@ -117,7 +117,7 @@ internal object GitHubCriterionContinuity {
             val immutable = GitHubEvidencePolicy.immutable(receipt, receipts)
             when {
                 observed > now || !immutable && observed <= 0 -> "OBSERVATION_TIME_INVALID"
-                !immutable && (now - observed > GitHubEvidencePolicy.MAX_AGE_MS || receipt["epoch"] != JsonPrimitive(epoch)) -> "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED"
+                !immutable && (!GitHubCollectionWindow.current(receipt, now) || receipt["epoch"] != JsonPrimitive(epoch)) -> "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED"
                 else -> null
             }
         }

@@ -137,7 +137,8 @@ internal object GitHubEvidencePolicy {
             claim["field_type"]?.let { it != JsonPrimitive(fieldType) } == true
         val withoutClock = timestamp <= 0 && receipt != null && GitHubEvidenceExcerpts.pinnedSource(receipt, path)
         val unknownObservationTime = timestamp <= 0 && !withoutClock || timestamp > now
-        val stale = unknownObservationTime || !immutable && (now - timestamp > MAX_AGE_MS || receipt?.get("epoch") != JsonPrimitive(currentEpoch))
+        val expired = receipt == null || !GitHubCollectionWindow.current(receipt, now)
+        val stale = unknownObservationTime || !immutable && (expired || receipt?.get("epoch") != JsonPrimitive(currentEpoch))
         val status = when {
             receipt == null || observed == null || "value" !in claim -> "NOT_MEASURED"
             receipt["success"] != JsonPrimitive(true) || receipt["trusted"] != JsonPrimitive(true) || receipt["verification_eligible"] == JsonPrimitive(false) -> "NOT_MEASURED"
@@ -171,7 +172,7 @@ internal object GitHubEvidencePolicy {
             timestamp > now -> listOf("OBSERVATION_TIME_FUTURE")
             status == "CONTRADICTED" || immutable -> emptyList()
             else -> buildList {
-                if (now - timestamp > MAX_AGE_MS) add("MUTABLE_AGE_EXCEEDED")
+                if (expired) add("MUTABLE_AGE_EXCEEDED")
                 if (receipt?.get("epoch") != JsonPrimitive(currentEpoch)) add("MUTABLE_EPOCH_MISMATCH")
             }
         }
@@ -974,9 +975,19 @@ internal object GitHubEvidencePolicy {
         val missingText = if (missing.isEmpty()) "" else "\n\n**Unavailable observations:**\n\n" + missing.joinToString("\n") { "- ${it.item}: ${it.reason.ifBlank { "no complete current matching receipt" }}" }
         val workflowText = "\n\nLatest workflow observations describe their own branch and commit. Required-check policy, merge readiness and executed tests are separate assessments; an unavailable policy remains unknown."
         val displayScope = if (displayedClaims.size == claims.size) "" else "\n\nThe table shows ${displayedClaims.size} of ${claims.size} captured status facts. Coverage above is evaluated against the complete retained observations, including facts omitted from this table."
-        val collectionScope = coverage.mapNotNull { it.summary.takeIf(String::isNotBlank) }.joinToString("\n", prefix = "\n\n") { "- ${safe(it)}" }
+        val collectionScope = (coverage.map { it.summary } + collectionPeriod(coverage, scopedReceipts)).filter(String::isNotBlank).joinToString("\n", prefix = "\n\n") { "- ${safe(it)}" }
         val details = text.substringAfter('\n').trimStart()
         return "# Repository status" + checkOutcomes(inventory) + "\n\n" + details + collectionScope + commitSummaries(scopedReceipts, now, epoch) + missingText + displayScope + workflowText + GitHubAnswerPresentation.remainingWork(outcome) to outcome
+    }
+
+    /** A long collection states its period, so its first pages are not mistaken for the present moment. */
+    private fun collectionPeriod(coverage: List<GitHubStatusEvidence.Coverage>, receipts: Map<String, JsonObject>): String {
+        val times = coverage.flatMap { it.receiptIds }.distinct().mapNotNull { receipts[it]?.let(GitHubCollectionWindow::observed) }
+        val first = times.minOrNull() ?: return ""
+        val last = times.max()
+        if (last - first <= MAX_AGE_MS) return ""
+        fun clock(at: Long) = java.time.Instant.ofEpochMilli(at).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+        return "Collected from ${clock(first)} to ${clock(last)}. Changes on GitHub during that time can be missing."
     }
 
     private fun commitSummaries(receipts: Map<String, JsonObject>, now: Long, epoch: Long): String {

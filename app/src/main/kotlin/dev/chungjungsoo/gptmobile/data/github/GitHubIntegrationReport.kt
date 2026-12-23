@@ -378,8 +378,8 @@ internal object GitHubIntegrationReport {
         append("\n### Repository inventory and stop reason\n\n")
         checkpoint.array("inventory_coverage").forEach { row ->
             append("- ${safe(row.text("tool"))}/${safe(row.text("operation"))}: ${safe(GitHubTestChecklist.inventorySummary(row))}.")
-            if (row["fits_remaining_call_budget"] == JsonPrimitive(false)) {
-                append(" At least ${row.text("minimum_remaining_page_calls")} more page calls are needed for this inventory alone. Preserve the unfinished scope across allowances.")
+            if (row["fits_remaining_call_budget"] == JsonPrimitive(false) || (row.number("minimum_remaining_page_calls") ?: 0) > GitHubTestChecklist.UNREQUESTED_INVENTORY_PAGES) {
+                append(" At least ${row.text("minimum_remaining_page_calls")} more page calls are needed for this inventory alone. Preserve the unfinished scope across allowances. Paging stops after a sample when the rest cannot fit; name a branch, commit or date range to collect it completely.")
             }
             append("\n")
         }

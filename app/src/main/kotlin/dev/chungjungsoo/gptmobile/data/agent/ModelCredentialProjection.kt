@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -7,7 +8,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Final result boundary for cloud, local and recovered tool responses. Never mutate dispatch arguments. */
+/**
+ * Final result boundary for cloud, local and recovered tool responses. Never mutate dispatch arguments.
+ * Credentials are hidden from the model only in a private conversation. An ordinary conversation
+ * delivers the exact result. An unavailable privacy policy counts as private.
+ */
 internal object ModelCredentialProjection {
     private const val MASK = "[REDACTED_CREDENTIAL]"
     private const val MAX_DEPTH = 48
@@ -25,9 +30,9 @@ internal object ModelCredentialProjection {
 
     fun document(value: JsonObject): JsonObject = project(value) as? JsonObject ?: JsonObject(mapOf("withheld" to JsonPrimitive(MASK)))
 
-    fun project(value: JsonElement): JsonElement = visit(value, 0)
+    fun project(value: JsonElement): JsonElement = if (PrivacyModeStore.active()) visit(value, 0) else value
 
-    fun text(value: String): String = inspect(value, 0)
+    fun text(value: String): String = if (PrivacyModeStore.active()) inspect(value, 0) else value
 
     private fun visit(value: JsonElement, depth: Int): JsonElement {
         if (depth > MAX_DEPTH) return JsonPrimitive(MASK)

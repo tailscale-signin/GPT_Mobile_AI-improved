@@ -1,6 +1,6 @@
 # Privacy Mode
 
-In a new text chat, turn on **Privacy Mode** above Send. Open **Privacy options**
+In a new Single, Multi or Combined chat, turn on **Privacy Mode** above Send. Open **Privacy options**
 to set the default for new chats, choose what to hide or add private words.
 A saved private chat stays locked. Starting a new private chat leaves earlier
 messages in the original conversation unchanged.
@@ -26,8 +26,8 @@ Expand **Provider privacy** inside Privacy Options and choose **Check a model no
 to see the result. The conversation and profile picker do not show provider
 verification labels. **Unverified** means the app could not confirm an eligible
 route. Masking still applies and a text chat can proceed with the selected
-profile. Explicit provider restrictions, credentials and service availability
-still apply. A failed send is never automatically repeated through a less
+profile. Combined chats use masking without these extra provider controls.
+Explicit provider restrictions, credentials and service availability still apply. A failed send is never automatically repeated through a less
 restricted route.
 
 The app checks OpenRouter with the saved inference key. It makes read-only

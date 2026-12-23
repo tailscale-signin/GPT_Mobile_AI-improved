@@ -53,7 +53,8 @@ internal class GitHubRequestCircuit(
         }
         val transient = !failure.isLocalPrivacyPolicyRejection() &&
             failure is IOException &&
-            networkFailureKind(failure) !in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED) &&
+            // A failed name lookup describes the phone's connection, not GitHub's health.
+            networkFailureKind(failure) !in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED, NetworkFailureKind.DNS) &&
             (failure !is GitHubReadRetry.HttpFailure || GitHubReadRetry.transientStatus(failure.status))
         if (!transient) {
             // Only an observed HTTP response proves reachability. Local validation,

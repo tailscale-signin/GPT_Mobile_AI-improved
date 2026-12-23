@@ -44,6 +44,51 @@ class GitHubPrQualificationTest {
         put("check_runs", JsonArray(ids.map { id -> buildJsonObject { put("id", id) } }))
     }
 
+    @Test fun checkDetailsNeverCrowdTheReviewDecisionOutOfTheReading() {
+        // GitHub sends the reporting app's whole permission and event lists with every check.
+        val app = buildJsonObject {
+            put("id", 15368)
+            put("slug", "github-actions")
+            put("name", "GitHub Actions")
+            put("description", "Automate your workflow. ".repeat(40))
+            put("permissions", JsonObject((1..40).associate { "permission_$it" to JsonPrimitive("write") }))
+            put("events", JsonArray((1..60).map { JsonPrimitive("event_name_$it") }))
+        }
+        fun checks(count: Int, failing: Int) = GitHubPrQualification.Feed(
+            "complete",
+            (1..count).map { id ->
+                buildJsonObject {
+                    put("id", id)
+                    put("name", "Check $id")
+                    put("status", "completed")
+                    put("conclusion", if (id > count - failing) "failure" else "success")
+                    put("html_url", "https://github.com/o/r/actions/runs/1/job/$id")
+                    put("details_url", "https://github.com/o/r/actions/runs/1/job/$id")
+                    put("app", app)
+                }
+            },
+            count
+        )
+        val none = GitHubPrQualification.Feed("empty", emptyList(), 0)
+        fun feed(count: Int, failing: Int): Pair<JsonObject, JsonObject> {
+            val report = GitHubPrQualification.report("a".repeat(40), "b".repeat(40), mapOf("checks" to checks(count, failing), "statuses" to none), null, none)
+            return report to ((report.getValue("feeds") as JsonObject).getValue("checks") as JsonObject)
+        }
+        val (ordinary, complete) = feed(25, 1)
+        assertEquals(JsonPrimitive(0), complete["details_omitted"])
+        assertEquals(25, (complete.getValue("rows") as JsonArray).size)
+        assertEquals(true, ordinary.toString().length < 16 * 1024)
+        val row = (complete.getValue("rows") as JsonArray).first() as JsonObject
+        assertEquals(setOf("id", "slug", "name"), (row.getValue("app") as JsonObject).keys)
+        assertEquals(false, "details_url" in row)
+        val (large, clipped) = feed(900, 12)
+        val shown = (clipped.getValue("rows") as JsonArray).map { it as JsonObject }
+        assertEquals(true, large.toString().length < 48 * 1024)
+        assertEquals("Every failure stays visible", 12, shown.count { it["conclusion"] == JsonPrimitive("failure") })
+        assertEquals(JsonPrimitive(900 - shown.size), clipped["details_omitted"])
+        assertEquals(JsonPrimitive(888), (clipped.getValue("outcomes") as JsonObject)["success"])
+    }
+
     @Test fun followsAllPagesAndKeepsDistinctProviders() = runBlocking {
         val reads = mutableListOf<Int>()
         val result = GitHubPrQualification.collect("check_runs", { _, _, _ -> null }, { index ->

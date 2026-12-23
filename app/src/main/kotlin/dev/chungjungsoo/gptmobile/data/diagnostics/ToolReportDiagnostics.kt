@@ -144,7 +144,12 @@ internal object ToolReportDiagnostics {
         }
         return when (searchFailure(event, result)) {
             "UPSTREAM_CHALLENGE" -> "SOURCE_ACCESS_BLOCKED"
-            "NO_ENGINE_SUCCEEDED" -> IssueReportCodes.toolResult(result.errorCode) ?: "SOURCE_UNAVAILABLE"
+            // A reply this app could not read is its own defect. Do not file it as an unavailable source.
+            "NO_ENGINE_SUCCEEDED" -> when (receipt?.get("failureCause")) {
+                JsonPrimitive("UNREADABLE") -> "PARSING_ERROR"
+                JsonPrimitive("UNKNOWN") -> IssueReportCodes.toolResult(result.errorCode) ?: "TOOL_FAILURE"
+                else -> IssueReportCodes.toolResult(result.errorCode) ?: "SOURCE_UNAVAILABLE"
+            }
             else -> IssueReportCodes.toolResult(result.errorCode)
         }
     }

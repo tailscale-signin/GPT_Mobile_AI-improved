@@ -1211,10 +1211,8 @@ class ChatViewModel @Inject constructor(
             _sendPreparation.value.isNotEmpty() ||
             isGenerationBusy() ||
             room.id < 0 ||
-            room.conversationMode != ConversationMode.STANDARD ||
-            tools.github != null ||
-            tools.combined != null ||
-            tools.research?.researchToggle == true ||
+            room.conversationMode !in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) ||
+            !dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(tools) ||
             _groupedMessages.value.userMessages.isNotEmpty() ||
             _pendingPrompts.value.isNotEmpty()
         ) {
@@ -1960,8 +1958,8 @@ class ChatViewModel @Inject constructor(
             val blocker = when {
                 room.conversationMode == ConversationMode.GATEWAY || pendingGatewayHandoff != null ->
                     "Private chats cannot use Gateway queues. Select a direct text profile."
-                room.conversationMode == ConversationMode.COMBINED || tools.combined != null || tools.github != null || tools.research?.researchToggle == true ->
-                    "This workflow is unavailable in Privacy Mode. Choose a private text chat."
+                !dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(tools) ->
+                    dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.UNAVAILABLE
                 attachments.isNotEmpty() -> "Remove attachments before sending a private text message."
                 else -> null
             }

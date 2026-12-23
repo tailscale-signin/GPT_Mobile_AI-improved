@@ -82,7 +82,8 @@ internal class GitHubVerifiedSession(
     private val independentSpecialistReview: (suspend (Map<String, JsonObject>, Long) -> JsonObject?)? = null,
     private val toolsExplicitlyDisabled: Boolean = false,
     private val conversationDiagnostic: GitHubCompoundAnalysis.Report? = null,
-    private val openReadReplan: (suspend (String) -> AgentProviderSession)? = null
+    private val openReadReplan: (suspend (String) -> AgentProviderSession)? = null,
+    private val collectionRunId: String? = null
 ) : AgentProviderSession by delegate {
     override val handlesToolResultRecovery: Boolean = GitHubTestChecklist.integration(task) ||
         GitHubTaskContinuity.reportOnly(currentRequest) ||
@@ -207,12 +208,15 @@ internal class GitHubVerifiedSession(
             // read. Generate still replans from the fitted advertised schema;
             // projection neither discovers a connection nor grants execution.
             return withContext(computationDispatcher) {
-                GitHubStatusRequest.nextCall(statusTools, receipts, now(), epoch, task, repository, remaining, criteria, evidence.readProofMode == GitHubNextActionMode.ACTIVE)
-                    ?.takeIf { call ->
-                        GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments) &&
-                            !GitHubAuthorizationBoundary.isBranchSelection(call.name, call.arguments) &&
-                            statusTools.singleOrNull { it.name == call.name }?.let { ToolArgumentValidator.errors(call.arguments, it.inputSchema).isEmpty() } == true
-                    }
+                val collected = collection(receipts, epoch)
+                (
+                    GitHubStatusRequest.nextCall(statusTools, collected, now(), epoch, task, repository, remaining, criteria, evidence.readProofMode == GitHubNextActionMode.ACTIVE)
+                        ?: GitHubStatusRequest.confirmHead(statusTools, collected, now(), epoch, repository, remaining)
+                    )?.takeIf { call ->
+                    GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments) &&
+                        !GitHubAuthorizationBoundary.isBranchSelection(call.name, call.arguments) &&
+                        statusTools.singleOrNull { it.name == call.name }?.let { ToolArgumentValidator.errors(call.arguments, it.inputSchema).isEmpty() } == true
+                }
             }
         }
         if (!GitHubReviewComparison.matches(task)) return null
@@ -416,6 +420,10 @@ internal class GitHubVerifiedSession(
         }
     }
 
+    /** This run's own live readings stay comparable while it is still collecting one snapshot. */
+    private fun collection(receipts: Map<String, JsonObject>, epoch: Long): Map<String, JsonObject> =
+        GitHubCollectionWindow.hold(receipts, collectionRunId, epoch, now())
+
     override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? {
         val statusFromReceipts = GitHubStatusRequest.matches(task)
         if ((!ciDiagnosis && lookup == null && !issueIntake && !statusFromReceipts) ||
@@ -448,7 +456,17 @@ internal class GitHubVerifiedSession(
             // only explicit finalization may publish it as a partial outcome.
             if (!verificationOnlyRequested &&
                 remainingToolCalls() != 0 &&
-                renderPublicationStatus(receipts, epoch)?.second?.get("completion_verified") != JsonPrimitive(true)
+                (
+                    renderPublicationStatus(receipts, epoch)?.second?.get("completion_verified") != JsonPrimitive(true) ||
+                        GitHubStatusRequest.confirmHead(
+                            authorizedTools.filter { it.modelVisible && evidence.trustsTool(it.name) },
+                            collection(receipts, epoch),
+                            now(),
+                            epoch,
+                            (evidence.acceptedPromptContract()?.get("repository") as? JsonPrimitive)?.contentOrNull,
+                            remainingToolCalls()
+                        ) != null
+                    )
             ) {
                 return null
             }
@@ -961,7 +979,8 @@ internal class GitHubVerifiedSession(
             }
         }
         if (GitHubStatusRequest.matches(task) && tools.isNotEmpty()) {
-            val (receipts, epoch) = evidence.snapshot()
+            val (saved, epoch) = evidence.snapshot()
+            val receipts = collection(saved, epoch)
             val contract = evidence.acceptedPromptContract()
             val acceptedRepository = (contract?.get("repository") as? JsonPrimitive)?.contentOrNull
             val criteria = (contract?.get("acceptance_criteria") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
@@ -989,8 +1008,8 @@ internal class GitHubVerifiedSession(
                 candidateRead = null
                 choiceEpoch = currentEpoch
                 available = remainingToolCalls()
-                GitHubStatusRequest.nextCall(tools, current, now(), currentEpoch, task, acceptedRepository, available, criteria, mode == GitHubNextActionMode.ACTIVE, { candidateRead = it })
-            }
+                GitHubStatusRequest.nextCall(tools, collection(current, currentEpoch), now(), currentEpoch, task, acceptedRepository, available, criteria, mode == GitHubNextActionMode.ACTIVE, { candidateRead = it })
+            } ?: if (deferred == null) GitHubStatusRequest.confirmHead(tools, receipts, now(), epoch, acceptedRepository, available) else null
             candidateRead?.let { evidence.recordStatusProofChoice(it, next, choiceEpoch, available) }
             if (next != null) {
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
@@ -2202,7 +2221,8 @@ internal class GitHubVerifiedSession(
         }
     }
 
-    private suspend fun renderPublicationStatus(receipts: Map<String, JsonObject>, epoch: Long, stopped: Boolean = false, deadlineReached: Boolean = false): Pair<String, JsonObject>? = if (GitHubStatusRequest.matches(task)) {
+    private suspend fun renderPublicationStatus(saved: Map<String, JsonObject>, epoch: Long, stopped: Boolean = false, deadlineReached: Boolean = false): Pair<String, JsonObject>? = if (GitHubStatusRequest.matches(task)) {
+        val receipts = collection(saved, epoch)
         val acceptedContract = evidence.acceptedPromptContract()
         val acceptedCriteria = (acceptedContract?.get("acceptance_criteria") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         val acceptedRepository = (acceptedContract?.get("repository") as? JsonPrimitive)?.contentOrNull

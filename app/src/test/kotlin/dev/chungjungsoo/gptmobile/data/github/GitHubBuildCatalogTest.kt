@@ -28,13 +28,13 @@ class GitHubBuildCatalogTest {
     private val apkDigest = "sha256:${"d".repeat(64)}"
     private val archiveDigest = "sha256:${"e".repeat(64)}"
 
-    @Test fun workflowDnsFailuresDoNotDisableReleaseDiscoveryOnTheSharedScheduler() = runTest {
+    @Test fun unansweredWorkflowReadsDoNotDisableReleaseDiscoveryOnTheSharedScheduler() = runTest {
         var releaseRequests = 0
         val scheduler = GitHubRequestScheduler()
         val http = HttpClient(
             MockEngine { request ->
                 if (request.url.encodedPath == "/repos/search/workflow/actions/runs") {
-                    throw java.net.UnknownHostException("api.github.com")
+                    throw java.net.SocketTimeoutException("api.github.com")
                 }
                 assertEquals("/repos/search/workflow/releases", request.url.encodedPath)
                 releaseRequests++

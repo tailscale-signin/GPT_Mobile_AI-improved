@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.privacy.inPrivateConversation
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,7 +18,12 @@ class GitHubSpecialistEvidenceTest {
     private val head = "a".repeat(40)
     private val task = "Explain the saved incident and the source changes"
 
-    @Test fun currentReceiptPacketsKeepPinnedIdentityRedactSecretsAndBoundUtf8Excerpts() {
+    @Test fun anOrdinaryChatGivesSpecialistsTheExactSource() {
+        val result = requireNotNull(GitHubSpecialistEvidence.prepare("accepted-task", "owner/repo", head, 0, task, mapOf("source" to source())))
+        assertTrue(result.sources.single().excerpt.contains("ghp_" + "12345678901234567890"))
+    }
+
+    @Test fun currentReceiptPacketsKeepPinnedIdentityRedactPrivateSecretsAndBoundUtf8Excerpts() = inPrivateConversation {
         val source = source()
         val failure = receipt("incident", false, buildJsonObject { put("message", "Not copied into the incident metadata") })
         val result = requireNotNull(GitHubSpecialistEvidence.prepare("accepted-task", "owner/repo", head, 0, task, linkedMapOf("incident" to failure, "source" to source)))

@@ -893,7 +893,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWorkTest.kt":"63afefc3d1894085037fca666b4cdd9ad3c49f8c",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAdaptiveSessionTest.kt":"e2c39a66dcb87dad0b61c9942dfc07010c9502e6",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnswerPresentationTest.kt":"f5ebc720bd0565514b8d85340d15ab8670238190",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt":"e7c4a500ff2ec5326ba74382290daf8b3251505a",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBuildCatalogTest.kt":"4676a0a1d3f3fa9cc6f8267cf810c1122aa59e5d",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityConformanceTest.kt":"a2cfef120ee7aa52920e18de0c8ffaeff0e07b94",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisionsTest.kt":"d8573f0781ea7aa567bb3038c8501fb7f32a9593",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicyTest.kt":"97dac63a9b8612393084c2876d0b1d15408f976f",

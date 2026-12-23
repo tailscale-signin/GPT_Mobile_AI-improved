@@ -61,9 +61,7 @@ internal object GatewayCapabilityFailureEvidence {
                 it["purpose"] != JsonPrimitive("primary") -> put(WAIT_INELIGIBLE, "PRIMARY_INVOCATION_REQUIRED")
             }
         }
-        val cached = generateSequence<Throwable>(error) { it.cause?.takeUnless { next -> next === it } }.take(16)
-            .filterIsInstance<LocalServiceUnavailableException>().firstNotNullOfOrNull { it.cooldown }
-        cached?.let { observation ->
+        cooldown(error)?.let { observation ->
             val requested = identity?.takeIf(::validIdentity)?.let {
                 dev.chungjungsoo.gptmobile.data.network.LocalServiceProbeIdentity(
                     text(it["route_digest"]).orEmpty(),
@@ -78,6 +76,13 @@ internal object GatewayCapabilityFailureEvidence {
         put(KIND, kind)
         error.decodeReason?.takeIf { kind == "DECODE_REJECTED" && it in decodeReasons }?.let { put(DECODE_REASON, it) }
     }
+
+    /** The shared route is already waiting out an earlier failed probe. */
+    fun coolingDown(error: GatewayCapabilityDiscoveryException): Boolean = cooldown(error) != null
+
+    private fun cooldown(error: GatewayCapabilityDiscoveryException) =
+        generateSequence<Throwable>(error) { it.cause?.takeUnless { next -> next === it } }.take(16)
+            .filterIsInstance<LocalServiceUnavailableException>().firstNotNullOfOrNull { it.cooldown }
 
     fun eligibleForWait(error: GatewayCapabilityDiscoveryException): Boolean {
         if (error.code != "GATEWAY_CAPABILITY_UNAVAILABLE") return false

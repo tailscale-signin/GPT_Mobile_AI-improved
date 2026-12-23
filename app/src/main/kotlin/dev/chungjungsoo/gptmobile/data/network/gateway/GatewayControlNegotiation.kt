@@ -68,7 +68,7 @@ internal class GatewayControlNegotiation(
         val capability = try {
             val attempt = cache.getOrLoad(identity, forceRefresh = resume != null || pinned) {
                 try {
-                    readCapabilitiesWithRecovery(permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), pinned)?.also {
+                    readCapabilitiesWithRecovery(route, permitted.copy(extraHeaders = permittedHeaders - requested.keys).withExclusiveOwner(selection), pinned)?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
                     }?.let { CapabilityAttempt(capabilities = it) }
                 } catch (failure: GatewayCapabilityDiscoveryException) {
@@ -125,12 +125,16 @@ internal class GatewayControlNegotiation(
         ).withExclusiveOwner(selection)
     }
 
-    private suspend fun readCapabilitiesWithRecovery(config: ProviderRequestConfig, pinned: Boolean): GatewayCapabilities? {
+    private suspend fun readCapabilitiesWithRecovery(route: String, config: ProviderRequestConfig, pinned: Boolean): GatewayCapabilities? {
         // Only the metadata GET is retried here. No inference has been dispatched.
+        val observed = GatewayCapabilityReadRevisions.current(route)
         return try {
             api.getCapabilities(config, forceRefresh = pinned)
         } catch (failure: GatewayCapabilityDiscoveryException) {
-            if (!GatewayCapabilityFailureEvidence.eligibleForWait(failure)) throw failure
+            // A failure replayed from the shared cache or a cooldown is not new
+            // evidence. Probing again for each caller would defeat that backoff.
+            val replayed = observed != 0L && GatewayCapabilityReadRevisions.current(route) == observed
+            if (replayed || GatewayCapabilityFailureEvidence.coolingDown(failure) || !GatewayCapabilityFailureEvidence.eligibleForWait(failure)) throw failure
             delay(1_000L)
             api.getCapabilities(config, forceRefresh = true)
         }

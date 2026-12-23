@@ -59,7 +59,10 @@ internal object DirectResearchModelFactory {
                     other.secretRef == target.secretRef &&
                     other.providerConnectionUid == target.providerConnectionUid
             val revision = registered?.let(dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority::profileRevision)
-            suspend fun admission(): ResearchAdmission {
+
+            // The allowance limits new local dispatches. A completed attempt has already
+            // spent it, so its own answer is checked for authority only.
+            suspend fun admission(dispatching: Boolean = true): ResearchAdmission {
                 if (!stillEnabled()) return ResearchAdmission.PERMISSION_REVOKED
                 if (registered == null) return ResearchAdmission.PROFILE_REMOVED
                 if (!sameDestination(registered)) return ResearchAdmission.DESTINATION_CHANGED
@@ -96,11 +99,11 @@ internal object DirectResearchModelFactory {
                 val selectedResearchReviewer = features.researchFeature.reviewerProfileUid == target.uid && live.researchFeature.enabled && live.researchFeature.reviewerProfileUid == target.uid
                 if (acceptedPolicy == null && target.uid != primary.uid && features.researchFeature.reviewerProfileUid == target.uid && !selectedResearchReviewer) return ResearchAdmission.PERMISSION_REVOKED
                 if (acceptedPolicy == null && target.uid != primary.uid && !local && !selectedResearchReviewer && !live.delegationFor(primary.uid).let { it.reviewerEnabled && it.reviewerProfileUid == config.reviewerProfileUid && (target.isPrivateDestination() || it.remoteWorkersAllowed()) }) return ResearchAdmission.PERMISSION_REVOKED
-                if (local && !AssistTurnBudget.available(turnId, policy.maxAttempts)) return ResearchAdmission.LOCAL_ALLOWANCE_EXHAUSTED
+                if (dispatching && local && !AssistTurnBudget.available(turnId, policy.maxAttempts)) return ResearchAdmission.LOCAL_ALLOWANCE_EXHAUSTED
                 return ResearchAdmission.ADMITTED
             }
-            suspend fun requireAdmission() {
-                val result = admission()
+            suspend fun requireAdmission(dispatching: Boolean = true) {
+                val result = admission(dispatching)
                 if (result != ResearchAdmission.ADMITTED) {
                     ResearchSemanticStageCache.shared.clear(turnId)
                     val limit = if (result == ResearchAdmission.PROVIDER_COOLDOWN) dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(target)?.let { dev.chungjungsoo.gptmobile.data.network.providerLimitDecision(target, it) }?.let { bindProviderLimit(target, it) } else null
@@ -132,7 +135,7 @@ internal object DirectResearchModelFactory {
                                 .let { it.copy(producedAtMillis = it.producedAtMillis ?: System.currentTimeMillis(), cacheHit = false) }
                             // The physical owner settles the attempt even when output acceptance is revoked.
                             try {
-                                requireAdmission()
+                                requireAdmission(dispatching = false)
                             } catch (rejected: ResearchAdmissionRejected) {
                                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                                     runCatching { retainPartial?.invoke(stage.name, target.uid, dev.chungjungsoo.gptmobile.data.agent.tool.boundedDelegatePartial(result.text)) }
@@ -154,7 +157,7 @@ internal object DirectResearchModelFactory {
                                 identity,
                                 admission = {
                                     cacheAdmission(stage)
-                                    requireAdmission()
+                                    requireAdmission(dispatching = false)
                                 },
                                 produce = { produce() }
                             )

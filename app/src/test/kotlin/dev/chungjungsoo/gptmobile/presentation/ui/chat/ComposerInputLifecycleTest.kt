@@ -197,9 +197,11 @@ class ComposerInputLifecycleTest {
         }
         compose.onNodeWithContentDescription("Message input").performClick()
         compose.onNodeWithTag("other_editor").performClick()
-        compose.runOnIdle { running = true }
-        compose.onNodeWithTag("other_editor").assertIsFocused()
         compose.onNodeWithTag("chat_send").performClick()
+        compose.onNodeWithTag("other_editor").assertIsFocused()
+        // Delivery options appear only in the selected composer once a run is active.
+        compose.runOnIdle { running = true }
+        compose.onNodeWithTag("chat_send").assertDoesNotExist()
         compose.onNodeWithTag("other_editor").assertIsFocused()
         compose.onNodeWithContentDescription("Message input").assertIsNotFocused()
         compose.runOnIdle {

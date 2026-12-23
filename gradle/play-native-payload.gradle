@@ -1,0 +1,72 @@
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+
+// Groovy resolves the applying module's Android extension at runtime. A Kotlin script applied
+// with apply(from = ...) compiles without the module's plugin classpath, so it cannot name
+// Android Gradle Plugin types.
+abstract class ExtractPlayNative extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getArchives()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Input
+    abstract Property<String> getModuleName()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getRules()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getExtractor()
+
+    @TaskAction
+    void extract() {
+        File output = outputDirectory.get().asFile
+        output.deleteDir()
+        output.mkdirs()
+        List<String> command = [
+            'python3',
+            extractor.get().asFile.absolutePath,
+            moduleName.get(),
+            output.absolutePath,
+            rules.get().asFile.absolutePath
+        ] + archives.files.collect { it.absolutePath }.sort()
+        Process process = new ProcessBuilder(command).inheritIO().start()
+        if (process.waitFor() != 0) {
+            throw new IllegalStateException("Play native payload extraction failed for ${moduleName.get()}")
+        }
+    }
+}
+
+String payloadName = project.ext.playPayloadModule
+// Project runtime variants do not always expose their AAR as an
+// artifact-view result. Build the native runtime AAR explicitly.
+String runtimeProject = [local: 'local-gguf-runtime', voice: 'local-kokoro-runtime'][payloadName]
+
+evaluationDependsOn(':app')
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        String variantName = variant.name
+        String capitalized = variantName.capitalize()
+        def runtime = project(':app').configurations.getByName("${variantName}RuntimeClasspath")
+        def aars = runtime.incoming.artifactView {
+            lenient = true
+            attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, 'aar')
+        }.files
+        def extraction = tasks.register("extract${capitalized}PlayNative", ExtractPlayNative) {
+            archives.from(aars)
+            if (runtimeProject != null) {
+                dependsOn(":${runtimeProject}:bundle${capitalized}Aar")
+                archives.from(rootProject.file("${runtimeProject}/build/outputs/aar/${runtimeProject}-${variantName}.aar"))
+            }
+            moduleName.set(payloadName)
+            rules.set(rootProject.layout.projectDirectory.file('gradle/play-native-ownership.json'))
+            extractor.set(rootProject.layout.projectDirectory.file('scripts/play_delivery/extract_native.py'))
+            outputDirectory.set(layout.buildDirectory.dir("generated/playNative/${variantName}"))
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(extraction, { it.outputDirectory })
+    }
+}

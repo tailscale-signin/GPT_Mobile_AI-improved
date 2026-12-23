@@ -212,8 +212,9 @@ class GitHubReplayPlanningTest {
             onToolResult = book::observe
         ).run(session, tools).toList()
 
-        assertEquals(listOf("github_context", "github_pr", "github_ci"), calls.map { it.name })
-        assertEquals(JsonPrimitive("a".repeat(40)), calls.first().arguments["commit_sha"])
+        // Open pull requests come first because later reads pin the active PR revision.
+        assertEquals(listOf("github_pr", "github_context", "github_ci"), calls.map { it.name })
+        assertEquals(JsonPrimitive("a".repeat(40)), calls.single { it.name == "github_context" }.arguments["commit_sha"])
         assertTrue(calls.none { "view_cursor" in it.arguments })
         val operationReceipts = book.snapshot().first.values.filter { it["call_id"] in calls.map { call -> JsonPrimitive(call.callId) } }
         assertEquals(calls.size, operationReceipts.size)

@@ -208,7 +208,8 @@ class GitHubActionSchemaControlTest {
         assertEquals(expected, actual)
         assertEquals(JsonPrimitive(base), actual?.arguments?.get("base_sha"))
         assertEquals(JsonPrimitive(head), actual?.arguments?.get("commit_sha"))
-        assertEquals(JsonPrimitive(true), actual?.arguments?.get("include_patches"))
+        // Adaptive review compares the pinned trees first and reads patches from exact ranges.
+        assertEquals(JsonPrimitive(!dev.chungjungsoo.gptmobile.data.github.GitHubAdaptiveReview.enabled), actual?.arguments?.get("include_patches"))
         assertEquals(context.name, actual?.name)
         assertTrue(ToolArgumentValidator.errors(requireNotNull(actual).arguments, selected.inputSchema).isEmpty())
     }

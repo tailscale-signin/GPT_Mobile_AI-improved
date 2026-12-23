@@ -302,7 +302,7 @@ jobs:
           path: ${{ env.MEDIAPIPE_SMOKE_APK_DIR }}
           digest-mismatch: error
       - name: Provision the exact catalog checkpoint outside Android
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: >-
           python3 scripts/smoke_mediapipe_speech.py --engine '${{ matrix.engine }}'
           --download-only --model-dir "$MEDIAPIPE_SMOKE_MODEL_DIR"

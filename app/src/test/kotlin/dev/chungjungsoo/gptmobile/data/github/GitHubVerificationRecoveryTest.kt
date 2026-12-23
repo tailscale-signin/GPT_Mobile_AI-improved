@@ -161,12 +161,12 @@ class GitHubVerificationRecoveryTest {
         receipts["c"] = JsonObject(receipt("{}") + ("arguments" to checks.arguments))
         val pulls = requireNotNull(GitHubStatusRequest.nextCall(tools, receipts, 1000L))
         assertEquals(JsonPrimitive(5), pulls.arguments["per_page"])
-        receipts["p"] = JsonObject(receipt("{}", "list") + mapOf("tool" to JsonPrimitive("github_pr"), "arguments" to pulls.arguments))
+        receipts["p"] = JsonObject(receipt("""{"items":[]}""", "list") + mapOf("tool" to JsonPrimitive("github_pr"), "arguments" to pulls.arguments))
         val commits = requireNotNull(GitHubStatusRequest.nextCall(tools, receipts, 1000L))
         assertEquals(JsonPrimitive("commits"), commits.arguments["action"])
         assertEquals(JsonPrimitive(sha), commits.arguments["commit_sha"])
         assertEquals(JsonPrimitive(5), commits.arguments["per_page"])
-        receipts["m"] = JsonObject(receipt("{}", "commits") + ("arguments" to commits.arguments))
+        receipts["m"] = JsonObject(receipt("""{"commit_sha":"$sha","items":[]}""", "commits") + ("arguments" to commits.arguments))
         assertEquals(null, GitHubStatusRequest.nextCall(tools, receipts, 1000L))
     }
 

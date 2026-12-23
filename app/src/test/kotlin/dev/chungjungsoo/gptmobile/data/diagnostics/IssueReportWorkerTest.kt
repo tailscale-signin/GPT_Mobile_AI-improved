@@ -395,6 +395,9 @@ class IssueReportWorkerTest {
             outbox.sent(preview.reportId, 456)
             changes.emit(emptyList())
             withTimeout(5000) { model.reports.first { rows -> rows.any { it.reportId == preview.reportId && it.state == IssueReportOutbox.State.SENT } } }
+            // Success stays on screen until its presentation finishes, then closes itself.
+            withTimeout(5000) { model.submissionPresentation.first { it?.showSuccess == true } }
+            model.finishSuccess(preview.reportId)
             withTimeout(5000) { model.submissionPresentation.first { it == null } }
             assertFalse(model.manual.value)
             model.selectReport(preview.reportId)

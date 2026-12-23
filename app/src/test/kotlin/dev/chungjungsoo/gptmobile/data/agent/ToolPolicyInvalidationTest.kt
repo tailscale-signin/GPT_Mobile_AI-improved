@@ -120,8 +120,11 @@ class ToolPolicyInvalidationTest {
         assertEquals("UNKNOWN_OUTCOME", ToolResultEnvelope.executionState(unknown))
         assertEquals(JsonPrimitive(true), unknown.executionReceipt?.get("requires_reconciliation"))
         assertEquals("DISPATCH_POLICY_CHANGED", ToolFailureMetadata.authorityCode(unknown))
-        assertPrecheck(sibling())
-        assertEquals("RECONCILIATION_REQUIRED", tool.execute("repeat", args).errorCode)
+        // The sibling asks for the same write, so its unknown outcome outranks the policy change.
+        for (blocked in listOf(sibling(), tool.execute("repeat", args))) {
+            assertEquals("RECONCILIATION_REQUIRED", blocked.errorCode)
+            assertFalse(blocked.dispatched)
+        }
         assertEquals(1, invocations)
         assertEquals(2, budget.usedCalls())
         assertEquals(1, budget.remainingCalls())

@@ -197,7 +197,11 @@ class GitHubCiLogIntegrationTest {
             assertFalse(answer.contains(credential))
             assertTrue(answer, answer.contains("lines 350–350"))
             assertTrue(answer, answer.contains("responsible source change is not established"))
-            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            // The verified excerpt answers a read-only diagnosis. The cause and the repair stay
+            // marked as inference, so the claims themselves are not all verified.
+            assertEquals(JsonPrimitive(true), report["completion_verified"])
+            assertEquals(JsonPrimitive("COMPLETED"), report["task_outcome"])
+            assertEquals(JsonPrimitive(1), report["verified_claim_count"])
             assertEquals(JsonPrimitive(false), report["claims_verified"])
             assertEquals(JsonArray(emptyList()), report["unresolved_claims"])
 

@@ -110,6 +110,11 @@ class GitHubIncidentRegressionTest {
         val first = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, records))
         assertEquals(JsonPrimitive("status"), first.arguments["action"])
         records[first.callId] = receipt(first, json("""{"branch":"main","commit_sha":"${"a".repeat(40)}"}"""))
+        // An open pull request supplies the revision for later checks, so its inventory comes first.
+        val pulls = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, records.toMap()))
+        assertEquals("github_pr", pulls.name)
+        assertEquals(JsonPrimitive("list"), pulls.arguments["action"])
+        records[pulls.callId] = receipt(pulls, json("""{"items":[],"has_more":false}"""))
         val next = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, records.toMap()))
         assertEquals(JsonPrimitive("checks"), next.arguments["action"])
         assertEquals(JsonPrimitive("a".repeat(40)), next.arguments["commit_sha"])
@@ -118,7 +123,7 @@ class GitHubIncidentRegressionTest {
         val rows = GitHubTestChecklist.rows(records).map { it.jsonObject }
         assertTrue(rows.any { it["id"] == JsonPrimitive("repository_workspace:catalog") })
         assertTrue(report.contains("${rows.size} capabilities in the cumulative catalog"))
-        assertTrue(report.contains("passed: 1"))
+        assertTrue(report.contains("passed: 2"))
         assertTrue(report.contains("Overall integration health: Not measured"))
         assertTrue(report.contains("Solutions / next actions"))
         assertTrue(report.contains("blocked:"))
@@ -220,7 +225,10 @@ class GitHubIncidentRegressionTest {
         val cached = JsonObject(selectedStatus() + mapOf("evidence_origin" to JsonPrimitive("CACHED"), "dispatched" to JsonPrimitive(false)))
         assertFalse(GitHubIntegrationRunContext.snapshot(mapOf("selected-status" to cached))["context"] is JsonObject)
         assertEquals(null, GitHubTestChecklist.nextCall("test all tools", tools, mapOf("selected-status" to cached)))
-        val next = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, mapOf("selected-status" to selectedStatus())))
+        val selected = mapOf("selected-status" to selectedStatus())
+        val pulls = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, selected))
+        assertEquals(JsonPrimitive("list"), pulls.arguments["action"])
+        val next = requireNotNull(GitHubTestChecklist.nextCall("test all tools", tools, selected + ("pulls" to receipt(pulls, json("""{"items":[],"has_more":false}""")))))
         assertEquals(JsonPrimitive("checks"), next.arguments["action"])
         assertEquals(JsonPrimitive("a".repeat(40)), next.arguments["commit_sha"])
     }

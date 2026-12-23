@@ -27,10 +27,16 @@ internal object GitHubEvidenceOrigin {
         val refused = receipt["success"] == JsonPrimitive(false) &&
             receipt["dispatched"] == JsonPrimitive(false) &&
             execution?.get("failed_stage") == JsonPrimitive("tool_precheck")
+        // A graph read can finish while an earlier index attempt stays unproven. The
+        // execution ledger keeps that obligation; it is not this read's outcome.
+        val priorIndexOnly = execution?.get("schema") == JsonPrimitive("gptmobile.repository-graph.v1") &&
+            execution["index_outcome_unknown"] == JsonPrimitive(true) &&
+            execution["current_index_outcome_unknown"] != JsonPrimitive(true)
         return ((execution?.get("unknown_mutations") as? JsonPrimitive)?.longOrNull ?: 0) > 0 ||
             signal("phase") in setOf("UNKNOWN_OUTCOME", "OUTCOME_UNKNOWN", "RECONCILIATION_REQUIRED") ||
             signal("outcome") in setOf("UNKNOWN", "UNKNOWN_OUTCOME") ||
             !refused &&
+            !priorIndexOnly &&
             listOf(receipt, execution, source).any { it?.get("requires_reconciliation") == JsonPrimitive(true) }
     }
 

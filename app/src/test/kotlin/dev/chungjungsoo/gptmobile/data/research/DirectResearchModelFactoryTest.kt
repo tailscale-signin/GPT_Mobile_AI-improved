@@ -113,17 +113,18 @@ class DirectResearchModelFactoryTest {
         val features = AppFeatureSettings(localAssist = true, localAssistPolicy = policy, executionPolicy = ExecutionPolicy(mode = OptimizationMode.OFF))
         var localRequests = 0
         val invoked = mutableListOf<String>()
-        val worker = DirectResearchModelFactory.create(primary, profiles, features, ModelDelegationSettings(), turn, { profiles }, { features }, { true }, { _, _ -> true }, { target, _, _, _ ->
+        val worker = DirectResearchModelFactory.create(primary, profiles, features, ModelDelegationSettings(), turn, { profiles }, { features }, { true }, { _, _ -> true }, { target, stage, _, _ ->
             invoked += target.uid
             if (target.uid == local.uid && localRequests++ == 0) error("preflight rejected before inference")
             PhysicalAttemptBoundary.dispatch()
-            ResearchModelReply("""{"questions":[],"queries":[]}""", "", "inv")
+            ResearchModelReply(if (stage == ResearchModelStage.FIND_GAPS) """{"missing":[],"queries":[]}""" else """{"questions":[],"queries":[]}""", "", "inv")
         })
         assertNotNull(worker.generate(ResearchModelStage.PLAN, "task", 128))
         assertTrue(AssistTurnBudget.available(turn, 1))
-        assertNotNull(worker.generate(ResearchModelStage.PLAN, "task", 128))
+        // Planning keeps its successful fallback. The next stage starts from the local helper again.
+        assertNotNull(worker.generate(ResearchModelStage.FIND_GAPS, "task", 128))
         assertFalse(AssistTurnBudget.available(turn, 1))
-        assertNotNull(worker.generate(ResearchModelStage.PLAN, "task", 128))
+        assertNotNull(worker.generate(ResearchModelStage.FIND_GAPS, "task", 128))
         assertEquals(listOf("local", "primary", "local", "primary"), invoked)
     }
 

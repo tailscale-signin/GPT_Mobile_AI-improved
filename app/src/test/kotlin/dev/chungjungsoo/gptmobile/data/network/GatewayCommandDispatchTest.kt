@@ -91,7 +91,7 @@ class GatewayCommandDispatchTest {
         val posts = AtomicInteger()
         val selected = config.copy(onGatewayCommandPrepared = {
             reservations.incrementAndGet()
-            error("Local reservation failed before sending")
+            throw java.io.IOException("private storage detail")
         })
         withApi(
             MockEngine { incoming ->
@@ -106,7 +106,10 @@ class GatewayCommandDispatchTest {
             val chunks = api.streamChatCompletion(request, 5, selected).toList()
             assertEquals(1, reservations.get())
             assertEquals(0, posts.get())
-            assertTrue(chunks.last().error?.message.orEmpty().contains("Local reservation failed"))
+            val failure = requireNotNull(chunks.last().error)
+            assertEquals("LOCAL_STORAGE_FAILURE", failure.code)
+            assertTrue(failure.message.contains("Local reservation failed"))
+            assertFalse(failure.message.contains("private storage detail"))
             assertTrue(chunks.none { it.gatewayMetadata?.jobId != null })
         }
     }

@@ -95,6 +95,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
     private val _state = MutableStateFlow(GatewayConversationsState(connectionUid = savedState["gateway_browser_profile"]))
     val state = _state.asStateFlow()
     private var refreshJob: Job? = null
+    private var queueJob: Job? = null
     private var openJob: Job? = null
     private var creationJob: Job? = null
     private var generation = 0L
@@ -246,6 +247,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
         if (_state.value.connectionUid == connection.profileUid && _state.value.routeIdentity == connection.navigationIdentity) return
         generation++
         refreshJob?.cancel()
+        queueJob?.cancel()
         openJob?.cancel()
         savedState["gateway_browser_profile"] = connection.profileUid
         resetHistory(connection.profileUid, connection.navigationIdentity)
@@ -260,6 +262,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
         } else if (_state.value.routeIdentity != null || _state.value.page != null) {
             generation++
             refreshJob?.cancel()
+            queueJob?.cancel()
             openJob?.cancel()
             resetHistory(_state.value.connectionUid)
         }
@@ -326,34 +329,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
                 }
                 loadedPages = if (loadMore) loadedPages + fetchedPages else fetchedPages
                 _state.value = _state.value.copy(page = merged, lastSyncedAt = System.currentTimeMillis(), loading = false, error = null, cachedInventory = false)
-                val queueStates = try {
-                    val catalog = withContext(Dispatchers.IO) { jobs.refresh(uid, useEngineeringGateway = false) }
-                    check(catalog.gatewayId == merged.gatewayId && catalog.principalId == merged.principalId)
-                    val receivedAt = System.currentTimeMillis()
-                    val activeJobs = merged.items.associate { it.conversationId to it.activeJobId }
-                    catalog.items.mapNotNull { job ->
-                        val conversationId = job.conversationId ?: return@mapNotNull null
-                        if (activeJobs[conversationId] != job.jobId || job.group == dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup.RECENT) return@mapNotNull null
-                        val state = when (job.group) {
-                            dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup.QUEUED -> dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.QUEUED
-                            dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup.RUNNING -> dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.RUNNING
-                            else -> dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.BLOCKED
-                        }
-                        conversationId to GatewayQueuedChatState(
-                            state,
-                            message = dev.chungjungsoo.gptmobile.data.github.gatewayQueueReasonLabel(job.queueReason),
-                            position = job.queueObservation?.takeIf { state == dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.QUEUED }?.position(job.serverNow ?: catalog.serverNow, receivedAt),
-                            blocker = dev.chungjungsoo.gptmobile.data.queue.GatewayQueueBlocker(dev.chungjungsoo.gptmobile.data.queue.GatewayQueueBlockerKind.CAPACITY, jobId = job.jobId, connectionProfileUid = uid, title = job.displayTitle)
-                        )
-                    }.toMap()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // History remains useful when an older server has no live
-                    // rank contract. Unknown rank never becomes position one.
-                    emptyMap()
-                }
-                if (requestGeneration == generation) _state.update { it.copy(remoteQueueStates = queueStates) }
+                observeQueue(uid, merged, requestGeneration)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: GatewayHistoryIdentityChanged) {
@@ -371,6 +347,41 @@ internal class GatewayConversationsViewModel @Inject constructor(
         }
     }
 
+    /** Live queue ranks are optional detail; they never hold back the next history read. */
+    private fun observeQueue(uid: String, page: GatewayConversationPage, requestGeneration: Long) {
+        queueJob?.cancel()
+        queueJob = viewModelScope.launch {
+            val queueStates = try {
+                val catalog = withContext(Dispatchers.IO) { jobs.refresh(uid, useEngineeringGateway = false) }
+                check(catalog.gatewayId == page.gatewayId && catalog.principalId == page.principalId)
+                val receivedAt = System.currentTimeMillis()
+                val activeJobs = page.items.associate { it.conversationId to it.activeJobId }
+                catalog.items.mapNotNull { job ->
+                    val conversationId = job.conversationId ?: return@mapNotNull null
+                    if (activeJobs[conversationId] != job.jobId || job.group == dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup.RECENT) return@mapNotNull null
+                    val state = when (job.group) {
+                        dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup.QUEUED -> dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.QUEUED
+                        dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup.RUNNING -> dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.RUNNING
+                        else -> dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.BLOCKED
+                    }
+                    conversationId to GatewayQueuedChatState(
+                        state,
+                        message = dev.chungjungsoo.gptmobile.data.github.gatewayQueueReasonLabel(job.queueReason),
+                        position = job.queueObservation?.takeIf { state == dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedState.QUEUED }?.position(job.serverNow ?: catalog.serverNow, receivedAt),
+                        blocker = dev.chungjungsoo.gptmobile.data.queue.GatewayQueueBlocker(dev.chungjungsoo.gptmobile.data.queue.GatewayQueueBlockerKind.CAPACITY, jobId = job.jobId, connectionProfileUid = uid, title = job.displayTitle)
+                    )
+                }.toMap()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // History remains useful when an older server has no live
+                // rank contract. Unknown rank never becomes position one.
+                emptyMap()
+            }
+            if (requestGeneration == generation) _state.update { it.copy(remoteQueueStates = queueStates) }
+        }
+    }
+
     private class GatewayHistoryIdentityChanged : Exception()
 
     fun open(conversation: GatewayConversationSnapshot, onOpen: (GatewayConversationAttachment) -> Unit) {
@@ -380,6 +391,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
         val key = gatewayIdentityKey(page.gatewayId, page.principalId, conversation.conversationId)
         if (current.openingId != null || (!conversation.transcriptAvailable && key !in current.localConversationKeys) || page.items.none { it.conversationId == conversation.conversationId }) return
         refreshJob?.cancel()
+        queueJob?.cancel()
         val requestGeneration = generation
         _state.value = current.copy(openingId = conversation.conversationId, loading = false, error = null)
         openJob = viewModelScope.launch {
@@ -426,6 +438,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
             return
         }
         refreshJob?.cancel()
+        queueJob?.cancel()
         creationJob?.cancel()
         val requestGeneration = generation
         _state.update { it.copy(openingId = "local:${room.id}", loading = false, creationError = null) }
@@ -461,6 +474,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
         val page = current.page ?: return
         if (current.openingId != null || !conversation.transcriptAvailable || page.items.none { it.conversationId == conversation.conversationId }) return
         refreshJob?.cancel()
+        queueJob?.cancel()
         val requestGeneration = generation
         _state.value = current.copy(openingId = conversation.conversationId, loading = false, error = null)
         openJob = viewModelScope.launch {
@@ -484,6 +498,7 @@ internal class GatewayConversationsViewModel @Inject constructor(
     fun pause() {
         generation++
         refreshJob?.cancel()
+        queueJob?.cancel()
         refreshJob = null
         openJob?.cancel()
         openJob = null

@@ -83,9 +83,9 @@ class ConversationProgressPresentationTest {
             val mode = compose.onNodeWithTag("gateway_conversation_mode_SINGLE", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val cloud = compose.onNodeWithTag("gateway_conversation_cloud", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val privacy = compose.onNodeWithTag("conversation_privacy_badge", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue(cloud.bottom <= privacy.top)
+            assertTrue(privacy.bottom <= cloud.top)
             assertTrue(privacy.center.x > mode.center.x)
-            assertTrue(privacy.center.y > mode.center.y)
+            assertTrue(privacy.center.y < mode.center.y)
             compose.onNodeWithContentDescription("Permanently private conversation", useUnmergedTree = true).assertExists()
             compose.runOnIdle { working = false }
         }

@@ -431,9 +431,10 @@ class GitHubSelfTestReadsTest {
     }
 
     @Test fun readyReadMatrixCoversAllFourteenAndUnlocksObservedResources() {
-        val head = "a".repeat(40)
-        val status = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head","branch":"main"}}""")
-        val pr = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_pr","arguments":{"action":"list"},"result":{"pull_requests":[{"number":1534}]}}""")
+        val base = "a".repeat(40)
+        val head = "b".repeat(40)
+        val status = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$base","branch":"main"}}""")
+        val pr = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"github_pr","arguments":{"action":"list"},"result":{"pull_requests":[{"number":1534,"state":"open","head":{"sha":"$head"},"base":{"sha":"$base"}}]}}""")
         val requested = listOf(
             "github_context" to "index",
             "github_context" to "changes",
@@ -468,7 +469,7 @@ class GitHubSelfTestReadsTest {
         assertEquals(requested.toSet(), ready)
         val changes = GitHubSelfTestReads.available(definitions, listOf(status, pr))
             .single { it.name == "github_context" && it.arguments["action"] == JsonPrimitive("changes") }
-        assertEquals(JsonPrimitive(head), changes.arguments["base_sha"])
+        assertEquals(JsonPrimitive(base), changes.arguments["base_sha"])
         assertEquals(JsonPrimitive(head), changes.arguments["commit_sha"])
         val prReads = GitHubSelfTestReads.available(definitions, listOf(status, pr))
             .filter { it.name == "github_pr" }

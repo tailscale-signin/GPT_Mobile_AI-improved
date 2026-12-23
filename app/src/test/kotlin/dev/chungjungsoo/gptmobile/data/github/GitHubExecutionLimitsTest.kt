@@ -41,7 +41,8 @@ class GitHubExecutionLimitsTest {
     @Test fun configuredZeroAndIntegerBoundariesCannotExpandAdmission() {
         assertEquals(0, GitHubExecutionLimits.toolCalls("Implement an issue", 0, preset))
         assertEquals(0, GitHubExecutionLimits.toolCalls("Implement an issue", Int.MIN_VALUE, preset))
-        assertEquals(512, GitHubExecutionLimits.toolCalls("Implement an issue with at most 9999999999 tool calls", Int.MAX_VALUE, preset))
+        assertEquals(512, GitHubExecutionLimits.toolCalls("Implement an issue with at most 9999999999 tool calls", Int.MAX_VALUE - 1, preset))
+        assertEquals(Int.MAX_VALUE, GitHubExecutionLimits.toolCalls("Implement an issue with at most 9999999999 tool calls", Int.MAX_VALUE, preset))
         assertEquals(7, GitHubExecutionLimits.toolCalls("Implement an issue. Maximum: 7 tool calls", 100, preset))
     }
 
@@ -56,7 +57,7 @@ class GitHubExecutionLimitsTest {
         val integration = GitHubWorkflowPreset.selected("test_integration")
         val oldPrompt = integration.prompt().replace(
             "Budget: ${integration.minutes} minutes.",
-            "Budget: at most ${integration.toolCalls} tool calls and ${integration.minutes} minutes. Preserve a checkpoint and identify remaining work if the budget ends."
+            "Budget: at most ${integration.toolCalls} tool calls and ${integration.minutes} minutes."
         )
         assertEquals(Int.MAX_VALUE, GitHubExecutionLimits.toolCalls(integration.prompt(), Int.MAX_VALUE, integration))
         assertEquals(Int.MAX_VALUE, GitHubExecutionLimits.toolCalls(oldPrompt, Int.MAX_VALUE, integration))

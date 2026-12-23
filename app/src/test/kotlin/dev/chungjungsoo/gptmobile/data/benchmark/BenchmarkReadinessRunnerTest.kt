@@ -440,7 +440,8 @@ class BenchmarkReadinessRunnerTest {
             assertEquals(alias, listOf(880, 1760), requested)
             assertEquals(alias, independent, result.ready)
             assertEquals(alias, independent, result.independentCasesReady)
-            assertTrue(alias, result.probes.last().passed)
+            // A repeated execution identity is not a second passing probe.
+            assertEquals(alias, independent, result.probes.last().passed)
             assertEquals(alias, 1760, result.outputBudgets["speed"]?.outputTokens)
             val check = result.checks.single { it.id == BENCHMARK_VISIBLE_READINESS }
             assertEquals(alias, if (independent) BenchmarkReadinessStatus.PASSED else BenchmarkReadinessStatus.FAILED, check.status)

@@ -348,10 +348,13 @@ internal fun combinedSynthesisPrompt(
                 put("kind", candidate.kind)
                 val left = conflictReference(candidate.leftUid, candidate.leftText)
                 val right = conflictReference(candidate.rightUid, candidate.rightText)
-                put("left_source_ids", JsonArray(sourceIds(left?.id, "TEXT_SUPPORT").map(::JsonPrimitive)))
-                put("right_source_ids", JsonArray(sourceIds(right?.id, "TEXT_SUPPORT").map(::JsonPrimitive)))
-                if (left != null) put("left_claim_id", left.id) else put("left_excerpt", candidate.leftText.take(768))
-                if (right != null) put("right_claim_id", right.id) else put("right_excerpt", candidate.rightText.take(768))
+                // An empty list adds nothing the missing field does not already say.
+                sourceIds(left?.id, "TEXT_SUPPORT").takeIf { it.isNotEmpty() }?.let { put("left_source_ids", JsonArray(it.map(::JsonPrimitive))) }
+                sourceIds(right?.id, "TEXT_SUPPORT").takeIf { it.isNotEmpty() }?.let { put("right_source_ids", JsonArray(it.map(::JsonPrimitive))) }
+                // Without an execution the prompt lists candidate claims under different IDs, so
+                // naming an inventory claim there would point at another sentence.
+                if (left != null && combined != null) put("left_claim_id", left.id) else put("left_excerpt", candidate.leftText.take(768))
+                if (right != null && combined != null) put("right_claim_id", right.id) else put("right_excerpt", candidate.rightText.take(768))
             }
         }
         put("potential_conflicts", JsonArray(conflictEntries))

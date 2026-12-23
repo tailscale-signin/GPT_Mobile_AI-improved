@@ -151,7 +151,10 @@ class ResearchDeferredResumeTest {
         restarted.resumeGeneration(8, "8:43", "gap-resume")
         val resumedJournal = restarted.journal("gap-resumed", 8, true, "8:43", ownerScope = "primary")
         val resumedBudget = requireNotNull(resumedJournal.goalBudget(effectiveResearchPlan(settings.deepResearch)).ledger)
-        assertEquals(spent, resumedBudget.snapshot())
+        // Active time is measured until the first journal closes; every other counter is restored exactly.
+        val restored = resumedBudget.snapshot()
+        assertTrue(restored.activeMillis >= spent.activeMillis)
+        assertEquals(spent.copy(activeMillis = restored.activeMillis), restored)
         withContext(AcceptedIntelligenceEffortScope(IntelligenceEffort.FAST)) {
             AndroidResearchWorkflow(settings, tools, { _, _ -> error("Typed coordinator owns model dispatch") }, resumedJournal, modelCoordinator = coordinator(), memoryAvailable = { true })
                 .run(task, "gap-resume")
@@ -203,7 +206,8 @@ class ResearchDeferredResumeTest {
         val firstQuote = "The documented device supports parallel requests."
         val secondQuote = "The second passage describes the relevant operating conditions."
         val thirdQuote = "The same passage records qualifications that must also be retained."
-        val passage = (firstQuote + " Research documentation describes operating behavior.").padEnd(512, ' ') + secondQuote + " " + thirdQuote + " Additional research documentation describes the supported operation."
+        val firstPassage = "$firstQuote Research documentation describes operating behavior."
+        val passage = firstPassage.padEnd(512, ' ') + secondQuote + " " + thirdQuote + " Additional research documentation describes the supported operation."
         var now = 1_700_000_000_000L
         var searches = 0
         var reads = 0
@@ -313,7 +317,8 @@ class ResearchDeferredResumeTest {
         assertEquals(256, cursor.outputTokens)
         assertTrue(cursor.prompt.contains("alreadyExtracted"))
         assertTrue(cursor.prompt.contains(secondQuote))
-        assertEquals(listOf(0, 512), dispatchedStarts)
+        // Packets end at the last complete sentence instead of a fixed character offset.
+        assertEquals(listOf(0, firstPassage.length), dispatchedStarts)
         assertEquals(2, paused.claims.size)
         assertEquals(1, paused.extractedSourceVersions.size)
         assertEquals(1, searches)
@@ -333,7 +338,7 @@ class ResearchDeferredResumeTest {
         val completed = restarted.sessions.value.getValue("resumed").snapshot
         assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
         assertEquals(cursor.prompt, resumedFirstPrompt)
-        assertEquals(listOf(0, 512, 512), dispatchedStarts)
+        assertEquals(listOf(0, firstPassage.length, firstPassage.length), dispatchedStarts)
         assertEquals(1, searches)
         assertEquals(1, reads)
         assertEquals(passage, completed.sources.single().passage)

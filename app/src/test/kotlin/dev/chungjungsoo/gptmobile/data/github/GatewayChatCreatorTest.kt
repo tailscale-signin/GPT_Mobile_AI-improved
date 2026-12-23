@@ -51,6 +51,7 @@ class GatewayChatCreatorTest {
         coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
         coEvery { settings.getFeatureSettings() } coAnswers { features }
         coEvery { known.remembered(profile) } returns true
+        coEvery { known.rememberedInstance(any()) } returns null
         coEvery { scopes.verified(any()) } returns null
         coEvery { chats.createDraftChat(listOf(profile.uid), ConversationMode.GATEWAY, "New Gateway Chat", null) } returns room
         coEvery { chats.saveChatPlatformModels(any(), any()) } returns Unit
@@ -124,7 +125,9 @@ class GatewayChatCreatorTest {
         assertEquals(room.id, adopted.room.id)
         assertEquals(ConversationMode.GATEWAY, adopted.room.conversationMode)
         assertEquals(null, adopted.blocker)
-        assertEquals(selection, features.conversationGateway[room.id])
+        // Adoption pins the account that owns the saved conversation.
+        val pinned = GatewayQueuedSelection.capture(profile, profile.model, snapshot.gatewayId, snapshot.principalId)
+        assertEquals(pinned, features.conversationGateway[room.id])
         coVerify(exactly = 0) { chats.createDraftChat(any(), any(), any(), any()) }
         coVerify(exactly = 0) { chats.saveChatPlatformModels(any(), any()) }
     }

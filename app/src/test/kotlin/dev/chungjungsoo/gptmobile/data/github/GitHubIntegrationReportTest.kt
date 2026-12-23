@@ -103,6 +103,76 @@ class GitHubIntegrationReportTest {
         assertEquals(null, focus(scope = task))
     }
 
+    @Test fun schemaFittingAndSchedulingKeepReadingWhilePagesAndUntestedActionsArePending() = kotlinx.coroutines.test.runTest {
+        val request = "Test all GitHub tools\n" + GitHubIntegrationTestMode.READ_ONLY.marker + "\n" + GitHubChecklistScope.BOUNDED_SCOPE
+        val native = listOf("github_context", "github_ci", "github_issue", "github_pr", "github_release").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
+        val records = linkedMapOf("source" to source(), "catalog" to catalog(native))
+        // The shortened release list is wanted again for its tag names, while a remote page and
+        // many untested actions wait. Only one operation schema fits beside discovery in a round.
+        records["releases"] = receipt(
+            "releases",
+            "github_release",
+            json("""{"action":"list","verify_live":true,"per_page":10}"""),
+            json("""{"observationTruncated":true,"excerpt":{"items":[{"id":1,"tag_name":"v1"}]}}""")
+        )
+        fun branches(page: Int) = json("""{"action":"branches","page":$page}""")
+        records["branches"] = receipt(
+            "branches",
+            "github_context",
+            branches(1),
+            buildJsonObject {
+                put("items", JsonArray(emptyList()))
+                put("page", 1)
+                put("has_more", true)
+                put(
+                    "continuation_call",
+                    buildJsonObject {
+                        put("tool", "github_context")
+                        put("arguments", branches(2))
+                    }
+                )
+            }
+        )
+        // Every other first inventory is complete, which is when the recorded run stopped reading.
+        val complete = json("""{"items":[],"page":1,"has_more":false}""")
+        for ((tool, arguments) in listOf(
+            "github_pr" to """{"action":"list","verify_live":true,"per_page":10,"state":"all"}""",
+            "github_context" to """{"action":"checks","verify_live":true,"per_page":10,"commit_sha":"$sha"}""",
+            "github_context" to """{"action":"commits","verify_live":true,"per_page":10,"commit_sha":"$sha"}""",
+            "github_issue" to """{"action":"list","verify_live":true,"per_page":10,"state":"all"}""",
+            "github_release" to """{"action":"tags","verify_live":true,"per_page":10}""",
+            "github_ci" to """{"action":"workflows","verify_live":true,"per_page":10}""",
+            "github_ci" to """{"action":"runs","verify_live":true,"per_page":10,"commit_sha":"$sha"}"""
+        )) {
+            val id = "initial-${records.size}"
+            records[id] = receipt(id, tool, json(arguments), complete)
+        }
+        val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(native, request, githubMode = true, contextCeilingTokens = 5632)
+        val authorized = native + directory.definition
+        val executed = mutableSetOf<Pair<String, JsonObject>>()
+        var discoveries = 0
+        repeat(12) { round ->
+            val fitted = requireNotNull(GitHubTestChecklist.focusRead(request, authorized, native, records, null, 0, 2000)) { "round $round found no read" }
+            val action = (fitted.arguments.getValue("action") as JsonPrimitive).content
+            val projected = requireNotNull(directory.admitRecoveryAction(native.single { it.name == fitted.name }, action))
+            val next = requireNotNull(GitHubTestChecklist.schedule(request, authorized, listOf(projected, directory.definition), records, nowMillis = 2000).next)
+            if (next.name == directory.definition.name) {
+                // One lookup may precede a read. A second one means the fitted schema and the
+                // scheduled action keep replacing each other without a repository request.
+                assertTrue("round $round repeated discovery instead of reading", ++discoveries == 1)
+                val found = directory.execute(next.callId, next.arguments)
+                assertFalse(found.isError)
+                records["lookup-$round"] = receipt("lookup-$round", next.name, next.arguments, (found.content as dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json).value.jsonObject)
+            } else {
+                discoveries = 0
+                assertTrue("round $round repeated ${next.arguments}", executed.add(next.name to next.arguments))
+                records["read-$round"] = receipt("read-$round", next.name, next.arguments, complete)
+            }
+        }
+        assertTrue(executed.toString(), executed.size >= 6)
+        assertTrue(executed.map { it.first }.distinct().size > 1)
+    }
+
     @Test fun reportLeadsWithReadableStatusAndSeparateModeCoverage() {
         val request = "Test all GitHub integration tools read only.\n" + GitHubIntegrationTestMode.READ_ONLY.marker
         val records = mapOf("source" to source())

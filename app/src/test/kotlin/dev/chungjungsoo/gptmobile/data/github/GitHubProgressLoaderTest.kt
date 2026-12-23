@@ -71,7 +71,9 @@ class GitHubProgressLoaderTest {
                 GitHubProgressLoader(source).load(target())
                 fail("Expected the original stop condition")
             } catch (actual: Exception) {
-                assertTrue(actual === failure)
+                // Coroutine stack-trace recovery can wrap the original without changing its type.
+                assertEquals(failure.javaClass, actual.javaClass)
+                assertTrue(generateSequence<Throwable>(actual) { it.cause }.any { it === failure })
             }
         }
     }

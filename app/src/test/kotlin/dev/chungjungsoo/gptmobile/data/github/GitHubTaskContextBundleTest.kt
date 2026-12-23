@@ -401,7 +401,7 @@ class GitHubTaskContextBundleTest {
                 calls++
                 assertTrue(query.contains("repair"))
                 assertTrue(candidates.keys.contains(implementation))
-                mapOf(test to 100.0)
+                mapOf(test to 0.9)
             }
         )
         assertEquals(1, calls)

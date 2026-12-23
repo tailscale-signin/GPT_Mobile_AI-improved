@@ -279,6 +279,8 @@ class GitHubStreamCheckpointTest {
             scope + buildJsonObject {
                 put("call_id", "readback")
                 put("success", true)
+                put("dispatched", true)
+                put("evidence_origin", "LIVE")
                 put(
                     "result",
                     buildJsonObject {

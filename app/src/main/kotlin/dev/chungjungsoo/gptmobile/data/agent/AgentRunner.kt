@@ -2247,6 +2247,23 @@ class AgentRunner(
             return EmptyRoundRecovery(continued, true, false, -1)
         }
         if (round.completed && !round.textEmitted) {
+            // Nothing has been read yet, so there is no saved result to answer from.
+            // One more request with the same tools cannot repeat a completed action.
+            if (limits.githubTask &&
+                recoveryEligible &&
+                exchanges.isEmpty() &&
+                definitions.isNotEmpty() &&
+                limits.combined?.requested?.singlePass != true &&
+                !emptyAnswerRecoveryAttempted &&
+                !session.handlesToolsInternally &&
+                !finalResponseRequested
+            ) {
+                val continued = definitions.map {
+                    it.copy(description = it.description + " The previous round was empty. Start the unfinished task with one relevant call, or return the verified final outcome.")
+                }
+                emit(AgentRunEvent.Notice("The provider returned an empty round before any GitHub work. Asking once more with the same tools.", persistent = false))
+                return EmptyRoundRecovery(continued, true, false, -1)
+            }
             // A normal stop on a fresh direct question can contain just a title,
             // whitespace or progress. Never apply this path to an evidence task,
             // an unbound run, an interrupted stream or another recovery attempt.

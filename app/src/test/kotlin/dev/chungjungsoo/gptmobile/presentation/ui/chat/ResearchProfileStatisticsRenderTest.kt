@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
@@ -44,7 +46,8 @@ class ResearchProfileStatisticsRenderTest {
         compose.runOnIdle {
             execution = execution.transition(execution.attempt.attemptId, 0, ResearchAttemptState.PARTIAL, 2, checkpointId = "saved-report")
         }
-        compose.onNodeWithText("Partial research report delivered").assertIsDisplayed()
+        // The heading and the latest activity entry both name the outcome.
+        compose.onAllNodesWithText("Partial research report delivered").onFirst().assertIsDisplayed()
         compose.onNodeWithText("AI profile statistics").assertIsDisplayed()
         compose.runOnIdle { debug = false }
         compose.onNodeWithText("AI profile statistics").assertDoesNotExist()

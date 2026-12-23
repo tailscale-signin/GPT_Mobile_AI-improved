@@ -87,14 +87,16 @@ class ReadUrlToolTest {
                 assertEquals(JsonPrimitive(false), repeated.executionReceipt?.get("retryable"))
                 assertEquals(JsonPrimitive(status), repeated.executionReceipt?.get("sourceHttpStatus"))
                 assertFalse(repeated.text().contains("private access challenge"))
+                // A 403 denies the origin. A sign-in page can sit beside public pages.
                 if (status != 402) {
                     val other = reader.execute("same-origin", args(page.url("fixture.test", "/other")))
-                    assertFalse(other.dispatched)
+                    assertEquals(status == 401, other.dispatched)
                     assertEquals("SOURCE_ACCESS_BLOCKED", other.errorCode)
                 }
             }
-            assertEquals(1, policy.usedPages)
-            assertEquals(1, requests.get())
+            val pages = if (status == 401) 2 else 1
+            assertEquals(pages, policy.usedPages)
+            assertEquals(pages, requests.get())
         }
     }
 

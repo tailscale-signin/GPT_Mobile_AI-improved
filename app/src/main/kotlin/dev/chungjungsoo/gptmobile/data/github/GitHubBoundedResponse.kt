@@ -12,7 +12,8 @@ import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.yield
 
-internal class GitHubResponseTooLarge : IllegalStateException("GITHUB_RESPONSE_TOO_LARGE: response exceeds the 4 MiB inspection limit. Request a smaller page, a file range, or a non-recursive tree. A write response requires reconciliation before retry.")
+/** [status] is present only when GitHub answered and this client declined to read the oversized body. */
+internal class GitHubResponseTooLarge(val status: HttpStatusCode? = null, val headers: Headers = Headers.Empty) : IllegalStateException("GITHUB_RESPONSE_TOO_LARGE: response exceeds the 4 MiB inspection limit. Request a smaller page, a file range, or a non-recursive tree. A write response requires reconciliation before retry.")
 
 internal data class GitHubBoundedResponse(val status: HttpStatusCode, val headers: Headers, private val text: String) {
     // Only the factory sets this on its new instance. Generated copies deliberately lose it.
@@ -38,7 +39,7 @@ internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (H
     prepareRequest(url, block).execute { response ->
         onStatus?.invoke(response.status)
         val limit = GITHUB_INSPECTION_BYTES
-        if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge()
+        if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0) > limit) throw GitHubResponseTooLarge(response.status, response.headers)
         val output = ByteArrayOutputStream()
         val channel = response.bodyAsChannel()
         try {
@@ -48,7 +49,7 @@ internal suspend fun HttpClient.githubRequest(url: String, onStatus: (suspend (H
                 if (count < 0) break
                 if (count == 0) yield() else output.write(buffer, 0, count)
             }
-            if (output.size() > limit) throw GitHubResponseTooLarge()
+            if (output.size() > limit) throw GitHubResponseTooLarge(response.status, response.headers)
             GitHubBoundedResponse.observed(url, response, output.toByteArray().decodeToString())
         } finally {
             channel.cancel(null)

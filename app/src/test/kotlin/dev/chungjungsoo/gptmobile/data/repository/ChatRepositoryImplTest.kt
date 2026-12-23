@@ -2913,12 +2913,13 @@ class ChatRepositoryImplTest {
         )
 
         val states = repository.completeChat(
-            userMessages = listOf(MessageV2(content = "Search", platformType = null)),
+            // This request does not ask for a search, so only the model's own call reaches the boundary.
+            userMessages = listOf(MessageV2(content = "Explain the fixture", platformType = null)),
             assistantMessages = emptyList(),
             platform = customPlatform(),
             runId = "run-web",
             chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(allowAllByDefault = false, enabledToolIds = setOf(connection.connectionUid))
-        ).toList().filterNot { it is ApiState.AssistStatus || it is ApiState.GatewayProgressChanged || it is ApiState.ProgressCheckpoint || (it is ApiState.Notice && (it.message.startsWith("Context estimate:") || it.message.startsWith("Context: no app-imposed limit."))) }
+        ).toList().filterNot { it is ApiState.AssistStatus || it is ApiState.GatewayProgressChanged || it is ApiState.ProgressCheckpoint || (it is ApiState.Notice && (it.answerDelivery != null || it.message.startsWith("Context estimate:") || it.message.startsWith("Context: no app-imposed limit."))) }
 
         assertEquals(
             listOf(

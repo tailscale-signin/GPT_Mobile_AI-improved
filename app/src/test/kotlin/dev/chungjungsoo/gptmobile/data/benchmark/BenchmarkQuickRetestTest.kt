@@ -279,7 +279,7 @@ class BenchmarkQuickRetestTest {
 
     @Test fun freshFullQualificationAfterInterruptionCanSupplyNewSetupProof() {
         val interrupted = current().copy(id = "interrupted", finished = true, state = "INTERRUPTED")
-        val refreshed = source().copy(id = "refreshed", startedAt = 400, readiness = source().readiness!!.copy(finishedAt = 450))
+        val refreshed = source().copy(id = "refreshed", startedAt = 400, readiness = source().readiness!!.copy(startedAt = 410, finishedAt = 450))
         val proof = benchmarkQuickRetestSource(listOf(source(), interrupted, refreshed), current().copy(startedAt = 500), plan, 500)
         assertEquals(refreshed.id, proof?.reuse?.sourceRunId)
         assertEquals(450L, proof?.reuse?.observedAt)

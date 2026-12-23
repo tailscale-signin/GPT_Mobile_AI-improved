@@ -118,7 +118,10 @@ internal object GitHubResultProjection {
                             JsonArray(
                                 rows.map { row ->
                                     if (row is JsonObject) {
-                                        val projected = JsonObject(row.filterKeys { it in fields })
+                                        // GitHub check rows do not state branch policy. Keep a requirement only
+                                        // after the policy reader has verified it.
+                                        val verified = row["required_verified"] == JsonPrimitive(true)
+                                        val projected = JsonObject(row.filterKeys { it in fields && (verified || it !in setOf("required", "required_verified")) })
                                         val app = row["app"] as? JsonObject
                                         if (app != null) {
                                             JsonObject(projected + ("app" to JsonObject(app.filterKeys { it == "id" })))

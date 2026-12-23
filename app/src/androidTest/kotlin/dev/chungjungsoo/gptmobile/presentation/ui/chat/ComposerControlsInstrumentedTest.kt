@@ -124,9 +124,7 @@ class ComposerControlsInstrumentedTest {
         assertTrue(compactPlus.right <= compactEditor.left)
         composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
         composeRule.onNodeWithTag("chat_intelligence_slider").assertDoesNotExist()
-        val editor = composeRule.onNodeWithTag("chat_message_input").getUnclippedBoundsInRoot()
-        val toolbar = composeRule.onNodeWithTag("chat_composer_actions").getUnclippedBoundsInRoot()
-        assertTrue("Selected text is above the controls even for one line", editor.bottom <= toolbar.top + 1.dp)
+        assertEditorAboveControls()
         composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
         assertPanelTracksComposer()
         composeRule.onNodeWithTag("chat_intelligence_slider").assertIsEnabled()
@@ -273,16 +271,38 @@ class ComposerControlsInstrumentedTest {
         }
     }
 
+    /** The keyboard can shrink the editor between two separate reads, so compare the settled layout. */
+    private fun assertEditorAboveControls() {
+        fun editor() = composeRule.onNodeWithTag("chat_message_input").getUnclippedBoundsInRoot()
+        fun controls() = composeRule.onNodeWithTag("chat_composer_actions").getUnclippedBoundsInRoot()
+        try {
+            composeRule.waitUntil(5_000) { editor().bottom <= controls().top + 1.dp }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Selected text must stay above the controls: editor=${editor()}, controls=${controls()}", timeout)
+        }
+    }
+
     private fun assertPanelTracksComposer() {
         // Compare the two live windows after any keyboard resize. A pre-click snapshot
         // can still describe the taller editor before the IME reduced its available space.
-        composeRule.waitUntil(5_000) {
+        try {
+            composeRule.waitUntil(5_000) {
+                val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()
+                val panel = composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().singleOrNull()
+                panel != null &&
+                    surface.size == panel.size &&
+                    kotlin.math.abs(surface.positionOnScreen.x - panel.positionOnScreen.x) <= 1f &&
+                    kotlin.math.abs(surface.positionOnScreen.y - panel.positionOnScreen.y) <= 1f
+            }
+        } catch (timeout: ComposeTimeoutException) {
             val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()
-            val panel = composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().singleOrNull()
-            panel != null &&
-                surface.size == panel.size &&
-                kotlin.math.abs(surface.positionOnScreen.x - panel.positionOnScreen.x) <= 1f &&
-                kotlin.math.abs(surface.positionOnScreen.y - panel.positionOnScreen.y) <= 1f
+            val panels = composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes()
+            val scrim = composeRule.onAllNodesWithTag("chat_intelligence_scrim").fetchSemanticsNodes()
+            throw AssertionError(
+                "Panel must cover the composer: composer=${surface.positionOnScreen} ${surface.size}, " +
+                    "panel=${panels.map { "${it.positionOnScreen} ${it.size}" }}, popup=${scrim.map { "${it.positionOnScreen} ${it.size}" }}",
+                timeout
+            )
         }
         assertInsideComposer("chat_intelligence_panel")
         val surface = composeRule.onNodeWithTag("chat_input_glass").fetchSemanticsNode()

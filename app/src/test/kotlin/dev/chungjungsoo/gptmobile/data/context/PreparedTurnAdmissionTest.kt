@@ -76,7 +76,7 @@ class PreparedTurnAdmissionTest {
         assertEquals(1221L, failure.safetyTokens)
         assertEquals(4096L, failure.capacityTokens)
         assertTrue(requireNotNull(failure.message).contains("remaining output headroom: 36 tokens"))
-        assertTrue(requireNotNull(failure.message).contains("reduce optional history or tool schemas"))
+        assertTrue(requireNotNull(failure.message).contains("Remove optional history or tools while retaining required instructions and evidence"))
     }
 
     @Test fun admittedBudgetAndItsIdentityDoNotRetainCallerOwnedCollections() {

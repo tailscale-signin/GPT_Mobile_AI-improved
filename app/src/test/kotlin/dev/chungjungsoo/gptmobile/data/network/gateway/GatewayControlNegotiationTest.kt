@@ -140,14 +140,16 @@ class GatewayControlNegotiationTest {
                 val inferenceApi = GatewayAPIImpl(network)
                 val explicitApi = if (separateClient) GatewayAPIImpl(network) else inferenceApi
                 val negotiation = GatewayControlNegotiation(inferenceApi, diagnostic = {}, now = { 0L })
+                // The first preparation probes and rechecks once, each with one fresh
+                // connection. The second reuses that failure without another request.
                 repeat(2) { assertTrue(runCatching { negotiation.prepare(config) }.exceptionOrNull() is GatewayCapabilityDiscoveryException) }
-                assertEquals(2, requests)
+                assertEquals(4, requests)
                 reachable = true
                 assertEquals(instance, explicitApi.getCapabilities(config, forceRefresh = true)?.instanceId)
                 repeat(3) { assertEquals(config, negotiation.prepare(config)) }
                 // A distinct client revalidates its own stale API cache once. Neither
                 // case waits out the old failure or opens an inference request.
-                assertEquals(if (separateClient) 4 else 3, requests)
+                assertEquals(5, requests)
             }
         }
     }
@@ -173,10 +175,10 @@ class GatewayControlNegotiationTest {
             val probe = (failure as GatewayCapabilityDiscoveryException).cause as GatewayCapabilityDiscoveryException
             // Settle the negotiation's cache at the completed read revision.
             assertProbeFailure(probe, runCatching { negotiation.prepare(config) }.exceptionOrNull())
-            assertEquals(2, requests)
+            assertEquals(4, requests)
             api.getCapabilities(config.copy(token = "another-account"), forceRefresh = true)
             assertProbeFailure(probe, runCatching { negotiation.prepare(config) }.exceptionOrNull())
-            assertEquals(3, requests)
+            assertEquals(5, requests)
         }
     }
 

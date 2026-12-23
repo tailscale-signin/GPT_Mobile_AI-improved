@@ -14,4 +14,4 @@ dependencies {
 }
 
 extra["playPayloadModule"] = "maps"
-apply(from = rootProject.file("gradle/play-native-payload.gradle.kts"))
+apply(from = rootProject.file("gradle/play-native-payload.gradle"))

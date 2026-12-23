@@ -57,6 +57,7 @@ class BenchmarkColdExportTest {
                 contextTokens = 4096,
                 templateIdentity = "template",
                 renderedPromptDigest = "same-rendered-prompt",
+                reusedPromptTokens = 0,
                 observedAtElapsedMs = 100,
                 nativeAcknowledgedFields = setOf("sampler.temperature", "effectiveOutputTokens", "contextTokens", "renderedPromptDigest")
             )

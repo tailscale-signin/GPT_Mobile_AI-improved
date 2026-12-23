@@ -155,8 +155,10 @@ class GitHubSearchValidationPipelineTest {
             assertFalse(original.sharedResult)
             assertTrue(shared.sharedResult)
             assertFalse("search_validation_field_names" in ToolReportDiagnostics.fields(event, shared))
-            assertEquals(original.content, shared.content)
-            assertEquals(original.executionReceipt, shared.executionReceipt)
+            // Only a successful observation is reusable. The follower learns that nothing was sent.
+            assertTrue(shared.isError)
+            assertEquals("SHARED_READ_UNAVAILABLE", shared.errorCode)
+            assertFalse(shared.dispatched)
             assertEquals(1, executions)
             assertEquals(0, fixture.requests)
         }

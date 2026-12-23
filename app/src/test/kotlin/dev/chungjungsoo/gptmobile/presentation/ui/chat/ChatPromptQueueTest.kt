@@ -101,6 +101,8 @@ class ChatPromptQueueTest {
         model.choosePromptDelivery(choice, followUp = false)
         model.choosePromptDelivery(choice, followUp = false)
         assertEquals(null, model.promptDelivery.value)
+        // The accepted draft is saved after its Gateway check, not inside the tap.
+        runCurrent()
         assertEquals(1, model.queuedPromptCount.value)
         assertTrue(model.question.text.isEmpty())
         completePersistedRuns()

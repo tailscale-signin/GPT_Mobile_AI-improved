@@ -3786,6 +3786,21 @@ class GitHubWorkspaceClient(
             scheduler.recordLocalRequestRejection()
             if (mutation) GitHubMutationAttempts.rejected()
         }
+        val answered = (failure as? GitHubResponseTooLarge)?.status
+        if (answered != null && !mutation) {
+            // GitHub answered this read; only its body exceeded the inspection limit. Callers
+            // such as pinned tree discovery recover with smaller reads, so leaving the answered
+            // request pending would reject their complete live result as unobserved. An oversized
+            // write response keeps its unknown outcome until it is reconciled.
+            GitHubDispatchAccounting.responded(
+                false,
+                answered.value,
+                observationId,
+                failure.headers["X-GitHub-Request-Id"],
+                apiObservation = GitHubApiContract.headers(API_VERSION, if (path == "/graphql") "GRAPHQL" else "REST", failure.headers::get)
+            )
+            rateLimits.record(failure.headers, answered.value)
+        }
         throw failure
     }
 

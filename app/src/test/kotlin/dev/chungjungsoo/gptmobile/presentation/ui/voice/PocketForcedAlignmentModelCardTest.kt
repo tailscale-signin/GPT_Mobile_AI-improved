@@ -124,7 +124,7 @@ class PocketForcedAlignmentModelCardTest {
         var removals = 0
         render { card(LocalVoiceModelState(LocalVoiceModelStatus.READY), remove = { removals++ }) }
         compose.onNodeWithText("Pack installed and verified").assertIsDisplayed()
-        compose.onNodeWithText("Refines captions from the generated audio on this phone during playback without holding speech. Unverified word estimates do not advance highlighting; the transcript remains available.").assertIsDisplayed()
+        compose.onNodeWithText("Pocket can tint the current word or phrase as you listen. This pack checks the generated audio on your phone and bolds words when their timing is available.").assertIsDisplayed()
         compose.onNodeWithTag("download_pocket_forced_alignment").assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, removals) }
         compose.onNodeWithTag("remove_pocket_forced_alignment").performScrollTo().performClick()

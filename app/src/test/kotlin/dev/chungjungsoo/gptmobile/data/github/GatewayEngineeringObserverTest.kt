@@ -308,7 +308,8 @@ class GatewayEngineeringObserverTest {
         val failure = java.io.IOException("unavailable original Gateway")
         val result = observer { _, _ -> throw failure }.synchronize(followUp = { followedUp = true })
         assertEquals(GatewayObservationPolicy.Status.FAILED, result.status)
-        assertEquals(failure, result.failure)
+        assertEquals(failure.javaClass, result.failure?.javaClass)
+        assertTrue(generateSequence<Throwable>(result.failure) { it.cause }.any { it === failure })
         assertTrue(followedUp)
     }
 }

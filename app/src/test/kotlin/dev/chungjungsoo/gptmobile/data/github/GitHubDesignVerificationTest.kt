@@ -79,7 +79,8 @@ class GitHubDesignVerificationTest {
     @Test fun criterionRemainsWholeAndRequiresChangeAndValidation() {
         val criterion = GitHubDesignVerification.criteria(design, feature.copy(acceptance = listOf("Show history and update charts"))).single()
         assertEquals(listOf(criterion), GitHubAcceptanceContract.split(criterion))
-        assertTrue(criterion in GitHubRequestCompletion.requirements(request))
+        val accepted = "Implement the selected GitHub design features\n- $criterion\nDesign tracking: 42:" + "a".repeat(64) + ":dashboard"
+        assertTrue(criterion in GitHubRequestCompletion.requirements(accepted))
         val contract = GitHubAcceptanceContract.criteria(criterion, listOf(criterion)).single()
         assertEquals(GitHubAcceptanceContract.Producer.REVISION_AND_TESTS, contract.producer)
         assertEquals(listOf("CHANGE", "VALIDATION"), contract.proofObligations.map { it.phase })

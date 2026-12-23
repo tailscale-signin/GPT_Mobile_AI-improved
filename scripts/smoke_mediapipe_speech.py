@@ -36,6 +36,8 @@ import unicodedata
 import urllib.parse
 import urllib.request
 
+from transient_download import retry_transient
+
 
 RUNTIME_VERSION = "1.2.3"
 RUNTIME_WHEEL_SHA256 = "1fcda646cc7b96f73453acc416ce31d0fba287d0f1fc095865272a7ea6986497"
@@ -143,6 +145,11 @@ def provision_model(model: dict, directory: Path) -> Path:
     require(shutil.disk_usage(directory).free >= model["bytes"] + 64 * 1024 * 1024, "Not enough space for the pinned model")
     url = f'https://huggingface.co/{model["repository"]}/resolve/{model["revision"]}/{model["file_name"]}'
     request = urllib.request.Request(url, headers={"User-Agent": "GPT-Mobile-MediaPipe-checkpoint-smoke/1"})
+    return retry_transient(lambda: download_model(model, destination, request), model["file_name"])
+
+
+def download_model(model: dict, destination: Path, request: urllib.request.Request) -> Path:
+    directory = destination.parent
     started = time.monotonic()
     staged: Path | None = None
     try:

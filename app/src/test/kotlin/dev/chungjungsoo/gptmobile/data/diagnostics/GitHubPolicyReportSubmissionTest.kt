@@ -20,6 +20,9 @@ class GitHubPolicyReportSubmissionTest {
     private val feature = IssueReportDiagnostics.POLICY_SELECTION_FEATURE
     private val newNames = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
     private val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
+
+    // Added after the 81-name reporter vocabulary; both sides synchronize these with the profile behavior contract.
+    private val behaviorNames = setOf("profileBehavior.crawlerSelectionInitialized", "profileBehavior.ultra")
     private val report = IssueReport("75d84431-c695-4ff4-973b-3a80d63d5993", "debug", "1.0", 1, "abcdef0", "16", 36, "Fixture", feature = "chat", errorCode = "CHAT_FAILED")
 
     @Test fun newPolicyNamesRequireMatchingReporterBeforeApprovedDispatch() {
@@ -39,7 +42,7 @@ class GitHubPolicyReportSubmissionTest {
 
     @Test fun clippedPolicyCardinalityNegotiatesWhenNewNamesAreNotInTheSample() {
         for (count in 82..84) {
-            val approved = reportFor((IssueReportIncidentCapsule.policyFieldNames - "devicePrivacy" - crawlerNames).sorted().take(count))
+            val approved = reportFor((IssueReportIncidentCapsule.policyFieldNames - "devicePrivacy" - crawlerNames - behaviorNames).sorted().take(count))
             val snapshot = requireNotNull(approved.context?.diagnostics)
             val retained = requireNotNull(snapshot.values["changed_policy_fields"] as? JsonArray)
             assertEquals(8, retained.size)
@@ -52,7 +55,7 @@ class GitHubPolicyReportSubmissionTest {
     }
 
     @Test fun legacyPolicyEvidenceStillUsesExistingReporterCapabilities() {
-        val legacyNames = IssueReportIncidentCapsule.policyFieldNames - newNames - "devicePrivacy" - crawlerNames
+        val legacyNames = IssueReportIncidentCapsule.policyFieldNames - newNames - "devicePrivacy" - crawlerNames - behaviorNames
         assertEquals(81, legacyNames.size)
         for (names in listOf(listOf("githubProfileOverride.sampling"), legacyNames.sorted())) {
             val approved = reportFor(names)

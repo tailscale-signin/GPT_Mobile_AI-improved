@@ -426,7 +426,9 @@ class GitHubToolContractsTest {
             val body = data(result)["data"]!!.jsonObject
             assertEquals(JsonPrimitive(true), body["log_complete"])
             val text = body["excerpts"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
-            assertTrue(text.contains("[REDACTED]"))
+            // The mask keeps the original length, so later source coordinates stay exact.
+            assertEquals("error: " + "*".repeat("private-token".length), text)
+            assertEquals(JsonPrimitive("CREDENTIAL"), body["redacted_ranges"]!!.jsonArray.single().jsonObject["reason"])
             assertFalse(text.contains("private-token"))
         } finally {
             http.close()
@@ -472,7 +474,7 @@ class GitHubToolContractsTest {
                     "/repos/o/r/actions/runs/7" -> respond("""{"id":7,"head_sha":"$sha"}""")
                     "/repos/o/r/actions/runs/7/jobs" -> respond("""{"total_count":1,"jobs":[{"id":8,"run_id":7,"head_sha":"$sha","status":"completed","conclusion":"failure"}]}""")
                     "/repos/o/r/actions/jobs/8" -> respond("""{"id":8,"run_id":7,"head_sha":"$sha","status":"completed"}""")
-                    "/repos/o/r/actions/jobs/8/logs" -> respond((1..90).joinToString("\n") { "error line $it" })
+                    "/repos/o/r/actions/jobs/8/logs" -> respond((1..30).joinToString("\n") { if (it == 15) "error line $it" else "output line $it" })
                     else -> error("Unexpected request")
                 }
             }
@@ -486,7 +488,7 @@ class GitHubToolContractsTest {
             val expanded = tool.execute("expand", next)
             assertFalse(expanded.isError)
             val lines = data(expanded)["data"]!!.jsonObject["excerpts"]!!.jsonArray
-            assertEquals(90, lines.size)
+            assertEquals(30, lines.size)
         } finally {
             http.close()
         }

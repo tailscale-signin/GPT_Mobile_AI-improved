@@ -73,9 +73,9 @@ class GitHubAcceptancePublicationEvidenceTest {
         return Fixture(book, saved).also { it.read("private-check-call", "github_context", "checks", """{"checks":1}""") }
     }
 
-    private suspend fun fact(fixture: Fixture): String {
+    private suspend fun fact(fixture: Fixture, value: Int = 1): String {
         val id = fixture.book.snapshot().first.entries.first { it.value["call_id"] == JsonPrimitive("private-check-call") }.key
-        return """{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":1}]}"""
+        return """{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":$value}]}"""
     }
 
     private fun session(
@@ -783,10 +783,10 @@ class GitHubAcceptancePublicationEvidenceTest {
         var extractions = 0
         val events = session(fixture, published) {
             extractions++
-            // Each observed revision advances the real book epoch, so a saved
-            // claim from the previous snapshot cannot suppress this restart.
+            // Each observed revision advances the real book epoch. A claim that contradicts
+            // its receipt cannot be reused for a refresh, so every restart extracts again.
             fixture.read("private-late-$extractions", "github_context", "status", """{"commit_sha":"${extractions.toString().repeat(40)}"}""")
-            answer(fact(fixture))
+            answer(fact(fixture, value = 2))
         }.streamRound(emptyList(), emptyList()).toList()
 
         assertEquals(3, extractions)

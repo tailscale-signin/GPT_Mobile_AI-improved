@@ -1651,11 +1651,10 @@ class AgentToolResolver @Inject constructor(
             canReuseResult = {
                 val connection = binding.connection
                 val current = settingRepository.getFeatureSettings()
+                // A connected provider has its own grant. The built-in search switch
+                // neither admits this binding nor withdraws its saved results.
                 connection != null &&
-                    connection.secretRef != null &&
-                    current.isToolPluginEnabledForProfile(profileUid, ToolPluginId.WEB_SEARCH) &&
-                    current.isToolPluginEnabledForProfile(profileUid, ToolServiceCatalog.forConnection(connection).id) &&
-                    current.isToolPluginEnabledForProfile(profileUid, ToolPluginId.connection(connection.connectionUid)) &&
+                    pluginEnabledForBinding(current, profileUid, binding) &&
                     toolConnectionRepository.listBindingsWithConnections(profileUid).any { it.binding == binding.binding && it.connection == connection }
             },
             authorizationIdentity = binding.connection?.let { dev.chungjungsoo.gptmobile.data.research.researchHash("${it.connectionUid}:${it.updatedAt}:${it.type}:${binding.binding}") }

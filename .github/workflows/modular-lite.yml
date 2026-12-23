@@ -64,9 +64,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y glslc libvulkan-dev spirv-headers
       - name: Test packaging logic
         run: python3 -m unittest discover -s scripts/modular
+      # One JVM for annotation stubs, compilation, R8 and packaging exhausted the
+      # default 3 GiB heap (run 51314052239). Use the shared staged pipeline.
+      - name: Compile and shrink staging release in separate processes
+        run: |
+          python3 scripts/android_pipeline.py --variant release --delivery modular --phase compile --output build/reports/pipeline/compile.json
+          python3 scripts/android_pipeline.py --variant release --delivery modular --phase shrink --output build/reports/pipeline/shrink.json
       - name: Build staging release and partitioner
         run: |
-          bash gradlew :app:assembleRelease -PmodularStaging=true -PenableAbiSplits=false
+          python3 scripts/android_pipeline.py --variant release --delivery modular --phase package --output build/reports/pipeline/package.json
           bash gradlew -p scripts/modular/gradle-tools writePartitionerClasspath
       - name: Package splits
         run: |

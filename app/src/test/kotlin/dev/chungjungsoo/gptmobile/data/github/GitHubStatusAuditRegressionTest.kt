@@ -211,7 +211,7 @@ class GitHubStatusAuditRegressionTest {
             """{"action":"checks","commit_sha":"$head","page":1}""",
             """{"commit_sha":"$head","page":1,"checks":1001,"statuses":0,"has_more":true,"check_details":{"total_count":1001,"check_runs":[{"id":1,"status":"completed","conclusion":"skipped"}]}}"""
         )
-        observations["commits"] = receipt(full.name, """{"action":"commits","commit_sha":"$head","per_page":5}""", """{"items":[]}""")
+        observations["commits"] = receipt(full.name, """{"action":"commits","commit_sha":"$head","per_page":5}""", """{"commit_sha":"$head","items":[]}""")
         val reacquire = requireNotNull(GitHubStatusRequest.nextCall(listOf(branch, directory), observations, 1000L))
         assertEquals(directory.name, reacquire.name)
         assertEquals(discovery.arguments, reacquire.arguments)

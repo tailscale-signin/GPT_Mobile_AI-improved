@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -34,6 +35,7 @@ object DatabaseModule {
             "chat_database_v2"
         )
         .openHelperFactory(dev.chungjungsoo.gptmobile.data.security.EncryptedChatDatabase(context))
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
         .addMigrations(*ChatDatabaseV2Migrations.ALL_MIGRATIONS)
         .addCallback(dev.chungjungsoo.gptmobile.data.database.RunPolicySnapshotDatabase.callback)
         .addCallback(dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase.callback)

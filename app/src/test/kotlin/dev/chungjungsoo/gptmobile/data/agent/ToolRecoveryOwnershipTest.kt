@@ -20,8 +20,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class ToolRecoveryOwnershipTest {
     private fun call(id: String = "read") = ProviderEvent.ToolCall(id, "read_source", JsonObject(emptyMap()))
     private fun success(id: String) = AgentToolResult(id, ToolResultContent.Text("retained evidence"), false)

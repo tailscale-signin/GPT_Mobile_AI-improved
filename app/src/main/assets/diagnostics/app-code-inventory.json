@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b68f5d32e55914eebfaf0fa1173765fdadc12344a66e69a4fe77add53ec4b4cf",
+  "source_digest": "2a2de2e166a1cc2ccc4207f84fb6d71b089c4fa8dbcd8d4c6b70f544a9c4fd62",
   "file_count": 4334,
-  "indexed_line_count": 774025,
+  "indexed_line_count": 774069,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -94,7 +94,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 84,
-      "indexed_line_count": 11936
+      "indexed_line_count": 11975
     },
     {
       "id": "models_and_profiles",
@@ -142,13 +142,13 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 118,
-      "indexed_line_count": 18280
+      "indexed_line_count": 18281
     },
     {
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 148,
-      "indexed_line_count": 24037
+      "indexed_line_count": 24041
     },
     {
       "id": "benchmark",
@@ -3458,8 +3458,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "db30222199badf5d69a8cdd6b3fb5ceb30dc67b843269cf7e2052ee25d42a750",
-      "indexed_lines": 71
+      "sha256": "ef9a61b5d4c6d215e3ff84e48cafbfb5115b52d797807719ec608e5a9585ce99",
+      "indexed_lines": 83
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
@@ -8197,8 +8197,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportRoute.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "1b392c8da17fca6105b853b56fea0d519ba86c29a8f2b0b52d45977f234076f4",
-      "indexed_lines": 52
+      "sha256": "976c2b549bede1c7ea48bf27ebc63b008a93432e6a3c5fb47c5463fa48e138da",
+      "indexed_lines": 56
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportRouting.kt",
@@ -15190,15 +15190,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogLimits.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "c0a055a764e444e057ac34375fc20a9653b30c167ccefcbee70d14e89d18839d",
-      "indexed_lines": 133
+      "sha256": "a46ae0504efb042f60e824ae5daf8438b91e22aaf54e1adbc91d138b7a72dc2d",
+      "indexed_lines": 155
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStore.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "0eba0b1fa3696d950a1415e6ef1422487f48727bf10d39d8e5f6986fd60aed8a",
-      "indexed_lines": 57
+      "sha256": "2993f1928bbe4f372afb7291d921d4ae1163a63431443c82d7eff4832ba48ef3",
+      "indexed_lines": 62
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCredits.kt",
@@ -16198,7 +16198,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "18143a302707b3603a5fa351f86d916d49305ccd2427124ef9c4aa9688454f79",
+      "sha256": "7f44c92fda118f5bb189c97321610d74b980afe93a96129063c27f7f6709d659",
       "indexed_lines": 12363
     },
     {
@@ -16275,8 +16275,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepository.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "1bb1fe3297a8ee43167d214b8add3793bf5d1276f461390de3f8bc123a4bbe02",
-      "indexed_lines": 142
+      "sha256": "bae5f4764fb89835ac40ad1c7cad489b7249880fa9c9804bf5afbd4566df3a1e",
+      "indexed_lines": 143
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterSettingsRepository.kt",

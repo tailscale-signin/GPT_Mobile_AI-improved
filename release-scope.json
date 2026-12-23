@@ -4,7 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
-    "Keep one repository status collection current until it finishes, wait for a network instead of spending retries, keep review decisions readable beside many checks, explain searches that no engine answered, and leave outside failures out of automatic issue reports.",
+    "Keep one repository status collection current until it finishes, wait for a network instead of spending retries, keep review decisions readable beside many checks, let GitHub work start on hosted models of unknown size, explain searches that no engine answered, and leave outside failures out of automatic issue reports.",
     "Hide credentials from the AI only in Privacy Mode, offer Privacy Mode in exactly Single, Multi and Combined chats, avoid repeated tool-schema lookups in read-only audits, sample histories that cannot fit the call allowance, keep tool order stable between model rounds, and describe paused tasks accurately.",
     "Show supported research drafts while their optional check runs, replace corrected drafts in place, bound late ULTRA advisors, overlap one backup for slow Instant searches and record preparation timing. Live-provider and device qualification remain pending.",
     "Keep GitHub tests reading while pages and untested actions remain, treat oversized reads as answered, retry an empty first GitHub round once, and repair the build, download and stale test failures on this branch.",
@@ -9724,7 +9724,11 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ConnectivityWaitTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureNotice.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureNoticeTest.kt",
-    "docs/architecture/intelligence-engine-23.md"
+    "docs/architecture/intelligence-engine-23.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStore.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacityTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepositoryCacheTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

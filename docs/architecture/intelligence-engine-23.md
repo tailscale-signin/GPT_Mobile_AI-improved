@@ -2,7 +2,7 @@
 
 **Status:** implemented, 23 December 2026. Checked with host tests, not on a phone.
 **Builds on:** [Intelligence Engine 22](intelligence-engine-22.md), on the same branch (PR #4192).
-**Sources:** a diagnostic bundle from build 153 (commit `45acd1373`) and the 12 open issues #4181 to #4193.
+**Sources:** a diagnostic bundle from build 153 (commit `45acd1373`) and the 13 open issues #4181 to #4194.
 
 ## 1. What went wrong
 
@@ -65,8 +65,16 @@ reported as `PARSING_ERROR` instead of an unavailable source.
 
 With automatic reports on, every page that timed out or asked for payment became a public issue.
 `IssueReportAutomaticPolicy.publishable` now leaves a batch local when it holds only ordinary
-outside outcomes. It is still in the diagnostics and can be reported by hand. A batch that also
+outside outcomes, or a task waiting for the user to choose a repository. It is still in the diagnostics and can be reported by hand. A batch that also
 contains a failure of the app is sent whole.
+
+### 3.6 GitHub work can start on every hosted model
+
+When a model's size was unknown, planning assumed 4,096 tokens. GitHub work needs about 4,300 before
+its first read, so it could never start. OpenRouter sizes became unknown whenever its list was more
+than an hour old and could not be refreshed. GitHub work now uses the size published within the last
+30 days, limited to 65,536 tokens, or plans for 32,768. It is still marked as an assumption, and the
+user's own limit still wins. On-device models, unlisted free models and Ollama keep the small one.
 
 ## 4. Issues
 
@@ -84,6 +92,7 @@ contains a failure of the app is sent whole.
 | #4190 | Three search engines failed for an unknown reason | Open. The report did not record why. The next one will separate unreadable replies from outside failures, 3.4 |
 | #4191 | One timeout and one page behind payment | Same as #4181 |
 | #4193 | Incomplete tool test and status, blocked CI diagnosis | `d35881120a`, 3.1, 3.3 and Engine 22, 3.1 |
+| #4194 | Tool details did not fit 4,096 tokens, and a chat without a confirmed repository | 3.6. The second asks the user to choose a repository, which is intended |
 
 ## 5. Evidence
 
@@ -94,10 +103,12 @@ contains a failure of the app is sent whole.
 | Three failed name lookups | 3 attempts in about 3 seconds, no retries left | 3 attempts across 12 seconds, both retries left |
 | Six failed lookups, then a working request | Circuit open, request refused | Request sent |
 | Pull request with 25 checks | Reading clipped, decision lost | Complete, under 16 KB |
+| GitHub task on a hosted model of unknown size | 4,096 tokens, always refused | 32,768 tokens, or the last published size |
 
 The tests are `GitHubCollectionWindowTest`, `ConnectivityWaitTest`, `GitHubReadRetryTest`,
 `GitHubRetryAllowanceTest`, `GitHubTransportWaitTest`, `GitHubRequestSchedulerStressTest`,
-`GitHubPrQualificationTest`, `SearchFailureNoticeTest` and `IssueReportAutomaticPolicyTest`.
+`GitHubPrQualificationTest`, `SearchFailureNoticeTest`, `IssueReportAutomaticPolicyTest`,
+`ProviderRouteCapacityTest` and `OpenRouterModelRepositoryCacheTest`.
 
 Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.
 

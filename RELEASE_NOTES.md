@@ -18,6 +18,7 @@ Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Hand
 - Repository status now finishes on projects with hundreds of checks. Its own readings stay valid until the collection is complete, and the report states the period it covers.
 - A lost connection no longer uses up a GitHub task. The app waits for a working network and continues, or keeps the task's saved wait.
 - Pull request reviews keep the review decision when a project has many checks.
+- GitHub tasks can start on a hosted model whose size is unknown or was last checked more than an hour ago.
 - When no search engine answers, the result says which ones refused and whether another engine can take over.
 - Automatic issue reports skip pages, search engines and connections that failed outside the app. You can still report them yourself.
 

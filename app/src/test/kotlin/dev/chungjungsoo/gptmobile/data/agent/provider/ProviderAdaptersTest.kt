@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.dto.anthropic.response.ContentBlock
@@ -85,9 +86,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 
 class ProviderAdaptersTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
 
     @Test fun nextResultReservationSurvivesEveryRemoteAdapterAndPermittedToolRole() = runBlocking {
         val original = RequestConstraints(nextToolResultReserveTokens = 8192)

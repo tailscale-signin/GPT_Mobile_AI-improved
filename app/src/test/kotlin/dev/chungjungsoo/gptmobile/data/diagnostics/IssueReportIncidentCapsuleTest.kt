@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +28,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportIncidentCapsuleTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     private val time = 1_800_000_000_000L
 
     @Test fun tlsPhaseSurvivesApprovedReportWithClosedTypesAndExplicitReceiverSupport() {

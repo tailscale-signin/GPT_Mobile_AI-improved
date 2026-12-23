@@ -34,6 +34,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
@@ -119,9 +120,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ChatRepositoryImplTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @get:org.junit.Rule val testFiles = org.junit.rules.TemporaryFolder()
 
     @Test fun singleConversationLookupIncludesArchivedRoomsAndPreservesUnsettledSettings() = runBlocking {

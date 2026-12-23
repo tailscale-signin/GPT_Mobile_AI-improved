@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison
 import io.ktor.client.HttpClient
@@ -24,9 +25,12 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GitHubToolTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun rejectedCommitLookupRetainsSafeValidationFieldsThroughTheNativeToolReceipt() = runTest {
         var requests = 0
         HttpClient(

@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ReasoningConfig
@@ -47,9 +48,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class OpenAIRecoveryTransportTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun customCapRepairPreservesAnAdmittedLimitThatStillFits() = runBlocking {
         val (first, changed) = repairedCustomCaps(768)
         assertEquals(768, first)

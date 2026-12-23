@@ -23,9 +23,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ToolReportIncidentProjectionTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun unsupportedMcpSchemaKeepsAvailabilityFailureAndDoesNotInferARequest() {
         val call = event("""{"query":"private query"}""").copy(modelToolName = "mcp__selected_search")
         val result = AgentToolResult(call.callId, ToolResultContent.Text("private schema details"), true, errorCode = "UNSUPPORTED_TOOL_SCHEMA", dispatched = false)

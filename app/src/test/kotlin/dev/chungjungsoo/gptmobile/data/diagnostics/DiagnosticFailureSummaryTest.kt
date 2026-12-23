@@ -13,9 +13,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
 
 class DiagnosticFailureSummaryTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun blockedMemoryRecoveryKeepsItsReasonWithoutBecomingAnActiveWait() {
         val cause = DiagnosticFailureEvidence(
             "provider_waits:run:3",

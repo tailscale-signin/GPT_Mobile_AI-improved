@@ -11,9 +11,12 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ProviderInterruptionReceiptTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun localReservationRetainsTheUnsentApplicationFailureWithoutBorrowingProviderUsage() {
         val failure = ProviderEvent.Failed(
             "Could not reserve the original command",

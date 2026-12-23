@@ -120,11 +120,37 @@ def collect(output):
     return receipt
 
 
+def same_run(observed, current):
+    """A rerun of only the failed jobs keeps passed receipts from earlier attempts of the same run."""
+    if not isinstance(observed, dict) or observed.keys() != current.keys():
+        return False
+    if any(observed[field] != current[field] for field in current if field != 'run_attempt'):
+        return False
+    if observed['run_attempt'] == current['run_attempt']:
+        return True
+    attempts = observed['run_attempt'], current['run_attempt']
+    return all(isinstance(value, str) and re.fullmatch(r'[1-9][0-9]{0,5}', value) for value in attempts) \
+        and int(attempts[0]) < int(attempts[1])
+
+
+def latest_attempts(receipts):
+    """Keep only the newest receipt of each runtime when all jobs ran again. Newer failures replace older passes."""
+    newest = {}
+    for receipt in receipts:
+        attempt = (receipt.get('ci') or {}).get('run_attempt') if isinstance(receipt, dict) else None
+        if not isinstance(attempt, str) or not attempt.isdigit():
+            return receipts
+        python = receipt.get('python')
+        cell = receipt.get('system'), python.rsplit('.', 1)[0] if isinstance(python, str) else python
+        newest.setdefault(cell, {}).setdefault(int(attempt), []).append(receipt)
+    return [receipt for attempts in newest.values() for receipt in attempts[max(attempts)]]
+
+
 def validate(receipt, source_revision, inputs, ci):
     if (not isinstance(receipt, dict) or receipt.get('schema') != SCHEMA
             or receipt.get('scope') != 'PORTABLE_GATEWAY_CONTRACTS'
             or receipt.get('revision') != source_revision or receipt.get('source_inputs') != inputs
-            or receipt.get('source_normalization') != 'CRLF_TO_LF' or receipt.get('ci') != ci
+            or receipt.get('source_normalization') != 'CRLF_TO_LF' or not same_run(receipt.get('ci'), ci)
             or receipt.get('status') != 'PASSED' or receipt.get('source_stable') is not True
             or receipt.get('release_authority') is not False):
         raise ValueError('Compatibility receipt is failed, foreign or bound to different source inputs')
@@ -157,7 +183,7 @@ def validate(receipt, source_revision, inputs, ci):
 def aggregate(receipts, source_revision, inputs, ci):
     expected = {(system, python) for system in SYSTEMS for python in PYTHONS}
     observed, identities = {}, None
-    for receipt in receipts:
+    for receipt in latest_attempts(receipts):
         cell, cases = validate(receipt, source_revision, inputs, ci)
         if cell in observed:
             raise ValueError('Duplicate compatibility matrix cell')
@@ -183,7 +209,8 @@ def main():
         return not execute_suite(args.suite, args.output)
     if args.aggregate:
         paths = sorted(args.aggregate.glob('**/compatibility.json'))
-        if len(paths) > len(SYSTEMS) * len(PYTHONS):
+        attempts = int(ci_identity()['run_attempt'] or 1)
+        if len(paths) > len(SYSTEMS) * len(PYTHONS) * attempts:
             raise ValueError('Unexpected duplicate compatibility artifact inventory')
         receipts = [json.loads(path.read_text(encoding='utf-8')) for path in paths]
         report = aggregate(receipts, revision(), source_inputs(), ci_identity())

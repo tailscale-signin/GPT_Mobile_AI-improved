@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import io.mockk.coEvery
 import io.mockk.spyk
 import kotlinx.coroutines.flow.flowOf
@@ -19,9 +20,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GitHubVerificationFaultTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun deniedPublicationNeverReadsFallbackEvidenceOrRestartsTheRenderer() = runTest {
         for (denyBeforeRendering in listOf(true, false)) {
             val book = spyk(GitHubEvidenceBook("binding", "owner/repo", "main", emptySet(), now = { 1000L }))

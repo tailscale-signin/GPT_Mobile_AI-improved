@@ -46,6 +46,28 @@ class CompatibilityEvidenceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.report(receipts)
 
+    def test_rerun_of_failed_jobs_combines_attempts_of_the_same_run(self):
+        receipts = copy.deepcopy(self.receipts)
+        for receipt in receipts[:-1]:
+            receipt['ci']['run_attempt'] = '1'
+        self.assertEqual('PASSED', self.report(receipts)['status'])
+        for field, value in (('run_attempt', '3'), ('run_attempt', ''), ('run_id', '8'), ('repository', 'other/repository')):
+            with self.subTest(field=field, value=value):
+                foreign = copy.deepcopy(receipts)
+                foreign[0]['ci'][field] = value
+                with self.assertRaises(ValueError):
+                    self.report(foreign)
+
+    def test_full_rerun_uses_the_newest_attempt_even_when_it_failed(self):
+        older = copy.deepcopy(self.receipts)
+        for receipt in older:
+            receipt['ci']['run_attempt'] = '1'
+        self.assertEqual('PASSED', self.report(older + self.receipts)['status'])
+        newer = copy.deepcopy(self.receipts)
+        newer[0]['status'] = 'FAILED'
+        with self.assertRaises(ValueError):
+            self.report(older + newer)
+
     def test_missing_skipped_failed_and_duplicated_test_results_cannot_pass(self):
         for field in ('failures', 'errors', 'skipped', 'expected_failures', 'unexpected_successes'):
             receipts = copy.deepcopy(self.receipts)

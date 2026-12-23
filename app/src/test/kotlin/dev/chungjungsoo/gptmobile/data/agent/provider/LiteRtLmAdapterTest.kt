@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.context.ToolExecutionMode
 import dev.chungjungsoo.gptmobile.data.database.entity.LocalModel
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
@@ -58,9 +59,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class LiteRtLmAdapterTest {
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun serializedPreloadOverflowRetainsTypedUnsentCapacityFailureBeforeLoadingTheEngine() = runBlocking {
         val native = FakeLocalRuntime().apply {
             deviceRamGb = 16L

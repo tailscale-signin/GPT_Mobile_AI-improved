@@ -23,10 +23,18 @@ internal object IntelligenceMemoryPressure {
 
     fun diagnosticBand(): DiagnosticCaptureMemoryPolicy.Pressure {
         if (diagnosticEmergency) return DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY
+        val (maximum, headroom) = heapObservation()
+        return DiagnosticCaptureMemoryPolicy.pressure(maximum, headroom)
+    }
+
+    /** Heap maximum and headroom. Garbage that a shared host test process has not collected yet looks like device pressure. */
+    @Volatile internal var heapObservation: () -> Pair<Long, Long> = ::observedHeap
+
+    internal fun observedHeap(): Pair<Long, Long> {
         val runtime = Runtime.getRuntime()
         val maximum = runtime.maxMemory()
         val used = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0)
-        return DiagnosticCaptureMemoryPolicy.pressure(maximum, maximum - used)
+        return maximum to maximum - used
     }
 
     /** Cache callbacks run only after the diagnostic producer owns its guarded allowance. */

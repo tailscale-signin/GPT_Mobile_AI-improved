@@ -9728,7 +9728,11 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacity.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStore.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderRouteCapacityTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepositoryCacheTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepositoryCacheTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputContinuationFailureTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AmpleDiagnosticMemory.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAdaptiveSessionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/AnthropicFailureEvidenceTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

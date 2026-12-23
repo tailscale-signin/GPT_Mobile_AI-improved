@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2a2de2e166a1cc2ccc4207f84fb6d71b089c4fa8dbcd8d4c6b70f544a9c4fd62",
+  "source_digest": "741c564fb7da77a6056086f38fc3e5e0d166c4a2150604650237c335dc401c67",
   "file_count": 4334,
-  "indexed_line_count": 774069,
+  "indexed_line_count": 774077,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -148,7 +148,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 148,
-      "indexed_line_count": 24041
+      "indexed_line_count": 24049
     },
     {
       "id": "benchmark",
@@ -8092,8 +8092,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligenceMemoryPressure.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "c7da322fc246aac259cf8c6a5ebd2168cb9cc6c2bfbcfcdc3bfa9cab506753aa",
-      "indexed_lines": 68
+      "sha256": "9fe3f25f915fe8965b58f1bd94ffdf0405f74b0a91c1a7c8c3bee591cd7429d7",
+      "indexed_lines": 76
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IntelligencePreparationMemory.kt",

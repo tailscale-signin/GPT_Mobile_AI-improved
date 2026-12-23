@@ -68,7 +68,8 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: gateway-compatibility-*-${{ github.sha }}-${{ github.run_attempt }}
+          # Include earlier attempts, so rerunning only a job that found no free runner can finish the matrix.
+          pattern: gateway-compatibility-*-${{ github.sha }}-*
           path: build/compatibility-inputs
       - name: Require every source-bound platform and Python combination
         run: python scripts/validation/qualify_gateway_compatibility.py --aggregate build/compatibility-inputs --output build/compatibility-matrix.json

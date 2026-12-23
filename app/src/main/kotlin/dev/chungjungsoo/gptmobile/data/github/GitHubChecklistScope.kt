@@ -59,6 +59,9 @@ internal object GitHubChecklistScope {
         !pendingReads.findAll(task).any { negatedRequest.containsMatchIn(task.substring(0, it.range.first)) } &&
             (requested(pendingReads, task) || requested(completeInventory, task))
 
+    /** The user asked for one complete collection, as opposed to a complete set of capability checks. */
+    fun namesInventory(task: String): Boolean = explicitInventory(GitHubRequestMaterial.prose(task))
+
     fun exhaustive(task: String): Boolean {
         val scope = GitHubRequestMaterial.prose(task)
         // An explicit limit on finishing pending pages outranks implied full

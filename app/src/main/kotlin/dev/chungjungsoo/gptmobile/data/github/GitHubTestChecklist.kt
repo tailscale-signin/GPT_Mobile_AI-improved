@@ -16,6 +16,12 @@ import kotlinx.serialization.json.put
 
 /** Receipt-derived checkpoints survive restarts without replaying completed writes. */
 internal object GitHubTestChecklist {
+    /** Enough to observe a first, an advancing and a following page of one collection. */
+    private const val INVENTORY_SAMPLE_PAGES = 3
+
+    /** Tool calls are unlimited by default. A capability audit still must not become a full history export. */
+    const val UNREQUESTED_INVENTORY_PAGES = 100
+
     private data class Capability(val tool: String, val action: String, val scope: String, val automatic: Boolean = false)
     private val capabilities = listOf(
         Capability("github_context", "status", "Repository status", true),
@@ -560,7 +566,7 @@ internal object GitHubTestChecklist {
         continuationCandidates(task, tools, receipts, localOnly, workflowDependencyOnly).firstOrNull()
 
     /** Preserve all eligible independent recipes for scheduling, without increasing the dispatch budget. */
-    private fun continuationCandidates(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, localOnly: Boolean, workflowDependencyOnly: Boolean = false): Sequence<ProviderEvent.ToolCall> = sequence {
+    private fun continuationCandidates(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, localOnly: Boolean, workflowDependencyOnly: Boolean = false, remainingCalls: Int? = null): Sequence<ProviderEvent.ToolCall> = sequence {
         val observations = trusted(receipts)
         fun same(receipt: JsonObject, recipe: JsonObject) = sameCall(receipt, recipe)
         fun permitted(recipe: JsonObject): Boolean {
@@ -593,6 +599,8 @@ internal object GitHubTestChecklist {
         val lastAttempts = mutableMapOf<Pair<String, JsonObject>, Int>()
         observations.forEachIndexed { index, receipt -> recoverySource(receipt)?.let { lastAttempts[it] = index } }
         val considered = mutableSetOf<Pair<String, JsonObject>>()
+        val inventoryPages = if (GitHubChecklistScope.namesInventory(task)) remainingCalls else minOf(remainingCalls ?: Int.MAX_VALUE, UNREQUESTED_INVENTORY_PAGES)
+        val unfinishable by lazy(LazyThreadSafetyMode.NONE) { unfinishableInventories(receipts, inventoryPages) }
         for ((index, failed) in observations.withIndex()) {
             if (workflowDependencyOnly) continue
             val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed) ?: continue
@@ -662,12 +670,29 @@ internal object GitHubTestChecklist {
                     sampled.size
                 }
                 if (spent >= 8 || !required && spent >= 2) continue
+            } else if (exhaustive && !required && inventoryPages != null && inventoryIdentity(page.text("tool"), args) in unfinishable) {
+                // The sample already proves pagination. Keep the exact recipe pending and
+                // report the gap instead of spending every remaining call on one history.
+                continue
             }
             // Every exact issued, authorized read is eligible, including tags,
             // issue history/comments and log-offset pages, under the task cap.
             yield(call(page.text("tool"), args))
         }
     }
+
+    private fun inventoryIdentity(tool: String, arguments: JsonObject): Triple<String, String, JsonObject> =
+        GitHubInventoryQuery.arguments(tool, arguments).let { query -> Triple(tool, arguments.text("action"), JsonObject(query.filterKeys { it !in setOf("action", "owner", "repo") })) }
+
+    /** Collections already sampled across [INVENTORY_SAMPLE_PAGES] whose remaining pages exceed [pages]. */
+    private fun unfinishableInventories(receipts: Map<String, JsonObject>, pages: Int?): Set<Triple<String, String, JsonObject>> =
+        if (pages == null) {
+            emptySet()
+        } else {
+            inventoryCoverage(receipts, pages).filterIsInstance<JsonObject>()
+                .filter { it["fits_remaining_call_budget"] == JsonPrimitive(false) && ((it["page_count"] as? JsonPrimitive)?.longOrNull ?: 0) >= INVENTORY_SAMPLE_PAGES }
+                .mapTo(mutableSetOf()) { Triple(it.text("tool"), it.text("operation"), it["filters"] as? JsonObject ?: JsonObject(emptyMap())) }
+        }
 
     /** Request a schema slot only. A stale receipt or an alias is never a source of executable authority. */
     fun focusRead(
@@ -690,7 +715,14 @@ internal object GitHubTestChecklist {
         val eligible = current.groupBy { it.name }.mapNotNull { (name, candidates) ->
             candidates.singleOrNull()?.takeIf { it.modelVisible && contracts[name]?.singleOrNull() == it }
         }
-        val read = nextCall(
+        // Bind the schema of the read the scheduler itself ranks first. A separately
+        // chosen read leaves the preferred action hidden, which then costs a complete
+        // discovery call and round even though its verified contract is already local.
+        val ranked = schedule(task, eligible, eligible, receipts, remaining, verificationReserve = reserve, nowMillis = nowMillis).next?.takeIf {
+            GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) &&
+                (GitHubTransportRecovery.retryNotBefore(receipts.values, it) ?: 0L) <= nowMillis
+        }
+        val read = ranked ?: nextCall(
             task,
             eligible,
             receipts,
@@ -752,7 +784,7 @@ internal object GitHubTestChecklist {
                     // Local saved-page delivery retains its existing precedence through
                     // planned. The additional queue exposes independent remote reads,
                     // each already checked against the same per-query sampling rules.
-                    continuationCandidates(task, tools, receipts, localOnly = false)
+                    continuationCandidates(task, tools, receipts, localOnly = false, remainingCalls = GitHubChecklistBudget.remaining(receipts, remainingToolCalls))
                         .filter { "view_cursor" !in it.arguments }
                         .distinctBy { it.name to it.arguments }
                         .take(32).toList()
@@ -771,7 +803,9 @@ internal object GitHubTestChecklist {
             acquisitionAllowed,
             nowMillis = nowMillis,
             acquisitionCalls = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls, verificationReserve, requested = Int.MAX_VALUE),
-            preferBreadth = representative || GitHubChecklistScope.readOnly(task)
+            preferBreadth = representative || GitHubChecklistScope.readOnly(task),
+            // focusRead() admits one exact verified contract per round on this route.
+            locallyBound = GitHubChecklistScope.readOnly(task) && GitHubAuthorizedCatalog.snapshot(receipts, tools)["complete"] == JsonPrimitive(true)
         )
         val selectedBudget = buildJsonObject {
             val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)
@@ -912,7 +946,7 @@ internal object GitHubTestChecklist {
             // collection protocol. Finish that bounded queue before rotating to
             // optional metadata or acquiring another unrelated action schema.
             // continuation() retains the exact recipe and durable per-chain cap.
-            continuationCandidates(task, tools, receipts, localOnly = false).firstOrNull(::eligible)?.let { return it }
+            continuationCandidates(task, tools, receipts, localOnly = false, remainingCalls = remaining).firstOrNull(::eligible)?.let { return it }
         }
         // A fixture is bounded and must leave capacity for its verification and
         // cleanup; optional inventory sampling runs only after this decision.
@@ -921,7 +955,7 @@ internal object GitHubTestChecklist {
             GitHubIntegrationPreflight.fixtureCreationApproved(task, receipts, tools, fixturePreflight)
         GitHubSelfTestFixtures.next(task, tools, receipts, allowCreate = fixtureAllowed)?.takeIf(::eligible)?.let { return it }
         if (read != null) return read
-        return continuationCandidates(task, tools, receipts, localOnly = false).firstOrNull(::eligible)
+        return continuationCandidates(task, tools, receipts, localOnly = false, remainingCalls = remaining).firstOrNull(::eligible)
     }
 
     private fun call(tool: String, args: JsonObject) = ProviderEvent.ToolCall("checklist-" + GitHubEvidenceBook.digest("$tool:$args").take(24), tool, args)

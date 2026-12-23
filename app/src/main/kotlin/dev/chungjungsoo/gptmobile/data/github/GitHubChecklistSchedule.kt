@@ -51,7 +51,8 @@ internal object GitHubChecklistSchedule {
         acquisitionAllowed: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
         acquisitionCalls: Int? = null,
-        preferBreadth: Boolean = false
+        preferBreadth: Boolean = false,
+        locallyBound: Boolean = false
     ): Plan = phases.measureBlocking(GitHubEvidencePhase.Kind.SCHEDULER_PLANNING) {
         fun authorizedCall(call: ProviderEvent.ToolCall) = authorized.any { tool ->
             tool.modelVisible &&
@@ -254,9 +255,14 @@ internal object GitHubChecklistSchedule {
                 else -> "EXACT_SCHEMA_DISCOVERY_REQUIRED"
             }
         }
+        val ready = unique.filter { reasons[it] == "READY" }
+        // The runner can bind any verified read contract before a round without a tool
+        // call. While a read is ready, a schema lookup would only spend the allowance.
+        // With nothing ready, binding did not fit and ordinary discovery remains.
+        val lookupUnneeded = locallyBound && ready.any { GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) }
         // A soft-window exclusion is not a permission denial. Retry only this
         // exact action once, so a large family cannot starve every ready read.
-        val scoped = unique.firstOrNull {
+        val scoped = unique.takeUnless { lookupUnneeded }?.firstOrNull {
             reasons[it] in setOf("SCHEMA_BUDGET_RECOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED") ||
                 (jobPrerequisite(it) || potential.getValue(it) > 0) &&
                 reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" &&
@@ -265,7 +271,7 @@ internal object GitHubChecklistSchedule {
         }
         val names = scoped?.let { listOf(it.name) } ?: unique.filter { reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" }.map { it.name }.distinct().take(12)
         val arguments = scoped?.let(scopedArguments::getValue) ?: buildJsonObject { put("names", JsonArray(names.map(::JsonPrimitive))) }
-        val discoveryAllowed = discovery != null && names.isNotEmpty() && ToolArgumentValidator.errors(arguments, discovery.inputSchema).isEmpty()
+        val discoveryAllowed = !lookupUnneeded && discovery != null && names.isNotEmpty() && ToolArgumentValidator.errors(arguments, discovery.inputSchema).isEmpty()
         val discover = if (discoveryAllowed) {
             val checkpoint = scoped?.let { consumedAt[it] }
             val identity = arguments.toString() + checkpoint?.let { "|after:$it" }.orEmpty()
@@ -273,7 +279,6 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
-        val ready = unique.filter { reasons[it] == "READY" }
         // Waiting is a last resort, not a way to block a different endpoint.
         val cooling = unique.filter { reasons[it] == "TRANSPORT_COOLDOWN" }.sortedBy { cooldowns.getValue(it) }
         val cleanup = ready.firstOrNull {
@@ -343,7 +348,7 @@ internal object GitHubChecklistSchedule {
                 reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED")
         }.sortedBy { expiry(it) ?: Long.MAX_VALUE }
         val urgentHidden = hiddenPending.firstOrNull { expiry(it)?.let { deadline -> deadline - nowMillis <= 60_000L } == true }
-        val urgentDiscovery = urgentHidden?.takeIf { supportsAction && discovery != null }?.let { candidate ->
+        val urgentDiscovery = urgentHidden?.takeIf { !lookupUnneeded && supportsAction && discovery != null }?.let { candidate ->
             val args = scopedArguments.getValue(candidate)
             if (ToolArgumentValidator.errors(args, requireNotNull(discovery).inputSchema).isNotEmpty()) return@let null
             ProviderEvent.ToolCall("checklist-discovery-" + GitHubEvidenceBook.digest(args.toString() + "|page:" + candidate.arguments).take(20), discovery.name, args)
@@ -398,7 +403,7 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
-        val independentSchemaAfterPages = if (remotePageStreak >= 2 && discovery != null) {
+        val independentSchemaAfterPages = if (remotePageStreak >= 2 && discovery != null && !lookupUnneeded) {
             unique.firstOrNull { candidate ->
                 candidate.name to candidate.arguments !in issuedPages &&
                     reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED")
@@ -428,7 +433,7 @@ internal object GitHubChecklistSchedule {
             return !observedInitial(candidate)
         }
         val breadthRead = if (breadthPending) ready.firstOrNull(::unobservedRead) else null
-        val breadthDiscovery = if (breadthPending && breadthRead == null && discovery != null) {
+        val breadthDiscovery = if (breadthPending && breadthRead == null && discovery != null && !lookupUnneeded) {
             unique.firstOrNull { candidate ->
                 unobservedRead(candidate) &&
                     reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED")
@@ -506,6 +511,7 @@ internal object GitHubChecklistSchedule {
             )
             put("recent_remote_page_streak", remotePageStreak)
             put("representative_breadth_priority", preferBreadth)
+            put("schema_lookup_avoided", lookupUnneeded && unique.any { reasons[it] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED") })
             put("pending_expired_count", (pendingReads + hiddenPending).count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
             (pendingReads + hiddenPending).mapNotNull(::expiry).minOrNull()?.let { put("next_page_expiry_ms", it) }
             put("pending_queue", pendingQueue)

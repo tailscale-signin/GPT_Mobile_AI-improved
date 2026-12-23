@@ -438,6 +438,29 @@ internal object GitHubStatusRequest {
     }
 
     /**
+     * A long collection ends with one last look at the branch. An unchanged head confirms every page that was
+     * pinned to it. A moved head needs the whole inventory again, so without that allowance the finished
+     * snapshot is reported with its own observation window instead.
+     */
+    fun confirmHead(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long, epoch: Long, acceptedRepository: String?, remainingCalls: Int?): ProviderEvent.ToolCall? {
+        val tool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" } ?: return null
+        val selected = GitHubStatusEvidence.selected(receipts, acceptedRepository, tool.name)
+        val status = selected.values.lastOrNull { GitHubStatusEvidence.operation(it, "github_context", "status") } ?: return null
+        if (!GitHubStatusEvidence.fresh(status, now, epoch) || !GitHubCollectionWindow.aged(status, now)) return null
+        val head = (GitHubStatusEvidence.data(status)?.get("commit_sha") as? JsonPrimitive)?.contentOrNull ?: return null
+        val checks = GitHubStatusEvidence.checks(selected, head, now, epoch)
+        if (!checks.complete || remainingCalls != null && remainingCalls <= selected.size) return null
+        val properties = tool.inputSchema["properties"] as? JsonObject
+        val arguments = buildJsonObject {
+            put("action", "status")
+            if (properties?.containsKey("response_detail") == true) put("response_detail", "compact")
+            if (properties?.containsKey("verify_live") == true) put("verify_live", true)
+        }
+        if (ToolArgumentValidator.errors(arguments, tool.inputSchema).isNotEmpty()) return null
+        return ProviderEvent.ToolCall("status-confirm-${receipts.size}", tool.name, arguments)
+    }
+
+    /**
      * Check only the fields used by the status acceptance evaluator. A malformed
      * successful read gets one live refresh through the existing read admission
      * path. Unknown policy remains unknown and is never inferred from a refresh.

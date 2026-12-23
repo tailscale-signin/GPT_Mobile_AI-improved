@@ -7,7 +7,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** A status assessment cites captured sources without rewriting them or the accepted task. */
@@ -101,15 +100,11 @@ internal object GitHubStatusEvidence {
         return if (sizes.any { it !in 1..100 } || sizes.distinct().size > 1) null else sizes.firstOrNull() ?: default
     }
 
-    fun fresh(receipt: JsonObject, now: Long, epoch: Long?): Boolean {
-        val observed = (receipt["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: return false
-        return receipt["trusted"] == JsonPrimitive(true) &&
-            receipt.text("repository_role") in setOf("", "WRITE_DESTINATION") &&
-            receipt["verification_eligible"] != JsonPrimitive(false) &&
-            (epoch == null || receipt["epoch"] == JsonPrimitive(epoch)) &&
-            observed > 0 &&
-            now - observed in 0..GitHubEvidencePolicy.MAX_AGE_MS
-    }
+    fun fresh(receipt: JsonObject, now: Long, epoch: Long?): Boolean = receipt["trusted"] == JsonPrimitive(true) &&
+        receipt.text("repository_role") in setOf("", "WRITE_DESTINATION") &&
+        receipt["verification_eligible"] != JsonPrimitive(false) &&
+        (epoch == null || receipt["epoch"] == JsonPrimitive(epoch)) &&
+        GitHubCollectionWindow.current(receipt, now)
 
     fun operation(receipt: JsonObject, tool: String, action: String): Boolean =
         GitHubOperationTool.operationName(receipt.text("tool")) == tool && (receipt["arguments"] as? JsonObject)?.text("action") == action

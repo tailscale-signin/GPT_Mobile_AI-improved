@@ -9964,6 +9964,7 @@ class ChatRepositoryImpl(
                                 val user = requireNotNull(latestUser)
                                 dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
                                     transportResume = savedTransportCheckpoint,
+                                    collectionRunId = runId,
                                     toolsExplicitlyDisabled = platform.disableAllTools || chatToolConfig?.allToolsDisabled == true,
                                     deferTransportWait = { plan ->
                                         deferGitHubTransportWait(

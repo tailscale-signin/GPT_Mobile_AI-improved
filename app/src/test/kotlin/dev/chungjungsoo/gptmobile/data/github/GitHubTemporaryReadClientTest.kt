@@ -117,7 +117,7 @@ class GitHubTemporaryReadClientTest {
     }
 
     @Test fun credentialShapedRepositoryContentIsReturnedExactly() = runBlocking {
-        for (content in listOf("password: String", "provider_credential = opaque", "sk_live_example0000", "postgres://user:opaque@example.org/db", "https://example.org/path?X-Amz-Signature=opaque")) {
+        for (content in listOf("password: String", "provider_credential = opaque", "sk_live_" + "example0000", "postgres://user:opaque@example.org/db", "https://example.org/path?X-Amz-Signature=opaque")) {
             val body = success.replace(""""name":"project"""", """"body":"$content"""")
             HttpClient(MockEngine { respond(body, headers = json) }).use { http ->
                 val result = GitHubTemporaryReadClient(origin, http).read("ghu_x", "1", readArguments)

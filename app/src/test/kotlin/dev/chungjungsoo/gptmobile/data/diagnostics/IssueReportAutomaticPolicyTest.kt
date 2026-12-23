@@ -35,7 +35,8 @@ class IssueReportAutomaticPolicyTest {
             report("read_url", "SOURCE_PAYMENT_REQUIRED"),
             report("web_search", "SOURCE_ACCESS_BLOCKED", "search_failure_observation" to "UPSTREAM_CHALLENGE"),
             report("web_search", "SOURCE_UNAVAILABLE", "search_failure_observation" to "NO_ENGINE_SUCCEEDED"),
-            report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "DNS")
+            report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "DNS"),
+            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission")
         )
         external.forEach { assertTrue("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
         assertFalse(IssueReportAutomaticPolicy.publishable(IssueReportBatch.snapshot(external, 1_800_000_000_000)))
@@ -50,13 +51,24 @@ class IssueReportAutomaticPolicyTest {
             report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "TIMEOUT"),
             report("github_context", "GITHUB_LIVE_OBSERVATION_REQUIRED"),
             report("read_url", "NETWORK_TIMEOUT", "requires_reconciliation" to true),
-            report("read_url", "NETWORK_TIMEOUT").copy(context = null)
+            report("read_url", "NETWORK_TIMEOUT").copy(context = null),
+            chatFailure("GITHUB_TOOL_CONTEXT_BUDGET", "provider_admission"),
+            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission", dispatched = true)
         )
         own.forEach { assertFalse("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
         val mixed = IssueReportBatch.snapshot(listOf(report("read_url", "NETWORK_TIMEOUT"), own.first()), 1_800_000_000_000)
         assertTrue(IssueReportAutomaticPolicy.publishable(mixed))
         assertEquals("A mixed batch keeps every incident", 2, mixed.originals.size)
     }
+
+    private fun chatFailure(code: String, stage: String, dispatched: Boolean = false) = report("chat", code).copy(
+        feature = "chat",
+        context = IssueReportContext.fromFields(
+            "CHAT_FAILURE",
+            mapOf("failed_stage" to stage, "dispatched" to dispatched, "remote_acceptance" to if (dispatched) "YES" else "NO", "retryable" to false),
+            1_800_000_000_000
+        )
+    )
 
     private fun report(operation: String, code: String, vararg fields: Pair<String, Any?>) = IssueReport(
         UUID.randomUUID().toString(), "debug", "0.9.66.19", 153, "42aec14", "16", 36, "Fixture",

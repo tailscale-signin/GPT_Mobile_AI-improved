@@ -7,7 +7,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry
 import dev.chungjungsoo.gptmobile.data.github.GitHubRequestCircuit
 import dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches
 import io.ktor.http.Headers
-import java.net.UnknownHostException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.int
@@ -38,7 +38,7 @@ class GitHubEngineeringApiFailureTest {
             val client = OkHttpClient.Builder().addInterceptor { chain ->
                 val url = chain.request().url.toString()
                 calls += url
-                if (url == origins.graphQl) throw UnknownHostException("synthetic health failure")
+                if (url == origins.graphQl) throw SocketTimeoutException("synthetic health failure")
                 assertTrue(url in listOf("${origins.rest}/repos/o/r/issues/17", "${origins.rest}/repos/search/workflow/issues/17"))
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                     .body("{}".toResponseBody()).build()
@@ -48,7 +48,7 @@ class GitHubEngineeringApiFailureTest {
                 assertTrue(runCatching { api.request("/graphql", "POST", JSONObject().put("query", "mutation { forbidden }")) }.exceptionOrNull() is IllegalArgumentException)
                 assertTrue(calls.isEmpty())
                 repeat(3) {
-                    assertTrue(runCatching { api.pullRequestHealth("search", "workflow", 17) }.exceptionOrNull() is UnknownHostException)
+                    assertTrue(runCatching { api.pullRequestHealth("search", "workflow", 17) }.exceptionOrNull() is SocketTimeoutException)
                 }
                 assertEquals("{}", api.request("/repos/o/r/issues/17"))
                 assertEquals("{}", api.request("/repos/search/workflow/issues/17"))

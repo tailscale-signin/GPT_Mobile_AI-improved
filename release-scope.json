@@ -9715,7 +9715,11 @@
     "scripts/check_android_lint_memory.py",
     "scripts/tests/test_android_lint_memory.py",
     "scripts/tests/test_modular_platform.py",
-    "scripts/tests/test_release_lint_workflow.py"
+    "scripts/tests/test_release_lint_workflow.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollectionWindow.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ConnectivityWait.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollectionWindowTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ConnectivityWaitTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

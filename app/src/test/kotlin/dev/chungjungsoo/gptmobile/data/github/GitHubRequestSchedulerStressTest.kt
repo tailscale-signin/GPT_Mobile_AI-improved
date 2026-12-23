@@ -24,7 +24,7 @@ class GitHubRequestSchedulerStressTest {
             assertTrue(
                 runCatching {
                     scheduler.executeForPath<String>("/repos/search/workflow/actions/jobs/7/logs") {
-                        throw java.net.UnknownHostException("api.github.com")
+                        throw java.net.SocketTimeoutException("api.github.com")
                     }
                 }.isFailure
             )
@@ -49,15 +49,24 @@ class GitHubRequestSchedulerStressTest {
             GitHubReadRetry.run {
                 scheduler.executeForPath<String>("/repos/o/r/branches") {
                     attempts++
-                    throw java.net.UnknownHostException("api.github.com")
+                    throw java.net.SocketTimeoutException("api.github.com")
                 }
             }
         }.exceptionOrNull()
-        assertTrue(failure is java.net.UnknownHostException)
+        assertTrue(failure is java.net.SocketTimeoutException)
         assertEquals(3, attempts)
         val circuit = scheduler.metrics()["circuits"]!!.jsonObject["core"]!!.jsonObject
         assertEquals(1, circuit["consecutive_transient_failures"]!!.jsonPrimitive.intOrNull)
         assertEquals("CLOSED", circuit["state"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun failedNameLookupsNeverOpenTheGitHubCircuit() = runTest {
+        val scheduler = GitHubRequestScheduler()
+        repeat(6) {
+            assertTrue(runCatching { scheduler.executeForPath<String>("/repos/o/r/branches") { throw java.net.UnknownHostException("api.github.com") } }.isFailure)
+        }
+        assertEquals("ok", scheduler.executeForPath("/repos/o/r/branches") { "ok" })
+        assertEquals(0L, scheduler.transportRetryAfterMillis("get_issue"))
     }
 
     @Test fun explicitEndpointKeepsUnkeyedGraphQlAndForcedActionsSeparateFromCore() = runTest {
@@ -66,7 +75,7 @@ class GitHubRequestSchedulerStressTest {
             repeat(3) {
                 assertTrue(
                     runCatching {
-                        scheduler.executeForPath<String>(path) { throw java.net.UnknownHostException("api.github.com") }
+                        scheduler.executeForPath<String>(path) { throw java.net.SocketTimeoutException("api.github.com") }
                     }.isFailure
                 )
             }

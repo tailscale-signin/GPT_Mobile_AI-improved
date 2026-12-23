@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.network.ConnectivityWait
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
 import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
@@ -16,6 +17,9 @@ import kotlinx.coroutines.withContext
 
 /** Only reads may be replayed. A lost write response must be reconciled by its existing receipt. */
 internal object GitHubReadRetry {
+    private const val LOOKUP_WAIT_MILLIS = 4_000L
+    private const val OFFLINE_WAIT_MILLIS = 20_000L
+
     /** One replayable HTTP read; nested or concurrent reads keep distinct recovery scopes. */
     internal class Scope : AbstractCoroutineContextElement(Key) {
         companion object Key : CoroutineContext.Key<Scope>
@@ -34,6 +38,12 @@ internal object GitHubReadRetry {
         @Synchronized fun observed(requestId: String?, status: Int) {
             val id = requestId ?: requests.keys.singleOrNull() ?: return
             requests.remove(id)?.let { responses[id] = it to status }
+        }
+
+        /** A lookup that found no address proves the outstanding claims of this attempt were never sent. */
+        fun neverSent(allowance: GitHubRetryAllowance.OperationScope?) {
+            val outstanding = synchronized(this) { requests.values.toList().also { requests.clear() } }
+            outstanding.forEach { request -> allowance?.neverSent(request.target, request.claim) }
         }
         fun delivered(allowance: GitHubRetryAllowance.OperationScope?) {
             val completed = synchronized(this) { responses.toMap() }
@@ -133,6 +143,7 @@ internal object GitHubReadRetry {
                 val allowance = currentCoroutineContext()[GitHubRetryAllowance.OperationScope]
                 val serverDelay = (failure as? HttpFailure)?.let { retryAfterMillis(it.retryAfter) } ?: 0L
                 if (readOnly && serverDelay > 0) allowance?.retainCooldown(serverDelay)
+                if (readOnly && failure !is HttpFailure && networkFailureKind(failure) == NetworkFailureKind.DNS) currentCoroutineContext()[Scope]?.neverSent(allowance)
                 if (failure.isLocalPrivacyPolicyRejection() || !readOnly || retries >= 2) throw failure
                 if (failure is HttpFailure) {
                     // A throttled read can use one explicit short server wait.
@@ -140,7 +151,17 @@ internal object GitHubReadRetry {
                     val throttled = failure.status == 429 && serverDelay in 1L..GitHubTransportRecovery.MAX_WAIT_MILLIS && retries == 0
                     if (!throttled && failure.status != 408 && !transientStatus(failure.status)) throw failure
                 }
-                if (networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED)) throw failure
+                val kind = networkFailureKind(failure)
+                if (kind in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED)) throw failure
+                if (failure !is HttpFailure && kind == NetworkFailureKind.DNS) {
+                    // Nothing reached GitHub, so the saved retry allowance stays available for the task's
+                    // durable wait. Android reports when a network is back; do not guess with short sleeps.
+                    val offline = ConnectivityWait.offline()
+                    val reconnected = ConnectivityWait.untilChanged(if (offline) OFFLINE_WAIT_MILLIS else LOOKUP_WAIT_MILLIS shl retries)
+                    if (offline && !reconnected && ConnectivityWait.offline()) throw failure
+                    retries++
+                    continue
+                }
                 // Leave long server cooldowns to the task's durable waiting state; never retry early.
                 if (serverDelay > GitHubTransportRecovery.MAX_WAIT_MILLIS) throw failure
                 val wait = maxOf((1000L shl retries) + if (allowance != null) kotlin.random.Random.nextLong(0, 251) else 0L, serverDelay)

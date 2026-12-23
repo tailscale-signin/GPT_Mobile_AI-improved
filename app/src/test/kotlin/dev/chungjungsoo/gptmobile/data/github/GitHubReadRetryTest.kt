@@ -74,6 +74,26 @@ class GitHubReadRetryTest {
         }
     }
 
+    @Test fun aLostConnectionKeepsTheRetryAllowanceForTheTasksOwnWait() = runTest {
+        val ledger = GitHubRetryAllowance(null, "task") { 1000 }
+        val allowance = ledger.operation("read", 60_000)
+        var attempts = 0
+        val failure = runCatching {
+            withContext(allowance + GitHubDispatchAccounting(maxReadRequests = null)) {
+                GitHubReadRetry.run<Unit> {
+                    attempts++
+                    GitHubDispatchAccounting.started(false, "/repos/o/r/pulls/17")
+                    throw java.net.UnknownHostException("api.github.com")
+                }
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is java.net.UnknownHostException)
+        assertEquals(3, attempts)
+        assertEquals("Two bounded waits for a network, not three immediate tries", 12_000L, testScheduler.currentTime)
+        assertEquals(JsonPrimitive(2), allowance.receipt()["retries_remaining"])
+        assertEquals(JsonPrimitive(0), allowance.receipt()["retry_not_before_ms"])
+    }
+
     @Test fun typedLocalPolicyDenialIsNotRetriedAsAnIOException() = runTest {
         var attempts = 0
         val denied = IOException("wrapper", dev.chungjungsoo.gptmobile.data.network.PrivateMetadataDenied())

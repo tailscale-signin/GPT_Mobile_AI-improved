@@ -1063,10 +1063,12 @@ class MultiEngineSearchTool(
         allAttempts: List<Response>,
         refusedByteObservations: Map<String, Int>
     ): AgentToolResult {
-        val content = ToolResultContent.Json(envelope(sources))
-        val retained = ToolResultContent.Json(envelope(merged.retainedSources))
         val observed = initial.filterNot { it.outcome == "policy_skipped" }
         val failed = observed.all { it.result.isError }
+        val notice = if (failed) failureNotice(initial, allAttempts) else null
+        fun explained(document: JsonObject) = if (notice == null) document else JsonObject(document + ("notice" to JsonPrimitive(notice)))
+        val content = ToolResultContent.Json(explained(envelope(sources)))
+        val retained = ToolResultContent.Json(explained(envelope(merged.retainedSources)))
         val failureCodes = observed.mapNotNull { it.result.errorCode }.distinct()
         val dispatchedAttempts = allAttempts.count { it.result.dispatched }
         val errorCode = when {
@@ -1116,6 +1118,7 @@ class MultiEngineSearchTool(
                 put("dispatchedAttemptCount", dispatchedAttempts)
                 if (failed && errorCode != null) {
                     put("errorCode", errorCode)
+                    if (observed.isNotEmpty()) put("failureCause", SearchFailureNotice.cause(observed.map { it.result.errorCode }))
                     put(
                         "budgetRejectedAttemptCount",
                         allAttempts.count {
@@ -1146,6 +1149,14 @@ class MultiEngineSearchTool(
             assistMetadata = allAttempts.flatMap { it.result.assistMetadata }.distinct()
         )
     }
+
+    private fun failureNotice(initial: List<Response>, allAttempts: List<Response>): String? = SearchFailureNotice.text(
+        initial.mapIndexedNotNull { index, response ->
+            if (response.outcome == "policy_skipped") null else SearchFailureNotice.Attempt(selected[index].connectionName ?: "Built-in search", response.outcome, response.result.errorCode)
+        },
+        selected.size,
+        allAttempts.mapNotNull { (providerPayload(it.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()?.takeIf { until -> until > clock.millis() } }.minOrNull()
+    )
 
     /** Optional page reads cannot discard search results that were already acquired. */
     private suspend fun enrichPages(callId: String, sources: List<JsonObject>, optionalMillis: Long?): JsonObject? {

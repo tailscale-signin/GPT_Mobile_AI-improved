@@ -80,6 +80,10 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     internal fun submitAutomatically(snapshot: IssueReportBatchSnapshot, destination: IssueReportRoute) {
         if (!IssueReportAutomaticPolicy.allowed(LocalDiagnosticsPolicy.enabled, IssueReportIncidents.privateSession.value, destination, mutableRoutes.value)) return
         if (reviewedIncident.value != snapshot || mutableAutoRoute.value != destination) return
+        if (!IssueReportAutomaticPolicy.publishable(snapshot)) {
+            dismissIncident(snapshot)
+            return
+        }
         enqueue(destination, incident = snapshot, background = true) { snapshot.report }
     }
     internal val saving = mutableSaving.asStateFlow()

@@ -9699,7 +9699,12 @@
     "mcp/research/upstream-dependencies/domutils-compat/index.js",
     "mcp/research/upstream-dependencies/domutils-compat/package.json",
     "scripts/tests/test_transient_download.py",
-    "scripts/transient_download.py"
+    "scripts/transient_download.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateTextMaskCorpusTest.kt",
+    "scripts/check_android_lint_memory.py",
+    "scripts/tests/test_android_lint_memory.py",
+    "scripts/tests/test_modular_platform.py",
+    "scripts/tests/test_release_lint_workflow.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

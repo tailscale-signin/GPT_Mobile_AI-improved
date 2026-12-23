@@ -5,7 +5,9 @@ import sys
 
 import check_android_compile_memory as production_memory
 
-HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 4096, 1024, 2048
+# Hosted lint spent a 4 GiB heap in Kotlin symbol resolution: one task ended
+# in OutOfMemoryError and the others were still collecting garbage at their deadlines.
+HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 6144, 1024, 2048
 REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * production_memory.MIB
 
 
@@ -24,7 +26,7 @@ def main():
     receipt = observe()
     print(json.dumps(receipt, sort_keys=True))
     if receipt['status'] != 'SUFFICIENT':
-        print('Release lint requires 7168 MiB of verified RAM/cgroup headroom; swap is excluded. No lint or retry was started.', file=sys.stderr)
+        print('Release lint requires 9216 MiB of verified RAM/cgroup headroom; swap is excluded. No lint or retry was started.', file=sys.stderr)
         return 1
     return 0
 

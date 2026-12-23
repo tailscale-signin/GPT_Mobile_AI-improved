@@ -205,9 +205,9 @@ class ResearchDeferredResumeTest {
         val settings = ModelDelegationSettings(maxInputCharacters = 12000, maxOutputTokens = 768, deepResearch = DeepResearchSettings(schemaVersion = 3, customSourceTarget = 1, effort = 50, concurrency = 1))
         val firstQuote = "The documented device supports parallel requests."
         val secondQuote = "The second passage describes the relevant operating conditions."
-        val thirdQuote = "The same passage records qualifications that must also be retained."
+        val thirdQuote = "Keep the stated qualifications too."
         val firstPassage = "$firstQuote Research documentation describes operating behavior."
-        val passage = firstPassage.padEnd(512, ' ') + secondQuote + " " + thirdQuote + " Additional research documentation describes the supported operation."
+        val passage = firstPassage.padEnd(512, ' ') + secondQuote + " " + thirdQuote
         var now = 1_700_000_000_000L
         var searches = 0
         var reads = 0

@@ -432,8 +432,11 @@ class PrivateTextMaskCorpusTest {
         return protected
     }
 
+    private val issuedMarker = Regex("""\[PRIVATE_[0-9a-f]{32}_[A-Z_]+_[0-9]+]""")
+
     private fun hidden(result: PrivateProtectedText, vararg values: String) = values.forEach { value ->
-        assertFalse("Sensitive value remained: $value", result.text.contains(value, ignoreCase = true))
+        // A random marker identity can contain the same digits by chance. Only the other text is source text.
+        assertFalse("Sensitive value remained: $value", result.text.replace(issuedMarker, "").contains(value, ignoreCase = true))
     }
 
     private fun retained(result: PrivateProtectedText, vararg values: String) = values.forEach { value ->

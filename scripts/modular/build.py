@@ -43,6 +43,15 @@ def skip(path):
             path in ("assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"))
 
 
+def platform_jar(sdk):
+    """SDK managers install API 37 as android-37 or, with a minor version, android-37.0."""
+    for name in ("android-37", "android-37.0"):
+        jar = sdk / "platforms" / name / "android.jar"
+        if jar.is_file():
+            return jar
+    raise ValueError("Android platform 37 is not installed")
+
+
 def run(*args):
     subprocess.run(args, check=True)
 
@@ -95,7 +104,7 @@ def build(apk, out, sdk, tools, work, profgen):
  package="{package}" split="{module}" android:versionCode="{version}" android:isFeatureSplit="true">
  <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
  <application android:hasCode="{str(bool(code)).lower()}"/></manifest>''')
-                run(tools / "aapt2", "link", "-I", sdk / "platforms/android-37/android.jar",
+                run(tools / "aapt2", "link", "-I", platform_jar(sdk),
                     "--manifest", xml, "-o", raw)
             with ZipFile(raw, "a") as target:
                 if module == "base":

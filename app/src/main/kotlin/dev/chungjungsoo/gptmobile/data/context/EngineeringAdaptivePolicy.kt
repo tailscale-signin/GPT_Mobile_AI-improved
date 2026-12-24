@@ -28,18 +28,18 @@ object EngineeringAdaptivePolicy {
     }
 
     /** Resolved tool scope determines whether unknown route capacity needs a bounded reserve. */
-    internal fun forToolContext(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean, requireExecution: Boolean = true, availableTools: Int = 0): TokenBudgetSettings =
-        forPreparation(config, task, existing, boundGitHubWorkspace, ReplayAllowance.needsConservativeToolReserve(boundGitHubWorkspace, requireExecution, availableTools))
+    internal fun forToolContext(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean, requireExecution: Boolean = true, availableTools: Int = 0, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings =
+        forPreparation(config, task, existing, boundGitHubWorkspace, ReplayAllowance.needsConservativeToolReserve(boundGitHubWorkspace, requireExecution, availableTools), unknownToolWindow)
 
     /** Resolve newly known tool scope before building its prompt; retain every earlier ceiling. */
-    internal fun forResolvedTools(config: EngineeringProfileSettings?, task: String, prepared: TokenBudgetSettings, routeContextTokens: Int, boundGitHubWorkspace: Boolean, requireExecution: Boolean, availableTools: Int): TokenBudgetSettings {
-        val selected = forToolContext(config, task, prepared.copy(contextTokens = routeContextTokens), boundGitHubWorkspace, requireExecution, availableTools)
+    internal fun forResolvedTools(config: EngineeringProfileSettings?, task: String, prepared: TokenBudgetSettings, routeContextTokens: Int, boundGitHubWorkspace: Boolean, requireExecution: Boolean, availableTools: Int, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings {
+        val selected = forToolContext(config, task, prepared.copy(contextTokens = routeContextTokens), boundGitHubWorkspace, requireExecution, availableTools, unknownToolWindow)
         return selected.copy(contextTokens = minOf(prepared.normalized().contextTokens, selected.contextTokens))
     }
 
     /** A task preset cannot turn unknown route capacity into a larger known ceiling. */
-    fun forPreparation(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean = false, toolEvidenceRequired: Boolean = false): TokenBudgetSettings {
-        val bounded = ReplayAllowance.conservativeToolPlanningBudget(existing, toolEvidenceRequired)
+    fun forPreparation(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean = false, toolEvidenceRequired: Boolean = false, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings {
+        val bounded = ReplayAllowance.conservativeToolPlanningBudget(existing, toolEvidenceRequired, unknownToolWindow)
         return config?.let { budgets(it, task, bounded, boundGitHubWorkspace) } ?: bounded
     }
 

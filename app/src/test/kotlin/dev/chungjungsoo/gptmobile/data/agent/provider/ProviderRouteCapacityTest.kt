@@ -4,9 +4,12 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.context.CapacityProvenance
 import dev.chungjungsoo.gptmobile.data.context.ContextBudgetService
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
+import dev.chungjungsoo.gptmobile.data.context.EngineeringAdaptivePolicy
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityStatus
 import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReplayAllowance
+import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.context.ToolOmissionReason
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -98,6 +101,31 @@ class ProviderRouteCapacityTest {
         }
         for (type in listOf(ClientType.LITERT_LM, ClientType.OLLAMA)) {
             assertEquals(type.name, Int.MAX_VALUE, ProviderRouteCapacity.primaryContext(profile.copy(compatibleType = type), TokenBudgetSettings(), null, githubMode = true))
+        }
+    }
+
+    /** #4195: 4,557 tokens of instructions and a 23-token question were refused before anything was sent. */
+    @Test fun anOrdinaryChatThatNeedsAToolStartsOnAHostedModelOfUnknownSize() {
+        val hosted = profile.copy(compatibleType = ClientType.OPENROUTER, apiUrl = "https://openrouter.ai/api/v1", model = "fixture/unlisted-model")
+        val configured = TokenBudgetSettings(outputTokens = 12_000)
+        val question = ConversationTurn(MessageV2(content = "q".repeat(20), platformType = null), null, true)
+        val search = AgentToolDefinition("web_search", "Search the web.", buildJsonObject {})
+        fun plan(budget: TokenBudgetSettings) = ContextBudgetService.plan(listOf(question), "s".repeat(4_557 * 3), listOf(search), budget)
+
+        val decision = ProviderRouteCapacity.primaryContextDecision(hosted, configured, null, githubMode = false)
+        assertEquals("A chat without tools keeps its unknown size", Int.MAX_VALUE, decision.tokens)
+        assertEquals(32_768, decision.unknownToolWindow)
+        assertTrue(runCatching { plan(ReplayAllowance.conservativeToolPlanningBudget(configured, true)) }.exceptionOrNull() is RequestCapacityException)
+
+        val budget = ReplayAllowance.conservativeToolPlanningBudget(configured, true, decision.unknownToolWindow)
+        assertEquals("The requested reply length is kept", 12_000, budget.outputTokens)
+        assertEquals(CapacityProvenance.CONSERVATIVE_POLICY, decision.toolPlanningProvenance(Int.MAX_VALUE, budget.contextTokens))
+        assertEquals(listOf(search), plan(budget).tools)
+        assertEquals(budget, EngineeringAdaptivePolicy.forResolvedTools(null, "question", configured, decision.tokens, false, true, 1, decision.unknownToolWindow))
+        assertEquals("Without a callable tool nothing is assumed", configured, ReplayAllowance.conservativeToolPlanningBudget(configured, false, decision.unknownToolWindow))
+        for (type in listOf(ClientType.LITERT_LM, ClientType.OLLAMA, ClientType.LLAMA)) {
+            val local = ProviderRouteCapacity.primaryContextDecision(profile.copy(compatibleType = type), configured, null, githubMode = false)
+            assertEquals(type.name, ReplayAllowance.UNKNOWN_TOOL_CONTEXT, local.unknownToolWindow)
         }
     }
 

@@ -7,6 +7,9 @@ internal object ReplayAllowance {
     const val MINIMUM_GITHUB_FINAL_REPLY = 256
     private const val MAX_TARGET_TOOL_REPLAY = 1024
     const val MINIMUM_TOOL_REPLY = 128
+
+    /** The smallest window tool work is planned for when nothing is known about the route. */
+    const val UNKNOWN_TOOL_CONTEXT = 4096
     data class Allocation(val output: Int, val replay: Int, val ceiling: Int, val input: Int, val safety: Int)
 
     /** A saved tool configuration alone is not evidence that a request exposes executable tools. */
@@ -14,10 +17,12 @@ internal object ReplayAllowance {
         githubMode || (requireExecution && availableTools > 0)
 
     /** Unknown provider context is not a verified unlimited capacity. Plan tool work before history/schema selection. */
-    fun conservativeToolPlanningBudget(settings: TokenBudgetSettings, toolEvidenceRequired: Boolean): TokenBudgetSettings {
+    fun conservativeToolPlanningBudget(settings: TokenBudgetSettings, toolEvidenceRequired: Boolean, unknownToolWindow: Int = UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings {
         if (!toolEvidenceRequired || settings.contextTokens != Int.MAX_VALUE) return settings
+        // A larger window has room for the requested reply, as a route of known size does.
+        if (unknownToolWindow > UNKNOWN_TOOL_CONTEXT) return settings.copy(contextTokens = unknownToolWindow)
         val output = settings.outputTokens.takeIf { it > 0 } ?: 768
-        return settings.copy(contextTokens = 4096, outputTokens = minOf(output, 768))
+        return settings.copy(contextTokens = UNKNOWN_TOOL_CONTEXT, outputTokens = minOf(output, 768))
     }
     fun inlineRecoveryCharacters(contextTokens: Int): Int =
         (contextTokens / 8).coerceIn(64, 2000) * 3

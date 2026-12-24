@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent.provider
 
 import dev.chungjungsoo.gptmobile.data.context.CapacityProvenance
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation
+import dev.chungjungsoo.gptmobile.data.context.ReplayAllowance
 import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.free.FreeCatalogState
@@ -15,7 +16,9 @@ internal object ProviderRouteCapacity {
         val configuredTokens: Int?,
         val verifiedRouteTokens: Int?,
         val catalogTokens: Int?,
-        val provenance: CapacityProvenance
+        val provenance: CapacityProvenance,
+        /** The window for tool work while [tokens] is unknown. An assumption, never a reported limit. */
+        val unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT
     ) {
         /** A finite task target narrows known capacity; the unknown-route fallback remains a conservative policy. */
         fun toolPlanningProvenance(resolvedContext: Int, toolPlanningContext: Int): CapacityProvenance = when {
@@ -54,6 +57,13 @@ internal object ProviderRouteCapacity {
                 ?.coerceAtMost(65_536) ?: 32_768
     }
 
+    /**
+     * An ordinary chat that needs a tool has the same problem: its instructions alone can pass 4,096 tokens.
+     * A self-hosted llama.cpp server is measured before use, so an unmeasured one keeps the small window.
+     */
+    private fun unverifiedToolContext(profile: PlatformV2): Int =
+        unverifiedGitHubContext(profile).takeIf { it != Int.MAX_VALUE && profile.compatibleType != ClientType.LLAMA } ?: ReplayAllowance.UNKNOWN_TOOL_CONTEXT
+
     /** The caller obtains readiness through check(profile, mode), which validates freshness and route epochs. */
     fun primaryContext(profile: PlatformV2, settings: TokenBudgetSettings, readiness: ReasoningCapabilityObservation?, githubMode: Boolean): Int =
         primaryContextDecision(profile, settings, readiness, githubMode).tokens
@@ -77,7 +87,8 @@ internal object ProviderRouteCapacity {
                 tokens != Int.MAX_VALUE && (tokens == configured || tokens == catalog) -> CapacityProvenance.DECLARED
                 route == null && tokens == fallback && tokens != Int.MAX_VALUE -> CapacityProvenance.CONSERVATIVE_POLICY
                 else -> CapacityProvenance.UNKNOWN
-            }
+            },
+            unknownToolWindow = unverifiedToolContext(profile)
         )
     }
 }

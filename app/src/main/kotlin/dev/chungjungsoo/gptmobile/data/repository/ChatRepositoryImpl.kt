@@ -4954,7 +4954,8 @@ class ChatRepositoryImpl(
                 admission.capacityDecision.tokens,
                 repositoryTask,
                 input.requiresExecutionTools(admission.resumeWriterOnly),
-                exposedTools.size
+                exposedTools.size,
+                admission.capacityDecision.unknownToolWindow
             )
         }
         val promptContextTokens = limits.contextTokens
@@ -6110,14 +6111,15 @@ class ChatRepositoryImpl(
         }
     }
 
-    private fun primaryToolPlanningBudget(limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings, githubMode: Boolean, requireToolExecution: Boolean, availableTools: Int) =
+    private fun primaryToolPlanningBudget(limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings, githubMode: Boolean, requireToolExecution: Boolean, availableTools: Int, unknownToolWindow: Int) =
         dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.conservativeToolPlanningBudget(
             limits,
-            dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.needsConservativeToolReserve(githubMode, requireToolExecution, availableTools)
+            dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.needsConservativeToolReserve(githubMode, requireToolExecution, availableTools),
+            unknownToolWindow
         )
 
     private fun planPrimaryContext(turns: List<ConversationTurn>, prompt: String, tools: List<ResolvedAgentTool>, limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings, externalTools: Boolean, githubMode: Boolean, requestedTask: String, requireToolExecution: Boolean, capacityDecision: dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.PrimaryContextDecision, allowOutputReduction: Boolean = false, appSearchAcquisition: Boolean = false): dev.chungjungsoo.gptmobile.data.context.ContextPlan {
-        val planningLimits = primaryToolPlanningBudget(limits, githubMode, requireToolExecution, tools.size)
+        val planningLimits = primaryToolPlanningBudget(limits, githubMode, requireToolExecution, tools.size, capacityDecision.unknownToolWindow)
         return dev.chungjungsoo.gptmobile.data.agent.planAuthorizedToolContext(
             turns,
             prompt,

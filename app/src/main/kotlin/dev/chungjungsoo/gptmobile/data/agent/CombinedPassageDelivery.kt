@@ -147,7 +147,7 @@ data class CombinedQualityReport(
     val unresolvedSourceLinks: Int = 0,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val writerUsage: CombinedReportedUsage? = null,
-    /** Absent in reports saved before Engine 25. */
+    /** Absent in reports saved before Engine 26. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val coverage: CombinedCoverageSummary? = null
 )

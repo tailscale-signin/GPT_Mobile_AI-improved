@@ -3,7 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 
 /**
- * Engine 25 decides between three outcomes of a finished Combined answer:
+ * Engine 26 decides between three outcomes of a finished Combined answer:
  *
  * - **Delivered**: nothing is open.
  * - **Delivered with limits**: the answer stands, and what could not be checked is stated beside it.

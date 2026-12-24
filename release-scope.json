@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Deliver finished Combined answers with a coverage verdict instead of a wording check, keep a finished answer when a source ID is wrong, start the merge without models that no longer exist, give every reply its planned output, send the writer a short guide beside the full replies, save only the newest draft, and keep causes outside the app out of automatic issue reports.",
     "Show one row for each task with an animated or contextual icon, dynamic text and an expandable timeline in ordinary, GitHub, Gateway, Research, Multi and Combined chats, and summarize published findings without another model request.",
     "Keep one repository status collection current until it finishes, wait for a network instead of spending retries, keep review decisions readable beside many checks, let GitHub work start on hosted models of unknown size, explain searches that no engine answered, and leave outside failures out of automatic issue reports.",
     "Hide credentials from the AI only in Privacy Mode, offer Privacy Mode in exactly Single, Multi and Combined chats, avoid repeated tool-schema lookups in read-only audits, sample histories that cannot fit the call allowance, keep tool order stable between model rounds, and describe paused tasks accurately.",
@@ -674,6 +675,7 @@
     "Add an independently versioned Document Studio companion for local PDF and legacy Office extraction."
   ],
   "limitations": [
+    "Engine 26 was checked with host tests and a private replay of one recorded Combined turn. The shorter wait, the larger reply allowance and the merge without a tap were not measured on a phone or with live providers.",
     "Engine 24 was checked with host tests. Frame rate, battery use and TalkBack speech were not measured on a phone.",
     "Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.",
     "Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Handset completion rate, latency and cached-token savings are not measured.",
@@ -9776,7 +9778,25 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWholeReadRunTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReaderTest.kt",
     "docs/architecture/intelligence-engine-25.md",
-    "gateway/tests/test_gateway_recovery_payload.py"
+    "gateway/tests/test_gateway_recovery_payload.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedClaimClauses.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCoverageModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedEditorialInventory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordProtocol.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRetrySelection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSourceClaims.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedTaskContract.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedVerdict.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedQualityInspector.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCoverageModelTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCurrentExtractionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedPortugalRegressionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordProtocolTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedVerdictTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/CombinedDraftPacerTest.kt",
+    "docs/architecture/intelligence-engine-26.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

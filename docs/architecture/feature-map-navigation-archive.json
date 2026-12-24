@@ -9042,6 +9042,118 @@
       "blob_sha": "bdaf0ecafdd90de2f8e79dc766e9ef84afc0f662",
       "bytes": 2530,
       "sha256": "3ed7e5be02f6f8222d6789ccc41432db194496fa2564ec47315d506ca8a2e21e"
+    },
+    {
+      "feature": "github-integration-evidence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt",
+      "blob_sha": "ce9382c3caf619b5fa92f6a636f6dd3f44e5fc89",
+      "bytes": 9485,
+      "sha256": "aa9d4e32a2a4158ddd1250314873f9e8a5c8b0830c21f1b067a7a138d349e390"
+    },
+    {
+      "feature": "github-integration-evidence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt",
+      "blob_sha": "348239ec73b3ad29dc8181e363452ff3d5e9f8e9",
+      "bytes": 14911,
+      "sha256": "226334c8f7950c8da5d7d1be958f0f3c44d50bcf65841e7a3dd4caee158d748f"
+    },
+    {
+      "feature": "github-integration-evidence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWholeReadRunTest.kt",
+      "blob_sha": "eddc0e6a533bc9439edc9b52bd1c2be06ad3995c",
+      "bytes": 22176,
+      "sha256": "af5f41c90da1a6369f8fc062d03926956e93dae2d80d21e8cc7c0c1aa16a797c"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "mcp/crawler/tests/test_robots_policy.py",
+      "blob_sha": "0d52c269afc119bd841fbe1f87242ef5662115a0",
+      "bytes": 2358,
+      "sha256": "66c0b25b43dcf7a3295e99db9f4c1007c9c3995828f176deeaa8f46ba645bad6"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "mcp/crawler/tests/test_network.py",
+      "blob_sha": "287bf22a29590d6465d889539e9b2e81bc6c953a",
+      "bytes": 6989,
+      "sha256": "8bd086ad7ad1088685314b4cfeaa6430d434451cb310e429f66064caae13e3f5"
+    },
+    {
+      "feature": "external-connections",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt",
+      "blob_sha": "4e142c12c4e5f822c247eb441e8f91e268b6cf72",
+      "bytes": 5484,
+      "sha256": "908a58065020c0e35645d019a472486fc194e7e0e9dfd84d58c7b21009535860"
+    },
+    {
+      "feature": "external-connections",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendationsTest.kt",
+      "blob_sha": "9dcb7fb099fb6324e65882f6bedb916ddd7380a5",
+      "bytes": 3956,
+      "sha256": "ca2249df9e633e9ed4c55ea1356119f133639699eb5379b9475d2daef438170a"
+    },
+    {
+      "feature": "external-connections",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicyTest.kt",
+      "blob_sha": "b312d13dda47929975f34c030c1fba016637741d",
+      "bytes": 4836,
+      "sha256": "565fbe1134db133df5083acd363f98d69e65e2c822a8b1f95114e22d1cd0748f"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt",
+      "blob_sha": "375c504a7ef2392abde4dfda87f6e3744b9385d1",
+      "bytes": 3904,
+      "sha256": "3b5f89ed53f789341ae95f8fa0e0883922c524cca8743a895ea47c575d268a67"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt",
+      "blob_sha": "c246c28d3de02c523e715ce6b1edfc9dc07f3ae4",
+      "bytes": 3391,
+      "sha256": "aa0e780df9e3ce1dfbf5ed03bc3571c61d4b2831b888521f1abbc8a0daec43e2"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestPlanningAdmissionEvidenceTest.kt",
+      "blob_sha": "efaecdf537e235b57d5b2c1f887777131508ab1f",
+      "bytes": 9360,
+      "sha256": "683ed8c0f37f381db9510938e86e2b454bc25ee9f26fac56aabcbfe68bdd7700"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt",
+      "blob_sha": "00a6f8927456dc7d21ac8ad22258fc7ca6c6436b",
+      "bytes": 6921,
+      "sha256": "93cf64c1bd0e1f1cce4b0338e84403a6c74655041097d715b2241027c30d0408"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentationTest.kt",
+      "blob_sha": "0eb9760a09af2b63233e9de77703d8d23f41e754",
+      "bytes": 2724,
+      "sha256": "72c75b2aaf7c20d9c2bd3055ae81a5609051dd14c16a1d670b6e6eb6bb2e3a3b"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_queue_observation.py",
+      "blob_sha": "93c9dc413f5460ebc2e8c256f19702819bc14735",
+      "bytes": 9387,
+      "sha256": "7126ef41d3a84ba465042631614fbce6c073d906c4aaac289bf333bb18867366"
     }
   ],
   "extensions": [
@@ -9112,6 +9224,14 @@
       "source_binding": "Git blob and SHA-256 bind the listed working-tree files. The revision is not a test or publication receipt.",
       "reference_start_index": 1096,
       "reference_count": 27
+    },
+    {
+      "task": "combined-delivery-2026-12-24",
+      "reviewed_at_head": "faaba1eb9f393b0ef1e502bb4550f1e9a2990717",
+      "purpose": "Make room for the Combined verdict and collection rules inside the unchanged 524288-byte runtime feature map. Only unique auxiliary test references after the first twelve candidates of a feature were moved. Every feature, route, fixture, command, invariant, file and validation gate stays in place.",
+      "source_binding": "Git blob and SHA-256 bind the listed working-tree files. The revision is not a test or publication receipt.",
+      "reference_start_index": 1123,
+      "reference_count": 14
     }
   ],
   "additional_batches": [

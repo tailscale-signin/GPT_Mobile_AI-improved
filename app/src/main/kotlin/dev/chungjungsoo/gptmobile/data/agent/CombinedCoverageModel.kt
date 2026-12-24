@@ -26,7 +26,7 @@ data class CombinedCoverageSummary(
 )
 
 /**
- * Engine 25 coverage. A merged answer rephrases, shortens and joins the points of several replies, so a
+ * Engine 26 coverage. A merged answer rephrases, shortens and joins the points of several replies, so a
  * literal clause match finds almost none of them. This model compares the distinctive words, names and
  * dates of a point with one short stretch of the answer. Rare words weigh more than common ones.
  */

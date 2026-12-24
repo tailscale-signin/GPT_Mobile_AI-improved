@@ -1,5 +1,18 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Combined answers that arrive
+
+- A finished Combined answer is no longer marked as failed because it uses its own words. The app checks whether the answer deals with the replies, and names the reason in one sentence when it does not.
+- The answer is ready sooner after its last word. The app saves only the newest draft and does each comparison once.
+- When a model no longer exists, the merge starts without it as soon as at least two replies are complete. The answer names the models that gave no reply.
+- "Model not available" now tells you which profile needs another model.
+- Contributors get the full output length of the Combined plan, so long replies need fewer extra requests.
+- The merging model reads each reply once instead of twice.
+- A wrong source number inside a reply no longer discards the finished text.
+- Automatic issue reports leave out models that a provider removed, a Gateway that is not running and pull requests that changed while they were read.
+
+Engine 26 was checked with host tests and a private replay of one recorded Combined turn. The shorter wait, the larger reply allowance and the merge without a tap were not measured on a phone or with live providers.
+
 ## December 23 · Privacy Mode and GitHub tasks that finish
 
 - Passwords and other credentials are hidden from the AI only in Privacy Mode. In every other chat the AI reads tool results, code and logs exactly, so a file that mentions `password: String` is no longer blanked out. The app's own GitHub sign-in is always removed, and issue reports and diagnostics keep their masking.

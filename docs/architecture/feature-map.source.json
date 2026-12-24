@@ -1343,10 +1343,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCommitPrecheckCompletionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAuthorizationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWholeReadRunTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAuthorizationTest.kt"
       ],
       "commands": [
         "python3 -m unittest discover -s scripts/tests -p test_github_capability_acceptance.py"
@@ -2272,7 +2269,9 @@
         "writer cost",
         "startup screen",
         "last used profile",
-        "Single default"
+        "Single default",
+        "combined verdict",
+        "combined coverage"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FriendlyFailurePresentation.kt",
@@ -2285,6 +2284,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCoverageModel.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedVerdict.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedRecordProtocol.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
@@ -2301,6 +2304,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlannerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorumTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCoverageModelTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCurrentExtractionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/CombinedQuorumPersistenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt",
@@ -2311,6 +2317,7 @@
       ],
       "commands": [],
       "documents": [
+        "docs/architecture/intelligence-engine-26.md",
         "docs/architecture/intelligence-engine-8.md",
         "docs/architecture/visual-replies.md",
         "docs/architecture/chat-startup.md",
@@ -2320,7 +2327,8 @@
         "Retain distinct failed/pending stages and reserves; unknown effects grant no replay. Writers stay within accepted roster/authority.",
         "Majority synthesis is explicit/tools-off/bounded; revalidate deferred attempts transactionally. Full envelopes and fresh delivery/price evidence govern context/cost ranking.",
         "Launcher uses Single/exact last profile; unavailable stays visible. Keep composer, freeze admission and exit only after durable acceptance.",
-        "Effort requires active focus/IME; dropdown opens slider. Settings remain in header/overflow. Auto detail binds fresh turns; explicit instructions/preferences win; queue/retry/legacy-null/voice snapshots remain."
+        "Effort requires active focus/IME; dropdown opens slider. Settings remain in header/overflow. Auto detail binds fresh turns; explicit instructions/preferences win; queue/retry/legacy-null/voice snapshots remain.",
+        "Combined verdicts: wording links never fail or limit an answer; coverage is never truth. Extraction version 6 applies to new turns only. Drop unknown IDs, keep text/order/identity strict."
       ],
       "routing": {
         "role": "user_control",
@@ -2633,9 +2641,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerPolicySafetyTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlCrawlerPolicyTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlCacheIsolationTest.kt",
-        "mcp/crawler/tests/test_robots_policy.py",
-        "mcp/crawler/tests/test_network.py"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlCacheIsolationTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -2996,10 +3002,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDispatchEpochTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpOutputContractTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolRecoveryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendationsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicyTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3292,10 +3295,7 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelopeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestPlanningAdmissionEvidenceTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3560,9 +3560,6 @@
         "gateway/tests/test_gateway_queue_controls.py",
         "gateway/tests/test_gateway_streaming_history.py",
         "gateway/tests/test_gateway_admission_diagnostics.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentationTest.kt",
-        "gateway/tests/test_gateway_queue_observation.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt"
       ],
       "commands": [],

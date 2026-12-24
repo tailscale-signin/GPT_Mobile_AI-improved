@@ -80,6 +80,11 @@ internal object IssueReportAutomaticPolicy {
                         context.remoteAcceptance == "NO" &&
                         context.httpStatus == 404 &&
                         observed("provider_rejection_category") == "MODEL_UNAVAILABLE"
+                // The provider account has no credit left. The chat says so, and only the account can change it.
+                "SOURCE_PAYMENT_REQUIRED" ->
+                    context.stage == "model_invocation" &&
+                        context.httpStatus in setOf(400, 402) &&
+                        observed("provider_rejection_category") == "BILLING_UNAVAILABLE"
                 // The app remembers a refusal that only a changed profile can end, and sends nothing.
                 "PROVIDER_INVOCATION_FAILED" -> context.stage == "provider_admission" && context.dispatched == false
                 // Nothing listened at the address of the Gateway, so no request left the phone.

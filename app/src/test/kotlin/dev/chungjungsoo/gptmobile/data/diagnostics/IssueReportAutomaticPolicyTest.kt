@@ -110,6 +110,14 @@ class IssueReportAutomaticPolicyTest {
         assertTrue(IssueReportAutomaticPolicy.external(modelRefusal("SELECTED_MODEL_NOT_AVAILABLE", "MODEL_UNAVAILABLE", provider = "CUSTOM")))
     }
 
+    /** #4217: an account without credit refused the request with 400, another one uses 402. A refusal for another reason is filed. */
+    @Test fun anAccountWithoutCreditIsNotFiled() {
+        for (status in listOf(400, 402)) {
+            assertTrue(IssueReportAutomaticPolicy.external(modelRefusal("SOURCE_PAYMENT_REQUIRED", "BILLING_UNAVAILABLE", status, "ANTHROPIC")))
+        }
+        assertFalse(IssueReportAutomaticPolicy.external(modelRefusal("PROVIDER_PAYLOAD_ERROR", "INVALID_REQUEST", 400, "ANTHROPIC")))
+    }
+
     /** #4212, #4213: the app had answered the same read three times and stopped the fourth. That is no failure of the app. */
     @Test fun aRefusedRepeatOfAnAnsweredReadIsNotFiled() {
         fun repeat(vararg outcomes: String, reason: String = "REPEAT_LIMIT") = report(

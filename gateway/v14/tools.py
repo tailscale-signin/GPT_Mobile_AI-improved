@@ -13,6 +13,7 @@ from v14.contracts import SchemaValidationError, validate_arguments, CompiledCon
 from v14.engineering_secret_scan import connected_credentials, tool_projection
 from v14.github import ImmutableGitHubReads
 from v14.operations import IMMUTABLE_READ, MUTATION, MUTABLE_READ, operation_class, select_equivalent
+from v14.tool_gate import require_admission, visible_tools
 
 
 _COMPILED_SCHEMA_LIMIT = 2048
@@ -125,7 +126,8 @@ def install_exact_routing(runtime):
         return valid, next_admitted
 
     def catalog(force_refresh=False):
-        return compile_catalog(force_refresh)[0]
+        # The shared cache keeps every admitted tool; each caller sees only its own.
+        return visible_tools(compile_catalog(force_refresh)[0], runtime.mcp_tool_metadata, current_device.get())
 
     def dispatch(name, arguments, progress_callback=None, cancel_event=None, call_id=None):
         from v14.github_credential_use import (GitHubCredentialAdmissionRejected, mcp_credential_guard,
@@ -159,6 +161,8 @@ def install_exact_routing(runtime):
         job_id = str(current_gateway_job_id.get() or ("internal_" + model_call_id if model_call_id else "internal_" + uuid.uuid4().hex))
         principal_id = str(current_device.get() or 'unowned')
         kind = operation_class(meta['tool'], arguments)
+        # Before the ledger, replay and I/O: a refused call has no external outcome.
+        require_admission(principal_id, name, meta, arguments, definitions[name])
         if kind != MUTATION:
             # Scope even the replay path. Credential and schema revisions can
             # remain unchanged while the selected authorization scope changes.

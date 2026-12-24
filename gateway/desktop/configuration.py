@@ -326,6 +326,34 @@ def save_gateway_automation(root, original, changes):
     return value
 
 
+def tool_access(root):
+    """Owner choices for network tools, write confirmation and MCP variables.
+
+    Kept in its own file so an older release ignores it. Damaged or linked input
+    returns to the closed defaults instead of opening anything.
+    """
+    closed = dict(shared_tools=[], confirm_writes=False, mcp_inherit_env=[])
+    path = Path(root) / 'data' / 'tool-access.json'
+    try:
+        if path.is_symlink():
+            raise ValueError('Unexpected preferences link')
+        value = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(value, dict) or value.pop('revision', None) != 1 or set(value) - set(closed):
+            raise ValueError('Unknown tool access preferences')
+        value = dict(closed, **value)
+        if (type(value['confirm_writes']) is not bool
+                or any(not isinstance(value[key], list) or len(value[key]) > 64
+                       or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', name) for name in value[key])
+                       for key in ('shared_tools', 'mcp_inherit_env'))):
+            raise ValueError('Invalid tool access preferences')
+        return value
+    except FileNotFoundError:
+        return closed
+    except (OSError, ValueError, TypeError):
+        # Asking before a write is the safe reading of a file nobody can parse.
+        return dict(closed, confirm_writes=True)
+
+
 def environment(root, cfg, management_token=''):
     cfg = validate(cfg)
     root = Path(root).resolve()
@@ -372,6 +400,10 @@ def environment(root, cfg, management_token=''):
                     env[name] = os.environ[name]
         except ProviderAccessError:
             pass
+    access = tool_access(root)
+    env.update(GATEWAY_SHARED_TOOLS=json.dumps(access['shared_tools']),
+               GATEWAY_CONFIRM_WRITES='1' if access['confirm_writes'] else '0',
+               GATEWAY_MCP_INHERIT_ENV=','.join(access['mcp_inherit_env']))
     automation = gateway_automation(root)
     automatic = automation['automatic']
     env.update(GATEWAY_AUTOMATIC='1' if automatic else '0',

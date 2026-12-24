@@ -79,6 +79,17 @@ Default role labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for
 
 Single-context: root `CONTEXT.md` plus `docs/adr/`. See `docs/agents/domain.md`.
 
+## Parallel sessions
+
+Several sessions work on this repository at the same time.
+
+1. Each session works on its own branch and never pushes to another session's branch.
+2. One session is the coordinator. Only it pushes to the combined PR (currently #4220). The coordinator is the session that opened that PR.
+3. Fetch before starting and before each push. If a fix already exists, use it. Never force-push.
+4. The coordinator brings in other branches only between finished test runs.
+5. Test results count only for the exact commit they ran on.
+6. Only the user decides on merging and releasing.
+
 ## Generated build facts
 
 <!-- BEGIN GENERATED BUILD FACTS -->

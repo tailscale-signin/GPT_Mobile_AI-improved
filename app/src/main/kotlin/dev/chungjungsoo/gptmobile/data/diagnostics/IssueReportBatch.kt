@@ -117,22 +117,26 @@ internal data class IssueReportBatch(
             // Try complete evidence fairly, one incident at a time. The manifest, IDs and
             // per-incident hashes are never removed to make room for optional detail.
             val identity = report().reportId
-            // Reserve causal joins across the batch before giving any incident a full
-            // capsule. No unhashed run, invocation, call or Gateway job ID is published.
-            for (key in CORRELATION_KEYS) {
-                reports.indices.forEach { index ->
-                    val context = originals[index]["context"] as? JsonObject
-                    val hash = (context?.get(key) as? JsonPrimitive)?.content?.takeIf(HASH::matches) ?: return@forEach
-                    val previous = members[index]
-                    members[index] = previous.copy(correlations = previous.correlations + (key to hash))
-                    if (IssueReport.json.encodeToString(IssueReport.serializer(), report()).encodeToByteArray().size > IssueReport.MAX_PAYLOAD_BYTES) members[index] = previous
-                }
-            }
-            reports.indices.forEach { index ->
+            fun attempt(index: Int, change: (Member) -> Member) {
                 val previous = members[index]
-                val detail = originals[index].filter { (key, value) -> key in DETAIL_KEYS && (key !in COMMON_KEYS || common[key] != value) }
-                members[index] = previous.copy(detail = JsonObject(detail), complete = true)
+                members[index] = change(previous)
                 if (IssueReport.json.encodeToString(IssueReport.serializer(), report()).encodeToByteArray().size > IssueReport.MAX_PAYLOAD_BYTES) members[index] = previous
+            }
+            // The app's own failures come first: ordinary outcomes of other services must not use up the space.
+            val (external, own) = reports.indices.partition { IssueReportAutomaticPolicy.external(reports[it]) }
+            for (group in listOf(own, external)) {
+                // Reserve causal joins across the group before giving any incident a full
+                // capsule. No unhashed run, invocation, call or Gateway job ID is published.
+                for (key in CORRELATION_KEYS) {
+                    for (index in group) {
+                        val hash = ((originals[index]["context"] as? JsonObject)?.get(key) as? JsonPrimitive)?.content?.takeIf(HASH::matches) ?: continue
+                        attempt(index) { it.copy(correlations = it.correlations + (key to hash)) }
+                    }
+                }
+                for (index in group) {
+                    val detail = originals[index].filter { (key, value) -> key in DETAIL_KEYS && (key !in COMMON_KEYS || common[key] != value) }
+                    attempt(index) { it.copy(detail = JsonObject(detail), complete = true) }
+                }
             }
             return IssueReportBatchSnapshot(report().copy(reportId = identity), reports)
         }

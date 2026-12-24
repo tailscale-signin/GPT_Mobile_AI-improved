@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,11 +38,13 @@ class IssueReportAutomaticPolicyTest {
             report("web_search", "SOURCE_ACCESS_BLOCKED", "search_failure_observation" to "UPSTREAM_CHALLENGE"),
             report("web_search", "SOURCE_UNAVAILABLE", "search_failure_observation" to "NO_ENGINE_SUCCEEDED"),
             report("github_pr", "GITHUB_TRANSIENT_NETWORK", "github_transport_kind" to "DNS"),
-            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission")
+            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission"),
+            chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "ENABLE_PROFILE_TOOLS")),
+            modelRefusal("SOURCE_ACCESS_BLOCKED", "PERMISSION")
         )
         external.forEach { assertTrue("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
-        assertFalse(IssueReportAutomaticPolicy.publishable(IssueReportBatch.snapshot(external, 1_800_000_000_000)))
-        assertFalse(IssueReportAutomaticPolicy.publishable(IssueReportBatch.snapshot(external.take(1), 1_800_000_000_000)))
+        assertNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(external, 1_800_000_000_000), 1_800_000_000_000))
+        assertNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(external.take(1), 1_800_000_000_000), 1_800_000_000_000))
     }
 
     @Test fun failuresOfTheAppItselfAreStillPublished() {
@@ -53,19 +57,48 @@ class IssueReportAutomaticPolicyTest {
             report("read_url", "NETWORK_TIMEOUT", "requires_reconciliation" to true),
             report("read_url", "NETWORK_TIMEOUT").copy(context = null),
             chatFailure("GITHUB_TOOL_CONTEXT_BUDGET", "provider_admission"),
-            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission", dispatched = true)
+            chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission", dispatched = true),
+            chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "REVIEW_EFFECTIVE_SEARCH_INVENTORY")),
+            chatFailure("TOOL_UNAVAILABLE", "tool_readiness"),
+            modelRefusal("SOURCE_UNAVAILABLE", "NOT_FOUND")
         )
         own.forEach { assertFalse("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
-        val mixed = IssueReportBatch.snapshot(listOf(report("read_url", "NETWORK_TIMEOUT"), own.first()), 1_800_000_000_000)
-        assertTrue(IssueReportAutomaticPolicy.publishable(mixed))
-        assertEquals("A mixed batch keeps every incident", 2, mixed.originals.size)
+        val snapshot = IssueReportBatch.snapshot(own, 1_800_000_000_000)
+        assertSame(snapshot, IssueReportAutomaticPolicy.publication(snapshot, 1_800_000_000_000))
     }
 
-    private fun chatFailure(code: String, stage: String, dispatched: Boolean = false) = report("chat", code).copy(
+    /** #4196: 18 page failures left no room for the details of the 4 failures that mattered. */
+    @Test fun ordinaryOutcomesNeverCrowdOutTheDetailsOfTheAppsOwnFailures() {
+        val own = listOf(chatFailure("CONTEXT_CAPACITY_EXCEEDED", "provider_admission")) + List(3) { report("web_search", "TOOL_FAILURE") }
+        val pages = List(18) { report("read_url", "NETWORK_TIMEOUT") }
+        val reviewed = IssueReportBatch.snapshot(pages + own, 1_800_000_000_000)
+        val sent = requireNotNull(IssueReportAutomaticPolicy.publication(reviewed, 1_800_000_000_000))
+        assertEquals(own, sent.originals)
+        assertTrue(sent.valid())
+        val incidents = requireNotNull(sent.report.batch).incidents
+        assertTrue("The capacity failure is complete", incidents.first().complete)
+        assertEquals("The 8 KB limit holds three of the four; the fourth keeps its identity and hash", 3, incidents.count { it.complete })
+
+        val byHand = requireNotNull(reviewed.report.batch).incidents
+        assertEquals("A person can still send everything", 22, byHand.size)
+        assertTrue("The app's own failures get their details first", byHand.single { it.errorCode == "CONTEXT_CAPACITY_EXCEEDED" }.complete)
+        assertTrue(byHand.filter { it.errorCode == "NETWORK_TIMEOUT" }.none { it.complete })
+
+        val single = requireNotNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(pages + own.first(), 1_800_000_000_000), 1_800_000_000_000))
+        assertEquals(own.first(), single.report)
+    }
+
+    private fun modelRefusal(code: String, category: String) = chatFailure(
+        code,
+        "model_invocation",
+        fields = arrayOf("dispatched" to true, "provider" to "OPENROUTER", "http_status" to 404, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR", "provider_rejection_category" to category)
+    )
+
+    private fun chatFailure(code: String, stage: String, dispatched: Boolean = false, fields: Array<Pair<String, Any?>> = emptyArray()) = report("chat", code).copy(
         feature = "chat",
         context = IssueReportContext.fromFields(
             "CHAT_FAILURE",
-            mapOf("failed_stage" to stage, "dispatched" to dispatched, "remote_acceptance" to if (dispatched) "YES" else "NO", "retryable" to false),
+            mapOf("failed_stage" to stage, "dispatched" to dispatched, "remote_acceptance" to if (dispatched) "YES" else "NO", "retryable" to false, "diagnostic_area" to "INCIDENT") + fields,
             1_800_000_000_000
         )
     )

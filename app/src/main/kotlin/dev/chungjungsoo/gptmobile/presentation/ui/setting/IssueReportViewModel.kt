@@ -80,11 +80,12 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     internal fun submitAutomatically(snapshot: IssueReportBatchSnapshot, destination: IssueReportRoute) {
         if (!IssueReportAutomaticPolicy.allowed(LocalDiagnosticsPolicy.enabled, IssueReportIncidents.privateSession.value, destination, mutableRoutes.value)) return
         if (reviewedIncident.value != snapshot || mutableAutoRoute.value != destination) return
-        if (!IssueReportAutomaticPolicy.publishable(snapshot)) {
+        val publication = IssueReportAutomaticPolicy.publication(snapshot, System.currentTimeMillis())
+        if (publication == null) {
             dismissIncident(snapshot)
             return
         }
-        enqueue(destination, incident = snapshot, background = true) { snapshot.report }
+        enqueue(destination, incident = publication, reviewed = snapshot, background = true) { publication.report }
     }
     internal val saving = mutableSaving.asStateFlow()
     internal val manual = mutableManual.asStateFlow()
@@ -440,7 +441,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
         }
     }
 
-    private fun enqueue(approvedRoute: IssueReportRoute?, incident: IssueReportBatchSnapshot? = null, background: Boolean = false, buildReport: () -> IssueReport) {
+    private fun enqueue(approvedRoute: IssueReportRoute?, incident: IssueReportBatchSnapshot? = null, reviewed: IssueReportBatchSnapshot? = incident, background: Boolean = false, buildReport: () -> IssueReport) {
         if (!mutableSaving.compareAndSet(expect = false, update = true)) return
         val owner = modalGeneration
         viewModelScope.launch {
@@ -465,7 +466,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
                     }
                     selectedReport.value = ReportSelection(saved.reportId, owner, closeWhenSent = true)
                 }
-                if (incident != null) consumeIncident(incident)
+                if (reviewed != null) consumeIncident(reviewed)
                 refresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -24,25 +24,41 @@ internal data class IssueReportRoute(
 
 /** Automatic delivery is bound to the destination explicitly approved by the user. */
 internal object IssueReportAutomaticPolicy {
+    private val disabledByThePerson = setOf("ENABLE_CHAT_SEARCH_TOOL", "ENABLE_PROFILE_TOOLS", "ENABLE_APPROVED_REMOTE_TOOLS")
+
     fun allowed(debugEnabled: Boolean, privateSession: Boolean, approved: IssueReportRoute?, available: List<IssueReportRoute>): Boolean =
         debugEnabled && !privateSession && approved != null && approved.valid() && approved in available
 
     /**
      * A site that needs a login or payment, a search engine that refuses a request, a phone without a
-     * connection and a task that waits for the person's repository choice are ordinary outcomes. The app
+     * connection and a task that waits for the person's choice or setting are ordinary outcomes. The app
      * handles them in the conversation and keeps their local diagnostics; only a person decides whether one
-     * deserves a public issue. A batch that also holds a failure of the app itself is still sent whole.
+     * deserves a public issue. The app's own failures are sent without them, because a public report has
+     * room for few details and ordinary outcomes would use it up. Null means there is nothing to send.
      */
-    fun publishable(snapshot: IssueReportBatchSnapshot): Boolean = snapshot.originals.any { !external(it) }
+    fun publication(snapshot: IssueReportBatchSnapshot, observedAtMillis: Long): IssueReportBatchSnapshot? {
+        val own = snapshot.originals.filterNot(::external)
+        return when (own.size) {
+            0 -> null
+            snapshot.originals.size -> snapshot
+            else -> IssueReportBatch.snapshot(own, observedAtMillis)
+        }
+    }
 
     fun external(report: IssueReport): Boolean {
         val context = report.context ?: return false
         if (context.requiresReconciliation == true || context.remoteAcceptance in setOf("YES", "UNKNOWN")) return false
+        fun observed(key: String) = (context.diagnostics?.values?.get(key) as? JsonPrimitive)?.contentOrNull
         if (context.source == "CHAT_FAILURE") {
-            return report.errorCode == "REPOSITORY_TARGET_UNVERIFIED" && context.stage == "repository_admission" && context.dispatched == false
+            return when (report.errorCode) {
+                "REPOSITORY_TARGET_UNVERIFIED" -> context.stage == "repository_admission" && context.dispatched == false
+                // The chat names the switch. Every other readiness state can be a fault of the app.
+                "TOOL_UNAVAILABLE" -> context.stage == "tool_readiness" && context.dispatched == false && observed("app_search_user_action") in disabledByThePerson
+                "SOURCE_ACCESS_BLOCKED" -> context.httpStatus == 404 && context.remoteAcceptance == "NO" && observed("provider_rejection_category") == "PERMISSION"
+                else -> false
+            }
         }
         if (context.source != "TOOL_RESULT") return false
-        fun observed(key: String) = (context.diagnostics?.values?.get(key) as? JsonPrimitive)?.contentOrNull
         return when (context.operation) {
             "read_url" -> report.errorCode in setOf("NETWORK_TIMEOUT", "DNS_RESOLUTION_FAILED", "SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED")
             "web_search" -> when (observed("search_failure_observation")) {

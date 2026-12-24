@@ -6,4 +6,6 @@
         </dist:delivery>
         <dist:fusing dist:include="false" />
     </dist:module>
+    <!-- Native libraries and data only. Remove this entry when the module gets code. -->
+    <application android:hasCode="false" />
 </manifest>

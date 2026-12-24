@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "510720383644399b45c3b4908146789a7fba70d7800abc8142a12abf19b0d2e5",
+  "source_digest": "561cfd81ad2a555bd1d5499bedc0195b0c5282b2f71bc816244ee0c8f19a1add",
   "file_count": 4358,
-  "indexed_line_count": 778496,
+  "indexed_line_count": 778510,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -88,7 +88,7 @@
       "id": "marketplace_plugins",
       "label": "Plugin marketplace",
       "file_count": 37,
-      "indexed_line_count": 3100
+      "indexed_line_count": 3104
     },
     {
       "id": "model_providers",
@@ -106,7 +106,7 @@
       "id": "local_inference",
       "label": "Local inference and admission",
       "file_count": 119,
-      "indexed_line_count": 15315
+      "indexed_line_count": 15319
     },
     {
       "id": "gateway_client",
@@ -136,7 +136,7 @@
       "id": "memory_and_rag",
       "label": "Memory, retrieval and indexing",
       "file_count": 51,
-      "indexed_line_count": 5310
+      "indexed_line_count": 5312
     },
     {
       "id": "persistence",
@@ -166,7 +166,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 296,
-      "indexed_line_count": 51636
+      "indexed_line_count": 51640
     },
     {
       "id": "portable_domain",
@@ -27013,8 +27013,8 @@
       "path": "compute/src/main/AndroidManifest.xml",
       "area_id": "local_inference",
       "kind": "source",
-      "sha256": "683ba4ec110145a6d8107d32fa43537b001d9e0d852f3022c275ecaacf1850c4",
-      "indexed_lines": 7
+      "sha256": "53e316594d6902a70015d96bc35a318841c17154318bcba823bd0e1f215fb740",
+      "indexed_lines": 9
     },
     {
       "path": "core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/InferenceRouting.kt",
@@ -30009,15 +30009,15 @@
       "path": "images/src/main/AndroidManifest.xml",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "6bbc0318f2071fcf6bc7cf96f93c40affddc41679347923016dcc19d119b2f6f",
-      "indexed_lines": 9
+      "sha256": "cc43ed21bd582ab5ab49688e0f4205db462516b86e63c8aa212fce608dae7ddb",
+      "indexed_lines": 11
     },
     {
       "path": "local/src/main/AndroidManifest.xml",
       "area_id": "local_inference",
       "kind": "source",
-      "sha256": "78699ffce3268084c84f2709235aea88ef3035912be7964f73d89e6a51a81697",
-      "indexed_lines": 7
+      "sha256": "2b435a3b8cbc51d950874856679fd7a26050c5e0f6b924c16a5ce28398d203da",
+      "indexed_lines": 9
     },
     {
       "path": "local-gguf-runtime/src/main/AndroidManifest.xml",
@@ -30464,8 +30464,8 @@
       "path": "maps/src/main/AndroidManifest.xml",
       "area_id": "marketplace_plugins",
       "kind": "source",
-      "sha256": "edd630c671728d4ca07590de075e414bff58fe4e07454fb0995bd4a3ff706992",
-      "indexed_lines": 7
+      "sha256": "413714a37369ab29480891b0213039c5c79469ea68f525722a6a550da80df600",
+      "indexed_lines": 9
     },
     {
       "path": "maps-plugin/src/main/AndroidManifest.xml",
@@ -30674,8 +30674,8 @@
       "path": "memory/src/main/AndroidManifest.xml",
       "area_id": "memory_and_rag",
       "kind": "source",
-      "sha256": "5a3b67f4b6de066606fc84f48855b5f66b7be3402cf4fc68dba095eb6fff28fb",
-      "indexed_lines": 7
+      "sha256": "04d370ef5964e751d99e2904b52a47d9b4da0ec6bff56512d58eb8227c788617",
+      "indexed_lines": 9
     },
     {
       "path": "plugin-api/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/ImageDiffusion.kt",
@@ -30702,15 +30702,15 @@
       "path": "speech/src/main/AndroidManifest.xml",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "488fe9d78c443c19ade7ac372f2ea65efae74f2b1bfe1b5c15ac576a216bccca",
-      "indexed_lines": 7
+      "sha256": "8aab3e36a6047e4c5302e7bc5ff0ff67f0da4291048ee42c503890856b7ca732",
+      "indexed_lines": 9
     },
     {
       "path": "voice/src/main/AndroidManifest.xml",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "17ad758028034ff92d854541f14d20fc18fadddf0b2afaad22952e4784692a6e",
-      "indexed_lines": 7
+      "sha256": "6c6961f9d636c524ee98b9a69ef5323d022002b19a79f3de353cdf4ed70e9347",
+      "indexed_lines": 9
     }
   ]
 }

@@ -10,7 +10,7 @@ import threading
 from gateway_security import current_device
 from v14.actions import ActionLedger, ActionReplay, ExternalOutcomeUnknown, current_gateway_job_id, current_gateway_tool_call_id, logical_action_id
 from v14.contracts import SchemaValidationError, validate_arguments, CompiledContract, model_schema
-from v14.engineering_secret_scan import connection_credentials, tool_projection
+from v14.engineering_secret_scan import connected_credentials, tool_projection
 from v14.github import ImmutableGitHubReads
 from v14.operations import IMMUTABLE_READ, MUTATION, MUTABLE_READ, operation_class, select_equivalent
 
@@ -176,7 +176,7 @@ def install_exact_routing(runtime):
         identity_binding = dict(binding)
         if kind == MUTABLE_READ:
             identity_binding['observationId'] = model_call_id or uuid.uuid4().hex
-        credentials = connection_credentials(current_configs[meta['server']])
+        credentials = connected_credentials(current_configs, meta['server'])
         action_id = logical_action_id(job_id, identity_binding, arguments)
         decision = ledger.begin(principal_id, job_id, action_id, binding, arguments, model_call_id=model_call_id, operation_kind=kind)
         if isinstance(decision, ActionReplay):

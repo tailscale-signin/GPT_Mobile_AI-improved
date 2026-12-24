@@ -4,10 +4,13 @@ Findings expose positions only. These rules complement provider push protection
 and the repository's full-history scanner; they do not prove absence of every
 possible secret or establish whether a credential is live.
 """
+import base64
 import hashlib
 import json
+import os
 from pathlib import PurePosixPath
 import re
+import threading
 
 from v14.execution_binding import ExecutionBindingError
 
@@ -96,8 +99,10 @@ def require_safe_publication(changes, summary=None):
             'credential_liveness_checked': False, 'full_history_scanned': False}
 
 
-# The model boundary also receives structured tool results and excerpts, some
-# of which carry short-lived credentials unlike the static publication scan.
+# Gateway chats and jobs are ordinary conversations: a model reads their source, logs and
+# tool results exactly, including passwords they mention. Privacy Mode never enters these
+# routes. The app masks its text first and uses /gateway/privacy/inference only.
+# What remains here are the Gateway's own sign-ins, matched by value and never by wording.
 _MASK = '[REDACTED_CREDENTIAL]'
 _FIELD_NAME = (
     r'(?:cookie|set[-_]?cookie|x[-_]?auth[-_]?token|x[-_]?gateway[-_]?management|'
@@ -109,75 +114,65 @@ _FIELD_NAME = (
     r'(?:github|gh|access|refresh|id|auth|personal[-_]?access)[-_]?token|token|'
     r'x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|sig)')
 _FIELD = re.compile(_FIELD_NAME, re.I)
-# A stream checkpoint may end mid-value, before a closing quote.
-_ASSIGNMENT = re.compile(r"(?<![\w-])" + _FIELD_NAME + r"""["']?\s*[:=]\s*(?=\S)""", re.I)
-_TOKEN = re.compile(
-    r'(?i)gh[pousr]_[a-z0-9._-]+|github_pat_[a-z0-9_]+|'
-    r'\bbearer[ \t]+[a-z0-9._~+/=-]+|https?://[^\s/@]+@|'
-    r'\bbasic[ \t]+[a-z0-9+/]{12,}={0,2}|'
-    r'\bsk-[a-z0-9_-]{32,}')
-_PROVIDER = re.compile(b'|'.join(pattern.pattern for pattern in PATTERNS))
+_SECRET_SUFFIX = re.compile(r'(?i)[_-](?:token|api[_-]?key|password|secret|private[_-]?key|access[_-]?key)$')
+# Short-lived GitHub App sign-ins are issued to the Gateway and its connections while they run.
+_APP_SIGN_IN = re.compile(r'\bgh[su]_[A-Za-z0-9._-]{36,}')
+# A shorter shared value, such as "disabled", would also match ordinary words.
+_MINIMUM_SHARED = 12
+_held = {}
+_held_lock = threading.Lock()
+
+
+def hold_credential(value):
+    """Remember a sign-in read at runtime, such as the saved Windows GitHub token."""
+    if isinstance(value, str) and len(value) >= _MINIMUM_SHARED:
+        with _held_lock:
+            _held.pop(value, None)
+            _held[value] = None
+            while len(_held) > 64:
+                del _held[next(iter(_held))]
+    return value
+
+
+def own_credentials():
+    """Sign-ins this process holds: its environment and those read at runtime."""
+    values = {value for name, value in os.environ.items() if len(value) >= _MINIMUM_SHARED
+              and (_FIELD.fullmatch(name) or _SECRET_SUFFIX.search(name))}
+    with _held_lock:
+        values.update(_held)
+    return values
+
+
+def _spellings(value):
+    """The same sign-in inside JSON text, or as the Basic header that Git sends."""
+    yield value
+    yield json.dumps(value, ensure_ascii=False)[1:-1]
+    yield base64.b64encode(('x-access-token:' + value).encode('utf-8', 'surrogatepass')).decode()
 
 
 def model_projection(value, *, credentials=(), credential_mask=_MASK):
-    """Project structured evidence without changing original evidence or action bytes."""
-    secrets = sorted({item for item in credentials if isinstance(item, str) and item}, key=len, reverse=True)
-
-    def unique_object(pairs):
-        result = dict(pairs)
-        if len(result) != len(pairs):
-            # A discarded duplicate could otherwise hide a secret in the serialized text.
-            raise ExecutionBindingError('MODEL_CONTENT_AMBIGUOUS', 'Duplicate model content fields cannot be inspected.')
-        return result
+    """Copy evidence without the Gateway's own sign-ins. All other text stays exact."""
+    held = {item for item in credentials if isinstance(item, str) and item} | own_credentials()
+    secrets = sorted({text for item in held for text in _spellings(item)}, key=len, reverse=True)
 
     def visit(item, level):
         if level > 64:
             raise ExecutionBindingError('MODEL_CONTENT_TOO_DEEP', 'Model content exceeds the credential inspection depth.')
         if isinstance(item, dict):
             out = {}
-            # HTTP archives and SDK diagnostics may represent headers as rows.
-            sensitive_row = any(isinstance(key, str) and key.casefold() in {'name', 'key', 'header'}
-                                and isinstance(name, str) and _FIELD.fullmatch(name.strip())
-                                for key, name in item.items())
             for key, child in item.items():
                 if isinstance(key, str) and visit(key, level + 1) != key:
                     # Substituting dictionary keys could merge distinct entries.
                     raise ExecutionBindingError('MODEL_CREDENTIAL_KEY', 'Model content has a sensitive field name.')
-                if (isinstance(key, str) and (_FIELD.fullmatch(key.strip()) or
-                        (sensitive_row and key.casefold() in {'value', 'values'})) and child is not None and child != ''):
-                    out[key] = _MASK
-                else:
-                    out[key] = visit(child, level + 1)
+                out[key] = visit(child, level + 1)
             return out
         if isinstance(item, (list, tuple)):
-            if len(item) == 2 and isinstance(item[0], str) and _FIELD.fullmatch(item[0].strip()) and not (
-                    isinstance(item[1], str) and _FIELD.fullmatch(item[1])):
-                return type(item)((item[0], _MASK))
             return type(item)(visit(child, level + 1) for child in item)
         if not isinstance(item, str) or not item:
             return item
-        if item.lstrip().startswith(('{', '[')) and item.rstrip().endswith(('}', ']')):
-            try:
-                document = json.loads(item, object_pairs_hook=unique_object)
-            except json.JSONDecodeError:
-                pass  # A partial stream or non-JSON source still needs text inspection.
-            except ExecutionBindingError:
-                raise
-            except (ValueError, RecursionError):
-                raise ExecutionBindingError('MODEL_CONTENT_INVALID', 'Model content exceeds JSON inspection limits.') from None
-            else:
-                projected = visit(document, level + 1)
-                if projected != document:
-                    return json.dumps(projected, ensure_ascii=False)
-                return item
-        # Withhold the entire leaf for PEM material and unstructured assignments.
-        # A partial match must never leave a password suffix or private key body.
-        if 'PRIVATE KEY-----' in item or _ASSIGNMENT.search(item):
-            return _MASK
         for secret in secrets:
             item = item.replace(secret, credential_mask)
-        text = _TOKEN.sub(_MASK, item)
-        return _PROVIDER.sub(_MASK.encode(), text.encode('utf-8', 'surrogatepass')).decode('utf-8', 'surrogatepass')
+        return _APP_SIGN_IN.sub(credential_mask, item)
 
     return visit(value, 0)
 
@@ -186,7 +181,7 @@ def require_clean_model_content(value):
     """Abort exact-byte operations instead of counting or applying a substitute."""
     if model_projection(value) != value:
         raise ExecutionBindingError('MODEL_CREDENTIAL_DETECTED',
-                                    'Potential credential in model content. Sensitive data withheld.', 400)
+                                    'Model content contains a sign-in of this Gateway. Sensitive data withheld.', 400)
 
 
 def connection_credentials(config):
@@ -199,14 +194,20 @@ def connection_credentials(config):
             for name, value in mapping.items():
                 if not isinstance(name, str) or not isinstance(value, str) or not value:
                     continue
-                if (_FIELD.fullmatch(name.strip()) or
-                        re.search(r'(?i)[_-](?:token|api[_-]?key|password|secret|private[_-]?key)$', name)):
+                if _FIELD.fullmatch(name.strip()) or _SECRET_SUFFIX.search(name):
                     values.add(value)
                     # An SDK may echo only the opaque part of an auth header.
                     parts = value.split(None, 1)
                     if len(parts) == 2 and parts[0].lower() in {'bearer', 'basic', 'token'}:
                         values.add(parts[1])
     return frozenset(values)
+
+
+def connected_credentials(configs, selected):
+    """The selected connection's secrets, and those of every other connection it could read back."""
+    shared = {value for name, config in configs.items() if name != selected
+              for value in connection_credentials(config) if len(value) >= _MINIMUM_SHARED}
+    return connection_credentials(configs.get(selected)) | shared
 
 
 def tool_projection(value, credentials):

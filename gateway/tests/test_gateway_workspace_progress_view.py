@@ -112,15 +112,15 @@ class WorkspaceProgressTests(unittest.TestCase):
         self.assertEqual(len(result['checks']), sum(result['shown_counts'].values()))
 
     def test_actionable_failures_require_exact_source_and_attempt_identity(self):
-        token = 'Bearer ' + 'fixture-only-token'
+        token = 'ghs_' + 'f' * 36
         row = {'head_sha': 'a' * 40, 'run_id': 3, 'attempt': 2, 'job_id': 4, 'name': 'compile',
-               'conclusion': 'failure', 'step_name': 'Compile', 'diagnosis': {'category': 'source', 'evidence_line': 'Main.kt:2 error: ' + token}}
+               'conclusion': 'failure', 'step_name': 'Compile', 'diagnosis': {'category': 'source', 'evidence_line': 'Main.kt:2 error: password: String ' + token}}
         self.job['data']['readiness']['failure_logs'] = [dict(row, head_sha='b' * 40), dict(row, attempt=True), row]
         result = ci_progress(self.job)
         self.assertEqual(1, len(result['failures']))
         self.assertEqual(2, result['failures'][0]['attempt'])
         self.assertNotIn(token, str(result))
-        self.assertIn('[redacted]', result['failures'][0]['evidence_line'])
+        self.assertEqual('Main.kt:2 error: password: String [redacted]', result['failures'][0]['evidence_line'])
 
     def test_authenticated_ci_refresh_uses_existing_command_queue_without_resuming_model(self):
         job, lease, _ = self.fixture.store.claim(self.job['id'])

@@ -1,4 +1,4 @@
-"""Model-facing MCP results are scrubbed before caching and on legacy replay."""
+"""Connection sign-ins are removed from MCP results before caching and on legacy replay. Other text stays exact."""
 import json
 import os
 from contextlib import closing
@@ -25,6 +25,7 @@ class ToolProjectionTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.opaque = 'fixture-opaque-value-3737'
+        self.other = 'fixture-second-connection'
         self.config = {'env': {'VENDOR_API_KEY': self.opaque}, 'headers': {'Authorization': 'Token header-fixture'}}
         schema = {'type': 'object', 'properties': {'ref': {'type': 'string'}}}
         metadata = {'inventory_' + op: {'server': 'inventory', 'tool': op, 'inputSchema': schema}
@@ -32,7 +33,7 @@ class ToolProjectionTests(unittest.TestCase):
         definitions = [{'function': {'name': name, 'parameters': schema}} for name in metadata]
         self.runtime = SimpleNamespace(
             get_all_mcp_tools=lambda force_refresh=False: definitions,
-            load_mcp_config=lambda: {'inventory': self.config},
+            load_mcp_config=lambda: {'inventory': self.config, 'second': {'env': {'SECOND_TOKEN': self.other}}},
             mcp_tool_metadata=metadata, mcp_cache_lock=threading.RLock(), mcp_tools_cache=definitions,
             mcp_call=Mock(), GATEWAY_DURABLE_JOBS=True, durable_job_initialized=True,
             durable_job_lock=threading.RLock(), get_gateway_tool_route=lambda *args: 'gateway_mcp',
@@ -52,7 +53,7 @@ class ToolProjectionTests(unittest.TestCase):
         events = []
         args = {'ref': 'preserve-exact-bytes'}
         reply = {'content': [{'text': json.dumps({'name': 'Authorization', 'value': 'row-fixture',
-                                                 'message': 'still useful', 'detail': self.opaque})}],
+                                                 'message': 'still useful ' + self.other, 'detail': self.opaque})}],
                  'headers': {'X-Api-Key': 'key-fixture'}, 'isError': False}
 
         def invoke(server, method, params, progress_callback, **kwargs):
@@ -67,8 +68,11 @@ class ToolProjectionTests(unittest.TestCase):
         self.assertEqual(('completed', 'known', first), (state, certainty, json.loads(saved)))
         self.assertIn('still useful', saved)
         self.assertEqual(2, events[0]['progress'])
-        for secret in (self.opaque, 'row-fixture', 'key-fixture', 'header-fixture'):
+        for secret in (self.opaque, self.other, 'header-fixture'):
             self.assertNotIn(secret, saved + json.dumps(events))
+        # Passwords and headers that belong to the content are ordinary content.
+        for content in ('row-fixture', 'key-fixture'):
+            self.assertIn(content, saved)
         self.assertIn(self.opaque, json.dumps(reply))
 
     def test_legacy_mutation_replay_is_masked_without_another_send(self):
@@ -104,13 +108,18 @@ class ToolProjectionTests(unittest.TestCase):
         self.assertEqual('one', body['results'][0]['id'])
         self.runtime.mcp_call.assert_called_once()
 
-    def test_ambiguous_json_is_withheld_and_never_resubmitted(self):
-        self.runtime.mcp_call.return_value = {'text': '{"value":"first","value":"second"}'}
+    def test_a_sign_in_used_as_a_field_name_is_withheld_and_never_resubmitted(self):
+        self.runtime.mcp_call.return_value = {self.opaque: 'value'}
         first = self.dispatch('inventory_update', {})
         self.assertEqual('TOOL_RESULT_WITHHELD', first['error']['code'])
         self.assertEqual(first, self.dispatch('inventory_update', {}))
-        self.assertNotIn('second', self.row()[2])
+        self.assertNotIn(self.opaque, self.row()[2])
         self.runtime.mcp_call.assert_called_once()
+
+    def test_source_that_mentions_a_password_is_returned_exactly(self):
+        source = {'text': 'val password: String = "example"\n{"value":"first","value":"second"}'}
+        self.runtime.mcp_call.return_value = source
+        self.assertEqual(source, self.dispatch('inventory_update', {}))
 
     def test_rotated_connection_keeps_dispatched_secret_bound_to_reply(self):
         def rotate(*args, **kwargs):
@@ -132,15 +141,17 @@ class ToolProjectionTests(unittest.TestCase):
     def test_agent_result_is_masked_but_exact_candidate_is_rejected(self):
         agent = AgentRuns.__new__(AgentRuns)
         agent.secrets = lambda job: [self.opaque]
-        record = {'headers': [{'key': 'Set-Cookie', 'values': ['private-fixture']}], 'message': self.opaque}
+        record = {'headers': [{'key': 'Set-Cookie', 'values': ['content-fixture']}], 'message': self.opaque}
         projected = json.dumps(agent.redact({}, record))
-        self.assertNotIn('private-fixture', projected)
+        self.assertIn('content-fixture', projected)
         self.assertNotIn(self.opaque, projected)
-        candidate = {'changes': [{'path': 'x.py', 'content': 'password = "fixture-only"'}]}
+        ordinary = {'changes': [{'path': 'x.py', 'content': 'password = "fixture-only"'}]}
+        self.assertIs(ordinary, agent.protect_candidate({}, ordinary))
+        candidate = {'changes': [{'path': 'x.py', 'content': 'password = "' + self.opaque + '"'}]}
         with self.assertRaises(AgentError) as caught:
             agent.protect_candidate({}, candidate)
         self.assertEqual('AGENT_CREDENTIAL_IN_CANDIDATE', caught.exception.code)
-        self.assertIn('fixture-only', candidate['changes'][0]['content'])
+        self.assertIn(self.opaque, candidate['changes'][0]['content'])
 
     def managed(self):
         self.config['env']['GITHUB_TOKEN'] = self.opaque

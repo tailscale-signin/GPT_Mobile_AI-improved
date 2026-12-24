@@ -57,9 +57,11 @@ class ManagedCredentialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.migrate()
 
-    def test_cookie_and_host_management_fields_are_withheld_in_nested_evidence(self):
+    def test_the_management_sign_in_is_withheld_in_nested_evidence(self):
         value = {'Set-Cookie': 'fixture-private', 'data': ['Cookie: abc=fixture-private',
                  {'X-Gateway-Management': 'fixture-private'}, '{"X-Auth-Token":"fixture-private"}']}
-        self.assertNotIn('fixture-private', json.dumps(model_projection(value)))
+        self.assertEqual(value, model_projection(value))
+        with patch.dict(addons.os.environ, {'GATEWAY_MANAGEMENT_TOKEN': 'fixture-private'}):
+            self.assertNotIn('fixture-private', json.dumps(model_projection(value)))
         self.assertEqual('fixture-private', value['Set-Cookie'])
         self.assertEqual('basic test', model_projection('basic test'))

@@ -82,8 +82,8 @@ def ci_failure_summary(data):
 
 
 def build_report(job, state, verification, *, committed_revision=None):
-    # Also guard legacy journals and provider metadata that did not originate
-    # in the selected-model pipeline. Do not alter the underlying proof.
+    # Legacy journals and provider metadata can still carry a sign-in of this
+    # Gateway. All other text stays exact. Do not alter the underlying proof.
     from v14.engineering_secret_scan import model_projection
     return model_projection(_assemble_report(job, state, verification, committed_revision))
 

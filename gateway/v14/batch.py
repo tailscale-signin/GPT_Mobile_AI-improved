@@ -18,7 +18,7 @@ from gateway_security import current_device
 from v14.actions import current_gateway_job_id, canonical_json
 from v14.capability_inventory import register_local_tool
 from v14.contracts import validate_arguments
-from v14.engineering_secret_scan import connection_credentials, tool_projection
+from v14.engineering_secret_scan import connected_credentials, tool_projection
 from v14.github_credential_use import mcp_credential_guard
 from v14.operations import MUTATION, operation_class
 from v14.results import bound_result
@@ -459,7 +459,7 @@ def install_batch(runtime):
         saved = journal.open(principal, job_id, batch_id, nodes, binding)
         # Re-project each older result under its own binding. Keep dependency
         # keys intact and never truncate an unfiltered result into a text preview.
-        credentials = {key: connection_credentials(configs[name]) for key, name in servers.items()}
+        credentials = {key: connected_credentials(configs, name) for key, name in servers.items()}
         receipts = {key: tool_projection(value, credentials[key]) for key, value in saved.items() if key in credentials}
         def invoke(node):
             check_policy()

@@ -216,13 +216,13 @@ class FailureLogTests(unittest.TestCase):
         self.details = [{'detailsUrl': 'https://github.com/owner/repo/actions/runs/7/job/20'}]
 
     def test_linked_job_uses_exact_attempt_and_first_failed_step(self):
-        self.backend.api = Mock(side_effect=[self.run, 'Bearer private-value\nCompilation failed'])
+        self.backend.api = Mock(side_effect=[self.run, 'password: String ' + 'ghs_' + 'v' * 36 + '\nCompilation failed'])
         self.backend.paged = Mock(return_value=[dict(self.entry, run_attempt=1), dict(self.entry, head_sha='b'*40),
                                                 dict(self.entry, id=19), self.entry])
         result = self.backend.failure_logs(self.job, self.details)
         self.assertEqual([(7, 2, 20, 'compile')], [(r['run_id'], r['attempt'], r['job_id'], r['step_name']) for r in result])
         self.backend.paged.assert_called_once_with('/repos/owner/repo/actions/runs/7/attempts/2/jobs', 'jobs', self.job)
-        self.assertNotIn('private-value', result[0]['excerpt'])
+        self.assertEqual('password: String [redacted]\nCompilation failed', result[0]['excerpt'])
         self.assertEqual('/repos/owner/repo/actions/jobs/20/logs', self.backend.api.call_args.args[0])
 
     def test_current_success_or_new_pending_attempt_suppresses_historical_failure(self):
@@ -247,18 +247,19 @@ class FailureLogTests(unittest.TestCase):
         response = Mock(status_code=200, headers={})
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
-        response.iter_content.return_value = [b'compile\nsrc/Foo.kt:12: err', b'or: Unresolved reference: run Bearer private-fixture\n',
+        response.iter_content.return_value = [b'compile\nsrc/Foo.kt:12: err', b'or: Unresolved reference: run Bearer content-fixture fixture-gateway-sign-in\n',
                                              b'noise\n' * 60000, b'Final tool exit 1']
         receipts = []
         self.backend.record_evidence = lambda job, row: receipts.append(row)
-        self.backend.token = lambda: 'fixture'
-        with patch('requests.request', return_value=response):
+        self.backend.token = lambda: self.backend.valid_token('fixture-gateway-sign-in')
+        with patch('requests.request', return_value=response), patch('v14.engineering_secret_scan._held', {}):
             text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
         self.assertEqual(text, receipts[0]['result'])
         self.assertLessEqual(len(text), 12000)
         self.assertIn('src/Foo.kt:12: error: Unresolved reference: run', text)
         self.assertTrue(text.endswith('Final tool exit 1'))
-        self.assertNotIn('private-fixture', text)
+        self.assertIn('Bearer content-fixture [redacted]', text)
+        self.assertNotIn('fixture-gateway-sign-in', text)
 
     def test_equivalent_failures_retain_bound_run_attempt_job_and_step(self):
         from v14.engineering_ci_failure import diagnostic_signal, equivalent_failures
@@ -309,19 +310,20 @@ class FailureLogTests(unittest.TestCase):
                 self.assertNotIn('fixture-value', json.dumps([aux, primary]))
                 self.assertNotIn('signed-download-private-detail', json.dumps([aux, primary]))
 
-    def test_transport_redacts_and_bounds_ci_text_before_persisting(self):
+    def test_transport_bounds_ci_text_and_removes_its_own_sign_in_before_persisting(self):
         response = Mock(status_code=200, headers={})
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
-        response.iter_content.return_value = [b'x' * 16000 + b' Bearer synthetic-fixture']
+        response.iter_content.return_value = [b'x' * 16000 + b' Bearer content-fixture fixture-gateway-sign-in']
         receipts = []
         self.backend.record_evidence = lambda job, row: receipts.append(row)
-        self.backend.token = lambda: 'fixture'
-        with patch('requests.request', return_value=response):
+        self.backend.token = lambda: self.backend.valid_token('fixture-gateway-sign-in')
+        with patch('requests.request', return_value=response), patch('v14.engineering_secret_scan._held', {}):
             text = self.backend.api('/repos/owner/repo/actions/jobs/20/logs', job=self.job, text=True)
         self.assertEqual(12000, len(text))
         self.assertEqual(text, receipts[0]['result'])
-        self.assertNotIn('synthetic-fixture', json.dumps(receipts))
+        self.assertTrue(text.endswith(' Bearer content-fixture [redacted]'))
+        self.assertNotIn('fixture-gateway-sign-in', json.dumps(receipts))
 
     def test_dotted_installation_token_is_fully_redacted_across_log_chunks(self):
         token = 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67

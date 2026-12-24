@@ -1,5 +1,6 @@
 """Regression cases at production authorization, credential and receipt boundaries."""
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -95,14 +96,15 @@ class CredentialProjectionTests(unittest.TestCase):
             case.migrate()
         self.assertEqual(prior, case.path.read_bytes())
 
-    def test_nested_credentials_are_withheld_in_final_reports_and_model_inputs(self):
+    def test_nested_gateway_sign_ins_are_withheld_in_final_reports_and_model_inputs(self):
         private = 'synthetic-sensitive-data'
+        self.enterContext(patch.dict(os.environ, {'GATEWAY_MANAGEMENT_TOKEN': private}))
         data = {'headers': [['Authorization', private], {'name': 'Set-Cookie', 'value': private}],
                 'env': {'AWS_SESSION_TOKEN': private, 'OPENAI_API_KEY': private, 'github_personal_access_token': private},
-                'receipt': json.dumps({'installationToken': private}), 'ok': 'retained'}
+                'receipt': json.dumps({'installationToken': private}), 'ok': 'retained', 'password': 'content'}
         result = model_projection(data)
         self.assertNotIn(private, json.dumps(result))
-        self.assertEqual('retained', result['ok'])
+        self.assertEqual(('retained', 'content'), (result['ok'], result['password']))
         self.assertEqual(result, model_projection(result))
         case = engineering.DurableEngineeringTests()
         self.addCleanup(case.doCleanups)

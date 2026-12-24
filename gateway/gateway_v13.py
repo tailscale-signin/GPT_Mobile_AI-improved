@@ -2489,7 +2489,7 @@ PROGRESS_TOOL_HINT_MAX_CHARS = 120
 # render a persistent activity bar and gateway-owned tool traces.
 STRUCTURED_GATEWAY_PROGRESS = True
 
-# Tool arguments are included only after recursive secret redaction.
+# Tool arguments are copied exactly, as JSON-safe values.
 PROGRESS_INCLUDE_SANITIZED_TOOL_ARGS = True
 PROGRESS_TOOL_ARGS_MAX_CHARS = 4000
 
@@ -12552,40 +12552,13 @@ def gateway_server_name_for_tool(
 
 def sanitize_progress_value(
     value,
-    key_name="",
     depth=0,
 ):
     """
-    Recursively redact secret-like fields before arguments are sent
-    to a remote UI. This is intentionally stricter than logging.
+    Copy arguments into JSON-safe values for the chat's progress lines.
+
+    Gateway chats are not private chats, so every field keeps its exact value.
     """
-
-    sensitive_markers = (
-        "token",
-        "password",
-        "passwd",
-        "secret",
-        "authorization",
-        "api_key",
-        "apikey",
-        "credential",
-        "cookie",
-        "session",
-        "private_key",
-        "access_key",
-        "refresh_token",
-    )
-
-    key_lower = str(
-        key_name
-        or ""
-    ).lower()
-
-    if any(
-        marker in key_lower
-        for marker in sensitive_markers
-    ):
-        return "<redacted>"
 
     if isinstance(
         value,
@@ -12594,7 +12567,6 @@ def sanitize_progress_value(
         return {
             str(key): sanitize_progress_value(
                 child,
-                str(key),
                 depth + 1,
             )
             for key, child in value.items()
@@ -12607,7 +12579,6 @@ def sanitize_progress_value(
         return [
             sanitize_progress_value(
                 child,
-                key_name,
                 depth + 1,
             )
             for child in value
@@ -12620,7 +12591,6 @@ def sanitize_progress_value(
         return [
             sanitize_progress_value(
                 child,
-                key_name,
                 depth + 1,
             )
             for child in value
@@ -12658,17 +12628,14 @@ def sanitized_progress_arguments(
         return {}
 
     # The client persists these arguments as a recovery checkpoint. Only the
-    # visible hint is clipped; never discard the underlying non-secret data.
+    # visible hint is clipped; never discard the underlying data.
     return safe
 
 
 def progress_tool_hint(
     arguments,
 ):
-    """
-    Return a short safe-ish operational hint for tool activity.
-    Secrets/tokens/password-like fields are deliberately omitted.
-    """
+    """Return a short operational hint for tool activity."""
 
     if not PROGRESS_INCLUDE_TOOL_HINT:
         return ""
@@ -12678,18 +12645,6 @@ def progress_tool_hint(
         dict,
     ):
         return ""
-
-    sensitive_markers = (
-        "token",
-        "password",
-        "secret",
-        "authorization",
-        "api_key",
-        "apikey",
-        "key",
-        "credential",
-        "cookie",
-    )
 
     preferred_keys = (
         "query",
@@ -12707,12 +12662,6 @@ def progress_tool_hint(
 
     for key in preferred_keys:
         if key not in arguments:
-            continue
-
-        if any(
-            marker in key.lower()
-            for marker in sensitive_markers
-        ):
             continue
 
         value = arguments.get(

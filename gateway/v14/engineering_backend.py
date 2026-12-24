@@ -390,7 +390,8 @@ class GitHubEngineeringBackend:
     def valid_token(value):
         if not isinstance(value, str) or not value or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
             raise ValueError('Configure a host GitHub connection for autonomous engineering')
-        return value
+        from v14.engineering_secret_scan import hold_credential
+        return hold_credential(value)
 
     @staticmethod
     def connection_enabled(config):

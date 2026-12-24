@@ -31,12 +31,12 @@ class GatewayRecoveryPayloadTests(unittest.TestCase):
         self.assertEqual(chunk["gateway_progress"]["tool_result"], research)
         self.assertEqual(chunk["choices"][0]["delta"], {})
 
-    def test_complete_arguments_and_large_collections_are_kept_with_secrets_redacted(self):
+    def test_complete_arguments_and_large_collections_are_kept_exactly(self):
         arguments = {"query": "large query" * 10000, "items": list(range(200)), "nested": {"authorization": "secret", "path": "research.txt"}}
         safe = self.scope["sanitized_progress_arguments"](arguments)
         self.assertEqual(safe["query"], arguments["query"])
         self.assertEqual(safe["items"], arguments["items"])
-        self.assertEqual(safe["nested"], {"authorization": "<redacted>", "path": "research.txt"})
+        self.assertEqual(safe["nested"], {"authorization": "secret", "path": "research.txt"})
 
     def test_all_result_outcomes_emit_the_saved_unclipped_payload(self):
         outcomes = {}

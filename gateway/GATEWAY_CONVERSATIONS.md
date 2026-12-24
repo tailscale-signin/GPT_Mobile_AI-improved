@@ -65,6 +65,8 @@ The optional `X-Gateway-Conversation-Retention: full|none` header supports calle
 
 Privacy Mode bypasses ordinary gateway conversations, durable jobs, tools, delegation and fallback. Setting `store_conversation: false` on an ordinary request controls retention only. Upgrade the Android client and Gateway together for private local inference. Either side rejects the older protocol before forwarding a prompt to a model.
 
+Ordinary Gateway chats and jobs are not private. Models, saved results, logs and progress lines keep their exact text, including a password that a file or a reply mentions. Only sign-ins of the Gateway itself are removed: secrets in its environment, secrets of its configured connections and the GitHub tokens it uses. Commits, file names and commit messages are still checked for credentials before publication.
+
 1. With chat authorization, call `GET /gateway/privacy/inference`. Require `protocol` to equal `private-local-text-v2`, `provider_kind` to match the selected llama.cpp or Ollama profile, and the exact model to appear in both `models` and `bindings`.
 2. Send the selected model's opaque binding in `X-Melo-Private-Route` with the same authorization on `POST /gateway/privacy/inference`. The body accepts only `model`, text-only `messages` and `max_tokens`. The Gateway rejects that header on ordinary routes.
 3. The Gateway checks the binding before scheduling and again immediately before inference, including the caller's current authorization. A change of principal, Gateway process, configured backend, model name, reported GGUF path (llama.cpp) or model digest (Ollama) invalidates the binding. If verification fails, stop and verify again before a new send.

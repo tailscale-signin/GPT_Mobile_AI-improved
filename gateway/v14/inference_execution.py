@@ -307,7 +307,7 @@ class BoundModelInvocation:
             error.dispatched = True
             raise error
         try:
-            # Never convert a credential-bearing answer into an executable patch.
+            # Never convert an answer that carries a Gateway sign-in into an executable patch.
             require_clean_model_content(data)
             cache_slot = self.prefix_cache.observe(self, self.cache_plan, data)
             if self.cache_plan:

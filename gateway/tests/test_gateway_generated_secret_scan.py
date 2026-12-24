@@ -1,4 +1,5 @@
 """Production patch and Git-upload boundaries must reject generated credentials."""
+import base64
 import copy
 from contextlib import redirect_stdout
 import importlib.util
@@ -15,7 +16,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14.engineering_backend import GitHubEngineeringBackend, blob_sha, prepare_changes
-from v14.engineering_secret_scan import findings, model_projection, require_clean_model_content, require_safe_publication
+from v14.engineering_secret_scan import findings, hold_credential, model_projection, require_clean_model_content, require_safe_publication
 from v14.engineering_validation import patch_identity
 from v14.execution_binding import ExecutionBindingError
 
@@ -29,28 +30,47 @@ class GeneratedSecretScanTests(unittest.TestCase):
                 '-----BEGIN ' + 'DSA PRIVATE KEY-----', '-----BEGIN ' + 'ENCRYPTED PRIVATE KEY-----',
                 'ghs_' + '123456_' + 'H' * 20 + '.' + 'P_-' * 140 + '.' + 'S' * 67]
 
-    def test_model_projection_handles_provider_secrets_partial_json_and_private_key_bodies(self):
-        for sample in self.samples() + ['{"client_secret":"unfinished', 'Bearer opaque.fixture',
-                                        'https://example.test/a?sig=private&path=a',
-                                        '-----BEGIN ' + 'PRIVATE KEY-----\nprivate body\n-----END ' + 'PRIVATE KEY-----']:
-            source = {'result': [sample], 'commit': 'a' * 40}
-            projected = model_projection(source)
-            self.assertNotIn(sample, str(projected['result'][0]))
-            self.assertNotIn('private body', str(projected))
-            self.assertEqual('a' * 40, projected['commit'])
-            self.assertEqual(projected, model_projection(projected))
-            self.assertEqual([sample], source['result'])
-            with self.assertRaises(ExecutionBindingError):
-                require_clean_model_content(source)
+    def test_ordinary_conversations_read_passwords_and_keys_exactly(self):
+        # The Gateway never receives a private conversation, so nothing is hidden by its wording.
+        content = [sample for sample in self.samples() if not sample.startswith('ghs_')] + [
+            'val password: String = "example"', '{"client_secret":"unfinished', 'Bearer opaque.fixture',
+            'https://reader:fixture@repo.test/path?sig=private', '{"inner":"Bearer value","inner":0}',
+            '-----BEGIN ' + 'PRIVATE KEY-----\nbody\n-----END ' + 'PRIVATE KEY-----']
+        source = {'result': content, 'password': 'abc', 'headers': [['Authorization', 'Basic abc'], {'name': 'Set-Cookie', 'value': 'x'}]}
+        self.assertEqual(source, model_projection(source))
+        require_clean_model_content(source)
 
-    def test_model_projection_keeps_clean_wire_text_and_rejects_ambiguous_keys(self):
-        clean = ' { "sha" : "' + 'e' * 40 + '", "input_tokens": 0, "fields": ["password", "api_key"] } '
-        self.assertEqual(clean, model_projection(clean))
-        self.assertEqual('ok', json.loads(model_projection('{"password":"abc", "other":"ok"}'))['other'])
-        for source in ['{"inner":"Bearer never-print","inner":0}', {'Bearer never-print': 'secret'}]:
+    def test_sign_ins_of_this_gateway_never_reach_a_model(self):
+        environment, saved, quoted = 'fixture-management-value', 'fixture-saved-github-value', 'fixture"quoted\\value'
+        with patch.dict(os.environ, {'GATEWAY_MANAGEMENT_TOKEN': environment, 'VENDOR_API_KEY': quoted, 'FEATURE_TOKEN': 'disabled'}), \
+                patch('v14.engineering_secret_scan._held', {}):
+            self.assertEqual(saved, hold_credential(saved))
+            basic = base64.b64encode(('x-access-token:' + saved).encode()).decode()
+            source = {'result': ['X-Gateway-Management: ' + environment, json.dumps({'key': quoted}), 'AUTHORIZATION: basic ' + basic, saved],
+                      'text': 'This option is disabled.', 'commit': 'a' * 40}
+            projected = model_projection(source)
+            for secret in (environment, saved, basic, json.dumps(quoted)[1:-1]):
+                self.assertNotIn(secret, json.dumps(projected) + str(projected))
+            self.assertEqual(('This option is disabled.', 'a' * 40), (projected['text'], projected['commit']))
+            self.assertEqual(projected, model_projection(projected))
+            self.assertEqual(saved, source['result'][-1])
             with self.assertRaises(ExecutionBindingError) as caught:
-                model_projection(source)
-            self.assertNotIn('never-print', str(caught.exception))
+                require_clean_model_content(source)
+            self.assertNotIn(saved, str(caught.exception))
+            with self.assertRaises(ExecutionBindingError) as caught:
+                model_projection({'prefix ' + saved: 1})
+            self.assertNotIn(saved, str(caught.exception))
+        for sample in (self.samples()[1], self.samples()[-1]):
+            self.assertEqual('found [REDACTED_CREDENTIAL] here', model_projection('found ' + sample + ' here'))
+
+    def test_held_sign_ins_are_bounded_and_ignore_short_values(self):
+        with patch('v14.engineering_secret_scan._held', {}):
+            hold_credential('short'); hold_credential(None)
+            for index in range(80):
+                hold_credential('fixture-credential-' + str(index))
+            self.assertEqual('short', model_projection('short'))
+            self.assertEqual('fixture-credential-x', model_projection('fixture-credential-x'))
+            self.assertEqual('[REDACTED_CREDENTIAL]', model_projection('fixture-credential-79'))
 
     def fixture(self, content='print("safe")\n', summary='Repair behavior'):
         change = {'path': 'src/main.py', 'content': content, 'expected_blob_sha': None, 'mode': '100644'}

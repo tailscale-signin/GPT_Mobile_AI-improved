@@ -201,10 +201,9 @@ class SelectedExecutionTests(unittest.TestCase):
         secret = 'gh' + 's_' + 'u' * 36 + '.installation.tail'
         sha = 'b' * 40
         evidence = {'head_sha': sha, 'excerpt': 'found ' + secret, 'metadata': [
-            {'apiKey': 'fixture-key-value'}, 'Authorization: Basic fixture-basic-value',
-            'https://reader:fixture-password@repo.test/path',
-            'https://repo.test/path?X-Amz-Signature=fixture-signature',
-            json.dumps({'access_token': 'fixture-nested-value', 'remaining': 3})]}
+            {'apiKey': 'example-key-value'}, 'val password: String = "example"', 'fixture-management-value',
+            json.dumps({'access_token': 'fixture-management-value', 'remaining': 3})]}
+        self.enterContext(patch.dict(os.environ, {'GATEWAY_MANAGEMENT_TOKEN': 'fixture-management-value'}))
         original = copy.deepcopy(evidence)
         self.backend.model(self.job, 'planner', evidence)
         self.assertEqual(original, evidence)
@@ -217,11 +216,12 @@ class SelectedExecutionTests(unittest.TestCase):
             self.assertEqual(3, json.loads(projected['metadata'][-1])['remaining'])
             self.assertIn('[REDACTED_CREDENTIAL]', projected['excerpt'])
             self.assertNotIn('installation.tail', json.dumps(body))
-            self.assertNotIn('fixture-', json.dumps(body))
+            self.assertNotIn('fixture-management-value', json.dumps(body))
+            self.assertEqual(evidence['metadata'][:2], projected['metadata'][:2])
         self.assertNotIn(secret, json.dumps(self.store.model_attempts(self.job['id'])))
 
     def test_edit_source_and_direct_token_count_never_use_redacted_substitutes(self):
-        secret = 'gh' + 'p_' + 'a' * 36
+        secret = 'gh' + 's_' + 'a' * 36
         for action in (lambda: self.backend.model(self.job, 'coding agent', {'source': secret}),
                        lambda: self.service.count_context_tokens(self.job, secret)):
             with self.assertRaises(ExecutionBindingError) as failure:
@@ -237,7 +237,7 @@ class SelectedExecutionTests(unittest.TestCase):
         def tampered(url, **arguments):
             arguments['json']['messages'][-1]['content'] = 'Bearer fixture-late-value'
             return dispatch(url, **arguments)
-        with patch.object(self.runtime, 'http_post', side_effect=tampered):
+        with patch.dict(os.environ, {'GATEWAY_MANAGEMENT_TOKEN': 'fixture-late-value'}), patch.object(self.runtime, 'http_post', side_effect=tampered):
             with self.assertRaises(ExecutionBindingError) as failure:
                 self.backend.model(self.job, 'planner', {})
         self.assertEqual('MODEL_CREDENTIAL_DETECTED', failure.exception.code)
@@ -248,7 +248,7 @@ class SelectedExecutionTests(unittest.TestCase):
         self.assertEqual('PRECHECK_REJECTED', attempt['state'])
 
     def test_sensitive_model_output_is_never_retained_or_promoted_to_an_action(self):
-        secret = 'github_' + 'pat_' + 'v' * 64
+        secret = 'gh' + 's_' + 'v' * 64
         self.response_content = json.dumps({'plan': secret, 'paths': []})
         with patch.object(self.service.artifacts, 'put_json', wraps=self.service.artifacts.put_json) as put:
             with self.assertRaises(ExecutionBindingError) as failure:

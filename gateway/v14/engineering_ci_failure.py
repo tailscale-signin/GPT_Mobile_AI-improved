@@ -8,15 +8,20 @@ from urllib.parse import quote, urlsplit
 
 import requests
 from v14.batch import is_rate_limit_response
+from v14.engineering_secret_scan import model_projection
 from v14.github_api_governor import GitHubApiGovernor
 
 
 FAILED = {'failure', 'timed_out', 'action_required', 'startup_failure', 'cancelled'}
-CREDENTIAL = re.compile(r'(?:ghs_[A-Za-z0-9._-]+|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)', re.I)
+
+
+def readable(value):
+    """Log text without the Gateway's own sign-ins. The build's other output stays exact."""
+    return model_projection(value, credential_mask='[redacted]')
 
 
 def log_excerpt(value):
-    return CREDENTIAL.sub('[redacted]', value)[-12000:]
+    return readable(value)[-12000:]
 
 
 # Only diagnostic lines with an explicit source or infrastructure signal share
@@ -104,7 +109,7 @@ def read_log(chunks):
 
     def observed():
         # Avoid scanning arbitrarily long single-line compiler or tool output.
-        text = CREDENTIAL.sub('[redacted]', line.decode('utf-8', 'replace'))
+        text = readable(line.decode('utf-8', 'replace'))
         return diagnostic_signal({'excerpt': text}).get('evidence_line')
 
     for chunk in chunks:

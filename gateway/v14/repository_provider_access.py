@@ -18,6 +18,7 @@ import requests
 from v14 import repository_providers as providers
 from v14.agent_process import validate_worker_environment
 from v14.code_graph.public_github import bounded_chunks
+from v14.engineering_secret_scan import hold_credential
 from v14.code_graph.sync_receipts import SynchronousGraphReceipts
 
 
@@ -120,7 +121,7 @@ def token_for(row, environment=None):
         validate_worker_environment({row['credential_reference'][4:]: value}, environment)
     except ValueError:
         raise ProviderAccessError('PROVIDER_SIGNING_CREDENTIAL_FORBIDDEN', 403) from None
-    return value
+    return hold_credential(value)
 
 
 @contextmanager

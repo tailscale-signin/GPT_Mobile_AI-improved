@@ -287,7 +287,7 @@ class AgentRuns:
     def protect_candidate(self, job, value):
         changes = value.get('changes', []) if isinstance(value, dict) else []
         if self.redact(job, changes) != changes:
-            raise AgentError('AGENT_CREDENTIAL_IN_CANDIDATE', 'Potential credential in agent changes. Candidate withheld.')
+            raise AgentError('AGENT_CREDENTIAL_IN_CANDIDATE', 'The agent changes contain a sign-in of this Gateway. Candidate withheld.')
         return value
 
     def operation(self, job, run, kind, request_id, payload):

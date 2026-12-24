@@ -14,6 +14,66 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class GitHubTaskRecoveryTest {
+    private fun brokenConnection(kind: String = "PROTOCOL", continuation: Boolean = true, answered: Boolean = false) = ProviderEvent.Failed(
+        "The secure connection was interrupted by a TLS protocol error.",
+        errorCode = "TLS_FAILURE",
+        failureDetails = kotlinx.serialization.json.buildJsonObject {
+            put("failed_stage", kotlinx.serialization.json.JsonPrimitive("tls"))
+            put("logical_continuation_allowed", kotlinx.serialization.json.JsonPrimitive(continuation))
+            put("request_replay_allowed", kotlinx.serialization.json.JsonPrimitive(false))
+            put("tls_failure_kind", kotlinx.serialization.json.JsonPrimitive(kind))
+            put("tls_response_started", kotlinx.serialization.json.JsonPrimitive(answered))
+        }
+    )
+
+    /** The recorded CI diagnosis: 23 reads were saved, then the open connection broke before an answer. */
+    @Test fun anInterruptedSecureConnectionContinuesOnceFromTheSavedReads() = runTest {
+        for (failures in 1..2) {
+            var rounds = 0
+            var reads = 0
+            val tool = object : AgentTool {
+                override val definition = AgentToolDefinition("github_ci", "Read a job log", JsonObject(emptyMap()))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    reads++
+                    return AgentToolResult(callId, ToolResultContent.Text("766 package versions checked, 9 matches"), false)
+                }
+            }
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+                    when (rounds++) {
+                        0 -> {
+                            emit(ProviderEvent.ToolCall("read-log", tool.definition.name, JsonObject(emptyMap())))
+                            emit(ProviderEvent.Completed)
+                        }
+                        in 1..failures -> emit(brokenConnection())
+                        else -> {
+                            assertEquals("read-log", exchanges.single().results.single().callId)
+                            emit(ProviderEvent.TextDelta("The dependency audit found 9 matches."))
+                            emit(ProviderEvent.Completed)
+                        }
+                    }
+                }
+            }
+            val events = AgentRunner(AgentRunLimits(githubTask = true)).run(session, listOf(tool)).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+            assertEquals("A completed read is never repeated", 1, reads)
+            assertEquals(3, rounds)
+            assertEquals(failures == 1, events.any { it is ProviderEvent.TextDelta && "9 matches" in it.text })
+            assertEquals(failures == 2, events.any { it is ProviderEvent.Failed && it.errorCode == "TLS_FAILURE" })
+        }
+    }
+
+    @Test fun certificateHandshakeAndAnsweredConnectionsStayFinal() {
+        assertEquals(1000L, GitHubTaskRecovery.delayMillis(brokenConnection(), 0))
+        assertNull(GitHubTaskRecovery.delayMillis(brokenConnection(), 1))
+        assertNull(GitHubTaskRecovery.delayMillis(brokenConnection(), 0, hasUnknownOutcome = true))
+        assertNull(GitHubTaskRecovery.delayMillis(brokenConnection(continuation = false), 0))
+        assertNull(GitHubTaskRecovery.delayMillis(brokenConnection(answered = true), 0))
+        for (kind in listOf("CERTIFICATE", "HANDSHAKE", "OTHER")) {
+            assertFalse(GitHubTaskRecovery.isConnectionUnavailable(brokenConnection(kind)))
+            assertNull(GitHubTaskRecovery.delayMillis(brokenConnection(kind), 0))
+        }
+    }
+
     @Test fun unknownModelExceptionWithTransportOrProtocolWordsCannotRestartAfterCompletedWrite() = runTest {
         for (message in listOf("stream ended in invalid state", "Tool arguments were not valid JSON")) {
             var rounds = 0

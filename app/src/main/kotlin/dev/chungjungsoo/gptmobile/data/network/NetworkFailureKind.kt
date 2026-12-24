@@ -102,7 +102,7 @@ internal fun NetworkFailureKind.userMessage(partialOutput: Boolean, responseAcce
             partialOutput -> " Your partial response is saved. Review the saved task and request outcome before continuing."
             responseAccepted -> " The request was accepted before the interruption. Review the saved task and request outcome before continuing."
             else -> " Review the saved task and request outcome before continuing."
-        } + " This TLS failure is not automatically retried."
+        } + if (tlsFailureKind(failure) == TlsFailureKind.PROTOCOL) "" else " This TLS failure is not automatically retried."
     }
     NetworkFailureKind.CANCELLED -> "The request was cancelled."
     NetworkFailureKind.UNKNOWN -> "The request failed during transport. Review the connection diagnostics before retrying."

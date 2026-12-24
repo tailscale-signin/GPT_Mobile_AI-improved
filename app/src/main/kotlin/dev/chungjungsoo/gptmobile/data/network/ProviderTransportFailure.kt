@@ -17,6 +17,19 @@ internal fun sanitizedCauseTypes(error: Throwable): List<String> {
         .map { it.javaClass.name.take(160) }.filter { it.matches(Regex("[A-Za-z0-9_.$]+")) }.toList()
 }
 
+/**
+ * An open connection that broke before the first byte of an answer. The handshake had already succeeded, so this is
+ * an interruption like a reset and says nothing about the certificate. The next connection verifies it again.
+ */
+internal fun interruptedSecureConnection(error: Throwable, attempt: HttpAttemptEvidence?, responseStarted: Boolean): Boolean =
+    !responseStarted &&
+        attempt != null &&
+        !attempt.responseHeadersObserved &&
+        attempt.tlsVersion in HttpAttemptEvidenceCollector.TLS_VERSIONS &&
+        attempt.phase in setOf(HttpAttemptPhase.CONNECTION_ACQUIRED, HttpAttemptPhase.REQUEST_HEADERS, HttpAttemptPhase.REQUEST_BODY, HttpAttemptPhase.REQUEST_BODY_COMPLETE) &&
+        classifyNetworkFailure(error).causeChainComplete &&
+        tlsFailureKind(error) == TlsFailureKind.PROTOCOL
+
 /** HTTP acceptance, generation completion and request replay are independent observations. */
 internal fun providerTransportFailureDetails(
     details: JsonObject?,
@@ -85,7 +98,11 @@ internal fun providerTransportFailureDetails(
                 else -> false
             }
         if (!localReplan) {
-            put("logical_continuation_allowed", !requiresReconciliation && kind.retryable && details?.get("logical_continuation_allowed") != JsonPrimitive(false))
+            // The saved task may go on over a new connection. The request itself is still never sent twice.
+            val interrupted = kind == NetworkFailureKind.TLS &&
+                effectiveDispatch != JsonPrimitive(false) &&
+                interruptedSecureConnection(error, httpAttempt, streamObserved || accepted || attemptTiming?.httpStatus != null)
+            put("logical_continuation_allowed", !requiresReconciliation && (kind.retryable || interrupted) && details?.get("logical_continuation_allowed") != JsonPrimitive(false))
         }
         put("partial_output_preserved", receivedPayload)
         put("visible_output_preserved", receivedVisibleText)

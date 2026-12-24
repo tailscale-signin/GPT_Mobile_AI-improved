@@ -5,6 +5,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TlsTransportFailureTest {
@@ -22,7 +23,8 @@ class TlsTransportFailureTest {
             )
             assertEquals(JsonPrimitive("UNKNOWN"), details["remote_acceptance"])
             assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
-            assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+            // Only the interruption of an open connection lets the saved task go on. The request is never sent again.
+            assertEquals(JsonPrimitive(failure is javax.net.ssl.SSLProtocolException), details["logical_continuation_allowed"])
             assertFalse(details.toString().contains("private"))
         }
     }
@@ -75,7 +77,24 @@ class TlsTransportFailureTest {
         assertEquals(JsonPrimitive(true), details["tls_request_body_completed"])
         assertEquals(JsonPrimitive("UNKNOWN"), details["remote_acceptance"])
         assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
-        assertEquals(JsonPrimitive(false), details["logical_continuation_allowed"])
+        assertEquals(JsonPrimitive(true), details["logical_continuation_allowed"])
         assertFalse(details.toString().contains("private"))
+    }
+
+    @Test fun onlyAnOpenConnectionWithoutAnAnswerCountsAsInterrupted() {
+        val error = javax.net.ssl.SSLProtocolException("private endpoint")
+        val open = HttpAttemptEvidence(HttpAttemptPhase.REQUEST_BODY_COMPLETE, true, true, "TLSv1.3", "h2")
+        assertTrue(interruptedSecureConnection(error, open, false))
+        assertTrue(interruptedSecureConnection(error, open.copy(connectionReused = false), false))
+        // An answer had started, the handshake was not finished, or nothing was observed.
+        assertFalse(interruptedSecureConnection(error, open, true))
+        assertFalse(interruptedSecureConnection(error, open.copy(responseHeadersObserved = true), false))
+        assertFalse(interruptedSecureConnection(error, open.copy(phase = HttpAttemptPhase.TLS_HANDSHAKE), false))
+        assertFalse(interruptedSecureConnection(error, open.copy(tlsVersion = null), false))
+        assertFalse(interruptedSecureConnection(error, null, false))
+        // A certificate that cannot be verified stays final, also inside a protocol error.
+        val certificate = javax.net.ssl.SSLProtocolException("private endpoint").apply { initCause(java.security.cert.CertificateException("private")) }
+        assertFalse(interruptedSecureConnection(certificate, open, false))
+        assertFalse(interruptedSecureConnection(javax.net.ssl.SSLHandshakeException("private"), open, false))
     }
 }

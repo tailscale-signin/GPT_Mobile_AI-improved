@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewNotes
 import kotlinx.coroutines.CancellationException
 
 /** Only public progress and recorded tool sequence numbers may appear in an interrupted answer. */
@@ -13,6 +14,8 @@ internal fun interruptedConversationReport(timeline: List<AssistantTimelineItem>
     for (item in timeline) {
         if (item.type != AssistantTimelineItemType.NOTICE ||
             !(item.progressCheckpoint || item.statusSummary) ||
+            // The opening says what was asked, not what was reached.
+            item.progressId == PreviewNotes.OPENING_ID ||
             item.delegationInvocationId != null ||
             item.delegationProfile != null ||
             item.delegatedTool ||

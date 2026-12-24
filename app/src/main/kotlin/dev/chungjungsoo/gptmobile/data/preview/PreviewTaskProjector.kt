@@ -39,6 +39,7 @@ class PreviewTaskProjector {
     @Synchronized
     fun project(input: PreviewTaskInput): PreviewTaskFeed {
         val signals = collector.collect(input)
+        val notes = PreviewNotes.read(input.timeline)
         val drafts = PreviewTaskGrouper.group(signals).toMutableList()
         val phase = if (input.active) phase(input, signals, drafts.any { it.running.isNotEmpty() }) else input.wait
         // Work continues after the last milestone, so its next step already has a task to belong to.
@@ -59,15 +60,15 @@ class PreviewTaskProjector {
             if (!live && !announced && !draft.hasTools && !draft.hasFindings) return@mapIndexedNotNull null
             val id = "${input.runId}:task:${draft.ordinal}"
             val operation = operation(draft)
-            val base = title(draft, operation, state)
+            val base = title(draft, operation)
             val repeats = titles[base] ?: 0
             titles[base] = repeats + 1
             val headline = headline(draft, state, live, phase)
-            val summary = summary(id, draft, state, communicated, said)
+            val summary = summary(id, draft, state, communicated, said) ?: note(id, draft, notes, communicated, input)
             PreviewTaskGroup(
                 id = id,
                 runId = input.runId,
-                title = if (repeats == 0) base else "Further ${lowerFirst(base)}",
+                title = outcome(if (repeats == 0) base else "$base$PART${repeats + 1}", state),
                 activeText = headline?.text?.let(::withoutTrailingDots),
                 operation = operation,
                 activeOperation = headline?.operation,
@@ -79,7 +80,13 @@ class PreviewTaskProjector {
                 live = live
             )
         }
-        return if (groups.isEmpty()) PreviewTaskFeed.EMPTY else PreviewTaskFeed(groups)
+        if (groups.isEmpty()) return PreviewTaskFeed.EMPTY
+        // A reply without any task needs no introduction once it is on screen.
+        val opening = (notes.opening ?: collector.opening?.let { PreviewSummaryEngine.fitted(it) ?: it })
+            ?.takeIf { input.active && !input.answerVisible || groups.any { group -> group.activities.any { it.toolName != null } } }
+            ?.let { PreviewPrivacy.text(it, input.privateValues, input.privateChat) }
+            ?.let { PreviewSummary("${input.runId}:opening", "", it, emptyList(), PreviewSummaryEngine.normalized(it)) }
+        return PreviewTaskFeed(groups, opening)
     }
 
     /** What the run itself is doing between recorded steps. Null means a step or the answer already shows it. */
@@ -98,6 +105,16 @@ class PreviewTaskProjector {
         if (!live) return null
         val current = draft.running.lastOrNull() ?: return phase
         return PreviewWait(if (current.state == PreviewTaskState.RETRYING) "Retrying · ${current.text}" else current.text, current.operation)
+    }
+
+    /** A saved summary belongs to the task that holds the step it was written after. */
+    private fun note(id: String, draft: PreviewTaskDraft, notes: PreviewNotes, communicated: CommunicatedText, input: PreviewTaskInput): PreviewSummary? {
+        if (notes.summaries.isEmpty()) return null
+        val step = draft.activities.lastOrNull { it.toolName != null && it.sequence in notes.summaries } ?: return null
+        val visible = PreviewPrivacy.text(notes.summaries.getValue(step.sequence), input.privateValues, input.privateChat) ?: return null
+        val text = PreviewSummaryEngine.fitted(visible, communicated) ?: return null
+        communicated.add(text)
+        return PreviewSummary("$id:note", id, text, listOf(step.id), PreviewSummaryEngine.normalized(text))
     }
 
     /** A settled task is summarized once. Replayed events reuse the saved paragraph. */
@@ -157,23 +174,24 @@ class PreviewTaskProjector {
         return relevant.last { counts[it.operation] == most }.operation
     }
 
-    private fun title(draft: PreviewTaskDraft, operation: PreviewOperation, state: PreviewTaskState): String {
+    private fun title(draft: PreviewTaskDraft, operation: PreviewOperation): String {
         val steps = draft.activities.count { !it.finding && !it.operation.supporting }
         val same = draft.activities.count { it.operation == operation }
         val objective = draft.dominantObjective()
-        val base = when {
+        return when {
             draft.agent != null && objective != PreviewObjective.DELEGATION -> "${draft.agent}: ${lowerFirst(operation.settled)}"
             operation == PreviewOperation.TOOL_USE -> draft.activities.lastOrNull { it.operation == operation }?.text?.removePrefix("Using ")?.replaceFirstChar(Char::uppercase) ?: operation.settled
             // Name the exact operation when it was most of the work, otherwise the shared objective.
             objective == null || same * 2 > steps -> operation.settled
             else -> objective.title
         }
-        return when (state) {
-            PreviewTaskState.FAILED -> "$base did not finish"
-            PreviewTaskState.INTERRUPTED -> "$base was interrupted"
-            PreviewTaskState.CANCELLED -> "$base was stopped"
-            else -> base
-        }
+    }
+
+    private fun outcome(title: String, state: PreviewTaskState): String = when (state) {
+        PreviewTaskState.FAILED -> "$title did not finish"
+        PreviewTaskState.INTERRUPTED -> "$title was interrupted"
+        PreviewTaskState.CANCELLED -> "$title was stopped"
+        else -> title
     }
 
     /** Keeps acronyms such as PDF intact. */
@@ -183,6 +201,9 @@ class PreviewTaskProjector {
 
     companion object {
         private const val MAX_SUMMARIES = 256
+
+        /** Searching and reading take turns, so the same kind of task can return several times. */
+        internal const val PART = ", part "
 
         /** Typed waits only. An elapsed timer is never presented as a reason. */
         fun wait(status: String?, kind: ProviderWaitKind?, retryAt: String? = null): PreviewWait? = when (status) {

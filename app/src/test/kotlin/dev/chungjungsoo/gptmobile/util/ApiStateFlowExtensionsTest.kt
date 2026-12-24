@@ -274,6 +274,17 @@ class ApiStateFlowExtensionsTest {
         assertEquals(2, timeline.filter { it.progressCheckpoint }.mapNotNull { it.progressId }.distinct().size)
     }
 
+    @Test fun theOpeningAndSummariesAreSavedOnceAndLaterProgressLeavesThemAlone() = runBlocking {
+        var timeline = emptyList<AssistantTimelineItem>()
+        val opening = ApiState.ProgressCheckpoint("Starting on “Compare phones”", progressId = "preview:opening")
+        val summary = ApiState.ProgressCheckpoint("Two phones fit.", modelAuthored = true, progressId = "preview:summary:3")
+        flowOf(opening, opening, summary, summary, ApiState.ProgressCheckpoint(" One more is on sale.", modelAuthored = true), ApiState.Success("Answer"), ApiState.Done)
+            .collectApiStateUpdates(onUpdate = { _, _, items -> timeline = items })
+        assertEquals(listOf(opening.text), timeline.filter { it.progressId == opening.progressId }.map { it.content })
+        assertEquals(listOf(summary.text), timeline.filter { it.progressId == summary.progressId }.map { it.content })
+        assertEquals("Answer", timeline.last { it.type == AssistantTimelineItemType.TEXT }.content)
+    }
+
     @Test fun admittedAuthoredStateCyclesKeepTheirSequenceAndLineageThroughDisplay() = runBlocking {
         var timeline = emptyList<AssistantTimelineItem>()
         val open = ApiState.ActivitySummary("Issue #2440 is open.", modelAuthored = true, invocationId = "primary")

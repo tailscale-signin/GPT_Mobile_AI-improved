@@ -49,6 +49,10 @@ internal object PreviewFixtures {
 
     fun notice(text: String, id: String? = null) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, progressId = id)
 
+    /** The opening or a summary, with the identity the app reserves for it. */
+    fun note(text: String, id: String, modelAuthored: Boolean = false) =
+        AssistantTimelineItem(AssistantTimelineItemType.NOTICE, text, progressCheckpoint = true, modelAuthored = modelAuthored, progressId = id)
+
     fun input(events: List<ToolEvent> = emptyList(), timeline: List<AssistantTimelineItem> = events.map { tool(it.sequence) }, active: Boolean = false, status: String? = null) =
         PreviewTaskInput(RUN, timeline, events, runStatus = status, active = active, stepNotices = true)
 

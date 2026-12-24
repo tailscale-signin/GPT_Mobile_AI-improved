@@ -20,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
@@ -52,11 +54,11 @@ internal const val PREVIEW_LONG_STEP_SECONDS = 45L
 internal fun PreviewTaskFeedView(input: PreviewTaskInput, animate: Boolean, modifier: Modifier = Modifier) {
     val projector = remember(input.runId) { PreviewTaskProjector() }
     val feed = remember(input) { projector.project(input) }
-    PreviewTaskGroups(feed.groups, input.toolEvents, animate, modifier)
+    PreviewTaskGroups(feed.groups, input.toolEvents, animate, modifier, feed.opening)
 }
 
 @Composable
-internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<ToolEvent>, animate: Boolean, modifier: Modifier = Modifier) {
+internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<ToolEvent>, animate: Boolean, modifier: Modifier = Modifier, opening: PreviewSummary? = null) {
     if (groups.isEmpty()) return
     PreviewTimelineHost {
         val controller = LocalPreviewTimeline.current
@@ -67,7 +69,7 @@ internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<
         val clock = rememberPreviewClock(live = animate && groups.any { it.live }, visible = visible)
 
         // Only new arrivals fade in. History that scrolls back into view is already settled.
-        fun identities() = groups.flatMap { listOfNotNull(it.id, it.summary?.id) }
+        fun identities() = listOfNotNull(opening?.id) + groups.flatMap { listOfNotNull(it.id, it.summary?.id) }
         val seen = remember { identities().toMutableSet() }
         SideEffect { seen.addAll(identities()) }
         Column(
@@ -77,6 +79,8 @@ internal fun PreviewTaskGroups(groups: List<PreviewTaskGroup>, toolEvents: List<
             },
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            // Shown with the request, so there is nothing to wait for or fade in.
+            opening?.let { PreviewSummaryParagraph(it, animate = false) }
             groups.forEach { group ->
                 key(group.id) {
                     val entry = rememberGitHubActivityEntry(remember { animate && group.id !in seen })
@@ -110,7 +114,7 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
     return if (waiting && current != null) "Waiting for tool results · ${current.text}" else group.headline
 }
 
-/** One readable paragraph after the task it belongs to. It is content, not a subtitle of the row. */
+/** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
 internal fun PreviewSummaryParagraph(summary: PreviewSummary, animate: Boolean) {
     val entry = rememberGitHubActivityEntry(animate)
@@ -119,6 +123,10 @@ internal fun PreviewSummaryParagraph(summary: PreviewSummary, animate: Boolean) 
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
         color = MaterialTheme.colorScheme.onSurface,
+        minLines = 2,
+        // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
+        maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
         onTextLayout = reportLayout,
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
             .graphicsLayer { alpha = entry.value }

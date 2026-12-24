@@ -23,11 +23,11 @@ import org.junit.Test
 
 class PreviewTaskProjectorTest {
     private val investigation = listOf(
-        event(1, "github_context", """{"action":"status"}"""),
-        event(2, "github_issue", """{"action":"list"}"""),
-        event(3, "github_issue", """{"issue_number":12}"""),
-        event(4, "github_issue", """{"issue_number":13}"""),
-        event(5, "github_ci", """{"action":"logs","job_id":77}""")
+        event(1, "github_issue", """{"action":"list"}"""),
+        event(2, "github_issue", """{"issue_number":12}"""),
+        event(3, "github_issue", """{"issue_number":13}"""),
+        event(4, "github_issue", """{"issue_number":14}"""),
+        event(5, "github_issue", """{"issue_number":15}""")
     )
 
     @Test fun oneInvestigationIsOneTaskWithEveryStepKept() {
@@ -48,15 +48,22 @@ class PreviewTaskProjectorTest {
             event(5, "github_ci", """{"action":"status"}""")
         )
         val groups = project(input(events)).groups
-        assertEquals(listOf(2, 1, 1, 1), groups.map { it.activities.size })
-        assertEquals("Web research", groups.first().title)
-        assertEquals("Code changes", groups[2].title)
-        assertEquals("Reading a web page · example.org", groups.first().activities.last().text)
+        assertEquals(listOf(1, 1, 1, 1, 1), groups.map { it.activities.size })
+        assertEquals(listOf("Web search", "Source reading"), groups.take(2).map { it.title })
+        assertEquals("Code changes", groups[3].title)
+        assertEquals("Reading a web page · example.org", groups[1].activities.last().text)
         assertFalse(groups.toString().contains("private question"))
     }
 
+    @Test fun searchingAndReadingAlternateAsSeparateTasks() {
+        val events = listOf("web_search", "read_url", "read_url", "web_search", "read_url").mapIndexed { index, tool -> event(index + 1, tool, """{"url":"https://example.org/$index"}""") }
+        val groups = project(input(events)).groups
+        assertEquals(listOf("Web search", "Source reading", "Web search, part 2", "Source reading, part 2"), groups.map { it.title })
+        assertEquals(listOf(1, 2, 1, 1), groups.map { it.activities.size })
+    }
+
     @Test fun supportingStepsJoinTheOpenTaskAndNeverRenameIt() {
-        val events = listOf(event(1, "web_search"), event(2, "current_date"), event(3, "memory_recall"), event(4, "read_url"))
+        val events = listOf(event(1, "web_search"), event(2, "current_date"), event(3, "memory_recall"), event(4, "web_search"))
         val group = project(input(events)).groups.single()
         assertEquals(4, group.activities.size)
         assertEquals(PreviewObjective.RESEARCH, group.operation.objective)
@@ -79,16 +86,17 @@ class PreviewTaskProjectorTest {
         val events = investigation.slice(1..3)
         assertEquals(1, project(input(events, timeline)).groups.size)
         // The same finding does end the task when the work turns to something else.
-        val turned = listOf(tool(2), finding("The issue list has two open reports. Both mention the same screen.", modelAuthored = false), tool(5))
-        assertEquals(2, project(input(investigation, turned + listOf(tool(1), tool(3), tool(4)))).groups.size)
+        val turned = listOf(tool(2), finding("The issue list has two open reports. Both mention the same screen.", modelAuthored = false), tool(6))
+        assertEquals(2, project(input(listOf(investigation[1], event(6, "github_ci", """{"action":"logs","job_id":77}""")), turned)).groups.size)
     }
 
     @Test fun aRunningStepIsTheHeadlineAndThinkingShowsBetweenSteps() {
-        val running = event(6, "github_read", """{"path":"app/src/Main.kt"}""", ToolEventStatus.RUNNING)
+        val running = event(6, "github_issue", """{"issue_number":16}""", ToolEventStatus.RUNNING)
         val live = project(input(investigation + running, active = true)).groups.single()
         assertTrue(live.live)
-        assertEquals("Reading source · src/Main.kt", live.headline)
-        assertEquals(PreviewOperation.CODE_READING, live.activeOperation)
+        assertEquals(live.activities.last().text, live.headline)
+        assertTrue(live.headline, live.headline.contains("16"))
+        assertEquals(live.activities.last().operation, live.activeOperation)
         val between = project(input(investigation, investigation.map { tool(it.sequence) } + thinking(), active = true)).groups.single()
         assertEquals("Thinking", between.headline)
         assertEquals(live.id, between.id)
@@ -151,7 +159,7 @@ class PreviewTaskProjectorTest {
     @Test fun failedStoppedAndInterruptedWorkIsNeverShownAsCompleted() {
         val failure = event(1, "web_search", status = ToolEventStatus.FAILED, isError = true)
         assertEquals(PreviewTaskState.FAILED, project(input(listOf(failure))).groups.single().state)
-        assertEquals("Web research did not finish", project(input(listOf(failure))).groups.single().title)
+        assertEquals("Web search did not finish", project(input(listOf(failure))).groups.single().title)
         assertEquals(PreviewTaskState.PARTIALLY_COMPLETED, project(input(listOf(failure, event(2, "web_search", """{"query":"another question"}""")))).groups.single().state)
         // The database can still say RUNNING after the app stopped.
         val abandoned = event(1, "web_search", status = ToolEventStatus.RUNNING)
@@ -199,10 +207,10 @@ class PreviewTaskProjectorTest {
             AssistantTimelineItem(AssistantTimelineItemType.NOTICE, "PRIVATE DELEGATED REPLY", progressCheckpoint = true, modelAuthored = true, delegationInvocationId = "d", delegationProfile = "Helper"),
             tool(3)
         )
-        val events = listOf(event(1, "web_search"), event(2, "read_url"), event(3, "read_url"))
+        val events = listOf(event(1, "web_search"), event(2, "read_url"), event(3, "web_search"))
         val groups = project(input(events, timeline)).groups
         assertEquals(2, groups.size)
-        assertEquals("Delegated model: web research", groups.last().title)
+        assertEquals("Delegated model: source reading", groups.last().title)
         assertFalse(groups.toString().contains("PRIVATE DELEGATED REPLY"))
     }
 
@@ -334,7 +342,7 @@ class PreviewTaskProjectorTest {
         assertEquals(5, group.activities.size)
     }
 
-    @Test fun repeatedObjectivesAreNumberedInWords() {
+    @Test fun repeatedObjectivesAreNumbered() {
         val timeline = listOf(tool(2), finding("The first report is a duplicate. The second report is new."), tool(3), finding("The new report affects sign-in. A fix is already open."), tool(4))
         val titles = project(input(investigation.slice(1..3), timeline)).groups.map { it.title }
         assertEquals(titles.distinct(), titles)

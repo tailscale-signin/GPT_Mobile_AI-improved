@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Summaries while a task runs
+
+- An answer that takes several steps now starts with a short text that names your request and what happens first.
+- Each preview row is one task. Searching and reading are separate rows, and a row still opens the same timeline when you tap it.
+- After about three finished tasks, a summary of two to five lines says what was found so far.
+- Your selected model writes up to four of these summaries for each answer. Each one is a small extra request to your provider. The app writes them itself, without a request, in GitHub tasks, Instant answers and Privacy Mode, and for free, on-device and local-network models.
+- The active row shows its moving gradient again, and finished rows turn dark grey.
+
+Checked with host tests. The wording of live models and the extra token use were not measured.
+
 ## December 24 · GitHub tasks that keep their answers
 
 - A tool test without a Gateway can finish. Checks that run only on a Gateway are listed as "Not run" with the reason and never count as passed.
@@ -43,7 +53,7 @@ Engine 22 stage 1 was checked with host tests and a simulated GitHub audit. Hand
 
 - Each task has one row with an animated icon and a short text that changes as the work moves on. Finished tasks keep a grey icon that shows what kind of work it was.
 - Tap a row to open its timeline: every step in order, with its duration, attempts and any failure. You can keep reading earlier steps while the task continues.
-- Finished tasks with published findings get a short summary in two to five sentences. No extra AI request is made for it.
+- Finished tasks with published findings get a short summary.
 - Ordinary, GitHub, Gateway, Research, Multi and Combined chats now show progress the same way.
 
 Engine 24 was checked with host tests. Frame rate, battery use and TalkBack speech were not measured on a phone.

@@ -7,12 +7,17 @@ import java.util.Locale
  * Turns the findings a run already published into one short paragraph.
  *
  * It never calls a model and never adds a claim: every sentence is a recorded finding, or a count of
- * steps that did not finish. Fewer than two useful sentences means no summary.
+ * steps that did not finish. The length is chosen for two to five lines on a phone.
  */
 internal object PreviewSummaryEngine {
     const val MINIMUM_SENTENCES = 2
     const val MAXIMUM_SENTENCES = 5
-    private const val MAXIMUM_CHARACTERS = 900
+
+    /** About five lines of body text on a phone. */
+    const val MAXIMUM_CHARACTERS = 210
+
+    /** Shorter text would fill one line. Two short sentences then get a line each. */
+    private const val ONE_LINE = 50
 
     /** @param communicated normalized sentences of earlier summaries and of the visible answer */
     fun summarize(groupId: String, activities: List<MiniPreviewActivity>, state: PreviewTaskState, communicated: CommunicatedText): PreviewSummary? {
@@ -36,8 +41,7 @@ internal object PreviewSummaryEngine {
         if (candidates.isEmpty()) return null
         if (candidates.size < MINIMUM_SENTENCES) obstacle(activities)?.let { candidates += it }
         val selected = select(candidates)
-        if (selected.size < MINIMUM_SENTENCES) return null
-        val text = selected.joinToString(" ") { it.first }
+        val text = lines(selected.map { it.first }) ?: return null
         return PreviewSummary(
             id = "$groupId:summary",
             groupId = groupId,
@@ -45,6 +49,24 @@ internal object PreviewSummaryEngine {
             evidence = selected.map { it.second }.distinct(),
             fingerprint = normalized(text)
         )
+    }
+
+    /** Whole sentences of a finished text that the reader has not seen yet, or null when too little is left. */
+    fun fitted(text: String, communicated: CommunicatedText = CommunicatedText()): String? {
+        val kept = ArrayList<String>()
+        sentences(text).filter { it.length <= MAXIMUM_CHARACTERS && !communicated.contains(it) }.forEach { sentence ->
+            if (kept.size < MAXIMUM_SENTENCES && kept.sumOf { it.length + 1 } + sentence.length <= MAXIMUM_CHARACTERS) kept += sentence
+        }
+        return lines(kept)
+    }
+
+    private fun lines(sentences: List<String>): String? {
+        val text = sentences.joinToString(" ")
+        return when {
+            text.length > ONE_LINE -> text
+            sentences.size >= MINIMUM_SENTENCES -> sentences.joinToString("\n")
+            else -> null
+        }
     }
 
     fun firstSentence(text: String): String = sentences(text).firstOrNull() ?: text.lineSequence().firstOrNull(String::isNotBlank).orEmpty().trim()
@@ -97,7 +119,7 @@ internal object PreviewSummaryEngine {
         return if (value.isNotEmpty() && value.last() !in terminal) "$value." else value
     }
 
-    private fun useful(sentence: String): Boolean = sentence.length in 12..420 &&
+    private fun useful(sentence: String): Boolean = sentence.length in 12..MAXIMUM_CHARACTERS &&
         !intention.containsMatchIn(sentence) &&
         !narration.containsMatchIn(sentence) &&
         !GitHubProgressPresentation.isEmptySummary(sentence) &&
@@ -116,7 +138,7 @@ internal object PreviewSummaryEngine {
     private fun select(candidates: List<Pair<String, String>>): List<Pair<String, String>> {
         val ranked = candidates.indices.sortedWith(compareByDescending<Int> { weight(candidates[it].first) }.thenByDescending { it })
         val chosen = ranked.take(MAXIMUM_SENTENCES).toMutableList()
-        while (chosen.size > MINIMUM_SENTENCES && chosen.sumOf { candidates[it].first.length + 1 } > MAXIMUM_CHARACTERS) chosen.removeAt(chosen.lastIndex)
+        while (chosen.size > 1 && chosen.sumOf { candidates[it].first.length + 1 } > MAXIMUM_CHARACTERS) chosen.removeAt(chosen.lastIndex)
         return chosen.sorted().map(candidates::get)
     }
 

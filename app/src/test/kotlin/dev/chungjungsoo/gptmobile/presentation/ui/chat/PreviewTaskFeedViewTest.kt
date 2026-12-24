@@ -38,7 +38,9 @@ import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.finding
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.input
+import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.note
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.tool
+import dev.chungjungsoo.gptmobile.data.preview.PreviewNotes
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
@@ -65,7 +67,7 @@ class PreviewTaskFeedViewTest {
     @get:Rule val compose = createComposeRule(effectContext = durationScale)
 
     private val now = System.currentTimeMillis() / 1000
-    private val search = event(1, "web_search", started = now, completed = now)
+    private val search = event(1, "read_url", """{"url":"https://example.net/b"}""", started = now, completed = now)
     private val reading = event(2, "read_url", """{"url":"https://example.org/a"}""", ToolEventStatus.RUNNING, started = now)
 
     private fun show(initial: PreviewTaskInput): (PreviewTaskInput) -> Unit {
@@ -76,13 +78,13 @@ class PreviewTaskFeedViewTest {
 
     @Test fun rowsHaveOneLineAndNoCountsTimesOrCompletionLabels() {
         val events = (1..6).map { event(it, "web_search") }
-        val update = show(input(events + event(7, "read_url", status = ToolEventStatus.RUNNING), active = true))
+        val update = show(input(events + event(7, "web_search", status = ToolEventStatus.RUNNING), active = true))
         compose.mainClock.autoAdvance = false
         compose.onAllNodesWithTag("preview_task_row").assertCountEquals(1)
         for (forbidden in listOf("activities", "activity ·", "completed", "Completed", "In progress", "elapsed", "7", "6")) {
             compose.onNodeWithText(forbidden, substring = true).assertDoesNotExist()
         }
-        update(input(events + event(7, "read_url")))
+        update(input(events + event(7, "web_search")))
         compose.mainClock.advanceTimeBy(2000)
         for (forbidden in listOf("activities", "completed", "Completed", "finished", "elapsed", "7")) {
             compose.onNodeWithText(forbidden, substring = true).assertDoesNotExist()
@@ -102,7 +104,7 @@ class PreviewTaskFeedViewTest {
         compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("preview_icon_web_reading", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Web research")
+        compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Source reading")
     }
 
     @Test fun aLongStepSaysThatItsResultIsAwaited() {
@@ -128,6 +130,23 @@ class PreviewTaskFeedViewTest {
         }
         compose.mainClock.advanceTimeBy(800)
         compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Reading a web page · example.org")
+    }
+
+    @Test fun theOpeningIsShownWithTheFirstRowAndASummaryUnderItsTask() {
+        compose.mainClock.autoAdvance = false
+        val opening = "Starting on “Which phone is best for travel?” I’ll gather the options first, then compare them."
+        val start = note(opening, PreviewNotes.OPENING_ID)
+        val update = show(input(timeline = listOf(start), active = true))
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("preview_task_summary").assertTextEquals(opening).assertIsDisplayed()
+        compose.onAllNodesWithTag("preview_task_row").assertCountEquals(1)
+        val found = "Two phones support both networks. The cheaper one has the longer battery life."
+        update(input(listOf(event(1, "web_search"), reading), listOf(start, tool(1), note(found, PreviewNotes.summaryId(1)), tool(2)), active = true))
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(2)
+        val rows = compose.onAllNodesWithTag("preview_task_row").fetchSemanticsNodes().map { it.boundsInRoot }
+        val text = compose.onNodeWithText(found).fetchSemanticsNode().boundsInRoot
+        assertTrue("Between the finished and the running task", rows[0].bottom <= text.top && text.bottom <= rows[1].top)
     }
 
     @Test fun textChangesNeverRestartTheClock() {

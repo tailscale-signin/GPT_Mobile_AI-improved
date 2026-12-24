@@ -40,7 +40,13 @@ internal class PreviewEventCollector {
     /** The same text always resolves to the same visible line and operation. */
     private data class Notice(val visible: String, val operation: PreviewOperation)
 
+    /** The first stated intention before any work. It is shown above the tasks, not as a step. */
+    var opening: String? = null
+        private set
+
     fun collect(input: PreviewTaskInput): List<PreviewSignal> {
+        opening = null
+        val introduced = input.timeline.any { it.progressId == PreviewNotes.OPENING_ID }
         val records = records(input)
         val events = records.values.distinctBy { it.id }
         val signals = ArrayList<PreviewSignal>(input.timeline.size + events.size)
@@ -55,6 +61,7 @@ internal class PreviewEventCollector {
                 AssistantTimelineItemType.THINKING -> signals += PreviewSignal.Thinking
                 AssistantTimelineItemType.TEXT -> if (item.content.isNotEmpty()) signals += PreviewSignal.Answer
                 AssistantTimelineItemType.NOTICE -> {
+                    if (PreviewNotes.isNote(item.progressId)) return@forEachIndexed
                     if (!item.modelAuthored && !item.statusSummary && !input.stepNotices) return@forEachIndexed
                     val text = publicText(item) ?: return@forEachIndexed
                     val authored = item.modelAuthored || item.statusSummary
@@ -75,6 +82,10 @@ internal class PreviewEventCollector {
                     } else {
                         notice(text, key, index, events.isNotEmpty(), input)
                     } ?: return@forEachIndexed
+                    if (authored && slot == null && signal is PreviewSignal.Step && opening == null && !introduced && signals.none { it is PreviewSignal.Step }) {
+                        opening = PreviewPrivacy.text(text, input.privateValues, input.privateChat)
+                        return@forEachIndexed
+                    }
                     val previous = slot?.let(slots::get)
                     if (previous != null) {
                         // The step keeps the place where it started and shows the latest measured value.

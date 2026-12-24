@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "4ba187b67d573cfcfe03c3c819380321d2769d75afce4dc288e1f7bc0e72c606"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "d10301dc29cf87dbdd42cf0d91ccab3066fa3462982c6d1c55acbd39e90d4dd2"
-    val fileCount: Int = 4356
-    val lineCount: Int = 778079
+    val sourceDigest: String = "510720383644399b45c3b4908146789a7fba70d7800abc8142a12abf19b0d2e5"
+    val fileCount: Int = 4358
+    val lineCount: Int = 778496
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -42,10 +42,10 @@ object AppAuditSourceInventory {
         "mcp/"
     )
     val areas: List<AppAuditSourceArea> = listOf(
-        AppAuditSourceArea("android_shell", "Android application and lifecycle", 77, 9587),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 808, 143738),
+        AppAuditSourceArea("android_shell", "Android application and lifecycle", 77, 9595),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 808, 143746),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 216, 9658),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 380, 75815),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 380, 75866),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 139, 34003),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5219),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 37, 3100),
@@ -67,6 +67,6 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("gateway_software", "Companion gateway software", 414, 145340),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 13, 3851),
         AppAuditSourceArea("external_integrations", "External integration servers", 68, 7600),
-        AppAuditSourceArea("other_production", "Additional production source", 84, 5591)
+        AppAuditSourceArea("other_production", "Additional production source", 86, 5941)
     )
 }

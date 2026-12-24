@@ -19,7 +19,7 @@ class PreviewSummaryEngineTest {
         project(input(events, events.map { tool(it.sequence) } + text.map { finding(it) }).copy(answer = answer)).groups.first().summary
 
     @Test fun aSummaryIsOneParagraphOfTwoToFiveSentences() {
-        val long = (1..12).joinToString(" ") { "Check number $it reports result $it for its module." }
+        val long = (1..12).joinToString(" ") { "Check $it passed for module $it." }
         val text = requireNotNull(summary(long)).text
         assertFalse(text.contains('\n'))
         assertEquals(5, PreviewSummaryEngine.sentences(text).size)

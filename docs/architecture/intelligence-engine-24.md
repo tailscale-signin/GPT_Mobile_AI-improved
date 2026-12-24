@@ -15,7 +15,8 @@ history of one task.
 ## 2. Rules
 
 1. **Saved events are the only source.** Every row is computed from the message timeline and
-   `tool_events`. There is no second history, database change or extra model call.
+   `tool_events`. There is no second history or database change. The opening and the summaries from
+   section 3.6 are ordinary saved notices.
 2. **A task owns its row.** Icon, text, steps, summary and timeline share one ID that never changes.
 3. **Only a recorded outcome ends a task.** Silence is not a failure, and nothing is called stalled.
 4. **The row says what is happening. The timeline says how it went.** Counts, times and failures are
@@ -28,8 +29,9 @@ history of one task.
 |---|---|---|
 | Collect | `PreviewEventCollector` | Orders one run's events, merges replays of a call, keeps real repeats as attempts, attaches app observations to their step, removes diagnostics |
 | Understand | `PreviewOperationResolver` | Tool and action first, then the registered tool family, then action and subject words, then the parent task |
-| Group | `PreviewTaskGrouper` | Starts a new task for another kind of work, another tool connection, another agent, or work after a published finding |
-| Summarize | `PreviewSummaryEngine` | One paragraph of two to five recorded sentences, without anything the answer already says |
+| Group | `PreviewTaskGrouper` | Starts a new task for another kind of work, for the change between searching and reading, another tool connection, another agent, or work after a published finding |
+| Summarize | `PreviewSummaryEngine` | Two to five lines of whole recorded sentences, without anything the answer already says |
+| Introduce and recap | `PreviewNotes`, `PreviewSummaryNarrator` | The opening for the request, and a summary after a few finished tasks |
 | Protect | `PreviewPrivacy` | Last gate for credentials and Privacy Mode values |
 | Project | `PreviewTaskProjector` | Stable IDs, one of 11 states, current text, typed waits |
 
@@ -83,6 +85,21 @@ touches the running request. It also survives rotation and the end of the run.
 | Queued and follow-up requests | Each request keeps its own run ID, so steps never mix |
 | Restarted or reconnected runs | The same feed is rebuilt from saved records |
 
+### 3.6 Opening and summaries
+
+- **Opening.** The app writes it from the request as soon as the run starts, without a model. A
+  greeting or a message of one or two words has none, and a reply without any task drops it. In a
+  GitHub task the first stated intention takes this place.
+- **When a summary appears.** After three finished tasks, or two that contain six steps, as soon as the
+  next task has started. The finished task can then no longer change, so no row moves.
+- **Who writes it.** The selected model writes at most four for each answer. Each is one short request
+  with the recorded results of those tasks, and it runs beside the work. A figure that is not in the
+  results is rejected. After the first failure the app writes the rest from recorded states.
+- **When the app always writes it.** GitHub tasks, Instant, free endpoints, models on the phone or the
+  local network, Privacy Mode, and a run whose token allowance is needed for the answer.
+- **Never in the way.** A pending summary is dropped when the answer starts. A failed one never counts
+  against the profile. A finding the model publishes itself replaces the next summary.
+
 ## 4. Issues
 
 Engines 22 and 23 hold the repairs for #4181 to #4194. None of those reports was caused by the
@@ -91,7 +108,7 @@ previews. This engine changes what the user sees when a similar failure happens 
 | Reports | What the preview shows |
 |---|---|
 | #4181, #4182, #4191: a page timed out or refused the app | The step keeps its reason, such as "The website refused access." |
-| #4183, #4184, #4190: search engines failed | One research task. Every attempt is a step, and a later success with the same request marks it as recovered |
+| #4183, #4184, #4190: search engines failed | One search task. Every attempt is a step, and a later success with the same request marks it as recovered |
 | #4186, #4187: GitHub could not be reached | A typed wait names what the task waits for. A stopped run is shown as interrupted |
 | #4189, #4193: a status check or tool test ended early | Published findings and steps stay, and the task counts as partially completed |
 

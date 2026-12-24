@@ -57,9 +57,9 @@ enum class PreviewOperation(val objective: PreviewObjective, val active: String,
     DEPENDENCY_ANALYSIS(PreviewObjective.REPOSITORY, "Tracing dependencies", "Dependency analysis"),
 
     // Research and information
-    WEB_SEARCH(PreviewObjective.RESEARCH, "Searching the web", "Web research"),
+    WEB_SEARCH(PreviewObjective.RESEARCH, "Searching the web", "Web search"),
     WEB_BROWSING(PreviewObjective.RESEARCH, "Browsing a website", "Web research"),
-    WEB_READING(PreviewObjective.RESEARCH, "Reading a web page", "Web research"),
+    WEB_READING(PreviewObjective.RESEARCH, "Reading a web page", "Source reading"),
     ARTICLE_READING(PreviewObjective.RESEARCH, "Reading an article", "Article review"),
     DOCUMENTATION_READING(PreviewObjective.RESEARCH, "Reading the documentation", "Documentation review"),
     ACADEMIC_RESEARCH(PreviewObjective.RESEARCH, "Searching academic sources", "Academic research"),
@@ -198,4 +198,8 @@ enum class PreviewOperation(val objective: PreviewObjective, val active: String,
 
     /** Supporting work joins whichever task is open and never starts or renames one. */
     val supporting: Boolean get() = objective.track == PreviewTrack.SUPPORT
+
+    /** Looking for sources and reading them are separate tasks, although both are research. */
+    internal val searching: Boolean
+        get() = this in setOf(WEB_SEARCH, ACADEMIC_RESEARCH, NEWS_SEARCH, SOURCE_COLLECTION, PRODUCT_SEARCH, LODGING_SEARCH)
 }

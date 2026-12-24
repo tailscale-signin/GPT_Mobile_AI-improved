@@ -44,7 +44,7 @@ data class MiniPreviewActivity(
         get() = if (startedAt != null && completedAt != null) (completedAt - startedAt).coerceAtLeast(0) else null
 }
 
-/** One paragraph of two to five sentences, taken only from recorded findings and outcomes. */
+/** Two to five lines on a phone, taken from recorded findings, results and outcomes. */
 data class PreviewSummary(
     val id: String,
     val groupId: String,
@@ -74,7 +74,11 @@ data class PreviewTaskGroup(
     val expandable: Boolean get() = activities.isNotEmpty()
 }
 
-data class PreviewTaskFeed(val groups: List<PreviewTaskGroup>) {
+data class PreviewTaskFeed(
+    val groups: List<PreviewTaskGroup>,
+    /** What the run set out to do, shown above its first task. */
+    val opening: PreviewSummary? = null
+) {
     val live: Boolean get() = groups.any { it.live }
 
     companion object {

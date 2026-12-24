@@ -20,7 +20,9 @@ sealed class ApiState {
     data class TokenUsage(val inputTokens: Int?, val outputTokens: Int?, val totalTokens: Int?, val finishReason: String? = null, val outputAllowance: Int? = null) : ApiState()
     data object Loading : ApiState()
     data object GitHubRoundStarted : ApiState()
-    data class ProgressCheckpoint(val text: String, val modelAuthored: Boolean = false, val invocationId: String? = null) : ApiState()
+
+    /** progressId is set only for the opening and the summaries that belong between task rows. */
+    data class ProgressCheckpoint(val text: String, val modelAuthored: Boolean = false, val invocationId: String? = null, val progressId: String? = null) : ApiState()
 
     /** publicationId identifies an admitted progress event, separately from its model invocation. */
     data class ActivitySummary(val text: String, val modelAuthored: Boolean = false, val preview: String? = null, val invocationId: String? = null, val publicationId: String? = null) : ApiState()

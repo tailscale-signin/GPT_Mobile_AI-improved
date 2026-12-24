@@ -10,6 +10,12 @@ internal class PreviewTaskDraft(val ordinal: Int, val agent: String?) {
     var connection: String? = null
         private set
 
+    /** Fixed by the first recorded call, like the track. */
+    var objective: PreviewObjective? = null
+        private set
+    var searching = false
+        private set
+
     /** Steps recorded since the last finding. A finding with no later work can end the task. */
     var workSinceFinding = 0
         private set
@@ -39,6 +45,10 @@ internal class PreviewTaskDraft(val ordinal: Int, val agent: String?) {
         if (!operation.supporting) {
             // Only recorded calls decide what kind of work this is. Notices and counters join it.
             if (activity.toolName != null) {
+                if (track == null) {
+                    objective = operation.objective
+                    searching = operation.searching
+                }
                 track = track ?: operation.objective.track
                 connection = connection ?: step.connection
             }
@@ -77,8 +87,8 @@ internal class PreviewTaskDraft(val ordinal: Int, val agent: String?) {
 }
 
 /**
- * Splits ordered signals into objectives. A boundary needs a recorded call that does another kind of
- * work or uses another connection or agent, or a finding that closed the previous milestone.
+ * Splits ordered signals into tasks. A boundary needs a recorded call with another objective, the turn
+ * from searching to reading, another connection or agent, or a finding that closed the previous milestone.
  * Notices and counts never split.
  */
 internal object PreviewTaskGrouper {
@@ -106,10 +116,8 @@ internal object PreviewTaskGrouper {
         val operation = step.activity.operation
         if (operation.supporting || step.activity.toolName == null) return false
         val track = current.track ?: return false
-        if (track != operation.objective.track) return true
+        if (track != operation.objective.track || current.objective != operation.objective || current.searching != operation.searching) return true
         // An unknown tool is only known by its connection.
-        if (track == PreviewTrack.TOOLS && current.connection != null && step.connection != null && current.connection != step.connection) return true
-        // An automatic finding ends the task only when the work also turns to another objective.
-        return current.appFinding && current.workSinceFinding == 0 && current.dominantObjective() != operation.objective
+        return track == PreviewTrack.TOOLS && current.connection != null && step.connection != null && current.connection != step.connection
     }
 }

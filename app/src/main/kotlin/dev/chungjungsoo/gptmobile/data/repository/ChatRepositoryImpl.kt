@@ -3103,7 +3103,13 @@ class ChatRepositoryImpl(
             }
             val preparationStarted = System.nanoTime()
             emit(ApiState.Loading)
-            if (githubProgress == null) emit(ApiState.ProgressCheckpoint("Preparing the response and checking the available context."))
+            if (githubProgress == null) {
+                emit(ApiState.ProgressCheckpoint("Preparing the response and checking the available context."))
+                if (chatToolConfig?.combined == null && stage == null && taskRecovery == null) {
+                    effectiveUserMessages.lastOrNull()?.content?.let(dev.chungjungsoo.gptmobile.data.preview.PreviewNotes::opening)
+                        ?.let { emit(ApiState.ProgressCheckpoint(it, progressId = dev.chungjungsoo.gptmobile.data.preview.PreviewNotes.OPENING_ID)) }
+                }
+            }
             // Isolate the heavyweight preparation state machine from the enclosing
             // coroutine exception table. On Android ART, oversized inlined suspend
             // methods have aborted with an invalid exception PC during native errors.
@@ -8439,7 +8445,8 @@ class ChatRepositoryImpl(
                             }
                         }
                         if (event is ProviderEvent.Failed) {
-                            if (!kind.startsWith("ultra-advisor-")) runCatching { writerFailures.observe(platform, event) }
+                            // An optional progress line says nothing about whether the answer can be delivered.
+                            if (!kind.startsWith("ultra-advisor-") && kind != "github-progress-summary") runCatching { writerFailures.observe(platform, event) }
                             if (researchSessions?.sessions?.value?.get(runId)?.snapshot?.sources?.any { it.readable } == true) {
                                 event.copy(message = "Evidence saved; report delivery incomplete or rejected. ${event.message} Independent review and delivery have separate outcomes.")
                             } else {
@@ -10279,10 +10286,31 @@ class ChatRepositoryImpl(
                         val executionSession = if (ordinaryIntelligenceAccounting) advertisedSession else prepareIntelligence(advertisedSession)
                         val agentEvents = runner.run(executionSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
                         try {
-                            streamAgentEvents(agentEvents.flowOn(turnLedger.scope), platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, turnLedger = turnLedger, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
+                            val taskSummaries = previewSummaries(platform, runId, latestUser, chatToolConfig) { prompt ->
+                                openPrimarySession(
+                                    listOf(ConversationTurn(checkNotNull(latestUser).copy(content = prompt, attachments = emptyList()), null, true)),
+                                    kind = "github-progress-summary",
+                                    textOnly = true,
+                                    passOutputTokens = dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.OUTPUT_TOKENS,
+                                    extraInstruction = dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.INSTRUCTION
+                                )
+                            }?.create(
+                                admit = { reservation ->
+                                    invocationLedger != null &&
+                                        (
+                                            budgetSettings.totalRunTokens == Int.MAX_VALUE ||
+                                                budgetSettings.totalRunTokens.toLong() - invocationLedger.dao.committedTokens(turnKey) >=
+                                                reservation + contextPlan.promptTokens.toLong() + (resolvedOutputCap ?: 4096).toLong() * 2
+                                            )
+                                },
+                                validate = { dispatchAuthority.validate() },
+                                publish = { send(it) }
+                            )
+                            val answerStates = streamAgentEvents(agentEvents.flowOn(turnLedger.scope), platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, turnLedger = turnLedger, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
                                 (effectiveTools + effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }).firstOrNull { it.modelToolName == name }
                                     ?.let { if (it.isWebSearchEngine()) "web_search" else it.realToolName } ?: name
-                            }).collect { send(it) }
+                            })
+                            dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.forward(answerStates, taskSummaries) { send(it) }
                         } finally {
                             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                                 invocationLedger?.measuredRunUsage(turnKey, runId)?.let { usage ->
@@ -10308,6 +10336,26 @@ class ChatRepositoryImpl(
             deliverInitialPrimarySession()
         }
         deliverPreparedPrimaryAnswer()
+    }
+
+    /** Null when nothing between the rows needs summarizing. The prepared source still needs the run's own guards. */
+    private fun previewSummaries(
+        platform: PlatformV2,
+        runId: String,
+        user: MessageV2?,
+        tools: ChatMcpToolConfig?,
+        open: suspend (String) -> AgentProviderSession
+    ): dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.Source? {
+        if (user == null || user.chatId <= 0 || tools?.combined != null || runId.isBlank()) return null
+        // Repository runs publish their own commentary. A model on this phone or network, a free
+        // endpoint and an Instant answer keep every request for the work itself.
+        val spare = invocationLedger != null &&
+            tools?.github == null &&
+            tools?.intelligenceEffort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+            platform.compatibleType != ClientType.FREE &&
+            !platform.isPrivateDestination() &&
+            !PrivacyModeStore.active()
+        return dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.Source(runId, user.content, { toolEventRecorder.observeChat(user.chatId) }, open.takeIf { spare })
     }
 
     private suspend fun repositoryReferenceContext(platform: PlatformV2, tools: ChatMcpToolConfig?, user: MessageV2?, task: String, contextTokens: Int, resolvedTools: List<ResolvedAgentTool>, emit: suspend (ApiState) -> Unit, availableTokens: Int): String {

@@ -1,5 +1,14 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Ultra works wider, with fewer helpers
+
+- Ultra searches up to four topics side by side and opens up to twelve pages at once. PRO searches one topic at a time and opens four pages. Each topic asks two engines, so Ultra sends no more search requests than PRO.
+- Ultra uses only the helpers a request needs: none for an easy request, one for a single question with sources, and two for larger work. There are never more than two. They read at most the two latest exchanges, and they think briefly where the model allows it.
+- The answer appears right away and is checked while you read. A wrong passage is corrected in place. This now covers code, documents and reasoning as well as research. Strict formats, health questions and voice replies keep their earlier path.
+- Ultra stops opening pages when the answer has enough. For a single question, PRO and Extra High do the same.
+
+In a simulation with equal delays, Ultra gathered five topics in 0.8 seconds where PRO gathered three in 1.4 seconds, with the same number of search requests. Answer quality, token use and speed with live models were not measured.
+
 ## December 24 · Accurate GitHub tool tests
 
 - When a CI job fails, the app names the lines that the failed step printed. A setting such as `digest-mismatch: error` is no longer taken for the cause.

@@ -49,7 +49,8 @@ class UltraConcurrentSessionTest {
             },
             onBriefReady = { readyBrief = it },
             onBriefUsed = { usedCharacters = it },
-            onContributors = { contributors = it }
+            onContributors = { contributors = it },
+            roles = UltraAdvisoryTeam.Role.entries
         )
         val events = wrapped.streamRound(emptyList(), emptyList()).toList()
         assertEquals(ProviderEvent.Completed, events.last())
@@ -85,7 +86,8 @@ class UltraConcurrentSessionTest {
             followUp = { notes ->
                 assertEquals(2, notes.size)
                 order += "search"
-            }
+            },
+            roles = UltraAdvisoryTeam.Role.entries
         )
         wrapped.streamRound(emptyList(), emptyList()).collect {}
         wrapped.streamRound(emptyList(), emptyList()).collect {}
@@ -110,7 +112,8 @@ class UltraConcurrentSessionTest {
                     emit(ProviderEvent.TextDelta("answer"))
                     emit(ProviderEvent.Completed)
                 }
-            }
+            },
+            roles = UltraAdvisoryTeam.Role.entries
         )
         assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
         assertTrue(brief.contains("APPROACH"))
@@ -137,7 +140,8 @@ class UltraConcurrentSessionTest {
                     emit(ProviderEvent.Completed)
                 }
             },
-            report = { role, outcome, _, _, _ -> outcomes[role] = outcome }
+            report = { role, outcome, _, _, _ -> outcomes[role] = outcome },
+            roles = UltraAdvisoryTeam.Role.entries
         )
         wrapped.streamRound(emptyList(), emptyList()).collect {}
         assertEquals(500L + UltraConcurrentSession.siblingGraceMillis("question".length), startedAt)
@@ -161,7 +165,39 @@ class UltraConcurrentSessionTest {
     @Test fun urgentMaternityGuidanceIsImmediateAndScoped() {
         assertTrue(SafetyCriticalIntent.urgentGuidance("40 weeks and 3 days pregnant with severe pain")!!.contains("maternity unit immediately"))
         assertEquals(null, SafetyCriticalIntent.urgentGuidance("Write a fictional story about pregnancy and severe pain"))
-        assertEquals(4_096, UltraAdvisoryTeam.outputTokens(2_001))
+    }
+
+    @Test fun anEasyRequestStartsTheWriterWithoutAnyHelper() = runTest {
+        val wrapped = UltraConcurrentSession(
+            session {
+                emit(ProviderEvent.TextDelta("answer"))
+                emit(ProviderEvent.Completed)
+            },
+            "Tell me about otters",
+            { _, _ -> error("No helper is needed") },
+            { error("There is no brief") },
+            followUp = { error("There is nothing to follow up") },
+            roles = UltraAdvisoryTeam.rolesFor("Tell me about otters", hasEvidence = false)
+        )
+        assertEquals(ProviderEvent.Completed, wrapped.streamRound(emptyList(), emptyList()).toList().last())
+        assertEquals(0L, testScheduler.currentTime)
+    }
+
+    @Test fun ultraChecksTheSameWorkAsProButOnlyWhereTheDraftCanBeCorrectedInPlace() {
+        fun policy(task: String, replaceable: Boolean) = IntelligenceExecutionPolicy.accept(
+            task, IntelligenceEffort.ULTRA, IntelligenceExecutionOwner.ORDINARY, "route", 20, 4096, 4, 1000, parallelUltra = true, replaceableDraft = replaceable
+        )
+        for (task in listOf("Implement bounded retry handling", "Compare the research sources and explain the tradeoffs", "Explain why the proof fails and derive the correct result")) {
+            val accepted = policy(task, replaceable = true)
+            assertTrue(task, accepted.reviewPasses > 0)
+            assertFalse(task, accepted.planningEnabled)
+            assertTrue(task, "ULTRA_STREAM_CHECKED" in accepted.limitReasons)
+            assertEquals(accepted.receipt(), IntelligenceExecutionPolicy.restore(accepted.receipt()).receipt())
+        }
+        // Without a replaceable draft a check would hold the answer back, so ordinary work streams.
+        assertEquals(0, policy("Implement bounded retry handling", replaceable = false).reviewPasses)
+        // A birthday message has nothing to verify.
+        assertEquals(0, policy("Write a friendly birthday message for Sam", replaceable = true).reviewPasses)
     }
 
     @Test fun parallelPolicyChecksResearchWithoutSequentialPlanning() {

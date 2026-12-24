@@ -4329,7 +4329,8 @@ class ChatRepositoryImpl(
         if (topics.isEmpty()) return
         search.followUpTopics = topics
         try {
-            kotlinx.coroutines.withTimeoutOrNull(25_000L) { recover() }
+            // The writer waits for this, so it closes one gap quickly or leaves it for the check.
+            kotlinx.coroutines.withTimeoutOrNull(12_000L) { recover() }
         } finally {
             search.followUpTopics = emptyList()
         }
@@ -8616,11 +8617,15 @@ class ChatRepositoryImpl(
                 val shared = advisorSearch?.helperEvidence.orEmpty()
                 // Advisors check and map the evidence. The answer-shaping text belongs to the writer
                 // and made both advisors return a second short answer instead of their notes.
-                val selected = if (focused && shared.isNotBlank()) {
-                    currentRequestTurns.filter { it.isCurrentTurn }.ifEmpty { currentRequestTurns }
-                } else {
-                    currentRequestTurns
+                // The two latest exchanges are enough to understand a follow-up. Sending a long
+                // chat to every helper costs more tokens than the notes are worth.
+                val current = currentRequestTurns.filter { it.isCurrentTurn }
+                val selected = when {
+                    current.isEmpty() -> currentRequestTurns.takeLast(3)
+                    focused && shared.isNotBlank() -> current
+                    else -> currentRequestTurns.filterNot { it.isCurrentTurn }.takeLast(2) + current
                 }.withoutWriterGuidance(advisorSearch)
+                val roles = team.rolesFor(acceptanceRequest, shared.isNotBlank())
                 val packet = dev.chungjungsoo.gptmobile.data.agent.IntelligenceResearchPacket.reviewContext(
                     acceptanceRequest,
                     shared,
@@ -8639,9 +8644,9 @@ class ChatRepositoryImpl(
                     advisorPrompt(""),
                     emptyList()
                 ).total.toLong()
-                val advisorCap = team.outputTokens(acceptanceRequest.length).coerceAtMost(resolvedOutputCap)
+                val advisorCap = team.OUTPUT_TOKENS.coerceAtMost(resolvedOutputCap)
                 val reserve = contextPlan.promptTokens.toLong() + resolvedOutputCap + 1500
-                val advisoryCost = team.rolesFor(acceptanceRequest).size.toLong() * (helperContext + advisorCap + 256)
+                val advisoryCost = roles.size.toLong() * (helperContext + advisorCap + 256)
                 val remaining = budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey)
                 if (
                     advisorCap >= 256 &&
@@ -8680,6 +8685,7 @@ class ChatRepositoryImpl(
                             },
                             onBriefReady = { ultraAdvice.set(it) },
                             followUp = { notes -> searchMissingTopics(advisorSearch, acceptanceRequest, notes) },
+                            roles = roles,
                             onBriefUsed = { characters ->
                                 AppLogRecorder.record("ULTRA", "run=$runId briefUsedCharacters=$characters")
                             },

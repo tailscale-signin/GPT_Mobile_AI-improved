@@ -32,12 +32,15 @@ internal object OpenRouterTurnReasoning {
             if (selected != null) return OpenRouterReasoning(effort = selected)
             // A quick check has a small output allowance. On a route with only an on/off control,
             // hidden thinking can use all of it before the verdict, so turn it off where permitted.
-            if (constraints.requestRole == "intelligence-review" &&
-                constraints.reasoningModeOverride != ReasoningMode.ON &&
+            // An Ultra helper writes one short note while the user waits, so the same applies.
+            val quickHelper = constraints.ultraHelper ||
+                constraints.requestRole == "intelligence-review" &&
                 constraints.intelligenceEffort in setOf(
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
-                ) &&
+                )
+            if (quickHelper &&
+                constraints.reasoningModeOverride != ReasoningMode.ON &&
                 advertised.reasoningObjectAdvertised &&
                 advertised.reasoningEfforts.isEmpty() &&
                 advertised.reasoningMandatory != true

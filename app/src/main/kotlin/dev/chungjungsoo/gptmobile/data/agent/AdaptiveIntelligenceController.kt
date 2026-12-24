@@ -112,7 +112,8 @@ internal object AdaptiveIntelligenceController {
             "FAST" -> Allocation(3, 4, 2, 768, 2_048, 15_000)
             "BALANCED" -> Allocation(6, 5, 3, 1_024, 4_096, 45_000)
             "DEEP" -> Allocation(12, 12, 4, 2_048, 8_192, 180_000)
-            "PRO", "ULTRA" -> Allocation(32, 100, 6, 4_096, 16_384, 900_000)
+            "PRO" -> Allocation(32, 100, 6, 4_096, 16_384, 900_000)
+            "ULTRA" -> Allocation(32, 100, 12, 4_096, 16_384, 900_000)
             else -> error("Unknown intelligence level")
         }
         return if (task.simple) simpleAllocation(level) else limits
@@ -124,7 +125,7 @@ internal object AdaptiveIntelligenceController {
         "BALANCED" -> Allocation(2, 3, 3, 640, 2_048, 12_000)
         "DEEP" -> Allocation(2, 4, 4, 768, 2_048, 20_000)
         "PRO" -> Allocation(3, 5, 4, 1_024, 2_048, 30_000)
-        "ULTRA" -> Allocation(3, 5, 4, 1_024, 2_048, 30_000)
+        "ULTRA" -> Allocation(6, 10, 10, 1_024, 2_048, 30_000)
         else -> error("Unknown intelligence level")
     }
 

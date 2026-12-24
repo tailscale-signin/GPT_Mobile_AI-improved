@@ -386,9 +386,12 @@ class MultiEngineSearchTool(
         }
         // Serial permission preflight is outside the provider deadline; each reservation still belongs to the bound child.
         val prepared = mutableMapOf<Int, Prepared>()
+        val share = currentCoroutineContext()[SearchEngineShare]?.select(order.filter { blocked(it) == null })
         if (!focused) {
             var admitted = 0
             for (index in order) {
+                // An engine outside this topic's share stays available if both chosen engines fail.
+                if (share != null && index !in share) continue
                 if (index in previousEngines || admitted >= (effort?.let { it.dispatches - it.usedSearches } ?: Int.MAX_VALUE)) continue
                 val ready = prepare(index, fetchRequest, false)
                 prepared[index] = ready
@@ -743,19 +746,26 @@ class MultiEngineSearchTool(
                     }
                 }
             }
-            if (effort != null && AuthoritativeSearchEvidence.focusedLookup(query)) {
-                // One source already answers this question. The other engines add background, so an
-                // engine that hangs gets a short extra wait instead of its complete timeout.
+            val topicSearch = currentCoroutineContext()[SearchEngineShare] != null
+            if (effort != null && (topicSearch || AuthoritativeSearchEvidence.focusedLookup(query))) {
+                // One source already answers this question, or one page of results already covers this
+                // topic. An engine that hangs gets a short extra wait instead of its complete timeout.
                 val running = LinkedHashMap(attempts)
                 val found = mutableListOf<JsonObject>()
-                while (running.isNotEmpty() && !AuthoritativeSearchEvidence.sufficient(query, found)) {
+                fun enough() = if (topicSearch) found.size >= 4 else AuthoritativeSearchEvidence.sufficient(query, found)
+                while (running.isNotEmpty() && !enough()) {
                     val (index, response) = select<Pair<Int, Response>> {
                         running.forEach { (id, attempt) -> attempt.onAwait { id to it } }
                     }
                     running.remove(index)
                     if (!response.result.isError) found += resultSources(response.result)
                 }
-                withTimeoutOrNull(if (effort.effort.isProOrUltra) 4_000L else 2_500L) { running.values.awaitAll() }
+                val grace = when {
+                    topicSearch -> 1_500L
+                    effort.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 4_000L
+                    else -> 2_500L
+                }
+                withTimeoutOrNull(grace) { running.values.awaitAll() }
                 for ((index, attempt) in running) {
                     if (!attempt.isCompleted && selected[index].operationEffect == ToolOperationEffect.READ_ONLY) attempt.cancelAndJoin()
                 }

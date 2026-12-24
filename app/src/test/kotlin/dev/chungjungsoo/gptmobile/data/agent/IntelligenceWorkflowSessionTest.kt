@@ -212,6 +212,68 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun ultraShowsCodeAtOnceAndCorrectsOnlyTheWrongPassage() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.ULTRA, ultra = true)
+        fixture.context = ""
+        fixture.primary = { answer("Retry three times. Wait forever between tries.", "primary-call") }
+        var visible = ""
+        fixture.response = { role, instruction ->
+            // The reader already has the complete draft when the check starts.
+            assertEquals("Retry three times. Wait forever between tries.", visible)
+            if (role == IntelligenceWorkflowSession.REPAIR_ROLE) {
+                val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                answer(replacement(packet, "Wait forever between tries.", "Wait one second between tries."), "repair-call")
+            } else {
+                answer(verdict(instruction, if (reviewPacket(instruction).text("candidate").contains("forever")) "REVISE" else "CONSISTENT"))
+            }
+        }
+        fixture.session().streamRound(emptyList(), emptyList()).collect { if (it is ProviderEvent.TextDelta) visible += it.text }
+        assertEquals("Retry three times. Wait forever between tries.", visible)
+        assertEquals("Retry three times. Wait one second between tries.", requireNotNull(fixture.revision).take()?.text)
+        assertEquals(listOf("primary", "intelligence-review", "intelligence-repair", "intelligence-review"), fixture.trace)
+    }
+
+    @Test
+    fun ultraShowsSupportedResearchWhileASourceGapIsClosed() = runBlocking {
+        for (level in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val fixture = Fixture(level, "Research the published findings and explain the sources", ultra = level == IntelligenceEffort.ULTRA, replaceable = true)
+            fixture.gaps = listOf("CORROBORATING_PUBLISHER_MISSING")
+            var visible = ""
+            var visibleBeforeCheck: String? = null
+            fixture.response = { role, instruction ->
+                if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                    answer(PLAN)
+                } else {
+                    if (visibleBeforeCheck == null) visibleBeforeCheck = visible
+                    answer(verdict(instruction))
+                }
+            }
+            fixture.session().streamRound(emptyList(), emptyList()).collect { if (it is ProviderEvent.TextDelta) visible += it.text }
+            assertEquals(level.title, if (level == IntelligenceEffort.ULTRA) "draft answer" else "", visibleBeforeCheck)
+            assertEquals("draft answer", visible)
+        }
+    }
+
+    @Test
+    fun ultraNeverHoldsAFinalRoundWhoseEarlierTextIsAlreadyVisible() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.ULTRA, ultra = true)
+        fixture.primary = {
+            flow {
+                emit(ProviderEvent.TextDelta("Let me calculate."))
+                emit(ProviderEvent.ToolCall("call", "calculate", buildJsonObject {}))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        fixture.primary = { answer("The bound is 3.", "primary-call") }
+        val call = ProviderEvent.ToolCall("call", "calculate", buildJsonObject {})
+        val exchange = AgentToolExchange(listOf(call), listOf(AgentToolResult("call", ToolResultContent.Text("3"), false)))
+        session.streamRound(emptyList(), listOf(exchange)).toList()
+        assertFalse(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+    }
+
+    @Test
     fun aHighCheckThatRanOutOfOutputGetsOneShorterAttempt() = runBlocking {
         val fixture = Fixture(effort = IntelligenceEffort.BALANCED, task = "Is Orion Example dead?")
         var checks = 0
@@ -1605,8 +1667,9 @@ class IntelligenceWorkflowSessionTest {
         assertTrue("INSUFFICIENT_REVIEW_TIME" in session.receipt().unresolvedReasons)
     }
 
-    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling") {
-        val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
+    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling", ultra: Boolean = false, replaceable: Boolean = ultra) {
+        val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L, parallelUltra = ultra, replaceableDraft = replaceable)
+        val revision = ReviewedAnswerRevision().takeIf { replaceable }
         var now = 1_000L
         var saved: JsonObject? = null
         var allowed = true
@@ -1699,7 +1762,8 @@ class IntelligenceWorkflowSessionTest {
             observe = { receipts += it },
             clock = { now },
             evidenceGaps = { gaps },
-            recoverEvidence = { recover() }
+            recoverEvidence = { recover() },
+            revision = revision
         )
     }
 

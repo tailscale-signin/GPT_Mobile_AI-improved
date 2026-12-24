@@ -201,7 +201,13 @@ class IntelligenceSearchReplayTest {
             if (index > 0) assertEquals(1, policy.cacheHits)
             // Instant and Fast answer from the retained previews. Higher levels try once for
             // background, and an engine in cooldown neither loses the previews nor is asked again.
-            assertEquals(level.title, if (index == 0 || level > IntelligenceEffort.FAST) 1 else 0, dispatches - before)
+            // Ultra asks for its first topics together, so all of them can meet the same cooldown.
+            val attempts = when {
+                level == IntelligenceEffort.ULTRA -> 4
+                index == 0 || level > IntelligenceEffort.FAST -> 1
+                else -> 0
+            }
+            assertEquals(level.title, attempts, dispatches - before)
         }
     }
 

@@ -64,7 +64,7 @@ internal object IntelligenceTurnExecution {
             if (retained == null) {
                 IntelligenceExecutionPolicy.accept(
                     task, effort, owner, routeKey, actualToolLimit.coerceAtLeast(0), outputTokens.coerceAtLeast(1), maxAdvisoryCalls, now,
-                    effectiveToolCalls = actualToolLimit.coerceAtLeast(0), reasoningPreference = reasoningPreference, parallelUltra = parallelUltra
+                    effectiveToolCalls = actualToolLimit.coerceAtLeast(0), reasoningPreference = reasoningPreference, parallelUltra = parallelUltra, replaceableDraft = revision != null
                 ).also { accepted ->
                     save(policyKey, accepted.receipt())
                     check(load(policyKey) == accepted.receipt()) { "The accepted intelligence policy was not retained." }

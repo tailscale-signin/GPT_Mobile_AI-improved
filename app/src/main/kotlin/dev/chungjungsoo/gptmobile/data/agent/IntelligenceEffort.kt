@@ -36,7 +36,10 @@ enum class IntelligenceEffort(
             FAST -> EffortBudget(4, 12, 4, 8_192, 2_048, 6_000L, 2, 1, acquisitionMillis = 6_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
-            PRO, ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
+            PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)
+            // The same ceilings as PRO, used twice as wide and in half the time. Searching and
+            // reading cost no model tokens, so this is where Ultra gets its extra reach.
+            ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 8_000L, 12, 4, acquisitionMillis = 60_000L)
         }
 
     /** Stable Combined policy stops, independent of enum ordering. */
@@ -73,7 +76,7 @@ enum class IntelligenceEffort(
             FAST -> "Use lightweight reasoning and targeted checks."
             BALANCED -> "Balance response time with source coverage and review."
             DEEP -> "Explore multiple perspectives and check competing evidence."
-            ULTRA -> "Use PRO with additional agents on the selected model to compare approaches and check the answer."
+            ULTRA -> "PRO depth done side by side: twice as many topics and pages at once, with no more than two short helpers."
             PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
         }
 

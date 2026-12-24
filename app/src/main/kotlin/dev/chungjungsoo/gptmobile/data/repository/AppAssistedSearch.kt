@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage
 import dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlDeadline
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEngineShare
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchFailureRecovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchTransportFailure
@@ -1129,10 +1130,17 @@ internal object AppAssistedSearch {
     ): Enrichment {
         val plan = ResearchAcquisitionPlan(task)
         val request = AdaptiveIntelligenceController.classify(task)
-        val initial = AdaptiveIntelligenceController.allocate(request, policy.effort.name)
+        val oneQuestion = request.simple || IntelligenceExecutionPolicy.briefLookup(task)
+        val initial = if (oneQuestion) {
+            AdaptiveIntelligenceController.simpleAllocation(policy.effort.name)
+        } else {
+            AdaptiveIntelligenceController.allocate(request, policy.effort.name)
+        }
         val limit = if (contract.focusedFact) {
             2
-        } else if (policy.effort.isProOrUltra) {
+        } else if (policy.effort == IntelligenceEffort.ULTRA) {
+            12
+        } else if (policy.effort == IntelligenceEffort.PRO) {
             4
         } else {
             3
@@ -1228,6 +1236,25 @@ internal object AppAssistedSearch {
             val distinct = SearchEvidenceContract.distinctEvidence(task, acquired)
             val publishersRead = distinct.mapNotNullTo(hashSetOf(), SearchEvidenceContract::publisher)
             val complete = contract.acquisitionReady(acquired)
+            // Reading past what the answer can hold only costs time. Almost every page has some new
+            // sentence, so "nothing new" alone would never end the reading for a single question.
+            // Ultra opens its pages for one question in a single wave, so a few that fail cost no
+            // second wait as long as PRO's number of pages arrived.
+            val enoughPages = when {
+                oneQuestion -> minOf(initial.reads, 5)
+                policy.effort == IntelligenceEffort.ULTRA -> ULTRA_PAGES
+                else -> Int.MAX_VALUE
+            }
+            if (complete &&
+                acquired.size >= maxOf(enoughPages, requiredPages) &&
+                publishersRead.size >= 2 &&
+                graph.conflicts == 0 &&
+                !plan.allDatedPagesStale(acquired) &&
+                pending.none { plan.correction(usable[it]) }
+            ) {
+                reason = "EVIDENCE_READY_FOR_REVIEW"
+                break
+            }
             // A focused question need not exhaust the entire search result list.
             // Only stop on distinct extracted evidence, never on previews alone.
             if (contract.focusedFact &&
@@ -1736,6 +1763,9 @@ internal object AppAssistedSearch {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         val directions = state?.followUpTopics.orEmpty().ifEmpty { contract.discoveryDirections }.filterNot { it in state?.searchedTopics.orEmpty() }
         if (directions.isEmpty() && state?.followUpTopics?.isNotEmpty() == true) return ProReview(emptyList())
+        if (policy.effort == IntelligenceEffort.ULTRA && !pageConflict && directions.size > 1) {
+            return searchTopicsTogether(task, initial, directions, arguments, leadHost, search, trace, runId, policy, contract, state, emit, remainingCalls)
+        }
         val graph = ClaimEvidenceGraph(task)
         graph.add(initial)
         var stale = 0
@@ -1863,6 +1893,117 @@ internal object AppAssistedSearch {
         }
         return ProReview(additional, attempts = attempts, checkedConflict = checkedConflict)
     }
+
+    /**
+     * Ultra searches its topics side by side. One round takes about as long as its slowest topic,
+     * so it covers several topics in the time of one. A second round runs only while the evidence
+     * is still thin or disputed, or when the request asks for depth.
+     */
+    private suspend fun searchTopicsTogether(
+        task: String,
+        initial: List<JsonObject>,
+        directions: List<String>,
+        arguments: JsonObject,
+        leadHost: String,
+        search: ResolvedAgentTool,
+        trace: ToolTraceSession,
+        runId: String,
+        policy: AdaptiveWebSearch,
+        contract: SearchEvidenceContract,
+        state: AppSearchContext?,
+        emit: suspend (ApiState) -> Unit,
+        remainingCalls: () -> Int?
+    ): ProReview {
+        val request = AdaptiveIntelligenceController.classify(task)
+        val graph = ClaimEvidenceGraph(task)
+        graph.add(initial)
+        val found = mutableListOf<JsonObject>()
+        val pending = ArrayDeque(directions)
+        var attempts = 0
+        var checkedConflict = false
+        while (pending.isNotEmpty()) {
+            val calls = (remainingCalls() ?: Int.MAX_VALUE) - contract.minimumPageReads
+            val width = minOf(TOPICS_AT_ONCE, calls, policy.dispatches - policy.usedSearches)
+            if (width <= 0 || policy.remainingAcquisitionMillis() <= 0) break
+            val correction = attempts > 0 && graph.conflicts > 0 && !checkedConflict
+            val topics = List(minOf(width - if (correction) 1 else 0, pending.size)) { pending.removeFirst() }
+            state?.searchedTopics?.addAll(topics)
+            val requests = topics.mapIndexed { index, topic ->
+                if (attempts == 0 && index == 0 && contract.shouldSeekCorroboration(initial)) {
+                    topicRequest(arguments, task, "independent report $topic", leadHost)
+                } else {
+                    topicRequest(arguments, task, topic)
+                }
+            } + if (correction) listOf(topicRequest(arguments, task, "correction primary evidence")) else emptyList()
+            if (correction) checkedConflict = true
+            val round = runTopics(requests, attempts, search, trace, runId, policy, emit)
+            attempts += requests.size
+            val before = graph.coverage
+            val incoming = round.flatMap { (_, result) -> if (result.isError) emptyList() else searchSources(result) }
+            found += incoming
+            graph.add(incoming)
+            val gain = graph.coverage - before
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "TOPICS_TOGETHER · run=$runId · topics=${requests.size} · coverageDelta=$gain · possibleConflicts=${graph.conflicts}")
+            round.firstOrNull { SearchFailureRecovery.requiresReconciliation(it.second) }?.let { (call, result) ->
+                return ProReview(found, attempts = attempts, reconciliation = PendingReconciliation(call, result, "web_search"))
+            }
+            val results = round.map { it.second }
+            if (results.any { it.outputBudgetExhausted || it.toolCallBudgetExhausted || it.combinedWorkBudgetExhausted }) {
+                return ProReview(found, budgetExhausted = true, attempts = attempts)
+            }
+            if (results.all { it.isError }) break
+            val publishers = (initial + found).mapNotNull(SearchEvidenceContract::publisher).distinct().size
+            val covered = graph.conflicts == 0 && !contract.shouldSeekCorroboration(initial + found) && publishers >= 6 && graph.coverage >= 12
+            if (gain <= 0 || covered && !request.explicitDepth && !request.analytical || attempts >= TOPICS_AT_ONCE * 2) break
+        }
+        return ProReview(found, attempts = attempts, checkedConflict = checkedConflict)
+    }
+
+    private fun topicRequest(arguments: JsonObject, task: String, topic: String, excludedHost: String? = null): JsonObject = JsonObject(
+        arguments + ("query" to JsonPrimitive(task.take(1300) + " " + topic)) +
+            if (excludedHost == null) emptyMap() else mapOf("excludeDomains" to JsonArray(listOf(JsonPrimitive(excludedHost))))
+    )
+
+    /** Every topic keeps its own trace, limits and failure. The caller's coroutine publishes all events. */
+    private suspend fun runTopics(
+        requests: List<JsonObject>,
+        offset: Int,
+        search: ResolvedAgentTool,
+        trace: ToolTraceSession,
+        runId: String,
+        policy: AdaptiveWebSearch,
+        emit: suspend (ApiState) -> Unit
+    ): List<Pair<ProviderEvent.ToolCall, AgentToolResult>> = coroutineScope {
+        val timeLeft = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
+        val calls = requests.mapIndexed { index, request -> ProviderEvent.ToolCall("$runId:verify:${offset + index + 1}", search.modelToolName, request) }
+        for (call in calls) emit(ApiState.ToolCall(trace.start(call).sequence))
+        val running = calls.mapIndexedTo(mutableListOf()) { index, call ->
+            async {
+                val result = try {
+                    withContext(policy + AppOwnsPageEnrichment() + SearchEngineShare(offset + index) + RetrievalDeadline.after(timeLeft)) {
+                        withTimeoutOrNull(timeLeft) { search.tool.execute(call.callId, call.arguments) }
+                    } ?: AgentToolResult(call.callId, ToolResultContent.Text("This topic search timed out."), true, errorCode = "TIMEOUT")
+                } catch (cancelled: CancellationException) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    AgentToolResult(call.callId, ToolResultContent.Text("This topic search was interrupted."), true, errorCode = "TIMEOUT")
+                } catch (_: Exception) {
+                    AgentToolResult(call.callId, ToolResultContent.Text("This topic search is unavailable."), true)
+                }
+                call to result
+            }
+        }
+        List(running.size) {
+            val (finished, outcome) = kotlinx.coroutines.selects.select { running.forEach { topic -> topic.onAwait { topic to it } } }
+            running.remove(finished)
+            trace.finish(outcome.first, outcome.second)?.let { emit(it) }
+            outcome
+        }
+    }
+
+    private const val TOPICS_AT_ONCE = 4
+
+    /** About as many page excerpts as the writer's evidence packet can hold. */
+    private const val ULTRA_PAGES = 20
 
     private data class EvidenceSpan(val start: Int, val end: Int)
 

@@ -14,15 +14,30 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class UltraAdvisoryTeamTest {
     @Test
-    fun togglingUltraKeepsTheExistingStopsAndProBudgets() {
+    fun togglingUltraKeepsTheExistingStopsAndProCeilings() {
         assertEquals(listOf("INSTANT", "FAST", "BALANCED", "DEEP", "PRO"), IntelligenceEffort.availableLevels(false).map { it.name })
         assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.availableLevels(true).last())
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.fromSlider(5))
         assertEquals(IntelligenceEffort.ULTRA, IntelligenceEffort.fromSlider(5, ultraEnabled = true))
         assertEquals(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA.availableWhen(false))
-        assertEquals(IntelligenceEffort.PRO.budget, IntelligenceEffort.ULTRA.budget)
+        // Ultra may not use more than PRO in total. It works twice as wide in at most half the time.
+        val pro = IntelligenceEffort.PRO.budget
+        val ultra = IntelligenceEffort.ULTRA.budget
+        assertEquals(pro.copy(searchMillis = ultra.searchMillis, parallelism = pro.parallelism * 2, acquisitionMillis = pro.acquisitionMillis / 2), ultra)
+        assertTrue(ultra.searchMillis < pro.searchMillis)
         assertEquals(IntelligenceEffort.PRO.ordinaryToolCalls, IntelligenceEffort.ULTRA.ordinaryToolCalls)
         assertEquals(IntelligenceEffort.PRO.combinedStop, IntelligenceEffort.ULTRA.combinedStop)
+    }
+
+    @Test
+    fun onlyLargerWorkWithSourcesGetsASecondHelper() {
+        fun helpers(task: String, evidence: Boolean) = UltraAdvisoryTeam.rolesFor(task, evidence).size
+        assertEquals(0, helpers("Write a friendly birthday message for Sam", evidence = false))
+        assertEquals(0, helpers("Tell me about otters", evidence = false))
+        assertEquals(1, helpers("Is Orion Example dead?", evidence = true))
+        assertEquals(1, helpers("Implement bounded retry handling and explain the design", evidence = false))
+        assertEquals(2, helpers("Compare the two published battery studies and explain why they differ", evidence = true))
+        assertEquals(2, UltraAdvisoryTeam.Role.entries.size)
     }
 
     @Test

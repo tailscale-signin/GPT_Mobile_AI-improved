@@ -11,18 +11,22 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Same-profile, text-only advisory work. The primary run owns the answer and evidence. */
 internal object UltraAdvisoryTeam {
-    fun outputTokens(taskCharacters: Int): Int = when {
-        taskCharacters <= 300 -> 2_048
-        taskCharacters <= 2_000 -> 3_072
-        else -> 4_096
-    }
+    /** One note of about 120 words. The rest only leaves room for a route that must think first. */
+    const val OUTPUT_TOKENS = 2_048
 
-    fun rolesFor(task: String): List<Role> = when {
-        // The evidence mapper and the independent challenger share the same
-        // frozen packet. Admission reserves both calls before either starts.
-        IntelligenceExecutionPolicy.atomicLookup(task) -> listOf(Role.APPROACH, Role.CHALLENGE)
-        IntelligenceExecutionPolicy.briefLookup(task) -> listOf(Role.CHALLENGE)
-        else -> Role.entries
+    /**
+     * Just enough helpers. Each one reads the sources again and delays the writer, and a third
+     * opinion mostly repeats the first two. An easy request goes straight to the writer, one
+     * question gets one helper that looks for gaps, and only larger work gets both.
+     */
+    fun rolesFor(task: String, hasEvidence: Boolean = true): List<Role> {
+        val demand = AdaptiveIntelligenceController.classify(task)
+        val demanding = demand.analytical || demand.explicitDepth || demand.highRisk || demand.objectives > 1
+        return when {
+            hasEvidence && demanding && !IntelligenceExecutionPolicy.briefLookup(task) -> Role.entries
+            hasEvidence || demanding -> listOf(Role.CHALLENGE)
+            else -> emptyList()
+        }
     }
     const val MAXIMUM_REPLY_CHARS = 1800
     fun deadlineMillis(inputTokens: Long, focused: Boolean): Long =

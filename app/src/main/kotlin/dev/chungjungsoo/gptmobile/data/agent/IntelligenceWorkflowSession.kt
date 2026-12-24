@@ -90,6 +90,7 @@ internal class IntelligenceWorkflowSession(
     private var startedNanos = 0L
     private val stageWallMillis = linkedMapOf<String, Long>()
     private var recoveryAttempted = false
+    private var earlierRoundText = false
     private val completedChecks = linkedSetOf<String>()
     private val correctionsApplied = linkedSetOf<String>()
 
@@ -178,19 +179,30 @@ internal class IntelligenceWorkflowSession(
             // only when the publication owner can replace that draft with a correction.
             // Structured outputs, unsupported drafts and later tool rounds remain atomic.
             revision?.clear()
+            // Ultra shows its draft even while a source gap is being closed, because the same
+            // answer is then corrected in place. A research draft without any source stays private.
+            val ultraStream = "ULTRA_STREAM_CHECKED" in policy.limitReasons
+            val supported = evidence().isNotBlank()
             val streamDraft = revision != null &&
                 policy.reviewPasses > 0 &&
-                policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
-                exchanges.isEmpty() &&
-                finalOutputContract.kind == "FREE_FORM" &&
-                !scalarCodeOnly &&
-                !numericOnly &&
-                !graphRequired &&
-                evidence().isNotBlank() &&
-                evidenceGaps().isEmpty()
+                freeForm &&
+                if (ultraStream) {
+                    !earlierRoundText && (supported || policy.taskKind != IntelligenceTaskKind.RESEARCH)
+                } else {
+                    policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
+                        exchanges.isEmpty() &&
+                        supported &&
+                        evidenceGaps().isEmpty()
+                }
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
-            var passthrough = policy.reviewPasses == 0
+            // Text from before a tool call is already published, so a later draft cannot replace
+            // it as a whole. Ultra then streams the final round unchecked instead of holding it.
+            var passthrough = policy.reviewPasses == 0 ||
+                ultraStream &&
+                !streamDraft &&
+                exchanges.isNotEmpty() &&
+                policy.taskKind != IntelligenceTaskKind.RESEARCH
             val focusedReview = !passthrough &&
                 stages.isEmpty() &&
                 IntelligenceExecutionPolicy.atomicLookup(task) &&
@@ -287,6 +299,7 @@ internal class IntelligenceWorkflowSession(
             val emptyPrimaryCandidate = !passthrough && chunks.none { it.text.isNotBlank() }
             if (emptyPrimaryCandidate && !toolRound) reasons += "PRIMARY_OUTPUT_EMPTY"
             if (toolRound || passthrough || !completed || failed != null || emptyPrimaryCandidate || outputLimited || conflictingPrimaryIdentity) {
+                if (toolRound && firstAnswerMillis != null) earlierRoundText = true
                 flush()
                 if (!toolRound) {
                     stopReason = if (failed != null || !completed || outputLimited || emptyPrimaryCandidate) {
@@ -306,7 +319,7 @@ internal class IntelligenceWorkflowSession(
             var candidate = chunks.joinToString("") { it.text }
             val draft = candidate
             var candidateLineage = chunks.first().lineage
-            if (streamDraft) emit(ProviderEvent.Notice("Checking this answer against its sources", false))
+            if (streamDraft) emit(ProviderEvent.Notice(if (supported) "Checking this answer against its sources" else "Checking this answer", false))
             var reportedGaps = evidenceGaps()
             var includedGaps = reportedGaps.take(12)
             var retainedGaps = includedGaps.map { it.take(400) }

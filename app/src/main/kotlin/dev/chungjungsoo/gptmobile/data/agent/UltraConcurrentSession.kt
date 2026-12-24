@@ -26,7 +26,8 @@ internal class UltraConcurrentSession(
     private val onBriefUsed: (Int) -> Unit = {},
     private val onContributors: (Map<UltraAdvisoryTeam.Role, String>) -> Unit = {},
     /** Runs once after the advisors and before the writer, in the caller's own coroutine. */
-    private val followUp: suspend (Collection<String>) -> Unit = {}
+    private val followUp: suspend (Collection<String>) -> Unit = {},
+    private val roles: List<UltraAdvisoryTeam.Role> = UltraAdvisoryTeam.rolesFor(task)
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
     private var selected: AgentProviderSession? = null
@@ -39,7 +40,7 @@ internal class UltraConcurrentSession(
                 val notes = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
                 val identities = ConcurrentHashMap<UltraAdvisoryTeam.Role, String>()
                 coroutineScope {
-                    val advisors = UltraAdvisoryTeam.rolesFor(task).map { role ->
+                    val advisors = roles.map { role ->
                         async {
                             val start = System.nanoTime()
                             UltraAdvisoryTeam.collect(
@@ -49,7 +50,7 @@ internal class UltraConcurrentSession(
                                     report(observedRole, outcome, input, output, (System.nanoTime() - start) / 1_000_000)
                                 }
                             ) {
-                                val advisor = openAdvisor(role, UltraAdvisoryTeam.outputTokens(task.length))
+                                val advisor = openAdvisor(role, UltraAdvisoryTeam.OUTPUT_TOKENS)
                                 object : AgentProviderSession by advisor {
                                     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) =
                                         advisor.streamRound(tools, exchanges).onEach { event ->
@@ -67,7 +68,7 @@ internal class UltraConcurrentSession(
                     }
                     try {
                         // Preserve completed siblings when another advisor exceeds the shared wait.
-                        withTimeoutOrNull(if (task.length <= 160) 6_000L else 10_000L) {
+                        withTimeoutOrNull(if (task.length <= 160) 6_000L else 8_000L) {
                             // The first usable brief starts a short grace period. A slow
                             // sibling is then canceled and reported, never waited out.
                             val pending = advisors.toMutableList()

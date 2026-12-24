@@ -23,8 +23,8 @@ import org.junit.Test
 
 class AdaptiveWebSearchTest {
     @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
-        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 120_000L)
-        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 12_000L)
+        val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 60_000L)
+        val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 8_000L)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             assertEquals(totals[index], effort.budget.acquisitionMillis)

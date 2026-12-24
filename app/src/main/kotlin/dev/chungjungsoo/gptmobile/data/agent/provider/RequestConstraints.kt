@@ -129,6 +129,8 @@ data class RequestConstraints(
         )
     }
 
+    val ultraHelper: Boolean get() = requestRole?.startsWith("ultra-advisor-") == true
+
     /** Generic effort is used only by capability-aware serializers, not as a strict reasoning switch. */
     fun preferredIntelligenceEffort(): GitHubReasoningEffort? {
         if (!reasoningEnabled(true) ||
@@ -136,10 +138,13 @@ data class RequestConstraints(
             maximizeReasoning ||
             gitHubEffort != null ||
             reasoningModeOverride == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF ||
-            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")
+            requestRole !in setOf(null, "primary", "synthesis", "benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair") &&
+            !ultraHelper
         ) {
             return null
         }
+        // A 120-word note needs little hidden thinking, and the writer waits for it.
+        if (intelligenceEffort != null && ultraHelper) return GitHubReasoningEffort.LOW
         if (intelligenceEffort != null && requestRole == "intelligence-plan") return GitHubReasoningEffort.LOW
         if (intelligenceEffort != null && requestRole == "intelligence-review") {
             return when (intelligenceEffort) {

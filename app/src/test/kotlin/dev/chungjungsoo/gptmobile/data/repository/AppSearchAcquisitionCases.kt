@@ -2128,6 +2128,79 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertTrue("later findings" in state.searchedTopics)
     }
 
+    private data class Pace(val millis: Long, val topics: Int, val pages: Int, val publishers: Int, val engineCalls: Int, val busiestEngine: Int, val packet: Int)
+
+    /** Four healthy engines and pages with one fixed delay. Only the level differs. */
+    private suspend fun pace(effort: IntelligenceEffort, question: String, engineMillis: Long = 250, pageMillis: Long = 250): Pace {
+        val active = List(4) { java.util.concurrent.atomic.AtomicInteger() }
+        val busiest = java.util.concurrent.atomic.AtomicInteger()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val topics = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val pages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val engines = (0..3).map { index ->
+            tool("pace-$effort-$index-${System.nanoTime()}", "web_search") { id, args ->
+                assertTrue(admitSearchTransport())
+                calls.incrementAndGet()
+                val now = active[index].incrementAndGet()
+                busiest.updateAndGet { maxOf(it, now) }
+                delay(engineMillis)
+                active[index].decrementAndGet()
+                val query = (args.getValue("query") as JsonPrimitive).content
+                topics += query
+                val key = Math.floorMod(query.hashCode(), 100_000)
+                result(id, (1..5).map { source("https://site$key$index$it.example/orion", "Orion Example has died, according to ${listOf("his family", "his publicist", "a hospital", "his agent")[index]} in report ${('a' + it)}${key.toString().map { digit -> 'a' + (digit - '0') }.joinToString("")}.") })
+            }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(engines, policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+        val state = AppSearchContext()
+        val started = System.nanoTime()
+        val packet = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = question, platformType = null)),
+                listOf(search),
+                trace(),
+                "pace-$effort",
+                24_000,
+                {},
+                policy,
+                pageReaders = listOf(
+                    reader { id, args ->
+                        assertTrue(requireNotNull(currentCoroutineContext()[AdaptiveWebSearch]).reservePage())
+                        delay(pageMillis)
+                        val url = (args.getValue("url") as JsonPrimitive).content
+                        pages += url
+                        val key = Math.floorMod(url.hashCode(), 100_000)
+                        // Every page reports something of its own, so only a sensible stop can end the reading.
+                        val subject = key.toString().map { 'a' + (it - '0') }.joinToString("")
+                        AgentToolResult(id, ToolResultContent.Text("Orion Example has died, according to his family. The $subject archive describes his $subject work and the ${subject}ian exhibition that followed."), false)
+                    }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+                )
+            )
+        }
+        val millis = (System.nanoTime() - started) / 1_000_000
+        val publishers = state.acquiredSources.mapNotNull(dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract::publisher).distinct().size
+        return Pace(millis, topics.size, pages.size, publishers, calls.get(), busiest.get(), requireNotNull(packet).length)
+    }
+
+    suspend fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() {
+        for (question in listOf("Is Orion Example dead?", "Compare the published Orion Example investigations and explain the disputed findings")) {
+            val pro = pace(IntelligenceEffort.PRO, question)
+            val ultra = pace(IntelligenceEffort.ULTRA, question)
+            val result = "$question PRO $pro ULTRA $ultra"
+            println("PACE | $result")
+            assertTrue(result, ultra.millis < pro.millis)
+            assertTrue(result, ultra.topics > pro.topics)
+            // Wider, not more expensive: no extra engine requests and the same limit on model input.
+            assertTrue(result, ultra.engineCalls <= pro.engineCalls)
+            assertTrue(result, maxOf(pro.packet, ultra.packet) <= 24_000)
+            assertTrue(result, ultra.busiestEngine <= 2)
+            // Neither level keeps opening pages that the answer cannot use.
+            assertTrue(result, ultra.pages in 5..36)
+            if (question.startsWith("Is ")) assertTrue(result, pro.pages <= 12 && ultra.pages > pro.pages)
+        }
+    }
+
     suspend fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() {
         for ((effort, failure, expected) in listOf(
             Triple(IntelligenceEffort.DEEP, "DNS_FAILED", true),

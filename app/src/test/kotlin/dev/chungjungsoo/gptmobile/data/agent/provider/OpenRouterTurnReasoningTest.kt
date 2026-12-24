@@ -85,6 +85,21 @@ class OpenRouterTurnReasoningTest {
         }
     }
 
+    @Test fun ultraHelpersThinkBrieflySoTheWriterCanStart() {
+        val automatic = RequestConstraints(
+            intelligenceEffort = IntelligenceEffort.ULTRA,
+            reasoningModeOverride = ReasoningMode.AUTO,
+            profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER)
+        )
+        val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet())
+        val helper = automatic.forRole("ultra-advisor-challenge")
+        assertEquals("low", OpenRouterTurnReasoning.request(false, helper, advertised, false)?.effort)
+        assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(false, helper, binary, false))
+        // The writer keeps its full setting, and an explicit choice by the user always wins.
+        assertEquals("xhigh", OpenRouterTurnReasoning.request(false, automatic.forRole("primary"), advertised, false)?.effort)
+        assertEquals(OpenRouterReasoning(enabled = true), OpenRouterTurnReasoning.request(false, helper.copy(reasoningModeOverride = ReasoningMode.ON), binary, false))
+    }
+
     @Test fun serializedReceiptsRetainPermissionSourceAndNeverClaimEffectiveReasoning() {
         val constraints = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO, reasoningModeOverride = ReasoningMode.ON)
         val control = OpenRouterTurnReasoning.request(false, constraints, advertised, false)!!

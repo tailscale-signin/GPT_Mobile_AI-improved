@@ -414,7 +414,8 @@ internal class IntelligenceExecutionPolicy private constructor(
             hardDeadlineMillis: Long? = null,
             reasoningPreference: String = "FOLLOW_SLIDER",
             taskKind: IntelligenceTaskKind = classifyForEffort(task, effort),
-            parallelUltra: Boolean = false
+            parallelUltra: Boolean = false,
+            replaceableDraft: Boolean = false
         ): IntelligenceExecutionPolicy {
             require(hardToolCalls >= 0 && requiredToolCalls >= 0 && maxAdvisoryCalls >= 0)
             require(outputTokens > 0 && acceptedAtMillis >= 0)
@@ -422,12 +423,17 @@ internal class IntelligenceExecutionPolicy private constructor(
             val complex = complex(task, taskKind)
             require(!parallelUltra || effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY)
             if (parallelUltra) reasons += "ULTRA_PARALLEL"
-            // Ultra adds advisors to PRO. Its research keeps PRO's source check and recovery search;
-            // other Ultra work still streams straight from the primary model.
+            val demand = AdaptiveIntelligenceController.classify(task)
+            // Ultra checks the same work as PRO, but shows the draft at once and corrects it in place.
+            // Where a visible draft cannot be replaced, only research waits for its check. Light
+            // writing and small talk have nothing to verify and spend no extra request.
+            val checkedWhileVisible = parallelUltra &&
+                replaceableDraft &&
+                (taskKind !in setOf(IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.COMPOSITION) || demand.complex)
             val eligible = owner == IntelligenceExecutionOwner.ORDINARY &&
                 complex &&
                 outputTokens >= 256 &&
-                (!parallelUltra || taskKind == IntelligenceTaskKind.RESEARCH)
+                (!parallelUltra || taskKind == IntelligenceTaskKind.RESEARCH || checkedWhileVisible)
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
             val deepEffort = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
             val balancedResearch = effort == IntelligenceEffort.BALANCED && taskKind == IntelligenceTaskKind.RESEARCH
@@ -437,7 +443,6 @@ internal class IntelligenceExecutionPolicy private constructor(
             // Ultra's advisors prepare the work at the same time, so it needs no separate plan.
             val planningRequested = eligible && !parallelUltra && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
             val atomicLookup = atomicVitalStatusLookup(lookupQuery(task), taskKind)
-            val demand = AdaptiveIntelligenceController.classify(task)
             // PRO research already builds a bounded discovery plan from the task.
             // Simple single-question research can start acquisition immediately.
             val researchPlanSkipped = effort.isProOrUltra &&
@@ -486,6 +491,11 @@ internal class IntelligenceExecutionPolicy private constructor(
             if (reviews > 0 && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += if (effort.isProOrUltra) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
                 if (effort.isProOrUltra) reasons += "TARGETED_RESEARCH_REPAIR"
+            }
+            if (reviews > 0 && checkedWhileVisible) {
+                reasons += "ULTRA_STREAM_CHECKED"
+                // Replace only the wrong passages. Writing the whole answer again costs far more tokens.
+                if (taskKind != IntelligenceTaskKind.RESEARCH) reasons += "TARGETED_RESEARCH_REPAIR"
             }
             // New policies no longer add ATOMIC_REVIEW_COMPACT. Its 8,000-character packet dropped sources the
             // answer cited, so the reviewer reported correct claims as unsupported. Saved policies keep it.

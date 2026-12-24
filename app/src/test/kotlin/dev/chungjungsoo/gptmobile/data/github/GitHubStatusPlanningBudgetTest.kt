@@ -276,6 +276,22 @@ class GitHubStatusPlanningBudgetTest {
         }
     }
 
+    /** The recorded status read its five commits and its five failed runs twice, because older ones exist. */
+    @Test fun aPageOfALongHistoryIsNotReadTwice() {
+        for ((tool, action) in listOf("github_context" to "commits", "github_ci" to "runs")) {
+            fun candidate(state: JsonObject): Boolean {
+                val rows = initial(8, totalChecks = 0)
+                val entry = rows.entries.single { (_, row) -> row["tool"] == JsonPrimitive(tool) && row.getValue("arguments").jsonObject["action"] == JsonPrimitive(action) }
+                rows[entry.key] = JsonObject(entry.value + ("result" to JsonObject(entry.value.getValue("result").jsonObject + state)))
+                val candidate = next(rows, 20)
+                return candidate?.name == tool && candidate.arguments["action"] == JsonPrimitive(action)
+            }
+            assertFalse(action, candidate(JsonObject(mapOf("complete" to JsonPrimitive(false), "has_more" to JsonPrimitive(true)))))
+            assertTrue(action, candidate(JsonObject(mapOf("complete" to JsonPrimitive(false), "has_more" to JsonPrimitive(false)))))
+            assertTrue(action, candidate(JsonObject(mapOf("complete" to JsonPrimitive(false), "has_more" to JsonPrimitive(true), "observationTruncated" to JsonPrimitive(true)))))
+        }
+    }
+
     @Test fun unresolvedStatusReadsCannotBeRefreshed() {
         val rows = initial(8, totalChecks = 0)
         val entry = rows.entries.single { (_, row) ->

@@ -16,6 +16,7 @@ nearly every question. The app read the answer, and then lost it, aged it or cou
 | Diagnose CI, #4208 | The cause was not named, the log was read three times | GitHub gives step times in whole seconds. The lines that name the failure came in the last second, after the reported end of the step |
 | Diagnose CI, #4207 | One refused call | The model asked to "inspect" a tool in the tool directory. That is what the directory does, but not a value it knew |
 | Repository status, #4209 | 6 of 7 requirements after 70 seconds | GitHub answered that no review is required. The review copy of 32 KB was filled with repository links before that field was reached, so the same 39 second read ran again, with the same result |
+| Repository status, #4209 | Five commits and five failed runs were each read twice | Older ones exist, so the list is not complete. The app took that for a damaged page |
 | Test all tools, #4210 | Blocked after 22 minutes and 159 calls, 55 of 72 checks | See 1.1 |
 
 ### 1.1 The tool test
@@ -52,6 +53,7 @@ nearly every question. The app read the answer, and then lost it, aged it or cou
 | Part | Class | Change |
 |---|---|---|
 | Review copy | `GitHubEvidenceProjection` | Smallest fields first inside each class. For a pull request, merge and review state come before its feeds |
+| Status reads | `GitHubStatusRequest` | A page is repeated only when it is damaged, not because the history goes on |
 | Pull request sides | `GitHubPullSides` | Keeps revision, branch, repository and owner of both sides, without about fifty repeated links |
 | File names | `GitHubPrQualification.countedFiles` | Above 300 files the reported number is used. The names stay available through the file pages |
 | Finished attempts | `GitHubSettledAttempt` | Decides what does not age. The request must name the same attempt that the result describes |

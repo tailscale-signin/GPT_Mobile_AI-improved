@@ -469,8 +469,11 @@ internal object GitHubStatusRequest {
         val data = GitHubStatusEvidence.data(receipt) ?: return action in setOf("commits", "list", "branch", "runs")
         val inventoryRead = (operation to action) in setOf("github_context" to "commits", "github_context" to "branch", "github_pr" to "list", "github_ci" to "runs")
         val envelope = receipt["result"] as? JsonObject
+        // "complete": false beside another page describes the length of the history, not a damaged page.
+        // Reading the same five rows again cannot change it.
         val incomplete = listOfNotNull(data, envelope).any {
-            it["complete"] == JsonPrimitive(false) ||
+            it["complete"] == JsonPrimitive(false) &&
+                it["has_more"] != JsonPrimitive(true) ||
                 it["pagination_inconsistent"] == JsonPrimitive(true) ||
                 it["observationTruncated"] == JsonPrimitive(true)
         }

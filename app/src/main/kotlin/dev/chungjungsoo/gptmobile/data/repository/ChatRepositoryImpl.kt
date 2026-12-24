@@ -10251,34 +10251,10 @@ class ChatRepositoryImpl(
                             toolCallsAlreadyUsed,
                             dev.chungjungsoo.gptmobile.BuildConfig.ENGINE21_SCHEDULING
                         )
-                        if ((chatToolConfig?.github != null || admission.intelligencePlan != null && workspace != null) &&
-                            latestUser != null &&
-                            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
-                            agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
-                        ) {
-                            val policy = dev.chungjungsoo.gptmobile.data.github.GitHubRunPolicySnapshot.capture(
-                                runId, platform.uid, platform.model, dispatchAuthority.revision,
-                                githubEffectiveTask, executableTools.map { it.definition }, runner.limits,
-                                chatToolConfig?.let { kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), it) } ?: kotlinx.serialization.json.JsonNull,
-                                toolCallsAlreadyUsed,
-                                capabilityBinding,
-                                admission.intelligencePlan?.receipt(limits.contextTokens, admission.resolvedOutputCap, budgetSettings.adaptiveToolCatalog, budgetSettings.repetitionGuardEnabled)
-                            )
-                            val admissionReceipt = turnLedger.admission(
-                                platform.uid,
-                                dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(platform),
-                                dispatchAuthority.revision,
-                                chatToolConfig?.intelligenceEffort?.name,
-                                persistent = true
-                            )
-                            val snapshot = JsonObject(policy + ("engine21" to admissionReceipt))
-                            val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(snapshot.toString())
-                            val store = requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
-                            val fence = checkNotNull(agentPersistenceDao.recoveryRun(runId)) { "Execution ownership is unavailable. No tools were started." }.ownershipFence
-                            check(store.saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, snapshot, appendOnly = true, expectedRunFence = fence)) {
-                                "The accepted tool policy could not be retained. No tools were started."
-                            }
-                        }
+                        retainAcceptedToolPolicy(
+                            runId, platform, latestUser, chatToolConfig, admission, limits, budgetSettings, turnLedger, runner.limits,
+                            executableTools, githubEffectiveTask, toolCallsAlreadyUsed, capabilityBinding
+                        )
                         if (ordinaryIntelligenceAccounting) {
                             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
                                 ?.accepted(limits.contextTokens, resolvedOutputCap, checkNotNull(actualIntelligenceToolLimit))
@@ -10286,42 +10262,21 @@ class ChatRepositoryImpl(
                         val executionSession = if (ordinaryIntelligenceAccounting) advertisedSession else prepareIntelligence(advertisedSession)
                         val agentEvents = runner.run(executionSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
                         try {
-                            val taskSummaries = previewSummaries(platform, runId, latestUser, chatToolConfig) { prompt ->
+                            val answerStates = streamAgentEvents(agentEvents.flowOn(turnLedger.scope), platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, turnLedger = turnLedger, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
+                                (effectiveTools + effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }).firstOrNull { it.modelToolName == name }
+                                    ?.let { if (it.isWebSearchEngine()) "web_search" else it.realToolName } ?: name
+                            })
+                            forwardWithPreviewSummaries(answerStates, platform, runId, latestUser, chatToolConfig, turnKey, budgetSettings.totalRunTokens, contextPlan.promptTokens + resolvedOutputCap * 2L, dispatchAuthority, { send(it) }) { turns ->
                                 openPrimarySession(
-                                    listOf(ConversationTurn(checkNotNull(latestUser).copy(content = prompt, attachments = emptyList()), null, true)),
+                                    turns,
                                     kind = "github-progress-summary",
                                     textOnly = true,
                                     passOutputTokens = dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.OUTPUT_TOKENS,
                                     extraInstruction = dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.INSTRUCTION
                                 )
-                            }?.create(
-                                admit = { reservation ->
-                                    invocationLedger != null &&
-                                        (
-                                            budgetSettings.totalRunTokens == Int.MAX_VALUE ||
-                                                budgetSettings.totalRunTokens.toLong() - invocationLedger.dao.committedTokens(turnKey) >=
-                                                reservation + contextPlan.promptTokens.toLong() + (resolvedOutputCap ?: 4096).toLong() * 2
-                                            )
-                                },
-                                validate = { dispatchAuthority.validate() },
-                                publish = { send(it) }
-                            )
-                            val answerStates = streamAgentEvents(agentEvents.flowOn(turnLedger.scope), platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, turnLedger = turnLedger, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
-                                (effectiveTools + effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }).firstOrNull { it.modelToolName == name }
-                                    ?.let { if (it.isWebSearchEngine()) "web_search" else it.realToolName } ?: name
-                            })
-                            dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.forward(answerStates, taskSummaries) { send(it) }
-                        } finally {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                                invocationLedger?.measuredRunUsage(turnKey, runId)?.let { usage ->
-                                    agentRunDao.replaceMeasuredUsage(runId, usage.inputTokens, usage.outputTokens, usage.totalTokens)
-                                    AppLogRecorder.recordEvent(
-                                        "InvocationLedger",
-                                        "RUN_USAGE",
-                                        mapOf("runId" to runId, "unmeasuredInvocations" to usage.unmeasuredInvocations, "measuredSubtotalTokens" to usage.measuredSubtotalTokens, "completeTotalKnown" to (usage.totalTokens != null), "totalTokens" to usage.totalTokens, "usageBasis" to usage.basis, "includesPrivatePasses" to true)
-                                    )
-                                }
                             }
+                        } finally {
+                            recordMeasuredRunUsage(turnKey, runId)
                         }
                     }
                     val answerSessions = prepareGitHubAnswerSessions()
@@ -10336,6 +10291,92 @@ class ChatRepositoryImpl(
             deliverInitialPrimarySession()
         }
         deliverPreparedPrimaryAnswer()
+    }
+
+    /** Kept apart from the delivery method, which Android can only compile below a fixed size. */
+    private suspend fun retainAcceptedToolPolicy(
+        runId: String,
+        platform: PlatformV2,
+        latestUser: MessageV2?,
+        chatToolConfig: ChatMcpToolConfig?,
+        admission: PrimaryAnswerAdmission,
+        limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings,
+        budgetSettings: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings,
+        turnLedger: dev.chungjungsoo.gptmobile.data.agent.IntelligenceTurnLedger,
+        runLimits: dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits,
+        executableTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentTool>,
+        githubEffectiveTask: String,
+        toolCallsAlreadyUsed: Int?,
+        capabilityBinding: String
+    ) {
+        if ((chatToolConfig?.github != null || admission.intelligencePlan != null && workspace != null) &&
+            latestUser != null &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
+            agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+        ) {
+            val policy = dev.chungjungsoo.gptmobile.data.github.GitHubRunPolicySnapshot.capture(
+                runId, platform.uid, platform.model, admission.dispatchAuthority.revision,
+                githubEffectiveTask, executableTools.map { it.definition }, runLimits,
+                chatToolConfig?.let { kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), it) } ?: kotlinx.serialization.json.JsonNull,
+                toolCallsAlreadyUsed,
+                capabilityBinding,
+                admission.intelligencePlan?.receipt(limits.contextTokens, admission.resolvedOutputCap, budgetSettings.adaptiveToolCatalog, budgetSettings.repetitionGuardEnabled)
+            )
+            val admissionReceipt = turnLedger.admission(
+                platform.uid,
+                dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(platform),
+                admission.dispatchAuthority.revision,
+                chatToolConfig?.intelligenceEffort?.name,
+                persistent = true
+            )
+            val snapshot = JsonObject(policy + ("engine21" to admissionReceipt))
+            val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(snapshot.toString())
+            val store = requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
+            val fence = checkNotNull(agentPersistenceDao.recoveryRun(runId)) { "Execution ownership is unavailable. No tools were started." }.ownershipFence
+            check(store.saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, snapshot, appendOnly = true, expectedRunFence = fence)) {
+                "The accepted tool policy could not be retained. No tools were started."
+            }
+        }
+    }
+
+    private suspend fun recordMeasuredRunUsage(turnKey: String, runId: String) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            invocationLedger?.measuredRunUsage(turnKey, runId)?.let { usage ->
+                agentRunDao.replaceMeasuredUsage(runId, usage.inputTokens, usage.outputTokens, usage.totalTokens)
+                AppLogRecorder.recordEvent(
+                    "InvocationLedger",
+                    "RUN_USAGE",
+                    mapOf("runId" to runId, "unmeasuredInvocations" to usage.unmeasuredInvocations, "measuredSubtotalTokens" to usage.measuredSubtotalTokens, "completeTotalKnown" to (usage.totalTokens != null), "totalTokens" to usage.totalTokens, "usageBasis" to usage.basis, "includesPrivatePasses" to true)
+                )
+            }
+        }
+    }
+
+    /** Forwards the answer's states while summaries of the finished tasks are written beside it. */
+    private suspend fun forwardWithPreviewSummaries(
+        states: Flow<ApiState>,
+        platform: PlatformV2,
+        runId: String,
+        user: MessageV2?,
+        tools: ChatMcpToolConfig?,
+        turnKey: String,
+        totalRunTokens: Int,
+        answerTokens: Long,
+        dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
+        send: suspend (ApiState) -> Unit,
+        open: suspend (List<ConversationTurn>) -> AgentProviderSession
+    ) {
+        val summaries = previewSummaries(platform, runId, user, tools) { prompt ->
+            open(listOf(ConversationTurn(checkNotNull(user).copy(content = prompt, attachments = emptyList()), null, true)))
+        }?.create(
+            admit = { reservation ->
+                invocationLedger != null &&
+                    (totalRunTokens == Int.MAX_VALUE || totalRunTokens.toLong() - invocationLedger.dao.committedTokens(turnKey) >= reservation + answerTokens)
+            },
+            validate = { dispatchAuthority.validate() },
+            publish = send
+        )
+        dev.chungjungsoo.gptmobile.data.preview.PreviewSummaryNarrator.forward(states, summaries, send)
     }
 
     /** Null when nothing between the rows needs summarizing. The prepared source still needs the run's own guards. */

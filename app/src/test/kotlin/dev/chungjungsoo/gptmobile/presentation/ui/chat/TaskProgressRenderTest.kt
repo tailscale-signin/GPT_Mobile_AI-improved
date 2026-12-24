@@ -123,7 +123,8 @@ class TaskProgressRenderTest {
         for (open in listOf(false, true)) {
             compose.runOnIdle { expanded = open }
             compose.onAllNodesWithTag("preview_task_summary").assertCountEquals(1)
-            compose.onNodeWithTag("preview_task_summary").assertTextEquals(text)
+            // Two short sentences get a line each.
+            compose.onNodeWithTag("preview_task_summary").assertTextEquals("Two sources agree.\nBoth name the same cause.")
             // The finished work keeps its row, and the wait has its own.
             compose.onAllNodesWithTag("preview_task_row").assertCountEquals(2)
             compose.onNodeWithText(wait.text).assertIsDisplayed()

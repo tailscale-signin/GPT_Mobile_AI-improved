@@ -83,13 +83,13 @@ class PreviewTimelineSheetTest {
 
     @Test fun tappingARowOpensItsStepsInOrderJustBelowTheMiddle() {
         val events = listOf(
-            event(1, "web_search"),
+            event(1, "read_url", """{"url":"https://first.example/"}"""),
             event(2, "read_url", """{"url":"https://one.example/"}""", ToolEventStatus.FAILED, isError = true, error = "SOURCE_ACCESS_BLOCKED"),
             event(3, "read_url", """{"url":"https://two.example/"}""", completed = 128)
         )
         open(input(events))
         assertTrue("Opens at ${1 - top() / screen()} of the screen", 1 - top() / screen() in 0.45f..0.48f)
-        val tops = listOf("Searching the web", "Reading a web page · one.example", "Reading a web page · two.example").map { step(it).fetchSemanticsNode().boundsInRoot.top }
+        val tops = listOf("Reading a web page · first.example", "Reading a web page · one.example", "Reading a web page · two.example").map { step(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         step("The website refused access.").assertExists()
         step("Did not finish").assertExists()

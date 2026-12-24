@@ -144,6 +144,23 @@ class ProviderRejectionDiagnosticsTest {
         assertEquals(JsonPrimitive("NOT_FOUND"), rejected(policy, "https://proxy.example/api/v1/chat/completions")["provider_rejection_category"])
     }
 
+    @Test fun openRouterAccountRestrictionsAreNotReportedAsAMissingModel() {
+        val endpoint = "https://openrouter.ai/api/v1/chat/completions"
+        for (text in listOf(
+            "No endpoints found matching your data policy.",
+            "No endpoints available matching your guardrail restrictions and data policy. Configure: https://openrouter.ai/settings/privacy",
+            "No allowed providers are available for the selected model."
+        )) {
+            val result = ProviderRejectionDiagnostics.response(404, """{"error":{"code":404,"message":"$text"}}""", ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS, endpoint)
+            assertEquals(text, JsonPrimitive("PERMISSION"), result["provider_rejection_category"])
+            assertEquals("The same request would be refused again", JsonPrimitive(false), result["retryable"])
+            assertEquals(JsonPrimitive("RETRY_AFTER_CONFIGURATION_CHANGE"), result["recovery_action"])
+            val message = ProviderRejectionDiagnostics.openRouterNotFoundMessage(result)
+            assertTrue(message, message.startsWith("POLICY_RESTRICTED:") && message.contains("allowed-provider") && message.contains("choose another model"))
+            assertFalse(message, message.contains("model ID"))
+        }
+    }
+
     @Test fun httpGoneRecordsStatusCategoryWithoutInventingAModelDeprecation() {
         val result = ProviderRejectionDiagnostics.response(410, """{"message":"private-model has changed","error":{"type":"private-provider-type","message":"private endpoint detail"}}""", ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS)
         assertEquals(JsonPrimitive("GONE"), result["provider_rejection_category"])

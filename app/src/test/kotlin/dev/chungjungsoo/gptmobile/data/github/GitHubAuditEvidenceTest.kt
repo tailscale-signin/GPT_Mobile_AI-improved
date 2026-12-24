@@ -424,7 +424,8 @@ class GitHubAuditEvidenceTest {
         assertEquals(JsonPrimitive(false), done.checkpoint["source_review_verified"])
     }
 
-    @Test fun pendingPrPagesKeepIssuedFullOrInspectToolAndConsumeExactReceipt() {
+    /** The runner may send a page through the other facade. A phone run read one page four times because it did not count. */
+    @Test fun pendingPrPagesKeepTheIssuedToolAndAcceptEitherFacadeOfTheSameConnection() {
         for (operation in listOf("github_pr", "github_pr_inspect")) {
             val page = pendingReviewPage(operation)
             val sibling = if (operation == "github_pr") "github_pr_inspect" else "github_pr"
@@ -444,16 +445,24 @@ class GitHubAuditEvidenceTest {
             assertEquals(page.tool.name, next.name)
             assertEquals(page.arguments, next.arguments)
 
-            page.receipts["sibling-page"] = receipt("sibling-page", alternative.name, page.arguments, page.completedResult)
-            assertEquals(1, GitHubTestChecklist.pendingPages(page.receipts).size)
-            val stillPending = requireNotNull(GitHubReviewComparison.plan(page.request, available, page.receipts))
-            assertEquals(page.tool.name, requireNotNull(stillPending.nextCall).name)
+            // Another connection, other arguments or a failed read leave the page pending.
+            for (foreign in listOf(
+                receipt("foreign-page", "${sibling}__other", page.arguments, page.completedResult),
+                receipt("foreign-page", alternative.name, JsonObject(page.arguments + ("page" to JsonPrimitive(3))), page.completedResult),
+                JsonObject(receipt("foreign-page", alternative.name, page.arguments, page.completedResult) + ("success" to JsonPrimitive(false)))
+            )) {
+                page.receipts["foreign-page"] = foreign
+                assertEquals(1, GitHubTestChecklist.pendingPages(page.receipts).size)
+            }
+            page.receipts.remove("foreign-page")
 
-            page.receipts["exact-page"] = receipt("exact-page", page.tool.name, page.arguments, page.completedResult)
-            assertTrue(GitHubTestChecklist.pendingPages(page.receipts).isEmpty())
-            val consumed = requireNotNull(GitHubReviewComparison.plan(page.request, available, page.receipts))
-            assertEquals(JsonPrimitive("BASE_SHA_REQUIRED"), consumed.checkpoint["state"])
-            assertEquals(json("""{"action":"commit","ref":"main"}"""), requireNotNull(consumed.nextCall).arguments)
+            for (name in listOf(alternative.name, page.tool.name)) {
+                val receipts = page.receipts + ("read-page" to receipt("read-page", name, page.arguments, page.completedResult))
+                assertTrue(GitHubTestChecklist.pendingPages(receipts).isEmpty())
+                val consumed = requireNotNull(GitHubReviewComparison.plan(page.request, available, receipts))
+                assertEquals(JsonPrimitive("BASE_SHA_REQUIRED"), consumed.checkpoint["state"])
+                assertEquals(json("""{"action":"commit","ref":"main"}"""), requireNotNull(consumed.nextCall).arguments)
+            }
             assertEquals(firstReceipt, page.receipts.getValue("page-1"))
         }
     }

@@ -84,6 +84,48 @@ class GitHubBoundedProofTest {
         assertFalse(GitHubBoundedObservation.searchAdvanced(next, listOf(window(0, 1000), window(1000, 2000).with("success" to false))))
     }
 
+    /** The recorded test read all 34 workflow files in nine calls and every run page of a branch. One hop is the proof. */
+    @Test fun aBoundedTestNeedsOneFollowingPageOfWorkflowFilesAndBranchUses() {
+        val live = json("""{"schema":"github.dispatch.v1","phase":"OBSERVED","read_requests":6}""")
+        fun files(start: Int, count: Int = 4, revision: String = head, first: Int = start) = receipt(
+            "github_ci",
+            """{"action":"definitions","commit_sha":"$revision"${if (start > 0) ",\"index_cursor\":$start" else ""}}""",
+            """{"commit_sha":"$revision","total_count":34,"page_complete":true,"has_more":true,"workflows":[${(first until first + count).joinToString { """{"path":".github/workflows/$it.yml"}""" }}]}""",
+            live,
+            "LIVE"
+        )
+        val next = json("""{"tool":"github_ci","arguments":{"action":"definitions","commit_sha":"$head","index_cursor":8}}""")
+        assertTrue(GitHubBoundedObservation.windowAdvanced(next, listOf(files(0), files(4))))
+        for (weak in listOf(files(8), files(4, revision = change), files(4, first = 0), files(4, count = 0), files(4).with("success" to false), files(4).with("evidence_origin" to "CACHED"))) {
+            assertFalse(weak.toString(), GitHubBoundedObservation.windowAdvanced(next, listOf(files(0), weak)))
+        }
+        fun uses(page: Int, first: Int = page * 30, branch: String = "main") = receipt(
+            "github_context",
+            """{"action":"branch_dependencies","branch":"$branch","page":$page}""",
+            """{"page":$page,"has_more":true,"workflow_runs":{"total_count":2500,"workflow_runs":[${(first until first + 30).joinToString { """{"id":$it}""" }}]}}""",
+            live,
+            "LIVE"
+        )
+        val further = json("""{"tool":"github_context","arguments":{"action":"branch_dependencies","branch":"main","page":3}}""")
+        assertTrue(GitHubBoundedObservation.windowAdvanced(further, listOf(uses(1), uses(2))))
+        for (weak in listOf(uses(3), uses(2, first = 30), uses(2, branch = "other"), uses(2).with("success" to false))) {
+            assertFalse(weak.toString(), GitHubBoundedObservation.windowAdvanced(further, listOf(uses(1), weak)))
+        }
+        assertFalse(GitHubBoundedObservation.windowAdvanced(json("""{"tool":"github_ci","arguments":{"action":"definitions","view_cursor":"saved"}}"""), listOf(files(0), files(4))))
+        // Page one was read under one name of the tool and page two under the other.
+        fun commit(tool: String, page: Int, file: String = "file-$page.kt") = receipt(
+            tool,
+            """{"action":"commit","commit_sha":"$head","page":$page}""",
+            """{"commit_sha":"$head","page":$page,"files":[{"filename":"$file"}],"has_more":true}""",
+            live,
+            "LIVE"
+        )
+        val third = json("""{"tool":"github_context__a","arguments":{"action":"commit","commit_sha":"$head","page":3}}""")
+        assertTrue(GitHubBoundedObservation.windowAdvanced(third, listOf(commit("github_context__a", 1), commit("github_context_inspect__a", 2))))
+        assertFalse(GitHubBoundedObservation.windowAdvanced(third, listOf(commit("github_context__a", 1), commit("github_context_inspect__b", 2))))
+        assertFalse(GitHubBoundedObservation.windowAdvanced(third, listOf(commit("github_context__a", 1), commit("github_context__a", 2, file = "file-1.kt"))))
+    }
+
     @Test fun onlyACompleteLiveInventoryProvesThatAResourceIsAbsent() {
         val live = json("""{"schema":"github.dispatch.v1","phase":"OBSERVED","read_requests":1}""")
         val status = receipt("github_context", """{"action":"status"}""", """{"commit_sha":"$head","branch":"main"}""", live, "LIVE").with("repository" to "owner/repo", "binding" to "task")

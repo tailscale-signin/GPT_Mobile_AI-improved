@@ -635,7 +635,8 @@ internal object GitHubSelfTestGraph {
         val result = receipt["result"] as? JsonObject ?: return false
         val graph = result["graph"] as? JsonObject ?: return false
         val args = receipt["arguments"] as? JsonObject ?: return false
-        if ((args["options"] as? JsonObject)?.containsKey("result_cursor") == true) {
+        val following = (args["options"] as? JsonObject)?.containsKey("result_cursor") == true
+        if (following) {
             val start = history.takeWhile { it !== receipt }.lastOrNull {
                 it["tool"] == receipt["tool"] && it.action() == action && it["binding"] == receipt["binding"] && it["repository"] == receipt["repository"]
             } ?: return false
@@ -644,12 +645,17 @@ internal object GitHubSelfTestGraph {
             if (listOf("repository", "branch", "commit_sha", "tree_sha").any { firstGraph[it] != graph[it] }) return false
             if (start["verification_eligible"] == JsonPrimitive(false) || start["repository_role"] == JsonPrimitive("READ_SOURCE") || phonePage(start) != args) return false
             if (listOf("total_matches", "total_links").any { result[it] != first[it] }) return false
-            fun finished(field: String, offset: String, total: String): Boolean {
-                val base = (first[field] as? JsonArray)?.size ?: return false
-                val size = (result[field] as? JsonArray)?.size ?: return false
-                return result[offset] == JsonPrimitive(base) && result[total] == JsonPrimitive(base + size)
+            // The map of a real repository has thousands of rows. The sample owes one following page that
+            // starts where the first one ended, not the end of the list.
+            fun continued(field: String, offset: String, total: String): Int? {
+                val base = (first[field] as? JsonArray)?.size ?: return null
+                val size = (result[field] as? JsonArray)?.size ?: return null
+                val all = (result[total] as? JsonPrimitive)?.intOrNull ?: return null
+                return size.takeIf { result[offset] == JsonPrimitive(base) && base + size <= all && (size > 0 || base == all) }
             }
-            if (!finished("nodes", "result_offset", "total_matches") || action == "query" && !finished("edges", "edge_result_offset", "total_links")) return false
+            val nodes = continued("nodes", "result_offset", "total_matches") ?: return false
+            val edges = if (action == "query") continued("edges", "edge_result_offset", "total_links") ?: return false else 0
+            if (nodes + edges == 0) return false
         }
         return graph["repository"] == context["repository"] &&
             graph["branch"] == context["branch"] &&
@@ -657,8 +663,7 @@ internal object GitHubSelfTestGraph {
             graph["source"] == JsonPrimitive("phone") &&
             graph["processing_complete"] == JsonPrimitive(true) &&
             graph["graph_truncated"] == JsonPrimitive(false) &&
-            result["has_more"] == JsonPrimitive(false) &&
-            result["query_page_complete"] != JsonPrimitive(false) &&
+            (following || result["has_more"] == JsonPrimitive(false) && result["query_page_complete"] != JsonPrimitive(false)) &&
             result["source_current"] != JsonPrimitive(false) &&
             result["selected_task_changed_during_operation"] != JsonPrimitive(true) &&
             (result.text("status") == "INDEXED" || action == "index" && result.text("status") == "PARTIALLY_INDEXED") &&

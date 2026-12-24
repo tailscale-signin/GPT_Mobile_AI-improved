@@ -7,14 +7,19 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
- * Checks that a read-only suite cannot answer because this repository has none of the resource.
+ * Checks that a read-only suite cannot run here, although nothing is wrong.
  *
- * A complete live inventory must prove that the repository has none of the resource. A failed,
- * filtered, cached or partial inventory proves nothing, so the check stays required. The report
- * keeps each excluded check and its reason. An exclusion never counts as a pass. A check that
- * needs another connection, such as a Gateway, is not inapplicable and stays required.
+ * Either the repository has none of the resource, or the operation exists only on a Gateway and this
+ * chat uses the phone's own map. A complete live inventory must prove the first. A failed, filtered,
+ * cached or partial inventory proves nothing, so the check stays required. A completed read of the
+ * phone map proves the second. A Gateway that is connected but fails is a failure, not an exclusion.
+ *
+ * The report names every excluded check and its reason. An exclusion never counts as a pass, and a
+ * check that the request names stays required.
  */
 internal object GitHubInapplicableChecks {
+    const val GATEWAY_NOT_CONNECTED = "EXCLUDED_GATEWAY_NOT_CONNECTED"
+
     private data class Dependency(val inventory: Pair<String, String>, val rows: String, val actions: Set<String>, val code: String)
 
     private val issueReads = setOf("headers", "context", "comments", "history", "dependencies", "dependents")
@@ -43,8 +48,18 @@ internal object GitHubInapplicableChecks {
         "EXCLUDED_REPOSITORY_HAS_NO_ISSUES" -> "The repository has no issues. The complete issue inventory returned no rows."
         "EXCLUDED_REPOSITORY_HAS_NO_PULL_REQUESTS" -> "The repository has no pull requests. The complete pull request inventory returned no rows."
         "EXCLUDED_REPOSITORY_HAS_NO_COPILOT_TASKS" -> "The repository has no Copilot tasks. The complete task inventory returned no rows."
+        GATEWAY_NOT_CONNECTED -> "This check runs only on a Gateway. This chat uses the phone's own map, so the check was not run. Connect a Gateway for this repository and test again to include it."
         else -> null
     }
+
+    /** One line per reason for the report. The names come from the suite, never from a repository. */
+    fun summary(capabilities: List<JsonObject>): List<String> = capabilities
+        .filter { it["required"] == JsonPrimitive(false) }
+        .groupBy { it.text("exclusion_reason") }
+        .mapNotNull { (code, rows) ->
+            val names = rows.map { it.text("id").substringAfter(':') }.filter(String::isNotBlank).sorted()
+            explain(code)?.let { "**Not run (${rows.size}):** ${names.joinToString(", ")}. $it" }
+        }
 
     private fun empty(receipt: JsonObject, dependency: Dependency): Boolean {
         val arguments = receipt["arguments"] as? JsonObject ?: return false

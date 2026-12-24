@@ -160,6 +160,30 @@ class GitHubBoundedConformanceTest {
         assertFalse(GitHubPaginationConformance.advanced(recipe("branches", 3), listOf(first, JsonObject(first + ("observed_at_ms" to JsonPrimitive(9999))))))
     }
 
+    /** In the recorded run two issues were filed and one check started between page one and page two. */
+    @Test fun aListThatGrowsWhileItIsReadStillProvesItsNextPage() {
+        fun with(receipt: JsonObject, vararg flags: Pair<String, JsonPrimitive>): JsonObject {
+            val result = receipt.getValue("result").jsonObject
+            return JsonObject(receipt + ("result" to JsonObject(result + ("pagination_progress" to JsonObject(result.getValue("pagination_progress").jsonObject + flags)))))
+        }
+        val moved = "upstream_changed_during_traversal" to JsonPrimitive(true)
+        val first = page("branches", 1)
+        val grown = listOf(source(), first, with(page("branches", 2), moved))
+        assertTrue(GitHubPaginationConformance.advanced(recipe("branches", 3), grown))
+        assertFalse(GitHubPaginationConformance.required(task, recipe("branches", 3), grown))
+        assertEquals(JsonPrimitive(false), GitHubPaginationConformance.snapshot("github_context", "branches", grown)["inventory_completeness_inferred"])
+        for ((issuer, child) in listOf(
+            // No new record, a repeated cursor, contradictory pages, and a first page that already moved.
+            first to with(page("branches", 2, count = 1), moved),
+            first to with(page("branches", 2, count = 1, next = false), moved),
+            first to with(page("branches", 2), moved, "cursor_repeated" to JsonPrimitive(true)),
+            first to with(page("branches", 2), moved, "pagination_inconsistent" to JsonPrimitive(true)),
+            with(first, moved) to page("branches", 2)
+        )) {
+            assertFalse(child.toString(), GitHubPaginationConformance.advanced(recipe("branches", 3), listOf(source(), issuer, child)))
+        }
+    }
+
     @Test fun anEarlierPageCannotRetroactivelyExerciseALaterIssuedContinuation() {
         val first = page("branches", 1)
         val second = page("branches", 2)

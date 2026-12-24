@@ -695,6 +695,7 @@ internal object GitHubIntegrationReport {
         if (provisional != counts.number("PASSED")) {
             append("The checklist recorded $provisional preliminary passes. Only ${counts.text("PASSED")} satisfy the final evidence checks for the requested scope.\n\n")
         }
+        GitHubInapplicableChecks.summary(checkpoint.array("capabilities")).forEach { append(it).append("\n\n") }
         if (counts.number("FAILED") == 0 && (counts.number("PASSED") ?: 0) < (report.number("requested_count") ?: 0)) {
             append("No capability has a final failure verdict. Individual attempts may still have failed. Unfinished checks remain unverified.\n\n")
         }

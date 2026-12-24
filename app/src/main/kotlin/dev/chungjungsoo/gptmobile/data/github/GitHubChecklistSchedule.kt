@@ -17,6 +17,15 @@ import kotlinx.serialization.json.put
 internal object GitHubChecklistSchedule {
     /** [read] is the best ready observation, also when [next] is a lookup, a preparation step or a wait. */
     data class Plan(val next: ProviderEvent.ToolCall?, val snapshot: JsonObject, val read: ProviderEvent.ToolCall? = null)
+
+    /** A schema lookup that did not lead to its operation is worth one more try, not one before every read. */
+    private const val MAX_FRUITLESS_LOOKUPS = 2
+
+    /** The bounded source sample that every other map check of a test depends on. */
+    fun mapSample(call: ProviderEvent.ToolCall): Boolean = call.name.githubOperationFamily() == "repository_graph" &&
+        GitHubAuthorizationBoundary.isLocalGraphIndexing(call.name, call.arguments) &&
+        (call.arguments["options"] as? JsonObject)?.get("qualification_scope") == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
+
     private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
     /** A first-page observation covers only the same tool connection and query. */
@@ -196,7 +205,20 @@ internal object GitHubChecklistSchedule {
                     }
             }?.key
         }
-        fun scopedAttempted(call: ProviderEvent.ToolCall) = lastScoped[call] != null && consumedAt[call] == null
+        // Other reads may displace a schema that was looked up. Asking again before each of them is a
+        // loop, however much those reads progress. Count the lookups since the operation itself last ran.
+        val newestFirst = receipts.values.reversed()
+        val fruitless = unique.associateWith { call ->
+            val scoped = scopedArguments.getValue(call)
+            var lookups = 0
+            for (receipt in newestFirst) {
+                val args = receipt["arguments"] as? JsonObject ?: continue
+                if (receipt.text("tool") == call.name && args.text("action") == call.arguments.text("action")) break
+                if (receipt.text("tool") == GitHubAuthorizedCatalog.TOOL && args == scoped && receipt["success"] == JsonPrimitive(true)) lookups++
+            }
+            lookups >= MAX_FRUITLESS_LOOKUPS
+        }
+        fun scopedAttempted(call: ProviderEvent.ToolCall) = lastScoped[call] != null && (consumedAt[call] == null || fruitless.getValue(call))
         fun budgetExcluded(receipt: JsonObject?, name: String): Boolean {
             if (receipt == null || receipt["success"] != JsonPrimitive(true)) return false
             val result = GitHubInventoryObservation.planningRoot(receipt) ?: return false
@@ -446,17 +468,15 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
-        fun boundedGraphSample(candidate: ProviderEvent.ToolCall) = graphPreparation(candidate) &&
-            (candidate.arguments["options"] as? JsonObject)?.get("qualification_scope") == JsonPrimitive("BOUNDED_SOURCE_SAMPLE")
         val graphQualification = ready.firstOrNull { candidate ->
-            boundedGraphSample(candidate) &&
+            mapSample(candidate) &&
                 observations.none { it["tool"] == JsonPrimitive(candidate.name) && it["arguments"] == candidate.arguments }
         }
-        // Graph preparation is not a read, so the runner cannot pin its schema. One exact
-        // lookup gives it a turn. Its result unlocks every dependent graph check.
+        // The runner pins the schema of this step when the directory is verified. On other routes
+        // an exact lookup gives it a turn. Its result unlocks every dependent graph check.
         val graphSchema = if (graphQualification == null && discovery != null && supportsAction) {
             unique.firstOrNull { candidate ->
-                boundedGraphSample(candidate) &&
+                mapSample(candidate) &&
                     observedRows.any { it["tool"] == JsonPrimitive(candidate.name) } &&
                     "action" in scopedArguments.getValue(candidate) &&
                     !scopedAttempted(candidate) &&

@@ -23,7 +23,7 @@ internal object GitHubPaginationConformance {
     }
 
     private fun key(tool: String, arguments: JsonObject, receipt: JsonObject? = null): String =
-        tool + "|" + JsonObject(GitHubInventoryQuery.arguments(tool, arguments, receipt?.let(::data)?.get("commit_sha")).filterKeys { it !in controls })
+        tool.githubReadFacade() + "|" + JsonObject(GitHubInventoryQuery.arguments(tool, arguments, receipt?.let(::data)?.get("commit_sha")).filterKeys { it !in controls })
 
     private fun eligible(receipt: JsonObject): Boolean = receipt["trusted"] == JsonPrimitive(true) &&
         receipt["verification_eligible"] != JsonPrimitive(false) &&
@@ -55,18 +55,18 @@ internal object GitHubPaginationConformance {
             return null
         }
         val original = observations.indexOfLast { row ->
-            row["tool"] == recipe["tool"] &&
+            row.text("tool").githubReadFacadeMatches(recipe.text("tool")) &&
                 eligible(row) &&
                 row["success"] == JsonPrimitive(true) &&
                 row.text("repository").isNotBlank() &&
                 row.text("binding").isNotBlank() &&
-                recipe in GitHubTestChecklist.issuedPages(row)
+                GitHubTestChecklist.issuedPages(row).any { it["arguments"] == args && it.text("tool").githubReadFacadeMatches(recipe.text("tool")) }
         }
         if (original < 0) return null
         val issuer = observations[original]
         for (index in observations.lastIndex downTo original + 1) {
             val row = observations[index]
-            if (row["tool"] != recipe["tool"] ||
+            if (!row.text("tool").githubReadFacadeMatches(recipe.text("tool")) ||
                 !eligible(row) ||
                 row["success"] != JsonPrimitive(true) ||
                 row["binding"] != issuer["binding"] ||
@@ -89,7 +89,7 @@ internal object GitHubPaginationConformance {
             if (head == args["expected_head_sha"] || !GitHubSelfTestPullReads.observedAt(row, head) || GitHubActionIdentity.digest(row) == null) return null
             // Never transplant a page number, base pin, filter, owner or cursor.
             val expected = JsonObject(args + ("expected_head_sha" to head))
-            return GitHubTestChecklist.issuedPages(row).singleOrNull { it["tool"] == recipe["tool"] && it["arguments"] == expected }
+            return GitHubTestChecklist.issuedPages(row).singleOrNull { it.text("tool").githubReadFacadeMatches(recipe.text("tool")) && it["arguments"] == expected }
         }
         return null
     }
@@ -128,7 +128,7 @@ internal object GitHubPaginationConformance {
         if (end != null && end <= start || end == null && (next["after"] == null || next["after"] == original["after"])) return false
         // A compact response may retain the canonical progress only in the dispatch receipt.
         // It cannot qualify a different page or turn an unsuccessful parent into evidence.
-        if (!validDispatch(issuer, start) || !validDispatch(child, end)) return false
+        if (!validDispatch(issuer, start) || !validDispatch(child, end, live = true)) return false
         val previousDispatch = dispatchProgress(issuer, start)
         val nextDispatch = end?.let { dispatchProgress(child, it) }
         val previousBody = before["pagination_progress"] as? JsonObject
@@ -137,9 +137,11 @@ internal object GitHubPaginationConformance {
         if (!consistentProgress(previousBody, previousDispatch) || !consistentProgress(nextBody, nextDispatch)) return false
         val previous = previousBody ?: previousDispatch
         val progress = nextBody ?: nextDispatch
-        if (listOfNotNull(before, after, previous, progress, previousDispatch, nextDispatch).any(::inconsistent)) {
-            return false
-        }
+        val following = listOfNotNull(after, progress, nextDispatch, GitHubInventoryObservation.of(child))
+        if (listOfNotNull(before, previous, previousDispatch).any(::inconsistent) || following.any(::broken)) return false
+        // A list that gains a row while it is read is normal for a live repository. The hop is
+        // proven when the next page still added records. It never proves a complete inventory.
+        val moved = following.any(::moved)
         if (progress != null) {
             val pages = (progress["remote_pages_observed"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.longOrNull }
             if (progress.text("schema") != "github.pagination-progress.v1" || end == null || progress.number("remote_page") != end || start !in pages || end !in pages) return false
@@ -147,8 +149,9 @@ internal object GitHubPaginationConformance {
             if (previous != null && (previous.text("schema") != "github.pagination-progress.v1" || previous.number("remote_page") != start)) return false
             val prior = (previous?.number("unique_records_observed") ?: GitHubInventoryObservation.of(issuer)?.number("fetched"))?.takeIf { it >= 0 } ?: return false
             val fetched = GitHubInventoryObservation.of(child)?.number("fetched")
-            return count > prior || count == prior && fetched == 0L && progress["complete"] == JsonPrimitive(true)
+            return count > prior || !moved && count == prior && fetched == 0L && progress["complete"] == JsonPrimitive(true)
         }
+        if (moved) return false
         // Legacy page receipts can prove a hop only when both full identity sets
         // survive. A new cursor, timestamp, digest or page argument alone is not proof.
         val first = GitHubInventoryObservation.of(issuer) ?: return false
@@ -182,20 +185,21 @@ internal object GitHubPaginationConformance {
         return keys.any { it !in previousKeys } || keys.isEmpty() && after["has_more"] == JsonPrimitive(false)
     }
 
-    private fun inconsistent(value: JsonObject): Boolean =
-        listOf("pagination_inconsistent", "upstream_changed_during_traversal", "cursor_repeated").any { value[it] == JsonPrimitive(true) }
+    private fun inconsistent(value: JsonObject): Boolean = broken(value) || moved(value)
+    private fun broken(value: JsonObject): Boolean = listOf("pagination_inconsistent", "cursor_repeated").any { value[it] == JsonPrimitive(true) }
+    private fun moved(value: JsonObject): Boolean = value["upstream_changed_during_traversal"] == JsonPrimitive(true)
 
     // A rejected parent or malformed retained dispatch cannot be hidden by a
     // successful-looking body or legacy record identities. Missing legacy
     // dispatch metadata is still permitted; contradictory v1 evidence is not.
-    private fun validDispatch(receipt: JsonObject, expectedPage: Long?): Boolean {
+    private fun validDispatch(receipt: JsonObject, expectedPage: Long?, live: Boolean = false): Boolean {
         val execution = receipt["execution"] as? JsonObject ?: return true
         if (execution["schema"] != JsonPrimitive("github.dispatch.v1")) return true
         if (execution["parent_result_successful"] == JsonPrimitive(false)) return false
         if ("pagination_progress" !in execution) return true
         val progress = execution["pagination_progress"] as? JsonObject ?: return false
         return progress.text("schema") == "github.pagination-progress.v1" &&
-            !inconsistent(progress) &&
+            !(if (live) broken(progress) else inconsistent(progress)) &&
             (expectedPage == null || progress.number("remote_page") == expectedPage)
     }
 
@@ -242,7 +246,7 @@ internal object GitHubPaginationConformance {
 
     fun required(task: String, recipe: JsonObject, observations: List<JsonObject>): Boolean {
         val args = recipe["arguments"] as? JsonObject ?: return true
-        if (GitHubChecklistScope.boundedConformance(task) && GitHubBoundedObservation.searchAdvanced(recipe, observations)) return false
+        if (GitHubChecklistScope.boundedConformance(task) && GitHubBoundedObservation.windowAdvanced(recipe, observations)) return false
         if (!GitHubChecklistScope.boundedConformance(task) || "view_cursor" in args || !collection(recipe.text("tool"), args)) return true
         return !advanced(replacementPullPage(recipe, observations) ?: recipe, observations)
     }

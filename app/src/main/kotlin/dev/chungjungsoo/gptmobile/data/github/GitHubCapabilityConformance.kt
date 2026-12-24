@@ -55,11 +55,10 @@ internal object GitHubCapabilityConformance {
                 row.text("blocker_code").isBlank() &&
                 row.array("successful_receipt_ids").lastOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.let(byId::get) }
                     ?.let { GitHubBoundedObservation.completed("$family:$action", it) } == true
-            val boundedSearch = family == "github_search" &&
-                GitHubChecklistScope.boundedConformance(task) &&
+            val boundedWindow = GitHubChecklistScope.boundedConformance(task) &&
                 pending.isNotEmpty() &&
-                pending.all { GitHubBoundedObservation.searchAdvanced(it, observations) }
-            val explicitlyIncomplete = !boundedCollection && !boundedGraph && !boundedObservation && !boundedSearch && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
+                pending.all { GitHubBoundedObservation.windowAdvanced(it, observations) }
+            val explicitlyIncomplete = !boundedCollection && !boundedGraph && !boundedObservation && !boundedWindow && (row.text("blocker_code") == "CONTINUATION_REQUIRED" || row.text("inventory_status") == "PARTIAL")
             // A bounded read sample may finish its operation proof while retaining
             // optional remote pages. Local fragments and explicitly partial work
             // remain required; sampling never certifies complete inventory coverage.

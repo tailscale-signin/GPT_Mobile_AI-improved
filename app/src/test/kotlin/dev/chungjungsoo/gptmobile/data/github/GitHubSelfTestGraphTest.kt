@@ -300,6 +300,30 @@ class GitHubSelfTestGraphTest {
         }
     }
 
+    /** The recorded map had 8,141 rows. No second page could ever finish such a list, so three checks stayed partial. */
+    @Test fun oneFollowingMapPageProvesTheOperationWithoutTheWholeList() {
+        val sample = """"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val options = """{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}"""
+        val context = json("""{"binding":"task","repository":"owner/repo","branch":"main","commit_sha":"$sha"}""")
+        val arguments = json("""{"action":"metrics","options":$options}""")
+        val pinned = JsonObject(json(options) + (arguments - "options") + mapOf("ref" to JsonPrimitive("main"), "commit_sha" to JsonPrimitive(sha)))
+        val cursor = "phone-v1:${"c".repeat(24)}:${PhoneRepositoryGraph.queryIdentity(pinned)}:2"
+        fun page(arguments: JsonObject, offset: Int, rows: Int, more: Boolean = true) = json(
+            """{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"${tool.name}","arguments":$arguments,"result":{"status":"INDEXED","has_more":$more,"next_cursor":"$cursor",
+            "nodes":[${(1..rows).joinToString { "{}" }}],"total_matches":8141,"result_offset":$offset,$sample,"graph":{"source":"phone","repository":"owner/repo","commit_sha":"$sha","branch":"main","processing_complete":true,"graph_truncated":false,$sample}}}"""
+        ).completedOn("phone")
+        val first = page(arguments, 0, 2)
+        val following = JsonObject(arguments + mapOf("map_source" to JsonPrimitive("phone"), "options" to JsonObject(json(options) + ("result_cursor" to JsonPrimitive(cursor)))))
+        fun proven(vararg history: JsonObject) = GitHubSelfTestGraph.completedSampleOperation("metrics", history.last(), context, history.toList())
+        assertFalse(proven(first))
+        assertTrue(proven(first, page(following, 2, 2)))
+        // A gap, a repeated page, an empty page and a page without its first one prove nothing.
+        assertFalse(proven(first, page(following, 3, 2)))
+        assertFalse(proven(first, page(following, 0, 2)))
+        assertFalse(proven(first, page(following, 2, 0)))
+        assertFalse(proven(page(following, 2, 2)))
+    }
+
     @Test fun automaticMapChoicePinsNativeSourceAndRejectsConflictingOrUnboundReceipts() {
         val gateway = indexed().completedOn("gateway")
         val reads = calls(gateway)
@@ -319,11 +343,15 @@ class GitHubSelfTestGraphTest {
         val observed = rows(request)
         for (action in listOf("diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "federated")) {
             val row = observed.getValue(JsonPrimitive("repository_graph:$action"))
-            assertEquals(JsonPrimitive(true), row["required"])
+            // Visible with its reason, never passed, and no failure of a phone that has no Gateway.
+            assertEquals(JsonPrimitive(false), row["required"])
+            assertEquals(JsonPrimitive(GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED), row["exclusion_reason"])
             assertEquals(JsonPrimitive("GATEWAY_REQUIRED"), row["repository_graph_observation"])
-            assertEquals(JsonPrimitive("GRAPH_INPUT_REQUIRED"), row["blocker_code"])
+            assertFalse(row["status"] in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")))
             assertNull(row["next_call"])
         }
+        val summary = GitHubInapplicableChecks.summary(observed.values.toList()).single { "Gateway" in it }
+        assertTrue(summary, summary.startsWith("**Not run (") && "diff" in summary && "was not run" in summary)
         val key = JsonPrimitive("github_context:organization_repositories")
         assertEquals(JsonPrimitive(false), observed.getValue(key)["required"])
         assertEquals(JsonPrimitive("OUT_OF_SCOPE"), observed.getValue(key)["status"])

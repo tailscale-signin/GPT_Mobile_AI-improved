@@ -47,11 +47,22 @@ class GitHubWholeReadRunTest {
         assertTrue(run.describe(), reads.any { it.name == GRAPH && it.arguments["action"] == JsonPrimitive("index") })
         // A sample reads at most two follow-on windows of a search that never ends.
         assertTrue(run.describe(), reads.count { it.name.startsWith("github_search") && "index_cursor" in it.arguments } in 1..2)
-        // Only the checks that need a Gateway remain, and each one says so.
-        val open = run.rows.filter { it["required"] == JsonPrimitive(true) && it["status"] !in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")) }
-        assertTrue(run.describe(), open.isNotEmpty() && open.all { it["repository_graph_observation"] == JsonPrimitive("GATEWAY_REQUIRED") })
-        assertEquals(run.describe(), emptyList<String>(), run.unverified.filterNot { it in open.map { row -> row.text("id") } })
-        assertTrue("$reasons ${run.describe()}", failure == null || failure.taskOutcome == "BLOCKED")
+        run.assertOnlyGatewayChecksRemain()
+        assertTrue("$reasons ${run.describe()}", failure == null)
+    }
+
+    /**
+     * The recorded phone run asked 63 times for the schema of the map preparation, once before every read.
+     * Its other tool schemas left no room for that schema beside the one that was reserved for the read.
+     */
+    @Test fun aNarrowContextPreparesTheMapWithoutAskingForItsSchemaAgain() = runBlocking {
+        for (context in listOf(6_000, 8_192, 16_384)) {
+            val run = run(contextTokens = context)
+            val lookups = run.calls.filter { it.name == ProgressiveToolCatalog.NAME }
+            assertTrue("context=$context ${run.describe()}", lookups.size <= 4)
+            assertEquals("context=$context ${run.describe()}", 1, run.calls.count { it.name == GRAPH && it.arguments["action"] == JsonPrimitive("index") })
+            run.assertOnlyGatewayChecksRemain()
+        }
     }
 
     @Test fun aRepositoryWithoutMilestonesOrCloudTasksReportsThemAsExcluded() = runBlocking {
@@ -69,8 +80,7 @@ class GitHubWholeReadRunTest {
         assertTrue(run.describe(), run.failures.none { it.message.contains("stopped making progress") })
         val index = run.calls.filter { it.name == GRAPH && it.arguments["action"] == JsonPrimitive("index") }
         assertEquals(run.describe(), 2, index.size)
-        val open = run.rows.filter { it["required"] == JsonPrimitive(true) && it["status"] !in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")) }
-        assertTrue(run.describe(), open.isNotEmpty() && open.all { it["repository_graph_observation"] == JsonPrimitive("GATEWAY_REQUIRED") })
+        run.assertOnlyGatewayChecksRemain()
     }
 
     private class Run(val calls: List<ProviderEvent.ToolCall>, val failures: List<ProviderEvent.Failed>, val rows: List<JsonObject>, val unverified: List<String>) {
@@ -78,9 +88,33 @@ class GitHubWholeReadRunTest {
             " | failures=" + failures.joinToString { "${it.errorCode} ${it.message.take(160)}" } +
             " | open=" + rows.filter { it["required"] == JsonPrimitive(true) && it["status"] !in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")) }.joinToString { "${it["id"]}:${it["blocker_code"]}" } +
             " | unverified=$unverified"
+
+        /** Every check that the phone can run passed. The others are listed with their reason and never as passed. */
+        fun assertOnlyGatewayChecksRemain() {
+            assertEquals(describe(), emptyList<String>(), rows.filter { it["required"] == JsonPrimitive(true) && it["status"] !in setOf(JsonPrimitive("PASSED"), JsonPrimitive("RECOVERED")) }.map { it.text("id") })
+            assertEquals(describe(), emptyList<String>(), unverified)
+            val gateway = rows.filter { it["repository_graph_observation"] == JsonPrimitive("GATEWAY_REQUIRED") }
+            assertTrue(describe(), gateway.size >= 8 && gateway.all { it.text("exclusion_reason") == GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED && it.text("status") == "NOT_REQUESTED" })
+        }
     }
 
-    private suspend fun run(interruptedIndexes: Int = 0): Run {
+    /**
+     * A real repository moves while it is read: lists grow between two pages, a commit has more files than one
+     * page, and a page is issued under one name of a tool and sent under the other.
+     */
+    @Test fun aLivingRepositoryNeedsOneFollowingPageOfEachList() = runBlocking {
+        val run = run(living = true)
+        assertEquals(run.describe(), emptyList<Any>(), run.failures)
+        run.assertOnlyGatewayChecksRemain()
+        val repeated = run.calls.filter { it.name != ProgressiveToolCatalog.NAME && it.name != GRAPH }
+            .groupBy { it.name.githubReadFacade() to it.arguments }.filterValues { it.size > 1 }
+        assertEquals(run.describe(), emptySet<Any>(), repeated.keys)
+        for ((family, action) in listOf("github_context" to "commit", "github_context" to "branch_dependencies", "github_ci" to "definitions", "github_context" to "checks", "github_issue" to "list")) {
+            assertEquals("$action ${run.describe()}", 2, run.calls.count { it.name.githubOperationFamily() == family && it.arguments.text("action") == action })
+        }
+    }
+
+    private suspend fun run(interruptedIndexes: Int = 0, contextTokens: Int = CONTEXT, living: Boolean = false): Run {
         var clock = 1_000_000L
         val calls = mutableListOf<ProviderEvent.ToolCall>()
         val map = phoneMap(interruptedIndexes)
@@ -88,14 +122,14 @@ class GitHubWholeReadRunTest {
             val definition = GitHubOperationTool.definition(family, family + CONNECTION)
             tool(definition) { id, arguments ->
                 clock += 1500
-                reply(definition.name, id, arguments)
+                reply(definition.name, id, arguments, living)
             }
         } + tool(map.definition) { id, arguments ->
             clock += 1500
             map.execute(id, arguments).copy(dispatched = true)
         }
         val definitions = native.map { it.definition }
-        val catalog = requireNotNull(ProgressiveToolCatalog.create(definitions, REQUEST, githubMode = true, contextCeilingTokens = CONTEXT))
+        val catalog = requireNotNull(ProgressiveToolCatalog.create(definitions, REQUEST, githubMode = true, contextCeilingTokens = contextTokens))
         catalog.bindExecutionContracts(definitions)
         val authorized = definitions + catalog.definition
         val book = GitHubEvidenceBook(
@@ -118,7 +152,7 @@ class GitHubWholeReadRunTest {
             currentRequest = REQUEST, remainingToolCalls = { LIMIT - calls.size }, executionCallLimit = LIMIT
         )
         val events = AgentRunner(
-            AgentRunLimits(githubTask = true, githubMode = true, githubTaskRequest = REQUEST, maxToolCalls = LIMIT, maxObservedToolCalls = 512, contextTokens = CONTEXT, maxReplayTokens = 8000, maxReplayResultTokens = 2048),
+            AgentRunLimits(githubTask = true, githubMode = true, githubTaskRequest = REQUEST, maxToolCalls = LIMIT, maxObservedToolCalls = 512, contextTokens = contextTokens, maxReplayTokens = 8000, maxReplayResultTokens = 2048),
             healthCatalog = catalog,
             onToolResult = book::observe,
             gitHubAdmissionContracts = definitions,
@@ -145,12 +179,12 @@ class GitHubWholeReadRunTest {
         override suspend fun execute(callId: String, arguments: JsonObject) = run(callId, arguments)
     }
 
-    private fun reply(tool: String, callId: String, arguments: JsonObject): AgentToolResult {
+    private fun reply(tool: String, callId: String, arguments: JsonObject, living: Boolean): AgentToolResult {
         val family = tool.substringBefore("__").removeSuffix("_inspect")
         val action = arguments.text("action")
         val local = family == "github_search" || family == "github_repository" || family == "github_context" && action in setOf("index", "efficiency", "capabilities", "recovery")
         val page = (arguments["page"] as? JsonPrimitive)?.intOrNull ?: 1
-        val data = data(family, action, arguments, page)
+        val data = if (living) livingData(family, action, arguments, page) else data(family, action, arguments, page)
         val progress = data["pagination_progress"]
         val resources = JsonObject(arguments.filterKeys { it !in setOf("action", "verify_live") } + mapOf("owner" to JsonPrimitive(OWNER), "repo" to JsonPrimitive(REPO)))
         val execution = JsonObject(
@@ -164,7 +198,7 @@ class GitHubWholeReadRunTest {
             put("operation", family)
             put("local_page_complete", true)
             put("data", data)
-            next(tool, action, arguments, data, page)?.let { put("continuation_call", it) }
+            next(if (living) family + CONNECTION else tool, action, arguments, data, page)?.let { put("continuation_call", it) }
         }
         return AgentToolResult(callId, ToolResultContent.Json(body), false, dispatched = !local, executionReceipt = execution)
     }
@@ -172,10 +206,28 @@ class GitHubWholeReadRunTest {
     /** GitHub always offers another page here, so only the sampling rules can end the run. */
     private fun next(tool: String, action: String, arguments: JsonObject, data: JsonObject, page: Int): JsonObject? {
         if (data["has_more"] != JsonPrimitive(true)) return null
-        val cursor = if (action == "search") mapOf("search_id" to data.getValue("search_id"), "index_cursor" to data.getValue("interval_end")) else mapOf("page" to JsonPrimitive(page + 1))
+        val cursor = when (action) {
+            "search" -> mapOf("search_id" to data.getValue("search_id"), "index_cursor" to data.getValue("interval_end"))
+            "definitions" -> mapOf("index_cursor" to JsonPrimitive(((arguments["index_cursor"] as? JsonPrimitive)?.intOrNull ?: 0) + 4))
+            else -> mapOf("page" to JsonPrimitive(page + 1))
+        }
         return buildJsonObject {
             put("tool", tool)
             put("arguments", JsonObject(arguments + cursor))
+        }
+    }
+
+    private fun livingData(family: String, action: String, arguments: JsonObject, page: Int): JsonObject {
+        val start = (arguments["index_cursor"] as? JsonPrimitive)?.intOrNull ?: 0
+        return when ("$family:$action") {
+            "github_context:commit" -> json("""{"sha":"$HEAD","commit_sha":"$HEAD","page":$page,"per_page":30,"files":[{"filename":"file-$page.kt","status":"modified"}],"has_more":true}""")
+            "github_context:branch_dependencies" -> json("""{"branch":{"name":"main"},"page":$page,"workflow_runs":{"total_count":2500,"workflow_runs":[{"id":${page + 700}}]},"has_more":true}""")
+            "github_ci:definitions" -> json("""{"commit_sha":"$HEAD","total_count":34,"page_complete":true,"has_more":true,"workflows":[${(start until start + 4).joinToString { """{"path":".github/workflows/$it.yml"}""" }}]}""")
+            else -> {
+                val data = data(family, action, arguments, page)
+                val progress = data["pagination_progress"] as? JsonObject
+                if (page == 1 || progress == null) data else JsonObject(data + ("pagination_progress" to JsonObject(progress + ("upstream_changed_during_traversal" to JsonPrimitive(true)))))
+            }
         }
     }
 

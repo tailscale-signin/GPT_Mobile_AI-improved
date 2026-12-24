@@ -106,7 +106,8 @@ internal object GitHubTestChecklist {
     internal fun sameCall(receipt: JsonObject, recipe: JsonObject, issuer: JsonObject? = null): Boolean {
         if (issuer != null && (issuer["binding"] != receipt["binding"] || issuer["repository"] != receipt["repository"])) return false
         val arguments = recipe["arguments"] as? JsonObject ?: return false
-        if (receipt.text("tool") != recipe.text("tool")) return false
+        // The runner may send a read through the other facade of the same connection. It is still this page.
+        if (!receipt.text("tool").githubReadFacadeMatches(recipe.text("tool"))) return false
         val actual = receipt["arguments"] as? JsonObject ?: return false
         if (recipe.text("tool").githubOperationFamily() == "github_context" &&
             arguments["action"] == JsonPrimitive("changes") &&
@@ -650,6 +651,8 @@ internal object GitHubTestChecklist {
                         prior.text("action") == "definitions" && "index_cursor" in prior && prior["commit_sha"] == args["commit_sha"]
                     } == true
             }
+            // A tool test needs one following page. More pages of the same list prove nothing new.
+            if (bounded && GitHubBoundedObservation.windowAdvanced(page, observations)) continue
             // Source definitions are a small, independently bounded inventory. A
             // sampled run-history page must not strand an issued definition page.
             if (definitionPage && (exhaustive || definitionPagesRead < 31)) {
@@ -718,7 +721,7 @@ internal object GitHubTestChecklist {
         // Fit the action that the round scheduler selects when every contract is available.
         // Ranking this preview separately lets pagination and breadth replace each other's
         // schema on every round, so neither operation ever dispatches.
-        val read = schedule(
+        val plan = schedule(
             task,
             eligible,
             eligible,
@@ -726,9 +729,11 @@ internal object GitHubTestChecklist {
             remaining,
             verificationReserve = reserve,
             nowMillis = nowMillis
-            // A step that needs its own schema or approval keeps its place in the round
-            // plan. It must not leave every other read to a separate lookup.
-        ).read ?: return null
+        )
+        // The map sample opens nine more checks, and only its own schema lets it run. Pinning the next
+        // read instead drops that schema again, and the plan then asks for it before every other read.
+        // Any other step that needs a schema or approval keeps its place without hiding the reads.
+        val read = plan.next?.takeIf(GitHubChecklistSchedule::mapSample) ?: plan.read ?: return null
         // A contract with one operation has no action selector.
         val action = read.arguments.text("action")
         val tool = eligible.singleOrNull { it.name == read.name } ?: return null
@@ -1200,6 +1205,7 @@ internal object GitHubTestChecklist {
                     // A check that the request names stays required, even when it cannot run here.
                     ?: if (GitHubChecklistScope.readOnly(task) && readOnly(capability) && observed.isEmpty() && GitHubRepresentativeScope.operations(task) == null) {
                         GitHubInapplicableChecks.exclusion(capability.tool, capability.action, allTrusted)
+                            ?: GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED.takeIf { gatewayRequired }
                     } else {
                         null
                     }
@@ -1359,7 +1365,7 @@ internal object GitHubTestChecklist {
                     if (ciFixtureBlocker != null) put("fixture_workflow_prerequisite", requireNotNull(fixtureWorkflow))
                     repositoryPrerequisites?.requiredInputs?.takeIf { it.isNotEmpty() }?.let { put("required_inputs", JsonArray(it.map(::JsonPrimitive))) }
                     if (graphPrerequisites.isNotEmpty() && status !in setOf("PASSED", "RECOVERED") && readyCall == null) put("required_inputs", JsonArray(graphPrerequisites.map(::JsonPrimitive)))
-                    if (capability.tool == "repository_graph" && blockerCode?.name in GitHubSelfTestPrerequisites.graphInputBlockerCodes) {
+                    if (gatewayRequired || capability.tool == "repository_graph" && blockerCode?.name in GitHubSelfTestPrerequisites.graphInputBlockerCodes) {
                         put("repository_graph_observation", mapObservation)
                     }
                     put("evidence_origins", JsonArray(successes.ifEmpty { eligible }.map { GitHubEvidenceOrigin.of(it) }.distinct().map(::JsonPrimitive)))

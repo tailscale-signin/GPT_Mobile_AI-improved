@@ -218,7 +218,7 @@ internal fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: (
                             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                             IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.chat_sources_close)) }
                         }
-                        Text(pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.chat_sources_summary, pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size), sources.openedCount), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item { FilterChip(selected = group == null, onClick = { group = null }, label = { Text("All") }) }
                             items(groups, key = { it.id }) { brand ->
@@ -292,6 +292,7 @@ private fun SourceLinkRow(source: ChatSource) {
         Column(Modifier.weight(1f)) {
             Text(source.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(source.compactLink, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(if (source.opened) R.string.chat_source_opened else R.string.chat_source_preview), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (source.engines.isNotEmpty()) Text("Found by ${source.engines.joinToString()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)

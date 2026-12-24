@@ -825,6 +825,9 @@
     <string name="chat_sources_open">View all sources · %1$s</string>
     <string name="chat_sources_close">Close sources</string>
     <string name="chat_sources_none">No source links were returned by these engines.</string>
+    <string name="chat_sources_summary">%1$s · %2$d opened</string>
+    <string name="chat_source_opened">Page opened</string>
+    <string name="chat_source_preview">Search preview or link</string>
     <string name="chat_sources_link_error">Unable to open this source.</string>
     <plurals name="chat_source_count">
         <item quantity="one">%d source</item>

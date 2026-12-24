@@ -130,6 +130,42 @@ class MultiEngineSearchToolTest {
         assertEquals(2, policy.usedSearches)
     }
 
+    @Test fun instantReachesAWorkingFourthEngineAfterThreeFailures() = runBlocking {
+        val started = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val broken = (1..3).map { index ->
+            readEngine("fourth-broken-$index") { id ->
+                started += "broken-$index"
+                val code = if (index == 2) "AUTH_REQUIRED" else "UNAVAILABLE"
+                AgentToolResult(id, ToolResultContent.Text("Service unavailable"), true, errorCode = code, dispatched = true)
+            }
+        }
+        val working = readEngine("fourth-working") { id ->
+            started += "working"
+            AgentToolResult(id, ToolResultContent.Text(orionReport), false)
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) { MultiEngineSearchTool(broken + working).execute("fourth", buildJsonObject { put("query", "Is Orion Example dead?") }) }
+        assertTrue("working" in started)
+        assertFalse(result.isError)
+        assertEquals(4, policy.usedSearches)
+    }
+
+    @Test fun everyWorkingEngineContributesFromHighUp() = runBlocking {
+        for (level in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.PRO)) {
+            val asked = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+            val engines = (1..3).map { index ->
+                readEngine("context-$level-$index") { id ->
+                    asked += index
+                    AgentToolResult(id, ToolResultContent.Text(orionReport.replace("/orion", "/orion-$index")), false)
+                }
+            }
+            withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                MultiEngineSearchTool(engines).execute("context-$level", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertEquals(level.title, if (level == IntelligenceEffort.FAST) 1 else 3, asked.distinct().size)
+        }
+    }
+
     @Test fun onlyInstantReadsOverlapABackup() = runBlocking {
         for (level in listOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
             val running = java.util.concurrent.atomic.AtomicInteger()
@@ -222,11 +258,11 @@ class MultiEngineSearchToolTest {
     @Test fun matchedFiveLevelFactualLookupReturnsWithoutWaitingForAnUnneededProvider() = runBlocking {
         for (level in IntelligenceEffort.entries) {
             var slowCalls = 0
-            val fast = engine("matched-fast-$level") { id, _ ->
+            val fast = readEngine("matched-fast-$level") { id ->
                 kotlinx.coroutines.delay(25)
                 AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: The family confirmed that Orion Example has died."), false)
             }
-            val slow = engine("matched-slow-$level") { _, _ ->
+            val slow = readEngine("matched-slow-$level") {
                 slowCalls++
                 awaitCancellation()
             }
@@ -236,8 +272,11 @@ class MultiEngineSearchToolTest {
                 withContext(policy) { tool.execute("matched-$level", buildJsonObject { put("query", "Is Orion Example dead?") }) }
             }
             assertFalse(level.title, result.isError)
-            assertEquals(level.title, 0, slowCalls)
-            assertEquals(level.title, 1, policy.usedSearches)
+            // Instant and Fast stop at the first good source. Higher levels also ask the second
+            // engine for background, but a hanging engine cannot hold the answer for its full timeout.
+            val extra = if (level > IntelligenceEffort.FAST) 1 else 0
+            assertEquals(level.title, extra, slowCalls)
+            assertEquals(level.title, 1 + extra, policy.usedSearches)
             assertEquals(level.title, 0, policy.usedPages)
         }
     }

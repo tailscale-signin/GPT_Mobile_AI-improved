@@ -34,6 +34,10 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -619,9 +623,11 @@ class ReadUrlTool(
         }
     }
 
-    private fun resolveSafe(host: String): List<InetAddress> {
+    private suspend fun resolveSafe(host: String): List<InetAddress> {
         val addresses = try {
-            dns.lookup(host)
+            // The platform resolver blocks its thread and ignores cancellation. Wait for it
+            // from here, so a slow lookup cannot hold a page past its own time limit.
+            lookups.async { runCatching { dns.lookup(host) } }.await().getOrThrow()
         } catch (exception: UnknownHostException) {
             throw UnknownHostException("DNS lookup failed")
         }
@@ -807,6 +813,9 @@ class ReadUrlTool(
         private val requestLocks = Array(32) { Mutex() }
         private data class MissingSource(val until: Long, val status: Int)
         private val missingUntil = ConcurrentHashMap<String, MissingSource>()
+
+        // Abandoned lookups finish here. The bound keeps an unreachable resolver from using every I/O thread.
+        private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(8))
         const val MAX_BODY_BYTES = 1024 * 1024 // 1 MB bounded buffer to prevent OOM
         const val MAX_OUTPUT_BYTES = 64 * 1024 // 64 KB output limit aligned with tests
         const val ERROR_BYTES = 2000

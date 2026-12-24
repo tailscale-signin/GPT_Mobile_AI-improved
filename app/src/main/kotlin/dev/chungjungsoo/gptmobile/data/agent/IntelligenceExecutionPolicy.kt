@@ -43,10 +43,14 @@ internal object IntelligenceHelperPrompt {
         }.toString()
     }
 
-    fun requiresJson(role: String): Boolean = role in setOf(IntelligenceWorkflowSession.PLAN_ROLE, IntelligenceWorkflowSession.REVIEW_ROLE)
+    /** A correction is JSON only when the caller supplies a schema for it; a rewrite is ordinary text. */
+    fun requiresJson(role: String, schemaSupplied: Boolean = false): Boolean =
+        role in setOf(IntelligenceWorkflowSession.PLAN_ROLE, IntelligenceWorkflowSession.REVIEW_ROLE) ||
+            role == IntelligenceWorkflowSession.REPAIR_ROLE &&
+            schemaSupplied
 
     /** The same stage key gives the same schema after a format retry or restore. */
-    fun schema(role: String, key: String): String? {
+    fun schema(role: String, key: String, targetedRepair: Boolean = false): String? {
         val properties = when (role) {
             IntelligenceWorkflowSession.PLAN_ROLE -> {
                 require(key in setOf("plan", "plan:format"))
@@ -85,6 +89,27 @@ internal object IntelligenceHelperPrompt {
                     )
                 }
             }
+            IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                if (!targetedRepair) return null
+                buildJsonObject {
+                    put("candidateDigest", string(key.split(':')[1]))
+                    put(
+                        "replacements",
+                        buildJsonObject {
+                            put("type", "array")
+                            put(
+                                "items",
+                                closedObject(
+                                    buildJsonObject {
+                                        put("before", string())
+                                        put("after", string())
+                                    }
+                                )
+                            )
+                        }
+                    )
+                }
+            }
             else -> return null
         }
         return buildJsonObject {
@@ -92,7 +117,14 @@ internal object IntelligenceHelperPrompt {
             put(
                 "json_schema",
                 buildJsonObject {
-                    put("name", if (role == IntelligenceWorkflowSession.PLAN_ROLE) "intelligence_plan" else "intelligence_review")
+                    put(
+                        "name",
+                        when (role) {
+                            IntelligenceWorkflowSession.PLAN_ROLE -> "intelligence_plan"
+                            IntelligenceWorkflowSession.REPAIR_ROLE -> "intelligence_correction"
+                            else -> "intelligence_review"
+                        }
+                    )
                     put("strict", true)
                     put("schema", closedObject(properties))
                 }
@@ -171,7 +203,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         require(reviewPasses + (if (planningEnabled) 1 else 0) <= maxAdvisoryCalls)
         require(owner == IntelligenceExecutionOwner.ORDINARY || !planningEnabled && reviewPasses == 0)
         require(acceptedAtMillis >= 0 && optionalDeadlineMillis >= acceptedAtMillis)
-        require(limitReasons.size <= 12 && limitReasons.all { it.matches(Regex("[A-Z_]{1,80}")) })
+        require(limitReasons.size <= 16 && limitReasons.all { it.matches(Regex("[A-Z_]{1,80}")) })
     }
 
     fun outputFor(role: String): Int = when (role) {
@@ -363,8 +395,8 @@ internal class IntelligenceExecutionPolicy private constructor(
         }
 
         fun shouldBufferAnswer(task: String, effort: IntelligenceEffort?, owner: IntelligenceExecutionOwner, outputTokens: Int, maxAdvisoryCalls: Int, parallelUltra: Boolean = false): Boolean {
-            if (parallelUltra && effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY) return false
             val kind = classifyForEffort(task, effort)
+            if (parallelUltra && kind != IntelligenceTaskKind.RESEARCH) return false
             return effort != null && owner == IntelligenceExecutionOwner.ORDINARY && complex(task, kind) && outputTokens >= 256 && maxAdvisoryCalls > 0 && desiredReviews(effort, kind) > 0
         }
 
@@ -390,14 +422,20 @@ internal class IntelligenceExecutionPolicy private constructor(
             val complex = complex(task, taskKind)
             require(!parallelUltra || effort == IntelligenceEffort.ULTRA && owner == IntelligenceExecutionOwner.ORDINARY)
             if (parallelUltra) reasons += "ULTRA_PARALLEL"
-            val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256 && !parallelUltra
+            // Ultra adds advisors to PRO. Its research keeps PRO's source check and recovery search;
+            // other Ultra work still streams straight from the primary model.
+            val eligible = owner == IntelligenceExecutionOwner.ORDINARY &&
+                complex &&
+                outputTokens >= 256 &&
+                (!parallelUltra || taskKind == IntelligenceTaskKind.RESEARCH)
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
             val deepEffort = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
             val balancedResearch = effort == IntelligenceEffort.BALANCED && taskKind == IntelligenceTaskKind.RESEARCH
             val balancedReasoning = effort == IntelligenceEffort.BALANCED &&
                 taskKind == IntelligenceTaskKind.REASONING &&
                 callLimit >= 3
-            val planningRequested = eligible && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
+            // Ultra's advisors prepare the work at the same time, so it needs no separate plan.
+            val planningRequested = eligible && !parallelUltra && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
             val atomicLookup = atomicVitalStatusLookup(lookupQuery(task), taskKind)
             val demand = AdaptiveIntelligenceController.classify(task)
             // PRO research already builds a bounded discovery plan from the task.
@@ -449,7 +487,8 @@ internal class IntelligenceExecutionPolicy private constructor(
                 reasons += if (effort.isProOrUltra) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
                 if (effort.isProOrUltra) reasons += "TARGETED_RESEARCH_REPAIR"
             }
-            if (reviews > 0 && effort.isProOrUltra && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
+            // New policies no longer add ATOMIC_REVIEW_COMPACT. Its 8,000-character packet dropped sources the
+            // answer cited, so the reviewer reported correct claims as unsupported. Saved policies keep it.
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
             if (eligible && effort.isProOrUltra && reviews > 0) {
                 if (taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_PROGRESSIVE_ANSWER"
@@ -458,7 +497,8 @@ internal class IntelligenceExecutionPolicy private constructor(
             val optionalMillis = if (atomicLookup && owner == IntelligenceExecutionOwner.ORDINARY) {
                 // Only optional helper stages use this deadline. The primary
                 // answer and mandatory evidence checks keep their own budgets.
-                AdaptiveIntelligenceController.simpleAllocation(effort.name).targetMillis.toLong()
+                // PRO and Ultra may search again, rewrite and recheck inside this window.
+                maxOf(AdaptiveIntelligenceController.simpleAllocation(effort.name).targetMillis.toLong(), if (effort.isProOrUltra) 75_000L else 0L)
             } else if (boundedFact) {
                 reasons += "BOUNDED_FACT_REVIEW"
                 AdaptiveIntelligenceController.allocate(demand, effort.name).targetMillis.toLong()

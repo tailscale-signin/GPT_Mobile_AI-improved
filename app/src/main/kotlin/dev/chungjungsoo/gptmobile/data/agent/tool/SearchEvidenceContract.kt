@@ -38,7 +38,8 @@ internal data class SearchEvidenceContract(
             val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
             val target = when {
                 effort == IntelligenceEffort.INSTANT -> if (sufficient && !explicit && !conflict && !elevated) 0 else 1
-                discover && !broad -> if (deep) 2 else 1
+                // A High answer about an event reads a second page for its background.
+                discover && !broad -> if (deep || focused) 2 else 1
                 elevated && !deep -> 1
                 effort == IntelligenceEffort.FAST && dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(task) -> 1
                 corroboratedLookup -> 0
@@ -54,7 +55,11 @@ internal data class SearchEvidenceContract(
                 effort,
                 minOf(policy?.pages ?: 2, usefulLimit),
                 policy?.sources ?: 5,
-                if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) && !explicit && !conflict) {
+                if (dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) &&
+                    !explicit &&
+                    !conflict &&
+                    !AuthoritativeSearchEvidence.contextual(effort, task)
+                ) {
                     2400
                 } else {
                     when (effort) {
@@ -142,10 +147,14 @@ internal data class SearchEvidenceContract(
 
     val requestedSources = requestedCount(task, sourceCount)
     val requestedPublishers = requestedCount(task, independentCount)
+
+    // A focused question keeps the shortest route only at Instant and Fast, or when the
+    // request itself asks for brevity. Higher levels were chosen for more context.
     val focusedFact = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.briefLookup(task) &&
         !AuthoritativeSearchEvidence.verificationRequested(task) &&
         requestedSources == 0 &&
-        requestedPublishers == 0
+        requestedPublishers == 0 &&
+        !AuthoritativeSearchEvidence.contextual(effort, task)
     val discoveryDirections: List<String> = if (focusedFact) {
         emptyList()
     } else {

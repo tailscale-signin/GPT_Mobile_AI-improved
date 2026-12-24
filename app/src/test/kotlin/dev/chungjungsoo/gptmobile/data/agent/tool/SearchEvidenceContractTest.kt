@@ -21,7 +21,7 @@ class SearchEvidenceContractTest {
         assertFalse(AuthoritativeSearchEvidence.reusable(query, listOf(first, source("https://second.example/two", "A short title"))))
     }
 
-    @Test fun focusedLookupKeepsReviewAndCorroborationWithoutBackgroundDiscovery() {
+    @Test fun focusedLookupAddsBackgroundOnlyFromHighUpAndKeepsReviewAndCorroboration() {
         fun headline(url: String, title: String, snippet: String) = buildJsonObject {
             put("url", JsonPrimitive(url))
             put("title", JsonPrimitive(title))
@@ -35,14 +35,15 @@ class SearchEvidenceContractTest {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
             val requireCorroboration = effort.isProOrUltra
             val expectedPages = when (effort) {
-                IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> 1
-                IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 2
+                IntelligenceEffort.FAST -> 1
+                IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> 2
                 else -> 0
             }
             assertEquals(expectedPages, resolved.minimumPageReads)
             assertEquals(effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA), resolved.automaticReview)
             assertEquals(requireCorroboration, resolved.requiresCorroboration)
-            assertTrue(resolved.discoveryDirections.isEmpty())
+            assertEquals(effort > IntelligenceEffort.FAST, resolved.discoveryDirections.isNotEmpty())
+            assertEquals(effort <= IntelligenceEffort.FAST, resolved.focusedFact)
         }
         assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
     }

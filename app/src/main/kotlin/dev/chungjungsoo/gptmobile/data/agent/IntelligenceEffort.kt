@@ -30,8 +30,10 @@ enum class IntelligenceEffort(
 
     internal val budget: EffortBudget
         get() = when (this) {
-            INSTANT -> EffortBudget(3, 8, 2, 4_096, 1_024, 3_000L, 1, 0, acquisitionMillis = 3_000L)
-            FAST -> EffortBudget(3, 12, 4, 8_192, 2_048, 6_000L, 2, 1, acquisitionMillis = 6_000L)
+            // Attempts stop at the first useful result. The allowance only matters when engines
+            // fail, and three failures must not hide a fourth engine that works.
+            INSTANT -> EffortBudget(4, 8, 2, 4_096, 1_024, 3_000L, 1, 0, acquisitionMillis = 3_000L)
+            FAST -> EffortBudget(4, 12, 4, 8_192, 2_048, 6_000L, 2, 1, acquisitionMillis = 6_000L)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2, acquisitionMillis = 30_000L)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3, acquisitionMillis = 60_000L)
             PRO, ULTRA -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4, acquisitionMillis = 120_000L)

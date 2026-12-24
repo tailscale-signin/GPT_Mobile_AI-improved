@@ -64,6 +64,34 @@ class UltraConcurrentSessionTest {
         assertEquals(2, primaryCalls)
     }
 
+    @Test fun advisorNotesReachTheFollowUpSearchBeforeTheWriterStarts() = runTest {
+        val order = mutableListOf<String>()
+        val wrapped = UltraConcurrentSession(
+            session { error("The advisors should supply a brief") },
+            "question",
+            { role, _ ->
+                session {
+                    emit(ProviderEvent.TextDelta("MISSING: ${role.name}"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            {
+                order += "writer"
+                session {
+                    emit(ProviderEvent.TextDelta("answer"))
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            followUp = { notes ->
+                assertEquals(2, notes.size)
+                order += "search"
+            }
+        )
+        wrapped.streamRound(emptyList(), emptyList()).collect {}
+        wrapped.streamRound(emptyList(), emptyList()).collect {}
+        assertEquals(listOf("search", "writer"), order)
+    }
+
     @Test fun slowAdvisorsDoNotPreventPrimaryAndCompletedSiblingIsRetained() = runTest {
         var brief = ""
         val wrapped = UltraConcurrentSession(
@@ -136,7 +164,7 @@ class UltraConcurrentSessionTest {
         assertEquals(4_096, UltraAdvisoryTeam.outputTokens(2_001))
     }
 
-    @Test fun parallelPolicyDoesNotScheduleSequentialPlanningOrReviews() {
+    @Test fun parallelPolicyChecksResearchWithoutSequentialPlanning() {
         val policy = IntelligenceExecutionPolicy.accept(
             "Compare the research sources and explain the tradeoffs",
             IntelligenceEffort.ULTRA,
@@ -149,18 +177,19 @@ class UltraConcurrentSessionTest {
             parallelUltra = true
         )
         assertFalse(policy.planningEnabled)
-        assertEquals(0, policy.reviewPasses)
+        assertTrue(policy.reviewPasses > 0)
         assertTrue("ULTRA_PARALLEL" in IntelligenceExecutionPolicy.restore(policy.receipt()).limitReasons)
-        assertFalse(
-            IntelligenceExecutionPolicy.shouldBufferAnswer(
-                "Compare the research sources",
-                IntelligenceEffort.ULTRA,
-                IntelligenceExecutionOwner.ORDINARY,
-                4096,
-                4,
-                parallelUltra = true
-            )
+        fun buffered(task: String) = IntelligenceExecutionPolicy.shouldBufferAnswer(
+            task,
+            IntelligenceEffort.ULTRA,
+            IntelligenceExecutionOwner.ORDINARY,
+            4096,
+            4,
+            parallelUltra = true
         )
+        // A checked research answer is shown once, after its check. Everything else still streams.
+        assertTrue(buffered("Compare the research sources and explain the tradeoffs"))
+        assertFalse(buffered("Implement bounded retry handling"))
     }
 
     @Test fun provenReadCanSettleGenericLabelWhileMutationDebtRemains() {

@@ -1,5 +1,20 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Higher levels find more sources and context
+
+- From High up, a short question about a person or an event also gets background: what happened, when and what came before or after. Instant and Fast keep the short answer, and "answer in one sentence" still works at every level.
+- High, Extra High, Pro and Ultra ask every working search engine and look for missing topics, even when Instant already saved a few results for the same question.
+- An extra search in Pro adds to the sources already found. The answer is then rewritten with the new sources before its last check. Earlier, the new sources could be lost.
+- Ultra's helper models can point at a missing topic from a fixed list, and the app searches for it before the answer is written. Research questions in Ultra now get a check like in Pro.
+- Links in an answer are compared with the sources that were found. A miscopied address is corrected. An address that was never seen is removed and its text stays.
+- Source lists show which pages were opened and which are only search previews, so the answer no longer spends its space on that.
+- When a page cannot be reached, Jina Reader gets one attempt from High up, only if you turned it on for that chat. Pages that refuse access are never opened this way.
+- Share buttons, archive photo captions and similar clutter no longer fill the page excerpts.
+- Instant can reach a fourth search engine when the first three fail.
+- A model that only has thinking on or off now says so in the status line. Its levels differ by searches, pages and checks.
+
+High and above take longer because they search and read more. This was checked with host tests, not on a phone or with live providers.
+
 ## December 24 · Summaries while a task runs
 
 - An answer that takes several steps now starts with a short text that names your request and what happens first.

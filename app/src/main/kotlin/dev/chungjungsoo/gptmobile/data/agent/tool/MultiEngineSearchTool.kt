@@ -277,7 +277,13 @@ class MultiEngineSearchTool(
         if (!(includes + excludes).all(::isSearchDomain) || (recencyDays != null && runCatching { braveSearchFreshness(recencyDays, clock) }.isFailure)) {
             return@supervisorScope invalid("Use valid host names and a recency within the supported calendar range.")
         }
-        val focused = temperature || effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(query)
+        // One sufficient engine settles a quick lookup. From High up, a question about a
+        // person or event also needs background, so every working engine contributes.
+        val focused = temperature ||
+            effort?.sequential == true ||
+            effort != null &&
+            AuthoritativeSearchEvidence.focusedLookup(query) &&
+            !AuthoritativeSearchEvidence.contextual(effort.effort, query)
         val order = if (effort == null) {
             selected.indices.toList()
         } else {
@@ -655,7 +661,9 @@ class MultiEngineSearchTool(
                     fun settles(response: Response) = terminal(response) || accepted(response).isNotEmpty()
                     val firstStarted = nanoTime()
                     val first = async { queuedAttempt(index, ready, false) }
-                    val prompt = withTimeoutOrNull(SearchAttemptWindow.backupDelayMillis(recentPerformance(index)?.latencyMillis)) { first.await() }
+                    // After a failure there is no time left to try engines one by one, so the next two start together.
+                    val headStart = if (handled.isNotEmpty() && evidence.isEmpty()) 0L else SearchAttemptWindow.backupDelayMillis(recentPerformance(index)?.latencyMillis)
+                    val prompt = withTimeoutOrNull(headStart) { first.await() }
                     val backup = if (prompt != null || effort == null || effort.dispatches - effort.usedSearches < 1) {
                         null
                     } else {
@@ -711,8 +719,8 @@ class MultiEngineSearchTool(
             }
             return responses
         }
-        suspend fun selectedAttempts(): List<Response> =
-            order.map { index ->
+        suspend fun selectedAttempts(): List<Response> {
+            val attempts = order.associateWith { index ->
                 async {
                     val saved = previousEngines[index]
                     if (saved != null) {
@@ -734,10 +742,34 @@ class MultiEngineSearchTool(
                         prepared[index]?.let { ready -> queuedAttempt(index, ready, false) } ?: skipped(index)
                     }
                 }
-            }.awaitAll().let { ordered ->
-                val byIndex = order.zip(ordered).toMap()
-                selected.indices.map { byIndex.getValue(it) }
             }
+            if (effort != null && AuthoritativeSearchEvidence.focusedLookup(query)) {
+                // One source already answers this question. The other engines add background, so an
+                // engine that hangs gets a short extra wait instead of its complete timeout.
+                val running = LinkedHashMap(attempts)
+                val found = mutableListOf<JsonObject>()
+                while (running.isNotEmpty() && !AuthoritativeSearchEvidence.sufficient(query, found)) {
+                    val (index, response) = select<Pair<Int, Response>> {
+                        running.forEach { (id, attempt) -> attempt.onAwait { id to it } }
+                    }
+                    running.remove(index)
+                    if (!response.result.isError) found += resultSources(response.result)
+                }
+                withTimeoutOrNull(if (effort.effort.isProOrUltra) 4_000L else 2_500L) { running.values.awaitAll() }
+                for ((index, attempt) in running) {
+                    if (!attempt.isCompleted && selected[index].operationEffect == ToolOperationEffect.READ_ONLY) attempt.cancelAndJoin()
+                }
+            }
+            return selected.indices.map { index ->
+                val attempt = attempts.getValue(index)
+                // The request may already be billed, so keep it counted as sent.
+                if (attempt.isCancelled) {
+                    failure(attemptId(index, false), "superseded", "Other providers answered first; this search was stopped.", dispatched = true, effect = ToolOperationEffect.READ_ONLY, code = "SUPERSEDED")
+                } else {
+                    attempt.await()
+                }
+            }
+        }
         val initial = (if (focused) focusedAttempts() else selectedAttempts()).toMutableList()
         val allAttempts = initial.filterNot { it.outcome == "policy_skipped" }.toMutableList()
 

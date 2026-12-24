@@ -18,6 +18,12 @@ class AppAssistedSearchAcquisitionTest {
         }
     }
 
+    @Test fun cachedInstantEvidenceStillLeadsToAContextSearchFromHighUp() = runBlocking { cases().cachedInstantEvidenceStillLeadsToAContextSearchFromHighUp() }
+
+    @Test fun recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() = runBlocking { cases().recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() }
+
+    @Test fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() = runBlocking { cases().secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() }
+
     @Test fun proPacketSharesCapacityAndPreservesDisputedFigures() = cases().proPacketSharesCapacityAndPreservesDisputedFigures()
 
     @Test fun instantPreviewsReachProAfterRestartWithoutGrantPromotion() = runBlocking { cases().instantPreviewsReachProAfterRestartWithoutGrantPromotion() }

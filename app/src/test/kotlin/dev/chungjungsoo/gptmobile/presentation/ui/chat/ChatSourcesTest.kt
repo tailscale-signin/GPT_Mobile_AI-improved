@@ -220,6 +220,17 @@ class ChatSourcesTest {
         assertEquals(urls, collectChatSources(urls.joinToString(" "), emptyList()).sources.map { it.url })
     }
 
+    @Test
+    fun `opened pages are told apart from search previews`() {
+        val search = event("""{"results":[{"url":"https://example.org/a","title":"A"},{"url":"https://example.org/b","title":"B"}]}""")
+        val read = event("The page text.", id = "read", tool = "read_url", arguments = """{"url":"https://example.org/a"}""")
+
+        val result = collectChatSources("[B](https://example.org/b)", listOf(search, read))
+
+        assertEquals(listOf(true, false), result.sources.map { it.opened })
+        assertEquals(1, result.openedCount)
+    }
+
     private fun event(result: String, id: String = "event", tool: String = "web_search", arguments: String = "{}") = ToolEvent(
         eventId = id, runId = "run", sequence = 0, callId = "call-$id",
         connectionUidSnapshot = null, connectionNameSnapshot = null,

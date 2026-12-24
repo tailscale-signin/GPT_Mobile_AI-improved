@@ -30,6 +30,20 @@ internal object OpenRouterTurnReasoning {
                 "medium".takeIf { it in advertised.reasoningEfforts }
             }
             if (selected != null) return OpenRouterReasoning(effort = selected)
+            // A quick check has a small output allowance. On a route with only an on/off control,
+            // hidden thinking can use all of it before the verdict, so turn it off where permitted.
+            if (constraints.requestRole == "intelligence-review" &&
+                constraints.reasoningModeOverride != ReasoningMode.ON &&
+                constraints.intelligenceEffort in setOf(
+                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
+                    dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
+                ) &&
+                advertised.reasoningObjectAdvertised &&
+                advertised.reasoningEfforts.isEmpty() &&
+                advertised.reasoningMandatory != true
+            ) {
+                return OpenRouterReasoning(enabled = false)
+            }
             // Boolean-only routes can enable reasoning, but cannot promise a specific intensity.
             return if (advertised.reasoningObjectAdvertised &&
                 advertised.reasoningEfforts.isEmpty() &&

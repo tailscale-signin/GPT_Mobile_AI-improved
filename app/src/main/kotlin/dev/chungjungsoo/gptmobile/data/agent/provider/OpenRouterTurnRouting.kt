@@ -63,7 +63,7 @@ internal data class OpenRouterTurnRouting(
                 automatic -> policy.copy(sort = requestedSort, allowFallbacks = policy.allowFallbacks ?: true, requireParameters = policy.requireParameters ?: true)
                 else -> policy
             }
-            val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review")
+            val strictSchema = constraints.finalResponseSchemaJson != null && role in setOf("benchmark", "benchmark-readiness", "intelligence-plan", "intelligence-review", "intelligence-repair")
             val effectiveProvider = if (strictSchema) provider.copy(requireParameters = true) else provider
             return OpenRouterTurnRouting(
                 effectiveProvider,

@@ -24,7 +24,9 @@ internal class UltraConcurrentSession(
     private val report: (UltraAdvisoryTeam.Role, String, Int?, Int?, Long) -> Unit = { _, _, _, _, _ -> },
     private val onBriefReady: (String) -> Unit = {},
     private val onBriefUsed: (Int) -> Unit = {},
-    private val onContributors: (Map<UltraAdvisoryTeam.Role, String>) -> Unit = {}
+    private val onContributors: (Map<UltraAdvisoryTeam.Role, String>) -> Unit = {},
+    /** Runs once after the advisors and before the writer, in the caller's own coroutine. */
+    private val followUp: suspend (Collection<String>) -> Unit = {}
 ) : AgentProviderSession by primary {
     private val mutex = Mutex()
     private var selected: AgentProviderSession? = null
@@ -85,6 +87,7 @@ internal class UltraConcurrentSession(
                 }
                 val brief = UltraAdvisoryTeam.synthesis(UltraAdvisoryTeam.Role.entries.mapNotNull { role -> notes[role]?.let { role to it } })
                 onBriefReady(brief)
+                if (notes.isNotEmpty()) followUp(notes.values.toList())
                 if (brief.isBlank()) {
                     primary
                 } else {

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-internal data class ChatSource(val url: String, val title: String, val host: String, val engines: List<String> = emptyList(), val similarSources: List<ChatSource> = emptyList()) {
+internal data class ChatSource(val url: String, val title: String, val host: String, val engines: List<String> = emptyList(), val similarSources: List<ChatSource> = emptyList(), val opened: Boolean = false) {
     val compactLink: String
         get() = runCatching {
             val uri = URI(url)
@@ -24,6 +24,7 @@ internal data class ChatSource(val url: String, val title: String, val host: Str
 
 internal data class ChatSources(val engines: List<String>, val sources: List<ChatSource>) {
     val isEmpty: Boolean get() = engines.isEmpty() && sources.isEmpty()
+    val openedCount: Int get() = sources.count { it.opened }
 }
 
 private val sourcePayloadKeys = setOf(
@@ -42,6 +43,7 @@ internal fun collectChatSources(answer: String, events: List<ToolEvent>): ChatSo
     val sources = linkedMapOf<String, ChatSource>()
     val engines = linkedMapOf<String, String>()
     val aliasOwners = mutableMapOf<String, String>()
+    val opened = mutableSetOf<String>()
 
     fun addSource(rawUrl: String, title: String? = null, labels: List<String> = emptyList(), aliases: List<ChatSource> = emptyList()) {
         var url = rawUrl.trim().trimEnd('.', ',', ';', ']', '}')
@@ -141,11 +143,14 @@ internal fun collectChatSources(answer: String, events: List<ToolEvent>): ChatSo
         if (!reader && payload.trimStart().firstOrNull() !in setOf('{', '[')) addLinks(payload, includeBareUrls = false)
         if (reader) {
             // Readers often return plain text and keep the requested URL only in arguments.
-            visit(parseSearchPayload(event.arguments))
+            val requested = parseSearchPayload(event.arguments)
+            visit(requested)
+            (requested as? JsonObject)?.sourceString("url")?.let(SearchUrlIdentity::parse)?.let { opened += it.key }
         }
     }
     addLinks(answer, includeBareUrls = true)
-    return ChatSources(engines.values.toList(), sources.values.toList())
+    val openedOwners = opened.mapTo(hashSetOf()) { aliasOwners[it] ?: it }
+    return ChatSources(engines.values.toList(), sources.map { (key, source) -> if (key in openedOwners) source.copy(opened = true) else source })
 }
 
 private fun JsonObject.sourceString(vararg keys: String): String? = keys.firstNotNullOfOrNull {

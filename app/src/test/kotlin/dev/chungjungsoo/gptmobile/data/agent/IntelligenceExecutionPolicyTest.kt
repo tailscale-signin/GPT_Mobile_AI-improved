@@ -310,7 +310,7 @@ class IntelligenceExecutionPolicyTest {
         assertEquals(2_048, policy(IntelligenceEffort.BALANCED, complex).outputFor(role))
         assertEquals(2_048, policy(IntelligenceEffort.DEEP, complex).outputFor(role))
         assertEquals(4_096, policy(IntelligenceEffort.PRO, complex).outputFor(role))
-        assertEquals(1_536, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").outputFor(role))
+        assertEquals(2_048, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").outputFor(role))
         val atomic = policy(IntelligenceEffort.PRO, "Is Orion Example alive?")
         val priorReasons = kotlinx.serialization.json.JsonArray(atomic.limitReasons.filterNot { it in setOf("ATOMIC_REVIEW_COMPACT", "CONCISE_REVIEW_ENVELOPE") }.map(::JsonPrimitive))
         val priorPayload = JsonObject(atomic.receipt().filterKeys { it != "policyId" } + ("limitReasons" to priorReasons))
@@ -351,9 +351,12 @@ class IntelligenceExecutionPolicyTest {
     fun focusedStatusBoundsOptionalReviewWithoutRemovingChecks() {
         for (level in IntelligenceEffort.entries) {
             val policy = accept(level, "Is Orion Example dead?")
-            assertEquals(1_000L + AdaptiveIntelligenceController.simpleAllocation(level.name).targetMillis, policy.optionalDeadlineMillis)
+            // Pro and Ultra need room to search again, write the new sources in and check the result.
+            val window = AdaptiveIntelligenceController.simpleAllocation(level.name).targetMillis.toLong()
+            assertEquals(1_000L + if (level.isProOrUltra) maxOf(window, 75_000L) else window, policy.optionalDeadlineMillis)
             if (level.isProOrUltra) {
-                assertEquals(8_000, policy.evidenceCharacterLimit)
+                // The reviewer sees every source the answer can cite, not the first three.
+                assertEquals(32_000, policy.evidenceCharacterLimit)
                 assertEquals(2, policy.reviewPasses)
             }
         }

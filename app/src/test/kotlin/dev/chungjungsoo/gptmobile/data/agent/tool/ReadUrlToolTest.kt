@@ -34,6 +34,7 @@ import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -385,6 +386,23 @@ class ReadUrlToolTest {
         val result = tool(allowTestLoopback = true).execute("relative", args(page.url("fixture.test", "/start")))
         assertFalse(result.isError)
         assertEquals("A readable source.", result.text())
+    }
+
+    @Test
+    fun aSlowNameLookupCannotHoldAPagePastItsTimeLimit() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val reader = tool(
+            dns = Dns {
+                release.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                throw java.net.UnknownHostException("fixture")
+            }
+        )
+        val started = System.nanoTime()
+        val result = kotlinx.coroutines.withTimeoutOrNull(300) { reader.execute("slow-dns", args("https://slow.test/")) }
+        val elapsed = (System.nanoTime() - started) / 1_000_000
+        release.countDown()
+        assertNull(result)
+        assertTrue("Waited $elapsed ms", elapsed < 10_000)
     }
 
     @Test

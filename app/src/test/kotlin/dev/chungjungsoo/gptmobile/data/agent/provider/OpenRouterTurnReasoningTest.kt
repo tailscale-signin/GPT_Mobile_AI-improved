@@ -69,10 +69,18 @@ class OpenRouterTurnReasoningTest {
                 profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER)
             )
             val review = constraints.forRole("intelligence-review")
-            val expected = if (effort == IntelligenceEffort.DEEP || effort.isProOrUltra) OpenRouterReasoning(enabled = true) else null
+            // A High or Fast check has a small allowance that hidden thinking can use up before its verdict.
+            val expected = when (effort) {
+                IntelligenceEffort.INSTANT -> null
+                IntelligenceEffort.FAST, IntelligenceEffort.BALANCED -> OpenRouterReasoning(enabled = false)
+                else -> OpenRouterReasoning(enabled = true)
+            }
             assertEquals(expected, OpenRouterTurnReasoning.request(false, review, binary, false))
             assertNull(OpenRouterTurnReasoning.request(false, review, binary, true))
             assertNull(OpenRouterTurnReasoning.request(false, constraints.forRole("intelligence-plan"), binary, false))
+            if (effort == IntelligenceEffort.BALANCED) {
+                assertNull(OpenRouterTurnReasoning.request(false, review, binary.copy(reasoningMandatory = true), false))
+            }
             assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(false, review.copy(reasoningModeOverride = ReasoningMode.OFF), binary, false))
         }
     }

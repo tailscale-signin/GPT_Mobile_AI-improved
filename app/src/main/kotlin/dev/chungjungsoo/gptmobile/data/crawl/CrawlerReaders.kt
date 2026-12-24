@@ -242,7 +242,10 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
 }
 
 /** Optional proxy route: sends only an explicitly selected public URL, never cookies or chat history. */
-internal class JinaCrawlerReader(private val reader: AgentTool = ReadUrlTool(preserveLineBreaks = true)) : AgentTool {
+internal class JinaCrawlerReader(
+    private val reader: AgentTool = ReadUrlTool(preserveLineBreaks = true),
+    private val resolve: (String) -> List<java.net.InetAddress> = { java.net.InetAddress.getAllByName(it).toList() }
+) : AgentTool {
     override val definition = AgentToolDefinition(
         "jina_crawler_fetch",
         "Read a public URL through the optional anonymous Jina Reader service. Shared anonymous limits apply; no page challenge bypass is attempted.",
@@ -257,9 +260,15 @@ internal class JinaCrawlerReader(private val reader: AgentTool = ReadUrlTool(pre
         val url = CrawlPolicy.url((arguments["url"] as? JsonPrimitive)?.content.orEmpty())
         CrawlerOriginCooldown.requireAvailable(url)
         if (kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy] != null) return AgentToolResult(callId, ToolResultContent.Text("Jina does not attest per-source robots and redirect enforcement for managed crawling. Select the native reader or a qualified companion."), true, errorCode = "CRAWLER_POLICY_UNVERIFIED", dispatched = false)
+        val searchResult = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage]?.covers(url) == true
         withContext(Dispatchers.IO) {
-            val addresses = java.net.InetAddress.getAllByName(java.net.URI(url).host)
-            require(addresses.isNotEmpty() && addresses.none(SpecialUseAddress::isSpecialUse)) { "Jina cannot read private destinations" }
+            val addresses = try {
+                resolve(java.net.URI(url).host)
+            } catch (unresolved: java.net.UnknownHostException) {
+                // Only a page that a public search returned can continue without a local address.
+                if (searchResult) null else throw unresolved
+            }
+            require(addresses == null || addresses.isNotEmpty() && addresses.none(SpecialUseAddress::isSpecialUse)) { "Jina cannot read private destinations" }
         }
         if (!reserve()) return AgentToolResult(callId, ToolResultContent.Text("Jina anonymous Reader cooldown; try after one minute or select another authorized reader"), true, errorCode = "RATE_LIMITED", dispatched = false)
         val result = reader.execute(

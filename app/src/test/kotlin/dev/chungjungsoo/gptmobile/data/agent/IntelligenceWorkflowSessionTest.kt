@@ -28,7 +28,7 @@ import org.junit.Test
 class IntelligenceWorkflowSessionTest {
 
     @Test
-    fun evidenceRejectionAcquiresBeforeRepairAndRechecksNewEvidence() = runBlocking {
+    fun evidenceRejectionAcquiresThenWritesTheNewSourcesInBeforeTheLastCheck() = runBlocking {
         val fixture = Fixture(task = "Research medical treatment risks")
         fixture.gaps = listOf("NO_READABLE_SOURCE")
         var attempts = 0
@@ -43,15 +43,24 @@ class IntelligenceWorkflowSessionTest {
                 IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
                 IntelligenceWorkflowSession.REVIEW_ROLE -> {
                     val packet = reviewPacket(instruction)
+                    // The last check reads the rewritten answer, never the old draft again.
+                    if (attempts > 0) assertEquals("Full answer with the new source.", packet.text("candidate"))
                     answer(verdict(instruction, if (packet.toString().contains("newly acquired source")) "CONSISTENT" else "INSUFFICIENT_EVIDENCE"))
                 }
-                else -> error("A second review should use the new evidence before rewriting")
+                else -> {
+                    assertTrue("Write the complete final answer" in instruction)
+                    assertTrue("newly acquired source" in instruction)
+                    answer("Full answer with the new source.", "repair-call")
+                }
             }
         }
         val session = fixture.session()
-        session.streamRound(emptyList(), emptyList()).toList()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("intelligence-plan", "primary", "intelligence-review", "intelligence-repair", "intelligence-review"), fixture.trace)
+        assertEquals(listOf("Full answer with the new source."), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
         assertEquals(1, attempts)
         assertEquals(2, session.receipt().completedChecks)
+        assertEquals(1, session.receipt().correctionsApplied)
         assertEquals("MODEL_CHECK_ONLY", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
         assertTrue(session.receipt().generationCompleted)
     }
@@ -176,6 +185,48 @@ class IntelligenceWorkflowSessionTest {
             }
         }
         assertEquals(listOf("corrected answer"), visible)
+    }
+
+    @Test
+    fun aBadlyShapedCorrectionIsAskedForOnceMoreAndSurvivesResume() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        var corrections = 0
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    if (++corrections == 1) answer("""{"edits":[]}""") else answer(replacement(packet, "draft answer", "corrected answer"), "repair-call")
+                }
+                else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
+            }
+        }
+        repeat(2) {
+            val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
+            assertEquals(listOf("corrected answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+            assertEquals(2, corrections)
+        }
+        val repairs = (fixture.saved?.get("stages") as JsonArray).map { it.jsonObject }.filter { it.text("role") == IntelligenceWorkflowSession.REPAIR_ROLE }
+        assertEquals("FIELDS_INVALID", repairs.first().text("rejectionCode"))
+        assertTrue(repairs.last().text("key").endsWith(":retry"))
+    }
+
+    @Test
+    fun aHighCheckThatRanOutOfOutputGetsOneShorterAttempt() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED, task = "Is Orion Example dead?")
+        var checks = 0
+        fixture.response = { _, instruction ->
+            if (++checks == 1) {
+                flowOf(ProviderEvent.TextDelta("{"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)
+            } else {
+                assertTrue("earlier check reached its output limit" in instruction)
+                answer(verdict(instruction))
+            }
+        }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(2, checks)
+        assertEquals("CONSISTENT", session.receipt().reviewStatus)
     }
 
     @Test
@@ -1076,9 +1127,10 @@ class IntelligenceWorkflowSessionTest {
                     assertEquals(0, review.receipt().completedChecks)
                     assertTrue((if (limit == "content_filter") "ADVISORY_CONTENT_FILTER" else "ADVISORY_OUTPUT_LIMIT") in review.receipt().unresolvedReasons)
                     val stages = reviewFixture.saved?.get("stages") as JsonArray
-                    val retained = stages.map { it.jsonObject }.single { it.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }
-                    assertEquals("FAILED", retained.text("status"))
-                    assertFalse("output" in retained)
+                    val retained = stages.map { it.jsonObject }.filter { it.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }
+                    // High and Extra High ask once more for a shorter check, but never after a content filter.
+                    assertEquals(if (effort != IntelligenceEffort.PRO && limit != "content_filter") 2 else 1, retained.size)
+                    assertTrue(retained.all { it.text("status") == "FAILED" && "output" !in it })
                 }
             }
         }

@@ -36,7 +36,7 @@ internal object UltraAdvisoryTeam {
             instruction
         } else {
             when (this) {
-                APPROACH -> "Map the requested objectives to the strongest supporting passages in the shared evidence. Preserve source identifiers, dates and units. Flag objectives with no supporting passage."
+                APPROACH -> "Map the requested objectives to the strongest supporting passages in the shared evidence. Preserve source identifiers, dates and units. Flag objectives with no supporting passage. Do not write the answer itself."
                 CHALLENGE -> "Check the shared evidence for conflicting values, stale dates, duplicate reporting and claims unsupported by the excerpts. Name affected source identifiers and propose the smallest missing check. Do not draft a second answer."
             }
         }

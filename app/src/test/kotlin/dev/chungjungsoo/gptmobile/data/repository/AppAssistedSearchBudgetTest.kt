@@ -471,8 +471,8 @@ class AppAssistedSearchBudgetTest {
             assertEquals(requireNotNull(state.evidenceReceipt).verificationSearches, verificationCalls.size - before)
             assertEquals(2, calls)
         }
-        // Two retained independent previews need no repeated discovery.
-        assertTrue(verificationCalls.isEmpty())
+        // The original lookup is never repeated. High and above add background searches to it.
+        assertTrue(verificationCalls.isNotEmpty())
     }
 
     @Test fun insufficientConcurrentEvidenceDoesNotSatisfyAnotherTurn() = runBlocking {

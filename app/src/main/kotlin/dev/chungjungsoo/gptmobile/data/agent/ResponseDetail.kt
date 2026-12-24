@@ -22,7 +22,7 @@ enum class ResponseDetail {
     } else {
         when (this) {
             CONCISE -> "The answer-length preference is concise. Keep the final answer brief while preserving requested scope, evidence and qualifications. Do not reduce the depth of checking because the answer is short. Explicit turn instructions take precedence."
-            DETAILED -> "The answer-length preference is detailed. Develop the relevant explanation, supporting evidence and useful examples without repetition. A simple question still needs only a direct answer. Additional length must not stand in for checking. Explicit turn instructions take precedence."
+            DETAILED -> "The answer-length preference is detailed. Develop the relevant explanation, supporting evidence and useful examples without repetition. Start with the direct answer, also for a simple question, then add the background and context the evidence supports. Greetings, arithmetic and other self-contained requests need no added context. Additional length must not stand in for checking. Explicit turn instructions take precedence."
             NORMAL -> ""
         }
     }

@@ -180,6 +180,7 @@ class IntelligenceSearchReplayTest {
             IntelligenceEffort.PRO
         )
         for ((index, level) in levels.withIndex()) {
+            val before = dispatches
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             val events = mutableListOf<ApiState>()
             val state = AppSearchContext()
@@ -198,10 +199,10 @@ class IntelligenceSearchReplayTest {
             assertTrue(requireNotNull(packet).contains("https://apnews.com/one"))
             assertTrue(events.none { it is ApiState.Error })
             if (index > 0) assertEquals(1, policy.cacheHits)
+            // Instant and Fast answer from the retained previews. Higher levels try once for
+            // background, and an engine in cooldown neither loses the previews nor is asked again.
+            assertEquals(level.title, if (index == 0 || level > IntelligenceEffort.FAST) 1 else 0, dispatches - before)
         }
-        // Independent previews already exist. Missing page access stays a gap,
-        // and another identical search cannot turn previews into page reads.
-        assertEquals(1, dispatches)
     }
 
     @Test fun generalEvidenceIsReusedButRevokedAuthorityCannotReuseIt() = runBlocking {

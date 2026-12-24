@@ -27,11 +27,20 @@ internal class AdaptiveWebSearch(
     private val nanoTime: () -> Long = System::nanoTime
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AdaptiveWebSearch> {
-        fun forEffort(effort: IntelligenceEffort?, searchAllowed: Boolean = true): AdaptiveWebSearch? = effort?.let {
+        fun forEffort(
+            effort: IntelligenceEffort?,
+            searchAllowed: Boolean = true,
+            answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null
+        ): AdaptiveWebSearch? = effort?.let {
             val budget = it.budget
             AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed, acquisitionTimeoutMillis = budget.acquisitionMillis)
+                .apply { this.answerDetail = answerDetail }
         }
     }
+
+    /** The accepted answer length. It shapes the final text and never reduces acquisition. */
+    @Volatile var answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null
+        private set
 
     @Volatile var temperatureObservation: CurrentTemperature.Observation? = null
 
@@ -397,6 +406,19 @@ internal object AuthoritativeSearchEvidence {
         val normalized = query.trim()
         return dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(normalized) != null || statusQuestion.matches(normalized) || focusedQuestion.matches(normalized)
     }
+
+    private val lengthLimit = Regex("""(?i)\b(?:(?:in|with|using|only|just) (?:only |just )?(?:an?|one|two|three|[123]|a single) (?:short )?(?:sentences?|lines?|words?)|(?:one|single)[- ](?:sentence|line|word)|(?:just|only) (?:(?:say|answer) )?yes or no|yes or no only)\b""")
+
+    /** High and above look past the first sufficient result for background, unless the
+     * request is a live reading or conversion, or asks for a short answer itself. */
+    fun contextual(effort: IntelligenceEffort?, query: String): Boolean =
+        effort != null &&
+            effort != IntelligenceEffort.INSTANT &&
+            effort != IntelligenceEffort.FAST &&
+            dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.tool(query.trim()) == null &&
+            !focusedQuestion.matches(query.trim()) &&
+            !lengthLimit.containsMatchIn(query) &&
+            dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(query) != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE
 
     fun hasPrimaryDomain(query: String): Boolean = organizations.any { it.terms.containsMatchIn(query.lowercase(Locale.ROOT)) }
 

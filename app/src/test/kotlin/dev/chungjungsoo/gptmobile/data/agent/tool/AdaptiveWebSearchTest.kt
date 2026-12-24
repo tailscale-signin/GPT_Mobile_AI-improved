@@ -216,7 +216,7 @@ class AdaptiveWebSearchTest {
 
     @Test fun simultaneousAttemptsAcrossAllLevelsObeyTheRunCeilings() = runBlocking {
         // Physical ceilings include the bounded fallback after an unreadable source.
-        val limits = listOf(3 to 2, 3 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
+        val limits = listOf(4 to 2, 4 to 4, 6 to 5, 12 to 12, 32 to 100, 32 to 100)
         assertEquals(limits.size, IntelligenceEffort.entries.size)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
@@ -289,8 +289,13 @@ class AdaptiveWebSearchTest {
         }
         val task = "Compare scientific evidence about ceramic turbine manufacturing and explain the history"
         for (effort in IntelligenceEffort.entries) {
-            val focused = SearchEvidenceContract.resolve("Is Orion Example dead?", AdaptiveWebSearch.forEffort(effort), emptyList())
-            assertTrue(focused.discoveryDirections.isEmpty())
+            fun lookup(question: String) = SearchEvidenceContract.resolve(question, AdaptiveWebSearch.forEffort(effort), emptyList()).discoveryDirections
+            // A person or event has background worth finding from High up. A live reading does not.
+            assertEquals(effort.title, effort > IntelligenceEffort.FAST, lookup("Is Orion Example dead?").isNotEmpty())
+            assertTrue(effort.title, lookup("Current weather in Toronto?").isEmpty())
+            for (limit in listOf("In one sentence, is Orion Example dead?", "Is Orion Example dead? Just yes or no.", "Is Orion Example dead? Keep it brief.")) {
+                assertFalse("${effort.title} $limit", AuthoritativeSearchEvidence.contextual(effort, limit))
+            }
         }
         fun directions(effort: IntelligenceEffort) =
             SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList()).discoveryDirections.size

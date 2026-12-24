@@ -674,7 +674,8 @@
     "Add Modular Lite resumable plugin downloads, local CPU Image Studio, storage reporting, regenerated profiles and exact-payload device smoke and signed release workflows.",
     "Add an independently versioned Image Studio companion with signature-checked IPC and scoped qualification.",
     "Add an independently versioned Document Studio companion for local PDF and legacy Office extraction.",
-    "Introduce each multi-step answer with an app-written opening, split searching and reading into separate preview tasks, and add bounded two-to-five-line summaries after a few finished tasks with a deterministic fallback."
+    "Introduce each multi-step answer with an app-written opening, split searching and reading into separate preview tasks, and add bounded two-to-five-line summaries after a few finished tasks with a deterministic fallback.",
+    "Give High through Ultra additive searches, cumulative recovery evidence, answer rewrites and checked links, while Instant and Fast keep the short route."
   ],
   "limitations": [
     "Engine 27 was checked with host tests and a private replay of four recorded GitHub tasks. The shorter runs were not measured on a phone or with live providers.",
@@ -9816,7 +9817,19 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubAnonymousLimitTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubSignInNoticeTest.kt",
     "gateway/INTELLIGENT_ENGINEERING.md",
-    "gateway/tests/test_gateway_public_login.py"
+    "gateway/tests/test_gateway_public_login.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CitationLinks.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PageClutter.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PublicSearchPage.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFollowUp.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchAnswerGuidance.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CitationLinksTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/PageClutterTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFollowUpTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/JinaCrawlerReaderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SearchAnswerGuidanceTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatSourcePickerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatSourcesTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

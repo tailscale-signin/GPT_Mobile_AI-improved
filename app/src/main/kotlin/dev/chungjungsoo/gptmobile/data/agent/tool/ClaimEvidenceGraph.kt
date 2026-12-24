@@ -131,7 +131,7 @@ internal class ClaimEvidenceGraph(task: String) {
                     minOf(keys.size, prior.terms.size) >= larger * 0.82 &&
                         keys.count { it in prior.terms } >= larger * 0.82
                 }
-                val near = matching.firstOrNull { it.qualifiers == qualifiers }
+                val near = matching.firstOrNull { it.qualifiers == qualifiers } ?: matching.firstOrNull { addsDetailOnly(it.qualifiers, qualifiers) }
                 if (near != null) {
                     if (near.support.size < 12 && near.support.none { it.url == support.url && it.page == support.page }) near.support += support
                 } else if (findings.size < if (page.isNotEmpty()) 512 else 128) {
@@ -238,6 +238,20 @@ internal class ClaimEvidenceGraph(task: String) {
         private val unit = Regex("""kg|mg|ml|km|usd|cad|eur""")
         private val polarity = Regex("""not|no|never|denied|false|without|unconfirmed|may|might|could|possible|possibly|allegedly|roughly""")
         private val qualifier = Regex("""\b(?:not|no|never|denied|false|without|unconfirmed|pas|não|jamais|nunca|sans|sin|sem|may|might|could|possible|possibly|allegedly|roughly|approximately|environ|aproximadamente|at least|at most|more than|less than|up to|kg|mg|ml|km|usd|cad|eur)\b|n['’]t\b|[<>≤≥+−$€£-]?\d+(?:[.,]\d+)*%?""")
+
+        /** One report can give a date or figure that the other leaves out. That is more detail, not a
+         * dispute, as long as every shared value keeps its order and no negation or doubt is added. */
+        private fun addsDetailOnly(first: List<String>, second: List<String>): Boolean {
+            val (shorter, longer) = if (first.size <= second.size) first to second else second to first
+            if (shorter.none { it.any(Char::isDigit) }) return false
+            val extra = mutableListOf<String>()
+            var next = 0
+            for (value in longer) {
+                if (next < shorter.size && shorter[next] == value) next++ else extra += value
+            }
+            return next == shorter.size && extra.all { value -> value.any(Char::isDigit) }
+        }
+
         private val dates = Regex("""\b(?:19|20)\d{2}(?:-\d\d-\d\d)?\b""")
         private val french = Regex("""(?i)\b(?:comparer|recherche|étude|enquête|analyse (?:de|du|les|la|le)|chronologie)\b""")
         private val spanish = Regex("""(?i)\b(?:comparar|investigación|estudio|análisis|cronología)\b""")

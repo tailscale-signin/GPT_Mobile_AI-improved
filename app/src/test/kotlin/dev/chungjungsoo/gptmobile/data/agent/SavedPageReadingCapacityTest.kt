@@ -127,6 +127,60 @@ class SavedPageReadingCapacityTest {
         )
     }
 
+    private fun located(page: Int) = JsonObject(
+        mapOf(
+            "review-source-$page-65ef9c4b" to buildJsonObject {
+                put("invocation_sha256", "a".repeat(64))
+                put("body_sha256", "b".repeat(64))
+                put(
+                    "native_source",
+                    buildJsonObject {
+                        put("evidence_kind", "SOURCE")
+                        put("range", "{\"start\":$page,\"end\":${page + 90},\"total\":444}")
+                    }
+                )
+            }
+        )
+    )
+
+    private fun note(page: Int) = "app/src/main/File$page.kt line $page: the retry keeps the old deadline, so a second attempt can start late. ".repeat(12)
+
+    /** The recorded review lost 1,334 bytes, then 546, 294, 140, 61, 22 and 7. Every page must keep a line instead. */
+    @Test(timeout = 20_000)
+    fun aLongReviewKeepsUsefulNotesUntilTheReadingIsFull() {
+        val replayTokens = 8_000
+        var reading: JsonObject? = null
+        var pages = 0
+        while (!SavedPageReading.full(reading, replayTokens)) {
+            pages++
+            assertTrue("The reading must end", pages < 200)
+            val sources = located(pages)
+            val fitted = SavedPageReading.fitPreviousForAppend(reading, sources, replayTokens)
+            val allowance = SavedPageReading.noteAllowance(fitted, sources, replayTokens)
+            assertTrue("Page $pages got $allowance bytes", allowance >= SavedPageReading.USEFUL_NOTE_BYTES)
+            val text = note(pages).take(allowance)
+            val next = SavedPageReading.append(fitted, sources, text)
+            SavedPageReading.requireAppend(reading, next, sources.keys)
+            reading = next
+        }
+        val notes = (requireNotNull(reading).getValue("reads") as JsonArray).map { ((it as JsonObject).getValue("notes") as JsonPrimitive).content }
+        assertEquals(pages, notes.size)
+        assertTrue("Only $pages pages fit", pages >= 12)
+        notes.forEachIndexed { index, kept ->
+            assertTrue("Page ${index + 1} kept only: $kept", kept.contains("File${index + 1}.kt line ${index + 1}: the retry keeps the old deadline"))
+        }
+        val ids = (1..pages).flatMap { located(it).keys }
+        SavedPageReading.validate(reading, ids.associateWith { "a".repeat(64) }, ids.associateWith { "b".repeat(64) })
+    }
+
+    @Test
+    fun anEmptyReadingAndAVerySmallWindowAreNeverFull() {
+        assertTrue(!SavedPageReading.full(null, 8_000))
+        val reading = SavedPageReading.append(null, located(1), "x".repeat(1_500))
+        assertTrue(!SavedPageReading.full(reading, 1_024))
+        assertTrue(!SavedPageReading.full(reading, 24_000))
+    }
+
     @Test
     fun boundedNoteAllowanceMatchesCompactUtf8AcrossEscapesAndUnicode() {
         val previous = SavedPageReading.append(null, source("page-1"), "😀\\n\t\u0001\\\"é界".repeat(20))

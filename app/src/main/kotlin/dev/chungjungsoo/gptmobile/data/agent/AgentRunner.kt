@@ -908,6 +908,7 @@ class AgentRunner(
 
         if (round.savedPageDelivery) {
             savedPageReading = requireNotNull(round.savedPageReading)
+            answerFromFullReading(state, exchanges)
             return@with true
         }
         if (round.batchRejected) {
@@ -996,6 +997,27 @@ class AgentRunner(
             }
         }
         true
+    }
+
+    /**
+     * Private notes share one fixed space. When another page could no longer add a useful note, reading on only
+     * shortens the findings that are already there. Answer from them instead and leave the other pages unread.
+     */
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.answerFromFullReading(state: LoopState, exchanges: MutableList<AgentToolExchange>) = with(state) {
+        if (finalResponseRequested ||
+            restoredCalls.isNotEmpty() ||
+            retainedUnknownOutcome ||
+            unknownOutcomes.isNotEmpty() ||
+            !SavedPageReading.full(savedPageReading, admittedReplayLimit) ||
+            savedResultRecovery.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).isNotEmpty()
+        ) {
+            return@with
+        }
+        exposedDefinitions = emptyList()
+        executableToolByName = emptyMap()
+        finalResponseRequested = true
+        emit(AgentRunEvent.Notice(FULL_READING_NOTICE, persistent = true))
+        instructFinalResponse(exchanges, consumedCallIds)
     }
 
     /** Preserve native investigation admission before fitting model-visible schemas. */
@@ -2702,7 +2724,7 @@ class AgentRunner(
         val deferredResults = deferredBatchResults(
             plan, exposedDefinitions, executableToolByName, roundDefinitions, exchanges,
             prepared.reusableReads, deliveredResultDigests, prepared.decisionDeferredIds, prepared.decisionCalls,
-            executedResults, prepared.dependencyPlan
+            executedResults, prepared.dependencyPlan, repeatAdmissionHistory.answers
         )
         deferredCalls.zip(deferredResults).forEach { (call, result) -> checkpoint?.complete(call, result) }
         // Retain successful saved-page admission before replay compaction can evict it.
@@ -2923,7 +2945,8 @@ class AgentRunner(
         decisionDeferredIds: Set<String>,
         decisionCalls: List<ProviderEvent.ToolCall>,
         executedResults: List<AgentToolResult>,
-        dependencyPlan: List<ToolBatchNode>
+        dependencyPlan: List<ToolBatchNode>,
+        answers: AnsweredReadMemory
     ): List<AgentToolResult> {
         val pausedGitHubNames = exposedDefinitions.filter { limits.githubMode && ProgressiveToolCatalog.isGitHubTool(it) && it.name !in executableToolByName }.mapTo(hashSetOf()) { it.name }
         val admittedIds = plan.executable.mapTo(hashSetOf()) { it.callId }
@@ -2935,7 +2958,7 @@ class AgentRunner(
                 availableCatalog.toSortedMap().values.joinToString("\n") { it.name + ":" + it.inputSchema.toString() }
             )
         }
-        return deferredToolResults(plan.deferred, plan.hostSuppressedIds, plan.perToolSuppressedIds, plan.unavailableIds, availableCatalog, exchanges, pausedGitHubNames, catalogHash, reusableReads.filterKeys { it in plan.reusedReadIds }, deliveredResultDigests).map { result ->
+        return deferredToolResults(plan.deferred, plan.hostSuppressedIds, plan.perToolSuppressedIds, plan.unavailableIds, availableCatalog, exchanges, pausedGitHubNames, catalogHash, reusableReads.filterKeys { it in plan.reusedReadIds }, deliveredResultDigests, answers).map { result ->
             fun admissionReason(id: String) = when (id) {
                 in plan.dependencyDeferredIds -> ToolDependencyDiagnostics.Admission.PREREQUISITE_DEFERRED
                 in plan.unavailableIds -> if (id in decisionDeferredIds) ToolDependencyDiagnostics.Admission.DECISION_REQUIRED else ToolDependencyDiagnostics.Admission.TOOL_UNAVAILABLE
@@ -3016,7 +3039,7 @@ class AgentRunner(
         return SearchRoundContext(names, successful)
     }
 
-    private fun deferredToolResults(calls: List<ProviderEvent.ToolCall>, hostSuppressedIds: Set<String>, perToolSuppressedIds: Set<String>, unavailableIds: Set<String>, availableCatalog: Map<String, AgentToolDefinition>, exchanges: List<AgentToolExchange>, pausedGitHubNames: Set<String> = emptySet(), catalogHash: String? = null, reusableReads: Map<String, AgentToolResult> = emptyMap(), deliveredResultDigests: Map<String, String> = emptyMap()): List<AgentToolResult> = calls.map { call ->
+    private fun deferredToolResults(calls: List<ProviderEvent.ToolCall>, hostSuppressedIds: Set<String>, perToolSuppressedIds: Set<String>, unavailableIds: Set<String>, availableCatalog: Map<String, AgentToolDefinition>, exchanges: List<AgentToolExchange>, pausedGitHubNames: Set<String> = emptySet(), catalogHash: String? = null, reusableReads: Map<String, AgentToolResult> = emptyMap(), deliveredResultDigests: Map<String, String> = emptyMap(), answers: AnsweredReadMemory? = null): List<AgentToolResult> = calls.map { call ->
         reusableReads[call.callId]?.let { return@map it }
         if (call.callId in unavailableIds) {
             if (call.name in pausedGitHubNames) {
@@ -3142,7 +3165,7 @@ class AgentRunner(
         } else {
             FINAL_RESPONSE_INSTRUCTION
         }
-        if (call.callId in perToolSuppressedIds) GitHubReplayRecovery.repeated(call, exchanges, message, deliveredResultDigests)?.let { return@map it }
+        if (call.callId in perToolSuppressedIds) (answers?.restore(call, exchanges, deliveredResultDigests) ?: GitHubReplayRecovery.repeated(call, exchanges, message, deliveredResultDigests))?.let { return@map it }
         AgentToolResult(call.callId, ToolResultContent.Text(message), isError = true, dispatched = false, errorCode = "NOT_DISPATCHED")
     }
 
@@ -4788,6 +4811,7 @@ class AgentRunner(
         )
         const val TOOLS_UNAVAILABLE_MESSAGE = "Tools unavailable for this model."
         const val FINAL_RESPONSE_NOTICE = "Tool-call limit is approaching; generating a final response."
+        private const val FULL_READING_NOTICE = "The notes from the pages read so far fill the space of this model. Answering from them. Pages that were not read are not covered."
         const val ROUND_LIMIT_FINAL_RESPONSE_NOTICE =
             "Agent work-round limit reached; generating a final response with the results already available."
         const val ROUND_LIMIT_FINAL_RESPONSE_INSTRUCTION =

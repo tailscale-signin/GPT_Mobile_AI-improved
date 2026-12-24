@@ -16,6 +16,11 @@ internal object SavedPageReading {
     private const val MAX_BYTES = 64 * 1024
     private const val MAX_NOTE_BYTES = 1536
     private const val MIN_NEXT_NOTE_ALLOWANCE = 64
+
+    /** Below this a note cannot name a finding together with its file and line. */
+    const val USEFUL_NOTE_BYTES = 256
+    private const val MAX_NOTE_TARGET = 512
+    private const val KEPT_NOTE_BYTES = 160
     private fun bytes(value: String): Long = ReplayUtf8.byteCount(value)
     private fun tokens(value: String): Int = ReplayUtf8.estimate(value)
     private fun reads(value: JsonObject?): List<kotlinx.serialization.json.JsonElement> = (value?.get("reads") as? JsonArray).orEmpty()
@@ -100,8 +105,61 @@ internal object SavedPageReading {
         return minOf(MAX_NOTE_BYTES.toLong(), ((capacity - occupied) / 6).coerceAtLeast(0)).toInt()
     }
 
-    /** Shorten only old model-derived notes when they consume all room for the next page. */
+    /** Room that the next note should get. A window that never had more keeps the smallest one. */
+    private fun noteTarget(replayTokens: Int): Int = (replayTokens / 16).coerceIn(MIN_NEXT_NOTE_ALLOWANCE, MAX_NOTE_TARGET)
+
+    /**
+     * True when another page could no longer get a useful note, even with every earlier note shortened. Reading on
+     * would lose findings instead of adding them, so the answer is due now. A very small window never had this room
+     * and keeps its own rule.
+     */
+    fun full(value: JsonObject?, replayTokens: Int): Boolean {
+        if (value == null || noteTarget(replayTokens) < USEFUL_NOTE_BYTES) return false
+        val next = buildJsonObject {
+            put(
+                "next-page-of-the-same-size",
+                buildJsonObject {
+                    put("invocation_sha256", "0".repeat(64))
+                    put("body_sha256", "0".repeat(64))
+                    put("native_source", "0".repeat(96))
+                }
+            )
+        }
+        return noteAllowance(fitPreviousForAppend(value, next, replayTokens), next, replayTokens) < USEFUL_NOTE_BYTES
+    }
+
+    /** Shorten the longest notes first, so every page that was read keeps a line of its own. */
+    private fun balance(previous: JsonObject, sources: JsonObject, replayTokens: Int, target: Int): JsonObject {
+        val rows = reads(previous).map { it as? JsonObject ?: return previous }.toMutableList()
+        val originals = rows.map { (it["notes"] as? JsonPrimitive)?.takeIf { note -> note.isString }?.contentOrNull ?: return previous }
+        val limits = originals.mapTo(mutableListOf()) { bytes(it).toInt() }
+        var candidate = previous
+        while (noteAllowance(candidate, sources, replayTokens) < target) {
+            val index = limits.indices.maxByOrNull { limits[it] }?.takeIf { limits[it] > KEPT_NOTE_BYTES } ?: break
+            limits[index] = maxOf(KEPT_NOTE_BYTES, limits[index] * 3 / 4)
+            val original = originals[index]
+            var end = 0
+            var used = 0
+            while (end < original.length) {
+                val point = original.codePointAt(end)
+                val size = Character.toString(point).encodeToByteArray().size
+                if (used + size > limits[index] - 3) break
+                used += size
+                end += Character.charCount(point)
+            }
+            rows[index] = JsonObject(rows[index] + ("notes" to JsonPrimitive(original.substring(0, end).trimEnd() + "…")))
+            candidate = JsonObject(previous + ("reads" to JsonArray(rows.toList())))
+        }
+        return candidate
+    }
+
+    /** Shorten only old model-derived notes when they leave too little room for the next page. */
     fun fitPreviousForAppend(previous: JsonObject?, sources: JsonObject, replayTokens: Int): JsonObject? {
+        val target = noteTarget(replayTokens)
+        if (previous != null && target > MIN_NEXT_NOTE_ALLOWANCE && noteAllowance(null, sources, replayTokens) >= target) {
+            val balanced = balance(previous, sources, replayTokens, target)
+            if (noteAllowance(balanced, sources, replayTokens) > 0) return balanced
+        }
         if (previous == null || noteAllowance(previous, sources, replayTokens) > 0) return previous
         // Source identities cannot be shortened. Avoid repeatedly scanning old
         // notes when the new source alone already exceeds the allowance.

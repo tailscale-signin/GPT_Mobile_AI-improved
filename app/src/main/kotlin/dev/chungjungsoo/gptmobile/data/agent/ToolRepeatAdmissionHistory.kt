@@ -9,6 +9,9 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Diagnostic references only; the planner remains the sole owner of admission counts. */
 internal class ToolRepeatAdmissionHistory(private val runId: String?) {
+    /** What the counted reads answered, for a repeat that is refused after its result left the context. */
+    val answers = AnsweredReadMemory()
+
     internal enum class Outcome { UNOBSERVED, DISPATCHED_SUCCESS, DISPATCHED_FAILURE, NOT_DISPATCHED, SHARED_RESULT, UNKNOWN_OUTCOME }
     internal enum class Coverage { COMPLETE, PARTIAL, UNAVAILABLE }
 
@@ -115,6 +118,7 @@ internal class ToolRepeatAdmissionHistory(private val runId: String?) {
 
     /** Completion cannot attribute another call, connection, or argument set to an admission. */
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult) {
+        answers.observe(call, result)
         if (runId.isNullOrBlank() || ownershipUnavailable || result.callId != call.callId) return
         val callHash = ToolDependencyDiagnostics.callHash(call.callId)
         val hash = argumentHash(call.arguments) ?: return

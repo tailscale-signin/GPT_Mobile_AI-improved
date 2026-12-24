@@ -120,6 +120,20 @@ class SavedPageDeterministicRecoveryTest {
         assertEquals(exchange.results.single().content, ToolResultContent.Json(page()))
     }
 
+    /** The recorded review had 7 bytes left for its last note. The page was delivered, so the earlier notes stay usable. */
+    @Test fun aReaderWithoutRoomKeepsTheEarlierNotesInsteadOfEndingTheTask() = runBlocking {
+        var note: String? = null
+        val answer = listOf(ProviderEvent.TextDelta("Nothing of note in this part."), ProviderEvent.Completed)
+        assertEquals(listOf(ProviderEvent.Completed), read(listOf(exchange()), answer, limit = 7, notes = { note = it }))
+        assertEquals("…", note)
+        // Nothing is acknowledged without a completed request, and a reader that called a tool stays rejected.
+        note = null
+        assertTrue(read(listOf(exchange()), answer, fresh = false, limit = 7, notes = { note = it }).last() is ProviderEvent.Failed)
+        val call = ProviderEvent.ToolCall("call", "github_read", json("{}"))
+        assertTrue(read(listOf(exchange()), listOf(call, ProviderEvent.Completed), limit = 7, notes = { note = it }).last() is ProviderEvent.Failed)
+        assertEquals(null, note)
+    }
+
     @Test fun lengthLimitedReaderUsesVerifiedPageInsteadOfTheTruncatedProviderNotes() = runBlocking {
         val exchanges = listOf(exchange())
         for (reason in listOf("length", "max_tokens", "max_output_tokens", "token_limit", "output_limit")) {

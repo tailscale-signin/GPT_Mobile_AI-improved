@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · GitHub tasks use the room of the model
+
+- Reviews and CI diagnoses use a larger part of a model whose size is known. How much depends on the level: twice the old size at Balanced, up to four times at Pro and Ultra. Instant and Fast stay as they were. A larger request can cost more.
+- A long review no longer ends with "no usable notes". When its notes are full, it answers from them and says what was not read.
+- The status of a busy branch reads all checks, also when new ones start meanwhile. It names the checks that failed.
+- A question that GitHub has already answered gets that answer again instead of only a refusal.
+- A secure connection that breaks before the answer starts no longer ends a saved GitHub task. It continues once.
+- When a custom address answers "not found", the chat says whether to check the model name or the address.
+- Problem reports name the tool, the step and the cause of each failure. Failures of a search engine are no longer filed as faults of the app.
+
+Checked with host tests, not on a phone.
+
 ## December 24 · Ultra works wider, with fewer helpers
 
 - Ultra searches up to four topics side by side and opens up to twelve pages at once. PRO searches one topic at a time and opens four pages. Each topic asks two engines, so Ultra sends no more search requests than PRO.
@@ -54,6 +66,7 @@ Checked with host tests. The wording of live models and the extra token use were
 - "Review branch" on the default branch compares it with the state before its latest change and says so. To use another base, send `Baseline: <commit, tag or branch>`.
 - Questions to the phone's repository map reuse a search index that is completed step by step, instead of starting it again each time.
 
+Engine 28 was checked with host tests, not on a phone or with live providers. At Deep, Pro and Ultra a GitHub task can send more tokens per request.
 Engine 27 was checked with host tests and a private replay of four recorded GitHub tasks. The shorter runs were not measured on a phone or with live providers.
 
 ## December 24 · Combined answers that arrive

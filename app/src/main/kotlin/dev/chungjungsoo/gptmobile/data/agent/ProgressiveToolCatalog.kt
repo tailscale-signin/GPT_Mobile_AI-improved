@@ -885,6 +885,8 @@ class ProgressiveToolCatalog(
         ToolCatalogDiagnostics.recordOmissions("catalog", omitted, schemaAllowance.toLong(), inventoryNames = (candidates.keys + allowed.map { it.name }).toSet())
     }
 
+    private val lookupVerbs = setOf("inspect", "describe", "schema", "get_schema", "details", "help", "info", "show", "discover", "lookup", "actions", "list_actions")
+
     /** Normalize bounded local discovery aliases, unused nulls and exact currently advertised names. */
     @Synchronized
     internal fun canonicalArguments(arguments: JsonObject): JsonObject {
@@ -995,6 +997,14 @@ class ProgressiveToolCatalog(
             ) {
                 normalized["action"] = JsonPrimitive("ranges")
             }
+        }
+        // "Inspect" or "describe" beside one tool names this lookup, not an operation of that tool.
+        // An action that the tool declares keeps its meaning, and any other unknown action is still refused.
+        val described = (normalized["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (described in lookupVerbs && names?.size == 1) {
+            val name = (names.single() as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val candidate = name?.let { candidates[resolveName(it)] }
+            if (candidate?.modelVisible == true && schemaProjections.project(candidate, requireNotNull(described)) == null) normalized.remove("action")
         }
         // An explicitly local inventory request may omit names or carry an
         // encoded array of exact visible names. It never opens a connection.

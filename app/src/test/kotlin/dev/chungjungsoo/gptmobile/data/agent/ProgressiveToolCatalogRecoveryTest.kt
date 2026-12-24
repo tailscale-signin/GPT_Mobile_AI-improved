@@ -51,6 +51,26 @@ class ProgressiveToolCatalogRecoveryTest {
         assertEquals(0, acquisitions)
     }
 
+    /** A model asked to "inspect" a tool. That is what this lookup does, so it must not fail the call. */
+    @Test fun aVerbForTheLookupItselfIsNotAnUnknownOperation() = runTest {
+        val ci = recovery.copy(
+            name = "github_ci",
+            inputSchema = kotlinx.serialization.json.Json.parseToJsonElement("""{"type":"object","properties":{"action":{"type":"string","enum":["jobs","logs","describe"]}},"required":["action"]}""").jsonObject
+        )
+        val catalog = ProgressiveToolCatalog(listOf(ci), "continue")
+        fun request(action: String, vararg names: String = arrayOf("github_ci")) = buildJsonObject {
+            put("names", JsonArray(names.map(::JsonPrimitive)))
+            put("action", action)
+        }
+        val lookup = buildJsonObject { put("names", JsonArray(listOf(JsonPrimitive("github_ci")))) }
+        assertEquals(lookup, catalog.canonicalArguments(request("inspect")))
+        assertFalse(catalog.execute("inspect", request("inspect")).isError)
+        // A declared operation keeps its meaning, and any other unknown name is still refused.
+        for (action in listOf("describe", "logs", "download")) assertEquals(request(action), catalog.canonicalArguments(request(action)))
+        assertTrue(catalog.execute("unknown", request("download")).isError)
+        assertEquals(request("inspect", "missing"), catalog.canonicalArguments(request("inspect", "missing")))
+    }
+
     @Test fun recoverySelectorDoesNotRepairUnknownHiddenMixedOrMalformedNames() = runTest {
         var acquisitions = 0
         val hidden = recovery.copy(name = "hidden_recovery", modelVisible = false)

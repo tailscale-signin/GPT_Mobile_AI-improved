@@ -27,11 +27,13 @@ class GatewayCapabilityDiscoveryTest {
         val selected = config.copy(apiUrl = "https://waiting-capability.example/v1", profileUid = "p", profileRevision = "revision", selectedModel = "model", providerType = "LLAMA")
         val calls = java.util.concurrent.atomic.AtomicInteger()
         var failed = true
+        // Late owners start their own read, so hold the shared one until every owner has joined it.
+        val joined = kotlinx.coroutines.CompletableDeferred<Unit>()
         HttpClient(
             MockEngine {
                 calls.incrementAndGet()
-                kotlinx.coroutines.delay(20)
                 if (failed) throw SocketTimeoutException("private")
+                joined.await()
                 respond("""{"gatewayVersion":"18.1.6","instanceId":"${"c".repeat(32)}"}""")
             }
         ).use { http ->
@@ -52,12 +54,12 @@ class GatewayCapabilityDiscoveryTest {
             )
             val resumed = kotlinx.coroutines.coroutineScope {
                 (1..10).map {
-                    async(GatewayCapabilityResumeContext(checkpoint)) {
+                    async(GatewayCapabilityResumeContext(checkpoint), kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                         val capabilities = api.getCapabilities(selected)
                         kotlinx.coroutines.currentCoroutineContext()[GatewayCapabilityResumeContext]!!.beforeDispatch(selected)
                         capabilities
                     }
-                }.map { it.await() }
+                }.also { joined.complete(Unit) }.map { it.await() }
             }
             assertTrue(resumed.all { it?.gatewayVersion == "18.1.6" })
             assertEquals(previous + 1, calls.get())

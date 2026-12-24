@@ -9760,7 +9760,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskFeedViewTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskMotionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTimelineSheetTest.kt",
-    "docs/architecture/intelligence-engine-24.md"
+    "docs/architecture/intelligence-engine-24.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EngineeringAdaptivePolicy.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

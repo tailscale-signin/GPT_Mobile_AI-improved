@@ -18,6 +18,7 @@ import kotlinx.serialization.json.put
 internal object GitHubPinnedTreeComparison {
     private const val MAX_PATHS = 20_000
     private const val MAX_PAIRS = 4
+    private const val RECENT_FILES = 20
     private const val MAX_STATE_BYTES = 4 * 1024 * 1024
     private val objectId = Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")
 
@@ -28,7 +29,8 @@ internal object GitHubPinnedTreeComparison {
         val checkAuthority: suspend () -> Unit
     )
 
-    data class Inventory(val files: List<JsonObject>, val progress: JsonObject) {
+    /** [recent] holds the last confirmed changes of an unfinished walk, in the order the walk found them. */
+    data class Inventory(val files: List<JsonObject>, val progress: JsonObject, val recent: List<JsonObject> = emptyList()) {
         val complete: Boolean get() = progress["status"] == JsonPrimitive("COMPLETE")
     }
 
@@ -225,7 +227,8 @@ internal object GitHubPinnedTreeComparison {
                     put("directories_compared", compared)
                     put("pending_directories", queue.size)
                     if (reason.isNotEmpty()) put("reason", reason)
-                }
+                },
+                files.takeLast(RECENT_FILES)
             )
         }
     }

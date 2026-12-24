@@ -324,6 +324,52 @@ class GitHubSelfTestGraphTest {
         assertFalse(proven(page(following, 2, 2)))
     }
 
+    /** The recorded test asked who calls a build setting. Nobody calls a setting, and three checks passed on empty answers. */
+    @Test fun relationshipProbesUseASymbolThatAnObservedCallLinks() {
+        val fields = """"status":"INDEXED","has_more":false,"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val options = """, "map_source":"phone","options":{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}"""
+        val index = graph("index", fields, options).completedOn("phone")
+        val setting = """{"id":"setting","kind":"variable","path":"src/Foo.kt","indexed":true}"""
+        fun query(edges: String) = graph("query", """$fields,"nodes":[$setting],"edges":[$edges]""", options).completedOn("phone")
+        fun symbols(edges: String) = GitHubSelfTestReads.available(listOf(tool), listOf(status(), index, query(edges)))
+            .filter { it.arguments.containsKey("symbol") }.associate { it.arguments.getValue("action") to it.arguments["symbol"] }
+        val declared = """{"source":"src/Foo.kt","target":"setting","relation":"declares"}"""
+        val call = """{"source":"src/Foo.kt","target":"/symbol/run","relation":"call_candidate","source_sha":"$sha"}"""
+        val linked = symbols("$declared,$call")
+        assertEquals(JsonPrimitive("setting"), linked[JsonPrimitive("node")])
+        assertEquals(JsonPrimitive("/symbol/run"), linked[JsonPrimitive("callers")])
+        assertEquals(JsonPrimitive("src/Foo.kt"), linked[JsonPrimitive("callees")])
+        assertEquals(JsonPrimitive("/symbol/run"), linked[JsonPrimitive("impact")])
+        // A declaration, a self reference and a call of another revision link nothing.
+        val foreign = call.replace(sha, "b".repeat(40))
+        val recursive = call.replace("\"/symbol/run\"", "\"src/Foo.kt\"")
+        for (edges in listOf("", declared, foreign, recursive)) {
+            assertEquals(edges, setOf(JsonPrimitive("setting")), symbols(edges).values.toSet())
+        }
+    }
+
+    @Test fun anEmptyRelationshipAnswerIsNoProofWhenACallWasKnown() {
+        val sample = """"qualification_scope":"BOUNDED_SOURCE_SAMPLE","qualification_complete":true,"qualification_paths":["src/Foo.kt"]"""
+        val context = json("""{"binding":"task","repository":"owner/repo","branch":"main","commit_sha":"$sha"}""")
+        fun read(action: String, edges: String) = json(
+            """{"binding":"task","repository":"owner/repo","branch":"main","trusted":true,"success":true,"tool":"${tool.name}",
+            "arguments":{"action":"$action","map_source":"phone","options":{"qualification_scope":"BOUNDED_SOURCE_SAMPLE","paths":["src/Foo.kt"]}},
+            "result":{"status":"INDEXED","has_more":false,"nodes":[{"id":"run"}],"edges":[$edges],$sample,
+            "graph":{"source":"phone","repository":"owner/repo","branch":"main","commit_sha":"$sha","processing_complete":true,"graph_truncated":false,$sample}}}"""
+        ).completedOn("phone")
+        fun proven(action: String, vararg history: JsonObject) = GitHubSelfTestGraph.completedSampleOperation(action, history.last(), context, history.toList())
+        val call = """{"source":"src/Foo.kt","target":"run","relation":"call_candidate","source_sha":"$sha"}"""
+        for (action in listOf("callers", "callees", "impact")) {
+            assertFalse(action, proven(action, read("query", call), read(action, "")))
+            assertTrue(action, proven(action, read("query", call), read(action, call)))
+            // A sample without any call has nothing better to ask, and a call seen later changes no earlier answer.
+            assertTrue(action, proven(action, read("query", ""), read(action, "")))
+            val early = read(action, "")
+            assertTrue(action, GitHubSelfTestGraph.completedSampleOperation(action, early, context, listOf(early, read("query", call))))
+        }
+        assertTrue(proven("node", read("query", call), read("node", "")))
+    }
+
     @Test fun automaticMapChoicePinsNativeSourceAndRejectsConflictingOrUnboundReceipts() {
         val gateway = indexed().completedOn("gateway")
         val reads = calls(gateway)

@@ -30,10 +30,15 @@ internal object GitHubBoundedObservation {
         }
     }
 
-    /** The saved walk resumes on the same revision pair, so its remaining directories stay visible. */
+    /**
+     * The saved walk resumes on the same revision pair, so its remaining directories stay visible.
+     * A count of changes is an answer only together with changes that it counted.
+     */
     private fun comparedDirectories(data: JsonObject): Boolean {
         val walk = data["tree_walk"] as? JsonObject ?: return false
-        return walk.text("status") == "IN_PROGRESS" && (walk.number("directories_compared") ?: 0) > 0
+        return walk.text("status") == "IN_PROGRESS" &&
+            (walk.number("directories_compared") ?: 0) > 0 &&
+            ((data.number("files_observed") ?: 0) == 0L || data.rows("files_confirmed").any { it.text("filename").isNotBlank() })
     }
 
     /** One following window proves the continuation of a list that has no page inventory of its own. */

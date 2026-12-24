@@ -67,6 +67,11 @@ class GitHubBoundedProofTest {
         assertFalse(GitHubBoundedObservation.completed("github_context:changes", comparison(head, """{"status":"BLOCKED","directories_compared":4}""")))
         assertFalse(GitHubBoundedObservation.completed("github_context:changes", comparison(head, """{"status":"IN_PROGRESS","directories_compared":0}""")))
         assertFalse(GitHubBoundedObservation.completed("github_context:changes", comparison("d".repeat(40), """{"status":"IN_PROGRESS","directories_compared":4}""")))
+        // The recorded reply counted 39 changed files and named none of them.
+        val started = comparison(head, """{"status":"IN_PROGRESS","directories_compared":4}""")
+        fun counted(files: String) = JsonObject(started + ("result" to JsonObject(started.getValue("result").jsonObject + json("""{"files_observed":39,"files_confirmed":$files}"""))))
+        assertFalse(GitHubBoundedObservation.completed("github_context:changes", counted("[]")))
+        assertTrue(GitHubBoundedObservation.completed("github_context:changes", counted("""[{"filename":"app/Main.kt","status":"modified"}]""")))
     }
 
     @Test fun aBoundedSearchNeedsOneContiguousFollowOnWindow() {
@@ -124,6 +129,18 @@ class GitHubBoundedProofTest {
         assertTrue(GitHubBoundedObservation.windowAdvanced(third, listOf(commit("github_context__a", 1), commit("github_context_inspect__a", 2))))
         assertFalse(GitHubBoundedObservation.windowAdvanced(third, listOf(commit("github_context__a", 1), commit("github_context_inspect__b", 2))))
         assertFalse(GitHubBoundedObservation.windowAdvanced(third, listOf(commit("github_context__a", 1), commit("github_context__a", 2, file = "file-1.kt"))))
+    }
+
+    @Test fun anAnswerThatAllowsTwoReadingsIsNamedAndNotPassed() {
+        fun answer(state: String) = json("""{"schema":"github.agent-merge.v1","state":"$state","pull_number":9}""")
+        fun code(action: String, result: JsonObject?) = GitHubInapplicableChecks.inconclusiveAnswer("github_pr", action, result)
+        assertEquals(GitHubInapplicableChecks.AGENT_MERGE_NOT_VISIBLE, code("agent_merge_status", answer("NOT_ENROLLED_OR_INACCESSIBLE")))
+        assertNull(code("agent_merge_status", answer("ENROLLED")))
+        assertNull(code("agent_merge_status", null))
+        assertNull(code("headers", answer("NOT_ENROLLED_OR_INACCESSIBLE")))
+        val row = json("""{"id":"github_pr:agent_merge_status","required":false,"exclusion_reason":"${GitHubInapplicableChecks.AGENT_MERGE_NOT_VISIBLE}"}""")
+        val summary = GitHubInapplicableChecks.summary(listOf(row)).single()
+        assertTrue(summary, summary.startsWith("**No clear answer (1):** agent_merge_status.") && "does not count as passed" in summary)
     }
 
     @Test fun onlyACompleteLiveInventoryProvesThatAResourceIsAbsent() {

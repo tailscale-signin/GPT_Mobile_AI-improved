@@ -304,8 +304,14 @@ internal object GitHubSelfTestGraph {
                     }
                 )
             }
+            // A relationship probe on a symbol without relationships returns nothing and shows nothing.
+            // Take one that an observed call links in the direction that the probe follows.
+            val calls = observedCalls(observations.map { it.second }, evidence.sha)
             nodes.firstOrNull()?.get("id")?.let { symbol ->
-                listOf("node", "callers", "callees", "impact").forEach { recipe(it, "symbol" to symbol) }
+                recipe("node", "symbol" to symbol)
+                recipe("callers", "symbol" to (calls.firstOrNull()?.get("target") ?: symbol))
+                recipe("callees", "symbol" to (calls.firstOrNull()?.get("source") ?: symbol))
+                recipe("impact", "symbol" to (calls.firstOrNull()?.get("target") ?: symbol))
             }
             val ids = nodes.mapNotNull { it["id"] }.toSet()
             // Architecture depends_on edges aggregate file relationships. Only
@@ -610,6 +616,34 @@ internal object GitHubSelfTestGraph {
             expected.all { it is JsonPrimitive && it.isString && it.content.isWorkspacePath() }
     }
 
+    private val relationshipActions = setOf("callers", "callees", "impact")
+
+    /** Calls that a query or traversal of this revision returned, with both ends named. */
+    private fun observedCalls(roots: List<JsonObject>, revision: String): List<JsonObject> = roots
+        .flatMap { (it["edges"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+        .filter { edge ->
+            edge.text("relation") == "call_candidate" &&
+                listOf("source", "target").all { key -> (edge[key] as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true } &&
+                edge["source"] != edge["target"] &&
+                (edge["source_sha"] == null || edge.text("source_sha").equals(revision, ignoreCase = true))
+        }
+
+    /** An empty relationship answer proves nothing while an earlier read had named a symbol with calls. */
+    private fun emptyRelationshipProbe(action: String, receipt: JsonObject, result: JsonObject, context: JsonObject, history: List<JsonObject>): Boolean {
+        if (action !in relationshipActions || (result["edges"] as? JsonArray).orEmpty().isNotEmpty()) return false
+        val earlier = history.takeWhile { it !== receipt }.filter {
+            it["success"] == JsonPrimitive(true) &&
+                it["binding"] == receipt["binding"] &&
+                it["repository"] == receipt["repository"] &&
+                it.text("tool").githubOperationFamily() == "repository_graph" &&
+                it.completedSource() == "phone"
+        }
+        return observedCalls(earlier.mapNotNull { it["result"] as? JsonObject }, context.text("commit_sha")).isNotEmpty()
+    }
+
+    /** The answer came from the map on this phone, not from a Gateway. */
+    internal fun answeredByPhone(receipt: JsonObject): Boolean = receipt.completedSource() == "phone"
+
     /** A complete operation on a named sample never certifies a full repository index. */
     fun completedSampleOperation(action: String, receipt: JsonObject, context: JsonObject, history: List<JsonObject>): Boolean {
         if (action !in phoneActions ||
@@ -635,6 +669,7 @@ internal object GitHubSelfTestGraph {
         val result = receipt["result"] as? JsonObject ?: return false
         val graph = result["graph"] as? JsonObject ?: return false
         val args = receipt["arguments"] as? JsonObject ?: return false
+        if (emptyRelationshipProbe(action, receipt, result, context, history)) return false
         val following = (args["options"] as? JsonObject)?.containsKey("result_cursor") == true
         if (following) {
             val start = history.takeWhile { it !== receipt }.lastOrNull {

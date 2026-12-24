@@ -19,6 +19,7 @@ import kotlinx.serialization.json.longOrNull
  */
 internal object GitHubInapplicableChecks {
     const val GATEWAY_NOT_CONNECTED = "EXCLUDED_GATEWAY_NOT_CONNECTED"
+    const val AGENT_MERGE_NOT_VISIBLE = "EXCLUDED_AGENT_MERGE_NOT_VISIBLE"
 
     private data class Dependency(val inventory: Pair<String, String>, val rows: String, val actions: Set<String>, val code: String)
 
@@ -43,11 +44,23 @@ internal object GitHubInapplicableChecks {
         return dependency.code.takeIf { empty(inventory, dependency) }
     }
 
+    /**
+     * GitHub answers 404 both for a pull request that is not enrolled in Agent Merge and for one whose
+     * enrollment this account cannot see. The read ran, but its answer does not show that the check works.
+     */
+    fun inconclusiveAnswer(tool: String, action: String, result: JsonObject?): String? = AGENT_MERGE_NOT_VISIBLE.takeIf {
+        tool == "github_pr" &&
+            action == "agent_merge_status" &&
+            result?.text("schema") == "github.agent-merge.v1" &&
+            result.text("state") == "NOT_ENROLLED_OR_INACCESSIBLE"
+    }
+
     fun explain(code: String): String? = when (code) {
         "EXCLUDED_REPOSITORY_HAS_NO_MILESTONES" -> "The repository has no milestones. The complete milestone inventory returned no rows."
         "EXCLUDED_REPOSITORY_HAS_NO_ISSUES" -> "The repository has no issues. The complete issue inventory returned no rows."
         "EXCLUDED_REPOSITORY_HAS_NO_PULL_REQUESTS" -> "The repository has no pull requests. The complete pull request inventory returned no rows."
         "EXCLUDED_REPOSITORY_HAS_NO_COPILOT_TASKS" -> "The repository has no Copilot tasks. The complete task inventory returned no rows."
+        AGENT_MERGE_NOT_VISIBLE -> "GitHub answered 404. The pull request is not enrolled in Agent Merge, or this account cannot see the enrollment. The answer does not tell which, so the check does not count as passed."
         GATEWAY_NOT_CONNECTED -> "This check runs only on a Gateway. This chat uses the phone's own map, so the check was not run. Connect a Gateway for this repository and test again to include it."
         else -> null
     }
@@ -58,7 +71,8 @@ internal object GitHubInapplicableChecks {
         .groupBy { it.text("exclusion_reason") }
         .mapNotNull { (code, rows) ->
             val names = rows.map { it.text("id").substringAfter(':') }.filter(String::isNotBlank).sorted()
-            explain(code)?.let { "**Not run (${rows.size}):** ${names.joinToString(", ")}. $it" }
+            val label = if (code == AGENT_MERGE_NOT_VISIBLE) "No clear answer" else "Not run"
+            explain(code)?.let { "**$label (${rows.size}):** ${names.joinToString(", ")}. $it" }
         }
 
     private fun empty(receipt: JsonObject, dependency: Dependency): Boolean {

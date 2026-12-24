@@ -2766,6 +2766,7 @@ internal class GitHubRepositorySession(
         val page = window.page
         // The ordered inventory is unstable until directory discovery finishes. Keep
         // the rows in the checkpoint instead of resending its prefix on every walk.
+        // A bounded list still names the latest confirmed changes, so the count can be checked.
         val discovering = paired?.progress?.get("status") == JsonPrimitive("IN_PROGRESS")
         val pagePaths = if (discovering) emptyList() else changes.subList(window.from, window.until)
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
@@ -2823,6 +2824,8 @@ internal class GitHubRepositorySession(
             }
             if (paired?.complete == false) {
                 put("files_observed", changes.size)
+                put("files_confirmed", JsonArray(paired.recent.map { row -> JsonObject(row.filterKeys { it in setOf("filename", "status") }) }))
+                if (discovering) put("resume", "Repeat this comparison with the same base and head to continue with the next directories.")
             } else {
                 put("files_total", changes.size)
                 put("total_pages", window.totalPages)

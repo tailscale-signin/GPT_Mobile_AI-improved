@@ -1207,9 +1207,13 @@ internal object GitHubTestChecklist {
                     }
                     ?: "EXCLUDED_BY_DECLINED_FIXTURE_PLAN".takeIf { !readOnly(capability) && (fixturePreflight?.get("exact_fixture_consent") as? JsonObject)?.get("state") == JsonPrimitive("DECLINED") }
                     // A check that the request names stays required, even when it cannot run here.
-                    ?: if (GitHubChecklistScope.readOnly(task) && readOnly(capability) && observed.isEmpty() && GitHubRepresentativeScope.operations(task) == null) {
-                        GitHubInapplicableChecks.exclusion(capability.tool, capability.action, allTrusted)
-                            ?: GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED.takeIf { gatewayRequired }
+                    ?: if (GitHubChecklistScope.readOnly(task) && readOnly(capability) && GitHubRepresentativeScope.operations(task) == null) {
+                        if (observed.isEmpty()) {
+                            GitHubInapplicableChecks.exclusion(capability.tool, capability.action, allTrusted)
+                                ?: GitHubInapplicableChecks.GATEWAY_NOT_CONNECTED.takeIf { gatewayRequired }
+                        } else {
+                            GitHubInapplicableChecks.inconclusiveAnswer(capability.tool, capability.action, latest?.let(::data))
+                        }
                     } else {
                         null
                     }

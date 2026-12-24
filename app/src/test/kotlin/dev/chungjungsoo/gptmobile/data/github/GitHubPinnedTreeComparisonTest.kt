@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,12 +182,15 @@ class GitHubPinnedTreeComparisonTest {
         assertEquals(JsonPrimitive(false), first["file_inventory_complete"])
         assertEquals(JsonPrimitive(3), first["files_observed"])
         assertTrue(first.getValue("files").jsonArray.isEmpty())
+        assertEquals(listOf("folder1/script", "folder2/script", "folder3/script"), first.getValue("files_confirmed").jsonArray.map { it.jsonObject.getValue("filename").jsonPrimitive.content })
+        assertTrue("resume" in first)
         assertFalse("files_total" in first)
         assertFalse("has_more" in first)
         assertFalse("continuation" in first)
         val next = client.execute("changed_since", "owner", "repo", JsonObject(args + mapOf("include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true)))).jsonObject
         assertEquals(JsonPrimitive("COMPLETE"), next.getValue("tree_walk").jsonObject["status"])
         assertEquals(JsonPrimitive(5), next["files_total"])
+        assertFalse("files_confirmed" in next || "resume" in next)
         assertTrue(next.getValue("files").jsonArray.all { it.jsonObject["previous_mode"] == JsonPrimitive("100644") && it.jsonObject["mode"] == JsonPrimitive("100755") })
         assertEquals(13, requests.size)
         assertEquals(requests.distinct(), requests)

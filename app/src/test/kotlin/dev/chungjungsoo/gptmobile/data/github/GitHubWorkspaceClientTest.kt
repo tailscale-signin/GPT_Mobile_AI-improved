@@ -99,7 +99,8 @@ class GitHubWorkspaceClientTest {
 
     @Test fun checkSummaryKeepsTheRequestedPageSizeAndImmutableRevisionAcrossBothFeeds() = runTest {
         val head = "a".repeat(40)
-        val seen = mutableListOf<String>()
+        // Both feeds are read side by side, so two requests can be recorded at the same moment.
+        val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
         val http = HttpClient(
             MockEngine { request ->
                 seen += request.url.toString()

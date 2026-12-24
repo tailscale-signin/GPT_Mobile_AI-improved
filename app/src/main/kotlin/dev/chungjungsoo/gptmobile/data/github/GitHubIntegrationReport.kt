@@ -268,6 +268,7 @@ internal object GitHubIntegrationReport {
             appendHealthDimensions(checkpoint, receipts)
         }
         appendObservedCheckFailures(receipts)
+        appendOwnerSteps(checkpoint, receipts, statuses)
         appendPreflightPlan(checkpoint)
         val qualification = GitHubQualificationSummary.snapshot(task, JsonArray(capabilities))
         append("**Qualification scope: ${qualification.text("scope_label")}.** ")
@@ -488,6 +489,7 @@ internal object GitHubIntegrationReport {
         append("$passed/${required.size} required API capabilities verified; ${capabilities.size - required.size} capability rows are excluded from that denominator.\n\n")
         if (detailsConsistent) appendConformance(checkpoint)
         appendObservedCheckFailures(receipts)
+        appendOwnerSteps(checkpoint, receipts, statuses)
         append("**${stop.text("code")}**: ${safe(stop.text("detail").take(1000))}\n\n")
         append("**Next action** · ${safe(nextAction(checkpoint, stop))}\n\n")
         append("### Verification details\n\n")
@@ -639,6 +641,17 @@ internal object GitHubIntegrationReport {
             append("| ${safe(failure.name.take(200))} | ${safe(failure.conclusion)} | ${safe(failure.headSha.take(12))} | ${safe(failure.output.take(400)).ifBlank { "Not read" }} |\n")
         }
         if (failures.size > MAX_LISTED_CHECKS) append("\n${failures.size - MAX_LISTED_CHECKS} more are in the saved receipts.\n")
+        append("\n")
+    }
+
+    private fun StringBuilder.appendOwnerSteps(checkpoint: JsonObject, receipts: Map<String, JsonObject>, statuses: Map<String, String>) {
+        val failed = checkpoint.array("capabilities").any { row ->
+            row["required"] == JsonPrimitive(true) && (statuses[row.text("id")] ?: row.text("status")) in setOf("FAILED", "CLEANUP_FAILED")
+        }
+        val steps = GitHubOwnerSteps.from(checkpoint, receipts.values, failed)
+        if (steps.isEmpty()) return
+        append("### Steps only you can take\n\n")
+        steps.forEach { append("- **${it.title}.** ${safe(it.detail)}\n") }
         append("\n")
     }
 

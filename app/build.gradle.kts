@@ -304,6 +304,10 @@ extensions.configure<ApplicationExtension> {
         manifestPlaceholders["appAuthRedirectScheme"] = hfRedirect.substringBefore(":").ifEmpty { "gptmobile-hf-unconfigured" }
         val sourceRepository = providers.environmentVariable("GITHUB_REPOSITORY").orNull?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) }.orEmpty()
         buildConfigField("String", "APP_SOURCE_REPOSITORY", "\"$sourceRepository\"")
+        // Only CI names the branch. A pull request build carries a merge commit, so its commit alone matches no branch.
+        val sourceBranch = providers.environmentVariable("GITHUB_HEAD_REF").orNull?.takeIf(String::isNotBlank)
+            ?: providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf { providers.environmentVariable("GITHUB_REF_TYPE").orNull == "branch" }
+        buildConfigField("String", "APP_SOURCE_BRANCH", "\"${sourceBranch?.takeIf { it.matches(Regex("[A-Za-z0-9_./#+@-]{1,244}")) }.orEmpty()}\"")
         buildConfigField("String", "APP_COMMIT", "\"${providers.environmentVariable("GITHUB_SHA").orElse(providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() }).getOrElse("unknown")}\"")
         buildConfigField("String", "LITERT_LM_VERSION", "\"${libs.versions.litertlm.get()}\"")
         buildConfigField("String", "QAIRT_VERSION", "\"${if (geniexRuntime) "bundled-geniex-${libs.versions.geniex.get()}" else libs.versions.qnn.get()}\"")

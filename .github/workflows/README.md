@@ -49,7 +49,7 @@ a particular user's credentials or a live issue submission have been verified.
 | `dependency-audit.yml` | Locked dependency audit | schedule, workflow_dispatch, pull_request | Locked-version advisories; generated-source cleanup outside PR events |
 | `development-environments.yml` | Development environments | pull_request, push, workflow_dispatch | Recipe identity and offline Python, Node and Android profiles |
 | `device-validation.yml` | Android device validation | workflow_dispatch | device |
-| `gateway-stability.yml` | Gateway stability | pull_request, push, workflow_dispatch | Ubuntu/Windows Python matrix and managed validation with real Docker |
+| `gateway-stability.yml` | Gateway stability | pull_request, push, workflow_dispatch | Ubuntu/Windows Python matrix, one macOS job for both Python versions and managed validation with real Docker |
 | `gateway-windows-installer.yml` | Gateway Windows installer | push, pull_request, workflow_dispatch | Native cross-build, Windows installer/smoke, main package attestation, explicit manual publication |
 | `geniex-preview.yml` | GenieX preview validation | workflow_dispatch, pull_request | preview |
 | `gguf-native-smoke.yml` | GGUF CPU native smoke | pull_request, workflow_dispatch | native |

@@ -678,7 +678,8 @@
     "Give High through Ultra additive searches, cumulative recovery evidence, answer rewrites and checked links, while Instant and Fast keep the short route.",
     "Name the failed CI step and failing repository checks from observed output, keep unproven GitHub tool checks out of the passed count, and save the tool-test matrix at a bounded interval.",
     "Make Ultra search topics and read pages side by side with at most two brief helpers, and check its visible drafts in place.",
-    "Size the working window of an adaptive GitHub task from the published model size and the chosen level, answer from full reading notes, read a moving check list to its end, return the answer of a refused repeat, and name the cause of failed searches and custom addresses."
+    "Size the working window of an adaptive GitHub task from the published model size and the chosen level, answer from full reading notes, read a moving check list to its end, return the answer of a refused repeat, and name the cause of failed searches and custom addresses.",
+    "Name the steps that only the account owner can take after a GitHub tool test, and check both Python versions of the Gateway contracts on one macOS machine."
   ],
   "limitations": [
     "Engine 28 was checked with host tests, not on a phone or with live providers. At Deep, Pro and Ultra a GitHub task can send more tokens per request.",
@@ -9852,7 +9853,9 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnsweredReadMemoryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/EngineeringWorkingWindowTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMovingCheckListTest.kt",
-    "docs/architecture/intelligence-engine-28.md"
+    "docs/architecture/intelligence-engine-28.md",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnerSteps.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOwnerStepsTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

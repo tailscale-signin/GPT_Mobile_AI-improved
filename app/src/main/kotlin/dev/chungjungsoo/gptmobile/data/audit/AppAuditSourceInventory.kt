@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "4ba187b67d573cfcfe03c3c819380321d2769d75afce4dc288e1f7bc0e72c606"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "c7978f663664bee7d263e4cbafcb0535f2196738806be2d29a7872e0cb4234fc"
-    val fileCount: Int = 4369
-    val lineCount: Int = 780413
+    val sourceDigest: String = "060ee9d385c68c857b99426992361b52a72322407d165ef2f31956567248070a"
+    val fileCount: Int = 4370
+    val lineCount: Int = 780537
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -54,7 +54,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 119, 15319),
         AppAuditSourceArea("gateway_client", "Android gateway client", 55, 9767),
         AppAuditSourceArea("network", "Networking and readiness", 134, 14575),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 528, 102143),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 529, 102267),
         AppAuditSourceArea("research", "Research and source acquisition", 186, 25360),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 51, 5312),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 119, 18570),

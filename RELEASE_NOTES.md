@@ -1,5 +1,16 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Safer Gateway tools and repaired app parts
+
+- **Changed behavior:** a phone that reaches the Gateway over the network without a key can no longer merge, write or delete. It keeps the reviewed read tools and web search. To allow more, pair the phone, or list the exact tools in `data/tool-access.json`.
+- **Changed behavior:** add-on servers no longer receive the Gateway's tokens. An add-on that relied on a key set for the whole PC needs it in its own `env` entry.
+- With `confirm_writes`, the Gateway asks for an approval code before each change. This is optional.
+- The sign-in to an MCP server also returns from browsers without Auth Tab. Runs longer than an hour keep the processor awake.
+- Upgrades from conversation database versions 1 to 9 work. Canceled work stops at 36 places that used to continue.
+- App and Gateway files that nothing can reach are gone.
+
+The combined branch of December 24 was checked with host tests, not on a phone. The full Gateway suite of the audit branch was not repeated after its last corrections.
+
 ## December 24 · GitHub tasks use the room of the model
 
 - Reviews and CI diagnoses use a larger part of a model whose size is known. How much depends on the level: twice the old size at Balanced, up to four times at Pro and Ultra. Instant and Fast stay as they were. A larger request can cost more.

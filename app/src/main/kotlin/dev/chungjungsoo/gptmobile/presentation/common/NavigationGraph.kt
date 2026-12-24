@@ -182,6 +182,7 @@ private fun isSettingsDestination(route: String?): Boolean {
         route.startsWith("tool_connections") ||
         route.startsWith("platform_settings/") ||
         route.startsWith("provider_settings/") ||
+        route == Route.GITHUB_SIGN_IN ||
         baseRoute == "workspaces"
 }
 
@@ -567,7 +568,15 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                                 if (conversation.startupDestination && id == activeChat.id) popUpTo(Route.CHAT_ROOM) { inclusive = true }
                             }
                         },
-                        bottomInteractionContent = approvalContent
+                        bottomInteractionContent = {
+                            approvalContent()
+                            dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatGitHubSignIn(
+                                conversation = conversation,
+                                connections = routing?.connections.orEmpty(),
+                                accounts = toolConnectionsViewModel,
+                                onSignIn = { navController.navigate(Route.GITHUB_SIGN_IN) }
+                            )
+                        }
                     )
                 }
             }
@@ -682,6 +691,19 @@ fun NavGraphBuilder.settingNavigation(
                     onProfileSettings = { uid -> navController.navigate(Route.PLATFORM_SETTINGS.replace("{platformUid}", android.net.Uri.encode(uid))) }
                 )
             }
+        }
+        // Opened from a chat whose GitHub read needed an account. It returns there after sign-in.
+        composable(Route.GITHUB_SIGN_IN) {
+            val toolState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()
+            val connected = dev.chungjungsoo.gptmobile.presentation.ui.setting.gitHubModeConnections(toolState).isNotEmpty()
+            LaunchedEffect(connected) { if (connected) navController.popBackStack(Route.GITHUB_SIGN_IN, inclusive = true) }
+            dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubConnectionSetupScreen(
+                viewModel = toolConnectionsViewModel,
+                onBack = { navController.navigateUp() },
+                onManageConnections = { navController.navigate(Route.TOOL_CONNECTIONS) },
+                onLaunchOAuth = onLaunchOAuth,
+                afterSignIn = "After sign-in, you return to your chat. Send your request again there."
+            )
         }
         composable("runs") {
             dev.chungjungsoo.gptmobile.presentation.ui.workspace.WorkspaceScreen(

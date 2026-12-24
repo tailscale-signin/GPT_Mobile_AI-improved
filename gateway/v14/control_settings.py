@@ -272,9 +272,9 @@ def install_control_settings(app, runtime, state, engineering, config):
                 # The same admission lock remains drained while all values change.
                 if values['public_repository_maps'] and engineering.public_graph is None:
                     from v14.code_graph.service import GraphService
-                    from v14.code_graph.public_github import PublicGitHubReader
+                    from v14.code_graph.public_github import PublicGitHubReader, public_login
                     from v14.identity import principal_can_graph
-                    graph = GraphService(engineering.store, PublicGitHubReader(), public=True)
+                    graph = GraphService(engineering.store, PublicGitHubReader(public_login()), public=True)
                     graph.authorized = lambda principal: config.public_repository_maps and principal_can_graph(config, principal, runtime.device_store)
                     engineering.public_graph = graph
                     engineering.graph.public_service = graph

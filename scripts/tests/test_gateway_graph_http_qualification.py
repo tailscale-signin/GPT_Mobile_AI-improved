@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'validation'))
-from qualify_gateway_graph_http import provider_wait_seconds, status_delay
+from qualify_gateway_graph_http import gateway_environment, provider_wait_seconds, status_delay
 
 
 class GraphQualificationWaitTests(unittest.TestCase):
@@ -32,6 +32,13 @@ class GraphQualificationWaitTests(unittest.TestCase):
         for value in (True, None, '125', float('nan'), float('inf')):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 provider_wait_seconds(value, 100, 0)
+
+    def test_only_the_explicit_read_only_access_reaches_the_gateway(self):
+        host = {'PATH': '/bin', 'GITHUB_TOKEN': 'job', 'GH_TOKEN': 'cli', 'GATEWAY_ENGINEERING_GITHUB_TOKEN': 'engineering'}
+        self.assertEqual(({'PATH': '/bin'}, 'anonymous GitHub queries, anonymous source download'), gateway_environment(host))
+        self.assertEqual(({'PATH': '/bin', 'GATEWAY_PUBLIC_GITHUB_TOKEN': 'read-only'},
+                          'signed-in read-only GitHub queries, anonymous source download'),
+                         gateway_environment({**host, 'QUALIFICATION_GITHUB_TOKEN': 'read-only'}))
 
 
 if __name__ == '__main__':

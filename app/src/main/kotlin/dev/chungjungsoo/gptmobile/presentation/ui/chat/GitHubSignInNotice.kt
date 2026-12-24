@@ -1,0 +1,98 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.presentation.common.AppGlassSurface
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
+
+/** What a GitHub account would have changed about a read that ran without one. */
+internal enum class GitHubSignInReason { LIMIT, ACCOUNT }
+
+internal data class GitHubSignInNeed(val runId: String, val reason: GitHubSignInReason)
+
+private const val GITHUB_LIMIT_WINDOW_MILLIS = 60 * 60 * 1000L
+
+/**
+ * The newest run that read GitHub without an account and was stopped for that reason.
+ *
+ * GitHub counts reads without an account per hour, so an older limit has already ended.
+ */
+internal fun gitHubSignInNeed(events: Collection<ToolEvent>, nowMillis: Long): GitHubSignInNeed? {
+    val reads = events.filter { event ->
+        val tool = event.toolName.substringBefore("__")
+        event.connectionUidSnapshot == null && (tool.startsWith("github_") || tool == "repository_graph")
+    }
+    val runId = reads.maxByOrNull { it.startedAt ?: 0L }?.runId ?: return null
+    val failures = reads.filter { it.runId == runId && it.isError }.sortedByDescending(ToolEvent::sequence)
+    return failures.firstNotNullOfOrNull { event ->
+        val evidence = listOfNotNull(event.error, event.result?.take(32_768)).joinToString("\n")
+        when {
+            "GITHUB_PRIMARY_RATE_LIMITED" in evidence ->
+                GitHubSignInReason.LIMIT.takeIf { nowMillis - (event.completedAt ?: event.startedAt ?: 0L) < GITHUB_LIMIT_WINDOW_MILLIS }
+
+            // GitHub itself asked for an account. A grant that the user refused carries no HTTP status.
+            "AUTH_REQUIRED" in evidence && "HTTP 401" in evidence -> GitHubSignInReason.ACCOUNT
+
+            else -> null
+        }
+    }?.let { GitHubSignInNeed(runId, it) }
+}
+
+/** Reads only what the chat already holds. An account that is connected meanwhile removes the notice. */
+@Composable
+internal fun ChatGitHubSignIn(conversation: ChatViewModel, connections: List<ToolConnection>, accounts: ToolConnectionsViewModel, onSignIn: () -> Unit) {
+    val events by conversation.toolEventsByRun.collectAsStateWithLifecycle()
+    val state by accounts.uiState.collectAsStateWithLifecycle()
+    GitHubSignInNotice(
+        events = remember(events) { events.values.flatten() },
+        connected = state.gitHubAccounts.isNotEmpty() || (connections + state.connections).any { it.type == ToolConnectionType.GITHUB && !it.secretRef.isNullOrBlank() },
+        onSignIn = onSignIn
+    )
+}
+
+/** Offers the existing GitHub sign-in once per run. Nothing is shown while an account is connected. */
+@Composable
+internal fun GitHubSignInNotice(events: Collection<ToolEvent>, connected: Boolean, onSignIn: () -> Unit) {
+    if (connected) return
+    val need = remember(events) { gitHubSignInNeed(events, System.currentTimeMillis()) } ?: return
+    var declinedRun by rememberSaveable { mutableStateOf<String?>(null) }
+    if (declinedRun == need.runId) return
+    AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_sign_in_notice")) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(if (need.reason == GitHubSignInReason.LIMIT) R.string.github_sign_in_limit_title else R.string.github_sign_in_account_title),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                stringResource(if (need.reason == GitHubSignInReason.LIMIT) R.string.github_sign_in_limit_message else R.string.github_sign_in_account_message),
+                style = MaterialTheme.typography.bodySmall
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onSignIn) { Text(stringResource(R.string.github_sign_in_action)) }
+                TextButton(onClick = { declinedRun = need.runId }) { Text(stringResource(R.string.github_sign_in_decline)) }
+            }
+        }
+    }
+}

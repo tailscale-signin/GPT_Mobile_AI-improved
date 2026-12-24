@@ -148,7 +148,8 @@ internal fun GitHubConnectionSetupScreen(
     viewModel: ToolConnectionsViewModel,
     onBack: () -> Unit,
     onManageConnections: () -> Unit,
-    onLaunchOAuth: (String) -> Unit
+    onLaunchOAuth: (String) -> Unit,
+    afterSignIn: String = "After sign-in, this screen continues to repository setup."
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current
@@ -196,7 +197,7 @@ internal fun GitHubConnectionSetupScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Open GitHub and enter this code to authorize API access. Check the app name and requested repository permissions.")
                     SelectionContainer { Text(signIn.userCode, style = MaterialTheme.typography.headlineMedium) }
-                    Text("After sign-in, this screen continues to repository setup.")
+                    Text(afterSignIn)
                 }
             },
             confirmButton = {

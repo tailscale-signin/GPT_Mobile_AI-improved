@@ -17,6 +17,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 GRAPH = '/v1/gateway/engineering/graph'
+# The runner's own read-only access. Shared runner addresses have usually spent the limit without an account.
+LOGIN_VARIABLE = 'QUALIFICATION_GITHUB_TOKEN'
 QUALIFIER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
@@ -58,6 +60,16 @@ def post(session, base, headers, target, **action):
     return response.json()
 
 
+def gateway_environment(source):
+    """The host environment without its own GitHub or Gateway settings, and how GitHub is queried."""
+    env = {key: value for key, value in source.items()
+           if not key.startswith(('GATEWAY_', 'GITHUB_', 'GH_')) and key not in {'PYTHONPATH', 'MCP_CONFIG_PATH', LOGIN_VARIABLE}}
+    login = source.get(LOGIN_VARIABLE, '').strip()
+    if login:
+        env['GATEWAY_PUBLIC_GITHUB_TOKEN'] = login
+    return env, ('signed-in read-only' if login else 'anonymous') + ' GitHub queries, anonymous source download'
+
+
 def qualify(args, work):
     import requests
 
@@ -72,8 +84,7 @@ def qualify(args, work):
         reservation.bind(('127.0.0.1', 0))
         port = reservation.getsockname()[1]
     base = f'http://127.0.0.1:{port}'
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(('GATEWAY_', 'GITHUB_', 'GH_')) and key not in {'PYTHONPATH', 'MCP_CONFIG_PATH'}}
+    env, access = gateway_environment(os.environ)
     env.update(GATEWAY_PORT=str(port), GATEWAY_HOST='127.0.0.1', GATEWAY_AUTH_MODE='loopback',
                GATEWAY_PUBLIC_REPOSITORY_MAPS='true', GATEWAY_JOB_DB=str(work/'jobs.sqlite3'),
                GATEWAY_AUTH_DB=str(work/'auth.sqlite3'), MCP_CONFIG_PATH=str(config), LLAMA_BASE='http://127.0.0.1:1')
@@ -133,7 +144,7 @@ def qualify(args, work):
         starts = 0
         try:
             info = capabilities(client, proc)
-            require(info['code_graph']['access'] == 'public_only', 'Anonymous repository reader required')
+            require(info['code_graph']['access'] == 'public_only', 'Public repository reader required')
             headers = {'X-Gateway-Installation-ID': info['gateway_id'], 'X-Gateway-Principal-ID': info['principal_id']}
             while True:
                 starts += 1
@@ -230,7 +241,7 @@ def qualify(args, work):
             return {'scenario': 'Restart Windows Gateway' if restart else 'Index thousands of source files',
                     'end_to_end_status': 'PASSED' if all(checks.values()) else 'FAILED',
                     'checks': checks, 'file_statuses': counts, 'warm_index_metrics': warm_metrics,
-                    'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP and live anonymous GitHub',
+                    'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP, ' + access,
                     'scope': 'Production launcher and durable graph worker with a fresh encrypted journal. Client reconnect used a new HTTP session.',
                     'gateway_manifest_sha256': hashlib.sha256((work/'gateway/manifest-v14.json').read_bytes()).hexdigest(),
                     'qualifier_sha256': QUALIFIER_SHA256,
@@ -243,7 +254,7 @@ def qualify(args, work):
             return {'scenario': 'Restart Windows Gateway' if args.restart_after_admission else 'Index thousands of source files',
                     'end_to_end_status': 'FAILED', 'checks': {'provider_wait_within_deadline': False},
                     'failure_code': 'PUBLIC_PROVIDER_WAIT_EXCEEDS_DEADLINE',
-                    'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP and live anonymous GitHub',
+                    'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP, ' + access,
                     'scope': 'Provider wait prevented qualification; no completion or restart success is inferred.',
                     'gateway_manifest_sha256': hashlib.sha256((work/'gateway/manifest-v14.json').read_bytes()).hexdigest(),
                     'qualifier_sha256': QUALIFIER_SHA256, 'target': target,

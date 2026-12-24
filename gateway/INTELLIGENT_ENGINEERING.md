@@ -121,6 +121,13 @@ graph verifies public visibility on GitHub before accessing the public cache and
 checks source files against the pinned Git tree. Network clients with only tool
 access can use this public path. Private maps and saved engineering operations
 retain the existing network engineering permission and host credentials.
+GitHub allows only a few requests per hour without an account. A host can set
+`GATEWAY_PUBLIC_GITHUB_TOKEN` to a read-only token for these public maps. It is sent
+to `api.github.com` only, and for a repository's contents only after GitHub has
+confirmed that the repository is public. File downloads never carry it. Private
+repositories stay unavailable on this path, even when the token could read them.
+GitHub counts the requests of every network client against that account. An expired
+token is dropped, and reads continue without an account.
 These local checks leave GitHub network/repository access
 and model inference unverified until the corresponding operation runs. A working
 chat endpoint therefore cannot establish engineering readiness. Android caches

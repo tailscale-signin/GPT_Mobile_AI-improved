@@ -1602,8 +1602,8 @@ class EngineeringService:
         self.graph = GraphService(store, graph_reader() if callable(graph_reader) else backend, self.evidence)
         self.public_graph = None
         if public_repository_maps:
-            from v14.code_graph.public_github import PublicGitHubReader
-            self.public_graph = GraphService(store, PublicGitHubReader(), public=True)
+            from v14.code_graph.public_github import PublicGitHubReader, public_login
+            self.public_graph = GraphService(store, PublicGitHubReader(public_login()), public=True)
         self.graph.public_service = self.public_graph
         self.graph.cancelled = lambda job: (self.stop.is_set() or
             getattr(backend, 'cancelled', lambda identifier: False)(job['id']) or time.time() >= job.get('deadline', float('inf')))

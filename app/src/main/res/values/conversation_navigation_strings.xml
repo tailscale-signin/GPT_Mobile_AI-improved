@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="github_sign_in_limit_title">GitHub limit reached</string>
+    <string name="github_sign_in_limit_message">GitHub allows only a few requests per hour without an account. Sign in, then send your request again.</string>
+    <string name="github_sign_in_account_title">GitHub needs an account</string>
+    <string name="github_sign_in_account_message">GitHub answers this request only when you are signed in. Sign in, then send your request again.</string>
+    <string name="github_sign_in_action">Sign in to GitHub</string>
+    <string name="github_sign_in_decline">Not now</string>
     <string name="github_conversation_unavailable_title">GitHub conversation unavailable</string>
     <string name="github_conversation_unavailable_message">Review GitHub and the original connection for this conversation in Plugins, then return. The saved workspace will be used when both are available and enabled.</string>
 </resources>

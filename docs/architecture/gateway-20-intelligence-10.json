@@ -45897,7 +45897,7 @@
         "graph-warm",
         "graph-incremental-serialization"
       ],
-      "end_to_end_status": "PASSED",
+      "end_to_end_status": "NOT_QUALIFIED",
       "host_benchmark_receipt": {
         "path": "docs/architecture/qualification/gateway-20-repository-index.json",
         "sha256": "5707a01149399eb321d855377badb9d47bcd2d67d59a7ccbb9a8d16898b4638c",
@@ -45946,6 +45946,19 @@
           "sha256": "fadc7cb2404a3a3e1709b6a5ecc107cdc56a64fb7727aac33dc6f7d0dfbce037",
           "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
           "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab"
+        },
+        {
+          "revision": "f866268b57eccd9c5c3865959c07296d98488f45",
+          "environment": "Linux packaged Gateway, loopback HTTP and live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-live-index-f866268b57.json",
+          "sha256": "9cf0fe0581d5c46243da68acb1d1f4acda36a449420fd5c37aa8b894ef95205a",
+          "artifact_receipt_sha256": "9cf0fe0581d5c46243da68acb1d1f4acda36a449420fd5c37aa8b894ef95205a",
+          "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+          "qualifier_sha256": "b88e95def150ac6adefc47e83265cbdedb609ed013a499fd2b4a70047191abc9",
+          "qualifier_line_endings": "LF",
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/50557531492/job/156000247021",
+          "artifact_id": 17336938746,
+          "artifact_archive_sha256": "cd796b3642dea88cdf3870653ffd1ab29412894265d609d9e036b05ca2dc5d6e"
         }
       ],
       "cross_revision_benchmark_receipt": {
@@ -45954,19 +45967,6 @@
         "source_revision": "0c21f3a9256e04c3bb37fe7adc7b320da6f904a7",
         "qualifier": "scripts/validation/benchmark_gateway_incremental_index.py",
         "qualifier_sha256": "73aa9adf759d935de56642ebc2f00c10367d3ff3f08f96531ca92d7557b5849e"
-      },
-      "end_to_end_receipt": {
-        "revision": "f866268b57eccd9c5c3865959c07296d98488f45",
-        "environment": "Linux packaged Gateway, loopback HTTP and live anonymous GitHub",
-        "path": "docs/architecture/qualification/gateway-20-live-index-f866268b57.json",
-        "sha256": "9cf0fe0581d5c46243da68acb1d1f4acda36a449420fd5c37aa8b894ef95205a",
-        "artifact_receipt_sha256": "9cf0fe0581d5c46243da68acb1d1f4acda36a449420fd5c37aa8b894ef95205a",
-        "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
-        "qualifier_sha256": "b88e95def150ac6adefc47e83265cbdedb609ed013a499fd2b4a70047191abc9",
-        "qualifier_line_endings": "LF",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/50557531492/job/156000247021",
-        "artifact_id": 17336938746,
-        "artifact_archive_sha256": "cd796b3642dea88cdf3870653ffd1ab29412894265d609d9e036b05ca2dc5d6e"
       }
     },
     {

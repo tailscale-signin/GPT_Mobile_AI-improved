@@ -78,6 +78,18 @@ Rule 5 covers a list that still has more pages. Two more cases left lists open i
 `GitHubPaginationConformance.answeredNextPage` and `reissued` hold these rules. They apply to samples only.
 A request for a complete inventory still needs all pages from one unchanged list.
 
+### 3.2 Sign in when GitHub asks for an account
+
+Without an account, GitHub allows only a few requests per hour. The plugin uses a connected account as
+soon as there is one. Without one, a used-up limit left the chat waiting. `GitHubSignInNotice` now offers
+the existing GitHub sign-in above the composer, once per run, when a read without an account was stopped by
+the hourly limit or by an answer that needs an account. It never appears for a refused grant or while an
+account is connected. After sign-in the app returns to the chat.
+
+A Gateway host can give its public repository maps a read-only sign-in with `GATEWAY_PUBLIC_GITHUB_TOKEN`.
+The hosted index qualification uses the read-only access of its own run in the same way. See
+[Intelligent engineering](../../gateway/INTELLIGENT_ENGINEERING.md) for what the sign-in may be used for.
+
 ## 4. Issues
 
 | Issue | Finding | Action |

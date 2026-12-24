@@ -1,5 +1,6 @@
-"""Anonymous GitHub reads for public repository maps."""
+"""GitHub reads for public repository maps, without an account unless the host provides one."""
 import json
+import os
 import tempfile
 import threading
 import time
@@ -22,7 +23,16 @@ class PublicRepositoryUnavailable(Exception):
 
 
 class PublicGitHubRateLimited(requests.HTTPError):
-    """GitHub throttled an anonymous request."""
+    """GitHub throttled a request for public data."""
+
+
+def public_login():
+    """An optional read-only sign-in that raises GitHub's hourly limit for public repositories.
+
+    It widens nothing: a repository still has to be public, and files are still downloaded without it.
+    """
+    value = os.getenv('GATEWAY_PUBLIC_GITHUB_TOKEN', '').strip()
+    return GitHubEngineeringBackend.valid_token(value) if value else None
 
 
 @contextmanager
@@ -74,7 +84,9 @@ def bounded_chunks(response, maximum, seconds):
 
 
 class PublicGitHubReader:
-    def __init__(self):
+    def __init__(self, login=None):
+        self._login = login
+        self._confirmed_public = set()
         self._archive = ExitStack()
         self._source = None
         self._revision = None
@@ -106,16 +118,29 @@ class PublicGitHubReader:
     def api(self, path, job=None, *, page_info=None):
         if job is not None or not path.startswith('/repos/'):
             raise PermissionError('Public maps only read GitHub repositories')
-        with anonymous_get(API + path, headers={'Accept': 'application/vnd.github+json',
-                           'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache'},
-                           observer=self._physical_owner(), request_role='ANONYMOUS_GRAPH_API',
-                           receipt_path=path) as response:
-            require_ok(response)
-            if page_info is not None:
-                page_info['link'] = response.headers.get('Link')
-            return json.loads(b''.join(bounded_chunks(response, 8 * 1024 * 1024, 20)))
+        login = self._login_for(path)
+        while True:
+            headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+                       'Cache-Control': 'no-cache', **({'Authorization': 'Bearer ' + login} if login else {})}
+            with anonymous_get(API + path, headers=headers, observer=self._physical_owner(),
+                               request_role='SIGNED_IN_GRAPH_API' if login else 'ANONYMOUS_GRAPH_API',
+                               receipt_path=path) as response:
+                if login and response.status_code == 401:
+                    # An expired sign-in must not stop what works without one.
+                    self._login = login = None
+                    continue
+                require_ok(response)
+                if page_info is not None:
+                    page_info['link'] = response.headers.get('Link')
+                return json.loads(b''.join(bounded_chunks(response, 8 * 1024 * 1024, 20)))
+
+    def _login_for(self, path):
+        """The sign-in may ask whether a repository is public. Everything else needs that answer first."""
+        root = '/'.join(path.split('?', 1)[0].split('/')[:4])
+        return self._login if path == root or root.lower() in self._confirmed_public else None
 
     def authorize(self, root, repository, branch, sha):
+        self._confirmed_public.discard(root.lower())
         try:
             metadata = self.api(root)
         except requests.HTTPError as error:
@@ -125,6 +150,9 @@ class PublicGitHubReader:
         if (metadata.get('private') is not False or metadata.get('visibility', 'public') != 'public' or
                 metadata.get('full_name', '').lower() != repository.lower()):
             raise PublicRepositoryUnavailable()
+        if len(self._confirmed_public) >= 256:
+            self._confirmed_public.clear()
+        self._confirmed_public.add(root.lower())
         head = self.api(root + '/git/ref/heads/' + quote(branch, safe=''))['object']['sha']
         if head != sha:
             self.verify_commit(root, sha)

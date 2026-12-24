@@ -9810,7 +9810,13 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewNotes.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewSummaryNarrator.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewNotesTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewSummaryNarratorTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewSummaryNarratorTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubSignInNotice.kt",
+    "app/src/main/res/values/conversation_navigation_strings.xml",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubAnonymousLimitTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubSignInNoticeTest.kt",
+    "gateway/INTELLIGENT_ENGINEERING.md",
+    "gateway/tests/test_gateway_public_login.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

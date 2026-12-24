@@ -341,7 +341,7 @@ def environment(root, cfg, management_token=''):
     hosts = list(dict.fromkeys(authority(h, cfg['port']) for h in names))
     # Preserve explicit host GitHub authorization, but never inherit listener,
     # principal, consent or durable-state overrides from an earlier manual install.
-    github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN',
+    github_settings = {'GATEWAY_ENGINEERING_GITHUB_SERVER', 'GATEWAY_ENGINEERING_GITHUB_TOKEN', 'GATEWAY_PUBLIC_GITHUB_TOKEN',
                        'GATEWAY_ENGINEERING_GITHUB_HOST', 'GATEWAY_ENGINEERING_GITHUB_STORAGE_ORIGINS'}
     env = {k: v for k, v in os.environ.items() if not k.startswith('GATEWAY_') or k in github_settings}
     # This is an explicit host policy selection, not a listener/consent override.

@@ -2407,7 +2407,7 @@ class GitHubTool(
             } else {
                 rateLimitResponseEvidence(throwable, code)
             }
-            return AgentToolResult(callId, ToolResultContent.Text(detail), true, errorCode = code, executionReceipt = evidence)
+            return AgentToolResult(callId, ToolResultContent.Text(detail + signInHint(code)), true, errorCode = code, executionReceipt = evidence)
         }
         if (throwable is java.io.IOException) {
             val uncertain = currentCoroutineContext()[GitHubDispatchAccounting]?.mutationMayHaveTakenEffect() ?: (action in MUTATING_ACTIONS)
@@ -2523,6 +2523,13 @@ class GitHubTool(
     }
 
     /** Only this rejected response supplies rate observations; manager snapshots and prose do not. */
+    /** The chat shows the sign-in itself. The model only has to know that waiting is not the only way on. */
+    private fun signInHint(code: String): String = if (hasCredential || code != "GITHUB_PRIMARY_RATE_LIMITED") {
+        ""
+    } else {
+        " No GitHub account is connected, so GitHub applies its small hourly limit. Tell the user that this chat offers a GitHub sign-in."
+    }
+
     private fun rateLimitResponseEvidence(failure: dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected, code: String): JsonObject? {
         val evidence = failure.evidence ?: return null
         if (failure.status !in setOf(403, 429) || code !in setOf("GITHUB_PRIMARY_RATE_LIMITED", "GITHUB_SECONDARY_RATE_LIMITED") || evidence["code"] != JsonPrimitive(code) || evidence["http_status"] != JsonPrimitive(failure.status)) return null
@@ -2577,7 +2584,7 @@ class GitHubTool(
         if (dev.chungjungsoo.gptmobile.data.github.GitHubFailurePolicy.isRateLimited(category)) {
             if (category == "GITHUB_SECONDARY_RATE_LIMITED") rateLimits.cooldown(dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry.retryAfterMillis(response.headers["Retry-After"])?.let { it / 1000 + if (it % 1000 == 0L) 0 else 1 } ?: 60)
             val endpoint = response.requestEndpoint?.let { " · endpoint=$it" }.orEmpty()
-            return AgentToolResult(callId, ToolResultContent.Text("$category · GitHub HTTP ${response.status.value}$endpoint. Respect Retry-After or quota reset; use the retained receipts. This is not evidence of a permission deficit."), true, errorCode = category)
+            return AgentToolResult(callId, ToolResultContent.Text("$category · GitHub HTTP ${response.status.value}$endpoint. Respect Retry-After or quota reset; use the retained receipts. This is not evidence of a permission deficit.${signInHint(category)}"), true, errorCode = category)
         }
         val detail = buildString {
             append("GitHub API returned HTTP ")

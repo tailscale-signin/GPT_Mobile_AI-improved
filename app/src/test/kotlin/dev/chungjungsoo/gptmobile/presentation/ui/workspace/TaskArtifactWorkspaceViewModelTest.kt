@@ -15,6 +15,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,23 +124,31 @@ class TaskArtifactWorkspaceViewModelTest {
     }
 
     @Test fun canonicalOwnerChangeDuringReadClearsMetadataBeforeTheAccessNotificationArrives() = runBlocking {
+        // A finished page can still have reads running, so the fakes are set up once and only their values change.
+        val owner = AtomicReference<ChatRoomV2?>()
+        val whileReading = AtomicReference<() -> Unit> {}
+        coEvery { database.chatRoomDao().getChatRoomsByIds(any()) } answers {
+            firstArg<List<Int>>().mapNotNull { id -> owner.get()?.takeIf { it.id == id } }
+        }
+        coEvery { research.artifactPage(3, any(), any()) } coAnswers {
+            whileReading.get()()
+            ResearchArtifactPage()
+        }
         for (mode in listOf("temporary", "private", "deleted")) {
-            var owner: ChatRoomV2? = ChatRoomV2(id = 3, title = "Original")
-            coEvery { database.chatRoomDao().getChatRoomsByIds(any()) } answers {
-                firstArg<List<Int>>().mapNotNull { id -> owner?.takeIf { it.id == id } }
-            }
-            coEvery { research.artifactPage(3, any(), any()) } returns ResearchArtifactPage()
+            whileReading.set {}
+            owner.set(ChatRoomV2(id = 3, title = "Original"))
             val previousGeneration = model.artifactPage.value.generation
             model.loadArtifacts()
             val baseline = page { it.generation > previousGeneration && it.catalog.references.any { row -> row.locator == "original" } }
 
-            coEvery { research.artifactPage(3, any(), any()) } coAnswers {
-                owner = when (mode) {
-                    "temporary" -> owner?.copy(isTemporary = true)
-                    "private" -> owner?.copy(privacyModeLocked = true)
-                    else -> null
+            whileReading.set {
+                owner.updateAndGet { current ->
+                    when (mode) {
+                        "temporary" -> current?.copy(isTemporary = true)
+                        "private" -> current?.copy(privacyModeLocked = true)
+                        else -> null
+                    }
                 }
-                ResearchArtifactPage()
             }
             model.loadArtifacts()
             val revoked = page { it.chatId == 3 && it.generation > baseline.generation }

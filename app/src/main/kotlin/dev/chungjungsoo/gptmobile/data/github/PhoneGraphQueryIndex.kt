@@ -45,7 +45,14 @@ internal object PhoneGraphQueryIndex {
         return "phone-graph:lookup-v$VERSION:" + GitHubRepositoryStateStore.digest(identity.toString())
     }
 
-    /** Publication is last. Every referenced page is content addressed and checked when used. */
+    /**
+     * Publication is last. Every referenced page is content addressed and checked when used.
+     *
+     * A slow phone can run out of read time before the last page. The pages that were
+     * written stay, so the next read continues there instead of starting again. With a
+     * published index the caller only comes here because a page was unusable, and then
+     * every page is written again.
+     */
     suspend fun save(store: GitHubRepositoryStateStore, scope: String, key: String, topology: PhoneMapTopology, base: JsonObject, snapshot: String): Boolean {
         if (topology.nodes.size > 40_000 || topology.edges.size > 60_000) return false
         val active = currentCoroutineContext()
@@ -85,13 +92,15 @@ internal object PhoneGraphQueryIndex {
             }
         }
         var bytes = 0L
+        val interrupted = !store.containsRetainedBody(scope, key)
         suspend fun write(value: JsonObject): String? {
             active.ensureActive()
             val text = value.toString()
             bytes += text.encodeToByteArray().size
             if (bytes > MAX_INDEX_BYTES || text.length > GitHubRepositoryStateStore.MAX_RECORD_BYTES / 2) return null
             val digest = GitHubRepositoryStateStore.digest(text)
-            store.write(scope, "$key:page:$digest", value)
+            val page = "$key:page:$digest"
+            if (!interrupted || !store.containsRetainedBody(scope, page)) store.write(scope, page, value)
             return digest
         }
         suspend fun rows(values: List<JsonObject>): List<String>? {
@@ -137,17 +146,21 @@ internal object PhoneGraphQueryIndex {
         return true
     }
 
-    suspend fun query(store: GitHubRepositoryStateStore, scope: String, key: String, arguments: JsonObject): JsonObject? {
-        if (arguments.text("action") !in actions) return null
-        return try {
-            Reader(store, scope, key, store.read(scope, key) ?: return null).query(arguments)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Unavailable) {
-            null
-        } catch (_: java.io.IOException) {
-            null
-        }
+    /** [published] is false when the index is missing or unusable, and only then is it worth writing. */
+    class Lookup(val answer: JsonObject?, val published: Boolean)
+
+    suspend fun query(store: GitHubRepositoryStateStore, scope: String, key: String, arguments: JsonObject): JsonObject? = lookup(store, scope, key, arguments).answer
+
+    suspend fun lookup(store: GitHubRepositoryStateStore, scope: String, key: String, arguments: JsonObject): Lookup = try {
+        val reader = store.read(scope, key)?.let { Reader(store, scope, key, it) }
+        // A whole-map action and a search without a literal match read the map itself. Neither makes the index unusable.
+        Lookup(reader?.takeIf { arguments.text("action") in actions }?.query(arguments), reader != null)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Unavailable) {
+        Lookup(null, false)
+    } catch (_: java.io.IOException) {
+        Lookup(null, false)
     }
 
     private class Unavailable : IllegalStateException()

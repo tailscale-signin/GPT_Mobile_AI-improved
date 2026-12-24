@@ -153,6 +153,42 @@ class PhoneGraphQueryIndexTest {
         }
     }
 
+    /** On the recorded phone the read time ended before the last page, twelve reads in a row, and nothing was reused. */
+    @Test fun aSaveThatRanOutOfTimeContinuesWhereItStopped() = runBlocking {
+        val fixture = fixture()
+        val store = GitHubRepositoryStateStore()
+        val key = save(store, fixture)
+        val manifest = requireNotNull(store.read(scope, key))
+        val pages = manifest.getValue("posting_pages").jsonArray.map { "$key:page:${it.jsonPrimitive.content}" }.distinct()
+        val written = pages.first()
+        val missing = pages.last()
+        val original = requireNotNull(store.read(scope, written))
+        val marker = buildJsonObject { put("written", "before the interruption") }
+        store.write(scope, written, marker)
+        store.remove(scope, missing)
+        store.remove(scope, key)
+        assertFalse(PhoneGraphQueryIndex.lookup(store, scope, key, args("query", "work")).published)
+        save(store, fixture)
+        assertEquals("A page that is already there is not written twice.", marker, store.read(scope, written))
+        assertNotNull(store.read(scope, missing))
+        assertEquals(manifest, store.read(scope, key))
+        // With a published index a save is a repair, so no page is trusted.
+        save(store, fixture)
+        assertEquals(original, store.read(scope, written))
+    }
+
+    @Test fun onlyAMissingOrUnusableIndexIsWorthWritingAgain() = runBlocking {
+        val fixture = fixture()
+        val store = GitHubRepositoryStateStore()
+        val key = save(store, fixture)
+        for (arguments in listOf(args("query", "work"), args("query", "absent-from-every-path"), args("architecture"), args("metrics"))) {
+            assertTrue(PhoneGraphQueryIndex.lookup(store, scope, key, arguments).published)
+        }
+        requireNotNull(store.read(scope, key)).getValue("posting_pages").jsonArray.forEach { store.remove(scope, "$key:page:${it.jsonPrimitive.content}") }
+        assertFalse(PhoneGraphQueryIndex.lookup(store, scope, key, args("query", "work")).published)
+        assertFalse(PhoneGraphQueryIndex.lookup(store, scope, "$key-other", args("architecture")).published)
+    }
+
     @Test fun persistentIndexSurvivesRestartAndCurrentCoverageChangesItsKey() = runBlocking {
         val directory = Files.createTempDirectory("phone-query-index").toFile()
         try {

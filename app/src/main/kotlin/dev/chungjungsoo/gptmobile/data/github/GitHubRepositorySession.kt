@@ -785,9 +785,8 @@ internal class GitHubRepositorySession(
         } else {
             null
         }
-        if (queryIndexKey != null) {
-            budget.run { PhoneGraphQueryIndex.query(store, sourceScope, queryIndexKey, args) to Unit }?.first?.let { return@withContext it }
-        }
+        val savedIndex = queryIndexKey?.let { key -> budget.run { PhoneGraphQueryIndex.lookup(store, sourceScope, key, args) } }
+        savedIndex?.answer?.let { return@withContext it }
         val inspected = budget.run {
             for ((index, entry) in prioritized.withIndex()) {
                 if (index % 64 == 0) {
@@ -921,7 +920,7 @@ internal class GitHubRepositorySession(
         if (topologyKey != null) built?.save(store, sourceScope, topologyKey)
         // Path/impact completeness includes their own traversal limits, which must
         // never become the shared topology metadata for a later indexed lookup.
-        val publishQueryIndex = action in setOf("architecture", "metrics", "query", "node", "callers", "callees")
+        val publishQueryIndex = savedIndex?.published != true && action in setOf("architecture", "metrics", "query", "node", "callers", "callees")
         if (publishQueryIndex && queryIndexKey != null && inventoryComplete && !shardsTruncated && unparsedCached == 0) {
             val topology = built ?: retained
             if (topology != null && querySnapshot != null) {

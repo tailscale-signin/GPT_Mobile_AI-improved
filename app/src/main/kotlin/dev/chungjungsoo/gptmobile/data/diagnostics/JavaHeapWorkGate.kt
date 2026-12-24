@@ -93,7 +93,11 @@ object JavaHeapWorkGate {
 
     val activeOperations: String get() = operations.values.sorted().joinToString(",")
     internal val hasPreparationCapacity: Boolean get() = permits.availablePermits > 0 && preparationAllowed
-    val headroomBytes: Long get() = (runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())).coerceAtLeast(0)
+    val headroomBytes: Long get() = headroomObservation().coerceAtLeast(0)
+
+    /** Tests replace this. Garbage that earlier classes left in a shared test process counts as used memory. */
+    @Volatile internal var headroomObservation: () -> Long = ::observedHeadroom
+    internal fun observedHeadroom(): Long = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
     private val availableHeadroomBytes: Long get() {
         val system = systemObservation?.takeIf { System.nanoTime() - it.second in 0..5_000_000_000L }?.first
         return minOf(headroomBytes, system ?: Long.MAX_VALUE)

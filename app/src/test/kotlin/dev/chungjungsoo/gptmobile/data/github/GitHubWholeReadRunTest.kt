@@ -68,7 +68,7 @@ class GitHubWholeReadRunTest {
 
     @Test fun aRepositoryWithoutMilestonesOrCloudTasksReportsThemAsExcluded() = runBlocking {
         val run = run()
-        for ((id, code) in listOf("github_issue:milestone" to "EXCLUDED_REPOSITORY_HAS_NO_MILESTONES", "github_pr:copilot_task_status" to "EXCLUDED_REPOSITORY_HAS_NO_COPILOT_TASKS")) {
+        for ((id, code) in listOf("github_issue:milestone" to "EXCLUDED_REPOSITORY_HAS_NO_MILESTONES", "github_pr:copilot_task_status" to "EXCLUDED_REPOSITORY_HAS_NO_COPILOT_TASKS", "github_pr:agent_merge_status" to GitHubInapplicableChecks.AGENT_MERGE_NOT_VISIBLE)) {
             val row = run.rows.single { it.text("id") == id }
             assertEquals(JsonPrimitive(false), row["required"])
             assertEquals(code, row.text("exclusion_reason"))
@@ -82,6 +82,24 @@ class GitHubWholeReadRunTest {
         val index = run.calls.filter { it.name == GRAPH && it.arguments["action"] == JsonPrimitive("index") }
         assertEquals(run.describe(), 2, index.size)
         run.assertOnlyGatewayChecksRemain()
+    }
+
+    /**
+     * The recorded phone run rewrote the whole matrix after every read, although each receipt was already saved.
+     * The matrix now follows at a bounded distance, and the last saved copy describes the finished run.
+     */
+    @Test fun theMatrixIsNotRewrittenAfterEveryReadAndItsLastCopyIsComplete() = runBlocking {
+        val store = linkedMapOf<String, JsonObject>()
+        val writes = mutableListOf<String>()
+        val run = run(store = store, writes = writes)
+        run.assertOnlyGatewayChecksRemain()
+        val matrices = writes.count { it.startsWith("checklist_current_") }
+        // At 1.5 seconds per call, 15 seconds hold ten calls.
+        assertTrue("$matrices ${run.describe()}", matrices in 2..run.calls.size / 5)
+        assertTrue(run.describe(), writes.count { it.startsWith("ev_") } >= run.calls.size - 1)
+        val saved = store.entries.single { it.key.startsWith("checklist_current_") }.value
+        val states = (saved.getValue("capabilities") as JsonArray).map { it.jsonObject }.associate { it.text("id") to it.text("status") }
+        assertEquals(run.describe(), run.rows.associate { it.text("id") to it.text("status") }, states)
     }
 
     private class Run(val calls: List<ProviderEvent.ToolCall>, val failures: List<ProviderEvent.Failed>, val rows: List<JsonObject>, val unverified: List<String>) {
@@ -141,7 +159,9 @@ class GitHubWholeReadRunTest {
         living: Boolean = false,
         callMillis: Long = 1500,
         pauseAtCall: Int = 0,
-        lastPage: Int = Int.MAX_VALUE
+        lastPage: Int = Int.MAX_VALUE,
+        store: MutableMap<String, JsonObject> = linkedMapOf(),
+        writes: MutableList<String> = mutableListOf()
     ): Run {
         var clock = 1_000_000L
         var started = 0
@@ -169,6 +189,11 @@ class GitHubWholeReadRunTest {
             "main",
             authorized.map { it.name }.toSet(),
             now = { clock },
+            load = { id -> store[id] },
+            save = { id, value ->
+                writes += id
+                store[id] = value
+            },
             currentToolContracts = authorized.associate { it.name to it.inputSchema },
             authorizationRevision = "fixture"
         )
@@ -315,13 +340,15 @@ class GitHubWholeReadRunTest {
         "github_context:index" -> json("""{"commit_sha":"$HEAD","tree_sha":"$TREE","total_paths":5,"indexed_blobs":2,"eligible_paths":5,"complete":false,"tree_complete":true}""")
         "github_context:commit" -> json("""{"sha":"$HEAD","commit_sha":"$HEAD","files":[{"filename":"README.md","status":"modified"}],"has_more":false,"complete":true}""")
         "github_context:branch" -> json("""{"name":"main","commit_sha":"$HEAD","protected":false}""")
-        "github_context:changes" -> json("""{"base_sha":"${arguments.text("base_sha")}","head_sha":"${arguments.text("commit_sha")}","comparison_method":"PINNED_TREE_PAIR","tree_walk":{"status":"IN_PROGRESS","directories_compared":4,"pending_directories":2},"files":[],"complete":false}""")
+        "github_context:changes" -> json("""{"base_sha":"${arguments.text("base_sha")}","head_sha":"${arguments.text("commit_sha")}","comparison_method":"PINNED_TREE_PAIR","tree_walk":{"status":"IN_PROGRESS","directories_compared":4,"pending_directories":2},"files_observed":39,"files_confirmed":[{"filename":"app/Main.kt","status":"modified"}],"files":[],"complete":false}""")
         "github_context:branches" -> listing("items", page, 2) { json("""{"name":"branch-$it","commit":{"sha":"$HEAD"}}""") }
         "github_context:commits", "github_context:commit_search" -> listing("items", page, 2, HEAD) { json("""{"sha":"${"%040x".format(it + 900)}"}""") }
         "github_context:checks" -> listing("checks", page, 1, CHANGE) { json("""{"id":$it,"name":"check-$it","status":"completed","conclusion":"success"}""") }
         "github_pr:list" -> listing("pull_requests", page, 2) { json("""{"number":${if (it == 1) 9 else it + 20},"state":"open","head_sha":"$CHANGE","head":{"sha":"$CHANGE","ref":"topic"},"base":{"sha":"$HEAD","ref":"main"}}""") }
         "github_pr:copilot_tasks" -> json("""{"schema":"github.copilot-task.v1","tasks":[],"page":1,"has_more":false,"complete":true}""")
-        "github_pr:headers", "github_pr:agent_merge_status" -> json("""{"number":9,"state":"open","head_sha":"$CHANGE","base_sha":"$HEAD","head":{"sha":"$CHANGE"},"base":{"sha":"$HEAD"}}""")
+        // The real reply for a pull request that is not enrolled, or whose enrollment is hidden.
+        "github_pr:agent_merge_status" -> json("""{"schema":"github.agent-merge.v1","state":"NOT_ENROLLED_OR_INACCESSIBLE","pull_number":9,"http_status":404}""")
+        "github_pr:headers" -> json("""{"number":9,"state":"open","head_sha":"$CHANGE","base_sha":"$HEAD","head":{"sha":"$CHANGE"},"base":{"sha":"$HEAD"}}""")
         "github_pr:context" -> json("""{"pull_request":{"number":9,"head":{"sha":"$CHANGE"},"base":{"sha":"$HEAD"}},"head_sha":"$CHANGE","base_sha":"$HEAD","files":[{"filename":"README.md","sha":"$TREE"}],"page":1,"has_more":false,"complete":true}""")
         "github_pr:comments", "github_pr:reviews", "github_pr:threads" -> json("""{"items":[],"head_sha":"$CHANGE","page":1,"has_more":false,"complete":true}""")
         "github_issue:list" -> listing("items", page, 1) { json("""{"number":${it + 40},"title":"Issue","state":"open"}""") }

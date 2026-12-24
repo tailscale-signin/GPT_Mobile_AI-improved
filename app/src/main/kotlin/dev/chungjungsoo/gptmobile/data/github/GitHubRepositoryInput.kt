@@ -2,10 +2,12 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import java.net.URI
 
+private val repositoryPart = Regex("[A-Za-z0-9_.-]+")
+
 /** Normalize a full repository reference without overriding a conflicting explicit owner. */
 internal fun normalizeGitHubRepository(owner: String?, repo: String?): Pair<String?, String?> {
     val cleanOwner = owner?.trim()?.takeIf { it.isNotEmpty() }
-    fun safePart(value: String) = value.matches(Regex("[A-Za-z0-9_.-]+")) && value !in setOf(".", "..")
+    fun safePart(value: String) = value.matches(repositoryPart) && value !in setOf(".", "..")
     require(cleanOwner == null || safePart(cleanOwner)) { "owner must be one GitHub account name, without paths, credentials or query parameters." }
     val input = repo?.trim()?.takeIf { it.isNotEmpty() } ?: return cleanOwner to null
     val fullName = if (input.startsWith("https://", ignoreCase = true)) {

@@ -122,7 +122,8 @@ internal object GitHubIntegrationRunContext {
                     if (status(receipt) && selectedRepository && observedBranch != context.text("branch") && explicitBranch.isBlank()) add("SELECTED_BRANCH_CHANGED")
                     if (status(receipt) && explicitBranch.isNotBlank() && !sha.matches(explicitBranch) && explicitBranch != observedBranch) add("REQUESTED_BRANCH_NOT_OBSERVED")
                     val embedded = receipt["execution_context"] as? JsonObject
-                    if (embedded != null && (!valid(embedded) || embedded["context_sha256"] != context["context_sha256"])) add("IMMUTABLE_CONTEXT_CHANGED")
+                    // The selected context already passed this check. An equal copy needs no second digest.
+                    if (embedded != null && embedded != saved && (!valid(embedded) || embedded["context_sha256"] != context["context_sha256"])) add("IMMUTABLE_CONTEXT_CHANGED")
                     addAll(resourceConflicts(receipt, context.takeIf { selectedRepository }))
                 }
                 if (reasons.isEmpty()) {

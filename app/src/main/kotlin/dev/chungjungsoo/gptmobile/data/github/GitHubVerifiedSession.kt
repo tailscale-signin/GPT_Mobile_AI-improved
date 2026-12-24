@@ -94,6 +94,8 @@ internal class GitHubVerifiedSession(
     private var reservedVerificationReads = false
     private var lastChecklist: JsonObject? = null
     private var progressRetainedAt: Long? = null
+    private var retainedChecklist: JsonObject? = null
+    private var checklistRetainedAt: Long? = null
     private var initialReceiptIds: Set<String>? = null
     private var initiallyVerifiedComplete = false
     private val readProgress = GitHubReadRoundProgress(detectFailedReads = evidence.nextActionMode == GitHubNextActionMode.ACTIVE)
@@ -137,16 +139,29 @@ internal class GitHubVerifiedSession(
     }
 
     /**
-     * A read-only suite saves every receipt and its complete checkpoint in each round. The verification
-     * projection repeats the same matrix, so between rounds it follows at a bounded distance. Every
-     * stop, failure and publication still saves it at once.
+     * A read-only suite saves every receipt in each round, and the complete matrix follows from the
+     * receipts. The verification projection and the checklist both repeat that matrix, so between
+     * rounds they follow at a bounded distance. Every stop, failure and publication still saves at once.
      */
+    private fun projectionDue(at: Long, retainedAt: Long?): Boolean =
+        !GitHubTestChecklist.integration(task) ||
+            !GitHubChecklistScope.readOnly(task) ||
+            retainedAt == null ||
+            at - retainedAt !in 0 until PROGRESS_INTERVAL_MILLIS
+
     private fun progressDue(): Boolean {
-        if (!GitHubTestChecklist.integration(task) || !GitHubChecklistScope.readOnly(task)) return true
         val at = now()
-        val due = progressRetainedAt?.let { at - it !in 0 until PROGRESS_INTERVAL_MILLIS } != false
+        val due = projectionDue(at, progressRetainedAt)
         if (due) progressRetainedAt = at
         return due
+    }
+
+    private suspend fun retainChecklist(checkpoint: JsonObject, receipts: Map<String, JsonObject>, stopping: Boolean) {
+        val at = now()
+        if (receipts.isEmpty() || !stopping && !projectionDue(at, checklistRetainedAt) || checkpoint == retainedChecklist) return
+        withContext(computationDispatcher) { evidence.retainChecklist(checkpoint) }
+        retainedChecklist = checkpoint
+        checklistRetainedAt = at
     }
 
     private suspend fun retainProgress(tools: List<AgentToolDefinition>, failure: ProviderEvent.Failed? = null) {
@@ -1238,9 +1253,9 @@ internal class GitHubVerifiedSession(
         val next = schedule.next
         val advertisedOperations = GitHubCapabilityReadiness.hasExecutableOperations(tools)
         val authorizedOperations = GitHubCapabilityReadiness.hasExecutableOperations(authorizedTools)
+        retainChecklist(checkpoint, receipts, stopping = next == null)
         if (checkpoint != lastChecklist) {
             val firstCheckpoint = lastChecklist == null
-            if (receipts.isNotEmpty()) withContext(computationDispatcher) { evidence.retainChecklist(checkpoint) }
             lastChecklist = checkpoint
             val prerequisites = if (firstCheckpoint) " " + GitHubIntegrationPreparation.preflightSummary(task, fixturePreflight) else ""
             if (receipts.isEmpty()) {
@@ -1261,6 +1276,7 @@ internal class GitHubVerifiedSession(
             if (wait > 0 && next.name != "discover_available_tools" && "view_cursor" !in next.arguments) {
                 val stop = GitHubTransportRecovery.waitBlocker(wait, transportWaited, evidence.remainingTaskMillis())
                 if (stop != null) {
+                    retainChecklist(checkpoint, receipts, stopping = true)
                     emitAll(
                         publish(
                             null,

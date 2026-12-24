@@ -155,6 +155,9 @@ data class AgentToolDefinition(
     /** A later schema replacement invalidates the projection instead of hiding a real contract change. */
     val contractSchema: JsonObject get() = schemaProjection?.takeIf { it.wire == inputSchema }?.contract ?: inputSchema
 
+    /** Every field is immutable and a copy is a new instance, so one definition has one digest. */
+    internal val contractFingerprint: String by lazy(LazyThreadSafetyMode.PUBLICATION) { ToolContractFingerprint.schema(contractSchema) }
+
     init {
         require(dependsOn.size <= 32 && dependsOn.all { it.isNotBlank() && it.length <= 160 && it != name }) {
             "Tool dependencies must contain at most 32 non-empty, distinct other tool names of at most 160 characters."

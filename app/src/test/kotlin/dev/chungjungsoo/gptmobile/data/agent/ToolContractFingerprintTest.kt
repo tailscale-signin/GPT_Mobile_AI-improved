@@ -16,6 +16,19 @@ class ToolContractFingerprintTest {
         assertEquals(ToolContractFingerprint.schema(first), ToolContractFingerprint.schema(second))
     }
 
+    /** A definition keeps its digest, and a copy with another schema never inherits it. */
+    @Test fun aCopiedDefinitionComputesItsOwnContractDigest() {
+        val first = Json.parseToJsonElement("""{"type":"object","properties":{"branch":{"type":"string"}}}""").jsonObject
+        val second = Json.parseToJsonElement("""{"type":"object","properties":{"branch":{"type":"number"}}}""").jsonObject
+        val original = AgentToolDefinition("github_read", "Read", first)
+        assertEquals(ToolContractFingerprint.schema(first), ToolContractFingerprint.definition(original))
+        val changed = original.copy(inputSchema = second)
+        assertEquals(ToolContractFingerprint.schema(second), ToolContractFingerprint.definition(changed))
+        val projected = original.copy(inputSchema = second, schemaProjection = AgentToolSchemaProjection(contract = first, wire = second))
+        assertEquals(ToolContractFingerprint.schema(first), ToolContractFingerprint.definition(projected))
+        assertEquals(ToolContractFingerprint.schema(first), ToolContractFingerprint.definition(original))
+    }
+
     @Test fun changedValidatorCannotReuseAPreviousVersionedRejection() {
         assertEquals(true, ToolArgumentValidator.compatibleSource(JsonObject(emptyMap())))
         assertEquals(false, ToolArgumentValidator.compatibleSource(buildJsonObject { put("argument_validator_source", "f".repeat(64)) }))

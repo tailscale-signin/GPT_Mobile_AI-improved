@@ -316,6 +316,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeApprovalRecovery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubNativeContinuation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOAuthCredential.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubObservedCheckFailures.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubObservedWorkflowRuns.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",

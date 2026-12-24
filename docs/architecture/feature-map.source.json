@@ -1356,7 +1356,8 @@
         "docs/architecture/github-capability-conformance.md",
         "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md",
         "docs/architecture/intelligence-engine-27.md",
-        "docs/architecture/intelligence-engine-25.md"
+        "docs/architecture/intelligence-engine-25.md",
+        "docs/architecture/github-tool-test-accuracy-2026-12-24.md"
       ],
       "invariants": [
         "Bound read retries to the same authorized repo, PR and connection. Never replay mutations.",

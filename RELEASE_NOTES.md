@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · Accurate GitHub tool tests
+
+- When a CI job fails, the app names the lines that the failed step printed. A setting such as `digest-mismatch: error` is no longer taken for the cause.
+- The tool test counts a check as passed only when the result shows it. An unfinished file comparison names files that it confirmed, map questions start at a symbol that is really called, and "not found or not visible" is listed as "No clear answer".
+- The test report uses the numbers of the run: calls used, checks left out and the phone's own repository map. It also names the failing checks of your repository.
+- Long saved results keep every state, number and link complete, or mark it as left out. Saved reviews open in far fewer pages.
+- The tool test does less work between two reads. Each result is still saved at once.
+
+Checked with host tests and one simulated tool test. The shorter time was not measured on a phone.
+
 ## December 24 · Higher levels find more sources and context
 
 - From High up, a short question about a person or an event also gets background: what happened, when and what came before or after. Instant and Fast keep the short answer, and "answer in one sentence" still works at every level.

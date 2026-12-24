@@ -67,7 +67,8 @@ It now reports its reads, waits up to 5 seconds instead of 1, and stops after on
 - A saved record stays readable for its writer without decryption. Every read still checks access and
   the stored ciphertext.
 - A read-only run saves the second copy of the matrix every 15 seconds and at every stop, not in every
-  round. Each receipt and the checklist itself are still saved in every round.
+  round. Each receipt and the checklist itself are still saved in every round. *The checklist now follows
+  the same 15 second rule, see the [note on the tool test](github-tool-test-accuracy-2026-12-24.md).*
 - The request text is masked once instead of hundreds of times.
 
 ### 3.4 Clear causes

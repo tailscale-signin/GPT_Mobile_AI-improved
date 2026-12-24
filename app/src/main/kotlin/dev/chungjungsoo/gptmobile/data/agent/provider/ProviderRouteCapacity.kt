@@ -20,6 +20,12 @@ internal object ProviderRouteCapacity {
         /** The window for tool work while [tokens] is unknown. An assumption, never a reported limit. */
         val unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT
     ) {
+        /** The smaller of the sizes that the provider reported. A fallback or a saved limit is not one of them. */
+        val publishedTokens: Int? get() = listOfNotNull(verifiedRouteTokens, catalogTokens).minOrNull()
+
+        fun workingRoute(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?) =
+            dev.chungjungsoo.gptmobile.data.context.EngineeringWorkingWindow.Route(publishedTokens, effort)
+
         /** A finite task target narrows known capacity; the unknown-route fallback remains a conservative policy. */
         fun toolPlanningProvenance(resolvedContext: Int, toolPlanningContext: Int): CapacityProvenance = when {
             tokens == Int.MAX_VALUE && toolPlanningContext in 1 until Int.MAX_VALUE -> CapacityProvenance.CONSERVATIVE_POLICY

@@ -8,6 +8,21 @@ internal object ReplayAllowance {
     private const val MAX_TARGET_TOOL_REPLAY = 1024
     const val MINIMUM_TOOL_REPLY = 128
 
+    /** Tool results kept beside the prompt. Enough for one step, and small enough for a 32,768-token window. */
+    private const val MAXIMUM_REPLAY = 24_000
+    private const val WIDE_WINDOW = 65_536
+
+    /** A wide window keeps the pages of one source together, so the task need not read them again. */
+    private fun replayCeiling(ceiling: Int, wide: Boolean): Int =
+        if (wide && ceiling in WIDE_WINDOW + 1 until Int.MAX_VALUE) maxOf(MAXIMUM_REPLAY, minOf(ceiling, EngineeringWorkingWindow.MAXIMUM_CONTEXT) / 3) else MAXIMUM_REPLAY
+
+    /** One retained result. Larger windows keep a whole saved page instead of an extract. */
+    fun githubResultTokens(contextTokens: Int): Int = (contextTokens / 16).coerceIn(64, 8_192)
+
+    /** Everything that stays in memory between two rounds. It must not be smaller than what a wide window can send. */
+    fun githubRetainedTokens(contextTokens: Int): Int =
+        if (contextTokens < WIDE_WINDOW) minOf(contextTokens / 3, 16_384) else minOf(contextTokens, EngineeringWorkingWindow.MAXIMUM_CONTEXT) / 3
+
     /** The smallest window tool work is planned for when nothing is known about the route. */
     const val UNKNOWN_TOOL_CONTEXT = 4096
     data class Allocation(val output: Int, val replay: Int, val ceiling: Int, val input: Int, val safety: Int)
@@ -27,14 +42,14 @@ internal object ReplayAllowance {
     fun inlineRecoveryCharacters(contextTokens: Int): Int =
         (contextTokens / 8).coerceIn(64, 2000) * 3
 
-    fun allocate(context: Int, input: Int, output: Int, fallback: Int): Allocation {
+    fun allocate(context: Int, input: Int, output: Int, fallback: Int, wide: Boolean = false): Allocation {
         // Int.MAX_VALUE denotes unknown/unlimited, not a verified route capacity.
         val ceiling = if (context in 1 until Int.MAX_VALUE) context else fallback.coerceIn(0, 4096)
         val prompt = input.coerceAtLeast(0)
         val remaining = (RequestAdmission.maximumEstimatedPrompt(ceiling.toLong()) - prompt).coerceAtLeast(0).toInt()
         val evidence = minOf(4096, (remaining - 512).coerceAtLeast(0) / 2)
         val reply = minOf(output.coerceAtLeast(0), (remaining - evidence).coerceAtLeast(0))
-        val replay = (RequestAdmission.maximumEstimatedPrompt(ceiling.toLong() - reply) - prompt).coerceIn(0, 24_000).toInt()
+        val replay = (RequestAdmission.maximumEstimatedPrompt(ceiling.toLong() - reply) - prompt).coerceIn(0, replayCeiling(ceiling, wide).toLong()).toInt()
         return Allocation(reply, replay, ceiling, prompt, RequestAdmission.estimateSafety(prompt.toLong() + replay).toInt())
     }
 
@@ -48,14 +63,15 @@ internal object ReplayAllowance {
             output,
             fallback,
             minimumReplayTokens = if (github) MINIMUM_GITHUB_CYCLE_REPLAY else MINIMUM_TOOL_REPLAY,
-            minimumOutputTokens = if (github) MINIMUM_GITHUB_FINAL_REPLY else MINIMUM_TOOL_REPLY
+            minimumOutputTokens = if (github) MINIMUM_GITHUB_FINAL_REPLY else MINIMUM_TOOL_REPLY,
+            wide = github
         )
     }
 
     /** Keep an ordinary exact call/result envelope usable before any operation is dispatched. */
-    fun forToolTurn(context: Int, input: Int, output: Int, fallback: Int, minimumReplayTokens: Int = MINIMUM_TOOL_REPLAY, minimumOutputTokens: Int = MINIMUM_TOOL_REPLY): Allocation {
+    fun forToolTurn(context: Int, input: Int, output: Int, fallback: Int, minimumReplayTokens: Int = MINIMUM_TOOL_REPLAY, minimumOutputTokens: Int = MINIMUM_TOOL_REPLY, wide: Boolean = false): Allocation {
         require(minimumReplayTokens > 0 && minimumOutputTokens > 0)
-        val original = allocate(context, input, output, fallback)
+        val original = allocate(context, input, output, fallback, wide)
         val minimumReply = minOf(output.coerceAtLeast(0), minimumOutputTokens)
         val available = RequestAdmission.maximumEstimatedPrompt(original.ceiling.toLong() - minimumReply) - original.input
         // Reserve a larger exact replay only from existing context headroom.
@@ -65,7 +81,7 @@ internal object ReplayAllowance {
         val replyHeadroom = original.ceiling.toLong() - requiredPrompt - RequestAdmission.estimateSafety(requiredPrompt)
         val reply = minOf(output.toLong().coerceAtLeast(0), replyHeadroom.coerceAtLeast(0)).toInt()
         if (reply < minimumReply) return original
-        val replay = (RequestAdmission.maximumEstimatedPrompt(original.ceiling.toLong() - reply) - original.input).coerceIn(0, 24_000).toInt()
+        val replay = (RequestAdmission.maximumEstimatedPrompt(original.ceiling.toLong() - reply) - original.input).coerceIn(0, replayCeiling(original.ceiling, wide).toLong()).toInt()
         return original.copy(output = reply, replay = replay, safety = RequestAdmission.estimateSafety(original.input.toLong() + replay).toInt())
     }
 

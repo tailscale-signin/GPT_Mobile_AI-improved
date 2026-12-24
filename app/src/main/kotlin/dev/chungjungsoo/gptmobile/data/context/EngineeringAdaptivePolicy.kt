@@ -28,39 +28,43 @@ object EngineeringAdaptivePolicy {
     }
 
     /** Resolved tool scope determines whether unknown route capacity needs a bounded reserve. */
-    internal fun forToolContext(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean, requireExecution: Boolean = true, availableTools: Int = 0, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings =
-        forPreparation(config, task, existing, boundGitHubWorkspace, ReplayAllowance.needsConservativeToolReserve(boundGitHubWorkspace, requireExecution, availableTools), unknownToolWindow)
+    internal fun forToolContext(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean, requireExecution: Boolean = true, availableTools: Int = 0, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT, route: EngineeringWorkingWindow.Route? = null): TokenBudgetSettings =
+        forPreparation(config, task, existing, boundGitHubWorkspace, ReplayAllowance.needsConservativeToolReserve(boundGitHubWorkspace, requireExecution, availableTools), unknownToolWindow, route)
 
     /** Resolve newly known tool scope before building its prompt; retain every earlier ceiling. */
-    internal fun forResolvedTools(config: EngineeringProfileSettings?, task: String, prepared: TokenBudgetSettings, routeContextTokens: Int, boundGitHubWorkspace: Boolean, requireExecution: Boolean, availableTools: Int, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings {
-        val selected = forToolContext(config, task, prepared.copy(contextTokens = routeContextTokens), boundGitHubWorkspace, requireExecution, availableTools, unknownToolWindow)
+    internal fun forResolvedTools(config: EngineeringProfileSettings?, task: String, prepared: TokenBudgetSettings, routeContextTokens: Int, boundGitHubWorkspace: Boolean, requireExecution: Boolean, availableTools: Int, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT, route: EngineeringWorkingWindow.Route? = null): TokenBudgetSettings {
+        val selected = forToolContext(config, task, prepared.copy(contextTokens = routeContextTokens), boundGitHubWorkspace, requireExecution, availableTools, unknownToolWindow, route)
         return selected.copy(contextTokens = minOf(prepared.normalized().contextTokens, selected.contextTokens))
     }
 
     /** A task preset cannot turn unknown route capacity into a larger known ceiling. */
-    fun forPreparation(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean = false, toolEvidenceRequired: Boolean = false, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT): TokenBudgetSettings {
+    internal fun forPreparation(config: EngineeringProfileSettings?, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean = false, toolEvidenceRequired: Boolean = false, unknownToolWindow: Int = ReplayAllowance.UNKNOWN_TOOL_CONTEXT, route: EngineeringWorkingWindow.Route? = null): TokenBudgetSettings {
         val bounded = ReplayAllowance.conservativeToolPlanningBudget(existing, toolEvidenceRequired, unknownToolWindow)
-        return config?.let { budgets(it, task, bounded, boundGitHubWorkspace) } ?: bounded
+        return config?.let { budgets(it, task, bounded, boundGitHubWorkspace, route) } ?: bounded
     }
 
-    fun budgets(config: EngineeringProfileSettings, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean = false): TokenBudgetSettings {
+    /** A mode that the person fixed keeps its preset. [route] widens only what the app chose from the wording. */
+    internal fun budgets(config: EngineeringProfileSettings, task: String, existing: TokenBudgetSettings, boundGitHubWorkspace: Boolean = false, route: EngineeringWorkingWindow.Route? = null): TokenBudgetSettings {
         if (config.mode == EngineeringMode.OFF) return existing
         if (config.githubOnly && !boundGitHubWorkspace && !Regex("(?i)github|repository|\\brepo\\b|\\bcommit\\b|pull request|\\bci\\b").containsMatchIn(task)) return existing
         val selected = mode(config, task)
-        val context = when (selected) {
+        val contextPreset = when (selected) {
             EngineeringMode.QUICK -> 8_192
             EngineeringMode.STANDARD -> 16_384
             EngineeringMode.DEEP -> 32_768
             EngineeringMode.ULTRA_MAX -> 1_048_576
             else -> 65_536
         }
-        val output = when (selected) {
+        val outputPreset = when (selected) {
             EngineeringMode.QUICK -> 2_048
             EngineeringMode.STANDARD -> 4_096
             EngineeringMode.DEEP -> 8_192
             EngineeringMode.ULTRA_MAX -> 32_768
             else -> 16_384
         }
+        val adaptiveRoute = route.takeIf { config.mode == EngineeringMode.ADAPTIVE }
+        val context = EngineeringWorkingWindow.context(contextPreset, adaptiveRoute)
+        val output = EngineeringWorkingWindow.output(outputPreset, contextPreset, context)
         val normalized = existing.normalized()
         return normalized.copy(
             contextTokens = minOf(normalized.contextTokens, config.contextTarget.coerceAtLeast(256), context),

@@ -5022,7 +5022,8 @@ class ChatRepositoryImpl(
                 repositoryTask,
                 input.requiresExecutionTools(admission.resumeWriterOnly),
                 exposedTools.size,
-                admission.capacityDecision.unknownToolWindow
+                admission.capacityDecision.unknownToolWindow,
+                admission.capacityDecision.workingRoute(chatToolConfig?.intelligenceEffort)
             )
         }
         val promptContextTokens = limits.contextTokens
@@ -6638,8 +6639,12 @@ class ChatRepositoryImpl(
                 taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty(),
                 profileBudget,
                 boundGitHubWorkspace = chatToolConfig?.github != null,
-                toolEvidenceRequired = input.githubTask
-            )
+                toolEvidenceRequired = input.githubTask,
+                route = capacityDecision.workingRoute(chatToolConfig?.intelligenceEffort)
+            ).also { budget ->
+                // Name the size that was known beside the size that was chosen. A narrow window otherwise looks like a small model.
+                if (input.githubTask) AppLogRecorder.record("Context", "GITHUB_WORKING_WINDOW · published=${capacityDecision.publishedTokens ?: "unknown"} · chosen=${budget.contextTokens} · output=${budget.outputTokens} · level=${chatToolConfig?.intelligenceEffort?.name ?: "none"}")
+            }
         } else {
             profileBudget
         }
@@ -7950,7 +7955,7 @@ class ChatRepositoryImpl(
                 } ?: customRunner.limits.maxToolCalls,
                 maxRounds = customRunner.limits.maxRounds,
                 maxObservedToolCalls = customRunner.limits.maxObservedToolCalls,
-                maxRetainedEvidenceTokens = if (githubTask) minOf(limits.contextTokens / 3, 16_384) else customRunner.limits.maxRetainedEvidenceTokens,
+                maxRetainedEvidenceTokens = if (githubTask) dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.githubRetainedTokens(limits.contextTokens) else customRunner.limits.maxRetainedEvidenceTokens,
                 maxGeneratedCharacters = budgetSettings.responseCharacterLimit,
                 detectRepetition = budgetSettings.repetitionGuardEnabled,
                 initialContextTokens = toolContext?.input ?: contextPlan.promptTokens,
@@ -7959,7 +7964,7 @@ class ChatRepositoryImpl(
                 finalResponseReserveTokens = toolContext?.output ?: resolvedOutputCap,
                 finalResponseToolCallReserve = maxOf(customRunner.limits.finalResponseToolCallReserve, reservedFinalToolCalls),
                 maxReplayTokens = toolContext?.replay ?: minOf(customRunner.limits.maxReplayTokens, delegationSettings.primaryReplayTokens),
-                maxReplayResultTokens = if (githubTask) minOf(limits.contextTokens / 16, 2_048).coerceAtLeast(64) else delegationSettings.primaryReplayResultTokens
+                maxReplayResultTokens = if (githubTask) dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.githubResultTokens(limits.contextTokens) else delegationSettings.primaryReplayResultTokens
             ),
             checkpoint = latestUser?.let { user ->
                 val memory = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.LocalMemoryResumeContext]?.saved?.toolCheckpoint

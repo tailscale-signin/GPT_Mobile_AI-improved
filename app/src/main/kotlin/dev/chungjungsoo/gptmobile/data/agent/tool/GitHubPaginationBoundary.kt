@@ -18,7 +18,7 @@ internal class GitHubPaginationBoundary(
     private val now: () -> Long = System::nanoTime
 ) {
     private data class End(val page: Int, val at: Long, val errorCode: String? = null)
-    private data class Page(val identities: Set<String>, val at: Long, val observedAtMillis: Long, val terminal: Boolean)
+    private data class Page(val identities: Set<String>, val at: Long, val observedAtMillis: Long, val terminal: Boolean, val checks: dev.chungjungsoo.gptmobile.data.github.GitHubMovingCheckList.Page? = null)
     private data class Pending(val page: Int, val at: Long)
     private data class Traversal(
         val generation: Long,
@@ -687,7 +687,8 @@ internal class GitHubPaginationBoundary(
         if (state.total == null) state.total = total
         state.inconsistent = state.inconsistent || searchIncomplete || result["pagination_inconsistent"] == JsonPrimitive(true) || result["tree_complete"] == JsonPrimitive(false)
         val upstreamMore = if (comparisonLimited) result["upstream_has_more"] ?: result["has_more"] else result["has_more"]
-        state.pages[number] = Page(identities, now(), epochMillis(), upstreamMore == JsonPrimitive(false))
+        val checkPage = if (isCommitStatus(operation, args)) dev.chungjungsoo.gptmobile.data.github.GitHubMovingCheckList.page(result["check_details"] as? JsonObject, upstreamMore == JsonPrimitive(true)) else null
+        state.pages[number] = Page(identities, now(), epochMillis(), upstreamMore == JsonPrimitive(false), checkPage)
         while (traversals.size > 128) reset(traversals.keys.first())
         // Keep memory bounded without silently claiming complete coverage of a truncated traversal.
         if (state.pages.size > GitHubComparisonPage.MAX_COVERAGE_PAGES) {
@@ -759,6 +760,14 @@ internal class GitHubPaginationBoundary(
             }
         }
         val consistent = !state.changed && !state.inconsistent && statusCoverage && (state.total == null || all.size == state.total)
+        // New checks move every later page of a busy commit. The end counts as reached when each page provably
+        // follows the one before it. The list was never one unchanged snapshot, so it is not called complete.
+        val moving = if (commitChecks && contiguous && state.changed && !state.inconsistent && !repeatedCursor && !emptyRemotePage) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubMovingCheckList.inspect(state.pages.toSortedMap().values.map { it.checks })
+        } else {
+            null
+        }
+        val settledChecks = moving?.settled == true && (commitStatusCollections(result)["statuses"]?.get("total_count") ?: JsonPrimitive(0)) == JsonPrimitive(0)
         val collecting = !comparisonLimited &&
             terminal != null &&
             missing.isNotEmpty() &&
@@ -770,7 +779,7 @@ internal class GitHubPaginationBoundary(
         val error = when {
             stalled -> "GITHUB_PAGINATION_STALLED"
             comparisonLimited -> "GITHUB_PAGINATION_INCOMPLETE"
-            terminal != null && !complete && !collecting -> "GITHUB_PAGINATION_INCOMPLETE"
+            terminal != null && !complete && !collecting && !settledChecks -> "GITHUB_PAGINATION_INCOMPLETE"
             else -> null
         }
         val firstMissing = if (!comparisonLimited && terminal != null && !contiguous && !stalled && !state.changed && !state.inconsistent) {
@@ -778,7 +787,7 @@ internal class GitHubPaginationBoundary(
         } else {
             null
         }
-        if (!comparisonLimited && (terminal != null || stalled)) ends[key] = End(terminal ?: number, now(), error ?: if (complete) null else "GITHUB_PAGINATION_INCOMPLETE")
+        if (!comparisonLimited && (terminal != null || stalled)) ends[key] = End(terminal ?: number, now(), error ?: if (complete || settledChecks) null else "GITHUB_PAGINATION_INCOMPLETE")
         while (ends.size > 128) ends.remove(ends.keys.first())
         val progress = buildJsonObject {
             put("schema", "github.pagination-progress.v1")
@@ -806,6 +815,11 @@ internal class GitHubPaginationBoundary(
             put("contiguous_from_first_page", contiguous)
             firstMissing?.let { put("first_unobserved_page", it) }
             put("upstream_changed_during_traversal", state.changed)
+            moving?.takeIf { it.continuous }?.let {
+                put("connected_by_repeated_rows", true)
+                put("records_added_during_traversal", it.arrived)
+            }
+            if (settledChecks) put("settled", true)
             if (collecting) put("pending_remote_pages", JsonArray(missing.map(::JsonPrimitive)))
             put("complete", complete)
             put("acceptance_status", "NOT_MEASURED")
@@ -830,6 +844,12 @@ internal class GitHubPaginationBoundary(
                 put("upstream_has_more", result.getValue("has_more"))
                 put("complete", true)
                 put("traversal_state", "COMPLETE")
+            }
+        } else if (settledChecks) {
+            deduplicated.filterKeys { it !in setOf("continuation", "continuation_call", "remote_continuations", "next_page") } + buildJsonObject {
+                put("has_more", false)
+                put("complete", false)
+                put("traversal_state", "SETTLED")
             }
         } else if (collecting) {
             deduplicated + buildJsonObject {

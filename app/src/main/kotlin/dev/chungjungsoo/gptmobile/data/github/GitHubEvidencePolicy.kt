@@ -1027,11 +1027,18 @@ internal object GitHubEvidencePolicy {
 
     private fun checkOutcomes(inventory: GitHubStatusEvidence.CheckInventory): String {
         if (inventory.receiptIds.isEmpty()) return ""
-        val totals = "\n\n**Check inventory:** ${inventory.observedChecks} of ${inventory.totalChecks ?: "unknown"} check runs and ${inventory.observedStatuses} of ${inventory.totalStatuses ?: "unknown"} commit statuses captured (${if (inventory.complete) "complete" else "partial"})."
+        val totals = "\n\n**Check inventory:** ${inventory.observedChecks} of ${inventory.totalChecks ?: "unknown"} check runs and ${inventory.observedStatuses} of ${inventory.totalStatuses ?: "unknown"} commit statuses captured (${if (inventory.accounted) "complete" else "partial"})." +
+            if (inventory.settled) " " + GitHubStatusEvidence.arrivals(inventory.arrivedWhileReading) else ""
         if (inventory.outcomes.isEmpty()) return totals
-        val label = if (inventory.observedChecks == inventory.totalChecks) "Observed check outcomes" else "Captured page outcomes (partial)"
+        val label = if (inventory.accounted || inventory.observedChecks == inventory.totalChecks) "Observed check outcomes" else "Captured page outcomes (partial)"
         return totals + "\n\n**$label:** " + inventory.outcomes.entries.sortedBy { it.key }.joinToString(" · ") { "${it.value} ${safe(it.key)}" } +
-            ". Skipped checks are not executed tests. Required-check compliance and merge readiness are separate assessments."
+            ". Skipped checks are not executed tests. Required-check compliance and merge readiness are separate assessments." +
+            if (inventory.unsuccessful.isEmpty()) {
+                ""
+            } else {
+                "\n\n**Checks whose newest run did not succeed:** " + inventory.unsuccessful.take(8).joinToString(", ") { (name, result) -> "${safe(name.take(120))} (${safe(result)})" } +
+                    if (inventory.unsuccessful.size > 8) " and ${inventory.unsuccessful.size - 8} more." else "."
+            }
     }
 
     private fun asOf(value: JsonElement?): String {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -123,6 +124,95 @@ class GitHubStatusEvidenceRecoveryTest {
                 assertEquals(null, GitHubStatusRequest.nextCall(tools, receipts, now, epoch))
             }
         }
+    }
+
+    /**
+     * The recorded status: 999 checks on the default branch, one new check while page four was read. The app stopped
+     * there with "399 of unknown". Now it reads to the end, over the real page boundary, and names what failed.
+     */
+    @Test fun aBusyCommitIsReadToTheEndWhileNewChecksArrive() {
+        val commit = "a".repeat(40)
+        val rows = ArrayDeque(
+            (1L..999L).map { id ->
+                id to if (id == 700L) {
+                    "failure"
+                } else if (id in 701L..703L) {
+                    "success"
+                } else {
+                    "skipped"
+                }
+            }.reversed()
+        )
+        val boundary = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundary { 0L }
+        val receipts = baseReceipts().mapValues { (_, receipt) -> Json.parseToJsonElement(receipt.toString().replace(sha, commit)).jsonObject }.toMutableMap()
+        var reads = 0
+        while (true) {
+            val next = GitHubStatusRequest.nextCall(tools, receipts, now, 0) ?: break
+            assertEquals(JsonPrimitive("checks"), next.arguments["action"])
+            reads++
+            assertTrue("The list must end", reads <= 12)
+            val page = next.arguments.getValue("page").jsonPrimitive.content.toInt()
+            assertEquals(reads, page)
+            if (page == 4) {
+                rows.addFirst(1000L to "skipped")
+                rows.removeLast()
+                rows.removeLast()
+            }
+            val shown = rows.drop((page - 1) * 100).take(100)
+            val response = buildJsonObject {
+                put("commit_sha", commit)
+                put("page", page)
+                put("per_page", 100)
+                put("checks", rows.size)
+                put("statuses", 0)
+                put("has_more", page * 100 < rows.size)
+                put(
+                    "check_details",
+                    buildJsonObject {
+                        put("total_count", rows.size)
+                        put(
+                            "check_runs",
+                            JsonArray(
+                                shown.map { (id, conclusion) ->
+                                    buildJsonObject {
+                                        put("id", id)
+                                        put("name", if (id in 700L..703L) "Job $id" else "notify")
+                                        put("head_sha", commit)
+                                        put("status", "completed")
+                                        put("conclusion", conclusion)
+                                    }
+                                }
+                            )
+                        )
+                    }
+                )
+                put(
+                    "status_details",
+                    buildJsonObject {
+                        put("total_count", 0)
+                        put("statuses", JsonArray(emptyList()))
+                    }
+                )
+            }
+            val assessment = boundary.assessPage("github_context", next.arguments, response)
+            assertEquals("Page $page", null, assessment.errorCode)
+            assertEquals("A moving list is never called one complete snapshot", page >= 4, assessment.data.getValue("pagination_progress").jsonObject["upstream_changed_during_traversal"] == JsonPrimitive(true))
+            receipts["checks-$page"] = JsonObject(receipt("checks", assessment.data) + ("arguments" to next.arguments))
+        }
+        assertEquals(10, reads)
+        val inventory = GitHubStatusEvidence.checks(receipts, commit, now, 0)
+        assertTrue(inventory.settled)
+        assertFalse(inventory.complete)
+        assertEquals(997, inventory.observedChecks)
+        assertEquals(998, inventory.totalChecks)
+        assertEquals(mapOf("skipped" to 993, "success" to 3, "failure" to 1), inventory.outcomes)
+        assertEquals("NONE", GitHubStatusEvidence.checkBlocker(receipts, commit, now, 0, inventory))
+        val (text, report) = requireNotNull(GitHubEvidencePolicy.status(receipts, now, 0))
+        assertEquals(JsonPrimitive(true), report["completion_verified"])
+        assertTrue(text, text.contains("997 of 998 check runs"))
+        assertTrue(text, text.contains("1 more check started while the list was read. It is not included."))
+        assertTrue(text, text.contains("Job 700 (failure)"))
+        assertFalse(text, text.contains("Unavailable observations"))
     }
 
     @Test fun savedTruncatedChecksGetOnePinnedRecoveryAndCannotLoop() {

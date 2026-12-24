@@ -157,7 +157,7 @@ internal object GitHubStatusRequest {
                     arguments["page"] == JsonPrimitive(1) &&
                     successful.isNotEmpty() &&
                     inventory?.let {
-                        it.receiptIds.size == 1 && !it.complete && it.nextPage == null
+                        it.receiptIds.size == 1 && !it.accounted && it.nextPage == null
                     } == true
                 val workflowUnavailable = action == "status" &&
                     successful.lastOrNull()?.let(GitHubStatusEvidence::data)
@@ -208,7 +208,7 @@ internal object GitHubStatusRequest {
         // A retained page can have a smaller effective size than the default.
         // Keep its contiguous inventory and spend the next call on its exact
         // continuation, never a redundant first page at a different offset.
-        if (head != null && needsChecks && inventory?.complete != true && inventory?.nextPage == null) {
+        if (head != null && needsChecks && inventory?.accounted != true && inventory?.nextPage == null) {
             val scopedChecks = selectedReceipts.values.filter { row ->
                 contextTool != null &&
                     sameOperation((row["tool"] as? JsonPrimitive)?.content.orEmpty(), contextTool.name) &&
@@ -449,7 +449,7 @@ internal object GitHubStatusRequest {
         if (!GitHubStatusEvidence.fresh(status, now, epoch) || !GitHubCollectionWindow.aged(status, now)) return null
         val head = (GitHubStatusEvidence.data(status)?.get("commit_sha") as? JsonPrimitive)?.contentOrNull ?: return null
         val checks = GitHubStatusEvidence.checks(selected, head, now, epoch)
-        if (!checks.complete || remainingCalls != null && remainingCalls <= selected.size) return null
+        if (!checks.accounted || remainingCalls != null && remainingCalls <= selected.size) return null
         val properties = tool.inputSchema["properties"] as? JsonObject
         val arguments = buildJsonObject {
             put("action", "status")

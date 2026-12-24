@@ -36,8 +36,16 @@ internal object GitHubStatusEvidence {
         val traversalState: String = if (complete) "COMPLETE" else "UNOBSERVED",
         val checkFeedComplete: Boolean = complete,
         val legacyStatusFeedComplete: Boolean = complete,
-        val generation: JsonObject? = null
+        val generation: JsonObject? = null,
+        /** Read to the end without a gap while new checks kept arriving. It is not one unchanged snapshot. */
+        val settled: Boolean = false,
+        val arrivedWhileReading: Int = 0,
+        /** Name and result of each check whose newest run did not succeed. An older failure that was repaired is not one. */
+        val unsuccessful: List<Pair<String, String>> = emptyList()
     ) {
+        /** Every check that existed when the reading began is counted. */
+        val accounted: Boolean get() = complete || settled
+
         fun row() = buildJsonObject {
             minimumRemainingPageReads?.let { put("minimum_remaining_page_reads", it) }
             put("observed_checks", observedChecks)
@@ -46,6 +54,8 @@ internal object GitHubStatusEvidence {
             put("observed_statuses", observedStatuses)
             totalStatuses?.let { put("reported_total_statuses", it) }
             put("complete", complete)
+            if (settled) put("settled", true)
+            if (arrivedWhileReading > 0) put("checks_started_while_reading", arrivedWhileReading)
             put("traversal_state", traversalState)
             generation?.let { put("traversal_generation", it) }
             perPage?.let { put("per_page", it) }
@@ -248,24 +258,32 @@ internal object GitHubStatusEvidence {
         val lastPage = pages.keys.max()
         val contiguous = pages.keys == (1..lastPage).toSet()
         val last = pages.getValue(lastPage).second
-        val totalChecks = checkTotals.singleOrNull()
+        // A busy commit gets new checks while its list is read. Repeated rows then prove the connection of the pages.
+        val moving = if (checkIntact && contiguous && (repeatedCheck || checkTotals.size > 1)) {
+            GitHubMovingCheckList.inspect(pages.toSortedMap().values.map { (_, data) -> GitHubMovingCheckList.page(GitHubResultProjection.checkDetails(data), data["has_more"] == JsonPrimitive(true)) })
+        } else {
+            null
+        }
+        val connected = moving?.continuous == true
+        val totalChecks = checkTotals.singleOrNull() ?: if (connected) last.integer("checks") ?: GitHubResultProjection.checkDetails(last)?.integer("total_count") else null
         val totalStatuses = statusTotals.singleOrNull()
         val terminal = last["has_more"] != JsonPrimitive(true)
         val checkFeedComplete = checkIntact && !repeatedCheck && contiguous && totalChecks == runs.size
         val legacyStatusFeedComplete = statusIntact && contiguous && totalStatuses == statuses.size
         val complete = terminal && checkFeedComplete && legacyStatusFeedComplete
-        val outcomes = if (checkIntact && contiguous && checkTotals.size == 1) {
+        val settled = !complete && terminal && legacyStatusFeedComplete && moving?.settled == true
+        val outcomes = if (checkIntact && contiguous && (checkTotals.size == 1 || connected)) {
             runs.values.groupingBy { if (it.text("status") != "completed") "running" else it.text("conclusion").ifBlank { "unknown" } }.eachCount()
         } else {
             emptyMap()
         }
-        val nextPage = (lastPage + 1).takeIf { contiguous && checkIntact && !repeatedCheck && statusIntact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+        val nextPage = (lastPage + 1).takeIf { contiguous && checkIntact && (!repeatedCheck || connected) && statusIntact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
         val size = pageSizes[lastPage]
         val minimumReads = if (nextPage != null &&
             size != null &&
             totalChecks != null &&
             totalStatuses != null &&
-            totalChecks >= runs.size &&
+            (connected || totalChecks >= runs.size) &&
             totalStatuses >= statuses.size
         ) {
             val missing = maxOf(totalChecks - runs.size, totalStatuses - statuses.size)
@@ -287,19 +305,24 @@ internal object GitHubStatusEvidence {
             size,
             when {
                 complete -> "COMPLETE"
-                !checkIntact || repeatedCheck || !statusIntact || checkTotals.size > 1 || statusTotals.size > 1 -> "INCONSISTENT"
+                settled -> "SETTLED"
+                !checkIntact || !connected && (repeatedCheck || checkTotals.size > 1) || !statusIntact || statusTotals.size > 1 -> "INCONSISTENT"
                 !contiguous -> "MISSING_PAGES"
                 else -> "CONTINUATION_REQUIRED"
             },
-            checkFeedComplete,
+            checkFeedComplete || settled,
             legacyStatusFeedComplete,
-            generation
+            generation,
+            settled,
+            moving?.arrived ?: 0,
+            // GitHub lists the newest run first, so the first run of each name is its current one.
+            if (outcomes.isEmpty()) emptyList() else runs.values.distinctBy { it.text("name") }.filter { it.text("name").isNotBlank() && it.text("conclusion") in notSuccessful }.map { it.text("name") to it.text("conclusion") }
         )
     }
 
     /** An unavailable collection is not evidence that the selected connection lacks permission. */
     fun checkBlocker(receipts: Map<String, JsonObject>, head: String, now: Long, epoch: Long?, inventory: CheckInventory): String {
-        if (inventory.complete) return if (inventory.totalChecks == 0 && inventory.totalStatuses == 0) "CHECKS_ABSENT" else "NONE"
+        if (inventory.accounted) return if (inventory.totalChecks == 0 && inventory.totalStatuses == 0) "CHECKS_ABSENT" else "NONE"
         val latest = receipts.values.lastOrNull { row ->
             operation(row, "github_context", "checks") &&
                 fresh(row, now, epoch) &&
@@ -436,6 +459,17 @@ internal object GitHubStatusEvidence {
         return ReviewInventory(pulls.keys + decisions.values, pending, pending.size.takeIf { inventoryComplete && revisions.size == pullRows.size })
     }
 
+    private val notSuccessful = setOf("failure", "timed_out", "startup_failure", "action_required")
+
+    private fun movingSummary(checks: CheckInventory): String = if (!checks.settled) {
+        ""
+    } else {
+        "Checks: all ${checks.observedChecks} that existed when the reading began. ${arrivals(checks.arrivedWhileReading)}"
+    }
+
+    internal fun arrivals(count: Int): String =
+        if (count == 1) "1 more check started while the list was read. It is not included." else "$count more checks started while the list was read. They are not included."
+
     fun coverage(receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String, checks: CheckInventory): List<Coverage> {
         val current = receipts.filterValues { it["success"] == JsonPrimitive(true) && fresh(it, now, epoch) }
         fun matching(tool: String, action: String, predicate: (JsonObject, JsonObject) -> Boolean = { _, _ -> true }) = current.filterValues { receipt ->
@@ -464,7 +498,7 @@ internal object GitHubStatusEvidence {
             Coverage("Selected branch and current commit", selected, contextIds),
             Coverage("Recent commits", selected && commits.isNotEmpty(), commits.keys, summary = commits.values.lastOrNull()?.let { "Recent commits: ${(data(it)?.get("items") as? JsonArray)?.size ?: 0} captured at the selected commit." }.orEmpty()),
             Coverage("Open pull requests (draft/ready)", pulls.isNotEmpty(), pulls.keys, summary = if (pulls.isEmpty()) "" else "Open pull requests: ${pullRows.size} captured rows ($pullScope)."),
-            Coverage("Checks and statuses for the current commit", selected && checks.complete, checks.receiptIds, if (checks.complete) "" else "Captured ${checks.observedChecks} of ${checks.totalChecks ?: "unknown"} check runs and ${checks.observedStatuses} of ${checks.totalStatuses ?: "unknown"} statuses; complete matching pages are required."),
+            Coverage("Checks and statuses for the current commit", selected && checks.accounted, checks.receiptIds, if (checks.accounted) "" else "Captured ${checks.observedChecks} of ${checks.totalChecks ?: "unknown"} check runs and ${checks.observedStatuses} of ${checks.totalStatuses ?: "unknown"} statuses; complete matching pages are required.", summary = movingSummary(checks)),
             Coverage("Latest workflow", latestAvailable && repositoryMatches, contextIds)
         )
         if (!GitHubStatusRequest.health(task)) return rows

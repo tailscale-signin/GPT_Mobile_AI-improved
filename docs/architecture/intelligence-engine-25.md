@@ -74,6 +74,8 @@ It now reports its reads, waits up to 5 seconds instead of 1, and stops after on
 - A text-only model route that sends an unreadable tool request now gets the same single, visible repair
   as other routes. If that fails too, the error names the kind of problem.
 - A broken Combined answer record names its stage. Both used one public code without any detail.
+- OpenRouter replies that start with "No endpoints" all mean that no provider matches. The app knew two
+  of the wordings and told the user to check the model ID for the others.
 - A model that its provider retired (HTTP 410) and a pull request that moved while it was read are no
   longer filed as public issues. An unexplained 404 still is.
 
@@ -84,7 +86,7 @@ It now reports its reads, waits up to 5 seconds instead of 1, and stops after on
 | #4190 | Three search engines failed | Open. No cause was recorded, and no newer report names one |
 | #4196 | 22 failures in one report | Answered by Engine 23, 3.5 and 3.6. Three `TOOL_FAILURE` entries have no recorded cause |
 | #4197 | A Combined answer failed 13 checks | Open. The report does not name the kind of check |
-| #4198 | OpenRouter answered 404 in 8 chats | Engine 23, 3.7. It depends on the account and its models |
+| #4198 | OpenRouter answered 404 in 8 chats | Open. It came back on a build with Engine 23, with a wording the app did not know. 3.4 now recognizes every reply that starts with "No endpoints" |
 | #4199 | Unreadable output, no detail | 3.4. The most likely source is repaired. The report cannot prove which of two it was |
 | #4200 | Six failures: two incomplete tasks, missing evidence, two calls with invalid arguments, one failed model request | 3.1 and 3.2 for the GitHub tasks. The other three have no recorded cause |
 | #4201 | The run described above | 3.1 to 3.3 |

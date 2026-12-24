@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -56,12 +58,11 @@ class DiagnosticContinuationReaderTest {
         compose.onNodeWithTag("diagnostic_continuation_open").performClick()
         compose.onNodeWithTag("diagnostic_continuation_reference").performTextInput(reference.toString())
         compose.onNodeWithTag("diagnostic_continuation_read").performClick()
-        compose.waitUntil(5000) { calls.size == 1 }
-        compose.waitForIdle()
+        // The read starts before its text is drawn, so wait for the text.
+        compose.waitUntilExactlyOneExists(hasTestTag("diagnostic_continuation_content") and hasText("source page 0", substring = true), 5000)
         compose.onNodeWithTag("diagnostic_continuation_content").assertTextContains("source page 0")
         compose.onNodeWithTag("diagnostic_continuation_next").performClick()
-        compose.waitUntil(5000) { calls.size == 2 }
-        compose.waitForIdle()
+        compose.waitUntilExactlyOneExists(hasTestTag("diagnostic_continuation_content") and hasText("source page 4096", substring = true), 5000)
         compose.onNodeWithTag("diagnostic_continuation_content").assertTextContains("source page 4096")
         assertEquals(listOf(7 to 0, 7 to 4096), calls.toList())
         compose.runOnIdle { chat = 8 }

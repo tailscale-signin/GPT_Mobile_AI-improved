@@ -70,8 +70,9 @@ internal object ProviderRejectionDiagnostics {
         // The router owns this message. An upstream error can separately identify a missing model.
         val routerMessage = (error?.get("message") as? JsonPrimitive)?.takeIf { routerNotFound && it.isString }?.content.orEmpty()
         val policyMismatch = accountRestrictions.any { routerMessage.startsWith(it, ignoreCase = true) }
-        val noMatchingEndpoint = routerMessage.startsWith("No endpoints found for ", ignoreCase = true) ||
-            routerMessage.startsWith("No endpoints found that support ", ignoreCase = true)
+        // The router names a different reason after this opening each time: tools, images, parameters or
+        // the model. All of them mean that no provider matches, not that the model ID is wrong.
+        val noMatchingEndpoint = routerMessage.startsWith("No endpoints ", ignoreCase = true)
         val configurationRequired = policyMismatch || billing || missingModel || status == 401 || status == 410 || schemaRejected
         if (!configurationRequired && status != 404 && status != 429) return fields
         return JsonObject(

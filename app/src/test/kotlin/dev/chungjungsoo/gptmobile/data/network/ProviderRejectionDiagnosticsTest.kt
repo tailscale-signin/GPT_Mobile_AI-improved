@@ -131,6 +131,8 @@ class ProviderRejectionDiagnosticsTest {
             Triple(rejected(policy), "PERMISSION", "POLICY_RESTRICTED"),
             Triple(rejected("""{"error":{"code":404,"message":"Provider returned error","metadata":{"raw":"{\"error\":{\"code\":\"model_not_found\",\"message\":\"private detail\"}}"}}}"""), "MODEL_UNAVAILABLE", "model ID"),
             Triple(rejected("""{"error":{"code":404,"message":"No endpoints found for private detail"}}"""), "UNAVAILABLE", "matching provider endpoint"),
+            Triple(rejected("""{"error":{"code":404,"message":"No endpoints found that can handle the requested parameters."}}"""), "UNAVAILABLE", "matching provider endpoint"),
+            Triple(rejected("""{"error":{"code":404,"message":"No endpoints available for this request."}}"""), "UNAVAILABLE", "matching provider endpoint"),
             Triple(rejected("""{"error":{"code":404,"message":"private detail"}}"""), "NOT_FOUND", "model ID and provider routing")
         )
         for ((result, category, hint) in cases) {

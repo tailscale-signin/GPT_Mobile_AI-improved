@@ -33,6 +33,28 @@ class GitHubCiDiagnosisTest {
         assertEquals(identity["run_attempt"], log("failure")["run_attempt"])
     }
 
+    @Test fun anExitCodeIsShownWithWhatTheStepPrintedBeforeIt() {
+        fun row(line: Int, text: String) = buildJsonObject {
+            put("line", line)
+            put("text", text)
+        }
+        val exit = row(6, "##[error]Process completed with exit code 1.")
+        val printed = listOf(row(4, " "), row(5, "matrix INCOMPLETE, missing Darwin 3.12"), exit)
+        val record = GitHubCiDiagnosis.group(listOf(exit), paths, identity, printed).single().jsonObject
+        assertEquals(JsonArray(listOf(JsonPrimitive("matrix INCOMPLETE, missing Darwin 3.12"))), record["step_output"])
+        // A line that names its own problem needs no substitute, and a missing step adds nothing.
+        assertFalse("step_output" in GitHubCiDiagnosis.group(listOf(row(5, "error: type mismatch")), paths, identity, printed).single().jsonObject)
+        assertFalse("step_output" in GitHubCiDiagnosis.group(listOf(exit), paths, identity).single().jsonObject)
+    }
+
+    @Test fun aMessageWithoutAFileIsNotLinkedToTheWorkflowDirectory() {
+        val row = Json.parseToJsonElement("""[{"annotation_level":"failure","message":"Process completed with exit code 1.","path":".github","start_line":13,"end_line":13}]""") as JsonArray
+        val record = GitHubCiDiagnosis.annotations(row, paths, identity, 19, head) { it }.single()
+        assertEquals(JsonPrimitive("UNLOCATED"), record["location_status"])
+        assertFalse("source_path" in record || "start_line" in record)
+        assertEquals(JsonPrimitive("Process completed with exit code 1."), record["excerpt"])
+    }
+
     @Test fun annotationUsesTheCheckShaAndDoesNotTurnAnotherFilesBasenameIntoEvidence() {
         val row = Json.parseToJsonElement("""[{"annotation_level":"failure","message":"bad","path":"second/Foo.kt","start_line":8,"end_line":9}]""") as JsonArray
         val record = GitHubCiDiagnosis.annotations(row, paths, identity, 19, head) { it }.single()

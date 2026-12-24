@@ -65,11 +65,43 @@ internal object GitHubCiLogPage {
         val observed = lines.map { line -> instant(line.take(40).trimStart('\uFEFF').substringBefore(' ')) }
         return failures.mapNotNull { (start, end) ->
             val matching = observed.indices.filter { index -> observed[index]?.let { it >= start && it <= end } == true }
-            val last = matching.lastOrNull() ?: return@mapNotNull null
+            val last = matching.lastOrNull() ?: return@mapNotNull stepWithinOneSecond(lines, observed, start, end)
             // Every step opens a "Run" group. An earlier step can end in the second this one starts.
             val opened = matching.takeWhile { it <= matching.first() + MAX_SECOND_LINES && requireNotNull(observed[it]) < start.plusSeconds(1) }
                 .lastOrNull { stepStart.containsMatchIn(lines[it]) }
             (opened ?: matching.first()) + 1..closingLine(lines, observed, last, end) + 1
+        }.distinct()
+    }
+
+    /**
+     * A step that starts and ends in the same second has one whole-second time for both, and every line it
+     * printed is later than that. Its error marker and the "Run" group before the marker bound it instead.
+     */
+    private fun stepWithinOneSecond(lines: List<String>, observed: List<Instant?>, start: Instant, end: Instant): IntRange? {
+        if (start != end || end.nano != 0) return null
+        val limit = end.plusSeconds(1)
+        val second = observed.indices.asSequence().filter { index -> observed[index]?.let { it >= start && it < limit } == true }.take(MAX_SECOND_LINES).toList()
+        val marker = second.firstOrNull { "##[error]" in lines[it] } ?: return null
+        val opened = second.lastOrNull { it < marker && stepStart.containsMatchIn(lines[it]) } ?: return null
+        return opened + 1..marker + 1
+    }
+
+    /**
+     * Zero-based lines of the step headers. A header repeats the command, its inputs and its environment, so a
+     * setting such as `if-no-files-found: error` in it is not output of the step and never a failure.
+     */
+    internal fun stepHeaders(lines: List<String>): Set<Int> = buildSet {
+        var index = 0
+        while (index < lines.size) {
+            if (stepStart.containsMatchIn(lines[index])) {
+                val close = (index + 1..minOf(lines.lastIndex, index + MAX_SECOND_LINES))
+                    .firstOrNull { line -> listOf("##[endgroup]", "##[group]", "##[error]").any { it in lines[line] } }
+                if (close != null && "##[endgroup]" in lines[close]) {
+                    addAll(index..close)
+                    index = close
+                }
+            }
+            index++
         }
     }
 
@@ -92,6 +124,12 @@ internal object GitHubCiLogPage {
         val command = (marker - 1 downTo step.first).firstOrNull { "##[endgroup]" in lines[it - 1] || "##[group]" in lines[it - 1] } ?: (step.first - 1)
         val first = maxOf(command + 1, marker - FAILURE_OUTPUT_LINES)
         return if (first >= marker) null else first..marker
+    }
+
+    internal fun failureOutputLocation(output: IntRange): JsonObject = buildJsonObject {
+        put("start_line", output.first)
+        put("end_line", output.last)
+        put("basis", "LINES_PRINTED_BY_THE_FAILED_STEP_BEFORE_ITS_ERROR_MARKER")
     }
 
     /** Failed-step signals are admitted before headers, with exact original coordinates. */
@@ -181,14 +219,7 @@ internal object GitHubCiLogPage {
                 )
                 put("failed_step_range_basis", "OBSERVED_JOB_STEP_TIMESTAMPS")
                 failedSteps.firstNotNullOfOrNull { failureOutput(lines, it) }?.let { output ->
-                    put(
-                        "failure_output",
-                        buildJsonObject {
-                            put("start_line", output.first)
-                            put("end_line", output.last)
-                            put("basis", "LINES_PRINTED_BY_THE_FAILED_STEP_BEFORE_ITS_ERROR_MARKER")
-                        }
-                    )
+                    put("failure_output", failureOutputLocation(output))
                 }
             }
             put("status", if (rows.isEmpty()) "empty_range" else "available")

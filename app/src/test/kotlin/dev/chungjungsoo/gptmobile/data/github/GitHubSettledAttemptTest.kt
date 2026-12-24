@@ -109,6 +109,36 @@ class GitHubSettledAttemptTest {
         assertEquals(63..103, GitHubCiLogPage.failureOutput(long, 1..103))
     }
 
+    /** The recorded matrix step of PR #2651 took a third of a second. Its start and its end are the same whole second. */
+    private val quickStep = listOf(
+        "2026-12-24T14:50:15.0897979Z Download artifact has finished successfully",
+        "2026-12-24T14:50:15.1022305Z ##[group]Run python scripts/validation/qualify.py --aggregate inputs",
+        "2026-12-24T14:50:15.1078444Z shell: /usr/bin/bash -e {0}",
+        "2026-12-24T14:50:15.1081163Z ##[endgroup]",
+        "2026-12-24T14:50:15.3208975Z {\"status\": \"INCOMPLETE\", \"missing\": [{\"system\": \"Darwin\", \"python\": \"3.12\"}]}",
+        "2026-12-24T14:50:15.3307254Z ##[error]Process completed with exit code 1.",
+        "2026-12-24T14:50:15.3382973Z ##[group]Run actions/upload-artifact@v7",
+        "2026-12-24T14:50:15.3384373Z   if-no-files-found: error",
+        "2026-12-24T14:50:15.3388346Z ##[endgroup]",
+        "2026-12-24T14:50:15.4562972Z With the provided path, there will be 1 file uploaded"
+    )
+    private val quickJob = """{"steps":[{"name":"Download","conclusion":"success","started_at":"2026-12-24T14:50:13Z","completed_at":"2026-12-24T14:50:15Z"},{"name":"Require","conclusion":"failure","started_at":"2026-12-24T14:50:15Z","completed_at":"2026-12-24T14:50:15Z"},{"name":"Retain","conclusion":"success","started_at":"2026-12-24T14:50:15Z","completed_at":"2026-12-24T14:50:16Z"}]}"""
+
+    @Test fun aStepThatFailsWithinOneSecondStillNamesItsOutput() {
+        assertEquals(listOf(2..6), GitHubCiLogPage.failedStepRanges(quickStep, json(quickJob)))
+        assertEquals(5..6, GitHubCiLogPage.failureOutput(quickStep, 2..6))
+        // Without an error marker in that second nothing ties a line to the step.
+        assertEquals(emptyList<IntRange>(), GitHubCiLogPage.failedStepRanges(quickStep.filterNot { "##[error]" in it }, json(quickJob)))
+        assertEquals(emptyList<IntRange>(), GitHubCiLogPage.failedStepRanges(quickStep.map { it.replace("T14:50:15", "T14:51:15") }, json(quickJob)))
+    }
+
+    @Test fun aSettingInAStepHeaderIsNoOutput() {
+        assertEquals(setOf(1, 2, 3, 6, 7, 8), GitHubCiLogPage.stepHeaders(quickStep))
+        // A header that never closes could hide a failure, so it hides nothing.
+        assertEquals(emptySet<Int>(), GitHubCiLogPage.stepHeaders(listOf("##[group]Run build", "error: broken")))
+        assertEquals(emptySet<Int>(), GitHubCiLogPage.stepHeaders(listOf("##[group]Run build", "##[error]broken", "##[endgroup]")))
+    }
+
     private fun receipt(arguments: String, result: String) = buildJsonObject {
         put("receipt_id", "receipt")
         put("binding", "task")

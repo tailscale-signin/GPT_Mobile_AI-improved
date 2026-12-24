@@ -2873,8 +2873,10 @@ class GitHubWorkspaceClient(
         val safeLog = GitHubCiLogSanitizer.sanitize(log, listOf(credential.token))
         val lines = safeLog.lines
         val failure = Regex("error|failed|failure|exception|fatal|traceback|exit code", RegexOption.IGNORE_CASE)
-        val allPositions = lines.indices.filter { failure.containsMatchIn(lines[it]) || GitHubCiLogPage.lockedDependencyAdvisory.matches(lines[it]) }
+        val headers = GitHubCiLogPage.stepHeaders(lines)
+        val allPositions = lines.indices.filter { it !in headers && (failure.containsMatchIn(lines[it]) || GitHubCiLogPage.lockedDependencyAdvisory.matches(lines[it])) }
         val failedSteps = GitHubCiLogPage.failedStepRanges(lines, resolvedJob)
+        val failureOutput = failedSteps.firstNotNullOfOrNull { GitHubCiLogPage.failureOutput(lines, it) }
         val failedStepPositions = allPositions.filter { position -> failedSteps.any { position + 1 in it } }
         val positions = (failedStepPositions.take(40) + allPositions.take(20) + allPositions.takeLast(20)).distinct().sorted()
         val requestedStart = args["start_line"]?.jsonPrimitive?.content?.toIntOrNull()
@@ -2890,7 +2892,7 @@ class GitHubWorkspaceClient(
         val selected = if (requestedStart != null) {
             ((requestedStart - 1)..minOf(lines.lastIndex, (requestedEnd ?: requestedStart + 99) - 1)).toSet()
         } else {
-            positions.flatMap { at -> ((at - 2).coerceAtLeast(0)..(at + 3).coerceAtMost(lines.lastIndex)).toList() }.toSet().ifEmpty { ((lines.size - 40).coerceAtLeast(0)..lines.lastIndex).toSet() }
+            (positions.flatMap { at -> ((at - 2).coerceAtLeast(0)..(at + 3).coerceAtMost(lines.lastIndex)).toList() } + failureOutput?.map { it - 1 }.orEmpty()).toSet().ifEmpty { ((lines.size - 40).coerceAtLeast(0)..lines.lastIndex).toSet() }
         }
         var remaining = 24 * 1024
         val orderedSelection = if (requestedStart != null) selected.sorted() else selected.sortedWith(compareBy<Int> { index -> if (failedSteps.any { index + 1 in it }) 0 else 1 }.thenBy { it })
@@ -2976,7 +2978,8 @@ class GitHubWorkspaceClient(
                 }
             safeLog.coverage(excerpts, fullViewDelivered).forEach { (key, value) -> put(key, value) }
             sizeGate?.let { put("apk_size_failure", it) }
-            put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts, changedPaths, identity)))
+            val printed = failureOutput?.let { output -> excerpts.filter { it["line"]!!.jsonPrimitive.content.toInt() in output } }.orEmpty()
+            put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts.filterNot { it["line"]!!.jsonPrimitive.content.toInt() - 1 in headers }, changedPaths, identity, printed)))
             put("annotation_evidence", annotations.first)
             put("junit_evidence", junit.first)
             put("changed_file_scope", "First page of the exact commit's changed files; absence of a match is not proof of no relationship")
@@ -2999,7 +3002,8 @@ class GitHubWorkspaceClient(
             )
             put("total_lines", lines.size)
             put("failure_lines", JsonArray(positions.map { JsonPrimitive(it + 1) }))
-            put("first_failure", allPositions.firstOrNull()?.let { JsonPrimitive(lines[it].take(1200)) } ?: JsonNull)
+            put("first_failure", (failedStepPositions.firstOrNull() ?: allPositions.firstOrNull())?.let { JsonPrimitive(lines[it].take(1200)) } ?: JsonNull)
+            failureOutput?.let { output -> put("failure_output", GitHubCiLogPage.failureOutputLocation(output)) }
             put(
                 "failure_groups",
                 JsonArray(

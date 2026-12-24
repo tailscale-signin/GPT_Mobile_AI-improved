@@ -371,6 +371,53 @@ class GitHubSchedulerAndPaginationTest {
         }
     }
 
+    /** The recorded digest called `digest-mismatch: error` the first failure. That line is a setting of the download step. */
+    @Test fun ciDigestNamesTheOutputOfTheFailedStepAndNotItsSettings() = runTest {
+        val log = """
+            2026-12-24T14:50:13.7171857Z ##[group]Run actions/download-artifact@v8
+            2026-12-24T14:50:13.7173916Z   digest-mismatch: error
+            2026-12-24T14:50:13.7176687Z ##[endgroup]
+            2026-12-24T14:50:15.0897979Z Download artifact has finished successfully
+            2026-12-24T14:50:15.1022305Z ##[group]Run python scripts/validation/qualify.py
+            2026-12-24T14:50:15.1081163Z ##[endgroup]
+            2026-12-24T14:50:15.3208975Z {"status": "INCOMPLETE", "missing": ["Darwin 3.12"]}
+            2026-12-24T14:50:15.3307254Z ##[error]Process completed with exit code 1.
+            2026-12-24T14:50:15.3382973Z ##[group]Run actions/upload-artifact@v7
+            2026-12-24T14:50:15.3384373Z   if-no-files-found: error
+            2026-12-24T14:50:15.3388346Z ##[endgroup]
+        """.trimIndent()
+        val steps = """[{"conclusion":"failure","started_at":"2026-12-24T14:50:15Z","completed_at":"2026-12-24T14:50:15Z"}]"""
+        val http = HttpClient(
+            MockEngine { request ->
+                when (request.url.encodedPath.removePrefix("/repos/owner/repo")) {
+                    "/actions/jobs/7" -> respond("""{"id":7,"run_id":8,"run_attempt":2,"status":"completed","steps":$steps}""")
+                    "/actions/runs/8/attempts/2" -> respond("""{"id":8,"run_attempt":2,"head_sha":"$head"}""")
+                    "/actions/jobs/7/logs" -> respond(log)
+                    "/commits/$head" -> respond("""{"files":[]}""")
+                    else -> error(request.url.toString())
+                }
+            }
+        )
+        try {
+            val result = GitHubWorkspaceClient("ci-step-output", http).execute(
+                "ci_failure_digest",
+                args {
+                    put("expected_head_sha", head)
+                    put("job_id", 7)
+                    put("run_attempt", 2)
+                }
+            ).jsonObject
+            assertEquals(listOf(8), result.getValue("failure_lines").jsonArray.map { it.jsonPrimitive.intOrNull })
+            assertTrue(result.getValue("first_failure").jsonPrimitive.content.endsWith("exit code 1."))
+            assertEquals(7, result.getValue("failure_output").jsonObject.getValue("start_line").jsonPrimitive.intOrNull)
+            val diagnosis = result.getValue("diagnosis").jsonArray.single().jsonObject
+            assertTrue(diagnosis.getValue("step_output").jsonArray.last().jsonPrimitive.content.contains("Darwin 3.12"))
+            assertTrue(result.getValue("excerpts").toString().contains("INCOMPLETE"))
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun ciDigestFindsTheNewestFailedJobAtTheResolvedBranchHead() = runTest {
         val olderHead = "b".repeat(40)
         val http = HttpClient(

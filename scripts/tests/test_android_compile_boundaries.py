@@ -113,8 +113,8 @@ class IsolatedProductionCompileTest(unittest.TestCase):
 
     def test_production_allowance_does_not_change_other_phase_limits(self):
         cases = [('debug', 'debug'), ('debug', 'ui'), ('release', 'shrink'),
-                 ('release', 'lint'), ('release', 'package'), ('release', 'bundle'),
-                 ('nativeSmoke', 'shrink'), ('nativeSmoke', 'lint'), ('nativeSmoke', 'package')]
+                 ('release', 'package'), ('release', 'bundle'),
+                 ('nativeSmoke', 'shrink'), ('nativeSmoke', 'package')]
         for runtime in ('legacy', 'geniex'):
             for variant, phase in cases:
                 with self.subTest(runtime=runtime, variant=variant, phase=phase):
@@ -125,6 +125,17 @@ class IsolatedProductionCompileTest(unittest.TestCase):
                     self.assertNotIn('-Xmx6144m', jvm)
                     parallelism = 2 if phase in ('package', 'bundle', 'debug') else 1
                     self.assertIn(f'ForkJoinPool.common.parallelism={parallelism} ', jvm)
+
+    def test_lint_of_every_variant_uses_the_admitted_heap(self):
+        # Release lint ran out of memory at 4 GiB in job 159397724278.
+        for runtime in ('legacy', 'geniex'):
+            for variant in ('release', 'nativeSmoke', 'benchmark', 'benchmarkOptimized'):
+                with self.subTest(runtime=runtime, variant=variant):
+                    self.assertTrue(pipeline.requires_memory_admission(variant, 'lint'))
+                    command = pipeline.command_for(runtime, variant, 'lint')
+                    jvm = next(arg for arg in command if arg.startswith('-Dorg.gradle.jvmargs='))
+                    self.assertIn('-Xmx6144m ', jvm)
+                    self.assertIn('ForkJoinPool.common.parallelism=1 ', jvm)
 
     def test_insufficient_or_unknown_headroom_stops_before_compilation_with_retained_receipt(self):
         for status in ('INSUFFICIENT', 'UNKNOWN'):

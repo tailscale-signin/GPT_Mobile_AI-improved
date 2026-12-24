@@ -760,7 +760,10 @@ class PipelineTest(unittest.TestCase):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'package.json'
                 run = Mock(return_value=subprocess.CompletedProcess([], 0))
-                self.assertEqual(0, pipeline.execute('legacy', variant, 'package', output, run))
+                # Only lint needs the larger heap here. Packaging finds its result up to date.
+                with patch.object(compile_memory, 'admit', return_value=True) as admit:
+                    self.assertEqual(0, pipeline.execute('legacy', variant, 'package', output, run))
+                self.assertEqual(1, admit.call_count)
                 self.assertEqual(2, run.call_count)
                 lint, package = [call.args[0] for call in run.call_args_list]
                 suffix = variant[0].upper() + variant[1:]
@@ -840,7 +843,8 @@ class PipelineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'package.json'
             run = Mock(return_value=subprocess.CompletedProcess([], 23))
-            self.assertEqual(23, pipeline.execute('legacy', 'release', 'package', output, run))
+            with patch.object(compile_memory, 'admit', return_value=True):
+                self.assertEqual(23, pipeline.execute('legacy', 'release', 'package', output, run))
             self.assertEqual(1, run.call_count)
             self.assertIn(':app:lintVitalRelease', run.call_args.args[0])
             checkpoint = json.loads(output.read_text())

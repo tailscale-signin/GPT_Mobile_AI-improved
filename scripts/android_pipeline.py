@@ -26,8 +26,9 @@ def requires_memory_admission(variant, phase):
     # exhausted the previous 4 GiB heap even after isolated compiler and lint
     # phases. Use the already qualified 6 GiB envelope, never swap or an
     # unobserved increase on a memory-constrained runner.
-    # Its unminified lint analysis also ran out of memory at 4 GiB.
-    return phase in GUARDED_PHASES or (phase in ('lint', 'package') and variant in ('benchmark', 'benchmarkOptimized'))
+    # Lint analyses the whole app in one process for every variant. The unminified
+    # one ran out of memory at 4 GiB first, the release one on 24 December 2026.
+    return phase in GUARDED_PHASES or phase == 'lint' or (phase == 'package' and variant in ('benchmark', 'benchmarkOptimized'))
 
 
 def command_for(runtime, variant, phase, output=None, *, delivery='standard'):

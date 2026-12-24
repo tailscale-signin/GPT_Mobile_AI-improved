@@ -54,9 +54,20 @@ The owner's rule is: hide passwords only when Privacy Mode is on. `ModelCredenti
 private, so the filters can no longer disagree there. An unreadable privacy policy counts as
 private.
 
+Gateway chats, Gateway jobs and progress rows follow the same rule:
+
+- **Gateway.** Privacy Mode never enters its ordinary routes. The app masks the text first and uses
+  `/gateway/privacy/inference`. `engineering_secret_scan.model_projection` therefore no longer
+  hides text that only looks like a credential, and a job no longer stops because a source file
+  or log mentions one. It removes the sign-ins that the Gateway holds, by value: secrets in its
+  environment, secrets of its connections and the GitHub tokens it reads at runtime.
+- **Progress rows.** The interface has no running request to ask, so the chat screen passes the
+  conversation's own setting (`LocalPrivateChat`). A screen that passes nothing counts as private.
+
 These protections do not depend on Privacy Mode, because they are not about what the AI may read:
 
 - The GitHub sign-in that the app used for a read is removed from the result.
+- The Gateway checks every commit, file name and commit message for credentials before publication.
 - A shared-access response that echoes the relay's own GitHub token is rejected.
 - Diagnostics, public issue reports, saved memory and commit checks keep their redaction.
 

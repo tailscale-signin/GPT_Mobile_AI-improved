@@ -26,7 +26,8 @@ Privacy Mode covers exactly Single, Multi and Combined chats
 (`PrivateWorkflowPolicy`). GitHub and Research need services that receive
 unmasked text, so they cannot switch it on. Moving a protected draft to one of
 them keeps the protection and blocks the send until the user turns it off.
-Credentials are hidden from the AI only in a private chat.
+Credentials are hidden from the AI, and in progress rows, only in a private
+chat. Gateway chats and jobs are never private, so they are exact as well.
 
 A Combined chat masks every contribution and every merge request. It always
 uses local masking and the ordinary provider route, because that route reserves

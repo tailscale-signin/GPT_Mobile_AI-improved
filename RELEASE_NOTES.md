@@ -3,6 +3,7 @@
 ## December 23 · Privacy Mode and GitHub tasks that finish
 
 - Passwords and other credentials are hidden from the AI only in Privacy Mode. In every other chat the AI reads tool results, code and logs exactly, so a file that mentions `password: String` is no longer blanked out. The app's own GitHub sign-in is always removed, and issue reports and diagnostics keep their masking.
+- Gateway chats, Gateway jobs and the short progress lines follow the same rule. The Gateway removes only its own sign-ins, and still checks commits for credentials before publishing them. This needs the updated Gateway on your computer.
 - Privacy Mode is available in Single, Multi and Combined chats. Combined now works in Privacy Mode: every contribution and the merge send masked text, and the answer is restored on your device. GitHub and Research can no longer switch it on.
 - Private text inside structured prompts and local tool receipts is now masked reliably next to line breaks and quotes.
 - Private Combined chats use local masking only. They do not add a provider's zero-retention routing and do not open web pages to verify the answer.

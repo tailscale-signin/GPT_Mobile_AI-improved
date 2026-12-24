@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import java.io.OutputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,10 @@ import org.robolectric.annotation.SQLiteMode
 @Config(sdk = [35], application = Application::class, manifest = Config.NONE)
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class BenchmarkColdStreamingExportHeapTest {
+    // The JVM heap stays small. Only the optional-content admission is fixed, so uncollected
+    // garbage cannot replace a complete answer with its omission marker.
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun fortyEightMiBOfColdCanonicalRoomHistoryStreamsWithoutHydrationOrMirrorParsing() =
         runBlocking {
             assumeTrue("The cold Room gate requires scripts/heap-stress.init.gradle", java.lang.Boolean.getBoolean("gptmobile.heapStress"))
@@ -167,11 +173,14 @@ class BenchmarkColdStreamingExportHeapTest {
     private fun body(
         run: Int,
         case: Int
-    ): String = "BEGIN_RAW_EVIDENCE_${run}_$case:" + "x".repeat(768 * 1024) + "_END_RAW_EVIDENCE"
+    ): String = "BEGIN_RAW_EVIDENCE_${run}_$case:" + "x".repeat(BODY_CHARACTERS) + "_END_RAW_EVIDENCE"
 
     private companion object {
         const val RUNS = 8
-        const val CASES = 8
+        const val CASES = 864
+
+        // Exports omit single texts above the diagnostic limit, so use many complete answers below it.
+        const val BODY_CHARACTERS = 7 * 1024 + 512
     }
 
     private class ColdEvidenceDigestStream : OutputStream() {

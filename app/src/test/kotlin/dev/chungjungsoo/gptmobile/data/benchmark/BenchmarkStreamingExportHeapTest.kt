@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.diagnostics.AmpleDiagnosticMemory
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -11,9 +12,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
 
 class BenchmarkStreamingExportHeapTest {
+    // The JVM heap stays small. Only the optional-content admission is fixed, so uncollected
+    // garbage cannot replace a complete answer with its omission marker.
+    @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
+
     @Test fun streamingEmitsCompleteBodiesAndLeavesTheCallerStreamOpen() {
         exercise(2, 3, 1024)
     }
@@ -21,7 +27,8 @@ class BenchmarkStreamingExportHeapTest {
     @Test fun moreThanFortyMiBOfCanonicalHistoryAndAttemptReferencesStreamsWithin256MiBHeap() {
         assumeTrue("The large export gate requires scripts/heap-stress.init.gradle", java.lang.Boolean.getBoolean("gptmobile.heapStress"))
         assertTrue("This gate must use the constrained heap worker", Runtime.getRuntime().maxMemory() <= 256L * 1024 * 1024)
-        val bytes = exercise(8, 64, 96 * 1024)
+        // Exports omit single texts above the diagnostic limit, so use many complete answers below it.
+        val bytes = exercise(8, 864, 7 * 1024 + 512)
         assertTrue(bytes > 48L * 1024 * 1024)
     }
 

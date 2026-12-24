@@ -65,7 +65,7 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val settled = colors.onSurfaceVariant
+    val settled = remember(colors.onBackground, colors.background) { previewSettled(colors.onBackground, colors.background) }
     val accent = remember(colors.primary, colors.onBackground, colors.background) { previewAccent(colors.primary, colors.onBackground, colors.background) }
     val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
     val motion = rememberGitHubActivityAnimationsEnabled()

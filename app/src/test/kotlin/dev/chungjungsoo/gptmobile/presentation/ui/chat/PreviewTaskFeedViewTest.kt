@@ -175,6 +175,24 @@ class PreviewTaskFeedViewTest {
         assertEquals("A finished task keeps no animation loop", settled, compose.runOnIdle { clock.millis })
     }
 
+    @Test fun theGradientKeepsPanningWhileTheAppIsShortOfFrames() {
+        val guard = dev.chungjungsoo.gptmobile.data.diagnostics.FrameEffectPressure.guard
+        compose.mainClock.autoAdvance = false
+        lateinit var clock: PreviewClock
+        try {
+            guard.observeCriticalStall(250_000_000L, 0L)
+            compose.setContent { clock = rememberPreviewClock(live = true, visible = true) }
+            compose.mainClock.advanceTimeBy(1000)
+            compose.runOnIdle {
+                assertTrue(guard.reduced.value)
+                assertTrue(clock.animated)
+                assertTrue("Panned for ${clock.millis} ms", clock.millis in 800L..1000L)
+            }
+        } finally {
+            guard.recoverAfterCooldown(Long.MAX_VALUE)
+        }
+    }
+
     @Test fun aRowScrolledOutOfViewStopsMoving() {
         compose.mainClock.autoAdvance = false
         val scroll = androidx.compose.foundation.ScrollState(0)
@@ -333,6 +351,8 @@ class PreviewTaskFeedViewTest {
             file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
         capture("preview-tasks-dark")
+        compose.mainClock.advanceTimeBy(1200)
+        capture("preview-tasks-dark-panned")
         compose.runOnIdle { theme = ThemeMode.LIGHT }
         compose.mainClock.advanceTimeBy(600)
         capture("preview-tasks-light")

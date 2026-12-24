@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.ui.graphics.Color
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
+import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -64,6 +65,41 @@ class PreviewTaskMotionTest {
                 assertTrue("highlight of $accent on $background", contrastRatio(previewHighlight(shown, text, background), background) >= 4.5)
                 if (contrastRatio(accent, background) >= 4.5) assertEquals("A readable theme accent is used unchanged", accent, shown)
             }
+        }
+    }
+
+    @Test fun theGradientStopsAreClearlyDifferentColours() {
+        // The first five are common theme accents; white and near-black are the hardest custom ones.
+        val accents = listOf(0xFF82D3E5, 0xFFD0BCFF, 0xFFA8C7FA, 0xFF0061A4, 0xFF6750A4, 0xFFFFFFFF, 0xFF111111).map { Color(it) }
+        for ((background, text) in listOf(Color.White to Color.Black, Color(0xFF0E1415) to Color(0xFFDEE3E5), Color.Black to Color.White)) {
+            accents.forEach { accent ->
+                val shown = previewAccent(accent, text, background)
+                val distance = previewColourDistance(shown, previewHighlight(shown, text, background))
+                assertTrue("$accent on $background moves by only $distance", distance >= 0.35f)
+            }
+        }
+    }
+
+    @Test fun everyBuiltInThemeHasAVisibleGradientAndADarkGreyFinish() {
+        for (theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark + dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.light) {
+            val dark = theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark
+            val scheme = resolveThemeColorScheme(dev.chungjungsoo.gptmobile.data.model.DynamicTheme.OFF, dark, null, theme.palette)
+            val accent = previewAccent(scheme.primary, scheme.onBackground, scheme.background)
+            val highlight = previewHighlight(accent, scheme.onBackground, scheme.background)
+            assertTrue("${theme.name}: ${previewColourDistance(accent, highlight)}", previewColourDistance(accent, highlight) >= 0.35f)
+            assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
+            val settled = previewSettled(scheme.onBackground, scheme.background)
+            assertTrue("${theme.name}: $settled", settled.red == settled.blue && settled.red <= 0.56f)
+        }
+    }
+
+    @Test fun finishedTextIsAReadableNeutralDarkGrey() {
+        for ((background, text) in listOf(Color.White to Color.Black, Color(0xFFF5FAFB) to Color.Black, Color(0xFF0E1415) to Color(0xFFDEE3E5), Color.Black to Color.White)) {
+            val grey = previewSettled(text, background)
+            assertEquals(grey.red, grey.green, 0f)
+            assertEquals(grey.green, grey.blue, 0f)
+            assertTrue("$grey on $background", grey.red <= 0.52f)
+            assertTrue("$grey on $background", contrastRatio(grey, background) >= 4.5)
         }
     }
 

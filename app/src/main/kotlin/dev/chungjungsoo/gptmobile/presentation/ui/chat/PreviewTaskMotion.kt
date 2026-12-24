@@ -31,10 +31,16 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.diagnostics.FrameEffectPressure
 import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 
 /** One direction of the pan. A full forward and back cycle takes twice as long. */
 internal const val PREVIEW_GRADIENT_MILLIS = 1933L
@@ -46,6 +52,9 @@ internal const val PREVIEW_ARRANGEMENT_MILLIS = 14_400L
 internal const val PREVIEW_DOTS_MILLIS = 1800L
 internal const val PREVIEW_SETTLE_MILLIS = 350
 internal const val PREVIEW_TEXT_MILLIS = 220
+
+/** Redraw interval while the app is short of frames. The pan is slow enough to stay smooth. */
+internal const val PREVIEW_PRESSURE_FRAME_MILLIS = 50L
 internal val PREVIEW_ICON_SIZE = 18.dp
 
 /**
@@ -58,16 +67,17 @@ internal class PreviewClock {
     var millis by mutableLongStateOf(0L)
         private set
 
-    /** False for reduced motion, a background app or a row outside the visible area. */
+    /** False for reduced motion or a background app. Frame pressure slows redraws but never stops them. */
     var animated by mutableStateOf(false)
         internal set
 
     /** Nanoseconds that do not fill a millisecond yet, so slow drift cannot build up. */
     private var remainder = 0L
 
-    internal suspend fun run(durationScale: Float) {
+    internal suspend fun run(durationScale: Float, frameInterval: Long = 0L) {
         var previous = withInfiniteAnimationFrameNanos { it }
         while (true) {
+            if (frameInterval > 0L) delay(frameInterval)
             withInfiniteAnimationFrameNanos { now ->
                 val elapsed = ((now - previous).coerceAtLeast(0L) / durationScale).toLong() + remainder
                 previous = now
@@ -86,14 +96,22 @@ internal class PreviewClock {
 @Composable
 internal fun rememberPreviewClock(live: Boolean, visible: Boolean): PreviewClock {
     val clock = remember { PreviewClock() }
-    val motion = rememberGitHubActivityAnimationsEnabled()
+    val motion = rememberPreviewMotionAllowed()
+    val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val running = live && visible && motion && scale > 0f
     SideEffect { clock.animated = live && motion && scale > 0f }
-    LaunchedEffect(clock, running, scale) {
-        if (running) clock.run(scale)
+    LaunchedEffect(clock, running, scale, reduced) {
+        if (running) clock.run(scale, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L)
     }
     return clock
+}
+
+/** A foreground app with system animations on. Unlike decorative effects, this ignores frame pressure. */
+@Composable
+private fun rememberPreviewMotionAllowed(): Boolean {
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
+    return lifecycle.isAtLeast(Lifecycle.State.STARTED)
 }
 
 /** Ease-in-out from 0 to 1 and back, without a jump at either end. */
@@ -130,10 +148,28 @@ internal fun previewAccent(accent: Color, text: Color, background: Color): Color
     return (1..10).map { lerp(accent, text, it / 10f) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: text
 }
 
-/** The second stop of the pan: lighter on dark surfaces, deeper on light ones, always readable. */
+/**
+ * The second stop of the pan. A lighter shade of a pale accent is almost the same colour, so this
+ * takes whichever readable colour is furthest from the accent and the movement stays visible.
+ */
 internal fun previewHighlight(accent: Color, text: Color, background: Color): Color {
     val target = if (background.luminance() < 0.5f) Color.White else Color.Black
-    return previewAccent(lerp(accent, target, 0.45f), text, background)
+    return listOf(previewAccent(lerp(accent, target, 0.85f), text, background), previewSettled(text, background))
+        .maxBy { previewColourDistance(accent, it) }
+}
+
+/** Straight-line distance in sRGB, from 0 for the same colour to about 1.7 for black and white. */
+internal fun previewColourDistance(first: Color, second: Color): Float {
+    val red = first.red - second.red
+    val green = first.green - second.green
+    val blue = first.blue - second.blue
+    return sqrt(red * red + green * green + blue * blue)
+}
+
+/** Finished rows: a neutral dark grey, only as light as a dark background needs to stay readable. */
+internal fun previewSettled(text: Color, background: Color): Color {
+    val shades = if (background.luminance() < 0.18f) SETTLED_GREY..255 else SETTLED_GREY downTo 0
+    return shades.asSequence().map { Color(it, it, it) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: text
 }
 
 /**
@@ -150,12 +186,10 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
             drawContent()
             val amount = strength()
             if (amount > 0f) {
-                if (clock.animated) {
-                    translate(left = -(width - size.width) * previewGradientPhase(clock.millis)) {
-                        drawRect(brush, size = area, alpha = amount, blendMode = BlendMode.SrcAtop)
-                    }
-                } else {
-                    drawRect(accent, alpha = amount, blendMode = BlendMode.SrcAtop)
+                // Without motion the gradient stays visible at a fixed place.
+                val phase = if (clock.animated) previewGradientPhase(clock.millis) else 0f
+                translate(left = -(width - size.width) * phase) {
+                    drawRect(brush, size = area, alpha = amount, blendMode = BlendMode.SrcAtop)
                 }
             }
         }
@@ -214,3 +248,4 @@ internal fun PreviewDots(clock: PreviewClock, color: Color, modifier: Modifier =
 }
 
 private const val MINIMUM_CONTRAST = 4.5
+private const val SETTLED_GREY = 0x5F

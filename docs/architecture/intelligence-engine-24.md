@@ -51,16 +51,18 @@ The mapping is an exhaustive `when`, so a new operation without an icon does not
 
 | Part | Value |
 |---|---|
-| Gradient | 1,933 ms each way (3,866 ms per cycle), 2.5 times the text width, eased, theme accent |
+| Gradient | 1,933 ms each way (3,866 ms per cycle), 2.5 times the text width, eased, from the theme accent to the readable colour furthest from it |
 | Squares | Turn in 4,800 ms, pulse in 2,400 ms, each 300 ms after the last, in a fixed 18 dp box |
 | Dots | 1,800 ms, fixed width |
 | Text change | 220 ms crossfade. Faster updates skip to the newest text after 650 ms |
-| Finished | Colour and icon settle in 350 ms |
+| Finished | Text and icon settle to a neutral dark grey in 350 ms |
 | Timeline sheet | Opens in 450 ms to 47% of the screen, expands to 88%, closes in 300 ms |
 
 One frame clock drives a feed, and each part derives its own phase from it. The clock is read while
 drawing, so a frame does not recompose text. It stops when no task is live, when the rows leave the
 screen, when the app is in the background and with reduced motion. It continues from the same phase.
+While the app is short of frames it redraws every 50 ms instead of stopping, and without motion the
+gradient stays visible at a fixed place.
 
 ### 3.4 Timeline
 

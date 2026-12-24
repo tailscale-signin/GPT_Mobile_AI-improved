@@ -12,6 +12,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundary
 import dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool
 import java.util.Base64
 import kotlinx.coroutines.flow.toList
@@ -114,18 +115,48 @@ class GitHubWholeReadRunTest {
         }
     }
 
-    private suspend fun run(interruptedIndexes: Int = 0, contextTokens: Int = CONTEXT, living: Boolean = false): Run {
+    /** New records push old ones onto the second page, and that page is the last one. */
+    @Test fun aMovingListThatEndsOnItsSecondPageLeavesNoCheckOpen() = runBlocking {
+        run(lastPage = 2).assertOnlyGatewayChecksRemain()
+    }
+
+    /** The phone sleeps or loses its network for ten minutes. Every first page has expired by then. */
+    @Test fun aLongPauseLeavesNoExpiredPageOpen() = runBlocking {
+        for (call in listOf(12, 30, 60)) {
+            val run = run(pauseAtCall = call)
+            run.assertOnlyGatewayChecksRemain()
+            val reads = run.calls.filter { it.name != ProgressiveToolCatalog.NAME && it.name != GRAPH }
+            assertTrue("$call ${run.describe()}", reads.groupBy { it.name to it.arguments }.all { it.value.size <= 2 })
+        }
+    }
+
+    /** Several seconds per call are normal on a phone. The pages have to follow in time. */
+    @Test fun aSlowPhoneReadsItsPagesBeforeTheyExpire() = runBlocking {
+        for (seconds in listOf(8L, 15L, 30L)) run(callMillis = seconds * 1000).assertOnlyGatewayChecksRemain()
+    }
+
+    private suspend fun run(
+        interruptedIndexes: Int = 0,
+        contextTokens: Int = CONTEXT,
+        living: Boolean = false,
+        callMillis: Long = 1500,
+        pauseAtCall: Int = 0,
+        lastPage: Int = Int.MAX_VALUE
+    ): Run {
         var clock = 1_000_000L
+        var started = 0
+        val lists = Lists(GitHubPaginationBoundary({ clock }, { clock * 1_000_000 }), lastPage)
+            .takeIf { callMillis != 1500L || pauseAtCall > 0 || lastPage != Int.MAX_VALUE }
         val calls = mutableListOf<ProviderEvent.ToolCall>()
         val map = phoneMap(interruptedIndexes)
         val native = GitHubOperationTool.names.filter { it in FAMILIES }.map { family ->
             val definition = GitHubOperationTool.definition(family, family + CONNECTION)
             tool(definition) { id, arguments ->
-                clock += 1500
-                reply(definition.name, id, arguments, living)
+                clock += callMillis + if (++started == pauseAtCall) 600_000L else 0L
+                reply(definition.name, id, arguments, living, lists)
             }
         } + tool(map.definition) { id, arguments ->
-            clock += 1500
+            clock += callMillis
             map.execute(id, arguments).copy(dispatched = true)
         }
         val definitions = native.map { it.definition }
@@ -179,18 +210,65 @@ class GitHubWholeReadRunTest {
         override suspend fun execute(callId: String, arguments: JsonObject) = run(callId, arguments)
     }
 
-    private fun reply(tool: String, callId: String, arguments: JsonObject, living: Boolean): AgentToolResult {
+    /** The app's own page tracker decides what an expired or a moved list looks like. */
+    private class Lists(val pages: GitHubPaginationBoundary, val lastPage: Int)
+
+    private fun Lists.assess(family: String, action: String, arguments: JsonObject, page: Int): GitHubPaginationBoundary.Assessment? {
+        val raw = data(family, action, arguments, page)
+        val field = raw.entries.firstOrNull { it.value is JsonArray }?.key?.takeIf { "pagination_progress" in raw } ?: return null
+        val native = requireNotNull(GitHubOperationTool.nativeArguments(family, arguments))
+        val dispatch = pages.preparePage(family, native)
+        if (dispatch.checkpointExpired) return GitHubPaginationBoundary.Assessment(json("{}"), dispatch.errorCode)
+        // One row of the page before this one was pushed onto it.
+        val pushed = if (page > 1 && lastPage != Int.MAX_VALUE) listOf((data(family, action, arguments, page - 1).getValue(field) as JsonArray).last()) else emptyList()
+        val changes = buildJsonObject {
+            put(if (field == "checks") "check_runs" else field, JsonArray(pushed + raw.getValue(field).let { it as JsonArray }))
+            put("has_more", page < lastPage)
+            put("incomplete_results", false)
+            if (family == "github_issue" && page < lastPage) put("continuation", json("""{"action":"list_issues","page":${page + 1},"after":"cursor-$page"}"""))
+        }
+        return pages.assessPage(family, native, JsonObject(raw - "pagination_progress" - "checks" + changes), dispatch.observation)
+    }
+
+    /** The app refuses the next page of an expired issue list and names a fresh first page. */
+    private fun expired(tool: String, callId: String, arguments: JsonObject): AgentToolResult {
+        val restart = JsonObject(arguments - "after" + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+        val body = buildJsonObject {
+            put("pagination_complete", false)
+            put("last_remote_page", 1)
+            put("complete", false)
+            put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+            put("has_more", false)
+            put("traversal_state", "INCOMPLETE")
+            put("correction_call", JsonObject(mapOf("tool" to JsonPrimitive(tool), "arguments" to restart)))
+        }
+        val receipt = buildJsonObject {
+            put("schema", "github.pagination-restart.v2")
+            put("call_id", callId)
+            put("tool", tool)
+            put("reason", "PAGINATION_CHECKPOINT_EXPIRED")
+            put("dispatched", false)
+            put("source_arguments", arguments)
+            put("restart_arguments", restart)
+            put("issued_cursor_sha256", GitHubRepositoryStateStore.digest(arguments.text("after")))
+        }
+        return AgentToolResult(callId, ToolResultContent.Json(body), true, errorCode = "GITHUB_PAGINATION_INCOMPLETE", dispatched = false, executionReceipt = receipt)
+    }
+
+    private fun reply(tool: String, callId: String, arguments: JsonObject, living: Boolean, lists: Lists? = null): AgentToolResult {
         val family = tool.substringBefore("__").removeSuffix("_inspect")
         val action = arguments.text("action")
         val local = family == "github_search" || family == "github_repository" || family == "github_context" && action in setOf("index", "efficiency", "capabilities", "recovery")
         val page = (arguments["page"] as? JsonPrimitive)?.intOrNull ?: 1
-        val data = if (living) livingData(family, action, arguments, page) else data(family, action, arguments, page)
+        val assessment = lists?.assess(family, action, arguments, page)
+        if (assessment != null && assessment.data.isEmpty()) return expired(tool, callId, arguments)
+        val data = assessment?.data ?: if (living) livingData(family, action, arguments, page) else data(family, action, arguments, page)
         val progress = data["pagination_progress"]
         val resources = JsonObject(arguments.filterKeys { it !in setOf("action", "verify_live") } + mapOf("owner" to JsonPrimitive(OWNER), "repo" to JsonPrimitive(REPO)))
         val execution = JsonObject(
             json(
                 """{"schema":"github.dispatch.v1","phase":"${if (local) "LOCAL_OR_REPLAYED" else "OBSERVED"}","read_requests":${if (local) 0 else 1},"read_response_observations":${if (local) 0 else 1},
-                "parent_result_successful":true,"mutation_requests":0,"operation_outcome":{"handler":"COMPLETED"}}"""
+                "parent_result_successful":${assessment?.errorCode == null},"mutation_requests":0,"operation_outcome":{"handler":"COMPLETED"}}"""
             ) + ("resource_context" to resources) + listOfNotNull(progress?.let { "pagination_progress" to it })
         )
         val body = buildJsonObject {
@@ -200,7 +278,7 @@ class GitHubWholeReadRunTest {
             put("data", data)
             next(if (living) family + CONNECTION else tool, action, arguments, data, page)?.let { put("continuation_call", it) }
         }
-        return AgentToolResult(callId, ToolResultContent.Json(body), false, dispatched = !local, executionReceipt = execution)
+        return AgentToolResult(callId, ToolResultContent.Json(body), assessment?.errorCode != null, errorCode = assessment?.errorCode, dispatched = !local, executionReceipt = execution)
     }
 
     /** GitHub always offers another page here, so only the sampling rules can end the run. */
@@ -209,7 +287,7 @@ class GitHubWholeReadRunTest {
         val cursor = when (action) {
             "search" -> mapOf("search_id" to data.getValue("search_id"), "index_cursor" to data.getValue("interval_end"))
             "definitions" -> mapOf("index_cursor" to JsonPrimitive(((arguments["index_cursor"] as? JsonPrimitive)?.intOrNull ?: 0) + 4))
-            else -> mapOf("page" to JsonPrimitive(page + 1))
+            else -> mapOf("page" to JsonPrimitive(page + 1)) + listOfNotNull((data["continuation"] as? JsonObject)?.get("after")?.let { "after" to it })
         }
         return buildJsonObject {
             put("tool", tool)
@@ -255,9 +333,9 @@ class GitHubWholeReadRunTest {
         "github_release:detail" -> json("""{"id":${arguments["release_id"] ?: 501},"tag_name":"v1","draft":false}""")
         "github_release:tag", "github_release:status" -> json("""{"tag_name":"${arguments.text("tag_name")}","commit_sha":"$HEAD","status":"published"}""")
         "github_ci:workflows" -> listing("workflows", page, 1) { json("""{"id":$it,"name":"CI","path":".github/workflows/ci.yml","state":"active"}""") }
-        "github_ci:runs" -> listing("workflow_runs", page, 1, CHANGE) { json("""{"id":$RUN,"run_attempt":1,"head_sha":"$CHANGE","status":"completed","conclusion":"failure","workflow_id":1}""") }
+        "github_ci:runs" -> listing("workflow_runs", page, 1, CHANGE) { json("""{"id":${RUN + it - 1},"run_attempt":1,"head_sha":"$CHANGE","status":"completed","conclusion":"failure","workflow_id":1}""") }
         "github_ci:run", "github_ci:status" -> json("""{"id":$RUN,"run_attempt":1,"head_sha":"$CHANGE","status":"completed","conclusion":"failure"}""")
-        "github_ci:jobs" -> listing("jobs", page, 1, CHANGE) { json("""{"id":$JOB,"run_id":$RUN,"run_attempt":1,"head_sha":"$CHANGE","status":"completed","conclusion":"failure"}""") }
+        "github_ci:jobs" -> listing("jobs", page, 1, CHANGE) { json("""{"id":${JOB + it - 1},"run_id":$RUN,"run_attempt":1,"head_sha":"$CHANGE","status":"completed","conclusion":"failure"}""") }
         "github_ci:job" -> json("""{"id":$JOB,"run_id":$RUN,"run_attempt":1,"head_sha":"$CHANGE","status":"completed","conclusion":"failure"}""")
         "github_ci:logs" -> json("""{"job_id":$JOB,"run_id":$RUN,"head_sha":"$CHANGE","start_line":1,"end_line":2,"lines":["one","two"],"total_lines":2,"has_more":false,"complete":true}""")
         "github_ci:failure" -> json("""{"run_id":$RUN,"head_sha":"$CHANGE","failed_jobs":[{"id":$JOB}],"complete":true}""")

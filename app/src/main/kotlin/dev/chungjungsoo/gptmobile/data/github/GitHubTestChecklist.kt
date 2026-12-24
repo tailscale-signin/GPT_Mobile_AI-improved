@@ -604,7 +604,7 @@ internal object GitHubTestChecklist {
         val unfinishable by lazy(LazyThreadSafetyMode.NONE) { unfinishableInventories(receipts, inventoryPages) }
         for ((index, failed) in observations.withIndex()) {
             if (workflowDependencyOnly) continue
-            val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed) ?: continue
+            val recovery = savedReadRecovery(failed) ?: remotePageRestart(failed) ?: GitHubPaginationConformance.freshFirstPage(task, failed, observations) ?: continue
             val remoteGap = failed.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE"
             if (remoteGap && !exhaustive && !bounded && sampled.size >= 2) continue
             val source = recoverySource(recovery) ?: continue
@@ -616,11 +616,12 @@ internal object GitHubTestChecklist {
             if ((lastAttempts[source] ?: -1) > index) continue
             yield(call(recovery.text("tool"), args))
         }
-        for (page in pendingPages(receipts).sortedBy { pagePriority(it, observations) }) {
+        val reissued = GitHubPaginationConformance.reissued(task, observations)
+        for (page in (reissued + pendingPages(receipts)).distinct().sortedBy { pagePriority(it, observations) }) {
             val args = page["arguments"] as? JsonObject ?: continue
             if (localOnly && "view_cursor" !in args || !permitted(page)) continue
-            val priorIndex = observations.indexOfLast { same(it, page) }
-            if (priorIndex >= 0) continue
+            val again = page in reissued
+            if (!again && observations.any { same(it, page) }) continue
             val workflowDependency = observations.any { issuer ->
                 page in issuedPages(issuer) && GitHubSelfTestWorkflowJobs.dependencyPage(page, tools, observations, issuer)
             }
@@ -665,7 +666,7 @@ internal object GitHubTestChecklist {
             if (bounded && "view_cursor" !in args && GitHubPaginationConformance.collection(page.text("tool"), args)) {
                 if (GitHubPaginationConformance.replacementPullPage(page, observations) != null) continue
                 val attempts = GitHubPaginationConformance.attempts(page, observations)
-                if (issueDependency && attempts >= 8 || !issueDependency && (attempts >= 1 || GitHubPaginationConformance.advanced(page, observations))) continue
+                if (issueDependency && attempts >= 8 || !issueDependency && !again && (attempts >= 1 || GitHubPaginationConformance.advanced(page, observations))) continue
             } else if (!exhaustive && "view_cursor" !in args) {
                 val spent = if (bounded) {
                     byOperation[page.text("tool").githubOperationFamily() to args.text("action")] ?: 0
@@ -1104,7 +1105,8 @@ internal object GitHubTestChecklist {
         }
         if (selected.isEmpty()) return JsonArray(emptyList())
         val allTrusted = trusted(receipts)
-        val boundedPages = if (GitHubChecklistScope.boundedConformance(task)) pendingPages(receipts) else emptyList()
+        val sampled = GitHubChecklistScope.boundedConformance(task)
+        val boundedPages = if (sampled) pendingPages(receipts) else emptyList()
         val knownPull = GitHubSelfTestReads.pullNumber(allTrusted)
         val sharingBlocked = GitHubSelfTestGraph.sourceSharingBlocked(allTrusted)
         val gatewayReadsOnPhone = GitHubSelfTestGraph.gatewayReadsOnPhone(allTrusted)
@@ -1148,7 +1150,9 @@ internal object GitHubTestChecklist {
                 val pendingTaskIds = eligible.mapNotNull(GitHubPendingApproval::taskId).toSet()
                 val approvedFixturePublication = waitingApproval && !GitHubPendingApproval.requiresUserInput(JsonArray(pendingApprovals.filter { it.text("engineering_task_id") in pendingTaskIds }))
                 val failures = observed.filter { it["success"] != JsonPrimitive(true) }
-                val latest = eligible.lastOrNull()
+                // A sampled list may move while it is read. Its last page then answered without a
+                // complete inventory, and that is no failure of the operation.
+                val latest = eligible.lastOrNull { !sampled || !GitHubPaginationConformance.movedLastPage(it) } ?: eligible.lastOrNull()
                 val immediatePublication = capability.tool == "github_stage_patch" && (latest?.get("arguments") as? JsonObject)?.get("commit_immediately") == JsonPrimitive(true)
                 val liveRequired = requiresLiveTransport(capability) || immediatePublication
                 val transportCandidates = if (immediatePublication) successes.filter { (it["arguments"] as? JsonObject)?.get("commit_immediately") == JsonPrimitive(true) } else successes

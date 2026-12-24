@@ -117,6 +117,104 @@ internal object GitHubPaginationConformance {
             }
     }
 
+    /**
+     * The next page answered with records that the first page did not have.
+     *
+     * That is all a sample has to show. When the first page expired, or a moving list ended here,
+     * both pages belong to no single traversal, so [advanced] and every inventory claim refuse them.
+     */
+    private fun answeredNextPage(recipe: JsonObject, observations: List<JsonObject>): Boolean = issuers(recipe, observations).any { (issuer, issued, position) ->
+        issuer["success"] == JsonPrimitive(true) &&
+            GitHubConformanceSummary.executionObserved(issuer) &&
+            observations.drop(position + 1).any { child ->
+                eligible(child) &&
+                    (child["success"] == JsonPrimitive(true) || movedLastPage(child)) &&
+                    GitHubConformanceSummary.executionObserved(child) &&
+                    GitHubTestChecklist.sameCall(child, issued, issuer) &&
+                    addsRecords(issuer, child)
+            }
+    }
+
+    /** GitHub answered. The app refused the list as complete because it changed during the read. */
+    fun movedLastPage(receipt: JsonObject): Boolean = receipt["success"] == JsonPrimitive(false) &&
+        receipt["dispatched"] == JsonPrimitive(true) &&
+        receipt.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE" &&
+        data(receipt)?.let { it.text("traversal_state") == "SOURCE_CHANGED" && it.text("reason") == "REMOTE_SOURCE_CHANGED" } == true
+
+    private fun addsRecords(issuer: JsonObject, child: JsonObject): Boolean {
+        if (issuer["source_head_sha"] != child["source_head_sha"] || issuer["execution_context"] != child["execution_context"]) return false
+        val body = data(child) ?: return false
+        val before = progress(issuer)
+        val after = progress(child)
+        if (listOfNotNull(body, after).any { it["pagination_inconsistent"] == JsonPrimitive(true) || it["cursor_repeated"] == JsonPrimitive(true) }) return false
+        // The page tracker counted both pages in one traversal.
+        if (before != null && after != null && before["operation_id"] == after["operation_id"]) {
+            val pages = (after["remote_pages_observed"] as? JsonArray).orEmpty()
+            val known = before.number("unique_records_observed")
+            if (listOf(before, after).all { it["remote_page"] in pages } && known != null && (after.number("unique_records_observed") ?: 0) > known) return true
+        }
+        // The first page expired. The saved identities of both pages still show whether they differ.
+        val first = GitHubInventoryObservation.of(issuer) ?: return false
+        val second = GitHubInventoryObservation.of(child) ?: return false
+        if (listOf(first, second).any { it["record_keys_complete"] != JsonPrimitive(true) } || first["field"] != second["field"]) return false
+        val seen = (first["record_keys"] as? JsonArray).orEmpty().toSet()
+        return seen.isNotEmpty() && (second["record_keys"] as? JsonArray).orEmpty().any { it !in seen }
+    }
+
+    /**
+     * This page outlived its first page, so it proves nothing about the way from one to the other.
+     *
+     * An issue list refuses such a page before it is sent. Every other list answers it alone.
+     */
+    private fun lapsed(receipt: JsonObject): Boolean {
+        if (receipt["success"] != JsonPrimitive(true)) {
+            return receipt["dispatched"] == JsonPrimitive(false) && data(receipt)?.text("reason") == "PAGINATION_CHECKPOINT_EXPIRED"
+        }
+        val progress = progress(receipt) ?: return false
+        return (progress.number("remote_page") ?: 1) > 1 && JsonPrimitive(1) !in (progress["remote_pages_observed"] as? JsonArray).orEmpty()
+    }
+
+    /**
+     * A fresh first page for a sampled list whose next page lapsed.
+     *
+     * The refusal of an issue list already names its own restart.
+     */
+    fun freshFirstPage(task: String, receipt: JsonObject, observations: List<JsonObject>): JsonObject? {
+        if (receipt["success"] != JsonPrimitive(true) || !sampledLapse(task, receipt)) return null
+        val page = recipe(receipt)
+        val arguments = page.getValue("arguments") as JsonObject
+        if ("after" in arguments || !required(task, page, observations)) return null
+        return JsonObject(page + ("arguments" to JsonObject(arguments + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))))
+    }
+
+    /** Lapsed pages that a later first page issued again. Each may be read once more, never a third time. */
+    fun reissued(task: String, observations: List<JsonObject>): List<JsonObject> = observations.withIndex()
+        .filter { (_, receipt) -> sampledLapse(task, receipt) }
+        .filter { (index, receipt) ->
+            val page = recipe(receipt)
+            observations.count { GitHubTestChecklist.sameCall(it, page) } == 1 &&
+                issuers(page, observations).any { it.position > index && it.recipe["arguments"] == page["arguments"] && it.issuer["success"] == JsonPrimitive(true) } &&
+                required(task, page, observations)
+        }.map { recipe(it.value) }
+
+    private fun sampledLapse(task: String, receipt: JsonObject): Boolean {
+        val arguments = receipt["arguments"] as? JsonObject ?: return false
+        return GitHubChecklistScope.boundedConformance(task) &&
+            eligible(receipt) &&
+            listOf("view_cursor", "index_cursor").none { it in arguments } &&
+            collection(receipt.text("tool"), arguments) &&
+            lapsed(receipt)
+    }
+
+    private fun recipe(receipt: JsonObject) = buildJsonObject {
+        put("tool", receipt.text("tool"))
+        put("arguments", receipt.getValue("arguments"))
+    }
+
+    private fun progress(receipt: JsonObject): JsonObject? =
+        listOf(data(receipt), receipt["execution"] as? JsonObject).firstNotNullOfOrNull { it?.get("pagination_progress") as? JsonObject }
+            ?.takeIf { it.text("schema") == "github.pagination-progress.v1" }
+
     private fun advances(issuer: JsonObject, child: JsonObject, issued: JsonObject): Boolean {
         val before = data(issuer) ?: return false
         val after = data(child) ?: return false
@@ -248,7 +346,8 @@ internal object GitHubPaginationConformance {
         val args = recipe["arguments"] as? JsonObject ?: return true
         if (GitHubChecklistScope.boundedConformance(task) && GitHubBoundedObservation.windowAdvanced(recipe, observations)) return false
         if (!GitHubChecklistScope.boundedConformance(task) || "view_cursor" in args || !collection(recipe.text("tool"), args)) return true
-        return !advanced(replacementPullPage(recipe, observations) ?: recipe, observations)
+        val page = replacementPullPage(recipe, observations) ?: recipe
+        return !advanced(page, observations) && !answeredNextPage(page, observations)
     }
 
     fun snapshot(tool: String, action: String, observations: List<JsonObject>): JsonObject {
@@ -260,14 +359,16 @@ internal object GitHubPaginationConformance {
         }
         val recipes = rows.flatMap(GitHubTestChecklist::issuedPages).filter { (it["arguments"] as? JsonObject)?.containsKey("view_cursor") == false }
         val proved = recipes.any { advanced(it, observations) }
+        val answered = proved || recipes.any { answeredNextPage(it, observations) }
         return buildJsonObject {
             put("schema", "github.pagination-conformance.v1")
             put("required_continuation_hops", 1)
-            put("continuation_exercised", proved)
+            put("continuation_exercised", answered)
             put(
                 "status",
                 when {
                     proved -> "ADVANCEMENT_VERIFIED"
+                    answered -> "NEXT_PAGE_OBSERVED"
                     recipes.isNotEmpty() -> "CONTINUATION_NOT_VERIFIED"
                     rows.any(::exhaustedFirstPage) -> "NO_CONTINUATION_AVAILABLE"
                     else -> "NOT_OBSERVED"

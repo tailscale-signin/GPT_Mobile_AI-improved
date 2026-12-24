@@ -127,7 +127,7 @@ host, so they show what the app decides, not how fast a phone is.
   `wiki`, `federated` and `unreachable`. Without one the run ends as blocked and names them. An existing
   test requires them to stay required, so this engine did not exclude them. Engine 27 lists them as
   not run instead.
-- **Combined, #4197 and #4205.** 701 failed checks in one answer is close to the 703 pairs that 38
-  statements make, which would point at the conflict scan. The report cannot confirm it. The local
-  diagnostics name the checks under `SYNTHESIS_CHECK_DETAILS`.
+- **Combined, #4197 and #4205.** This document first suspected the conflict scan. That was wrong. The
+  recorded turn shows 623 missing wording links and 78 unmatched points, and
+  [Engine 26](intelligence-engine-26.md) fixes the cause.
 - **Phone check.** The time per call has to be measured on a phone.

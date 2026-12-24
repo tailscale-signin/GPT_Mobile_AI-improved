@@ -66,6 +66,18 @@ nearly every question. The app read the answer, and then lost it, aged it or cou
 | Tool directory | `ProgressiveToolCatalog` | "inspect", "describe", "schema" and similar words mean the lookup itself. An operation that the tool has keeps its meaning, and any other unknown name is still refused |
 | Review preset | `GitHubReviewComparison` | Rule 8. Without a named base it compares the default branch with the state before its latest change |
 
+### 3.1 Lists that expire or end while they move
+
+Rule 5 covers a list that still has more pages. Two more cases left lists open in the same way:
+
+| Case | Before | Now |
+|---|---|---|
+| The moving list ends on its second page. The app then calls the inventory incomplete | The operation counted as failed | The page proves itself with a new record. The inventory stays incomplete |
+| More than five minutes pass between both pages, for example because the phone sleeps | The app drops the first page. The second one stands alone and never counts. An issue list restarts, and then skips the second page as "already tried" | The saved record identities of both pages decide. Where the app saves none, it reads both pages once more, never a third time |
+
+`GitHubPaginationConformance.answeredNextPage` and `reissued` hold these rules. They apply to samples only.
+A request for a complete inventory still needs all pages from one unchanged list.
+
 ## 4. Issues
 
 | Issue | Finding | Action |
@@ -100,6 +112,8 @@ map. Only GitHub's replies are synthetic. The new cases fail on the code before 
 |---|---|---|
 | Small context | 101 calls, 28 lookups, the map was never built, 19 checks open | 84 calls, 2 lookups, none open |
 | A repository that changes while it is read | 394 calls until the limit, 24 checks open | 85 calls, one following page of each list, none open |
+| A moving list that ends on its second page | 77 calls, several lists open | None open |
+| A pause of ten minutes after call 12, 30 or 60 | Several lists open | None open |
 
 The other rules have their own tests, each with cases that must not qualify: `GitHubDecisionEvidenceTest`,
 `GitHubSettledAttemptTest`, `GitHubBoundedProofTest`, `GitHubBoundedConformanceTest`, `GitHubSelfTestGraphTest`,

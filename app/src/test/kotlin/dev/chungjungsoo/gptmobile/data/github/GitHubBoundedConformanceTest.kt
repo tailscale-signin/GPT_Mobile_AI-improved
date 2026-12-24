@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.github
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -142,6 +143,66 @@ class GitHubBoundedConformanceTest {
             assertEquals(null, GitHubPaginationConformance.replacementPullPage(next(old), observations))
             assertTrue(GitHubPaginationConformance.required(task, next(old), observations))
         }
+    }
+
+    private fun JsonObject.progress(vararg values: Pair<String, JsonElement>): JsonObject {
+        val result = getValue("result").jsonObject
+        return JsonObject(this + ("result" to JsonObject(result + ("pagination_progress" to JsonObject(result.getValue("pagination_progress").jsonObject + values)))))
+    }
+
+    /** The last page came from GitHub with new records, but the list moved in between. */
+    @Test fun aMovingListThatEndsHereProvesItsNextPageAndNoInventory() {
+        val next = recipe("branches", 2)
+        val last = endsMoved(page("branches", 2))
+        val observations = listOf(source(), page("branches", 1), last)
+        assertFalse(GitHubPaginationConformance.advanced(next, observations))
+        assertFalse(GitHubPaginationConformance.required(task, next, observations))
+        assertTrue(GitHubPaginationConformance.required("Test all GitHub tools and complete inventory", next, observations))
+        val summary = GitHubPaginationConformance.snapshot("github_context", "branches", observations)
+        assertEquals(JsonPrimitive("NEXT_PAGE_OBSERVED"), summary["status"])
+        assertEquals(JsonPrimitive(false), summary["inventory_completeness_inferred"])
+        for (invalid in listOf(
+            endsMoved(page("branches", 2, count = 1)),
+            last.progress("cursor_repeated" to JsonPrimitive(true)),
+            JsonObject(last + ("source_head_sha" to JsonPrimitive("b".repeat(40)))),
+            JsonObject(last + ("binding" to JsonPrimitive("other-task"))),
+            JsonObject(last + ("error_code" to JsonPrimitive("GITHUB_PAGINATION_STALLED"))),
+            JsonObject(last + ("evidence_origin" to JsonPrimitive("CACHED")))
+        )) {
+            assertTrue(invalid.toString(), GitHubPaginationConformance.required(task, next, listOf(source(), page("branches", 1), invalid)))
+        }
+    }
+
+    private fun endsMoved(page: JsonObject): JsonObject {
+        val moved = page.progress("upstream_changed_during_traversal" to JsonPrimitive(true))
+        val body = moved.getValue("result").jsonObject + mapOf("traversal_state" to JsonPrimitive("SOURCE_CHANGED"), "reason" to JsonPrimitive("REMOTE_SOURCE_CHANGED"))
+        return JsonObject(moved + mapOf("success" to JsonPrimitive(false), "dispatched" to JsonPrimitive(true), "error_code" to JsonPrimitive("GITHUB_PAGINATION_INCOMPLETE"), "result" to JsonObject(body)))
+    }
+
+    /** After five minutes the app drops the first page. The next page then stands alone. */
+    @Test fun aPageThatOutlivedItsFirstPageIsReadAgainOnceAfterAFreshOne() {
+        val first = page("branches", 1)
+        val fresh = JsonObject(first + ("receipt_id" to JsonPrimitive("branches-1-fresh")))
+        // Without saved identities nothing shows that both pages differ.
+        val alone = page("branches", 2, count = 1).progress("remote_pages_observed" to JsonArray(listOf(JsonPrimitive(2))))
+        val restart = requireNotNull(GitHubPaginationConformance.freshFirstPage(task, alone, listOf(first, alone)))
+        assertEquals(json("""{"action":"branches","page":1,"per_page":10,"verify_live":true}"""), restart["arguments"])
+        assertEquals(emptyList<JsonObject>(), GitHubPaginationConformance.reissued(task, listOf(first, alone)))
+        assertEquals(listOf(recipe("branches", 2)), GitHubPaginationConformance.reissued(task, listOf(first, alone, fresh)))
+        // One more attempt, whatever it brings.
+        assertEquals(emptyList<JsonObject>(), GitHubPaginationConformance.reissued(task, listOf(first, alone, fresh, alone, fresh)))
+        // A page that belongs to its first page needs neither.
+        assertEquals(null, GitHubPaginationConformance.freshFirstPage(task, page("branches", 2), listOf(first, page("branches", 2))))
+        assertEquals(null, GitHubPaginationConformance.freshFirstPage("Test all GitHub tools and complete inventory", alone, listOf(first, alone)))
+    }
+
+    /** The saved identities of both pages are proof enough. No further request is needed. */
+    @Test fun differentRecordsProveAnExpiredPageWithoutANewRequest() {
+        val alone = page("branches", 2).progress("remote_pages_observed" to JsonArray(listOf(JsonPrimitive(2))), "operation_id" to JsonPrimitive("later"))
+        val observations = listOf(source(), page("branches", 1), alone)
+        assertFalse(GitHubPaginationConformance.advanced(recipe("branches", 2), observations))
+        assertFalse(GitHubPaginationConformance.required(task, recipe("branches", 2), observations))
+        assertEquals(null, GitHubPaginationConformance.freshFirstPage(task, alone, observations))
     }
 
     @Test fun repeatedRowsForeignBindingsAndUnissuedPageNumbersCannotPass() {

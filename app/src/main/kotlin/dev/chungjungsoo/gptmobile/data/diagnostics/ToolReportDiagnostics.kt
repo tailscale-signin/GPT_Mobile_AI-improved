@@ -230,6 +230,7 @@ internal object ToolReportDiagnostics {
                 put("tool_budget_phase", "BEFORE_DISPATCH")
             }
             if (receipt["phase"] == JsonPrimitive("SEARCH_AGGREGATION")) {
+                (receipt["unexplainedCode"] as? JsonPrimitive)?.contentOrNull?.let { put("tool_error_code", IssueReportCodes.toolResult(it) ?: "APP_ERROR") }
                 fun count(key: String) = (receipt[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0..1024 }
                 val attempted = count("attemptCount")
                 val sent = count("dispatchedAttemptCount")

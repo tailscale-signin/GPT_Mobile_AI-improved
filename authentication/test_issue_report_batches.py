@@ -7,7 +7,7 @@ import unittest
 from uuid import uuid4
 
 from authentication import test_app as legacy
-from authentication.issue_reports import GitHubRequestError, IssueReporter, ReportError, issue_from_report, marker
+from authentication.issue_reports import CONTEXT_FIELDS, CONTEXT_FIELDS_V4, GitHubRequestError, IssueReporter, ReportError, issue_from_report, marker
 
 
 class IssueReportBatchTest(unittest.TestCase):
@@ -108,6 +108,21 @@ class IssueReportBatchTest(unittest.TestCase):
         ready = self.client.get("/health/ready?capabilities=incident-batch")
         self.assertLessEqual(len(ready.content), 1024)
         self.assertEqual(["ISSUE_REPORT_BATCH_V1"], ready.json()["reportDiagnosticFeatures"])
+
+    def test_an_outline_names_the_operation_and_stage_of_an_incident_without_its_evidence(self):
+        report = self.batch(2)
+        facts = [
+            (1, CONTEXT_FIELDS, {"stage": "tool_execution", "operation": "web_search", "dispatched": True}),
+            (4, CONTEXT_FIELDS_V4, {"stage": "tool_precheck", "operation": "github_pr", "dispatched": False, "reasonCode": "TOOL_ARGUMENT_SCHEMA_REJECTED"}),
+        ]
+        for member, (version, fields, known) in zip(report["batch"]["incidents"], facts):
+            context = {"schemaVersion": version, "occurredAtMillis": member["firstObservedMillis"], "source": "TOOL_RESULT", **known}
+            context["unavailableFields"] = sorted(fields - known.keys())
+            member.update(complete=False, detail={"context": context})
+        body = issue_from_report(report)[1]["body"]
+        self.assertEqual(2, body.count("Full redacted evidence is retained"))
+        for value in ("web_search", "tool_execution", "github_pr", "tool_precheck", "TOOL_ARGUMENT_SCHEMA_REJECTED"):
+            self.assertIn(value, body)
 
     def test_partial_manifest_cannot_smuggle_manual_text_or_hidden_markers(self):
         report = self.batch(2)

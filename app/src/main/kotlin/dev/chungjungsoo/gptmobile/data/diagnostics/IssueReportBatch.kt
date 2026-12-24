@@ -133,6 +133,15 @@ internal data class IssueReportBatch(
                         attempt(index) { it.copy(correlations = it.correlations + (key to hash)) }
                     }
                 }
+                // An entry with an error code alone cannot be explained later. Name the operation, the stage and
+                // the reason of each own failure before one of them gets its complete evidence.
+                if (group === own) {
+                    for (index in group) {
+                        val outline = reports[index].context?.outline() ?: continue
+                        val context = IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), outline)
+                        attempt(index) { it.copy(detail = JsonObject(it.detail.orEmpty() + ("context" to context))) }
+                    }
+                }
                 for (index in group) {
                     val detail = originals[index].filter { (key, value) -> key in DETAIL_KEYS && (key !in COMMON_KEYS || common[key] != value) }
                     attempt(index) { it.copy(detail = JsonObject(detail), complete = true) }

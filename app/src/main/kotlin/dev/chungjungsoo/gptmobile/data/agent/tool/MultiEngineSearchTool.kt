@@ -1160,7 +1160,9 @@ class MultiEngineSearchTool(
                 put("dispatchedAttemptCount", dispatchedAttempts)
                 if (failed && errorCode != null) {
                     put("errorCode", errorCode)
-                    if (observed.isNotEmpty()) put("failureCause", SearchFailureNotice.cause(observed.map { it.result.errorCode }))
+                    val causes = observed.map { SearchFailureNotice.Failure(it.result.errorCode, (it.result.executionReceipt?.get("httpStatus") as? JsonPrimitive)?.intOrNull) }
+                    if (causes.isNotEmpty()) put("failureCause", SearchFailureNotice.cause(causes))
+                    SearchFailureNotice.unexplained(causes)?.let { put("unexplainedCode", it.take(80)) }
                     put(
                         "budgetRejectedAttemptCount",
                         allAttempts.count {

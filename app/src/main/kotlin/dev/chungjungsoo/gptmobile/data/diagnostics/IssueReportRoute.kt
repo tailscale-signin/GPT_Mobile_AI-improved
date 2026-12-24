@@ -51,6 +51,12 @@ internal object IssueReportAutomaticPolicy {
     private fun lostConnection(report: IssueReport, context: IssueReportContext, observed: (String) -> String?): Boolean =
         context.operation?.startsWith("github_") == true && report.errorCode == "GITHUB_TRANSIENT_NETWORK" && observed("github_transport_kind") == "DNS"
 
+    private fun answeredRepeat(values: Map<String, kotlinx.serialization.json.JsonElement>): Boolean {
+        fun texts(key: String) = (values[key] as? kotlinx.serialization.json.JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+        val outcomes = texts("dependency_repeat_prior_outcomes")
+        return texts("dependency_admission_reasons") == listOf("REPEAT_LIMIT") && outcomes.isNotEmpty() && outcomes.all { it in setOf("DISPATCHED_SUCCESS", "SHARED_RESULT") }
+    }
+
     fun external(report: IssueReport): Boolean {
         val context = report.context ?: return false
         if (context.requiresReconciliation == true || context.remoteAcceptance in setOf("YES", "UNKNOWN")) return false
@@ -68,6 +74,12 @@ internal object IssueReportAutomaticPolicy {
                     context.stage == "model_invocation" &&
                         context.remoteAcceptance == "NO" &&
                         (context.httpStatus == 410 || context.httpStatus == 404 && context.provider == "OPENROUTER")
+                // The server at a custom address has no model with the name in the profile. The chat says which setting to change.
+                "SELECTED_MODEL_NOT_AVAILABLE" ->
+                    context.stage == "model_invocation" &&
+                        context.remoteAcceptance == "NO" &&
+                        context.httpStatus == 404 &&
+                        observed("provider_rejection_category") == "MODEL_UNAVAILABLE"
                 // The app remembers a refusal that only a changed profile can end, and sends nothing.
                 "PROVIDER_INVOCATION_FAILED" -> context.stage == "provider_admission" && context.dispatched == false
                 // Nothing listened at the address of the Gateway, so no request left the phone.
@@ -77,6 +89,8 @@ internal object IssueReportAutomaticPolicy {
             }
         }
         if (context.source != "TOOL_RESULT") return false
+        // The app stopped the model from asking the same again after it had been answered. Nothing was sent and nothing failed.
+        if (context.stage == "tool_precheck" && context.dispatched == false && answeredRepeat(context.diagnostics?.values.orEmpty())) return true
         return when (context.operation) {
             "read_url" -> report.errorCode in setOf("NETWORK_TIMEOUT", "DNS_RESOLUTION_FAILED", "SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED")
             "web_search" -> when (observed("search_failure_observation")) {

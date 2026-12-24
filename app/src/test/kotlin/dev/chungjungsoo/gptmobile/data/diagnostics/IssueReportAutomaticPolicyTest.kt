@@ -60,6 +60,8 @@ class IssueReportAutomaticPolicyTest {
             report("web_search", "PARSING_ERROR", "search_failure_observation" to "NO_ENGINE_SUCCEEDED"),
             report("web_search", "SOURCE_UNAVAILABLE"),
             modelAnswer(404),
+            modelRefusal("SOURCE_UNAVAILABLE", "NOT_FOUND", provider = "CUSTOM"),
+            modelRefusal("SELECTED_MODEL_NOT_AVAILABLE", "MODEL_UNAVAILABLE", status = 400, provider = "CUSTOM"),
             report("github_pr", "GITHUB_PR_HEAD_CHANGED"),
             report("github_pr", "GITHUB_PR_CONTEXT_FAILED", "pr_context_revision_changed" to true),
             report("read_url", "READER_FAILED"),
@@ -103,6 +105,48 @@ class IssueReportAutomaticPolicyTest {
         assertEquals(own.first(), single.report)
     }
 
+    /** #4203: the server at a custom address does not know the model name. The chat names the setting to change. */
+    @Test fun aModelNameThatACustomServerDoesNotKnowIsNotFiled() {
+        assertTrue(IssueReportAutomaticPolicy.external(modelRefusal("SELECTED_MODEL_NOT_AVAILABLE", "MODEL_UNAVAILABLE", provider = "CUSTOM")))
+    }
+
+    /** #4212, #4213: the app had answered the same read three times and stopped the fourth. That is no failure of the app. */
+    @Test fun aRefusedRepeatOfAnAnsweredReadIsNotFiled() {
+        fun repeat(vararg outcomes: String, reason: String = "REPEAT_LIMIT") = report(
+            "github_pr",
+            "TOOL_FAILURE",
+            "dispatched" to false,
+            "failed_stage" to "tool_precheck",
+            "dependency_admission_reasons" to listOf(reason),
+            "dependency_repeat_scope" to "TOOL_NAME_AND_ARGUMENTS",
+            "dependency_repeat_prior_admissions" to 3,
+            "dependency_repeat_batch_admissions" to 0,
+            "dependency_repeat_used" to 3,
+            "dependency_repeat_limit" to 3,
+            "dependency_repeat_prior_call_id_hashes" to listOf("a", "b", "c").map { it.repeat(64) },
+            "dependency_repeat_prior_outcomes" to outcomes.toList(),
+            "dependency_repeat_prior_coverage" to "COMPLETE",
+            "dependency_repeat_batch_call_id_hashes" to emptyList<String>(),
+            "dependency_repeat_batch_coverage" to "COMPLETE"
+        )
+        assertTrue(IssueReportAutomaticPolicy.external(repeat("DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS")))
+        // A read that never worked is still a failure that nobody has seen.
+        assertFalse(IssueReportAutomaticPolicy.external(repeat("DISPATCHED_FAILURE", "DISPATCHED_FAILURE", "DISPATCHED_FAILURE")))
+        assertFalse(IssueReportAutomaticPolicy.external(repeat("DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS", "DISPATCHED_SUCCESS", reason = "CALL_ALLOWANCE")))
+    }
+
+    /** #4196, #4200, #4213: entries without details had only an error code. Nobody could tell which tool had failed. */
+    @Test fun everyOwnFailureNamesItsOperationAndStage() {
+        val own = listOf("github_ci", "github_pr", "web_search", "github_read", "github_issue", "read_url").map { report(it, "TOOL_FAILURE") }
+        val batch = requireNotNull(IssueReportBatch.snapshot(own, 1_800_000_000_000).also { assertTrue(it.valid()) }.report.batch)
+        assertTrue(batch.incidents.any { !it.complete })
+        for ((member, original) in batch.incidents.zip(own)) {
+            val context = member.detail?.get("context") as kotlinx.serialization.json.JsonObject
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(original.context?.operation), context["operation"])
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("tool_execution"), context["stage"])
+        }
+    }
+
     private fun modelAnswer(status: Int) = chatFailure(
         "SOURCE_UNAVAILABLE",
         "model_invocation",
@@ -115,10 +159,10 @@ class IssueReportAutomaticPolicyTest {
         fields = arrayOf("diagnostic_area" to "PROVIDER", "provider_failure_code" to "GATEWAY_CAPABILITY_UNAVAILABLE", "gateway_capability_failure_kind" to kind, "http_request_dispatched" to dispatched)
     )
 
-    private fun modelRefusal(code: String, category: String, status: Int = 404) = chatFailure(
+    private fun modelRefusal(code: String, category: String, status: Int = 404, provider: String = "OPENROUTER") = chatFailure(
         code,
         "model_invocation",
-        fields = arrayOf("dispatched" to true, "provider" to "OPENROUTER", "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR", "provider_rejection_category" to category)
+        fields = arrayOf("dispatched" to true, "provider" to provider, "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR", "provider_rejection_category" to category)
     )
 
     private fun chatFailure(code: String, stage: String, dispatched: Boolean = false, fields: Array<Pair<String, Any?>> = emptyArray()) = report("chat", code).copy(

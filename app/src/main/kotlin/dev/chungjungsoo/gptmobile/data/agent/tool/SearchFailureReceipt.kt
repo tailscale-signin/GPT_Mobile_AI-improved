@@ -17,6 +17,7 @@ internal data class SearchTransportFailure(val code: String, val phase: String, 
             ConnectionHealth.CONNECT_TIMEOUT -> SearchTransportFailure("TIMEOUT", "CONNECT", null, "The connection to the search service timed out.")
             ConnectionHealth.REQUEST_TIMEOUT, ConnectionHealth.STREAM_IDLE_TIMEOUT -> SearchTransportFailure("TIMEOUT", "RESPONSE", null, "The search response timed out.")
             ConnectionHealth.STREAM_INTERRUPTED -> SearchTransportFailure("STREAM_INTERRUPTED", "RESPONSE", null, "The search connection ended before a complete response arrived.")
+            ConnectionHealth.TLS_FAILED -> SearchTransportFailure("TLS_FAILURE", "CONNECT", null, "The secure connection to the search service failed.")
             else -> SearchTransportFailure("UNAVAILABLE", "TRANSPORT", null, "No usable search response was received.")
         }
     }

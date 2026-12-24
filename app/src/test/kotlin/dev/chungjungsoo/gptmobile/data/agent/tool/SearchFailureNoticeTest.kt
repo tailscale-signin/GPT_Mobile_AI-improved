@@ -49,6 +49,30 @@ class SearchFailureNoticeTest {
         assertEquals("TOOL_FAILURE", report(unexplained))
     }
 
+    /** #4211: one engine refused the connection. That code was not known, so the search was filed as a fault of the app. */
+    @Test fun aRefusedConnectionAndAnErrorStatusAreConditionsOfTheEngine() = runBlocking {
+        for (code in listOf("CONNECTION_REFUSED", "ROUTE_UNAVAILABLE", "TOOL_TIMEOUT", "TLS_FAILURE", "HTTP_503", "HTTP_404")) {
+            val result = search("TIMEOUT", "RATE_LIMITED", code)
+            assertEquals(code, "PROVIDER", cause(result))
+            assertEquals(code, "SOURCE_UNAVAILABLE", report(result))
+            assertFalse("unexplainedCode" in requireNotNull(result.executionReceipt))
+        }
+        val failure = SearchFailureNotice::Failure
+        assertEquals("PROVIDER", SearchFailureNotice.cause(listOf(failure("UNAVAILABLE", 500), failure("UNAVAILABLE", 404))))
+        assertEquals("UNKNOWN", SearchFailureNotice.cause(listOf(failure("UNAVAILABLE", null))))
+        assertEquals("UNKNOWN", SearchFailureNotice.cause(listOf(failure("UNAVAILABLE", 200))))
+        assertEquals("UNKNOWN", SearchFailureNotice.cause(listOf(failure("HTTP_200", null), failure("TIMEOUT", null))))
+    }
+
+    @Test fun anUnexplainedFailureNamesTheCodeThatNobodyKnew() = runBlocking {
+        val result = search("TIMEOUT", "INVALID_ARGUMENTS")
+        assertEquals("UNKNOWN", cause(result))
+        assertEquals(JsonPrimitive("INVALID_ARGUMENTS"), requireNotNull(result.executionReceipt)["unexplainedCode"])
+        assertEquals("INVALID_ARGUMENTS", ToolReportDiagnostics.fields(event(result), result)["tool_error_code"])
+        val internal = search("TIMEOUT", "UNAVAILABLE")
+        assertEquals("APP_ERROR", ToolReportDiagnostics.fields(event(internal), internal)["tool_error_code"])
+    }
+
     @Test fun anAnsweredSearchCarriesNoFailureNotice() = runBlocking {
         val result = search("CHALLENGE", null)
         assertFalse(result.isError)
@@ -59,10 +83,8 @@ class SearchFailureNoticeTest {
     private fun body(result: AgentToolResult) = (result.content as ToolResultContent.Json).value as JsonObject
     private fun notice(result: AgentToolResult) = (body(result)["notice"] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun cause(result: AgentToolResult) = (result.executionReceipt?.get("failureCause") as? JsonPrimitive)?.contentOrNull
-    private fun report(result: AgentToolResult): String? = ToolReportDiagnostics.reportCode(
-        ToolEvent(eventId = "event", runId = "run", sequence = 1, callId = result.callId, connectionUidSnapshot = null, connectionNameSnapshot = null, toolName = "web_search", modelToolName = "web_search", arguments = "{}", result = null, resultType = null, status = ToolEventStatus.COMPLETED),
-        result
-    )
+    private fun event(result: AgentToolResult) = ToolEvent(eventId = "event", runId = "run", sequence = 1, callId = result.callId, connectionUidSnapshot = null, connectionNameSnapshot = null, toolName = "web_search", modelToolName = "web_search", arguments = "{}", result = null, resultType = null, status = ToolEventStatus.COMPLETED)
+    private fun report(result: AgentToolResult): String? = ToolReportDiagnostics.reportCode(event(result), result)
 
     /** One engine per code; null answers with a source. */
     private suspend fun search(vararg codes: String?): AgentToolResult = MultiEngineSearchTool(

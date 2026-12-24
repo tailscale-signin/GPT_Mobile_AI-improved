@@ -71,6 +71,34 @@ internal data class IssueReportContext(
             diagnostics = requireNotNull(snapshot.validated()) { "Invalid report diagnostics." }
         ).withAvailability()
 
+    /**
+     * Where the failure happened and why, without measurements and hashes. A batch keeps this for every incident
+     * whose complete evidence does not fit, so that no entry is left with an error code alone.
+     */
+    fun outline(): IssueReportContext {
+        val reason = reasonCode?.takeIf { it in toolPrecheckReasonCodes && stage == "tool_precheck" && dispatched == false && requiresReconciliation != true && source == "TOOL_RESULT" }
+        val place = stage?.takeIf { it in stages || it in acceptanceStages || it in reviewStages }
+        return IssueReportContext(
+            schemaVersion = when {
+                reason != null || originalFailureCode != null -> 4
+                place in reviewStages -> 3
+                place in acceptanceStages -> 2
+                else -> 1
+            },
+            occurredAtMillis = occurredAtMillis,
+            source = source,
+            unavailableFields = emptyList(),
+            stage = place,
+            provider = provider,
+            operation = operation,
+            httpStatus = httpStatus,
+            dispatched = dispatched,
+            requiresReconciliation = requiresReconciliation,
+            reasonCode = reason,
+            originalFailureCode = originalFailureCode
+        ).withAvailability()
+    }
+
     private fun withAvailability(): IssueReportContext {
         val present = IssueReport.json.encodeToJsonElement(serializer(), this).jsonObject.keys
         val fields = when (schemaVersion) {

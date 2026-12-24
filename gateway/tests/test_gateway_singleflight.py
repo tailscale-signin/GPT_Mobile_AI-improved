@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from contextvars import ContextVar
 
-SOURCE = Path(__file__).resolve().parents[1] / "gateway_v12.py"
+SOURCE = Path(__file__).resolve().parents[1] / "gateway_v13.py"
 scope = {"copy": copy, "hashlib": hashlib, "json": json,
          "current_device": ContextVar("device", default="test-device")}
 tree = ast.parse(SOURCE.read_text(encoding="utf-8"))

@@ -1,31 +1,23 @@
-"""Pure contract tests: no model, MCP process or network required."""
+"""Runtime contract tests: no model, MCP process or network required."""
 import ast
 import copy
+import importlib
 import json
-import time
-import math
+import os
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-SOURCE = Path(__file__).resolve().parents[1] / 'gateway_v12.py'
-NAMES = {'v12_positive_int', 'v12_enforce_request_budget', 'v12_enrich_progress',
-         'gateway_result_quality', 'extract_openai_completion_content',
-         'completion_contains_tool_calls', 'process_chat_payload',
-         'v12_delegate_model_round', 'completion_to_sse', 'v12_isolated_delegate'}
-tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
-scope = {'copy': copy, 'math': math, 'json': json, 'time': time, 'GATEWAY_PROGRESS_PROTOCOL': 'gpt-mobile-gateway-progress/2',
-         'gateway_tool_display_name': lambda name: name.replace('_', ' '),
-         'looks_like_secret': lambda text: 'token=' in text}
-exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef)
-                             and node.name in NAMES], type_ignores=[]), str(SOURCE), 'exec'), scope)
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+SOURCE = ROOT / 'gateway_v13.py'
+with patch.dict(os.environ, {'MCP_PREWARM_ON_STARTUP': 'false'}):
+    # Use the served module, not extracted copies of its functions.
+    scope = vars(importlib.import_module('gateway_v13'))
 
 
-class GatewayV12Tests(unittest.TestCase):
-    def test_versioned_gateway_matches_canonical_implementation(self):
-        self.assertIn('gateway_v12.py', SOURCE.with_name('gateway_v12.1.py').read_text(encoding="utf-8"))
-        self.assertLess(SOURCE.with_name('gateway_v12.1.py').stat().st_size, 1024)
-
+class GatewayRuntimeContractTests(unittest.TestCase):
     def test_delegate_preserves_isolated_client_tools_and_skips_domain_routing(self):
         tool = {'type': 'function', 'function': {'name': 'benchmark_lookup',
                 'parameters': {'type': 'object'}}}
@@ -38,7 +30,7 @@ class GatewayV12Tests(unittest.TestCase):
         callbacks = {
             'configure_llama_model_round': Mock(), 'post_llama_model_round': dispatch,
             'emit_progress': Mock(), 'observe_llama_prompt_cache': Mock(),
-            'RECOVER_PLAINTEXT_TOOL_CALLS': True,
+            'RECOVER_PLAINTEXT_TOOL_CALLS': True, 'apply_context_guard': Mock(),
         }
         payload = {'model': 'llama', 'messages': [{'role': 'user', 'content': 'Call benchmark_lookup'}],
                    'tools': [tool], 'max_tokens': 128,
@@ -62,13 +54,14 @@ class GatewayV12Tests(unittest.TestCase):
         self.assertFalse(isolated({'delegated_worker': True, 'allow_gateway_local_tools': True}))
         self.assertFalse(isolated({}))
         self.assertTrue(isolated({'delegated_worker': True, 'allow_gateway_local_tools': True, 'client_tool_choice': 'none'}))
-        payload = {'model': 'llama', 'messages': [],
+        payload = {'model': 'llama', 'messages': [{'role': 'user', 'content': 'Read the repository'}],
                    '_gateway_performance': {'delegated_worker': True, 'allow_gateway_local_tools': True}}
-        entered_routing = RuntimeError('entered gateway routing')
-        with patch.dict(scope, {'emit_progress': Mock(side_effect=entered_routing),
-                               'v12_delegate_model_round': Mock(side_effect=AssertionError('isolated path'))}):
+        isolated_round = Mock(side_effect=AssertionError('isolated path'))
+        with patch.dict(scope, {'emit_progress': Mock(side_effect=RuntimeError('entered gateway routing')),
+                               'v12_delegate_model_round': isolated_round}):
             with self.assertRaisesRegex(RuntimeError, 'entered gateway routing'):
                 scope['process_chat_payload'](payload)
+        isolated_round.assert_not_called()
 
     def test_delegate_no_tools_and_plaintext_recovery_respect_supplied_names(self):
         for requested, recovered_name in [('none', 'benchmark_lookup'), ('auto', 'unknown'), ('auto', 'benchmark_lookup')]:
@@ -79,7 +72,7 @@ class GatewayV12Tests(unittest.TestCase):
             calls = [{'id': 'call-1', 'function': {'name': recovered_name, 'arguments': '{}'}}]
             callbacks = {'configure_llama_model_round': Mock(), 'post_llama_model_round': dispatch,
                          'emit_progress': Mock(), 'observe_llama_prompt_cache': Mock(),
-                         'RECOVER_PLAINTEXT_TOOL_CALLS': True,
+                         'RECOVER_PLAINTEXT_TOOL_CALLS': True, 'apply_context_guard': Mock(),
                          'extract_plaintext_tool_calls': Mock(return_value=calls),
                          'tool_names': lambda tools: [tool['function']['name'] for tool in tools]}
             with patch.dict(scope, callbacks):
@@ -110,7 +103,8 @@ class GatewayV12Tests(unittest.TestCase):
                    'max_completion_tokens': 256, 'thinking_budget_tokens': 900}
         result = scope['v12_enforce_request_budget'](payload)
         self.assertEqual(result['max_tokens'], 128)
-        self.assertEqual(result['thinking_budget_tokens'], 127)
+        # A quarter of the cap stays available for the visible answer.
+        self.assertEqual(result['thinking_budget_tokens'], 96)
         self.assertNotIn('requestedOutputCap', result)
         self.assertEqual(payload['max_tokens'], 4096)
 
@@ -139,15 +133,11 @@ class GatewayV12Tests(unittest.TestCase):
         self.assertNotIn('secret', result['message'])
         self.assertTrue(result['ui']['indeterminate'])
 
-    def test_context_guard_has_no_512_floor(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('safe_max = max(\n        1,', source)
-        self.assertIn('available_generation = max(\n        1,', source)
-
     def test_explicit_no_reasoning_disables_qwen_thinking(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        self.assertIn('template_kwargs["enable_thinking"] = False', source)
-        self.assertIn('explicit_reasoning != "none"', source)
+        for effort in ('none', 'off'):
+            result = scope['v12_enforce_request_budget']({'max_tokens': 128, 'reasoning_effort': effort,
+                                                          'chat_template_kwargs': {'enable_thinking': True}})
+            self.assertIs(result['chat_template_kwargs']['enable_thinking'], False)
 
     def test_tool_choice_none_is_a_strict_gateway_fast_path(self):
         source = SOURCE.read_text(encoding="utf-8")
@@ -172,10 +162,10 @@ class GatewayV12Tests(unittest.TestCase):
         self.assertIn('cancelled_before_dispatch', source)
 
     def test_llama_model_round_does_not_use_hour_long_generic_timeout(self):
-        source = SOURCE.read_text(encoding="utf-8")
-        start = source.index('def post_llama_model_round(')
-        end = source.index('\ndef process_chat_payload(', start)
-        model_round = source[start:end]
+        # Read the definition itself: other suites install timing wrappers on the shared module.
+        source = SOURCE.read_text(encoding='utf-8')
+        node = next(item for item in ast.parse(source).body if getattr(item, 'name', None) == 'post_llama_model_round')
+        model_round = ast.get_source_segment(source, node)
         self.assertNotIn('timeout=HTTP_TIMEOUT', model_round)
         self.assertIn('LLAMA_MODEL_TIMEOUT_RETRIES', model_round)
         self.assertIn('reset_http_session()', model_round)

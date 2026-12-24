@@ -17,12 +17,16 @@ internal fun responseContinuationInstruction(trigger: ContinuationTrigger, draft
     else -> "\n\nContinue the same answer at its stopping point. "
 }
 
-/** The output reserved during admission is also the maximum sent to the provider. */
-internal fun responseOutputAllowance(settings: TokenBudgetSettings, routeOutputCap: Int): Int {
+/**
+ * The output reserved during admission is also the maximum sent to the provider. [plannedOutput] is what the
+ * accepted Combined plan already promised this reply. Without it, a model with a known context stopped at
+ * 4,096 tokens and needed several extra calls, while a model with an unknown context got the full amount.
+ */
+internal fun responseOutputAllowance(settings: TokenBudgetSettings, routeOutputCap: Int, plannedOutput: Int? = null): Int {
     require(routeOutputCap > 0) { "The provider output allowance must be positive." }
     val limits = settings.normalized()
     val requested = limits.outputTokens.takeIf { it > 0 }
-        ?: if (limits.contextTokens < Int.MAX_VALUE) minOf(4096, limits.contextTokens / 4) else routeOutputCap
+        ?: if (limits.contextTokens < Int.MAX_VALUE) minOf(maxOf(4096, plannedOutput ?: 0), limits.contextTokens / 4) else routeOutputCap
     return minOf(requested, routeOutputCap)
 }
 

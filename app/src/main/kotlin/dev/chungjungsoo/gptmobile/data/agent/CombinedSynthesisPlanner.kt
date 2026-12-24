@@ -105,8 +105,15 @@ class CombinedSynthesisPlanner @Inject constructor(
                 runs,
                 profiles.associate { it.uid to it.name },
                 accepted.context.requested.requestedModels
-            ).mapNotNull { it.attemptId }.toSet()
-            if (collectionDecisions.pending(rootBudgetId, failures).isNotEmpty()) return null
+            )
+            val unfinished = setOf(dev.chungjungsoo.gptmobile.data.database.entity.ContributionDisposition.USABLE_PARTIAL, dev.chungjungsoo.gptmobile.data.database.entity.ContributionDisposition.NO_USABLE_EVIDENCE)
+            val complete = preparedSources.count { it.disposition !in unfinished && it.content.isNotBlank() }
+            val settled = CombinedCollectionPolicy.withoutUserDecision(failures.map { CombinedCollectionPolicy.Failure(it.attemptId, it.category, it.retrying || it.applicationFailure) }, complete, accepted.context.requested.userPrompt)
+            if (settled.isNotEmpty() && collectionDecisions.pending(rootBudgetId, settled).isNotEmpty()) {
+                collectionDecisions.acknowledge(rootBudgetId, settled, accepted.context.persistBudget)
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("CombinedSynthesis", "COLLECTION_CONTINUED_WITHOUT_UNAVAILABLE_MODELS · root=$rootBudgetId · completeReplies=$complete · leftOut=${settled.size}")
+            }
+            if (collectionDecisions.pending(rootBudgetId, failures.mapNotNull { it.attemptId }.toSet()).isNotEmpty()) return null
         }
         val turnRuns = runs.values.filter { it.chatId == userMessage.chatId && it.userMessageId == userMessage.id && !it.runId.startsWith(COMBINED_RUN_PREFIX) }
         val turnRunIds = turnRuns.mapTo(hashSetOf()) { it.runId }

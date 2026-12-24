@@ -660,6 +660,25 @@ class ProfileFailureRecordTest {
         }
     }
 
+    /** #4198 and #4203: the same missing model was reported and retried in every turn. */
+    @Test fun aModelThatTheProviderDoesNotOfferIsNamedInsteadOfAnIncompleteReply() {
+        fun record(fields: String, message: String = "Provider request rejected", code: String? = "404") = ProfileFailureRecord.fromProvider(
+            message,
+            code,
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"model_invocation","http_status":404,"dispatched":true,"remote_acceptance":"NO"$fields}""") as kotlinx.serialization.json.JsonObject
+        )
+        val missing = record(""","payload_contract":"CHAT_COMPLETIONS","provider_rejection_category":"NOT_FOUND"""")
+        assertEquals("MODEL_UNAVAILABLE", missing.category)
+        assertTrue("The person can retry after changing a setting at the provider", missing.retryAllowed)
+        assertEquals(RemoteRequestAcceptance.NO, missing.remoteAcceptance)
+        val restricted = record(""","payload_contract":"CHAT_COMPLETIONS","provider_rejection_category":"PERMISSION"""", "POLICY_RESTRICTED: Your account settings exclude every provider of this model (HTTP 404).")
+        assertEquals("PRIVACY_CONFIGURATION", restricted.category)
+        assertFalse(record(""","payload_contract":"GATEWAY_GENERATION"""").category == "MODEL_UNAVAILABLE")
+        assertEquals("MODEL_UNAVAILABLE", ProfileFailureRecord.classify("OpenRouter returned HTTP 404 for chat generation. Check this profile’s model ID and provider routing.").category)
+        assertFalse(ProfileFailureRecord.classify("EXECUTION_MODEL_UNAVAILABLE").category == "MODEL_UNAVAILABLE")
+        assertFalse(ProfileFailureRecord.classify("The page returned HTTP 404.").category == "MODEL_UNAVAILABLE")
+    }
+
     @Test fun localAccessRefusalStaysUndispatchedAndRequiresConfigurationChange() {
         val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"provider_admission","dispatched":false,"remote_acceptance":"NO","request_replay_allowed":true}""") as kotlinx.serialization.json.JsonObject
         val failure = ProfileFailureRecord.fromProvider("Access rejected", "ACCESS_FORBIDDEN", details)

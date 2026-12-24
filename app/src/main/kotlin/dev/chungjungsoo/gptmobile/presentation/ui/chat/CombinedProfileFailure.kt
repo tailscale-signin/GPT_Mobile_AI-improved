@@ -43,6 +43,7 @@ private fun CombinedProfileFailure.shortStatusWithoutSetup(now: Long): String = 
     retrying -> "Retrying…"
     category == "WAITING_FOR_APPROVAL" -> "Waiting for approval"
     category == "ENDPOINT_RETIRED" -> "Endpoint retired"
+    category == "MODEL_UNAVAILABLE" -> "Model not available"
     category == "BILLING_UNAVAILABLE" -> when (budgetKind) {
         ProviderBudgetKind.ACCOUNT_CREDITS -> "Provider credits unavailable"
         null, ProviderBudgetKind.UNKNOWN -> if (legacyCreditDenial.containsMatchIn(details)) "Provider credits unavailable" else "Provider allowance unavailable"
@@ -116,7 +117,7 @@ internal fun combinedProfileFailures(
     val savedPolicyUnavailable = details.contains("POLICY_SNAPSHOT_", ignoreCase = true)
     val terminalClassification = dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(details, demoExcluded = demo)
     val classified = message.timeline.lastOrNull { it.profileFailure != null }?.profileFailure
-        ?.takeUnless { demo || savedPolicyUnavailable || terminalClassification.category in setOf("ENDPOINT_RETIRED", "BILLING_UNAVAILABLE") } ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(details, demoExcluded = demo)
+        ?.takeUnless { demo || savedPolicyUnavailable || terminalClassification.category in setOf("ENDPOINT_RETIRED", "MODEL_UNAVAILABLE", "BILLING_UNAVAILABLE") } ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(details, demoExcluded = demo)
     // Verification has its own task continuation. A provider answered successfully
     // even when the requested repository work still lacks acceptance evidence.
     if (classified.isUserInputRequired) return@mapNotNull null
@@ -136,6 +137,7 @@ internal fun combinedProfileFailures(
     val retryAt = savedDeadline?.effectiveRetryAt ?: classified.retryAfterMillis
     val reason = when {
         classified.category == "ENDPOINT_RETIRED" -> "The provider retired this endpoint. Update the endpoint or model before starting a new turn."
+        classified.category == "MODEL_UNAVAILABLE" -> "The provider does not offer this model to your account. Choose another model in the profile, or check the model and privacy settings at the provider."
         classified.category == "BILLING_UNAVAILABLE" -> PROVIDER_ALLOWANCE_GUIDANCE
         waitingForLimit -> "This profile is paused by a provider limit. Wait for its allowance or combine the available replies without this profile for this turn."
         waitingForApproval -> "This GitHub task is paused until you resolve its existing Approve & Commit card. Generic Continue is disabled while the approval is pending."

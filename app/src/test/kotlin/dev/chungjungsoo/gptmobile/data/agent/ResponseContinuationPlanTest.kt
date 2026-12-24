@@ -120,6 +120,15 @@ class ResponseContinuationPlanTest {
         assertEquals(1024, responseOutputAllowance(TokenBudgetSettings(), routeOutputCap = 1024))
     }
 
+    /** Three of four replies were cut at 4,096 tokens and needed two to four calls for one answer. */
+    @Test fun aKnownContextGetsTheOutputThatTheCombinedPlanPromised() {
+        val large = TokenBudgetSettings(contextTokens = 128_000)
+        assertEquals(12_288, responseOutputAllowance(large, routeOutputCap = 12_288, plannedOutput = 12_288))
+        assertEquals("An ordinary chat keeps its reserve", 4096, responseOutputAllowance(large, routeOutputCap = 12_288))
+        assertEquals("A small context still leaves room for the input", 2048, responseOutputAllowance(TokenBudgetSettings(contextTokens = 8192), routeOutputCap = 12_288, plannedOutput = 12_288))
+        assertEquals("A limit chosen by the person wins", 900, responseOutputAllowance(large.copy(outputTokens = 900), routeOutputCap = 12_288, plannedOutput = 12_288))
+    }
+
     @Test fun fourThousandWordSavedAnswerFitsAOneThousandTokenContinuationWindow() {
         val request = "Explain Portuguese history in 4096 words with chronological headings."
         val draft = (1..4096).joinToString(" ") { "saved$it" }

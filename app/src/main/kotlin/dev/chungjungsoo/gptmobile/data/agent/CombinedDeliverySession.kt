@@ -47,6 +47,7 @@ internal class CombinedDeliverySession(
     private val outputTokenAllowance: Int? = null,
     private val retainUnfinishedDraft: Boolean = false,
     private val collectionQuorum: CombinedCollectionQuorum? = null,
+    private val collectionNotice: String? = null,
     private val repair: suspend (String, List<CombinedContentCoverage.Unit>) -> AgentProviderSession
 ) : AgentProviderSession {
     override val handlesToolsInternally = false
@@ -432,7 +433,7 @@ internal class CombinedDeliverySession(
         onStage(CombinedDeliveryPhase.PUBLISHING)
         emit(ProviderEvent.Notice(CombinedDeliveryPhase.PUBLISHING.label))
         validateAccess()
-        collectionQuorum?.let { emit(ProviderEvent.Notice(it.notice(), persistent = true)) }
+        (collectionQuorum?.notice() ?: collectionNotice)?.let { emit(ProviderEvent.Notice(it, persistent = true)) }
         publishFinalCandidate(accepted, finalReport, assessment, violations, deterministicFallback)
     }
 

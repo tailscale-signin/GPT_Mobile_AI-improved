@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunRequest
+import dev.chungjungsoo.gptmobile.data.agent.CombinedCollectionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
@@ -4441,8 +4442,14 @@ class ChatViewModel @Inject constructor(
             val excluded = combinedCollectionDecisions?.decisions?.value?.get(accepted.context.rootBudgetId)?.excludedProfileUids.orEmpty()
             val activeRows = row.filter { it.platformType in _activePlatformUids.value && it.platformType in accepted.context.requested.participantUids && it.platformType !in excluded }
             if (activeRows.any { _agentRunsById.value[it.currentRunId]?.status == AgentRunStatus.CANCELED }) return@flatMap emptyList()
-            combinedFailureCache.failures(user.id, user.content, activeRows, _agentRunsById.value, _platformsInApp.value.associate { it.uid to it.name }, accepted.context.requested.requestedModels, providerWaitDeadlinesByRun.value)
-                .filterNot { reviewingCombinedFailureTurn != user.id && combinedCollectionDecisions?.acknowledged(accepted.context.rootBudgetId, it.attemptId) == true }
+            val failures = combinedFailureCache.failures(user.id, user.content, activeRows, _agentRunsById.value, _platformsInApp.value.associate { it.uid to it.name }, accepted.context.requested.requestedModels, providerWaitDeadlinesByRun.value)
+            // The planner continues without models that no longer exist. Asking about them first would only
+            // cover the screen while the other replies are still being written.
+            val failed = failures.mapTo(hashSetOf()) { it.attemptId }
+            val expectedReplies = activeRows.count { it.currentRunId !in failed && _agentRunsById.value[it.currentRunId]?.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING, AgentRunStatus.COMPLETED) }
+            val settled = CombinedCollectionPolicy.withoutUserDecision(failures.map { CombinedCollectionPolicy.Failure(it.attemptId, it.category, it.applicationFailure) }, expectedReplies, user.content)
+            failures
+                .filterNot { reviewingCombinedFailureTurn != user.id && (it.attemptId in settled || combinedCollectionDecisions?.acknowledged(accepted.context.rootBudgetId, it.attemptId) == true) }
                 .map { failure ->
                     val responseIndex = row.indexOfFirst { it.platformType == failure.profileUid && it.currentRunId == failure.attemptId }
                     val qualified = profileRecoveryKind(failure.category, failure.details).requiresModelRecheck && permitsReasoningRecovery(index, responseIndex, failure.attemptId)

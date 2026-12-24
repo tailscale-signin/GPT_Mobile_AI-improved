@@ -5555,7 +5555,7 @@ class ChatRepositoryImpl(
         // Later replanning retains that decision instead of introducing a smaller target.
         val requestedOutput = listOfNotNull(settings.outputTokens.takeIf { it > 0 }, combined?.plan?.outputTokens(combined.role)).minOrNull()
         val routeOutput = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.output(platform, requestedOutput)
-        val admittedSettings = settings.copy(outputTokens = frozenOutput ?: dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(settings, routeOutput))
+        val admittedSettings = settings.copy(outputTokens = frozenOutput ?: dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(settings, routeOutput, combined?.takeIf { it.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR }?.plan?.outputTokens(combined.role)))
         // Ordinary requests may use the remaining context headroom below the
         // configured output ceiling. Frozen Combined writers retain their
         // separately accepted output contract.
@@ -7675,7 +7675,7 @@ class ChatRepositoryImpl(
         val editorialPass = runId.startsWith("combined-synthesis:")
         val capKey = "${platform.compatibleType}|${platform.apiUrl}|${platform.model}|${platform.openRouterRouting.orEmpty()}"
         val routeOutputCap = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.output(platform, effectiveOutputCap)
-        val requestedCap = if (writerPlan != null) routeOutputCap else dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(limits.copy(outputTokens = requestedOutputTokens ?: limits.outputTokens), routeOutputCap)
+        val requestedCap = if (writerPlan != null) routeOutputCap else dev.chungjungsoo.gptmobile.data.agent.responseOutputAllowance(limits.copy(outputTokens = requestedOutputTokens ?: limits.outputTokens), routeOutputCap, combinedOutput.takeIf { chatToolConfig?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR })
         val toolContext = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.forAdmittedTools(contextPlan, limits.contextTokens, requestedCap, 4096, githubTask = taskScope.requiresAcceptance)?.also {
             val observation = dev.chungjungsoo.gptmobile.data.context.ToolEvidenceContextBudgetException.Observation.capture(platform.uid, platform.model, platform.maxTokens, capacityDecision, limits.contextTokens, contextPlan.capacity?.provenance)
             dev.chungjungsoo.gptmobile.data.context.ToolEvidenceContextBudgetException.requireAllocation(it, limits.contextTokens, requestedCap, observation, minimumReplayTokens = if (taskScope.requiresAcceptance) dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_GITHUB_CYCLE_REPLAY else dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY, minimumOutputTokens = if (taskScope.requiresAcceptance) dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_GITHUB_FINAL_REPLY else minOf(requestedCap, dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLY).coerceAtLeast(1))
@@ -9088,6 +9088,14 @@ class ChatRepositoryImpl(
                         recordProtocol = frozen.deliveryProtocol == "PASSAGES_V3",
                         retainUnfinishedDraft = frozen.combined != null,
                         collectionQuorum = frozen.collectionQuorum,
+                        collectionNotice = frozen.combined?.requested?.let { requested ->
+                            dev.chungjungsoo.gptmobile.data.agent.CombinedCollectionPolicy.notice(
+                                requested,
+                                frozen.sources.mapTo(linkedSetOf()) { it.platformUid },
+                                frozen.collectionQuorum?.deferredAttempts?.keys.orEmpty(),
+                                frozen.acknowledgedFailureAttempts.size
+                            )
+                        },
                         combined = frozen.combined,
                         answerContract = frozen.answerContract,
                         revisionId = frozen.liveRevisionId(runId),

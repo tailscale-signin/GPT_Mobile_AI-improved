@@ -164,7 +164,7 @@ internal fun GitHubChoicePreview(choices: List<GitHubChatDecision>, busy: Boolea
                 val answer = decision.answer
                 if (answer != null) {
                     PreviewTaskRow(
-                        text = PreviewPrivacy.text(if (decision.cancelled) "Task stopped" else "Choice: $answer", emptyList()) ?: "Your choice",
+                        text = PreviewPrivacy.text(if (decision.cancelled) "Task stopped" else "Choice: $answer", emptyList(), LocalPrivateChat.current) ?: "Your choice",
                         operation = PreviewOperation.USER_DECISION,
                         live = false,
                         clock = clock,

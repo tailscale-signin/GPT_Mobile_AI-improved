@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+
 /** Keep the activity separate from the header's single authoritative duration. */
 internal object GitHubProgressPresentation {
     enum class PreviewKind { WEB, INSPECT, EDIT, CHECKS, BRANCH, WAIT, ATTENTION, REVIEW, ACTIVITY }
@@ -18,10 +20,19 @@ internal object GitHubProgressPresentation {
     /** Decorative hint from public activity only; it never implies a successful result. */
     fun previewKind(text: String): PreviewKind = previewKinds.firstOrNull { it.second.containsMatchIn(text.take(4000)) }?.first ?: PreviewKind.ACTIVITY
 
+    // Short-lived GitHub App sign-ins belong to the app or its relay and are never content.
+    private val appSignIn = Regex("""\bgh[su]_[A-Za-z0-9_.-]{7,}""")
+
+    /** Passwords and keys that belong to the content are hidden in a private chat only. */
+    private fun visible(text: String, privateChat: Boolean): String = if (privateChat) {
+        (dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(kotlinx.serialization.json.JsonPrimitive(text)) as kotlinx.serialization.json.JsonPrimitive).content
+    } else {
+        appSignIn.replace(text, "[redacted]")
+    }
+
     fun taskLabel(task: String): String {
         val firstLine = GitHubTaskContinuity.request(task).lineSequence().map(String::trim).firstOrNull(String::isNotBlank).orEmpty()
-        val redacted = dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(kotlinx.serialization.json.JsonPrimitive(firstLine)) as kotlinx.serialization.json.JsonPrimitive
-        return redacted.content.replace(Regex("[\\p{Cntrl}<>`*#\\[\\]]"), " ").replace(Regex("\\s+"), " ")
+        return visible(firstLine, PrivacyModeStore.active()).replace(Regex("[\\p{Cntrl}<>`*#\\[\\]]"), " ").replace(Regex("\\s+"), " ")
             .trim().take(120).dropLastWhile(Char::isHighSurrogate).trimEnd().ifBlank { "your repository request" }
     }
 
@@ -250,11 +261,11 @@ internal object GitHubProgressPresentation {
     private val internalOperation = publicWord("(?:github_|tool_)[A-Za-z0-9_]+")
     private val publicWords = mapOf("receipts" to "recorded results", "receipt" to "recorded result", "dispatch" to "request", "schema" to "tool definition", "checkpoint" to "saved progress", "prefill" to "model preparation", "provenance" to "source evidence").map { (internal, public) -> publicWord(internal) to public }
 
-    fun preview(raw: String): String {
+    /** A running request knows its own privacy. The interface has no request and must pass the chat's setting. */
+    fun preview(raw: String, privateChat: Boolean = PrivacyModeStore.active()): String {
         val text = raw.trim()
         if (text.isBlank()) return ""
-        val redacted = dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData(kotlinx.serialization.json.JsonPrimitive(text)) as kotlinx.serialization.json.JsonPrimitive
-        var visible = internalOperation.replace(redacted.content) { it.value.removePrefix("github_").removePrefix("tool_").replace('_', ' ') }
+        var visible = internalOperation.replace(visible(text, privateChat)) { it.value.removePrefix("github_").removePrefix("tool_").replace('_', ' ') }
         publicWords.forEach { (internal, public) -> visible = visible.replace(internal, public) }
         return visible
     }

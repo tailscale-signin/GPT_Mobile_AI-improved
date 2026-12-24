@@ -61,12 +61,15 @@ class CombinedPresentationTest {
 
     @Test
     fun finishedRepliesOpenWithTheirOwnFirstSentences() {
-        fun opening(reply: String) = combinedReplySummary("combined:a", reply)?.text
+        fun opening(reply: String) = combinedReplySummary("combined:a", reply, privateChat = false)?.text
         assertEquals("First finding. Second finding. Third finding.", opening("**First finding.** Second finding. Third finding. Fourth finding."))
         assertEquals("Read the report. It covers both cases.", opening("Read the [report](https://example.com). It covers both cases."))
         assertEquals(null, opening("Only one sentence."))
         assertEquals(null, opening("```kotlin\nsecret code\n```"))
         assertTrue(requireNotNull(opening("The measured value stays within the limit. ".repeat(80))).length <= 420)
+        val quoted = "The request used Bearer example-token-value. The server accepted it."
+        assertEquals(quoted, opening(quoted))
+        assertFalse(combinedReplySummary("combined:a", quoted, privateChat = true)?.text.orEmpty().contains("example-token-value"))
     }
 
     @Test
@@ -76,14 +79,14 @@ class CombinedPresentationTest {
             dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event(2, "read_url", status = "RUNNING")
         )
         val feed = dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.project(dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.input(events, active = true))
-        val working = combinedPreviewGroup("combined:a", "Profile A", CombinedResponseStatus.GENERATING, feed, "")
+        val working = combinedPreviewGroup("combined:a", "Profile A", CombinedResponseStatus.GENERATING, feed, "", privateChat = false)
         assertEquals("Profile A · Reading a web page", working.headline)
         assertEquals(2, working.activities.size)
         assertTrue(working.live)
-        val failed = combinedPreviewGroup("combined:a", "Profile A", CombinedResponseStatus.FAILED, feed, "A partial reply. It stopped early.")
+        val failed = combinedPreviewGroup("combined:a", "Profile A", CombinedResponseStatus.FAILED, feed, "A partial reply. It stopped early.", privateChat = false)
         assertEquals("Profile A couldn't respond", failed.headline)
         assertEquals(null, failed.summary)
-        val done = combinedPreviewGroup("combined:b", "Profile B", CombinedResponseStatus.COMPLETED, dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed.EMPTY, "The first answer. The second answer.")
+        val done = combinedPreviewGroup("combined:b", "Profile B", CombinedResponseStatus.COMPLETED, dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed.EMPTY, "The first answer. The second answer.", privateChat = false)
         assertEquals("Reply from Profile B", done.headline)
         assertEquals("The first answer. The second answer.", done.summary?.text)
     }

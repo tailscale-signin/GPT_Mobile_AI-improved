@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,9 @@ import kotlinx.coroutines.withContext
 
 /** The typed reason and schedule of the current wait, read once by the screen that owns the run. */
 internal val LocalPreviewWait = staticCompositionLocalOf<PreviewWait?> { null }
+
+/** Whether the visible conversation is private. A screen that does not say so hides passwords in its rows. */
+internal val LocalPrivateChat = compositionLocalOf { true }
 
 /** A step that has been running this long is described as a wait. It is not called stalled or failed. */
 internal const val PREVIEW_LONG_STEP_SECONDS = 45L

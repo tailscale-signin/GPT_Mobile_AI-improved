@@ -51,10 +51,15 @@ class GitHubProgressPresentationTest {
         examples.forEach { (text, kind) -> assertEquals(text, kind, GitHubProgressPresentation.previewKind(text)) }
     }
 
-    @Test fun taskIntroductionIsSpecificBoundedAndRedactsCredentials() {
+    @Test fun taskIntroductionIsSpecificAndBoundedAndHidesCredentialsInAPrivateChatOnly() {
         val introduction = GitHubProgressPresentation.introduction("status")
         org.junit.Assert.assertTrue(introduction.contains("repository status") && introduction.contains("pull requests"))
-        val task = GitHubProgressPresentation.taskLabel("Fix login ghp_12345678901234567890\nDo not expose this hidden second line")
+        val request = "Fix login ghp_" + "12345678901234567890\nDo not expose this hidden second line"
+        assertEquals("Fix login ghp_" + "12345678901234567890", GitHubProgressPresentation.taskLabel(request))
+        assertEquals("Read password: example", GitHubProgressPresentation.preview("Read password: example"))
+        assertEquals("Fix login [redacted]", GitHubProgressPresentation.preview("Fix login ghs_" + "12345678901234567890"))
+        org.junit.Assert.assertFalse(GitHubProgressPresentation.preview("Used Bearer example-token-value", privateChat = true).contains("example-token-value"))
+        val task = dev.chungjungsoo.gptmobile.data.privacy.inPrivateConversation { GitHubProgressPresentation.taskLabel(request) }
         org.junit.Assert.assertTrue(task.contains("Fix login"))
         org.junit.Assert.assertFalse(task.contains("ghp_") || task.contains("hidden second line"))
         org.junit.Assert.assertTrue(GitHubProgressPresentation.taskLabel("a".repeat(500)).length <= 120)

@@ -282,11 +282,24 @@ class PreviewTaskProjectorTest {
         assertEquals(listOf("Searching the web"), group.activities.map { it.text })
     }
 
-    @Test fun credentialsAndProtectedValuesNeverReachAnyVisibleField() {
+    @Test fun ordinaryChatsShowPasswordsThatBelongToTheContent() {
+        val projector = PreviewTaskProjector()
+        val timeline = listOf(tool(1), finding("The request used Bearer example-token-value for access. The server accepted it yesterday."))
+        val input = input(listOf(event(1, "github_read", """{"path":"src/App.kt"}""")), timeline)
+        assertFalse("An unknown setting counts as private", projector.project(input).toString().contains("example-token-value"))
+        assertTrue(projector.project(input.copy(privateChat = false)).toString().contains("Bearer example-token-value"))
+        assertFalse("The same rows stay hidden in a private chat", projector.project(input.copy(privateChat = true)).toString().contains("example-token-value"))
+
+        val signIn = "ghs_" + "a".repeat(36)
+        val own = project(input(listOf(event(1, "github_read")), listOf(tool(1), finding("The relay answered with $signIn today. It was refused."))).copy(privateChat = false))
+        assertFalse("A sign-in of the app is never content", own.toString().contains(signIn))
+    }
+
+    @Test fun credentialsAndProtectedValuesNeverReachAnyVisibleFieldOfAPrivateChat() {
         val secret = "ghp_" + "a".repeat(36)
         val timeline = listOf(tool(1), finding("The request used Bearer $secret for access. Marisol Vega approved the change yesterday."))
         val events = listOf(event(1, "github_read", """{"path":"src/$secret/App.kt"}"""))
-        val feed = project(input(events, timeline).copy(privateValues = listOf("Marisol Vega")))
+        val feed = project(input(events, timeline).copy(privateValues = listOf("Marisol Vega"), privateChat = true))
         assertFalse(feed.toString().contains(secret))
         assertFalse(feed.toString().contains("Marisol Vega"))
         assertFalse(feed.toString().contains("PRIVATE TOOL RESULT"))

@@ -17,6 +17,8 @@ data class PreviewTaskInput(
     val answer: String? = null,
     val wait: PreviewWait? = null,
     val privateValues: List<String> = emptyList(),
+    /** Passwords are hidden unless the caller knows that this is not a private chat. */
+    val privateChat: Boolean = true,
     /** Repository runs publish their own step notices. Elsewhere such notices are diagnostics. */
     val stepNotices: Boolean = false
 )

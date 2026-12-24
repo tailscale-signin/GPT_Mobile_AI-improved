@@ -71,9 +71,9 @@ internal class PreviewEventCollector {
                     }
                     if (slot == null && !seenNotices.add(key)) return@forEachIndexed
                     val signal = if (item.modelAuthored || item.statusSummary && slot == null) {
-                        finding(text, key, item.modelAuthored, index, input.privateValues)
+                        finding(text, key, item.modelAuthored, index, input)
                     } else {
-                        notice(text, key, index, events.isNotEmpty(), input.privateValues)
+                        notice(text, key, index, events.isNotEmpty(), input)
                     } ?: return@forEachIndexed
                     val previous = slot?.let(slots::get)
                     if (previous != null) {
@@ -145,7 +145,7 @@ internal class PreviewEventCollector {
                 MiniPreviewActivity(
                     id = "tool:${record.id}",
                     eventId = event.eventId,
-                    text = PreviewPrivacy.text(label, input.privateValues) ?: operation.active,
+                    text = PreviewPrivacy.text(label, input.privateValues, input.privateChat) ?: operation.active,
                     operation = operation,
                     state = state,
                     sequence = event.sequence,
@@ -228,11 +228,11 @@ internal class PreviewEventCollector {
         }
     }
 
-    private fun finding(text: String, key: String, modelAuthored: Boolean, index: Int, privateValues: List<String>): PreviewSignal? {
-        val identity = "$key|$modelAuthored|${privateValues.hashCode()}|$text"
+    private fun finding(text: String, key: String, modelAuthored: Boolean, index: Int, input: PreviewTaskInput): PreviewSignal? {
+        val identity = "$key|$modelAuthored|${input.privateChat}|${input.privateValues.hashCode()}|$text"
         findings[identity]?.let { return it }
         if (GitHubProgressPresentation.isGenericProgress(text) || GitHubProgressPresentation.isEmptySummary(text)) return null
-        val visible = PreviewPrivacy.text(text, privateValues) ?: return null
+        val visible = PreviewPrivacy.text(text, input.privateValues, input.privateChat) ?: return null
         val opening = PreviewSummaryEngine.isOpening(visible) || GitHubProgressPresentation.isLegacyIntroduction(text)
         val activity = MiniPreviewActivity(
             id = key,
@@ -251,12 +251,12 @@ internal class PreviewEventCollector {
     }
 
     /** An app notice is a step only when it reports something no tool event already records. */
-    private fun notice(text: String, key: String, index: Int, toolsRecorded: Boolean, privateValues: List<String>): PreviewSignal.Step? {
+    private fun notice(text: String, key: String, index: Int, toolsRecorded: Boolean, input: PreviewTaskInput): PreviewSignal.Step? {
         // Tool counts repeat what the timeline already lists one by one.
         if (GitHubProgressPresentation.isTransientActivity(text) || policyNotice.containsMatchIn(text) || toolCounter.containsMatchIn(text)) return null
         if (GitHubProgressPresentation.isGenericProgress(text)) return null
-        val (visible, operation) = notices.getOrPut("${privateValues.hashCode()}|$text") {
-            val shown = PreviewPrivacy.text(GitHubProgressPresentation.legacyNarrative(text), privateValues) ?: return null
+        val (visible, operation) = notices.getOrPut("${input.privateChat}|${input.privateValues.hashCode()}|$text") {
+            val shown = PreviewPrivacy.text(GitHubProgressPresentation.legacyNarrative(text), input.privateValues, input.privateChat) ?: return null
             Notice(shown, PreviewOperationResolver.text(shown))
         }
         val signal = PreviewSignal.Step(

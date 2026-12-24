@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -77,7 +79,21 @@ class TaskProgressRenderTest {
         compose.onNodeWithText("activities", substring = true).assertDoesNotExist()
     }
 
-    @Test fun visibleSummariesKeepTheCredentialRedactionBoundary() {
+    @Test fun ordinaryChatsShowTheExactSummary() {
+        compose.setContent {
+            MaterialTheme {
+                UniversalChatActivityFeed(
+                    input(finding("### Findings\nThe first check passed. A response included Bearer example-token-value"), status = AgentRunStatus.PARTIAL).copy(privateChat = false),
+                    animate = false,
+                    expanded = true
+                )
+            }
+        }
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        compose.onAllNodesWithText("example-token-value", substring = true).onFirst().assertExists()
+    }
+
+    @Test fun visibleSummariesHideCredentialsInAPrivateChat() {
         compose.setContent {
             MaterialTheme {
                 UniversalChatActivityFeed(

@@ -43,7 +43,8 @@ internal fun CombinedGenerationPreview(
     modifier: Modifier = Modifier
 ) {
     val projectors = remember { mutableMapOf<String, PreviewTaskProjector>() }
-    val groups = remember(profiles, synthesizing, toolEventsByRun) {
+    val privateChat = LocalPrivateChat.current
+    val groups = remember(profiles, synthesizing, toolEventsByRun, privateChat) {
         profiles.map { profile ->
             val runId = profile.message?.effectiveRunId().orEmpty()
             val key = "combined:${profile.uid}:$runId"
@@ -53,10 +54,11 @@ internal fun CombinedGenerationPreview(
                     timeline = profile.message?.effectiveTimeline().orEmpty(),
                     toolEvents = toolEventsByRun[runId].orEmpty(),
                     active = profile.status == CombinedResponseStatus.GENERATING,
-                    privateValues = profile.message?.effectivePrivacyProtectedValues().orEmpty()
+                    privateValues = profile.message?.effectivePrivacyProtectedValues().orEmpty(),
+                    privateChat = privateChat
                 )
             )
-            combinedPreviewGroup(key, profile.name, profile.status, feed, ConversationSubject.withoutMetadata(profile.message?.effectiveContent().orEmpty()))
+            combinedPreviewGroup(key, profile.name, profile.status, feed, ConversationSubject.withoutMetadata(profile.message?.effectiveContent().orEmpty()), privateChat)
         } + listOfNotNull(combinedSynthesisGroup().takeIf { synthesizing })
     }
     val events = remember(profiles, toolEventsByRun) { profiles.flatMap { profile -> profile.message?.effectiveRunId()?.let(toolEventsByRun::get).orEmpty() } }
@@ -64,7 +66,7 @@ internal fun CombinedGenerationPreview(
 }
 
 /** Workers keep separate tasks, and each profile's row shows only that worker's newest step. */
-internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResponseStatus, feed: PreviewTaskFeed, reply: String): PreviewTaskGroup {
+internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResponseStatus, feed: PreviewTaskFeed, reply: String, privateChat: Boolean): PreviewTaskGroup {
     val activities = feed.groups.flatMap { it.activities }
     val work = feed.groups.lastOrNull { group -> group.activities.any { it.toolName != null } }
     val current = feed.groups.lastOrNull { it.live }
@@ -87,21 +89,21 @@ internal fun combinedPreviewGroup(id: String, name: String, status: CombinedResp
             CombinedResponseStatus.FAILED -> PreviewTaskState.FAILED
         },
         activities = activities,
-        summary = combinedReplySummary(id, reply).takeIf { status == CombinedResponseStatus.COMPLETED },
+        summary = combinedReplySummary(id, reply, privateChat).takeIf { status == CombinedResponseStatus.COMPLETED },
         startedAt = activities.firstNotNullOfOrNull { it.startedAt },
         live = status == CombinedResponseStatus.GENERATING
     )
 }
 
 /** The opening of a finished reply, quoted from the visible text while the other profiles still work. */
-internal fun combinedReplySummary(groupId: String, reply: String): PreviewSummary? {
+internal fun combinedReplySummary(groupId: String, reply: String, privateChat: Boolean): PreviewSummary? {
     val opening = ArrayList<String>()
     for (sentence in PreviewSummaryEngine.sentences(reply.take(3000)).dropLast(if (reply.length > 3000) 1 else 0)) {
         if (opening.size == 3 || opening.sumOf { it.length } + sentence.length > 420) break
         opening += sentence
     }
     if (opening.size < PreviewSummaryEngine.MINIMUM_SENTENCES) return null
-    val text = PreviewPrivacy.text(opening.joinToString(" "), emptyList()) ?: return null
+    val text = PreviewPrivacy.text(opening.joinToString(" "), emptyList(), privateChat) ?: return null
     return PreviewSummary("$groupId:summary", groupId, text, listOf(groupId), PreviewSummaryEngine.normalized(text))
 }
 

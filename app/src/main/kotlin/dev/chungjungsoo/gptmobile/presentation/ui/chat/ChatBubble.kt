@@ -548,6 +548,7 @@ fun OpponentChatBubble(
                                     answer = displayedText.takeIf { !isLoading },
                                     wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
                                     privateValues = privacyProtectedValues,
+                                    privateChat = LocalPrivateChat.current,
                                     stepNotices = githubTask != null
                                 )
                                 if (!showActivityFeed) {

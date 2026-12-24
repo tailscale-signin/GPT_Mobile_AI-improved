@@ -42,7 +42,13 @@ class IssueReportAutomaticPolicyTest {
             chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "ENABLE_PROFILE_TOOLS")),
             modelRefusal("SOURCE_ACCESS_BLOCKED", "PERMISSION"),
             modelAnswer(410),
-            report("github_pr", "GITHUB_PR_HEAD_CHANGED", "pr_context_revision_changed" to true)
+            // #4198: ten reports about models that OpenRouter no longer offers to the account.
+            modelRefusal("SOURCE_UNAVAILABLE", "NOT_FOUND"),
+            report("github_pr", "GITHUB_PR_HEAD_CHANGED", "pr_context_revision_changed" to true),
+            chatFailure("PROVIDER_INVOCATION_FAILED", "provider_admission"),
+            // #4204: nothing listened at the address of the Gateway.
+            gatewayUnreachable("CONNECTION"),
+            gatewayUnreachable("CONNECT_TIMEOUT")
         )
         external.forEach { assertTrue("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
         assertNull(IssueReportAutomaticPolicy.publication(IssueReportBatch.snapshot(external, 1_800_000_000_000), 1_800_000_000_000))
@@ -65,7 +71,11 @@ class IssueReportAutomaticPolicyTest {
             chatFailure("REPOSITORY_TARGET_UNVERIFIED", "repository_admission", dispatched = true),
             chatFailure("TOOL_UNAVAILABLE", "tool_readiness", fields = arrayOf("app_search_user_action" to "REVIEW_EFFECTIVE_SEARCH_INVENTORY")),
             chatFailure("TOOL_UNAVAILABLE", "tool_readiness"),
-            modelRefusal("SOURCE_UNAVAILABLE", "NOT_FOUND")
+            modelRefusal("SOURCE_UNAVAILABLE", "UNAVAILABLE", status = 503),
+            chatFailure("PROVIDER_INVOCATION_FAILED", "model_invocation"),
+            gatewayUnreachable("DECODE_REJECTED"),
+            gatewayUnreachable("CONNECTION", dispatched = true),
+            chatFailure("COMBINED_REQUIREMENTS_UNMET", "final_synthesis")
         )
         own.forEach { assertFalse("${it.context?.operation} ${it.errorCode}", IssueReportAutomaticPolicy.external(it)) }
         val snapshot = IssueReportBatch.snapshot(own, 1_800_000_000_000)
@@ -99,10 +109,16 @@ class IssueReportAutomaticPolicyTest {
         fields = arrayOf("dispatched" to true, "remote_acceptance" to "NO", "provider" to "NVIDIA", "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR")
     )
 
-    private fun modelRefusal(code: String, category: String) = chatFailure(
+    private fun gatewayUnreachable(kind: String, dispatched: Boolean = false) = chatFailure(
+        "GATEWAY_CAPABILITY_UNAVAILABLE",
+        "connection_preflight",
+        fields = arrayOf("diagnostic_area" to "PROVIDER", "provider_failure_code" to "GATEWAY_CAPABILITY_UNAVAILABLE", "gateway_capability_failure_kind" to kind, "http_request_dispatched" to dispatched)
+    )
+
+    private fun modelRefusal(code: String, category: String, status: Int = 404) = chatFailure(
         code,
         "model_invocation",
-        fields = arrayOf("dispatched" to true, "provider" to "OPENROUTER", "http_status" to 404, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR", "provider_rejection_category" to category)
+        fields = arrayOf("dispatched" to true, "provider" to "OPENROUTER", "http_status" to status, "diagnostic_area" to "PROVIDER", "provider_failure_code" to "HTTP_ERROR", "provider_rejection_category" to category)
     )
 
     private fun chatFailure(code: String, stage: String, dispatched: Boolean = false, fields: Array<Pair<String, Any?>> = emptyArray()) = report("chat", code).copy(

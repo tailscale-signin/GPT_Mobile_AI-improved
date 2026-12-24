@@ -24,6 +24,7 @@ internal data class IssueReportRoute(
 
 /** Automatic delivery is bound to the destination explicitly approved by the user. */
 internal object IssueReportAutomaticPolicy {
+    private val unreachable = setOf("CONNECTION", "CONNECT_TIMEOUT", "DNS")
     private val disabledByThePerson = setOf("ENABLE_CHAT_SEARCH_TOOL", "ENABLE_PROFILE_TOOLS", "ENABLE_APPROVED_REMOTE_TOOLS")
 
     fun allowed(debugEnabled: Boolean, privateSession: Boolean, approved: IssueReportRoute?, available: List<IssueReportRoute>): Boolean =
@@ -31,8 +32,9 @@ internal object IssueReportAutomaticPolicy {
 
     /**
      * A site that needs a login or payment, a search engine that refuses a request, a phone without a
-     * connection, a model that its provider retired, a pull request that moved while it was read and a
-     * task that waits for the person's choice or setting are ordinary outcomes. The app
+     * connection, a model that its provider retired, a Gateway program that is not running, a pull request
+     * that moved while it was read and a task that waits for the person's choice or setting are ordinary
+     * outcomes. The app
      * handles them in the conversation and keeps their local diagnostics; only a person decides whether one
      * deserves a public issue. The app's own failures are sent without them, because a public report has
      * room for few details and ordinary outcomes would use it up. Null means there is nothing to send.
@@ -59,9 +61,18 @@ internal object IssueReportAutomaticPolicy {
                 // The chat names the switch. Every other readiness state can be a fault of the app.
                 "TOOL_UNAVAILABLE" -> context.stage == "tool_readiness" && context.dispatched == false && observed("app_search_user_action") in disabledByThePerson
                 "SOURCE_ACCESS_BLOCKED" -> context.httpStatus == 404 && context.remoteAcceptance == "NO" && observed("provider_rejection_category") == "PERMISSION"
-                // The provider removed the model. The chat says so and asks for another one. A 404 can
-                // still be a wrong address of the app, so it stays a report.
-                "SOURCE_UNAVAILABLE" -> context.httpStatus == 410 && context.stage == "model_invocation" && context.remoteAcceptance == "NO"
+                // The provider removed the model. The chat says so and asks for another one. OpenRouter has one
+                // fixed address, so its 404 is about the model too. Any other 404 can still be a wrong address
+                // of the app and stays a report.
+                "SOURCE_UNAVAILABLE" ->
+                    context.stage == "model_invocation" &&
+                        context.remoteAcceptance == "NO" &&
+                        (context.httpStatus == 410 || context.httpStatus == 404 && context.provider == "OPENROUTER")
+                // The app remembers a refusal that only a changed profile can end, and sends nothing.
+                "PROVIDER_INVOCATION_FAILED" -> context.stage == "provider_admission" && context.dispatched == false
+                // Nothing listened at the address of the Gateway, so no request left the phone.
+                "GATEWAY_CAPABILITY_UNAVAILABLE" ->
+                    context.stage == "connection_preflight" && context.dispatched == false && observed("gateway_capability_failure_kind") in unreachable && observed("http_request_dispatched") == "false"
                 else -> false
             }
         }

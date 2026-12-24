@@ -60,3 +60,5 @@ c789d72128322d60c21287f3c7b2351dba159107:docs/repairs/evidence/ultra-2026-12-19/
 90694a596cb283d5e91a009654ad8b7f172a8e07:docs/repairs/evidence/ultra-engine16-2026-12-19/delegation-contract/receipt.json:generic-api-key:23
 2b311b3a1754d1954213bb89f67a16c8ca3cf70f:app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt:github-app-token:95
 2b311b3a1754d1954213bb89f67a16c8ca3cf70f:app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTemporaryReadClientTest.kt:stripe-access-token:120
+397fcc3b868240094d78a2a0d116abc8e47d9f95:docs/architecture/feature-map.json:generic-api-key:1325
+397fcc3b868240094d78a2a0d116abc8e47d9f95:docs/architecture/feature-map.json:generic-api-key:1384

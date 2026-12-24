@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedDeliveryCheckpoint
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -106,7 +107,7 @@ internal class CombinedRecordStore private constructor(
                 val priorRun = requireNotNull(dao.recoveryRun(requireNotNull(frozen.predecessorRunId)))
                 val raw = requireNotNull(priorRun.synthesisSnapshot)
                 require(researchHash(raw) == priorRun.synthesisKey) { "COMBINED_CHECKPOINT_INTEGRITY" }
-                val original = Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(raw)
+                val original = LenientJson.decodeFromString<CombinedInputSnapshot>(raw)
                 CombinedSuccessorSnapshot.validate(original, frozen, priorRun.runId)
                 dao.combinedDeliveryCheckpoint(priorRun.runId, original.liveRevisionId(priorRun.runId))?.also {
                     require(it.snapshotDigest == original.inputDigest && it.snapshotJson == raw) { "COMBINED_CHECKPOINT_INTEGRITY" }

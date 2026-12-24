@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.network.isLocalPrivacyPolicyRejection
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -938,7 +939,7 @@ class GitHubWorkspaceClient(
     }
 
     private suspend fun repoStatus(owner: String, repo: String, root: String, args: JsonObject): JsonObject {
-        val graphql = if (token.isNotBlank()) runCatching { repoStatusGraphQl(owner, repo) }.getOrNull() else null
+        val graphql = if (token.isNotBlank()) runSuspendCatching { repoStatusGraphQl(owner, repo) }.getOrNull() else null
         val selectedRef = args["ref"]?.jsonPrimitive?.content ?: args["branch"]?.jsonPrimitive?.content ?: "HEAD"
         val selectedCommit = runCatching { request("$root/commits/${segment(selectedRef)}").jsonObject }.getOrNull()
         val selectedSha = selectedCommit?.get("sha")?.jsonPrimitive?.content
@@ -2579,7 +2580,7 @@ class GitHubWorkspaceClient(
         val receipt = requestedRunId?.let { dispatchedRuns[it] ?: readDispatchReceipt(it) }
         require(receipt == null || receipt.root.equals(root, ignoreCase = true) && receipt.tagName == tagName) { "This dispatch receipt belongs to a different repository or requested tag." }
         val release = findReleaseByTag(root, tagName)
-        val workflowLookup = runCatching {
+        val workflowLookup = runSuspendCatching {
             if (receipt != null) request("$root/actions/workflows/${segment(receipt.workflowId)}").jsonObject else findReleaseWorkflow(root, args["workflow_id"]?.jsonPrimitive?.content.orEmpty())
         }
         val workflow = workflowLookup.getOrNull()

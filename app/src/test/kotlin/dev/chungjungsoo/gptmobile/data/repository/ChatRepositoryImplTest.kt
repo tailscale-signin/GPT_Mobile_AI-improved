@@ -3707,7 +3707,7 @@ class ChatRepositoryImplTest {
         localModelRepository: LocalModelRepository = FakeLocalModelRepository(),
         modelCatalogRepository: ModelCatalogRepository = FakeModelCatalogRepository(),
         factVault: dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository? = null,
-        toolApprovals: dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager? = null,
+        toolApprovals: dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager = grantingApprovals(),
         settingsOverride: SettingRepository? = null,
         persistenceOverride: dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao? = null,
         researchOverride: dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore? = null,
@@ -3775,6 +3775,11 @@ class ChatRepositoryImplTest {
         reasoningCapabilities = reasoningCapabilitiesOverride,
         privacyMode = privacyModeOverride
     )
+
+    /** Production requires an approval manager. Tests about other behavior start from granted tools. */
+    private fun grantingApprovals() = mockk<dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager>(relaxed = true) {
+        io.mockk.coEvery { authorizeOrThrow(any(), any(), any(), any(), any(), any(), any(), any()) } returns true
+    }
 
     private fun emptyToolResolver(): AgentToolResolver {
         val vault = MapSecretVault(emptyMap())

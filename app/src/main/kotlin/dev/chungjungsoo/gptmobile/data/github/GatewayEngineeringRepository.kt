@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -33,7 +34,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -536,7 +536,7 @@ class GatewayEngineeringRepository @Inject constructor(
         requireGatewayCommitPermission(objective, taskScope, options.acceptance)
         require(taskScope != "implement" || branch != base || sourceBranch == branch && sourceSha?.matches(Regex("(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})")) == true) { "Implementing from the base branch requires its pinned source commit so the gateway can create a separate owned working branch." }
         require(commandId.isNotBlank() && commandId.length <= 128)
-        val retainedSnapshot = savedBinding?.snapshot?.let { Json { ignoreUnknownKeys = true }.decodeFromString<GatewayConversationSnapshot>(it) }
+        val retainedSnapshot = savedBinding?.snapshot?.let { LenientJson.decodeFromString<GatewayConversationSnapshot>(it) }
         val selectedHost = originalContext?.let { source ->
             githubConnections?.let { repository ->
                 val connection = requireNotNull(repository.getConnection(source.connectionUid)) { "Restore the selected GitHub connection before submitting work." }

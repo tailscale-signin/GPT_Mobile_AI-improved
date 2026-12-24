@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.database.dao.OpenRouterBatchCacheDao
 import dev.chungjungsoo.gptmobile.data.database.dao.PlatformV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.ProviderConnectionDao
 import dev.chungjungsoo.gptmobile.data.database.dao.ToolConnectionDao
+import dev.chungjungsoo.gptmobile.data.queue.PendingPromptDao
 import javax.inject.Singleton
 
 @Module
@@ -72,4 +73,7 @@ object DatabaseModule {
 
     @Provides
     fun provideOpenRouterBatchCacheDao(database: ChatDatabaseV2): OpenRouterBatchCacheDao = database.openRouterBatchCacheDao()
+
+    @Provides
+    fun providePendingPromptDao(database: ChatDatabaseV2): PendingPromptDao = database.pendingPromptDao()
 }

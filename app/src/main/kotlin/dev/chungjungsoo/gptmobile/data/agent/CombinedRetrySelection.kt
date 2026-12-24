@@ -4,7 +4,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.research.researchHash
-import kotlinx.serialization.json.Json
+import dev.chungjungsoo.gptmobile.util.LenientJson
 
 /** The selected old answer remains visible until the replacement is validated and committed. */
 internal fun preserveCombinedRetrySelection(current: MessageV2, candidate: MessageV2, run: AgentRun, terminalStatus: String?): MessageV2 {
@@ -22,7 +22,7 @@ internal fun preserveCombinedRetrySelection(current: MessageV2, candidate: Messa
         ?: current.revisions.indexOfFirst { it.content.isNotBlank() }
     val selected = current.revisions.getOrNull(selectedIndex)
     val snapshot = runCatching {
-        Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(run.synthesisSnapshot.orEmpty())
+        LenientJson.decodeFromString<CombinedInputSnapshot>(run.synthesisSnapshot.orEmpty())
     }.getOrNull() ?: return candidate
     if (selected == null && candidate.content.isBlank()) return candidate
     if (snapshot.resumeFromRunId == null && snapshot.sources.isEmpty() && snapshot.evidence.records.isEmpty()) return candidate

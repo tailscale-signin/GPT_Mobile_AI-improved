@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.domain.unified.UnifiedModel
 import dev.chungjungsoo.gptmobile.domain.unified.UnifiedModelProvider
 import dev.chungjungsoo.gptmobile.domain.unified.UnifiedModelRepository
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ class UnifiedModelRepositoryImpl @Inject constructor(
             val platforms = platformV2Dao.getPlatforms()
             val result = mutableListOf<UnifiedModel>()
 
-            val catalogEntries = runCatching {
+            val catalogEntries = runSuspendCatching {
                 modelCatalogRepository.getVisibleEntries()
             }.getOrDefault(emptyList())
 

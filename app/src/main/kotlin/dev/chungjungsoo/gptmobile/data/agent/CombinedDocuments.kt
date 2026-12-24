@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -316,7 +317,7 @@ internal object CombinedDocuments {
     private fun frozenRevision(run: AgentRun): String? {
         val frozen = run.synthesisSnapshot ?: return null
         if (researchHash(frozen) != run.synthesisKey) return null
-        return runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(frozen).liveRevisionId(run.runId) }.getOrNull()
+        return runCatching { LenientJson.decodeFromString<CombinedInputSnapshot>(frozen).liveRevisionId(run.runId) }.getOrNull()
     }
 
     private suspend fun recoveryReport(dao: CombinedDocumentDao, manifest: CombinedFinalManifest): CombinedQualityReport? {

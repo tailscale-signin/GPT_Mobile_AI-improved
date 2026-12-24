@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.repository
 
 import android.content.Context
 import android.os.BatteryManager
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunEvent
@@ -57,7 +58,6 @@ import dev.chungjungsoo.gptmobile.data.agent.withDeviceLocation
 import dev.chungjungsoo.gptmobile.data.agent.withNormalizedAssistantText
 import dev.chungjungsoo.gptmobile.data.agent.withProgressWatchdog
 import dev.chungjungsoo.gptmobile.data.agent.withRoundStartObservation
-import dev.chungjungsoo.gptmobile.data.agent.withRunContext
 import dev.chungjungsoo.gptmobile.data.agent.withToolCatalog
 import dev.chungjungsoo.gptmobile.data.assist.allowsProcessing
 import dev.chungjungsoo.gptmobile.data.assist.resolveAssistPolicy
@@ -72,7 +72,6 @@ import dev.chungjungsoo.gptmobile.data.context.ContextBuilder
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.context.ProviderContextPolicy
 import dev.chungjungsoo.gptmobile.data.context.checkForSelectedSend
-import dev.chungjungsoo.gptmobile.data.context.withCombinedOutcome
 import dev.chungjungsoo.gptmobile.data.context.withRequestAuthorization
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationTitleSummarizer
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
@@ -134,12 +133,15 @@ import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
 import dev.chungjungsoo.gptmobile.data.telemetry.tool.forStatisticsProfile
+import dev.chungjungsoo.gptmobile.di.DeviceSocModel
 import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import dev.chungjungsoo.gptmobile.util.DocumentTextExtractor
 import dev.chungjungsoo.gptmobile.util.FileUtils
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -244,8 +246,8 @@ internal fun orderPrimaryTools(tools: List<ResolvedAgentTool>): List<ResolvedAge
 internal fun localOnlyDispatchAllowed(privateDestination: Boolean, recalledLocalOnly: Boolean, historyLocalOnly: Boolean): Boolean =
     privateDestination || !recalledLocalOnly && !historyLocalOnly
 
-class ChatRepositoryImpl(
-    private val context: Context,
+class ChatRepositoryImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val chatRoomV2Dao: ChatRoomV2Dao,
     private val messageV2Dao: MessageV2Dao,
     private val chatPlatformModelV2Dao: ChatPlatformModelV2Dao,
@@ -263,11 +265,11 @@ class ChatRepositoryImpl(
     private val localRuntime: LocalRuntime,
     private val localModelRepository: LocalModelRepository,
     private val modelCatalogRepository: ModelCatalogRepository,
-    private val deviceSocModel: String,
+    @param:DeviceSocModel private val deviceSocModel: String,
     private val titleSummarizer: ConversationTitleSummarizer? = null,
     private val factVault: FactVaultRepository? = null,
     private val knowledge: dev.chungjungsoo.gptmobile.data.knowledge.MemoryDocumentRepository? = null,
-    private val toolApprovals: dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager? = null,
+    toolApprovals: dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager,
     private val invocationLedger: dev.chungjungsoo.gptmobile.data.accounting.InvocationLedger? = null,
     private val delegationRecovery: DelegationRecoveryInteractions? = null,
     private val pendingPromptDao: dev.chungjungsoo.gptmobile.data.queue.PendingPromptDao? = null,
@@ -308,6 +310,11 @@ class ChatRepositoryImpl(
 ) : ChatRepository {
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
     private val transientIntelligenceWork = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.ConcurrentHashMap<String, JsonObject>>()
+    private val toolAuthorizer = dev.chungjungsoo.gptmobile.data.agent.tool.ToolAuthorizer(toolApprovals)
+    private val gitHubAcceptance = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptanceStore(agentPersistenceDao, workspace)
+    private val combinedStages = dev.chungjungsoo.gptmobile.data.agent.CombinedStageSettlement(agentPersistenceDao, combinedBudgets)
+    private val queuedAnswers = dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerInspection(agentPersistenceDao, settingRepository, openAIAPI, combinedStages)
+    private val debugRecords = dev.chungjungsoo.gptmobile.data.chat.ConversationDebugRecords(agentPersistenceDao, agentRunDao, toolEventRecorder, workspace, invocationLedger, combinedBudgets, pendingPromptDao)
     private val history = dev.chungjungsoo.gptmobile.data.chat.ConversationHistoryRepository(chatRoomV2Dao, messageV2Dao, agentRunDao, workspace, conversationSearch)
 
     override suspend fun prepareCombinedTurn(
@@ -511,14 +518,14 @@ class ChatRepositoryImpl(
         }
         val maximum = settingRepository.getFeatureSettings().tokenBudget.responseCharacterLimit.takeIf { it > 0 } ?: 1_048_576
         val published = agentPersistenceDao.publishRetainedCombinedFallback(runId, run.ownershipFence, maximum, reason) ?: return@withContext null
-        settleCombinedStage(runId, published, AgentRunStatus.FAILED, "WRITER_ADMISSION_FAILED_LOCAL_COMPILATION")
+        combinedStages.settle(runId, published, AgentRunStatus.FAILED, "WRITER_ADMISSION_FAILED_LOCAL_COMPILATION")
         published
     }
 
     private suspend fun hasEligibleCombinedSuccessor(run: AgentRun): Boolean {
         val raw = run.synthesisSnapshot ?: return false
         if (run.synthesisKey != dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) return false
-        val snapshot = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw) }.getOrNull() ?: return false
+        val snapshot = runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw) }.getOrNull() ?: return false
         val execution = snapshot.combined ?: return false
         if (!execution.requested.singlePass && !canRetryCombined(execution.rootBudgetId)) return false
         val attempted = observeAgentRuns(run.chatId).first().filter { it.userMessageId == run.userMessageId && it.synthesisKey != null }.mapTo(hashSetOf()) { it.profileUid }
@@ -539,11 +546,11 @@ class ChatRepositoryImpl(
         val run = agentPersistenceDao.recoveryRun(runId) ?: return false
         val accepted = dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.context(run.synthesisSnapshot) ?: return false
         if (isCombinedTurnCancelled(accepted.rootBudgetId)) return false
-        val snapshot = run.synthesisSnapshot?.let { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(it) }
+        val snapshot = run.synthesisSnapshot?.let { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(it) }
         val local = snapshot?.localAssemblyReason != null
         val published = if (local) agentPersistenceDao.publishLocalCombinedAssembly(runId, run.ownershipFence) else agentPersistenceDao.publishCombinedFallback(runId, run.ownershipFence)
         if (published == null) return false
-        settleCombinedStage(runId, published, AgentRunStatus.FAILED, snapshot?.localAssemblyReason ?: "NO_AUTHORIZED_WRITER")
+        combinedStages.settle(runId, published, AgentRunStatus.FAILED, snapshot?.localAssemblyReason ?: "NO_AUTHORIZED_WRITER")
         return true
     }
 
@@ -1404,18 +1411,7 @@ class ChatRepositoryImpl(
         return agentToolResolver.resolve(target.uid, chatToolConfig, userMessage = null, delegate = null, requestedModel = target.model)
             .sortedWith(compareBy<ResolvedAgentTool> { !(isGitHubTask(task) && it.isGitHubTool()) }.thenBy { delegatedToolPriority(it) }.thenBy { it.modelToolName })
             .map { resolved ->
-                budget.bind(resolved.tool.withRunContext(parentRunId), onFinished = { callId, success ->
-                    toolApprovals?.finish(parentRunId, "$invocation:$callId", success)
-                }) { callId, arguments ->
-                    val executionAllowed = resolved.executionAdmission(arguments)
-                    if (!executionAllowed()) {
-                        false
-                    } else {
-                        resolved.connectionUid?.let { uid ->
-                            toolApprovals?.authorizeOrThrow(uid, parentRunId, "$invocation:$callId", resolved.realToolName, arguments, resolved.tool.definition.inputSchema, nativeGitHub = resolved.nativeGitHub, executionAllowed = executionAllowed) ?: true
-                        } ?: true
-                    }
-                }
+                toolAuthorizer.bind(budget, resolved, parentRunId, dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity.of(resolved.tool.definition.name)) { callId -> "$invocation:$callId" }
             }
     }
 
@@ -2752,7 +2748,7 @@ class ChatRepositoryImpl(
         if (!isFinal) return null
         require(run != null && !raw.isNullOrBlank() && run.profileUid == profile.uid) { "COMBINED_STAGE_OWNER_UNAVAILABLE" }
         require(run.synthesisKey == dev.chungjungsoo.gptmobile.data.research.researchHash(raw)) { "COMBINED_SNAPSHOT_INTEGRITY_FAILED" }
-        val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+        val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
         val bound = snapshot.bindAcceptedStage()
         snapshot.writerRequestPlan?.validateProfile(profile)
         require(requested == null || requested == bound) { "COMBINED_STAGE_REQUEST_CHANGED" }
@@ -4405,18 +4401,7 @@ class ChatRepositoryImpl(
                     dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(bindAuthorizedTools(discovered, behavior, connectedMemoryTools, localResearch, explicitResearch, contextPlan.copy(authorizedTools = discovered.map { it.tool.definition }), acquisitionBudget, toolBudget, runId))
                 }
             },
-            tool = boundBudget.bind(resolved.tool.withRunContext(runId), statisticsIdentity = dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity.of(resolved.realToolName, resolved.connectionUid), onFinished = { callId, success ->
-                toolApprovals?.finish(runId, callId, success)
-            }) { callId, arguments ->
-                val executionAllowed = resolved.executionAdmission(arguments)
-                if (!executionAllowed()) {
-                    false
-                } else {
-                    resolved.connectionUid?.let { uid ->
-                        toolApprovals?.authorizeOrThrow(uid, runId, callId, resolved.realToolName, arguments, resolved.tool.definition.inputSchema, nativeGitHub = resolved.nativeGitHub, executionAllowed = executionAllowed) ?: true
-                    } ?: true
-                }
-            }
+            tool = toolAuthorizer.bind(boundBudget, resolved, runId, dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity.of(resolved.realToolName, resolved.connectionUid))
         )
     }
 
@@ -7304,7 +7289,7 @@ class ChatRepositoryImpl(
         // Account-scoped creation evidence is intentionally not a dispatchable repository.
         val selectedRepository = taskScope.repository ?: connectionUid?.takeIf { lifecycle }?.let { dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext("@account", it, "") }
         val diagnosticFollowUp = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.diagnostic(originalUserRequest)
-        if (taskScope.requiresAcceptance && !diagnosticFollowUp) expectGitHubRunAcceptance(runId)
+        if (taskScope.requiresAcceptance && !diagnosticFollowUp) gitHubAcceptance.expect(runId)
         val verifiedEvidence = selectedRepository?.takeIf { connectionUid != null }?.let { repository ->
             val user = requireNotNull(latestUser)
             val (identityTools, identity) = prepareGitHubTaskEvidenceIdentity(evidenceTools, connectionUid)
@@ -7367,7 +7352,7 @@ class ChatRepositoryImpl(
                     dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.request(previousTask)
                 }
             }
-            if (githubContext != null && !diagnosticFollowUp && !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(githubEffectiveTask).conversational) expectGitHubRunAcceptance(runId)
+            if (githubContext != null && !diagnosticFollowUp && !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(githubEffectiveTask).conversational) gitHubAcceptance.expect(runId)
             if (!dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.diagnostic(originalUserRequest)) {
                 val pointer = prepareGitHubTaskEvidencePointer(
                     githubEffectiveTask,
@@ -8090,7 +8075,7 @@ class ChatRepositoryImpl(
     ): PrimaryAnswerRecovery {
         val frozenResume = if (editorialPass) {
             agentPersistenceDao.recoveryRun(runId)?.synthesisSnapshot?.let {
-                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(it)
+                LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(it)
             }
         } else {
             null
@@ -10253,7 +10238,7 @@ class ChatRepositoryImpl(
                                         { diagnostics.run(platform.uid, "${user.chatId}:${user.id}") { send(ApiState.ProgressCheckpoint(it)) } }
                                     },
                                     onPublication = { report ->
-                                        retainGitHubRunAcceptance(runId, report)
+                                        gitHubAcceptance.retain(runId, report)
                                         if (report["completion_verified"] == kotlinx.serialization.json.JsonPrimitive(true) || report["verification_failure"] == kotlinx.serialization.json.JsonPrimitive("GITHUB_TASK_INCOMPLETE")) {
                                             // Delivered claims or identified execution gaps can advance the task. A failed
                                             // extraction keeps the reviewed draft so recovery repeats only verification.
@@ -11302,80 +11287,7 @@ class ChatRepositoryImpl(
 
     override suspend fun searchMatchesV2(query: String): List<ChatSearchMatch> = history.matches(query)
 
-    override suspend fun checkCombinedQueuedJob(runId: String): String = withContext(Dispatchers.IO) {
-        val run = requireNotNull(agentPersistenceDao.recoveryRun(runId))
-        val room = checkNotNull(agentPersistenceDao.getChatRoom(run.chatId)) { "CONVERSATION_POLICY_UNAVAILABLE: The queued conversation is no longer available." }
-        check(!room.privacyModeLocked) { "PRIVACY_SERVICE_UNVERIFIED: External jobs cannot resume in private text chats." }
-        val snapshot = run.synthesisSnapshot?.takeIf { run.synthesisKey != null }?.let { raw ->
-            require(dev.chungjungsoo.gptmobile.data.research.researchHash(raw) == run.synthesisKey)
-            kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).also { it.bindAcceptedStage() }
-        }
-        val profile = settingRepository.fetchPlatformV2s().single { it.uid == run.profileUid && it.enabled }
-        val provider = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.fromApiUrl(profile.apiUrl)
-        require(profile.compatibleType == ClientType.FREE && provider in setOf(dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.AI_HORDE, dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.HUGGING_FACE))
-        require(snapshot == null || snapshot.writerAuthorityRevisions[profile.uid] == dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(profile)) { "The saved writer authority changed." }
-        val authority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, profile.copy(model = run.modelSnapshot), run.chatId)
-        authority.validate()
-        val result = withContext(authority) {
-            openAIAPI.checkSavedHordeJob(runId, run.chatId, dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig(profile.apiUrl, null, freeProvider = provider, profileUid = profile.uid, queuePersistent = agentPersistenceDao.getChatRoom(run.chatId)?.isTemporary == false))
-        }
-        authority.validate()
-        val receipt = dev.chungjungsoo.gptmobile.data.free.FreeQueueJobs.forRun(runId, run.chatId, run.profileUid, agentPersistenceDao.getChatRoom(run.chatId)?.isTemporary == false)
-            ?: return@withContext result
-        if (run.status != AgentRunStatus.WAITING_REMOTE_JOB || receipt.state !in setOf("COMPLETE", "COMPLETED", "FAILED", "CANCELLED", "EXPIRED")) return@withContext result
-        val current = agentPersistenceDao.recoveryMessage(run.assistantMessageId) ?: return@withContext result
-        if (current.currentRunId != runId || current.ownershipFence != run.ownershipFence) return@withContext "$result\n\nA newer answer owns this message. The inspected receipt was retained without replacing it."
-        val now = System.currentTimeMillis() / 1000
-        var status = when (receipt.state) {
-            "COMPLETE", "COMPLETED" -> AgentRunStatus.COMPLETED
-            "CANCELLED" -> AgentRunStatus.CANCELED
-            else -> AgentRunStatus.FAILED
-        }
-        var failure: String? = when (receipt.state) {
-            "FAILED" -> "HOSTED_GENERATION_FAILED: The saved remote job ended without a usable answer."
-            "CANCELLED" -> if (receipt.cleanup?.remoteTerminalConfirmed == true) "REMOTE_JOB_CANCELLED" else "LOCAL_WAIT_CANCELLED_REMOTE_TERMINATION_UNCONFIRMED"
-            "EXPIRED" -> "QUEUE_RECEIPT_EXPIRED: The locally retained result is unavailable; remote expiry is unverified."
-            else -> null
-        }
-        val updated = if (status == AgentRunStatus.COMPLETED) {
-            val recovered = try {
-                val answer = requireNotNull(receipt.answer?.takeIf(String::isNotBlank)) { "QUEUE_RESULT_EMPTY: The remote job returned no visible answer." }
-                if (snapshot != null) {
-                    val checkpoint = agentPersistenceDao.combinedDeliveryCheckpoint(runId, snapshot.liveRevisionId(runId))
-                    val records = checkpoint?.let { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedRecordCheckpoint>(it.stateJson) }
-                    dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecovery.combined(answer, current.content, receipt.continuationPrefixDigest, snapshot, runId, records) { authority.validate() }
-                } else {
-                    dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecoveryResult(dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecovery.plain(current.content, answer, receipt.continuationPrefixDigest))
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: IllegalArgumentException) {
-                authority.validate()
-                dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecoveryResult(current.content, failure = error.message ?: "QUEUE_RESULT_REVIEW_REQUIRED")
-            } catch (error: IllegalStateException) {
-                authority.validate()
-                dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecoveryResult(current.content, failure = error.message ?: "QUEUE_RESULT_REVIEW_REQUIRED")
-            }
-            recovered.recordCheckpoint?.let { records ->
-                authority.validate()
-                val frozen = requireNotNull(snapshot)
-                val store = dev.chungjungsoo.gptmobile.data.agent.CombinedRecordStore.open(agentPersistenceDao, runId, frozen, frozen.liveRevisionId(runId), Int.MAX_VALUE, resume = false, expectedRunStatus = AgentRunStatus.WAITING_REMOTE_JOB)
-                store.save(records)
-            }
-            failure = recovered.failure
-            if (failure != null) status = if (failure!!.startsWith("QUEUE_RESULT_REVIEW_REQUIRED")) AgentRunStatus.INTERRUPTED else AgentRunStatus.FAILED
-            if (recovered.text == current.content && recovered.report == null && failure != null) current else dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecovery.message(current, recovered)
-        } else {
-            current
-        }
-        authority.validate()
-        val terminal = dev.chungjungsoo.gptmobile.data.agent.terminalAgentMessage(dev.chungjungsoo.gptmobile.data.agent.QueuedAnswerRecovery.clearPending(updated), failure, now).withCombinedOutcome(status)
-        val committed = agentPersistenceDao.finishRunningWithMessage(terminal, runId, status, now, failure, expectedRunStatus = AgentRunStatus.WAITING_REMOTE_JOB)
-        if (!committed) return@withContext "$result\n\nThe saved result was not applied because this answer's owner or state changed."
-        settleCombinedStage(runId, terminal, status, failure)
-        AppLogRecorder.record("FreeProviders", "QUEUED_RESULT_SETTLED · runId=$runId · invocationId=${receipt.invocationId.orEmpty()} · jobId=${receipt.id.orEmpty()} · status=$status · originalPollTimingRetained=true · generationResubmitted=false")
-        if (status == AgentRunStatus.COMPLETED) "$result\n\nThe saved result is now part of this conversation. This job was not resubmitted." else "$result\n\n${failure.orEmpty()} The saved answer and receipt remain available."
-    }
+    override suspend fun checkCombinedQueuedJob(runId: String): String = queuedAnswers.inspect(runId)
 
     override suspend fun prepareCombinedRetry(runId: String, platform: PlatformV2): dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot? = withContext(Dispatchers.IO) {
         val run = agentPersistenceDao.recoveryRun(runId) ?: return@withContext null
@@ -11383,7 +11295,7 @@ class ChatRepositoryImpl(
         val room = agentPersistenceDao.getChatRoom(run.chatId) ?: return@withContext null
         val saved = run.synthesisSnapshot?.let { raw ->
             require(dev.chungjungsoo.gptmobile.data.research.researchHash(raw) == run.synthesisKey) { "The saved Combined input changed." }
-            kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+            LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
         } ?: return@withContext null
         researchSessions?.requireFrozenDeliveryScope(run.chatId, saved.acceptedTask?.rootWorkId ?: "${saved.userMessage.chatId}:${saved.userMessage.id}", runId, !room.isTemporary)
         val acceptedProfile = if (saved.version >= 5 && saved.combined != null) {
@@ -11428,7 +11340,7 @@ class ChatRepositoryImpl(
         val message = agentPersistenceDao.recoveryMessage(run.assistantMessageId) ?: return@withContext null
         val room = agentPersistenceDao.getChatRoom(run.chatId) ?: return@withContext null
         val raw = run.synthesisSnapshot ?: return@withContext null
-        val saved = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+        val saved = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
         val checkpoint = agentPersistenceDao.combinedDeliveryCheckpoint(runId, saved.liveRevisionId(runId)) ?: return@withContext null
         dev.chungjungsoo.gptmobile.data.agent.CombinedAppendResume.validate(run, message, checkpoint, decision)
         require(platform.enabled && saved.writerAuthorityRevisions[platform.uid] == dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform)) { "COMBINED_APPEND_AUTHORITY_CHANGED" }
@@ -11447,115 +11359,7 @@ class ChatRepositoryImpl(
         )
     }
 
-    override suspend fun fetchDebugRecords(chatId: Int): kotlinx.serialization.json.JsonObject = withContext(Dispatchers.IO) {
-        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
-        val receipts = workspace?.dao?.forChat(chatId).orEmpty().map { entry ->
-            if (entry.kind == "context") {
-                try {
-                    entry.copy(payload = json.encodeToString(dev.chungjungsoo.gptmobile.data.workspace.ContextReceipt.serializer(), workspace!!.readReceipt(entry)))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    entry.copy(title = entry.title + " · protected context unavailable")
-                }
-            } else if (entry.kind in setOf("github_evidence", "synthesis_checkpoint") &&
-                (entry.id.startsWith("github-evidence:") || entry.id.startsWith("github-review:") || entry.id.startsWith("github-active-task:"))
-            ) {
-                try {
-                    val payload = workspace?.protectedSynthesisCheckpoint(entry.id)
-                    entry.copy(payload = payload?.toString() ?: "{\"availability\":\"Protected GitHub evidence unavailable\"}")
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    entry.copy(payload = "{\"availability\":\"Protected GitHub evidence could not be read\"}")
-                }
-            } else {
-                entry
-            }
-        }
-        val runs = agentRunDao.getReadableByChatId(chatId)
-        val runIds = runs.map { it.runId }.toSet()
-        val events = observeToolEvents(chatId).first()
-        val savedInvocations = invocationLedger?.dao?.forChat(chatId).orEmpty()
-        val liveInvocations = invocationLedger?.active?.value?.values.orEmpty().filter { it.parentRunId in runIds }
-        val invocations = (savedInvocations.associateBy { it.id } + liveInvocations.associateBy { it.id }).values.sortedBy { it.startedAt }
-        val identifiers = (runIds + invocations.map { it.id } + events.map { it.callId }).filter { it.length >= 8 }
-        val logs = if (identifiers.isEmpty()) {
-            emptyList()
-        } else {
-            try {
-                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.export(structured = true)?.let { export ->
-                    dev.chungjungsoo.gptmobile.data.diagnostics.correlatedDiagnosticRecords({ consume -> export.bufferedReader().useLines(consume) }, identifiers, json)
-                }.orEmpty()
-            } catch (_: java.io.IOException) {
-                emptyList()
-            }
-        }
-        val journal = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.snapshot(runIds)
-        val segments = agentPersistenceDao.answerSegmentsForChat(chatId)
-        val combinedBudgetSnapshots = runs.mapNotNull {
-            dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.context(it.synthesisSnapshot)?.rootBudgetId
-        }.distinct().mapNotNull { combinedBudgets.snapshot(it) }
-        kotlinx.serialization.json.buildJsonObject {
-            put("combinedBudgets", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.agent.CombinedBudgetSnapshot.serializer()), combinedBudgetSnapshots))
-            put("answerSegments", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.database.entity.AnswerSegment.serializer()), segments))
-            put(
-                "segmentSourceIntegrity",
-                kotlinx.serialization.json.JsonArray(
-                    segments.groupBy { it.runId }.map { (runId, rows) ->
-                        kotlinx.serialization.json.buildJsonObject {
-                            put("runId", kotlinx.serialization.json.JsonPrimitive(runId))
-                            put("verified", kotlinx.serialization.json.JsonPrimitive(runCatching { dev.chungjungsoo.gptmobile.data.agent.AnswerSegmentChain.text(rows, runId, rows.first().fence) }.isSuccess))
-                        }
-                    }
-                )
-            )
-            journal?.let { put("runJournal", json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.diagnostics.RunJournalSnapshot.serializer(), it)) }
-            put(
-                "runUsageReconciliation",
-                kotlinx.serialization.json.JsonArray(
-                    runs.map { run ->
-                        val records = invocations.filter { it.parentRunId == run.runId }
-                        val usage = dev.chungjungsoo.gptmobile.data.accounting.RunTokenUsage.from(records)
-                        buildJsonObject {
-                            put("runId", run.runId)
-                            put("scope", "cumulative_unique_invocations_including_private_passes")
-                            put("measuredInputSubtotal", usage.inputTokens?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
-                            put("measuredOutputSubtotal", usage.outputTokens?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
-                            put("totalTokens", usage.totalTokens?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
-                            put("unmeasuredInvocations", usage.unmeasuredInvocations)
-                            val estimates = records.distinctBy { it.id }.filter { it.estimated }
-                            put("estimatedInvocationCount", estimates.size)
-                            put("estimatedInputSubtotal", estimates.sumOf { it.inputTokens.toLong() })
-                            put("estimatedOutputSubtotal", estimates.sumOf { it.outputTokens.toLong() })
-                            put("estimatedUsageIncludedInMeasuredTotal", false)
-                            put(
-                                "advisors",
-                                kotlinx.serialization.json.JsonArray(
-                                    records.distinctBy { it.id }.filter { it.kind.startsWith("ultra-advisor-") }.map { advisor ->
-                                        buildJsonObject {
-                                            put("id", advisor.id)
-                                            put("role", advisor.kind)
-                                            put("outcome", advisor.status.toString())
-                                        }
-                                    }
-                                )
-                            )
-                            put("invocationCount", records.map { it.id }.distinct().size)
-                            put("source", "observed invocation ledger; estimated/reserved tokens excluded")
-                            put("rawRunTotalsMayBeLegacy", true)
-                        }
-                    }
-                )
-            )
-            put("runs", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(AgentRun.serializer()), runs))
-            put("toolEvents", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent.serializer()), events))
-            put("invocations", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation.serializer()), invocations))
-            put("diagnosticEvents", kotlinx.serialization.json.JsonArray(logs))
-            put("workspace", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRecord.serializer()), receipts))
-            put("queuedPrompts", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.queue.PendingPrompt.serializer()), pendingPromptDao?.forChat(chatId).orEmpty()))
-        }
-    }
+    override suspend fun fetchDebugRecords(chatId: Int): JsonObject = debugRecords.read(chatId)
 
     override suspend fun fetchMessagesV2(chatId: Int): List<MessageV2> = messageV2Dao.loadMessages(chatId)
 
@@ -11701,7 +11505,7 @@ class ChatRepositoryImpl(
         val raw = persisted.run.synthesisSnapshot
         if (persisted.run.synthesisKey != null && raw != null) {
             try {
-                val snapshot = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
+                val snapshot = LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw)
                 snapshot.combined?.let { combinedBudgets.open(it).recordDeliverySnapshot(snapshot.snapshotId.ifBlank { persisted.run.runId }) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -11755,7 +11559,7 @@ class ChatRepositoryImpl(
                     "causalEvidence" to "run:$runId:terminal_error"
                 )
             )
-            agentPersistenceDao.recoveryRun(runId)?.let { run -> agentPersistenceDao.recoveryMessage(run.assistantMessageId)?.let { settleCombinedStage(runId, it, status, terminalError) } }
+            agentPersistenceDao.recoveryRun(runId)?.let { run -> agentPersistenceDao.recoveryMessage(run.assistantMessageId)?.let { combinedStages.settle(runId, it, status, terminalError) } }
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RUN_TERMINAL, successful = false)
         }
         return finished
@@ -11770,7 +11574,7 @@ class ChatRepositoryImpl(
         val finished = agentRunDao.finishActive(runId, status, completedAt, terminalError) == 1
         if (finished && terminalError == "EXCLUDED_FROM_COMBINED_TURN") {
             agentPersistenceDao.recoveryRun(runId)?.let { run ->
-                agentPersistenceDao.recoveryMessage(run.assistantMessageId)?.let { settleCombinedStage(runId, it, status, terminalError) }
+                agentPersistenceDao.recoveryMessage(run.assistantMessageId)?.let { combinedStages.settle(runId, it, status, terminalError) }
             }
         }
         return finished
@@ -11793,7 +11597,7 @@ class ChatRepositoryImpl(
         completedAt: Long,
         terminalError: String?
     ): Boolean {
-        val acceptanceEvidence = if (status == AgentRunStatus.WAITING_REMOTE_JOB) null else readGitHubRunAcceptance(runId, message, completing = status == AgentRunStatus.COMPLETED)
+        val acceptanceEvidence = if (status == AgentRunStatus.WAITING_REMOTE_JOB) null else gitHubAcceptance.readForCommit(runId, message, completing = status == AgentRunStatus.COMPLETED)
         val acceptance = acceptanceEvidence?.acceptance
         dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.requireCompletion(
             status == AgentRunStatus.COMPLETED,
@@ -11914,133 +11718,14 @@ class ChatRepositoryImpl(
                     AppLogRecorder.record("GitHubAcceptance", line)
                 }
             }
-            settleCombinedStage(runId, message, status, terminalError)
-            expectedGitHubRunAcceptance.remove(runId)
-            synchronized(temporaryGitHubRunAcceptance) { temporaryGitHubRunAcceptance.remove(dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(runId, message.ownershipFence)) }
+            combinedStages.settle(runId, message, status, terminalError)
+            gitHubAcceptance.settle(runId, message.ownershipFence)
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.let { journal ->
                 withContext(Dispatchers.Default) { journal.traceOutput(runId, dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceBoundary.COMMITTED, message.content, fence = message.ownershipFence) }
             }
         }
         if (committed) dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RUN_TERMINAL, fence = message.ownershipFence, visibleBytes = message.content.toByteArray(Charsets.UTF_8).size.toLong(), successful = status == AgentRunStatus.COMPLETED)
         return committed
-    }
-
-    /** The protected receipt belongs to one run and message fence, never the latest resumed task. */
-    private val temporaryGitHubRunAcceptance = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
-    private val expectedGitHubRunAcceptance = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-
-    private suspend fun expectGitHubRunAcceptance(runId: String) {
-        expectedGitHubRunAcceptance.add(runId)
-        val run = checkNotNull(agentPersistenceDao.recoveryRun(runId)) { "GITHUB_ACCEPTANCE_OWNER_CHANGED: The task run is unavailable." }
-        val room = checkNotNull(agentPersistenceDao.getChatRoom(run.chatId)) { "GITHUB_ACCEPTANCE_OWNER_CHANGED: The task conversation is unavailable." }
-        val key = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(runId, run.ownershipFence)
-        val expectation = buildJsonObject {
-            put("schema", "github.run-acceptance.expected.v1")
-            put("run_id", runId)
-            put("ownership_fence", run.ownershipFence)
-        }
-        if (room.isTemporary) {
-            synchronized(temporaryGitHubRunAcceptance) {
-                check(key in temporaryGitHubRunAcceptance || temporaryGitHubRunAcceptance.size < 128) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: Temporary acceptance storage is full." }
-                temporaryGitHubRunAcceptance.putIfAbsent(key, expectation)
-            }
-        } else {
-            val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: Durable acceptance storage is unavailable." }
-            if (store.protectedSynthesisCheckpoint(key) == null) store.saveProtectedSynthesisCheckpoint(key, run.chatId, runId, expectation)
-            check(store.protectedSynthesisCheckpoint(key) != null) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The task acceptance boundary could not be saved." }
-        }
-    }
-
-    private suspend fun retainGitHubRunAcceptance(runId: String, report: kotlinx.serialization.json.JsonObject) {
-        // Every verified publication passes this callback. Keep the expectation
-        // even if storage subsequently fails, so commit cannot fall back to chat semantics.
-        expectedGitHubRunAcceptance.add(runId)
-        val run = checkNotNull(agentPersistenceDao.recoveryRun(runId)) { "GITHUB_ACCEPTANCE_OWNER_CHANGED: The verified run no longer exists." }
-        val owner = checkNotNull(agentPersistenceDao.recoveryMessage(run.assistantMessageId)) { "GITHUB_ACCEPTANCE_OWNER_CHANGED: The verified message no longer exists." }
-        check(owner.currentRunId == runId && owner.ownershipFence == run.ownershipFence && owner.chatId == run.chatId) {
-            "GITHUB_ACCEPTANCE_OWNER_CHANGED: The verified response no longer owns this message."
-        }
-        val designRequest = agentPersistenceDao.recoveryMessage(run.userMessageId)
-            ?.takeIf { it.chatId == run.chatId }?.content
-            ?.takeIf { it.startsWith("Implement the selected GitHub design features") }
-        val value = withContext(Dispatchers.Default) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.capture(report, runId, run.ownershipFence, run.chatId, run.assistantMessageId, designRequest)
-        }
-        val key = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(runId, run.ownershipFence)
-        val room = checkNotNull(agentPersistenceDao.getChatRoom(run.chatId)) { "GITHUB_ACCEPTANCE_OWNER_CHANGED: The verified conversation no longer exists." }
-        if (room.isTemporary) {
-            synchronized(temporaryGitHubRunAcceptance) {
-                check(key in temporaryGitHubRunAcceptance || temporaryGitHubRunAcceptance.size < 128) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: Temporary run acceptance storage is full." }
-                temporaryGitHubRunAcceptance[key] = value
-            }
-            return
-        }
-        val store = checkNotNull(workspace) { "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: Durable run acceptance storage is unavailable." }
-        store.saveProtectedSynthesisCheckpoint(key, run.chatId, runId, value)
-        check(store.protectedSynthesisCheckpoint(key) == value) {
-            "GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The run acceptance receipt could not be retained."
-        }
-    }
-
-    private suspend fun readGitHubRunAcceptance(runId: String, message: MessageV2, completing: Boolean): dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.CommitEvidence = try {
-        val key = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(runId, message.ownershipFence)
-        withContext(Dispatchers.Default) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.readForCommit(
-                runId,
-                message.ownershipFence,
-                message.chatId,
-                message.id,
-                message.content,
-                expectedInMemory = runId in expectedGitHubRunAcceptance,
-                recordExists = { workspace?.dao?.get(key) != null },
-                load = {
-                    synchronized(temporaryGitHubRunAcceptance) { temporaryGitHubRunAcceptance[key] }
-                        ?: workspace?.protectedSynthesisCheckpoint(key)
-                }
-            )
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (failure: Exception) {
-        AppLogRecorder.record("Agent", "RUN_ACCEPTANCE_UNAVAILABLE · runId=$runId · reason=${failure.javaClass.simpleName}", "W")
-        if (completing) throw IllegalStateException("GITHUB_EVIDENCE_RETENTION_INCOMPLETE: The run acceptance identity or payload could not be read before completion.", failure)
-        dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.CommitEvidence(runId in expectedGitHubRunAcceptance, null)
-    }
-
-    /** Publication commits first. Budget completion may release reservations but never alters answer ownership. */
-    private suspend fun settleCombinedStage(runId: String, message: MessageV2, status: String, terminalError: String?) {
-        val run = agentPersistenceDao.recoveryRun(runId) ?: return
-        val accepted = dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.context(run.synthesisSnapshot)?.takeIf { it.plan != null } ?: return
-        try {
-            val finalization = run.synthesisKey != null
-            val report = message.timeline.lastOrNull { it.combinedQuality != null }?.combinedQuality
-            val delivered = report?.let {
-                it.complete &&
-                    !it.correctionRequired &&
-                    it.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") &&
-                    it.answerDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(message.content)
-            } == true
-            val outcome = when {
-                status == AgentRunStatus.CANCELED -> "CANCELLED"
-                finalization && status == AgentRunStatus.COMPLETED && !delivered -> "PARTIAL"
-                run.profileUid in accepted.plan!!.blockedParticipantUids -> "BUDGET_BLOCKED"
-                else -> status
-            }
-            val budget = combinedBudgets.open(accepted.copy(chatId = message.chatId))
-            budget.finishStage(if (finalization) "finalization" else "contributor:${run.profileUid}", outcome, terminalError ?: report?.repairSkippedReason)
-            if (!finalization) {
-                val snapshot = budget.snapshot()
-                dev.chungjungsoo.gptmobile.data.agent.CombinedResearchStages.names.forEach { stage ->
-                    val id = dev.chungjungsoo.gptmobile.data.agent.CombinedResearchStages.id(accepted, run.profileUid, stage)
-                    if (!dev.chungjungsoo.gptmobile.data.agent.CombinedResearchStages.isTaskStage(id) && id in snapshot.pendingWork) budget.finishStage(id, if (outcome == "COMPLETED") "PARTIAL" else outcome, "CONTRIBUTOR_TERMINAL_BEFORE_STAGE_COMPLETED")
-                }
-            }
-            if (finalization && status == AgentRunStatus.COMPLETED && delivered) budget.close("COMPLETED", report?.deliveredScopeStatus)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            AppLogRecorder.record("Combined", "TERMINAL_BUDGET_PENDING · runId=$runId · reason=${failure.javaClass.simpleName}", "W")
-        }
     }
 
     override suspend fun updateAgentMessage(message: MessageV2) {

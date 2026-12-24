@@ -138,7 +138,7 @@ class CombinedLifecycleIntegrationTest {
             api, mockk<GroqAPI>(relaxed = true), anthropic, google,
             AttachmentUploadCoordinator(api, anthropic, google), ContextBuilder(), mockk(relaxed = true),
             ToolEventRecorder(db.agentPersistenceDao(), db.agentRunDao()), FakeLocalRuntime(), mockk(relaxed = true), mockk(relaxed = true), "",
-            factVault = vault, invocationLedger = InvocationLedger(db, combinedBudgets = budgets), researchSessions = sessions, combinedBudgets = budgets
+            factVault = vault, toolApprovals = mockk(relaxed = true), invocationLedger = InvocationLedger(db, combinedBudgets = budgets), researchSessions = sessions, combinedBudgets = budgets
         )
     }
 

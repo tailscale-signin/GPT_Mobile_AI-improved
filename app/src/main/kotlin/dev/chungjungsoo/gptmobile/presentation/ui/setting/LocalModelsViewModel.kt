@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.di.DeviceSocModel
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.HuggingFaceAuthClient
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.LocalDownloadGuards
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.LocalModelDownloadActions
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -293,7 +294,7 @@ class LocalModelsViewModel @Inject constructor(
             if (!immediate) delay(HUGGING_FACE_SEARCH_DEBOUNCE_MS)
             if (!immediate) huggingFaceEntries.value = emptyList()
             huggingFaceSearchState.value = HuggingFaceSearchState(isLoading = true)
-            runCatching {
+            runSuspendCatching {
                 if (filters.value.processor == "NPU") {
                     client.searchNpuOutcome(query, deviceSocModel)
                 } else {

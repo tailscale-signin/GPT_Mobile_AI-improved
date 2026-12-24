@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.localruntime.engineConfiguration
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -72,7 +73,7 @@ class LocalAssistPreparation @Inject constructor(
             if (it.reason == dev.chungjungsoo.gptmobile.data.localruntime.LocalAdmissionReason.RECOVERING) recoveryRetryAtMillis = android.os.SystemClock.elapsedRealtime() + (it.remainingMillis ?: 30_000)
             return status(unavailable, it.message)
         }
-        val selection = runCatching { localModelRepository.resolveLocalModelSelection(target.model, target.accelerator) }.getOrNull()
+        val selection = runSuspendCatching { localModelRepository.resolveLocalModelSelection(target.model, target.accelerator) }.getOrNull()
             ?: return status(unavailable, "Local Assist unavailable: selected model is not installed")
         // Check persistent quarantine before touching the artifact or joining native ownership.
         try {

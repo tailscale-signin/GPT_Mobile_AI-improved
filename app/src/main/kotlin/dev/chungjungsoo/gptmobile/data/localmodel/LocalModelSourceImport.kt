@@ -6,8 +6,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.io.File
-import kotlinx.serialization.json.Json
 
 /** Persisted mode is explicit: an unsuccessful link never silently becomes a multi-GB copy. */
 internal object LocalModelSourceImport {
@@ -21,7 +21,7 @@ internal object LocalModelSourceImport {
         if (source.folder) {
             val document = ModelFolderArchive.documents(context.contentResolver, source.uri, checkCurrent)
             val bytes = context.contentResolver.openInputStream(document("manifest.json"))?.use(::readModelReferenceMetadata) ?: error("Folder access was lost. Select it again.")
-            val manifest = Json { ignoreUnknownKeys = true }.decodeFromString<ModelArtifactManifest>(bytes.decodeToString())
+            val manifest = LenientJson.decodeFromString<ModelArtifactManifest>(bytes.decodeToString())
             require(manifest.files.size in 1..256)
             manifest.files.forEach {
                 checkCurrent()

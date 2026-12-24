@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOwnerResolver
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSourcesWithEvidence
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSynthesisInputs
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedSynthesisPrompt
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -561,7 +562,7 @@ class CombinedSynthesisPlanner @Inject constructor(
                 freezeCombinedSources = attributedSources.isNotEmpty()
             )
         )
-        val frozen = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(synthesisSnapshot)
+        val frozen = LenientJson.decodeFromString<CombinedInputSnapshot>(synthesisSnapshot)
         // The durable run now owns this answer slot. No automatic retry may
         // replace it, even if UI publication or provider dispatch subsequently fails.
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
@@ -648,7 +649,7 @@ class CombinedSynthesisPlanner @Inject constructor(
         val prior = runs.singleOrNull { it.runId == failedRunId } ?: return null
         val raw = prior.synthesisSnapshot ?: return null
         if (dev.chungjungsoo.gptmobile.data.research.researchHash(raw) != prior.synthesisKey) return null
-        val original = runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<CombinedInputSnapshot>(raw) }.getOrNull() ?: return null
+        val original = runCatching { LenientJson.decodeFromString<CombinedInputSnapshot>(raw) }.getOrNull() ?: return null
         val policy = original.combined ?: return null
         if (!userRequested && chatRepository.isCombinedTurnCancelled(policy.rootBudgetId)) return null
         if (prior.terminalError?.contains("QUEUE_JOB_PENDING") == true) return null

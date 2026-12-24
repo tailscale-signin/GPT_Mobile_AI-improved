@@ -9,9 +9,9 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
 import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRecord
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import java.util.UUID
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -79,7 +79,7 @@ data class GitHubCiWatchContinuation(
 
         internal fun decode(row: WorkspaceRecord?): GitHubCheckWatch? {
             if (row == null || row.kind != "github_checks") return null
-            val watch = runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<GitHubCheckWatch>(row.payload) }.getOrNull() ?: return null
+            val watch = runCatching { LenientJson.decodeFromString<GitHubCheckWatch>(row.payload) }.getOrNull() ?: return null
             return watch.takeIf { it.id == row.id && it.chatId == row.chatId }
         }
 

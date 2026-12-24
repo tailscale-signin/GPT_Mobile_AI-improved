@@ -43,6 +43,7 @@ import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
 import io.modelcontextprotocol.kotlin.sdk.types.Tool
 import java.nio.charset.StandardCharsets
@@ -2375,7 +2376,7 @@ class AgentToolResolver @Inject constructor(
                 true
             } else if (gitHubPublicAuth != null && currentConnection != null) {
                 val auth = requireNotNull(gitHubPublicAuth)
-                runCatching {
+                runSuspendCatching {
                     auth.accessToken(currentConnection)
                     auth.durableIdentity(currentConnection.connectionUid) == durableIdentity &&
                         currentConnection.type == actualConnection.type &&

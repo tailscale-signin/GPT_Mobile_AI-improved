@@ -93,9 +93,11 @@ import dev.chungjungsoo.gptmobile.presentation.ui.workspace.inspectionAction
 import dev.chungjungsoo.gptmobile.util.AttachmentPayloadCache
 import dev.chungjungsoo.gptmobile.util.ChatToolUtils
 import dev.chungjungsoo.gptmobile.util.FileUtils
+import dev.chungjungsoo.gptmobile.util.LenientJson
 import dev.chungjungsoo.gptmobile.util.buildAssistantErrorContent
 import dev.chungjungsoo.gptmobile.util.determineLocalNetworkAccessRequirement
 import dev.chungjungsoo.gptmobile.util.requiresLocalNetworkAccess
+import dev.chungjungsoo.gptmobile.util.runSuspendCatching
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -3406,7 +3408,7 @@ class ChatViewModel @Inject constructor(
                 }
                 return@launch
             }
-            runCatching {
+            runSuspendCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     if (privateReads) validatePrivateGitHubGrant(request, current)
                     check(_pendingFreeToolConsent.value == request) { "The sharing request was dismissed." }
@@ -4783,7 +4785,7 @@ class ChatViewModel @Inject constructor(
         }
         val singlePassAttempt = previousRun?.synthesisSnapshot?.let { raw ->
             dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(raw)?.context?.requested?.singlePass
-                ?: runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).combined?.requested?.singlePass }.getOrNull()
+                ?: runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).combined?.requested?.singlePass }.getOrNull()
         } == true
         val needsFreshCombinedTurn = previousRun?.status in setOf(AgentRunStatus.COMPLETED, AgentRunStatus.CANCELED, "CANCELLED") || currentAssistantMessage.timeline.any { it.combinedTurn?.deliveryStatus == "MERGE_UNAVAILABLE" }
         if (_chatRoom.value.conversationMode == ConversationMode.COMBINED && previousRun != null && !singlePassAttempt && needsFreshCombinedTurn && requestedRecovery != dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING) {
@@ -5295,7 +5297,7 @@ class ChatViewModel @Inject constructor(
 
     /** Resolve the selected GitHub host's browser origin for repository links in GitHub chat. */
     suspend fun gitHubWebOrigin(connectionUid: String): String = withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             toolConnectionRepository.getConnection(connectionUid)
                 ?.takeIf { it.type == ToolConnectionType.GITHUB }
                 ?.let { dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(it.endpointUrl).authorization }

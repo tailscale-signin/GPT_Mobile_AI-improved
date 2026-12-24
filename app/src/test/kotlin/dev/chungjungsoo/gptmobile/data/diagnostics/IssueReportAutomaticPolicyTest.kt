@@ -110,6 +110,14 @@ class IssueReportAutomaticPolicyTest {
         assertTrue(IssueReportAutomaticPolicy.external(modelRefusal("SELECTED_MODEL_NOT_AVAILABLE", "MODEL_UNAVAILABLE", provider = "CUSTOM")))
     }
 
+    /** #4226 to #4229: pages that no longer fit beside the ones already read. Too many calls would be a fault of the plan. */
+    @Test fun aPageThatNoLongerFitsIsNotFiled() {
+        fun page(kind: String, operation: String = "read_url") = report(operation, "TOOL_BUDGET_EXHAUSTED", "dispatched" to true, "tool_budget_kind" to kind, "tool_budget_phase" to "AFTER_DISPATCH")
+        assertTrue(IssueReportAutomaticPolicy.external(page("RESULT_BYTES")))
+        assertFalse(IssueReportAutomaticPolicy.external(page("CALLS")))
+        assertFalse(IssueReportAutomaticPolicy.external(page("RESULT_BYTES", "github_read")))
+    }
+
     /** #4217: an account without credit refused the request with 400, another one uses 402. A refusal for another reason is filed. */
     @Test fun anAccountWithoutCreditIsNotFiled() {
         for (status in listOf(400, 402)) {

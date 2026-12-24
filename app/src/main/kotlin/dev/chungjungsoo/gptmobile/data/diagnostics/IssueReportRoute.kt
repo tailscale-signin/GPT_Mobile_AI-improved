@@ -97,7 +97,11 @@ internal object IssueReportAutomaticPolicy {
         // The app stopped the model from asking the same again after it had been answered. Nothing was sent and nothing failed.
         if (context.stage == "tool_precheck" && context.dispatched == false && answeredRepeat(context.diagnostics?.values.orEmpty())) return true
         return when (context.operation) {
-            "read_url" -> report.errorCode in setOf("NETWORK_TIMEOUT", "DNS_RESOLUTION_FAILED", "SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED")
+            // A page that arrives after the answer has all the text it can hold is kept locally. The limit worked as intended.
+            "read_url" ->
+                report.errorCode in setOf("NETWORK_TIMEOUT", "DNS_RESOLUTION_FAILED", "SOURCE_ACCESS_BLOCKED", "SOURCE_PAYMENT_REQUIRED") ||
+                    report.errorCode == "TOOL_BUDGET_EXHAUSTED" &&
+                    observed("tool_budget_kind") == "RESULT_BYTES"
             "web_search" -> when (observed("search_failure_observation")) {
                 "UPSTREAM_CHALLENGE" -> report.errorCode == "SOURCE_ACCESS_BLOCKED"
                 "NO_ENGINE_SUCCEEDED" -> report.errorCode == "SOURCE_UNAVAILABLE"

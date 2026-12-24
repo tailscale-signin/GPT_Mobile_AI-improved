@@ -12,6 +12,14 @@
 
 Checked with host tests, not on a phone.
 
+## December 24 · Sign in to GitHub from the chat
+
+- When GitHub's limit for requests without an account is reached, or GitHub asks for an account, the chat offers "Sign in to GitHub" and "Not now". After you sign in, you return to your chat.
+- A GitHub account that is already connected is used as before, and the offer does not appear.
+- The Gateway can use a read-only GitHub login for public repository maps when one is configured. The login goes only to GitHub's API, never to file downloads. If GitHub rejects it, the Gateway continues without it.
+
+Checked with host tests and signed-in server runs of the packaged Gateway. The offer in the chat was not tried on a phone.
+
 ## December 24 · Ultra works wider, with fewer helpers
 
 - Ultra searches up to four topics side by side and opens up to twelve pages at once. PRO searches one topic at a time and opens four pages. Each topic asks two engines, so Ultra sends no more search requests than PRO.

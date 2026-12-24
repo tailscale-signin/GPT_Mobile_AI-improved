@@ -134,7 +134,7 @@ internal class SavedPageDeliveryRound private constructor(private val expectedPr
                 retainRecovery(extracted.recovery)
                 retainNotes(extracted.text)
                 emit(ProviderEvent.Completed)
-            } else if (!failed && completed && read.freshRequestCompleted && maxNoteBytes in SHORTENED.toByteArray(Charsets.UTF_8).size until SavedPageReading.USEFUL_NOTE_BYTES) {
+            } else if (!failed && completed && read.freshRequestCompleted && maxNoteBytes in SHORTENED.toByteArray(Charsets.UTF_8).size until SavedPageReading.MIN_NEXT_NOTE_ALLOWANCE) {
                 // The model received the page. Only the room for its note was too small, and that is no reason to
                 // give up the notes of all earlier pages. The marker says that nothing of this page was kept.
                 retainNotes(SHORTENED)

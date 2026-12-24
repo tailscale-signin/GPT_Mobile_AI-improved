@@ -587,7 +587,13 @@ class GitHubSavedPageCapacityTest {
         assertNull(saved)
         assertTrue(read(17, ProviderEvent.TextDelta(note)).single() is ProviderEvent.Failed)
         assertNull(saved)
-        assertTrue(read(3, ProviderEvent.TextDelta(note), ProviderEvent.Completed).single() is ProviderEvent.Failed)
+        // #4214: without any room for a note, the delivered page keeps a marker. Ending the task here lost all earlier notes.
+        assertEquals(listOf(ProviderEvent.Completed), read(3, ProviderEvent.TextDelta(note), ProviderEvent.Completed))
+        assertEquals("…", saved)
+        // With room for a note, an answer without one is still a failure, and so is an interrupted request.
+        assertTrue(read(64, ProviderEvent.TextDelta("x".repeat(50_000)), ProviderEvent.Completed).single() is ProviderEvent.Failed)
+        assertNull(saved)
+        assertTrue(read(3, ProviderEvent.TextDelta(note)).single() is ProviderEvent.Failed)
         assertNull(saved)
     }
 

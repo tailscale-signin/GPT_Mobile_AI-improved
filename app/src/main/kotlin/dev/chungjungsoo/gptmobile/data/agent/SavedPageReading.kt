@@ -15,7 +15,8 @@ internal object SavedPageReading {
     private const val SCHEMA = "saved_page_reading.v1"
     private const val MAX_BYTES = 64 * 1024
     private const val MAX_NOTE_BYTES = 1536
-    private const val MIN_NEXT_NOTE_ALLOWANCE = 64
+    /** Below this there is no room for a note at all, whatever the reader answers. */
+    const val MIN_NEXT_NOTE_ALLOWANCE = 64
 
     /** Below this a note cannot name a finding together with its file and line. */
     const val USEFUL_NOTE_BYTES = 256

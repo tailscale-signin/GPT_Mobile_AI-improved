@@ -93,6 +93,36 @@ class GitHubSavedFragmentPagingTest {
         assertNull(GitHubSavedFragments.combine(first, fragment("/content", 3, JsonPrimitive("defg"))))
     }
 
+    /** The reviews of PR #2651 have 924,227 characters. One digest per 48 characters made that 550 pages. */
+    @Test fun aLargeSavedResultSharesOneDigestPerPage() {
+        val review = buildJsonObject {
+            put("state", "COMMENTED")
+            put("body", "Newline expected before operand in multiline condition \"x\"\n".repeat(550))
+        }
+        val original = JsonArray(List(26) { review })
+        val serialized = original.toString()
+        assertTrue(serialized.length > 800_000)
+        val views = GitHubResultViews()
+        var result = views.present("scope", "github_pr", "github_pr", AgentToolResult("source", ToolResultContent.Json(original), false))
+        assertEquals(JsonPrimitive("GZIP_JSON_UTF8"), result.executionReceipt?.get("saved_result_encoding"))
+        val recovered = StringBuilder()
+        var pages = 0
+        while (true) {
+            val page = data(result)
+            assertFalse(result.isError)
+            assertTrue(page.toString().encodeToByteArray().size <= 8192)
+            val row = page.getValue("fragments").let { it as JsonArray }.single().jsonObject
+            val text = row.getValue("value").jsonPrimitive.content
+            assertEquals(recovered.length, row.getValue("offset").jsonPrimitive.int)
+            assertEquals(JsonPrimitive(GitHubRepositoryStateStore.digest(text)), row["sha256"])
+            recovered.append(text)
+            assertTrue("$pages", ++pages <= 200)
+            if (page.getValue("local_page_complete").jsonPrimitive.boolean) break
+            result = views.read("scope", "github_pr", "github_pr", cursor(page, "continuation_call"), "page-$pages")
+        }
+        assertEquals(serialized, recovered.toString())
+    }
+
     private fun appendContent(page: JsonObject, target: StringBuilder) {
         for (value in page.getValue("fragments") as JsonArray) {
             val fragment = value.jsonObject

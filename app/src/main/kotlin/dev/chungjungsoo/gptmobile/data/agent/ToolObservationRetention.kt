@@ -13,6 +13,11 @@ internal class ToolReceiptObserver(val observe: suspend (ProviderEvent.ToolCall,
 /** Bound all three representations before they enter replay, trace persistence, or a UI event. */
 internal object ToolObservationRetention {
     internal const val TEXT_EXCERPT_MARKER = "\n[Observation excerpt; remaining content omitted.]\n"
+    private const val OMITTED = "[omitted]"
+    private const val CUT = " [cut]"
+
+    /** The longest state, identifier or link that is dropped whole instead of being cut. */
+    private const val MAX_ATOMIC_CHARACTERS = 2048
     private const val MAX_TEXT_SCAN_CHARACTERS = 256 * 1024
     private const val MAX_STRUCTURED_TEXT_DEPTH = 64
     private const val MAX_STRUCTURAL_SEPARATORS = 16 * 1024
@@ -113,13 +118,26 @@ internal object ToolObservationRetention {
                 if (boundedJsonBytes(value.value, budget) <= budget) return value
                 var remaining = budget / 4
                 fun shrink(element: JsonElement, depth: Int): JsonElement {
-                    if (remaining <= 8 || depth > 16) return JsonPrimitive("[omitted]")
+                    if (remaining <= 8 || depth > 16) return JsonPrimitive(OMITTED)
                     remaining -= 8
                     return when (element) {
                         is JsonPrimitive -> {
                             val safe = truncateUtf8(element.content, (remaining.coerceAtLeast(0) / 6).coerceAtMost(4096))
                             remaining -= safe.length * 6
-                            if (safe == element.content) element else JsonPrimitive(safe)
+                            when {
+                                safe == element.content -> element
+
+                                // The first letters of a state, an identifier, a link or a number read as another valid value.
+                                !element.isString || element.content.length <= MAX_ATOMIC_CHARACTERS && element.content.none(Char::isWhitespace) -> {
+                                    remaining += safe.length * 6 - OMITTED.length
+                                    JsonPrimitive(OMITTED)
+                                }
+
+                                else -> {
+                                    remaining -= CUT.length
+                                    JsonPrimitive(safe + CUT)
+                                }
+                            }
                         }
                         is JsonArray -> JsonArray(element.asSequence().take(64).takeWhile { remaining > 16 }.map { shrink(it, depth + 1) }.toList())
                         is JsonObject -> {

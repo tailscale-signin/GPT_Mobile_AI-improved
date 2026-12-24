@@ -1,7 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +46,27 @@ class ToolObservationRetentionTest {
         assertEquals(JsonPrimitive(true), value["observationTruncated"])
         assertFalse(value.containsKey("structuredTextUnparsed"))
         assertTrue(value["excerpt"] is JsonObject)
+    }
+
+    /** A saved review said "C" where GitHub had answered "COMMENTED". */
+    @Test fun aShortenedResultNeverKeepsHalfOfAStateLinkOrNumber() {
+        val row = """{"body":"${"Newline expected before operand. ".repeat(8)}","state":"COMMENTED","id":6093854403,"html_url":"https://github.com/owner/repo/pull/2651#review","merged":false}"""
+        val whole = Json.parseToJsonElement(row).jsonObject
+        for (budget in 256..6000 step 37) {
+            val retained = ToolObservationRetention.content(ToolResultContent.Json(JsonArray(List(12) { whole })), budget) as ToolResultContent.Json
+            assertTrue("$budget", retained.value.toString().encodeToByteArray().size <= budget)
+            val rows = (retained.value as? JsonObject)?.get("excerpt") as? JsonArray ?: continue
+            for (kept in rows.filterIsInstance<JsonObject>()) {
+                for ((key, value) in kept) {
+                    if (key == "body") {
+                        val text = (value as JsonPrimitive).content
+                        assertTrue(text, value == whole[key] || text == "[omitted]" || text.endsWith(" [cut]") && whole.getValue(key).toString().contains(text.removeSuffix(" [cut]")))
+                    } else {
+                        assertTrue("$budget $key $value", value == whole[key] || value == JsonPrimitive("[omitted]"))
+                    }
+                }
+            }
+        }
     }
 
     @Test fun referenceScanDoesNotInventATerminalUrlAtTheScanBoundary() {

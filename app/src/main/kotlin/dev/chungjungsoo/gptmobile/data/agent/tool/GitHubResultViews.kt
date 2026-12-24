@@ -703,12 +703,12 @@ internal class GitHubResultViews(
         }
         val source = compressed?.let {
             val first = offset.toLong() * SOURCE_FRAGMENT_CHARACTERS
-            // Each json_text record has its own 64-byte digest and cannot be
-            // combined with pointer fragments. Admit one failed candidate plus
-            // a lookahead unit for a surrogate pair crossing the page boundary.
+            // Adjacent json_text records share one digest, so a page holds fewer
+            // characters than bytes. Admit one failed candidate plus a lookahead
+            // unit for a surrogate pair crossing the page boundary.
             val windowEnd = minOf(
                 entry.sourceCharacters.toLong(),
-                first + (pageBytes.toLong() / 64 + 2) * SOURCE_FRAGMENT_CHARACTERS + 1
+                first + pageBytes.toLong() + 2L * SOURCE_FRAGMENT_CHARACTERS + 1
             ).toInt()
             SavedJsonTextWindow.read(
                 it,

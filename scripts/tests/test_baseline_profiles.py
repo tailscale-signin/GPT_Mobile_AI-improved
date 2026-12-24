@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,22 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import baseline_profiles as profiles
 import android_pipeline
+
+
+class ModuleOutputTest(unittest.TestCase):
+    def test_every_gradle_module_ignores_its_build_folder(self):
+        # The Play bundle job stopped at its own profile check, because eight plugin modules
+        # left untracked output beside the source (job 159410419594).
+        root = Path(__file__).resolve().parents[2]
+        settings = (root / 'settings.gradle.kts').read_text()
+        modules = {name.strip(':').replace(':', '/') for line in settings.splitlines() if line.strip().startswith('include(')
+                   for name in re.findall(r'"(:[a-z0-9:-]+)"', line)}
+        self.assertTrue({'app', 'images', 'maps-plugin'} <= modules)
+        for module in sorted(modules):
+            with self.subTest(module=module):
+                output = module + '/build/outputs/library.jar'
+                ignored = subprocess.run(['git', '-C', str(root), 'check-ignore', '-q', output], check=False)
+                self.assertEqual(0, ignored.returncode, output)
 
 
 class BaselineProfilesTest(unittest.TestCase):

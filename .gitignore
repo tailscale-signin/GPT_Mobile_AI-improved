@@ -32,6 +32,18 @@ core-domain/build/**
 macrobenchmark/build/**
 local-gguf-runtime/build/**
 local-kokoro-runtime/build/**
+# Plugin modules. Profile delivery refuses a checkout with untracked output.
+/compute/build/
+/document-plugin/build/
+/documents/build/
+/image-plugin/build/
+/images/build/
+/local/build/
+/maps/build/
+/maps-plugin/build/
+/memory/build/
+/speech/build/
+/voice/build/
 .idea/copilot.data.migration.ask.xml
 .idea/copilot.data.migration.agent.xml
 .idea/copilot.data.migration.edit.xml

@@ -1474,7 +1474,7 @@
 "scripts/scan_secrets.py":"8779cb597fb30c084d7f87f9e8e92575ce4b0212",
 "scripts/smoke_mediapipe_speech.py":"9d910360a6a7d310c6412f3301e5debeaa8ebe08",
 "scripts/tests/test_architecture_owners.py":"e6b7ab6913d95acddae3d24f194b0645ac85db42",
-"scripts/tests/test_baseline_profiles.py":"223b60b8168f041c92c19296aeb1c85fdbb46bfd",
+"scripts/tests/test_baseline_profiles.py":"1834d2b50af3a637f9b34e07207a4bffabd6e882",
 "scripts/tests/test_changed_behavior_coverage.py":"77133bb6a68748a6dfe9aeeb2641a5f54cfd602d",
 "scripts/tests/test_chat_method_size.py":"ea61eaca7383eee8cfbc3c2e8a99fc0831b18982",
 "scripts/tests/test_ci_modernization.py":"aeda44a06564da0c75a1f32ccf3af983ac4e813b",

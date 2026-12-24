@@ -1,5 +1,17 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 24 · GitHub tasks that keep their answers
+
+- A tool test without a Gateway can finish. Checks that run only on a Gateway are listed as "Not run" with the reason and never count as passed.
+- The tool test no longer asks for the same tool details before every read, and it reads one following page of each list instead of all of them.
+- Lists that change while they are read, such as issues and checks, no longer block the result.
+- A repository status includes the review decision of large pull requests after the first read. The names of thousands of changed files are no longer loaded only to count them.
+- Statements about a finished CI job stay valid while the answer is written. The lines that a failed step printed last are now part of its excerpt, so the cause is visible.
+- "Review branch" on the default branch compares it with the state before its latest change and says so. To use another base, send `Baseline: <commit, tag or branch>`.
+- Questions to the phone's repository map reuse a search index that is completed step by step, instead of starting it again each time.
+
+Engine 27 was checked with host tests and a private replay of four recorded GitHub tasks. The shorter runs were not measured on a phone or with live providers.
+
 ## December 24 · Combined answers that arrive
 
 - A finished Combined answer is no longer marked as failed because it uses its own words. The app checks whether the answer deals with the replies, and names the reason in one sentence when it does not.

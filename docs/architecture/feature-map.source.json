@@ -1309,7 +1309,8 @@
         "safe mutation retries",
         "complete integration pagination",
         "bounded pagination conformance",
-        "read dependency provenance"
+        "read dependency provenance",
+        "expired CI log"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReads.kt",
@@ -1329,7 +1330,10 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodies.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFrontier.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadFrontier.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSettledAttempt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInapplicableChecks.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceProjection.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPullReadsTest.kt",
@@ -1351,6 +1355,7 @@
       "documents": [
         "docs/architecture/github-capability-conformance.md",
         "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md",
+        "docs/architecture/intelligence-engine-27.md",
         "docs/architecture/intelligence-engine-25.md"
       ],
       "invariants": [
@@ -1369,7 +1374,8 @@
         "Separate failures, prerequisites and denials. Keep mode counts disjoint and domain health independent.",
         "Freeze approved fixture children. Verify ownership, closure and cleanup separately. Never replay uncertain writes.",
         "Unsent page rejections cost no remote sample. Only successful authorized restart of the same query clears its blocker.",
-        "Planner, schema window and stall guard share one read frontier. Run each read once. Exclude a check only for a proven empty live inventory."
+        "Planner, schema window and stall guard share one read frontier. Run each read once. Exclude a check only for a proven empty live inventory or a Gateway-only map operation.",
+        "Keep decisions before inventories in bounded evidence. Only finished, exactly identified CI attempts never expire."
       ],
       "routing": {
         "role": "evidence",

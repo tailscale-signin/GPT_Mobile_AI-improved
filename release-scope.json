@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Keep the review decision of large pull requests in saved evidence, let readings of a finished CI attempt stay valid, include the last output of a failed step, prepare the phone map once, accept one following page of a changing list under either tool name, continue an interrupted map index, list Gateway-only checks as not run, and compare the default branch with its previous state in the review preset.",
     "Deliver finished Combined answers with a coverage verdict instead of a wording check, keep a finished answer when a source ID is wrong, start the merge without models that no longer exist, give every reply its planned output, send the writer a short guide beside the full replies, save only the newest draft, and keep causes outside the app out of automatic issue reports.",
     "Show one row for each task with an animated or contextual icon, dynamic text and an expandable timeline in ordinary, GitHub, Gateway, Research, Multi and Combined chats, and summarize published findings without another model request.",
     "Keep one repository status collection current until it finishes, wait for a network instead of spending retries, keep review decisions readable beside many checks, let GitHub work start on hosted models of unknown size, explain searches that no engine answered, and leave outside failures out of automatic issue reports.",
@@ -675,6 +676,7 @@
     "Add an independently versioned Document Studio companion for local PDF and legacy Office extraction."
   ],
   "limitations": [
+    "Engine 27 was checked with host tests and a private replay of four recorded GitHub tasks. The shorter runs were not measured on a phone or with live providers.",
     "Engine 26 was checked with host tests and a private replay of one recorded Combined turn. The shorter wait, the larger reply allowance and the merge without a tap were not measured on a phone or with live providers.",
     "Engine 24 was checked with host tests. Frame rate, battery use and TalkBack speech were not measured on a phone.",
     "Engine 23 was checked with host tests, including a replay of the 999-check status run. Lost connections, website refusals and search failures were not reproduced on a phone.",
@@ -9797,7 +9799,13 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedVerdictTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util/CombinedDraftPacerTest.kt",
     "docs/architecture/intelligence-engine-26.md",
-    "docs/repairs/evidence/engine26-criteria-2026-12-24/public-diagnosis/receipt.json"
+    "docs/repairs/evidence/engine26-criteria-2026-12-24/public-diagnosis/receipt.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullSides.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSettledAttempt.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionEvidenceTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSettledAttemptTest.kt",
+    "docs/architecture/intelligence-engine-27.md"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -32,7 +32,8 @@ call. The cache for the check matrix held 512,000 characters and one matrix has 
    state of the index". The state stays visible, but it does not fail the read.
 5. **A missing resource needs proof.** Only a complete, live and unfiltered list with no rows shows that
    the repository has none.
-6. **A missing connection is not a missing resource.** Checks that need a Gateway stay required.
+6. **A missing connection is not a missing resource.** Checks that need a Gateway stay required. *Replaced by
+   [Engine 27](intelligence-engine-27.md), rule 7: they are listed as not run.*
 
 ## 3. What changed
 
@@ -124,7 +125,8 @@ host, so they show what the app decides, not how fast a phone is.
 
 - **Nine map checks need a Gateway:** `diff`, `diagnose`, `contracts`, `prs`, `notes`, `requirements`,
   `wiki`, `federated` and `unreachable`. Without one the run ends as blocked and names them. An existing
-  test requires them to stay required, so this engine did not exclude them.
+  test requires them to stay required, so this engine did not exclude them. Engine 27 lists them as
+  not run instead.
 - **Combined, #4197 and #4205.** 701 failed checks in one answer is close to the 703 pairs that 38
   statements make, which would point at the conflict scan. The report cannot confirm it. The local
   diagnostics name the checks under `SYNTHESIS_CHECK_DETAILS`.

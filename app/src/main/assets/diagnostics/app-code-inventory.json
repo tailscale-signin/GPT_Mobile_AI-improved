@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "bf8f4f7af1e1e12cc4237016c1045eee7eff3e2dd264eedfb468637bf8f7e769",
+  "source_digest": "faff40b6404a9b77037f5c2722d1ec193f3649ab7950be2b030556b6ce4865a9",
   "file_count": 4302,
-  "indexed_line_count": 750485,
+  "indexed_line_count": 750490,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -76,7 +76,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 143,
-      "indexed_line_count": 34273
+      "indexed_line_count": 34274
     },
     {
       "id": "mcp_plugins",
@@ -148,7 +148,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 148,
-      "indexed_line_count": 24151
+      "indexed_line_count": 24155
     },
     {
       "id": "benchmark",
@@ -4522,8 +4522,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ToolAuthorizer.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "022d67069c79949b464e9a46e4a27239cff759c092a37b7f7016d29afa63d79b",
-      "indexed_lines": 38
+      "sha256": "c64452a60691fb7e76286ae033a9b705dce62bef4dc474f980d0a3cba0d48043",
+      "indexed_lines": 39
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ToolDataDestinations.kt",
@@ -8127,8 +8127,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportRoute.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "a0fe0ca60bea90be5b0803f32a713c1b8a37c63a1f585029492415e30c735450",
-      "indexed_lines": 111
+      "sha256": "c0a5b154f529099a32eb63d263730e2763c89c1a720e72d7547f536bfe4ac0f4",
+      "indexed_lines": 115
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportRouting.kt",

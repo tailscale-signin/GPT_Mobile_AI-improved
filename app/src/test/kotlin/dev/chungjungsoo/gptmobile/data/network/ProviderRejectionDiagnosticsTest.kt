@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.network
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -121,6 +122,41 @@ class ProviderRejectionDiagnosticsTest {
         assertEquals(route("https://example.test/v1/chat")["provider_route_hash"], privateRoute["provider_route_hash"])
         assertTrue(privateRoute["provider_route_hash"] != route("https://example.test/v2/chat")["provider_route_hash"])
         assertFalse("secret" in privateRoute.toString())
+    }
+
+    /** #4203: a custom address answered 404, and neither the chat nor the report said what was wrong. */
+    @Test fun aCustomAddressTellsAWrongModelNameFromAWrongAddress() {
+        val model = "Qwen3-Coder:30b"
+        fun cause(body: String, status: Int = 404) = ProviderRejectionDiagnostics.notFoundCause(status, body, model)
+        val missing = listOf(
+            """{"error":{"message":"model \"qwen3-coder:30b\" not found, try pulling it first","type":"api_error","param":null,"code":null}}""",
+            """{"error":"model 'qwen3-coder:30b' not found"}""",
+            """{"object":"error","message":"The model `Qwen3-Coder:30b` does not exist.","type":"NotFoundError","code":404}""",
+            """{"error":{"code":"model_not_found","message":"private text"}}""",
+            """{"error":{"message":"No such model: Qwen3-Coder:30b"}}"""
+        )
+        for (body in missing) {
+            assertEquals(body, ProviderRejectionDiagnostics.NotFoundCause.MODEL, cause(body))
+            val fields = ProviderRejectionDiagnostics.response(404, body, ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS, "https://models.example/v1/chat/completions", model)
+            assertEquals(body, JsonPrimitive("MODEL_UNAVAILABLE"), fields["provider_rejection_category"])
+            assertEquals(body, JsonPrimitive("RETRY_AFTER_CONFIGURATION_CHANGE"), fields["recovery_action"])
+            assertFalse(body, fields.toString().contains("private text") || fields.toString().contains(model))
+        }
+        val elsewhere = listOf("404 page not found", "<html><title>404 Not Found</title></html>", """{"detail":"Not Found"}""", """{"error":{"message":"Invalid URL (POST /v1/chat)","type":"invalid_request_error"}}""")
+        for (body in elsewhere) assertEquals(body, ProviderRejectionDiagnostics.NotFoundCause.ADDRESS, cause(body))
+        // A reply that names the model for another reason, or gives no reason, leaves the cause open.
+        val open = listOf("", "{}", """{"error":{"message":"Not Found"}}""", """{"error":{"message":"Tool of Qwen3-Coder:30b failed: file not found"}}""", """{"error":{"message":"model other not found"}}""")
+        for (body in open) assertNull(body, cause(body))
+        assertNull(cause(missing.first(), 400))
+        // Without the name of a custom profile nothing changes for the known providers.
+        assertEquals(JsonPrimitive("NOT_FOUND"), ProviderRejectionDiagnostics.response(404, missing.first(), ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS)["provider_rejection_category"])
+
+        val custom = ProviderRequestConfig(apiUrl = "https://models.example/v1", token = null, providerType = "CUSTOM")
+        assertTrue(custom.customNotFound(404, missing.first(), model, "x").let { it.contains(model) && it.contains("model name") })
+        assertTrue(custom.customNotFound(404, elsewhere.first(), model, "HTTP 404").contains("Check the API address"))
+        assertTrue(custom.customNotFound(404, open[2], model, "Not Found").let { it.contains("address and the model name") && it.contains("Not Found") })
+        assertEquals("detail", custom.customNotFound(500, missing.first(), model, "detail"))
+        assertEquals("detail", custom.copy(providerType = "OPENROUTER").customNotFound(404, missing.first(), model, "detail"))
     }
 
     @Test fun openRouter404DistinguishesPolicyModelRouteAndUnknownWithoutExportingProviderText() {

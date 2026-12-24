@@ -539,7 +539,7 @@ class OpenAIAPIImpl internal constructor(
                     put("failed_stage", "model_invocation")
                     put("http_status", response.status.value)
                     responseObserver.snapshot().serverRequestId?.let { put("server_request_id", it) }
-                } + ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS, endpoint) +
+                } + ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.CHAT_COMPLETIONS, endpoint, preparedRequest.model.takeIf { config.providerType == "CUSTOM" }) +
                     structuredFailure.orEmpty() +
                     requestPayloadRejection(
                         response.status.value,
@@ -679,7 +679,7 @@ class OpenAIAPIImpl internal constructor(
             } else if (response.status.value in setOf(401, 402, 403)) {
                 dev.chungjungsoo.gptmobile.data.network.error.ProviderFailure.parse(response.status.value, errorBody).message()
             } else {
-                providerErrorDetails(errorBody, "HTTP ${response.status.value}", config.token)
+                providerErrorDetails(errorBody, "HTTP ${response.status.value}", config.token).let { config.customNotFound(response.status.value, errorBody, preparedRequest.model, it) }
             }
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
                 "Provider",
@@ -1208,7 +1208,7 @@ class OpenAIAPIImpl internal constructor(
             val waitRefusal = providerRateLimitWaitRefusal(effectiveConfig, commandId, dispatchRetryGuard.remoteOutcomeUnknown, receivedResponsePayload, response.headers["X-Gateway-Job-ID"], structuredFailure)
             val rejectionDetails = JsonObject(
                 mapOf("failed_stage" to JsonPrimitive("model_invocation"), "http_status" to JsonPrimitive(response.status.value)) +
-                    ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES, endpoint) +
+                    ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES, endpoint, preparedRequest.model.takeIf { effectiveConfig.providerType == "CUSTOM" }) +
                     structuredFailure.orEmpty()
             )
             val retainedGatewayAttempts = hasRetainedGatewayAttempts(rejectionDetails)
@@ -1279,7 +1279,7 @@ class OpenAIAPIImpl internal constructor(
             }
             if (!retainedGatewayAttempts) throwIfToolDefinitionsRejected(response.status.value, !request.tools.isNullOrEmpty(), errorBody)
 
-            val errorMessage = if (response.status.value in setOf(401, 402, 403)) dev.chungjungsoo.gptmobile.data.network.error.ProviderFailure.parse(response.status.value, errorBody).message() else providerErrorDetails(errorBody, "HTTP ${response.status.value}", effectiveConfig.token)
+            val errorMessage = if (response.status.value in setOf(401, 402, 403)) dev.chungjungsoo.gptmobile.data.network.error.ProviderFailure.parse(response.status.value, errorBody).message() else providerErrorDetails(errorBody, "HTTP ${response.status.value}", effectiveConfig.token).let { effectiveConfig.customNotFound(response.status.value, errorBody, preparedRequest.model, it) }
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
                 "Provider",
                 "HTTP_ERROR · status=${response.status.value} · model=${request.model} · detail=$errorMessage",
@@ -1287,7 +1287,7 @@ class OpenAIAPIImpl internal constructor(
             )
 
             val rejection = JsonObject(
-                ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES, endpoint) +
+                ProviderRejectionDiagnostics.response(response.status.value, errorBody, ProviderRejectionDiagnostics.Contract.OPENAI_RESPONSES, endpoint, preparedRequest.model.takeIf { effectiveConfig.providerType == "CUSTOM" }) +
                     requestPayloadRejection(
                         response.status.value,
                         admittedPayload,

@@ -121,6 +121,10 @@ internal fun throwIfToolDefinitionsRejected(
     }
 }
 
+/** #4203: an address that the person entered can answer 404 for a wrong model name and for a wrong address. */
+internal fun ProviderRequestConfig.customNotFound(status: Int, body: String, model: String, detail: String): String =
+    if (providerType == "CUSTOM") ProviderRejectionDiagnostics.customNotFoundMessage(status, body, model, detail) ?: detail else detail
+
 /** Keep authentication failures attributable to the AI connection, including after tool rounds. */
 internal fun ProviderRequestConfig.readableProviderError(message: String, code: String?): String {
     if (code == "410" && providerType == "NVIDIA") {
